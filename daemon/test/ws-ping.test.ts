@@ -50,7 +50,7 @@ after(async () => {
 /** A phone's socket, with every message it hears and when, from its open. */
 function phone(): Promise<{ ws: WebSocket; heard: { at: number; m: any }[]; openedAt: number; closed: () => boolean }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${TOKEN}` } })
+    const ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
     const heard: { at: number; m: any }[] = []
     let closed = false
     let openedAt = 0
@@ -80,8 +80,8 @@ test('a phone socket hears {t:"ping"} every 25 s after its snapshot, takes the p
     const pings = () => p.heard.filter((h) => h.m.topic === 'beat.sent')
     await until('three pings', () => pings().length >= 3)
     // The snapshot first, always; then the pings, on their interval and not before it.
-    assert.equal(p.heard[0]!.m.t, 'snapshot')
-    assert.deepEqual(pings()[0]!.m, { topic: 'beat.sent' }, 'exactly {t:"ping"}, nothing more')
+    assert.equal(p.heard[0]!.m.topic, 'overview.full')
+    assert.deepEqual(pings()[0]!.m, { topic: 'beat.sent' }, 'exactly {topic:"beat.sent"}, nothing more')
     assert.ok(pings()[0]!.at - p.openedAt >= 140, `the first ping waits its interval (${pings()[0]!.at - p.openedAt} ms)`)
     for (let i = 1; i < 3; i++) {
       const gap = pings()[i]!.at - pings()[i - 1]!.at
@@ -90,13 +90,13 @@ test('a phone socket hears {t:"ping"} every 25 s after its snapshot, takes the p
 
     // The phone answers each with a pong: taken without a word (no error, no close), the pings go on.
     const before = pings().length
-    p.ws.send('{"t":"pong"}')
-    p.ws.send('{"t":"pong"}')
+    p.ws.send('{"topic":"beat.returned"}')
+    p.ws.send('{"topic":"beat.returned"}')
     await until('more pings after the pongs', () => pings().length >= before + 2)
     assert.equal(p.closed(), false)
     assert.equal(p.ws.readyState, WebSocket.OPEN)
     // The daemon still answers this phone as before.
-    const r = await fetch(`http://127.0.0.1:${API}/v1/snapshot`, { headers: { authorization: `Bearer ${TOKEN}` } })
+    const r = await fetch(`http://127.0.0.1:${API}/api/overview`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
     assert.equal(r.status, 200)
 
     // Closed by the phone: its pings stop with it (nothing is sent to a closed socket).
@@ -116,7 +116,7 @@ test('each socket keeps its own ping: a second phone feed starts its interval at
     const a = await phone()
     await new Promise((r) => setTimeout(r, 120))
     const b = await phone()
-    await until('a ping on each', () => a.heard.some((h) => h.m.topic === 'beat.sent') && b.heard.some((h) => h.m.topic === 'ping'))
+    await until('a ping on each', () => a.heard.some((h) => h.m.topic === 'beat.sent') && b.heard.some((h) => h.m.topic === 'beat.sent'))
     const first = (p: typeof a) => p.heard.find((h) => h.m.topic === 'beat.sent')!.at - p.openedAt
     assert.ok(first(a) >= 190 && first(b) >= 190, `${first(a)} ms, ${first(b)} ms`)
     a.ws.close()

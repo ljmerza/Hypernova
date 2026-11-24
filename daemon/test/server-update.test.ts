@@ -167,7 +167,7 @@ test('a newer release: downloaded, checked, unpacked and handed to the installer
   assert.equal(JSON.parse(readFileSync(join(j.unpacked, 'daemon', 'package.json'), 'utf8')).version, '0.9.0')
   assert.ok(existsSync(join(j.workDir, 'hypernova-server-v0.9.0-linux.tar.gz')))
   assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('.')), [])
-  assert.equal(u.view().condition, 'installing')
+  assert.equal(u.view().state, 'installing')
   assert.equal(u.view().target, 'v0.9.0')
   assert.equal(changed, 1)
   // A second look while it installs: nothing more.
@@ -178,7 +178,7 @@ test('a newer release: downloaded, checked, unpacked and handed to the installer
   const last = next.view().last
   assert.equal(last?.from, '0.5.0')
   assert.equal(last?.to, '0.9.0')
-  assert.equal(next.view().condition, 'resting')
+  assert.equal(next.view().state, 'idle')
   // Once only.
   assert.equal(updater({ version: '0.9.0' }).u.started(), false)
 })
@@ -190,7 +190,7 @@ test('a checksum that is not the package\'s: thrown away, nothing installed, tri
   assert.deepEqual(await u.consider(release('v0.9.0', sha(Buffer.from('another package')))), { kind: 'mismatch', tag: 'v0.9.0' })
   assert.equal(applied.length, 0)
   assert.equal(readdirSync(dir).flatMap((d) => (d.startsWith('.') ? [d] : readdirSync(join(dir, d)))).filter((f) => f.endsWith('.tar.gz')).length, 0)
-  assert.equal(u.view().condition, 'resting')
+  assert.equal(u.view().state, 'idle')
   // Rate-limited: not before an hour has passed, then again.
   assert.equal((await u.consider(release('v0.9.0'))).kind, 'later')
   assert.equal(hits.tgz, 1)
@@ -238,7 +238,7 @@ test('nothing sessions do holds it up (owner, 2026-11-01): once the package chec
   pkg = tarball('0.9.0')
   const states: string[] = []
   const box: { u?: ReturnType<typeof serverUpdater> } = {}
-  const { u, applied } = updater({ changed: () => void states.push(box.u!.view().condition) })
+  const { u, applied } = updater({ changed: () => void states.push(box.u!.view().state) })
   box.u = u
   assert.deepEqual(await u.consider(release('v0.9.0')), { kind: 'launched', tag: 'v0.9.0' })
   assert.equal(applied.length, 1)
@@ -250,7 +250,7 @@ test('turned off during the download: nothing installed', async () => {
   const { u, applied } = updater({ enabled: () => hits.tgz === 0 })
   assert.equal((await u.consider(release('v0.9.0'))).kind, 'cancelled')
   assert.equal(applied.length, 0)
-  assert.equal(u.view().condition, 'resting')
+  assert.equal(u.view().state, 'idle')
 })
 
 test('no failure to say at first; the view has the field an older daemon lacks', () => {
@@ -309,7 +309,7 @@ test('an install that could not start, or that the unit says failed: the server 
   pkg = tarball('0.9.0')
   const { u } = updater({ apply: async () => { throw new Error('systemd-run: no user bus') } })
   assert.equal((await u.consider(release('v0.9.0'))).kind, 'error')
-  assert.equal(u.view().condition, 'resting')
+  assert.equal(u.view().state, 'idle')
   assert.equal((await u.consider(release('v0.9.0'))).kind, 'later')
   assert.equal(u.settle(), 'none')
 })
@@ -321,7 +321,7 @@ test('the unit says the install went back: recorded as a failure at the old daem
   // The old daemon (still 0.5.0), restarted on its old files.
   const { u: again } = updater()
   assert.equal(again.started(), false)
-  assert.equal(again.view().condition, 'resting')
+  assert.equal(again.view().state, 'idle')
   assert.equal(again.view().last, null)
   assert.equal((await again.consider(release('v0.9.0'))).kind, 'later')
 })
@@ -334,7 +334,7 @@ test('an install that never comes back within the hour: a failure, the server as
   assert.equal(u.settle(), 'running')
   t += 3600_001
   assert.equal(u.settle(), 'failed')
-  assert.equal(u.view().condition, 'resting')
+  assert.equal(u.view().state, 'idle')
 })
 
 test('the release check hands the release over after the APK, with the package and its checksum', async () => {

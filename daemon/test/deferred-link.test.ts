@@ -136,7 +136,7 @@ test('the send path’s refusals: needs_answer holds until it can try again', as
   sent.length = 0
   const id = 'session-refuse'
   fresh(id, 'resting')
-  refuse = { code: 'needs_answer', message: 'Answer it first.' }
+  refuse = { code: 'permit_open', message: 'Answer it first.' }
   const item = deferred().add({ sessionId: id, text: 'Try.', when: { kind: 'at', at: Date.now() } })
   await settle()
   assert.equal(deferred().list().find((i) => i.id === item.id)!.why, 'needs_person')
@@ -351,11 +351,11 @@ test('files go as an existing session’s do: the same mentions before the words
 
 test('a folder that’s gone fails it, and what New session refuses otherwise is tried again', async () => {
   started.length = 0
-  refuse = { code: 'bad_project', message: 'That project folder doesn’t exist.' }
+  refuse = { code: 'workspace_missing', message: 'That project folder doesn’t exist.' }
   const gone = deferred().add({ newSession: newOf(aFolder()), text: 'Gone.', when: now() })
   await answered(gone.id)
   assert.deepEqual([itemOf(gone.id).status, itemOf(gone.id).why], ['failed', 'folder_gone'])
-  refuse = { code: 'mac_privacy', message: 'macOS hasn’t let it.' }
+  refuse = { code: 'computer_privacy', message: 'macOS hasn’t let it.' }
   const refused = deferred().add({ newSession: newOf(aFolder()), text: 'Refused.', when: now() })
   await answered(refused.id)
   assert.deepEqual([itemOf(refused.id).status, itemOf(refused.id).failuresInARow], ['waiting', 1])
@@ -445,7 +445,7 @@ test('the account’s limit holds a new session', async () => {
 })
 
 test('held and failed notices of a new-session item have none of its words', async () => {
-  refuse = { code: 'bad_project', message: 'gone' }
+  refuse = { code: 'workspace_missing', message: 'gone' }
   const before = feed.filter((m) => m.topic === 'notice.raised').length
   const item = deferred().add({ newSession: newOf(aFolder(), null, 'claude', 'Secret title'), text: 'secret words here', when: now() })
   await answered(item.id)
@@ -456,6 +456,6 @@ test('held and failed notices of a new-session item have none of its words', asy
     assert.ok(!JSON.stringify(n).includes('secret words'))
     assert.ok(!JSON.stringify(n).includes('Secret title'))
   }
-  assert.equal(heard.at(-1).note.name, 'Scheduled session')
+  assert.equal(heard.at(-1).notice.handle, 'Scheduled session')
   deferred().cancel(item.id)
 })

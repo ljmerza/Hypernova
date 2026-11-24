@@ -67,18 +67,18 @@ test("a phone's scrolling reaches claude without taking a Mac window's size", as
   relayPhone(id, ws as any, 60, 10)
   // Cleaned up even when a check fails: the window's socket would keep the test running.
   try {
-    for (let i = 0; i < 100 && !got.some((m) => m.includes('"snapshot"')); i++) await sleep(50)
-    const sizes = () => got.filter((m) => m.includes('"t":"state"') || m.includes('"t":"hello"')).map((m) => JSON.parse(m).cols as number)
+    for (let i = 0; i < 100 && !got.some((m) => m.includes('"tty.screen"')); i++) await sleep(50)
+    const sizes = () => got.filter((m) => m.includes('"topic":"tty.status"') || m.includes('"topic":"tty.opened"')).map((m) => JSON.parse(m).width as number)
     const saw = async (hex: string) => {
       for (let i = 0; i < 60 && !got.some((m) => m.includes(`GOT:${hex}`)); i++) await sleep(50)
       return got.some((m) => m.includes(`GOT:${hex}`))
     }
     const say = (m: unknown) => on.message?.(Buffer.from(JSON.stringify(m)), false)
 
-    say({ t: 'scroll', data: '\x1b[<64;5;5M' })
+    say({ topic: 'scroll', data: '\x1b[<64;5;5M' })
     assert.ok(await saw(Buffer.from('\x1b[<64;5;5M').toString('hex')), 'claude got the wheel turn')
-    say({ t: 'scroll', data: 'ls\r' })
-    say({ t: 'scroll', data: '\x1b[1;5F' })
+    say({ topic: 'scroll', data: 'ls\r' })
+    say({ topic: 'scroll', data: '\x1b[1;5F' })
     assert.ok(await saw(Buffer.from('\x1b[1;5F').toString('hex')), 'claude got Ctrl+End')
     assert.ok(!got.some((m) => m.includes(`GOT:${Buffer.from('ls\r').toString('hex')}`)), 'typing sent as scrolling was dropped')
     await sleep(200)

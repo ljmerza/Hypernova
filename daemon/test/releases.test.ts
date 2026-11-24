@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { WebSocket } from 'ws'
 import { addPhone, freePort, scratchDir, usePorts } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hypernova-test-', false)
@@ -311,8 +312,8 @@ test('the version note: a versionCode, a versionName and a SHA-256, or nothing',
 })
 
 test('a connected phone hears {t:"app"} when the offer changes, and nothing while it stays', async () => {
-  const got: { t: string; app?: unknown }[] = []
-  const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws?token=${TOKEN}`)
+  const got: { topic: string; latestApk?: unknown }[] = []
+  const ws = new WebSocket(`ws://127.0.0.1:${API}/api/live?secret=${TOKEN}`, { headers: { protocol: '2' } })
   ws.onmessage = (m) => got.push(JSON.parse(String(m.data)))
   await new Promise<void>((resolve, reject) => {
     ws.onopen = () => resolve()
@@ -331,13 +332,13 @@ test('a connected phone hears {t:"app"} when the offer changes, and nothing whil
   const r = await releaseChecker({ api: GH, offered: () => appInfo()?.versionCode ?? null, published: announceApp, enabled: () => true }).check()
   assert.equal(r.kind, 'published')
   await waitFor(() => got.slice(before).some((m) => m.topic === 'latest_apk.changed'))
-  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed'), [{ topic: 'latest_apk.changed', app: { versionCode: 700, versionName: '0.7.0' } }])
+  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed'), [{ topic: 'latest_apk.changed', latestApk: { build: 700, release: '0.7.0' } }])
   // Said once: the same offer again says nothing.
   announceApp()
   // An admin taking it away: the phones hear null.
   rmSync(DIR, { recursive: true, force: true })
   announceApp()
   await waitFor(() => got.slice(before).filter((m) => m.topic === 'latest_apk.changed').length === 2)
-  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed').at(-1), { topic: 'latest_apk.changed', app: null })
+  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed').at(-1), { topic: 'latest_apk.changed', latestApk: null })
   ws.close()
 })

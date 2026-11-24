@@ -177,7 +177,7 @@ test('a real holder: its hello says its widths, and its snapshot lines up with t
       const on: Record<string, (...x: any[]) => void> = {}
       const ws = { OPEN: 1, readyState: 1, bufferedAmount: 0, send: (d: unknown) => void messages.push(String(d)), close: () => {}, on: (ev: string, f: (...x: any[]) => void) => void (on[ev] = f) }
       relayPhone(id, ws as any, 80, 24)
-      for (let i = 0; i < 40 && !messages.some((m) => m.includes('"snapshot"')); i++) await sleep(25)
+      for (let i = 0; i < 40 && !messages.some((m) => m.includes('"tty.screen"')); i++) await sleep(25)
       on.close?.()
       const parsed = messages.flatMap((m) => {
         try {
@@ -186,8 +186,8 @@ test('a real holder: its hello says its widths, and its snapshot lines up with t
           return []
         }
       })
-      const snapshot = parsed.find((m) => m.topic === 'overview.full')?.data as string | undefined
-      if (snapshot?.includes('END')) got = { hello: parsed.find((m) => m.t === 'hello'), snapshot }
+      const snapshot = parsed.find((m) => m.topic === 'tty.screen')?.data as string | undefined
+      if (snapshot?.includes('END')) got = { hello: parsed.find((m) => m.topic === 'tty.opened'), snapshot }
       else await sleep(50)
     }
     assert.ok(got, 'a snapshot with the whole screen')

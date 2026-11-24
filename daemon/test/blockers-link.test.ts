@@ -24,10 +24,10 @@ test('the owner’s limit lines read the same with rate_limit_info and with the 
     const full = blockers.classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text, rateLimitInfo: { status: 'rejected', resetsAt: resets, rateLimitType: 'five_hour' }, builtIn: true, at })
     const bare = blockers.classifyApiError({ error: 'rate_limit', text, builtIn: true, at })
     for (const b of [full, bare]) {
-      assert.equal(b.kind, 'limit', text)
+      assert.equal(b.kind, 'cap_hit', text)
       assert.equal(b.resetsAt, resets * 1000, text)
-      assert.equal(b.account?.limit?.window, 'five_hour')
-      assert.equal(b.account?.limit?.label, 'session limit')
+      assert.equal(b.account?.limit?.bucket, 'short_window')
+      assert.equal(b.account?.limit?.caption, 'session limit')
     }
   }
 })
@@ -40,9 +40,9 @@ test('Claude Code’s recorded entries for another provider read as the faults t
     const text = o.message.content.map((c: { text: string }) => c.text).join('\n')
     return blockers.classifyApiError({ error: o.error, apiError: o.apiError, status: o.apiErrorStatus, transient: o.apiErrorIsTransient, text, builtIn: false, at })
   }
-  assert.deepEqual([entry('credits').provider, entry('credits').budget], ['no_credit', undefined])
+  assert.deepEqual([entry('credits').provider, entry('credits').budget], ['credit_out', undefined])
   // Claude Code calls a key's cap "authentication_failed"; it's still a cap, not a bad key.
-  assert.deepEqual([entry('budget').provider, entry('budget').budget], ['no_credit', true])
+  assert.deepEqual([entry('budget').provider, entry('budget').budget], ['credit_out', true])
   assert.deepEqual([entry('in_flight').provider, entry('in_flight').resetsAt], ['limited', at + 60_000])
   assert.deepEqual([entry('rate').provider, entry('rate').resetsAt], ['limited', at + 60_000])
 })
