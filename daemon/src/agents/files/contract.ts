@@ -23,10 +23,10 @@ export type ViewHost = {
 }
 
 export type AgentEvents = {
-  events: Ev[]
-  cursor: string
-  full: boolean
-  starting?: true
+  posts: Ev[]
+  pageMark: string
+  whole: boolean
+  launching?: true
 }
 
 export type AgentView = {

@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isTable, own, parseTable } from './agent-settings.ts'
 import { backupDir, jsonEditPath, readCurrent, textOf, writeAtomic } from './agent-settings-edit.ts'
-import { maskArgs, maskText, maskUrl, MASK, folderTrusted, readClaudeConfig, restoreArgs, findConfig, transportOf, configHash, type RawConfig, type Scope } from './mcp-view.ts'
+import { maskArgs, maskText, maskUrl, MASK, folderTrusted, readClaudeConfig, restoreArgs, findConfig, transportOf, configHash, scopeOut, type RawConfig, type Scope, type WireScope } from './mcp-view.ts'
 import { childEnv } from './runner.ts'
 import { HOME, findClaude, log } from './util.ts'
 import { MACHINE } from './platform.ts'
@@ -50,7 +50,8 @@ const refuse = (code: string, message: string, status = 400): never => {
   throw new McpRefused(status, code, message)
 }
 
-export type PairInput = { name?: unknown; value?: unknown; keep?: unknown }
+/** One row of a secrets table from a phone, in the wire's names. */
+export type PairInput = { handle?: unknown; setTo?: unknown; retain?: unknown }
 
 /** A table of secrets from a form: each a new value, or `keep` for the one on the server, which is never sent to the phone. */
 function pairs(list: unknown, nameRule: RegExp, was: unknown, what: string, secrets: string[]): Record<string, string> | undefined {
@@ -59,16 +60,16 @@ function pairs(list: unknown, nameRule: RegExp, was: unknown, what: string, secr
   const out: Record<string, string> = {}
   const old = isTable(was) ? was : {}
   for (const raw of list as PairInput[]) {
-    const name = raw?.name
+    const name = raw?.handle
     if (typeof name !== 'string' || !nameRule.test(name)) refuse('bad_pair_name', `A name in ${what} isn’t one that can be used.`)
     const key = name as string
-    if (raw.keep === true) {
+    if (raw.retain === true) {
       const v = own(old, key)
       if (typeof v !== 'string') refuse('nothing_to_keep', `${key} has no value on the server to keep. Give it one.`)
       out[key] = v as string
       continue
     }
-    const value = raw.value
+    const value = raw.setTo
     if (typeof value !== 'string' || value.length > VALUE_MAX || CONTROL.test(value)) refuse('bad_pair_value', `The value of ${key} can’t be used.`)
     if ((value as string).length) secrets.push(value as string)
     out[key] = value as string
@@ -79,13 +80,14 @@ function pairs(list: unknown, nameRule: RegExp, was: unknown, what: string, secr
 export type Form = { name: string; config: RawConfig; secrets: string[]; clientSecret: string | null }
 
 /**
- * A form's server as Claude Code stores it, checked here and not only in the app. [original]: the entry being
+ * A form's server as Claude Code stores it, checked here and not only in the app. The body's names are the wire's (handle,
+ * connectVia, launcher, arguments, variables, link, headers, oauth, waitLimit). [original]: the entry being
  * edited, whose values stand for anything the form sends back as kept or masked, and whose other fields carry over.
  */
 export function formConfig(body: Record<string, unknown>, original: RawConfig | null = null): Form {
-  const name = body.name
-  if (typeof name !== 'string' || !NEW_NAME.test(name)) refuse('bad_name', 'A name is letters, numbers, dashes and underscores, up to 64.')
-  const transport = body.transport
+  const name = body.handle
+  if (typeof name !== 'string' || !NEW_NAME.test(name)) refuse('handle_wrong', 'A name is letters, numbers, dashes and underscores, up to 64.')
+  const transport = body.connectVia
   if (transport !== 'stdio' && transport !== 'http' && transport !== 'sse') refuse('bad_transport', 'A server is stdio, HTTP or SSE.')
   const secrets: string[] = []
   const sameType = original !== null && transportOf(original) === transport
@@ -94,23 +96,23 @@ export function formConfig(body: Record<string, unknown>, original: RawConfig | 
   for (const k of ['command', 'args', 'env', 'url', 'headers']) delete kept[k]
   const config: RawConfig = { ...kept, type: transport as string }
   if (transport === 'stdio') {
-    const command = body.command
+    const command = body.launcher
     if (typeof command !== 'string' || !command.trim() || command.length > COMMAND_MAX || CONTROL.test(command)) refuse('bad_command', 'That command can’t be used.')
     if (command === MASK || (command as string).includes(MASK)) {
       if (!sameType || typeof own(original!, 'command') !== 'string') refuse('masked_unknown', 'That still has a mask in it that this server didn’t give out.')
       config.command = own(original!, 'command')
     } else config.command = (command as string).trim()
-    const args = body.args ?? []
+    const args = body.arguments ?? []
     if (!Array.isArray(args) || args.length > ARGS_MAX || args.some((a) => typeof a !== 'string' || a.length > VALUE_MAX || CONTROL.test(a))) refuse('bad_args', 'Those arguments can’t be used.')
     const was = sameType && Array.isArray(own(original!, 'args')) ? (own(original!, 'args') as unknown[]).filter((a): a is string => typeof a === 'string') : []
     const restored = restoreArgs(args as string[], was)
     if (restored === null) refuse('masked_unknown', 'An argument still has a mask in it that this server didn’t give out.')
     if (restored!.length) config.args = restored
-    const env = pairs(body.env, ENV_NAME, sameType ? own(original!, 'env') : null, 'environment variables', secrets)
+    const env = pairs(body.variables, ENV_NAME, sameType ? own(original!, 'env') : null, 'environment variables', secrets)
     if (env) config.env = env
   } else {
-    let url = body.url
-    if (typeof url !== 'string' || url.length > VALUE_MAX) refuse('bad_url', 'That address can’t be used.')
+    let url = body.link
+    if (typeof url !== 'string' || url.length > VALUE_MAX) refuse('address_wrong', 'That address can’t be used.')
     if ((url as string).includes(MASK)) {
       const was = sameType ? own(original!, 'url') : null
       if (typeof was !== 'string' || maskUrl(was) !== url) refuse('masked_unknown', 'That address still has a mask in it that this server didn’t give out.')
@@ -121,8 +123,8 @@ export function formConfig(body: Record<string, unknown>, original: RawConfig | 
         parsed = new URL(url as string)
       } catch {}
       // `${VAR}` is Claude Code's to expand, in a URL too, so only a URL with none has to parse.
-      if ((!parsed || !['http:', 'https:'].includes(parsed.protocol)) && !(url as string).includes('${')) refuse('bad_url', 'An address starts with http:// or https://.')
-      if (CONTROL.test(url as string)) refuse('bad_url', 'That address can’t be used.')
+      if ((!parsed || !['http:', 'https:'].includes(parsed.protocol)) && !(url as string).includes('${')) refuse('address_wrong', 'An address starts with http:// or https://.')
+      if (CONTROL.test(url as string)) refuse('address_wrong', 'That address can’t be used.')
       if (parsed?.password) secrets.push(parsed.password)
     }
     config.url = url
@@ -153,10 +155,10 @@ export function formConfig(body: Record<string, unknown>, original: RawConfig | 
       secrets.push(o.clientSecret)
     }
   }
-  if (body.timeout !== undefined && body.timeout !== null) {
-    if (typeof body.timeout !== 'number' || !Number.isInteger(body.timeout) || body.timeout < 1000 || body.timeout > 86_400_000) refuse('bad_timeout', 'A timeout is at least a second.')
-    config.timeout = body.timeout
-  } else if (body.timeout === null) delete config.timeout
+  if (body.waitLimit !== undefined && body.waitLimit !== null) {
+    if (typeof body.waitLimit !== 'number' || !Number.isInteger(body.waitLimit) || body.waitLimit < 1000 || body.waitLimit > 86_400_000) refuse('bad_timeout', 'A timeout is at least a second.')
+    config.timeout = body.waitLimit
+  } else if (body.waitLimit === null) delete config.timeout
   if (JSON.stringify(config).length > ENTRY_MAX) refuse('too_big', 'That server’s settings are too long.')
   return { name: name as string, config, secrets, clientSecret }
 }
@@ -201,7 +203,7 @@ export function runCli(bin: string, args: string[], cwd: string, env: Record<str
 
 const claudeBin = () => {
   const bin = findClaude()
-  if (!bin) throw new McpRefused(409, 'no_claude', `Claude Code isn’t installed on this ${MACHINE}.`)
+  if (!bin) throw new McpRefused(409, 'claude_missing', `Claude Code isn’t installed on this ${MACHINE}.`)
   return bin
 }
 
@@ -229,7 +231,10 @@ const failed = (r: CliResult, secrets: readonly string[], fallback: string) => n
 type LastOp = 'add' | 'remove' | 'edit'
 /** The last change, whole: an entry's secrets are in it, so it's kept as a settings backup is, 0600 in a 0700 folder. */
 type Last = { op: LastOp; name: string; scope: Scope; folder: string | null; before: RawConfig | null; after: RawConfig | null }
-export type McpUndo = { op: LastOp; name: string; scope: Scope; folder: string | null; needsCheck: boolean; command: string | null }
+/** What Undo would do, as a phone reads it. */
+export type McpUndo = { operation: string; handle: string; reach: WireScope; directory: string | null; needsCheck: boolean; launcher: string | null }
+/** The last change's kind, as a phone reads it. */
+export const OPERATION: Record<LastOp, string> = { add: 'insert', remove: 'drop', edit: 'reword' }
 
 const lastFile = (agent: string) => join(backupDir(), `mcp-last-${agent}.json`)
 
@@ -257,7 +262,7 @@ export async function undoOffer(id: (path: string | null) => string | null): Pro
   if (!last) return null
   const now = await findConfig(last.name, last.scope, last.folder)
   if (!isDeepStrictEqual(now?.config ?? null, last.after)) return null
-  return { op: last.op, name: last.name, scope: last.scope, folder: id(last.folder), needsCheck: last.before !== null && changesWhatRuns(last.after, last.before), command: last.before ? commandLine(last.before) : null }
+  return { operation: OPERATION[last.op], handle: last.name, reach: scopeOut(last.scope), directory: id(last.folder), needsCheck: last.before !== null && changesWhatRuns(last.after, last.before), launcher: last.before ? commandLine(last.before) : null }
 }
 
 // ── The changes ──────────────────────────────────────────────────────────
@@ -300,37 +305,38 @@ export const scopeOf = (v: unknown): Scope => {
   return v as Scope
 }
 
-export type Changed = { ok: true; name: string; scope: Scope; hash: string | null }
+/** A change's answer, in the wire's names. */
+export type Changed = { success: true; handle: string; reach: WireScope; digest: string | null }
 
-/** POST /v1/agents/mcp/servers: a new server, in the scope and folder asked. */
+/** POST /api/engines/tool-servers: a new server, in the scope and folder asked. */
 export function addServer(body: Record<string, unknown>, scope: Scope, folder: string | null): Promise<Changed> {
   return serial(async () => {
     const form = formConfig(body)
     if (changesWhatRuns(null, form.config) && body.confirmRun !== true) refuse('confirm_run', 'Adding this runs a program on the server. Confirm it first.', 403)
     projectFileOk(scope, folder)
-    if (await findConfig(form.name, scope, folder)) refuse('exists', 'There’s already a server of that name there.', 409)
+    if (await findConfig(form.name, scope, folder)) refuse('taken_already', 'There’s already a server of that name there.', 409)
     await addJson(form.name, scope, folder, form.config, form.clientSecret, form.secrets)
     const after = await findConfig(form.name, scope, folder)
     if (!after) throw new McpRefused(502, 'cli_failed', 'Claude Code didn’t save that server.')
     saveLast('claude', { op: 'add', name: form.name, scope, folder, before: null, after: after.config as RawConfig })
-    log(`mcp: added ${form.name} (${scope}, ${String(body.transport)})`)
-    return { ok: true, name: form.name, scope, hash: configHash(after.config) }
+    log(`mcp: added ${form.name} (${scope}, ${String(body.connectVia)})`)
+    return { success: true, handle: form.name, reach: scopeOut(scope), digest: configHash(after.config) }
   })
 }
 
 /**
- * PUT /v1/agents/mcp/servers. Claude Code has no edit: it's a remove and an add, in its own commands, and if
+ * PUT /api/engines/tool-servers. Claude Code has no edit: it's a remove and an add, in its own commands, and if
  * the add fails the old entry goes back. Against [expected], the version the phone read.
  */
 export function editServer(body: Record<string, unknown>, scope: Scope, folder: string | null): Promise<Changed> {
   return serial(async () => {
-    const found = typeof body.name === 'string' ? await findConfig(body.name, scope, folder) : null
+    const found = typeof body.handle === 'string' ? await findConfig(body.handle, scope, folder) : null
     if (!found || !isTable(found.config)) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     if (body.expected !== configHash(found.config)) throw new McpRefused(409, 'file_changed', 'That server changed on the server since this was read. Nothing was written.')
     const form = formConfig(body, found.config)
     if (changesWhatRuns(found.config, form.config) && body.confirmRun !== true) refuse('confirm_run', 'This changes what runs on the server. Confirm it first.', 403)
     projectFileOk(scope, folder)
-    if (isDeepStrictEqual(found.config, form.config) && !form.clientSecret) return { ok: true, name: form.name, scope, hash: configHash(found.config) }
+    if (isDeepStrictEqual(found.config, form.config) && !form.clientSecret) return { success: true, handle: form.name, reach: scopeOut(scope), digest: configHash(found.config) }
     await removeOne(form.name, scope, folder)
     try {
       await addJson(form.name, scope, folder, form.config, form.clientSecret, form.secrets)
@@ -342,26 +348,26 @@ export function editServer(body: Record<string, unknown>, scope: Scope, folder: 
     if (!after) throw new McpRefused(502, 'cli_failed', 'Claude Code didn’t save that server.')
     saveLast('claude', { op: 'edit', name: form.name, scope, folder, before: found.config, after: after.config as RawConfig })
     log(`mcp: changed ${form.name} (${scope})`)
-    return { ok: true, name: form.name, scope, hash: configHash(after.config) }
+    return { success: true, handle: form.name, reach: scopeOut(scope), digest: configHash(after.config) }
   })
 }
 
-/** POST /v1/agents/mcp/servers/remove. No confirm: it stops something running, and Undo can put it back. */
+/** POST /api/engines/tool-servers/drop. No confirm: it stops something running, and Undo can put it back. */
 export function removeServer(body: Record<string, unknown>, scope: Scope, folder: string | null): Promise<Changed> {
   return serial(async () => {
-    const found = typeof body.name === 'string' ? await findConfig(body.name, scope, folder) : null
+    const found = typeof body.handle === 'string' ? await findConfig(body.handle, scope, folder) : null
     if (!found) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     if (body.expected !== configHash(found.config)) throw new McpRefused(409, 'file_changed', 'That server changed on the server since this was read. Nothing was written.')
     projectFileOk(scope, folder)
-    await removeOne(body.name as string, scope, folder)
-    saveLast('claude', { op: 'remove', name: body.name as string, scope, folder, before: found.config as RawConfig, after: null })
-    log(`mcp: removed ${String(body.name)} (${scope})`)
-    return { ok: true, name: body.name as string, scope, hash: null }
+    await removeOne(body.handle as string, scope, folder)
+    saveLast('claude', { op: 'remove', name: body.handle as string, scope, folder, before: found.config as RawConfig, after: null })
+    log(`mcp: removed ${String(body.handle)} (${scope})`)
+    return { success: true, handle: body.handle as string, reach: scopeOut(scope), digest: null }
   })
 }
 
-/** POST /v1/agents/mcp/undo: the last add, edit or remove, one step, if nothing's changed that entry since. */
-export function undoLast(body: Record<string, unknown>): Promise<{ ok: true; name: string; scope: Scope; op: LastOp }> {
+/** POST /api/engines/tool-servers/revert: the last add, edit or remove, one step, if nothing's changed that entry since. */
+export function undoLast(body: Record<string, unknown>): Promise<{ success: true; handle: string; reach: WireScope; operation: string }> {
   return serial(async () => {
     const last = readLast('claude')
     if (!last) throw new McpRefused(409, 'nothing_to_undo', 'There’s no change here to undo.')
@@ -375,7 +381,7 @@ export function undoLast(body: Record<string, unknown>): Promise<{ ok: true; nam
     }
     dropLast('claude')
     log(`mcp: undid the ${last.op} of ${last.name} (${last.scope})`)
-    return { ok: true, name: last.name, scope: last.scope, op: last.op }
+    return { success: true, handle: last.name, reach: scopeOut(last.scope), operation: OPERATION[last.op] }
   })
 }
 
@@ -391,17 +397,17 @@ function setInList(text: string, key: string, name: string, present: boolean): s
 }
 
 /**
- * POST /v1/agents/mcp/approval: Yes or No to a project's server, written where Claude Code's own dialog writes it.
+ * POST /api/engines/tool-servers/trust: Yes or No to a project's server, written where Claude Code's own dialog writes it.
  * Yes runs what `.mcp.json` says from then on, so it needs the claim of a check. Claude Code doesn't read a
  * folder's own approvals until the folder is trusted, and trusting a folder isn't for this route to do:
  * that's the first thing a session there asks, and it covers more than servers.
  */
-export function setApproval(body: Record<string, unknown>, folder: string): Promise<{ ok: true; name: string; approval: 'approved' | 'rejected' }> {
+export function setApproval(body: Record<string, unknown>, folder: string): Promise<{ success: true; handle: string; permit: 'approved' | 'turned_down' }> {
   return serial(async () => {
-    const name = body.name
-    if (typeof name !== 'string' || !NEW_NAME.test(name)) refuse('bad_name', 'That isn’t a server’s name.')
+    const name = body.handle
+    if (typeof name !== 'string' || !NEW_NAME.test(name)) refuse('handle_wrong', 'That isn’t a server’s name.')
     const yes = body.approved === true
-    if (!yes && body.approved !== false) refuse('bad_request', 'Say yes or no.')
+    if (!yes && body.approved !== false) refuse('malformed_request', 'Say yes or no.')
     if (!(await findConfig(name as string, 'project', folder))) throw new McpRefused(404, 'no_server', 'That server isn’t in this folder’s .mcp.json.')
     if (yes && body.confirmRun !== true) refuse('confirm_run', 'Approving this runs a program on the server. Confirm it first.', 403)
     const { root } = await readClaudeConfig()
@@ -428,16 +434,16 @@ export function setApproval(body: Record<string, unknown>, folder: string): Prom
       throw new McpRefused(500, 'write_failed', 'That couldn’t be written. Nothing changed.')
     }
     log(`mcp: ${yes ? 'approved' : 'turned down'} ${String(name)} in a folder's .mcp.json`)
-    return { ok: true, name: name as string, approval: yes ? 'approved' : 'rejected' }
+    return { success: true, handle: name as string, permit: yes ? 'approved' : 'turned_down' }
   })
 }
 
-/** POST /v1/agents/mcp/reset-choices: `claude mcp reset-project-choices` in that folder. Every approval and No there goes; each server asks again. */
-export function resetChoices(folder: string): Promise<{ ok: true }> {
+/** POST /api/engines/tool-servers/forget-trust: `claude mcp reset-project-choices` in that folder. Every approval and No there goes; each server asks again. */
+export function resetChoices(folder: string): Promise<{ success: true }> {
   return serial(async () => {
     const r = await claude(['mcp', 'reset-project-choices'], folder)
     if (r.code !== 0) throw failed(r, [], 'Claude Code didn’t reset them.')
-    return { ok: true }
+    return { success: true }
   })
 }
 
@@ -471,7 +477,7 @@ async function loginTerminal(bin: string, args: string[], cwd: string): Promise<
       const pty = (await import('node-pty')).default
       spawnPty = pty.spawn as unknown as PtySpawn
     } catch {
-      throw new McpRefused(409, 'no_terminal', 'This server can’t run a terminal for the sign-in. Run the command on the server instead.')
+      throw new McpRefused(409, 'tty_missing', 'This server can’t run a terminal for the sign-in. Run the command on the server instead.')
     }
   }
   const child = spawnPty(bin, args, { cwd, env: childEnv({}), cols: 2000, rows: 50, name: 'xterm-256color' })
@@ -492,9 +498,10 @@ function reapLogins(): void {
   }
 }
 
-export type LoginStart = { ok: true; done: boolean; login?: string; url?: string; words?: string }
+/** The sign-in's answer, in the wire's names. */
+export type LoginStart = { success: true; finished: boolean; signinFlow?: string; link?: string; phrase?: string }
 
-/** POST /v1/agents/mcp/login: starts it, and answers with the page to open, or with what was said if there's no sign-in to do. */
+/** POST /api/engines/tool-servers/signin: starts it, and answers with the page to open, or with what was said if there's no sign-in to do. */
 export async function loginStart(name: string, folder: string, cmd?: { bin: string; args: string[] }): Promise<LoginStart> {
   reapLogins()
   const bin = cmd?.bin ?? claudeBin()
@@ -507,11 +514,11 @@ export async function loginStart(name: string, folder: string, cmd?: { bin: stri
     const url = URL_IN_TEXT.exec(login.output())?.[0]
     if (url) {
       logins.set(login.id, login)
-      return { ok: true, done: false, login: login.id, url }
+      return { success: true, finished: false, signinFlow: login.id, link: url }
     }
     if (exited !== null) {
       const words = cliWords({ code: exited, stdout: login.output(), stderr: '' })
-      if (exited === 0) return { ok: true, done: true, ...(words ? { words } : {}) }
+      if (exited === 0) return { success: true, finished: true, ...(words ? { phrase: words } : {}) }
       throw new McpRefused(502, 'cli_failed', words ?? 'The sign-in didn’t start.')
     }
     if (Date.now() >= end) {
@@ -522,12 +529,12 @@ export async function loginStart(name: string, folder: string, cmd?: { bin: stri
   }
 }
 
-/** POST /v1/agents/mcp/login/finish: the address the browser ended at, typed into the sign-in that's waiting. */
-export async function loginFinish(body: Record<string, unknown>): Promise<{ ok: true; words?: string }> {
-  const id = body.login
+/** POST /api/engines/tool-servers/signin/complete: the address the browser ended at, typed into the sign-in that's waiting. */
+export async function loginFinish(body: Record<string, unknown>): Promise<{ success: true; phrase?: string }> {
+  const id = body.signinFlow
   const login = typeof id === 'string' ? logins.get(id) : undefined
-  if (!login) throw new McpRefused(404, 'no_login', 'That sign-in has ended. Start it again.')
-  const address = body.address
+  if (!login) throw new McpRefused(404, 'signin_missing', 'That sign-in has ended. Start it again.')
+  const address = body.ip
   let parsed: URL | null = null
   try {
     parsed = typeof address === 'string' && address.length <= 8192 && !CONTROL.test(address) ? new URL(address.trim()) : null
@@ -542,23 +549,23 @@ export async function loginFinish(body: Record<string, unknown>): Promise<{ ok: 
   }
   logins.delete(login.id)
   if (code !== 0) throw new McpRefused(502, 'cli_failed', cliWords({ code, stdout: login.output(), stderr: '' }) ?? 'The sign-in didn’t finish.')
-  return { ok: true }
+  return { success: true }
 }
 
-/** POST /v1/agents/mcp/login/cancel. */
-export function loginCancel(body: Record<string, unknown>): { ok: true } {
-  const id = body.login
+/** POST /api/engines/tool-servers/signin/abandon. */
+export function loginCancel(body: Record<string, unknown>): { success: true } {
+  const id = body.signinFlow
   const login = typeof id === 'string' ? logins.get(id) : undefined
   login?.kill()
   if (login) logins.delete(login.id)
-  return { ok: true }
+  return { success: true }
 }
 
-/** POST /v1/agents/mcp/logout: `claude mcp logout`, its stored sign-in gone. */
-export function logout(name: string, folder: string): Promise<{ ok: true }> {
+/** POST /api/engines/tool-servers/signout: `claude mcp logout`, its stored sign-in gone. */
+export function logout(name: string, folder: string): Promise<{ success: true }> {
   return serial(async () => {
     const r = await claude(['mcp', 'logout', name], folder)
     if (r.code !== 0) throw failed(r, [], 'Claude Code didn’t sign out of that server.')
-    return { ok: true }
+    return { success: true }
   })
 }

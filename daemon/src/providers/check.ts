@@ -26,24 +26,24 @@ export function checkUrl(baseUrl: string, suffix: '/v1/key' | '/v1/models'): URL
 
 function textFor(state: CheckState, name: string, models: string[] | null, balance: ProviderBalance | null): string {
   switch (state) {
-    case 'ok':
-      if (balance && balance.remaining !== null) return `Key works. $${balance.remaining.toFixed(2)} left.`
+    case 'fine':
+      if (balance && balance.leftOver !== null) return `Key works. $${balance.leftOver.toFixed(2)} left.`
       if (models && models.length === 1) return 'Key works. 1 model.'
       if (models && models.length > 1) return `Key works. ${models.length} models.`
       return 'Key works.'
-    case 'bad_key': return `${name} refused this key.`
-    case 'no_credit': return `${name} is out of credits.`
-    case 'limited': return `${name} is rate limiting this key. Try again in a minute.`
-    case 'not_found': return 'Something answers there, but not as an Anthropic-compatible API. Check the address.'
-    case 'unreachable': return 'Nothing answers at this address.'
+    case 'key_refused': return `${name} refused this key.`
+    case 'credit_out': return `${name} is out of credits.`
+    case 'capped': return `${name} is rate limiting this key. Try again in a minute.`
+    case 'nothing_there': return 'Something answers there, but not as an Anthropic-compatible API. Check the address.'
+    case 'no_route': return 'Nothing answers at this address.'
   }
 }
 
 function stateOf(status: number): CheckState | null {
-  if (status === 401 || status === 403) return 'bad_key'
-  if (status === 402) return 'no_credit'
-  if (status === 429) return 'limited'
-  if (status === 404 || status === 405) return 'not_found'
+  if (status === 401 || status === 403) return 'key_refused'
+  if (status === 402) return 'credit_out'
+  if (status === 429) return 'capped'
+  if (status === 404 || status === 405) return 'nothing_there'
   return null
 }
 
@@ -53,13 +53,13 @@ export function openProviderCheck(host: CheckHost): ProviderChecker {
     const name = trimmed || (o.kind === 'openrouter' ? 'OpenRouter' : 'The provider')
     const key = typeof o.apiKey === 'string' && o.apiKey.trim() !== '' ? o.apiKey : null
     const answer = (state: CheckState, models: string[] | null = null, balance: ProviderBalance | null = null): ProviderCheck =>
-      ({ state, text: textFor(state, name, models, balance), models, balance, checkedAt: now })
+      ({ condition: state, content: textFor(state, name, models, balance), llms: models, credit: balance, verifiedTime: now })
 
     const openRouter = o.kind === 'openrouter'
-    if (openRouter && key === null) return answer('bad_key')
+    if (openRouter && key === null) return answer('key_refused')
 
     const url = checkUrl(typeof o.baseUrl === 'string' ? o.baseUrl : '', openRouter ? '/v1/key' : '/v1/models')
-    if (!url) return answer('unreachable')
+    if (!url) return answer('no_route')
 
     const headers: Record<string, string> = { accept: 'application/json' }
     if (key !== null) {
@@ -75,7 +75,7 @@ export function openProviderCheck(host: CheckHost): ProviderChecker {
       res = await host.fetch(url, getInit(headers))
     } catch (e) {
       host.log(`provider check: unreachable ${errorName(e)}`)
-      return answer('unreachable')
+      return answer('no_route')
     }
 
     if (res.status < 200 || res.status > 299) {
@@ -83,15 +83,15 @@ export function openProviderCheck(host: CheckHost): ProviderChecker {
       const state = stateOf(res.status)
       if (state) return answer(state)
       host.log(`provider check: answered ${res.status}`)
-      return answer('unreachable')
+      return answer('no_route')
     }
 
     const body = await readJson(res)
     if (openRouter) {
       const balance = parseKey(body, now)
-      return balance ? answer('ok', null, balance) : answer('not_found')
+      return balance ? answer('fine', null, balance) : answer('nothing_there')
     }
-    return answer('ok', modelIds(body))
+    return answer('fine', modelIds(body))
   }
 
   async function checkProvider(o: CheckInput, now: number = Date.now()): Promise<ProviderCheck> {
@@ -100,7 +100,7 @@ export function openProviderCheck(host: CheckHost): ProviderChecker {
     } catch (e) {
       // Never throws: anything unexpected reads as nothing answering.
       try { host.log(`provider check: unreachable ${errorName(e)}`) } catch { /* the log itself failed */ }
-      return { state: 'unreachable', text: textFor('unreachable', '', null, null), models: null, balance: null, checkedAt: now }
+      return { condition: 'no_route', content: textFor('no_route', '', null, null), llms: null, credit: null, verifiedTime: now }
     }
   }
 

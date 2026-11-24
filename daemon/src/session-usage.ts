@@ -17,7 +17,7 @@ const reader = openSessionUsage({
   windowsFile: join(SUPPORT, 'context-windows.json'),
   usage: () => {
     const u = getUsage()
-    return { fiveHour: u.fiveHour, sevenDay: u.sevenDay, source: u.source }
+    return { shortWindow: u.shortWindow, weeklyWindow: u.weeklyWindow, comesFrom: u.comesFrom }
   },
   isSubscription: (id) => isSubscription(id),
 })

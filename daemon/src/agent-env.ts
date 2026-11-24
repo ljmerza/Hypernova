@@ -100,27 +100,30 @@ const pairOf = (v: Stored): readonly [Stored, Stored] | null => {
 const isOn = (v: Stored, pair: readonly [Stored, Stored]) => v === pair[0]
 
 /** A value as it may leave. A count under a name like MAX_TOKENS isn't a secret, nor is a flag under any name. */
-export function shownValue(name: string, v: Stored): { masked: boolean; value?: string } {
+export function shownValue(name: string, v: Stored): { isHidden: boolean; setTo?: string } {
   const text = String(v)
-  if (pairOf(v)) return { masked: false, value: text }
-  if (/_TOKENS$/.test(name.toUpperCase()) && /^\d{1,9}$/.test(text)) return { masked: false, value: text }
-  if (secretName(name)) return { masked: true }
+  if (pairOf(v)) return { isHidden: false, setTo: text }
+  if (/_TOKENS$/.test(name.toUpperCase()) && /^\d{1,9}$/.test(text)) return { isHidden: false, setTo: text }
+  if (secretName(name)) return { isHidden: true }
   const clean = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(text) ? maskUrl(text) : maskText(text)
-  if (clean === text) return text.length > 512 ? { masked: true } : { masked: false, value: text }
+  if (clean === text) return text.length > 512 ? { isHidden: true } : { isHidden: false, setTo: text }
   // Only the secret part masked, where that leaves anything worth reading.
-  return clean.replaceAll(MASK, '').trim() ? { masked: true, value: clean.slice(0, 512) } : { masked: true }
+  return clean.replaceAll(MASK, '').trim() ? { isHidden: true, setTo: clean.slice(0, 512) } : { isHidden: true }
 }
 
 const nameSendable = (n: string) => ENV_NAME.test(n) && maskText(n) === n
 
-export type EnvRow = { name: string; scope: string; masked: boolean; value?: string; flag?: boolean; effective: boolean; overriddenBy?: string; guarded: boolean; refused: boolean }
-export type EnvFile = { scope: string; where: string; state: 'ok' | 'missing' | 'malformed' | 'link' | 'unreadable'; hash: string | null }
-export type EnvUndo = { name: string; scope: string; folder: string | null; needsCheck: boolean; change: string }
+/** A variable as phones see it (the wire's names). */
+export type EnvRow = { handle: string; reach: string; isHidden: boolean; setTo?: string; isToggle?: boolean; effective: boolean; overriddenBy?: string; guarded: boolean; blockedName: boolean }
+/** A settings file as phones see it; its condition: fine, absent, malformed, link or cannot_read. */
+export type EnvFile = { reach: string; place: string; condition: 'fine' | 'absent' | 'malformed' | 'link' | 'cannot_read'; digest: string | null }
+/** The undo a phone is offered (the wire's Undo). */
+export type EnvUndo = { handle: string; reach: string; directory: string | null; needsCheck: boolean; edit: string }
 
 function rowOf(name: string, scope: string, v: Stored): EnvRow {
   const guard = guardOf(name)
   const pair = pairOf(v)
-  return { name, scope, ...shownValue(name, v), ...(pair ? { flag: isOn(v, pair) } : {}), effective: true, guarded: guard === 'guarded', refused: guard === 'refused' }
+  return { handle: name, reach: scope, ...shownValue(name, v), ...(pair ? { isToggle: isOn(v, pair) } : {}), effective: true, guarded: guard === 'guarded', blockedName: guard === 'refused' }
 }
 
 const storable = (v: unknown): v is Stored => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
@@ -148,19 +151,19 @@ function whereOf(scope: ClaudeScope, folderName: string): string {
   return `${folderName}/.claude/${scope === 'project' ? 'settings.json' : 'settings.local.json'}`
 }
 
-function readFile(file: string): { state: EnvFile['state']; hash: string | null; env: Record<string, unknown> } {
+function readFile(file: string): { state: EnvFile['condition']; hash: string | null; env: Record<string, unknown> } {
   let cur
   try {
     cur = readCurrent(file)
   } catch (e) {
-    return { state: (e as McpRefused).code === 'file_is_link' ? 'link' : 'unreadable', hash: null, env: {} }
+    return { state: (e as McpRefused).code === 'file_is_link' ? 'link' : 'cannot_read', hash: null, env: {} }
   }
-  if (!cur) return { state: 'missing', hash: null, env: {} }
+  if (!cur) return { state: 'absent', hash: null, env: {} }
   const text = textOf(cur.bytes)
   const doc = text === null ? null : parseTable(text)
   if (!doc) return { state: 'malformed', hash: cur.hash, env: {} }
   const env = own(doc, 'env')
-  return { state: 'ok', hash: cur.hash, env: isTable(env) ? env : {} }
+  return { state: 'fine', hash: cur.hash, env: isTable(env) ? env : {} }
 }
 
 export async function claudeEnv(folder: string, folderLabel: string, dir: string = CLAUDE_DIR) {
@@ -172,7 +175,7 @@ export async function claudeEnv(folder: string, folderLabel: string, dir: string
     // In the home folder, a project's file is the user's own.
     if (scope === 'project' && same(file, claudeFile('user', folder, dir))) continue
     const r = readFile(file)
-    files.push({ scope, where: whereOf(scope, folderLabel), state: r.state, hash: r.hash })
+    files.push({ reach: scope, place: whereOf(scope, folderLabel), condition: r.state, digest: r.hash })
     for (const [name, v] of Object.entries(r.env)) {
       if (!nameSendable(name) || !storable(v)) {
         hidden++
@@ -183,15 +186,15 @@ export async function claudeEnv(folder: string, folderLabel: string, dir: string
   }
   // Compared as Claude Code does, in capitals.
   const winner = new Map<string, string>()
-  for (const scope of CLAUDE_SCOPES) for (const row of rows) if (row.scope === scope) winner.set(row.name.toUpperCase(), scope)
+  for (const scope of CLAUDE_SCOPES) for (const row of rows) if (row.reach === scope) winner.set(row.handle.toUpperCase(), scope)
   for (const row of rows) {
-    const top = winner.get(row.name.toUpperCase())!
-    if (top !== row.scope) {
+    const top = winner.get(row.handle.toUpperCase())!
+    if (top !== row.reach) {
       row.effective = false
       row.overriddenBy = top
     }
   }
-  return { agent: 'claude' as const, files, vars: rows, hidden }
+  return { engine: 'claude' as const, documents: files, vars: rows, notShown: hidden }
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────────
@@ -214,14 +217,14 @@ function readLast(agent: Agent): Last | null {
   }
 }
 
-const words = (name: string, v: Stored | null) => (v === null ? '(not set)' : (shownValue(name, v).value ?? MASK))
+const words = (name: string, v: Stored | null) => (v === null ? '(not set)' : (shownValue(name, v).setTo ?? MASK))
 export const changeWords = (name: string, from: Stored | null, to: Stored | null) => `${name}: ${words(name, from)} → ${words(name, to)}`
 
 function offerFrom(last: Last | null, currentHash: string | null, id: (p: string | null) => string | null): EnvUndo | null {
   if (!last || last.wrote !== currentHash) return null
   // What would put a refused one back stays on the server's backup.
   if (last.before !== null && guardOf(last.name) === 'refused') return null
-  return { name: last.name, scope: last.scope, folder: id(last.folderPath), needsCheck: guardOf(last.name) === 'guarded', change: changeWords(last.name, last.after, last.before) }
+  return { handle: last.name, reach: last.scope, directory: id(last.folderPath), needsCheck: guardOf(last.name) === 'guarded', edit: changeWords(last.name, last.after, last.before) }
 }
 
 export function claudeUndoOffer(id: (p: string | null) => string | null): EnvUndo | null {
@@ -240,14 +243,14 @@ const refuse = (status: number, code: string, message: string): never => {
   throw new McpRefused(status, code, message)
 }
 
-/** What a request wants of [name]: its checks, the same for both agents. */
+/** What a request wants of [name]: its checks, the same for both agents. The body's names: handle, setTo, flip. */
 function wanted(body: Record<string, unknown>, removing: boolean): { name: string; value?: string; flip: boolean } {
-  const name = body.name
-  if (typeof name !== 'string' || !ENV_NAME.test(name)) refuse(400, 'bad_name', 'A name is letters, numbers and underscores, and doesn’t start with a number.')
+  const name = body.handle
+  if (typeof name !== 'string' || !ENV_NAME.test(name)) refuse(400, 'handle_wrong', 'A name is letters, numbers and underscores, and doesn’t start with a number.')
   if (removing) return { name: name as string, flip: false }
   if (body.flip === true) return { name: name as string, flip: true }
-  const value = body.value
-  if (typeof value !== 'string' || value.length > VALUE_MAX || CONTROL.test(value)) refuse(400, 'bad_value', 'That value can’t be used: it has to be one line of text.')
+  const value = body.setTo
+  if (typeof value !== 'string' || value.length > VALUE_MAX || CONTROL.test(value)) refuse(400, 'setting_wrong', 'That value can’t be used: it has to be one line of text.')
   if ((value as string).includes(MASK)) refuse(400, 'masked_value', 'That still has a mask in it. Type the new value, or leave it as it is.')
   return { name: name as string, value: value as string, flip: false }
 }
@@ -301,7 +304,7 @@ function writeClaude(file: string, scope: string, folderPath: string | null, nam
 export function claudeSet(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
     const want = wanted(body, false)
-    const scope = claudeScopeOf(body.scope)
+    const scope = claudeScopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
     const cur = readChecked(file)
     if ((cur?.hash ?? null) !== (body.expected ?? null)) throw stale()
@@ -315,14 +318,14 @@ export function claudeSet(body: Record<string, unknown>, folder: string, dir: st
     } else to = want.value as string
     allowed(want.name, false, body, from, to)
     const hash = writeClaude(file, scope, scope === 'user' ? null : folder, want.name, to, cur, from, body.expected)
-    return { ok: true, name: want.name, scope, hash, ...rowBits(want.name, to) }
+    return { success: true, handle: want.name, reach: scope, digest: hash, ...rowBits(want.name, to) }
   })
 }
 
 export function claudeRemove(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
     const want = wanted(body, true)
-    const scope = claudeScopeOf(body.scope)
+    const scope = claudeScopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
     const cur = readChecked(file)
     if ((cur?.hash ?? null) !== (body.expected ?? null)) throw stale()
@@ -331,13 +334,13 @@ export function claudeRemove(body: Record<string, unknown>, folder: string, dir:
     const from = storable(own(env, want.name)) ? (own(env, want.name) as Stored) : null
     if (guardOf(want.name) !== 'refused') allowed(want.name, true, body, from, null)
     const hash = writeClaude(file, scope, scope === 'user' ? null : folder, want.name, null, cur, from, body.expected)
-    return { ok: true, name: want.name, scope, hash }
+    return { success: true, handle: want.name, reach: scope, digest: hash }
   })
 }
 
 const rowBits = (name: string, v: Stored) => {
   const pair = pairOf(v)
-  return { ...shownValue(name, v), ...(pair ? { flag: isOn(v, pair) } : {}) }
+  return { ...shownValue(name, v), ...(pair ? { isToggle: isOn(v, pair) } : {}) }
 }
 
 function readChecked(file: string) {
@@ -378,7 +381,7 @@ export function claudeUndo(body: Record<string, unknown>) {
     }
     rmSync(lastFile('claude'), { force: true })
     log(`agent env: claude ${last!.name} (${last!.scope}) undone`)
-    return { ok: true, name: last!.name, scope: last!.scope, hash }
+    return { success: true, handle: last!.name, reach: last!.scope, digest: hash }
   })
 }
 
@@ -417,7 +420,7 @@ export async function codexEnv() {
     rows.push(row)
   }
   const last = readLast('codex')
-  return { agent: 'codex' as const, files: [{ scope: 'user', where: '~/.codex/config.toml', state: 'ok' as const, hash: version }], vars: rows, hidden, undo: offerFrom(last, version, () => null) }
+  return { engine: 'codex' as const, documents: [{ reach: 'user', place: '~/.codex/config.toml', condition: 'fine' as const, digest: version }], vars: rows, notShown: hidden, undo: offerFrom(last, version, () => null) }
 }
 
 async function codexWrite(req: (m: string, p?: unknown) => Promise<any>, name: string, to: Stored | null, version: string | null): Promise<string | null> {
@@ -449,7 +452,7 @@ export function codexSet(body: Record<string, unknown>) {
       const hash = await codexWrite(req, want.name, to, version)
       saveLast({ agent: 'codex', scope: 'user', folderPath: null, name: want.name, wrote: hash, backup: null, before: from, existed: from !== null, after: to })
       log(`agent env: codex ${want.name} ${guardOf(want.name) === 'guarded' ? 'guarded, ' : ''}set`)
-      return { ok: true, name: want.name, scope: 'user', hash, ...rowBits(want.name, to) }
+      return { success: true, handle: want.name, reach: 'user', digest: hash, ...rowBits(want.name, to) }
     })
   })
 }
@@ -466,7 +469,7 @@ export function codexRemove(body: Record<string, unknown>) {
       const hash = await codexWrite(req, want.name, null, version)
       saveLast({ agent: 'codex', scope: 'user', folderPath: null, name: want.name, wrote: hash, backup: null, before: from, existed: true, after: null })
       log(`agent env: codex ${want.name} removed`)
-      return { ok: true, name: want.name, scope: 'user', hash }
+      return { success: true, handle: want.name, reach: 'user', digest: hash }
     })
   })
 }
@@ -482,7 +485,7 @@ export function codexUndo(body: Record<string, unknown>) {
       if (guardOf(last!.name) === 'guarded' && body.confirmRun !== true) refuse(403, 'confirm_run', 'Putting this back changes what runs or where data goes. Confirm it first.')
       const hash = await codexWrite(req, last!.name, last!.before, version)
       rmSync(lastFile('codex'), { force: true })
-      return { ok: true, name: last!.name, scope: 'user', hash }
+      return { success: true, handle: last!.name, reach: 'user', digest: hash }
     })
   })
 }

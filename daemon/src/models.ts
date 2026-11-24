@@ -32,8 +32,8 @@ const models = openModels({
   modelInfo: (m) => modelInfo(m),
   askClaude: () => ask(),
   savedClaudeModel: () => {
-    const saved = claudeSettings(CLAUDE_DIR).values.find((v) => v.key === 'model')
-    return saved?.state === 'set' ? saved.value : undefined
+    const saved = claudeSettings(CLAUDE_DIR).readings.find((v) => v.field === 'model')
+    return saved?.condition === 'applied' ? saved.setTo : undefined
   },
   fetch: (url, init) => fetcher(url, init),
   log,

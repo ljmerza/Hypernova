@@ -41,11 +41,11 @@ describe('RewindError', () => {
 })
 
 describe('refusals change nothing (rules 1 to 6)', () => {
-  test('rule 1: a message that is not a user event of the session: 404 no_message', async (t) => {
+  test('rule 1: a message that is not a user event of the session: 404 sentence_missing', async (t) => {
     const f = fixture(t)
-    await refused(f, 'u-404', 404, 'no_message', 'That message isn’t in this session any more.')
+    await refused(f, 'u-404', 404, 'sentence_missing', 'That message isn’t in this session any more.')
     const g = fixture(t)
-    await refused(g, 'e-a1', 404, 'no_message', 'That message isn’t in this session any more.')
+    await refused(g, 'e-a1', 404, 'sentence_missing', 'That message isn’t in this session any more.')
     assert.ok(!g.names().includes('messagesIn'))
   })
 
@@ -64,14 +64,14 @@ describe('refusals change nothing (rules 1 to 6)', () => {
     f.assertTranscriptUntouched()
   })
 
-  test('rule 3: a message that can be found neither by id nor by words: 409 not_found', async (t) => {
+  test('rule 3: a message that can be found neither by id nor by words: 409 nothing_there', async (t) => {
     const f = fixture(t, {
       events: [{ id: 'u:1', kind: 'user', text: 'Plan the trip' }, { id: 'u:2', kind: 'user', text: 'Words nobody wrote' }],
     })
-    await refused(f, 'u:2', 409, 'not_found', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(f, 'u:2', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
   })
 
-  test('rule 3: the n-th same-words event when the transcript has fewer of them: 409 not_found', async (t) => {
+  test('rule 3: the n-th same-words event when the transcript has fewer of them: 409 nothing_there', async (t) => {
     const f = fixture(t, {
       events: [
         { id: 'u:1', kind: 'user', text: 'Pack bags' },
@@ -79,26 +79,26 @@ describe('refusals change nothing (rules 1 to 6)', () => {
         { id: 'u:3', kind: 'user', text: 'Pack bags' },
       ],
     })
-    await refused(f, 'u:3', 409, 'not_found', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(f, 'u:3', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
   })
 
-  test('rule 4: an entry that no transcript line holds: 409 not_found', async (t) => {
+  test('rule 4: an entry that no transcript line holds: 409 nothing_there', async (t) => {
     const f = fixture(t, {
       events: [{ id: 'ghost', kind: 'user', text: 'Boo' }],
       messagesIn: () => [{ id: 'ghost', text: 'Boo' }],
     })
-    await refused(f, 'ghost', 409, 'not_found', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(f, 'ghost', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
   })
 
-  test('rule 4: the first message: 409 first_message', async (t) => {
+  test('rule 4: the first message: 409 needs_opening_words', async (t) => {
     const f = fixture(t)
-    await refused(f, 'u-1', 409, 'first_message', 'That’s where the conversation starts. Start a new session instead.')
+    await refused(f, 'u-1', 409, 'needs_opening_words', 'That’s where the conversation starts. Start a new session instead.')
     assert.ok(!f.names().includes('loadFork'))
   })
 
-  test('rule 4: the first message found by its words: 409 first_message', async (t) => {
+  test('rule 4: the first message found by its words: 409 needs_opening_words', async (t) => {
     const f = fixture(t, { events: [{ id: 'u:0', kind: 'user', text: 'Plan the trip' }] })
-    await refused(f, 'u:0', 409, 'first_message', 'That’s where the conversation starts. Start a new session instead.')
+    await refused(f, 'u:0', 409, 'needs_opening_words', 'That’s where the conversation starts. Start a new session instead.')
   })
 
   test('rule 5: a missing SDK becomes a RewindError with its own status, code and message', async (t) => {
@@ -178,7 +178,7 @@ describe('finding the entry and its parent (rules 3, 4, 6)', () => {
     // Build a different transcript for this one test, in its own folder.
     writeFileSync(f.session.transcriptPath, 'garbage\n{"type":"user","uuid":"odd","parentUuid":42}\n')
     const before = readFileSync(f.session.transcriptPath)
-    await assert.rejects(openRewind(f.host).rewindTo(f.session, 'odd', false), (e: any) => e.code === 'first_message')
+    await assert.rejects(openRewind(f.host).rewindTo(f.session, 'odd', false), (e: any) => e.code === 'needs_opening_words')
     assert.deepEqual(readFileSync(f.session.transcriptPath), before)
     assert.deepEqual(f.changes(), [])
   })
@@ -188,7 +188,7 @@ describe('finding the entry and its parent (rules 3, 4, 6)', () => {
       events: [{ id: 'a-2', kind: 'user', text: 'x' }],
       messagesIn: () => [{ id: 'a-2', text: 'x' }],
     })
-    await refused(f, 'a-2', 409, 'not_found', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(f, 'a-2', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
   })
 })
 
@@ -467,10 +467,15 @@ describe('stopping the original (rules 12 to 15)', () => {
 })
 
 describe('the answer (rule 16)', () => {
-  test('session from viewOf asked after replacing, the message’s text and files', async (t) => {
+  test('chat from viewOf asked after replacing, the message’s text as content and its files as documents', async (t) => {
     const f = fixture(t)
     const r = await run(f, 'u-2')
-    assert.deepEqual(r, { session: { view: f.newId, replacedSeen: true }, text: 'Pack bags', files: [FILE_A], originalStays: null })
+    assert.deepEqual(r, {
+      chat: { view: f.newId, replacedSeen: true },
+      content: 'Pack bags',
+      documents: [{ location: '/uploads/map.png', handle: 'map.png', mediaType: 'image/png', byteCount: 2048 }],
+      originalStays: null,
+    })
   })
 
   test('no text and no files: empty string and empty list', async (t) => {
@@ -478,8 +483,8 @@ describe('the answer (rule 16)', () => {
       events: [{ id: 'u-1', kind: 'user', text: 'Plan the trip' }, { id: 'u-2', kind: 'user' }],
     })
     const r = await run(f, 'u-2')
-    assert.equal(r.text, '')
-    assert.deepEqual(r.files, [])
+    assert.equal(r.content, '')
+    assert.deepEqual(r.documents, [])
   })
 
   test('viewOf asked after the reason is logged when the original stays', async (t) => {
@@ -497,3 +502,61 @@ test('the session given is never changed by a rewind', async (t) => {
   assert.deepEqual(f.session, copy)
 })
 
+
+describe('Change 1: the names clients see', () => {
+  test('the answer has exactly chat, content, documents, originalStays, in that order', async (t) => {
+    const f = fixture(t)
+    const r = await run(f, 'u-2')
+    assert.deepEqual(Object.keys(r), ['chat', 'content', 'documents', 'originalStays'])
+    const g = fixture(t, { openElsewhere: true })
+    const stays = await run(g, 'u-3')
+    assert.deepEqual(Object.keys(stays), ['chat', 'content', 'documents', 'originalStays'])
+    assert.equal(stays.originalStays, STAYS('The earlier session is open in a terminal Hypernova doesn’t hold'))
+    assert.deepEqual(stays.documents, [])
+  })
+
+  test('a message with a file gives it back with exactly location, handle, mediaType, byteCount', async (t) => {
+    const f = fixture(t)
+    const r = await run(f, 'u-2')
+    assert.equal(r.documents.length, 1)
+    assert.deepEqual(Object.keys(r.documents[0]), ['location', 'handle', 'mediaType', 'byteCount'])
+    assert.deepEqual(r.documents[0], { location: '/uploads/map.png', handle: 'map.png', mediaType: 'image/png', byteCount: 2048 })
+  })
+
+  test('files keep their order, a null mime stays null, and the events’ files are left in today’s names', async (t) => {
+    const second = { path: '/uploads/notes.txt', name: 'notes.txt', mime: null, size: 0 }
+    const events = [
+      { id: 'u-1', kind: 'user', text: 'Plan the trip' },
+      { id: 'u-2', kind: 'user', text: 'Pack bags', files: [{ ...FILE_A }, second] },
+    ]
+    const before = structuredClone(events)
+    const f = fixture(t, { events })
+    const r = await run(f, 'u-2')
+    assert.deepEqual(r.documents, [
+      { location: '/uploads/map.png', handle: 'map.png', mediaType: 'image/png', byteCount: 2048 },
+      { location: '/uploads/notes.txt', handle: 'notes.txt', mediaType: null, byteCount: 0 },
+    ])
+    assert.deepEqual(events, before)
+  })
+
+  test('the renamed codes, where each is thrown', async (t) => {
+    await refused(fixture(t), 'u-404', 404, 'sentence_missing', 'That message isn’t in this session any more.')
+    await refused(fixture(t, { messagesIn: () => [] }), 'u-2', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(fixture(t, { messagesIn: () => [{ id: 'ghost', text: 'Pack bags' }] }), 'u-2', 409, 'nothing_there', 'Couldn’t find that message in Claude Code’s copy of the conversation.')
+    await refused(fixture(t), 'u-1', 409, 'needs_opening_words', 'That’s where the conversation starts. Start a new session instead.')
+  })
+
+  test('no_transcript and fork_failed stay', async (t) => {
+    const f = fixture(t)
+    const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
+    await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: any) => err.status === 409 && err.code === 'no_transcript')
+    await refused(fixture(t, { forkResult: () => Promise.reject(new Error('x')) }), 'u-2', 409, 'fork_failed', 'Claude Code couldn’t go back to that point in this conversation.')
+  })
+
+  test('a host’s refusal from loadFork keeps its code, even one that looks like an old code', async (t) => {
+    for (const code of ['sdk_missing', 'not_found', 'no_message', 'first_message', 'nothing_there']) {
+      const err = Object.assign(new Error(`host says ${code}`), { status: 409, code })
+      await refused(fixture(t, { loadFork: () => Promise.reject(err) }), 'u-2', 409, code, `host says ${code}`)
+    }
+  })
+})

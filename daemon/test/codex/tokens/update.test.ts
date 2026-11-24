@@ -41,8 +41,8 @@ test('the thread id passed to update is used, not params.threadId', () => {
     const thread = typeof a === 'string' ? a : (a as { thread: string }).thread
     assert.equal(thread, 'mine')
   }
-  assert.equal(book.strip({ id: 'thr-41', model: null }).updatedAt, 0)
-  assert.notEqual(book.strip({ id: 'mine', model: null }).updatedAt, 0)
+  assert.equal(book.strip({ id: 'thr-41', model: null }).revisedTime, 0)
+  assert.notEqual(book.strip({ id: 'mine', model: null }).revisedTime, 0)
 })
 
 test('an unknown session folder is passed on as undefined', () => {
@@ -135,7 +135,7 @@ test('a total that is not an object (null, number, string, array) is no total', 
     const book = openTokenBook(h)
     book.update('t1', { tokenUsage: { total, last: { outputTokens: 3 } } })
     assert.deepEqual(effects(h), [{ fn: 'noteOutputTokens', args: ['t1', NaN, 3] }], JSON.stringify(total))
-    assert.deepEqual(book.strip({ id: 't1', model: null }).tokens, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+    assert.deepEqual(book.strip({ id: 't1', model: null }).units, { promptUnits: 0, replyUnits: 0, reusedUnits: 0, storedUnits: 0 })
   }
 })
 
@@ -150,9 +150,9 @@ test('no tokenUsage, and tokenUsage {}, still replace what was kept and reach th
     book.update('t1', params)
     assert.deepEqual(effects(h), [{ fn: 'noteOutputTokens', args: ['t1', NaN, NaN] }])
     const s = book.strip({ id: 't1', model: null })
-    assert.equal(s.context, null)
-    assert.deepEqual(s.tokens, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
-    assert.equal(s.updatedAt, 20)
+    assert.equal(s.windowTokens, null)
+    assert.deepEqual(s.units, { promptUnits: 0, replyUnits: 0, reusedUnits: 0, storedUnits: 0 })
+    assert.equal(s.revisedTime, 20)
   }
 })
 
@@ -172,7 +172,7 @@ test('a window of 0 (or negative, or no count) gives no percentage and no contex
     const book = openTokenBook(h)
     book.update('t1', usage({ outputTokens: 1 }, { inputTokens: 10, outputTokens: 1 }, window))
     assert.deepEqual(h.of('setContextPct'), [], String(window))
-    assert.equal(book.strip({ id: 't1', model: null }).context, null)
+    assert.equal(book.strip({ id: 't1', model: null }).windowTokens, null)
   }
 })
 
@@ -182,7 +182,7 @@ test('a negative or missing used count gives no percentage', () => {
     const book = openTokenBook(h)
     book.update('t1', usage({ outputTokens: 1 }, last, 1000))
     assert.deepEqual(h.of('setContextPct'), [], JSON.stringify(last))
-    assert.equal(book.strip({ id: 't1', model: null }).context, null)
+    assert.equal(book.strip({ id: 't1', model: null }).windowTokens, null)
   }
 })
 
@@ -191,7 +191,7 @@ test('a used count of 0 is kept and gives 0 %', () => {
   const book = openTokenBook(h)
   book.update('t1', usage(undefined, { inputTokens: 0 }, 1000))
   assert.deepEqual(h.of('setContextPct'), [['t1', 0]])
-  assert.deepEqual(book.strip({ id: 't1', model: null }).context, { used: 0, window: 1000, pct: 0, exact: true })
+  assert.deepEqual(book.strip({ id: 't1', model: null }).windowTokens, { consumed: 0, bucket: 1000, percentUsed: 0, precise: true })
 })
 
 test('counts given as digit strings are read as numbers everywhere', () => {
@@ -212,8 +212,8 @@ test('counts given as digit strings are read as numbers everywhere', () => {
     { fn: 'noteOutputTokens', args: ['t1', 610, 140] },
   ])
   const s = book.strip({ id: 't1', model: null })
-  assert.deepEqual(s.context, { used: 4100, window: 200000, pct: 2, exact: true })
-  assert.deepEqual(s.tokens, { input: 2400, output: 610, cacheRead: 3000, cacheWrite: 12 })
+  assert.deepEqual(s.windowTokens, { consumed: 4100, bucket: 200000, percentUsed: 2, precise: true })
+  assert.deepEqual(s.units, { promptUnits: 2400, replyUnits: 610, reusedUnits: 3000, storedUnits: 12 })
 })
 
 test('what a count is', () => {
@@ -287,7 +287,7 @@ test('the percentage rounds to the nearest whole number and stops at 100', () =>
     const book = openTokenBook(h)
     book.update('t1', usage(undefined, { inputTokens: used }, window))
     assert.deepEqual(h.of('setContextPct'), [['t1', pct]], `${used}/${window}`)
-    assert.equal(book.strip({ id: 't1', model: null }).context?.pct, pct)
+    assert.equal(book.strip({ id: 't1', model: null }).windowTokens?.percentUsed, pct)
   }
 })
 
@@ -307,9 +307,9 @@ test('a second update replaces the first entirely', () => {
   h.clock = 2_000
   book.update('t1', usage({ inputTokens: 1000, outputTokens: 70 }, { outputTokens: 20 }))
   const s = book.strip({ id: 't1', model: null })
-  assert.equal(s.context, null) // the second had no used count and no window
-  assert.deepEqual(s.tokens, { input: 1000, output: 70, cacheRead: 0, cacheWrite: 0 })
-  assert.equal(s.updatedAt, 2_000)
+  assert.equal(s.windowTokens, null) // the second had no used count and no window
+  assert.deepEqual(s.units, { promptUnits: 1000, replyUnits: 70, reusedUnits: 0, storedUnits: 0 })
+  assert.equal(s.revisedTime, 2_000)
   assert.deepEqual(h.of('setContextPct'), [['t1', 50]]) // only the first update set it
   assert.deepEqual(h.of('noteOutputTokens'), [['t1', 50, 10], ['t1', 70, 20]])
 })
@@ -320,7 +320,7 @@ test('a kept window is not combined with a later update\'s used count', () => {
   book.update('t1', usage(undefined, { inputTokens: 10 }, 1000))
   book.update('t1', usage(undefined, { inputTokens: 20 }))
   assert.deepEqual(h.of('setContextPct'), [['t1', 1]])
-  assert.equal(book.strip({ id: 't1', model: null }).context, null)
+  assert.equal(book.strip({ id: 't1', model: null }).windowTokens, null)
 })
 
 test('the kept total is read when it came: later changes to the caller\'s object do not leak in', () => {
@@ -329,7 +329,7 @@ test('the kept total is read when it came: later changes to the caller\'s object
   const total = { inputTokens: 10, outputTokens: 2 }
   book.update('t1', usage(total, undefined))
   total.inputTokens = 999
-  assert.equal(book.strip({ id: 't1', model: null }).tokens.input, 10)
+  assert.equal(book.strip({ id: 't1', model: null }).units.promptUnits, 10)
 })
 
 test('threads are kept apart', () => {
@@ -337,11 +337,11 @@ test('threads are kept apart', () => {
   const book = openTokenBook(h)
   book.update('a', usage({ inputTokens: 10 }, undefined))
   book.update('b', usage({ inputTokens: 20 }, undefined))
-  assert.equal(book.strip({ id: 'a', model: null }).tokens.input, 10)
-  assert.equal(book.strip({ id: 'b', model: null }).tokens.input, 20)
+  assert.equal(book.strip({ id: 'a', model: null }).units.promptUnits, 10)
+  assert.equal(book.strip({ id: 'b', model: null }).units.promptUnits, 20)
   book.forget('a')
-  assert.equal(book.strip({ id: 'a', model: null }).tokens.input, 0)
-  assert.equal(book.strip({ id: 'b', model: null }).tokens.input, 20)
+  assert.equal(book.strip({ id: 'a', model: null }).units.promptUnits, 0)
+  assert.equal(book.strip({ id: 'b', model: null }).units.promptUnits, 20)
 })
 
 test('update reads the clock once', () => {

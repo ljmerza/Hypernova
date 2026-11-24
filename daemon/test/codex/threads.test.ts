@@ -193,7 +193,7 @@ test('rename: in Codex, the method-missing fallback, a never-started thread, a r
     r.fake.handlers['thread/name/set'] = () => { throw { code: -32000, message: 'name too long' } }
     const e = await r.codex.renameThread(id, 'x'.repeat(10)).catch((x) => x)
     assert.equal(e.status, 502)
-    assert.equal(e.code, 'codex_refused')
+    assert.equal(e.code, 'codex_said_no')
     assert.equal(e.message, 'name too long')
     assert.equal(r.codex.record(id)!.title, 'Variant')
 
@@ -206,7 +206,7 @@ test('rename: in Codex, the method-missing fallback, a never-started thread, a r
     assert.equal(await r.codex.renameThread(never, 'Local only'), 'hypernova')
     assert.equal(r.fake.count('thread/name/set'), before)
     assert.equal(r.host.session(never)!.title, 'Local only')
-    await assert.rejects(r.codex.renameThread('nope', 'x'), { status: 404, code: 'no_session' })
+    await assert.rejects(r.codex.renameThread('nope', 'x'), { status: 404, code: 'chat_missing' })
   } finally { await r.done() }
 })
 

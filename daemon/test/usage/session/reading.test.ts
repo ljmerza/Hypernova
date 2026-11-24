@@ -25,12 +25,12 @@ test('reading only what was added: an appended line is counted once', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
   append(l.transcript, prompt() + assistant('m1', M, { input_tokens: 10 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 10)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 10)
   append(l.transcript, assistant('m2', M, { input_tokens: 5 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 15)
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 15)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 15)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 15)
   append(l.transcript, assistant('m3', M, { input_tokens: 1 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 16)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 16)
 })
 
 test('reading only what was added: bytes before the offset are never read again', (t) => {
@@ -54,36 +54,36 @@ test('a replaced file (another inode) starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
   append(l.transcript, assistant('m1', M, { input_tokens: 10 }) + assistant('m2', M, { input_tokens: 20 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 30)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 30)
   // A longer file renamed over it.
   const tmp = l.transcript + '.new'
   fs.writeFileSync(tmp, assistant('m1', M, { input_tokens: 1 }) + assistant('m9', M, { input_tokens: 2 }) + assistant('m8', M, { input_tokens: 4 }))
   fs.renameSync(tmp, l.transcript)
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 7)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 7)
 })
 
 test('a file that got shorter starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
   append(l.transcript, assistant('m1', M, { input_tokens: 10 }) + assistant('m2', M, { input_tokens: 20 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 30)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 30)
   fs.truncateSync(l.transcript, 0)
   fs.appendFileSync(l.transcript, assistant('m1', M, { input_tokens: 3 }))
   const r = u.sessionUsage(l.rec)
-  assert.equal(r.tokens.input, 3, 'the old message ids are forgotten too')
-  assert.equal(r.context?.used, 3)
+  assert.equal(r.units.promptUnits, 3, 'the old message ids are forgotten too')
+  assert.equal(r.windowTokens?.consumed, 3)
 })
 
 test('a file rewritten in place with the same inode and a different start starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
   append(l.transcript, assistant('m1', M, { input_tokens: 10 }))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 10)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 10)
   const fd = fs.openSync(l.transcript, 'r+')
   const other = assistant('zz', M, { input_tokens: 2 }) + assistant('zy', M, { input_tokens: 4 })
   fs.writeSync(fd, other, 0)
   fs.closeSync(fd)
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 6)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 6)
 })
 
 test('a half-written last line is kept, and counted once when finished', (t) => {
@@ -91,14 +91,14 @@ test('a half-written last line is kept, and counted once when finished', (t) => 
   const u = openSessionUsage(fakeHost(l.statusFolder))
   const line = assistant('m1', M, { input_tokens: 10, output_tokens: 3 })
   append(l.transcript, assistant('m0', M, { input_tokens: 1 }) + line.slice(0, 40))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 1)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 1)
   append(l.transcript, line.slice(40, 90))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 1)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 1)
   append(l.transcript, line.slice(90, line.length - 1))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 1, 'not yet: no newline')
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 1, 'not yet: no newline')
   append(l.transcript, '\n')
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 11)
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 11)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 11)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 11)
 })
 
 test('a half-written line split inside a multi-byte character', (t) => {
@@ -108,10 +108,10 @@ test('a half-written line split inside a multi-byte character', (t) => {
   const bytes = Buffer.from(line)
   const cut = bytes.indexOf(Buffer.from('€')) + 1
   fs.writeFileSync(l.transcript, bytes.subarray(0, cut))
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 0)
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 0)
   fs.appendFileSync(l.transcript, bytes.subarray(cut))
   fs.appendFileSync(l.transcript, line)
-  assert.equal(u.sessionUsage(l.rec).tokens.input, 4, 'the id decoded whole: the repeat adds nothing')
+  assert.equal(u.sessionUsage(l.rec).units.promptUnits, 4, 'the id decoded whole: the repeat adds nothing')
 })
 
 test('lines that are not JSON, or not of a kind that counts, count nothing', (t) => {
@@ -131,7 +131,7 @@ test('lines that are not JSON, or not of a kind that counts, count nothing', (t)
     JSON.stringify({ type: 'assistant', message: { id: 'ok', model: M, usage: { input_tokens: 1 } } }) + '\r',
   ].join('\n') + '\n')
   const r = u.sessionUsage(l.rec)
-  assert.deepEqual(r.tokens, { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 })
+  assert.deepEqual(r.units, { promptUnits: 1, replyUnits: 0, reusedUnits: 0, storedUnits: 0 })
 })
 
 test('an assistant line of 3 MB counts', (t) => {
@@ -141,9 +141,9 @@ test('an assistant line of 3 MB counts', (t) => {
   assert.ok(big.length > 3 * MB)
   append(l.transcript, big)
   const r = u.sessionUsage(l.rec)
-  assert.deepEqual(r.tokens, { input: 7, output: 11, cacheRead: 1000, cacheWrite: 0 })
-  assert.equal(r.context?.used, 1007)
-  assert.equal(r.model, M)
+  assert.deepEqual(r.units, { promptUnits: 7, replyUnits: 11, reusedUnits: 1000, storedUnits: 0 })
+  assert.equal(r.windowTokens?.consumed, 1007)
+  assert.equal(r.llm, M)
 })
 
 test('a 3 MB line written in pieces counts once, with bounded memory between calls', (t) => {
@@ -183,7 +183,7 @@ test('8 MB per call: a long transcript seen for the first time catches up over a
   assert.ok(size > 2 * MAX_READ && size < 3 * MAX_READ)
   fs.writeFileSync(l.transcript, text)
   const seen: number[] = []
-  for (let i = 0; i < 4; i++) seen.push(u.sessionUsage(l.rec).tokens.input)
+  for (let i = 0; i < 4; i++) seen.push(u.sessionUsage(l.rec).units.promptUnits)
   assert.ok(seen[0]! > 0 && seen[0]! < 200, `first call ${seen[0]}`)
   assert.ok(seen[1]! > seen[0]! && seen[1]! < 200, `second call ${seen[1]}`)
   assert.equal(seen[2], 200)

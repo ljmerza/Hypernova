@@ -29,15 +29,15 @@ export function parseKey(body: unknown, now: number = Date.now()): ProviderBalan
   if (!isObject(data)) return null
   const budget = data.effective_budget
   const fromBudget = isObject(budget) ? money(budget.remaining_usd) : null
-  const remaining = fromBudget ?? money(data.limit_remaining)
+  const leftOver = fromBudget ?? money(data.limit_remaining)
   const free = data.free_model_daily_requests
   return {
-    remaining,
-    usedToday: money(data.usage_daily),
-    freeLeft: isObject(free) ? count(free.remaining) : null,
-    freeLimit: isObject(free) ? count(free.limit) : null,
-    checkedAt: now,
-    error: null,
+    leftOver,
+    spentToday: money(data.usage_daily),
+    freeRemaining: isObject(free) ? count(free.remaining) : null,
+    freeCap: isObject(free) ? count(free.limit) : null,
+    verifiedTime: now,
+    trouble: null,
   }
 }
 

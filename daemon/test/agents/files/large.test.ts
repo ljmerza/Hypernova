@@ -32,8 +32,8 @@ test('a line, and a multi-byte character, split across the 8 MB piece boundary r
     fs.writeFileSync(file, buf)
 
     const a = openAgentView(host).agentEvents('S1', A1)!
-    assert.deepEqual(a.events.map((e) => e.id), ['u1', 'big', 't:m'])
-    assert.equal(a.events[1]!.text, euros)
+    assert.deepEqual(a.posts.map((e) => e.id), ['u1', 'big', 't:m'])
+    assert.equal(a.posts[1]!.text, euros)
     assert.equal(host.lines, 4)
   } finally { t.done() }
 })
@@ -47,9 +47,9 @@ test('small pieces: every split point of lines and characters reads the same', (
       const { sub } = session(path.join(t.dir), host, `S${piece}`)
       put(path.join(sub, NAME), content)
       const a = openAgentView(host, { pieceBytes: piece }).agentEvents(`S${piece}`, A1)!
-      assert.deepEqual(a.events.map((e) => e.id), ['u1', 't:m', 'tu'], `piece ${piece}`)
-      assert.equal(a.events[0]!.text, 'héllo wörld €𝄞')
-      assert.equal(a.events[1]!.text, 'ünïcødé 𝄞𝄞')
+      assert.deepEqual(a.posts.map((e) => e.id), ['u1', 't:m', 'tu'], `piece ${piece}`)
+      assert.equal(a.posts[0]!.text, 'héllo wörld €𝄞')
+      assert.equal(a.posts[1]!.text, 'ünïcødé 𝄞𝄞')
     }
   } finally { t.done() }
 })
@@ -66,13 +66,13 @@ test('one request reads at most its byte budget; the rest waits for the next', (
     // A budget of 3.5 lines, read in pieces of 7 bytes.
     const view = openAgentView(host, { pieceBytes: 7, requestBytes: Math.floor(size * 3.5) })
     const a = view.agentEvents('S1', A1)!
-    assert.equal(a.events.length, 3)
-    const b = view.agentEvents('S1', A1, 200, a.cursor)!
-    assert.deepEqual(b.events.map((e) => e.id), ['tu-3', 'tu-4', 'tu-5', 'tu-6'])
-    const c = view.agentEvents('S1', A1, 200, b.cursor)!
-    assert.deepEqual(c.events.map((e) => e.id), ['tu-7', 'tu-8', 'tu-9'])
-    const d = view.agentEvents('S1', A1, 200, c.cursor)!
-    assert.deepEqual(d.events, [])
+    assert.equal(a.posts.length, 3)
+    const b = view.agentEvents('S1', A1, 200, a.pageMark)!
+    assert.deepEqual(b.posts.map((e) => e.id), ['tu-3', 'tu-4', 'tu-5', 'tu-6'])
+    const c = view.agentEvents('S1', A1, 200, b.pageMark)!
+    assert.deepEqual(c.posts.map((e) => e.id), ['tu-7', 'tu-8', 'tu-9'])
+    const d = view.agentEvents('S1', A1, 200, c.pageMark)!
+    assert.deepEqual(d.posts, [])
     assert.equal(host.lines, 10)
     assert.equal(host.readers, 1)
   } finally { t.done() }
@@ -88,9 +88,9 @@ test('a file shorter than what was read, counting a carried unfinished line, sta
     const view = openAgentView(host)
     const a = view.agentEvents('S1', A1)!
     fs.writeFileSync(file, jsonl(L.task('u1', 'go'))) // shorter than what was read
-    const b = view.agentEvents('S1', A1, 200, a.cursor)!
-    assert.equal(b.full, true)
-    assert.notEqual(b.cursor.split('.')[0], a.cursor.split('.')[0])
-    assert.deepEqual(b.events.map((e) => e.id), ['u1'])
+    const b = view.agentEvents('S1', A1, 200, a.pageMark)!
+    assert.equal(b.whole, true)
+    assert.notEqual(b.pageMark.split('.')[0], a.pageMark.split('.')[0])
+    assert.deepEqual(b.posts.map((e) => e.id), ['u1'])
   } finally { t.done() }
 })

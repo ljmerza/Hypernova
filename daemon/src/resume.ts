@@ -76,7 +76,7 @@ const host: ResumeHost = {
   },
   publish: (id) => {
     const r = getSession(id)
-    if (r) broadcast({ t: 'session', session: view(r) })
+    if (r) broadcast({ topic: 'chat.changed', chat: view(r) })
   },
   jobStopped: agentStopped,
   hasOpenApproval: (id) => pendingApprovals().some((a) => a.sessionId === id),

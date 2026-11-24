@@ -7,8 +7,8 @@ import {
   metaFile, agentFile, setTime, said, answered,
 } from './host.ts'
 
-const AGENT_KEYS = ['id', 'sessionId', 'toolUseId', 'parentAgentId', 'workflowId', 'phase', 'label', 'type', 'model', 'background', 'status', 'activity', 'startedAt', 'endedAt', 'lastActivityAt', 'tokens', 'toolUses', 'result']
-const WORKFLOW_KEYS = ['id', 'sessionId', 'toolUseId', 'taskId', 'name', 'summary', 'status', 'phases', 'agentCount', 'done', 'failed', 'startedAt', 'endedAt', 'tokens', 'toolUses']
+const AGENT_KEYS = ['ref', 'chatRef', 'callRef', 'parentWorkerRef', 'pipelineRef', 'stage', 'caption', 'variety', 'llm', 'detached', 'progress', 'busyWith', 'launchTime', 'closeTime', 'recentTime', 'units', 'callCount', 'finalWords']
+const WORKFLOW_KEYS = ['ref', 'chatRef', 'callRef', 'backgroundRef', 'handle', 'gist', 'progress', 'stages', 'workerCount', 'finishedCount', 'brokeCount', 'launchTime', 'closeTime', 'units', 'callCount']
 
 test('exact fields: an agent and a workflow as the recorded messages have them', () => {
   const w = world()
@@ -17,11 +17,11 @@ test('exact fields: an agent and a workflow as the recorded messages have them',
     w.board.applyLinks('S1', [agentLink({ agentId: A1, toolUseId: 't', ts: T0 }), workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
     const recA = JSON.parse(fs.readFileSync(new URL('../../../../protocol/fixtures/ws-agent.json', import.meta.url), 'utf8'))
     const recW = JSON.parse(fs.readFileSync(new URL('../../../../protocol/fixtures/ws-workflow.json', import.meta.url), 'utf8'))
-    assert.deepEqual(Object.keys(w.lastAgent(A1)!), Object.keys(recA.agent))
+    assert.deepEqual(Object.keys(w.lastAgent(A1)!), Object.keys(recA.worker))
     assert.deepEqual(Object.keys(w.lastAgent(A1)!), AGENT_KEYS)
-    assert.deepEqual(Object.keys(w.lastWorkflow(RUN)!), Object.keys(recW.workflow))
+    assert.deepEqual(Object.keys(w.lastWorkflow(RUN)!), Object.keys(recW.pipeline))
     assert.deepEqual(Object.keys(w.lastWorkflow(RUN)!), WORKFLOW_KEYS)
-    assert.ok(!('superseded' in w.lastAgent(A1)!))
+    assert.ok(!('outdated' in w.lastAgent(A1)!))
   } finally { w.done() }
 })
 
@@ -34,11 +34,11 @@ test('label and type fall back: label to type to "agent"', () => {
       agentLink({ agentId: A2, toolUseId: 't2', ts: T0, type: 'Plan' }),
       agentLink({ agentId: A3, toolUseId: 't3', ts: T0 }),
     ])
-    assert.equal(w.lastAgent(A1)!.label, 'Fix it')
-    assert.equal(w.lastAgent(A2)!.label, 'Plan')
-    assert.equal(w.lastAgent(A2)!.type, 'Plan')
-    assert.equal(w.lastAgent(A3)!.label, 'agent')
-    assert.equal(w.lastAgent(A3)!.type, 'agent')
+    assert.equal(w.lastAgent(A1)!.caption, 'Fix it')
+    assert.equal(w.lastAgent(A2)!.caption, 'Plan')
+    assert.equal(w.lastAgent(A2)!.variety, 'Plan')
+    assert.equal(w.lastAgent(A3)!.caption, 'agent')
+    assert.equal(w.lastAgent(A3)!.variety, 'agent')
     assert.equal(w.board.agentLabel('S1', A3), null)
     assert.equal(w.board.agentLabel('S1', A2), 'Plan')
   } finally { w.done() }
@@ -54,8 +54,8 @@ test('activity only while running; toolUses from hooks, from the file, and Claud
     w.board.hookActivity('S1', A1, 'Explore', 'Grep', 'Grep')
     w.fire()
     let a = w.lastAgent(A1)!
-    assert.equal(a.activity, 'Grep')
-    assert.equal(a.toolUses, 3, 'from hooks')
+    assert.equal(a.busyWith, 'Grep')
+    assert.equal(a.callCount, 3, 'from hooks')
     // The file has more distinct calls.
     writeLines(agentFile(w, 'S1', A1), [
       said({ ts: T0, tools: [{ id: 'c1', name: 'Read', input: { file_path: 'x' } }] }),
@@ -65,11 +65,11 @@ test('activity only while running; toolUses from hooks, from the file, and Claud
     w.board.pollAgents()
     w.fire()
     a = w.lastAgent(A1)!
-    assert.equal(a.toolUses, 4, 'distinct calls in its file')
+    assert.equal(a.callCount, 4, 'distinct calls in its file')
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', toolUses: 44 }, T0 + MIN)])
     a = w.lastAgent(A1)!
-    assert.equal(a.toolUses, 44)
-    assert.equal(a.activity, null)
+    assert.equal(a.callCount, 44)
+    assert.equal(a.busyWith, null)
     assert.ok(!('superseded' in a))
   } finally { w.done() }
 })
@@ -94,25 +94,25 @@ test('a workflow\'s view: phases, counts, tokens and tool uses with and without 
     w.board.pollAgents()
     w.fire()
     let wf = w.lastWorkflow(RUN)!
-    assert.deepEqual(wf.phases, [{ title: 'Survey', detail: 'Read the code' }, { title: 'Implement', detail: null }])
-    assert.equal(wf.agentCount, 3, 'the superseded attempt is not counted')
-    assert.equal(wf.done, 1)
-    assert.equal(wf.failed, 0, 'the failed attempt was superseded')
+    assert.deepEqual(wf.stages, [{ heading: 'Survey', subline: 'Read the code' }, { heading: 'Implement', subline: null }])
+    assert.equal(wf.workerCount, 3, 'the superseded attempt is not counted')
+    assert.equal(wf.finishedCount, 1)
+    assert.equal(wf.brokeCount, 0, 'the failed attempt was superseded')
     // A1 done: its file isn't followed (it ended first); A3 running: followed.
-    assert.equal(wf.tokens, 220)
-    assert.equal(wf.toolUses, 2)
+    assert.equal(wf.units, 220)
+    assert.equal(wf.callCount, 2)
     const list = w.board.listAgents('S1')
-    assert.deepEqual(list.agents.map(a => a.id).sort(), [A1, A3, A4].sort())
+    assert.deepEqual(list.workers.map(a => a.ref).sort(), [A1, A3, A4].sort())
     // Reported totals win.
     w.board.applyLinks('S1', [end({ taskId: 'w1', status: 'completed', tokens: 99999, toolUses: 77, agentCount: 5 }, T0 + 2 * MIN)])
     wf = w.lastWorkflow(RUN)!
-    assert.equal(wf.tokens, 99999)
-    assert.equal(wf.toolUses, 77)
-    assert.equal(wf.agentCount, 5)
-    assert.equal(wf.status, 'done')
+    assert.equal(wf.units, 99999)
+    assert.equal(wf.callCount, 77)
+    assert.equal(wf.workerCount, 5)
+    assert.equal(wf.progress, 'finished')
     // Its running agents ended with it, by a guess.
-    assert.equal(w.lastAgent(A3)!.status, 'done')
-    assert.equal(w.lastAgent(A4)!.status, 'done')
+    assert.equal(w.lastAgent(A3)!.progress, 'finished')
+    assert.equal(w.lastAgent(A4)!.progress, 'finished')
   } finally { w.done() }
 })
 
@@ -124,7 +124,7 @@ test('sending: a status change goes out at once with its workflow; small changes
     const runDir = path.join(w.sub('S1'), 'workflows', RUN)
     writeLines(path.join(runDir, 'journal.jsonl'), [{ type: 'started', agentId: A1, key: 'k', label: 'survey:agents', phase: 'Survey' }], T0)
     w.board.pollAgents()
-    assert.equal(w.lastAgent(A1)!.status, 'running')
+    assert.equal(w.lastAgent(A1)!.progress, 'in_flight')
     w.clear()
     w.timers.length = 0
     // Small changes: activity from two hooks; a third a little later.
@@ -141,17 +141,17 @@ test('sending: a status change goes out at once with its workflow; small changes
     assert.ok(w.timers[0]!.ms <= 1000 && w.timers[0]!.ms > 0)
     w.advance(1000)
     assert.equal(w.rec.sent.length, 1, 'once, with its latest view')
-    assert.equal((w.rec.sent[0] as { agent: { activity: string } }).agent.activity, 'Read: z')
+    assert.equal((w.rec.sent[0] as { worker: { busyWith: string } }).worker.busyWith, 'Read: z')
     // A status change goes out at once, with its workflow and whatever else waits.
     w.clear()
     w.board.hookActivity('S1', A2, 'Explore', 'Bash', 'make')
     assert.equal(w.rec.sent.length, 0)
     appendLines(path.join(runDir, 'journal.jsonl'), [{ type: 'result', agentId: A1, result: 'fine' }], T0)
     w.board.pollAgents()
-    const kinds = w.rec.sent.map(m => (m.t === 'agent' ? `agent:${m.agent.id}:${m.agent.status}` : `workflow:${m.workflow.id}:${m.workflow.done}`))
-    assert.ok(kinds.includes(`agent:${A1}:done`))
+    const kinds = w.rec.sent.map(m => (m.topic === 'worker.changed' ? `agent:${m.worker.ref}:${m.worker.progress}` : `workflow:${m.pipeline.ref}:${m.pipeline.finishedCount}`))
+    assert.ok(kinds.includes(`agent:${A1}:finished`))
     assert.ok(kinds.includes(`workflow:${RUN}:1`))
-    assert.ok(kinds.includes(`agent:${A2}:running`), 'what waited went with it')
+    assert.ok(kinds.includes(`agent:${A2}:in_flight`), 'what waited went with it')
   } finally { w.done() }
 })
 
@@ -196,10 +196,10 @@ test('a secret in a label, an activity, a report and a workflow\'s name is maske
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed' }, T0 + MIN)])
     const all = JSON.stringify(w.rec.sent)
     assert.ok(!all.includes('sk-ant'), all)
-    assert.equal(w.lastAgent(A1)!.label, 'use ••• now')
-    assert.equal(w.lastAgent(A1)!.result, 'report ••• done')
-    assert.equal(w.lastWorkflow(RUN)!.name, 'wf •••')
-    assert.ok(w.agents().some(a => a.activity === 'Bash: curl -H ••• x'))
+    assert.equal(w.lastAgent(A1)!.caption, 'use ••• now')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'report ••• done')
+    assert.equal(w.lastWorkflow(RUN)!.handle, 'wf •••')
+    assert.ok(w.agents().some(a => a.busyWith === 'Bash: curl -H ••• x'))
     assert.ok(!JSON.stringify(w.board.listAgents('S1')).includes('sk-ant'))
   } finally { w.done() }
 })
@@ -213,10 +213,10 @@ test('texts are cut to their sizes', () => {
       workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0, name: 'N'.repeat(500), summary: 'S'.repeat(500) }),
     ])
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', result: 'R'.repeat(900) }, T0)])
-    assert.equal(w.lastAgent(A1)!.label.length, 120)
-    assert.equal(w.lastAgent(A1)!.result!.length, 600)
-    assert.equal(w.lastWorkflow(RUN)!.name.length, 80)
-    assert.equal(w.lastWorkflow(RUN)!.summary!.length, 300)
+    assert.equal(w.lastAgent(A1)!.caption.length, 120)
+    assert.equal(w.lastAgent(A1)!.finalWords!.length, 600)
+    assert.equal(w.lastWorkflow(RUN)!.handle.length, 80)
+    assert.equal(w.lastWorkflow(RUN)!.gist!.length, 300)
     void SEC
     void setTime
     void answered
@@ -228,7 +228,7 @@ test('sending: an urgent change goes out at that moment; a small change made lat
   try {
     w.session('S1')
     w.board.applyLinks('S1', [agentLink({ agentId: A1, toolUseId: 't1', ts: T0 })])
-    assert.equal(w.lastAgent(A1)!.status, 'running', 'linked: sent at once')
+    assert.equal(w.lastAgent(A1)!.progress, 'in_flight', 'linked: sent at once')
     w.clear()
     w.timers.length = 0
     w.clock.now = T0 + 2 * SEC
@@ -242,13 +242,13 @@ test('sending: an urgent change goes out at that moment; a small change made lat
     assert.ok(w.lastAgent(A2), 'the new agent went out at once')
     const a1 = w.lastAgent(A1)
     if (a1) {
-      assert.equal(a1.activity, null, "A1's small change isn't in the urgent batch")
-      assert.equal(a1.tokens, null)
-      assert.equal(a1.toolUses, null)
+      assert.equal(a1.busyWith, null, "A1's small change isn't in the urgent batch")
+      assert.equal(a1.units, null)
+      assert.equal(a1.callCount, null)
     }
     assert.equal(w.timers.length, 1, 'the small change waits for a timer')
     w.advance(1000)
-    assert.equal(w.lastAgent(A1)!.activity, 'Read: app-parser-fix/parser.ts')
-    assert.ok(w.lastAgent(A1)!.tokens! > 0)
+    assert.equal(w.lastAgent(A1)!.busyWith, 'Read: app-parser-fix/parser.ts')
+    assert.ok(w.lastAgent(A1)!.units! > 0)
   } finally { w.done() }
 })

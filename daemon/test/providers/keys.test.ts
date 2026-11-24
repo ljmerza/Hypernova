@@ -9,21 +9,21 @@ test('parseKey: the full answer gives numbers only, label left behind', () => {
   const label = secret('secret label')
   const body = { data: { label, limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 }, effective_budget: null } }
   const r = parseKey(body, 5)
-  assert.deepEqual(r, { remaining: 4.2, usedToday: 0.31, freeLeft: 37, freeLimit: 50, checkedAt: 5, error: null })
+  assert.deepEqual(r, { leftOver: 4.2, spentToday: 0.31, freeRemaining: 37, freeCap: 50, verifiedTime: 5, trouble: null })
   assertClean(r)
-  assert.deepEqual(Object.keys(r!).sort(), ['checkedAt', 'error', 'freeLeft', 'freeLimit', 'remaining', 'usedToday'])
+  assert.deepEqual(Object.keys(r!).sort(), ['freeCap', 'freeRemaining', 'leftOver', 'spentToday', 'trouble', 'verifiedTime'])
 })
 
 test('parseKey: the effective budget comes before limit_remaining', () => {
-  assert.equal(parseKey({ data: { limit_remaining: 9, effective_budget: { remaining_usd: 1.5 } } })?.remaining, 1.5)
+  assert.equal(parseKey({ data: { limit_remaining: 9, effective_budget: { remaining_usd: 1.5 } } })?.leftOver, 1.5)
 })
 
 test('parseKey: a key with no cap claims nothing', () => {
   const r = parseKey({ data: { limit_remaining: null, usage_daily: 2 } }, 1)
-  assert.equal(r?.remaining, null)
-  assert.equal(r?.usedToday, 2)
-  assert.equal(r?.freeLeft, null)
-  assert.equal(r?.freeLimit, null)
+  assert.equal(r?.leftOver, null)
+  assert.equal(r?.spentToday, 2)
+  assert.equal(r?.freeRemaining, null)
+  assert.equal(r?.freeCap, null)
 })
 
 test('parseKey: not that shape gives null', () => {
@@ -32,18 +32,18 @@ test('parseKey: not that shape gives null', () => {
 
 test('parseKey: rounding and bounds', () => {
   const r = parseKey({ data: { limit_remaining: 1.234567, usage_daily: 0.000049, free_model_daily_requests: { limit: 50.9, remaining: -1 }, effective_budget: { remaining_usd: 'x' } } }, 0)
-  assert.equal(r?.remaining, 1.2346)
-  assert.equal(r?.usedToday, 0)
-  assert.equal(r?.freeLeft, null)
-  assert.equal(r?.freeLimit, 50)
-  assert.equal(parseKey({ data: { limit_remaining: Infinity } })?.remaining, null)
-  assert.equal(parseKey({ data: { limit_remaining: '4' } })?.remaining, null)
+  assert.equal(r?.leftOver, 1.2346)
+  assert.equal(r?.spentToday, 0)
+  assert.equal(r?.freeRemaining, null)
+  assert.equal(r?.freeCap, 50)
+  assert.equal(parseKey({ data: { limit_remaining: Infinity } })?.leftOver, null)
+  assert.equal(parseKey({ data: { limit_remaining: '4' } })?.leftOver, null)
 })
 
 test('parseKey: now defaults to the clock', () => {
   const before = Date.now()
   const r = parseKey({ data: {} })
-  assert.ok(r && r.checkedAt >= before && r.checkedAt <= Date.now())
+  assert.ok(r && r.verifiedTime >= before && r.verifiedTime <= Date.now())
 })
 
 test('modelIds: the rows', () => {

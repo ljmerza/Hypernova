@@ -44,7 +44,7 @@ function isSecret(path: Path, v: unknown, doc?: unknown): boolean {
     if (Array.isArray(list) && list.every((x) => typeof x === 'string') && maskArgs(list as string[])[key] !== v) return true
   }
   // The top-level env reads as the list does. A server's env and headers leave as names only, whatever they hold.
-  if (typeof key === 'string' && parent === 'env' && path.length === 2) return shownValue(key, v).masked
+  if (typeof key === 'string' && parent === 'env' && path.length === 2) return shownValue(key, v).isHidden
   if (parent === 'env' || parent === 'headers' || parent === 'http_headers') return true
   if (typeof v === 'number') return false
   if (typeof key === 'string' && !NOT_SECRET_KEYS.has(key) && secretName(camel(key))) return true
@@ -342,7 +342,7 @@ function permissionChanges(a: Record<string, unknown>, b: Record<string, unknown
       else if (typeof to !== 'string' || !MODES.has(to)) add(['permissions', k], 'refused', to)
       else {
         const from = a[k]
-        const was = from === undefined ? ({ key: k, state: 'unset' } as const) : typeof from === 'string' ? ({ key: k, state: 'set', value: from } as const) : ({ key: k, state: 'unrecognised' } as const)
+        const was = from === undefined ? ({ field: k, condition: 'unset' } as const) : typeof from === 'string' ? ({ field: k, condition: 'applied', setTo: from } as const) : ({ field: k, condition: 'unrecognised' } as const)
         add(['permissions', k], loosens('permissions.defaultMode', was, to) ? 'check' : 'plain', to)
       }
     } else if ((k === 'allow' || k === 'additionalDirectories') && list(a[k]) && list(b[k])) {
@@ -387,7 +387,7 @@ function current(file: string) {
   }
 }
 
-export type RawUndo = { scope: string; folder: string | null; needsCheck: boolean }
+export type RawUndo = { reach: string; directory: string | null; needsCheck: boolean }
 type Last = { file: string; scope: Scope; folderPath: string | null; wrote: string | null; backup: string | null }
 const lastFile = () => join(backupDir(), 'raw-last-claude.json')
 function readLast(): Last | null {
@@ -409,42 +409,42 @@ function undoOffer(id: (p: string) => string): RawUndo | null {
     const before = last.backup ? JSON.parse(readFileSync(join(backupDir(), last.backup), 'utf8')) : {}
     const changes = classify(now, before)
     if (changes.some((c) => c.take === 'refused')) return null
-    return { scope: last.scope, folder: last.folderPath ? id(last.folderPath) : null, needsCheck: changes.some((c) => c.take === 'check') }
+    return { reach: last.scope, directory: last.folderPath ? id(last.folderPath) : null, needsCheck: changes.some((c) => c.take === 'check') }
   } catch {
     return null
   }
 }
 
-/** GET /v1/agents/raw: one settings file with its secrets kept back. A file that doesn't parse is sent as a state, not as text: nothing could be masked in it. */
+/** GET /api/engines/settings-file: one settings file with its secrets kept back. A file that doesn't parse is sent as a state, not as text: nothing could be masked in it. */
 export function rawRead(scopeValue: unknown, folder: string, folderLabel: string, id: (p: string) => string, dir: string = CLAUDE_DIR) {
   const scope = scopeOf(scopeValue)
   const file = claudeFile(scope, folder, dir)
-  const base = { agent: 'claude', scope, where: whereOf(scope, folderLabel), placeholder: PLACEHOLDER, undo: undoOffer(id) }
+  const base = { engine: 'claude', reach: scope, place: whereOf(scope, folderLabel), maskText: PLACEHOLDER, undo: undoOffer(id) }
   let cur
   try {
     cur = readCurrent(file)
   } catch (e) {
-    return { ...base, state: (e as { code?: string }).code === 'file_is_link' ? 'link' : 'unreadable', hash: null, text: null, hidden: 0 }
+    return { ...base, condition: (e as { code?: string }).code === 'file_is_link' ? 'link' : 'cannot_read', digest: null, content: null, notShown: 0 }
   }
-  if (!cur) return { ...base, state: 'missing', hash: null, text: '{\n}\n', hidden: 0 }
-  if (cur.bytes.length > RAW_MAX) return { ...base, state: 'too_big', hash: cur.hash, text: null, hidden: 0 }
+  if (!cur) return { ...base, condition: 'missing', digest: null, content: '{\n}\n', notShown: 0 }
+  if (cur.bytes.length > RAW_MAX) return { ...base, condition: 'too_big', digest: cur.hash, content: null, notShown: 0 }
   const text = textOf(cur.bytes)
-  if (text === null) return { ...base, state: 'unreadable', hash: cur.hash, text: null, hidden: 0 }
+  if (text === null) return { ...base, condition: 'cannot_read', digest: cur.hash, content: null, notShown: 0 }
   const bad = parseError(text)
-  if (bad) return { ...base, state: 'malformed', hash: cur.hash, text: null, hidden: 0, line: bad.line, column: bad.column }
+  if (bad) return { ...base, condition: 'malformed', digest: cur.hash, content: null, notShown: 0, rowNumber: bad.line, column: bad.column }
   const masked = maskedText(text)
-  return { ...base, state: 'ok', hash: cur.hash, text: masked.text, hidden: masked.hidden }
+  return { ...base, condition: 'fine', digest: cur.hash, content: masked.text, notShown: masked.hidden }
 }
 
-/** POST /v1/agents/raw: the whole file, checked, compared, and written all at once. */
+/** POST /api/engines/settings-file: the whole file, checked, compared, and written all at once. */
 export function rawSave(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
-    const scope = scopeOf(body.scope)
+    const scope = scopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
-    if (typeof body.text !== 'string' || body.text.length > RAW_MAX) refuse(400, 'bad_text', 'That’s too long for a settings file.')
-    const sent = body.text as string
+    if (typeof body.content !== 'string' || body.content.length > RAW_MAX) refuse(400, 'words_wrong', 'That’s too long for a settings file.')
+    const sent = body.content as string
     const bad = parseError(sent)
-    if (bad) refuse(400, 'bad_json', `Line ${bad.line}, column ${bad.column}: that isn’t valid JSON. Nothing was written.`)
+    if (bad) refuse(400, 'unparsable_text', `Line ${bad.line}, column ${bad.column}: that isn’t valid JSON. Nothing was written.`)
     if (!isTable(JSON.parse(sent))) refuse(400, 'not_an_object', 'A settings file is one object, in braces.')
     const cur = current(file)
     if ((cur?.hash ?? null) !== (body.expected ?? null)) refuse(409, 'file_changed', 'That file changed on the server since you opened it. Nothing was written. Open it again to see what’s there.')
@@ -454,7 +454,7 @@ export function rawSave(body: Record<string, unknown>, folder: string, dir: stri
     if (!isTable(old)) refuse(409, 'file_malformed', 'What’s on the server isn’t one object. Fix it there.')
     const { text, doc } = restored(sent, storedText as string)
     const changes = allowed(old as Record<string, unknown>, doc, body)
-    if (text === storedText) return { ok: true, changed: false, hash: cur?.hash ?? null, changes: [] }
+    if (text === storedText) return { success: true, altered: false, digest: cur?.hash ?? null, gitStatus: [] }
     let backup: string | null = null
     mkdirSync(join(file, '..'), { recursive: true })
     try {
@@ -480,11 +480,11 @@ export function rawSave(body: Record<string, unknown>, folder: string, dir: stri
       pruneBackups('claude')
     } catch {}
     log(`agent settings: raw ${scope}: ${changes.map((c) => c.path).join(', ') || 'formatting'}`)
-    return { ok: true, changed: true, hash, changes: changes.map(({ path, take }) => ({ path, take })) }
+    return { success: true, altered: true, digest: hash, gitStatus: changes.map(({ path, take }) => ({ location: path, accept: take })) }
   })
 }
 
-/** POST /v1/agents/raw/undo: the file as it was, under the same rules, since going back is a change too. */
+/** POST /api/engines/settings-file/revert: the file as it was, under the same rules, since going back is a change too. */
 export function rawUndo(body: Record<string, unknown>) {
   return serial(async () => {
     const last = readLast()
@@ -509,6 +509,6 @@ export function rawUndo(body: Record<string, unknown>) {
     }
     rmSync(lastFile(), { force: true })
     log(`agent settings: raw ${last!.scope} undone`)
-    return { ok: true, scope: last!.scope, hash }
+    return { success: true, reach: last!.scope, digest: hash }
   })
 }

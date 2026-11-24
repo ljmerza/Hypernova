@@ -28,8 +28,8 @@ test('a quiet file in a live session ends after 10 min: done by its last words',
     w.board.pollAgents()
     assert.equal(status(w), 'done')
     const a = w.lastAgent(A1)!
-    assert.equal(a.endedAt, T0 + 10 * SEC)
-    assert.equal(a.result, 'Here is what I found.')
+    assert.equal(a.closeTime, T0 + 10 * SEC)
+    assert.equal(a.finalWords, 'Here is what I found.')
     assert.equal(ev.status, 'completed')
     assert.deepEqual(w.rec.logs, [['agent ended done: its file went quiet:', A1, 'in', 'S1', '(last write 10 min ago)']])
   } finally { w.done() }
@@ -81,7 +81,7 @@ test('an API error last ends it after 2 min, even on a tool', () => {
     w.clock.now = T0 + 10 * SEC + 2 * MIN
     w.board.pollAgents()
     assert.equal(status(w), 'stopped')
-    assert.equal(w.lastAgent(A1)!.model, null, 'a synthetic model names none')
+    assert.equal(w.lastAgent(A1)!.llm, null, 'a synthetic model names none')
     assert.equal(w.rec.logs[0]![0], 'agent ended stopped: an API error cut it off:')
   } finally { w.done() }
 })
@@ -110,7 +110,7 @@ test('with no last word yet, the end of its file is read for one', () => {
     w.clock.now = T0 + 3 * MIN
     w.board.pollAgents() // ended session, last active long ago, but an agent runs: looked at, not followed
     assert.equal(status(w), 'done')
-    assert.equal(w.lastAgent(A1)!.result, 'Done.')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'Done.')
   } finally { w.done() }
 })
 
@@ -122,13 +122,13 @@ test('a workflow still for 2 min after its session ended ends; not while live (2
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
     w.clock.now = T0 + HOUR
     w.board.pollAgents()
-    assert.equal(w.lastWorkflow(RUN)!.status, 'running')
+    assert.equal(w.lastWorkflow(RUN)!.progress, 'in_flight')
     w.sessions.get('S1')!.state = 'ended'
     w.board.pollAgents()
     w.fire()
     const wf = w.lastWorkflow(RUN)!
-    assert.equal(wf.status, 'stopped')
-    assert.equal(wf.endedAt, T0, 'at its last sign of life')
+    assert.equal(wf.progress, 'halted')
+    assert.equal(wf.closeTime, T0, 'at its last sign of life')
     assert.equal(ev.status, 'stopped')
   } finally { w.done() }
   const w2 = world()
@@ -137,7 +137,7 @@ test('a workflow still for 2 min after its session ended ends; not while live (2
     w2.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
     w2.clock.now = T0 + 2 * HOUR
     w2.board.pollAgents()
-    assert.equal(w2.lastWorkflow(RUN)!.status, 'stopped')
+    assert.equal(w2.lastWorkflow(RUN)!.progress, 'halted')
   } finally { w2.done() }
 })
 
@@ -152,14 +152,14 @@ test('a workflow with a running agent is not settled', () => {
     setTime(runDir, T0)
     w.clock.now = T0 + 6 * MIN
     w.board.pollAgents()
-    assert.equal(w.lastWorkflow(RUN)!.status, 'running')
+    assert.equal(w.lastWorkflow(RUN)!.progress, 'in_flight')
     w.clock.now = T0 + 7 * MIN + 1
     w.board.pollAgents()
     assert.equal(w.board.agentOnBoard('S1', A2)!.status, 'stopped')
     w.clock.now = T0 + 9 * MIN + 1
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastWorkflow(RUN)!.status, 'stopped')
+    assert.equal(w.lastWorkflow(RUN)!.progress, 'halted')
   } finally { w.done() }
 })
 
@@ -179,16 +179,16 @@ test('endSessionAgents: its agents end (done when its report, read to its end fi
     w.clock.now = T0 + 12 * SEC
     w.board.endSessionAgents('S1')
     const a1 = w.lastAgent(A1)!
-    assert.equal(a1.status, 'done')
-    assert.equal(a1.result, 'Final.')
-    assert.equal(a1.endedAt, T0 + 11 * SEC)
-    assert.equal(w.lastAgent(A2)!.status, 'stopped')
-    assert.equal(w.lastWorkflow(RUN)!.status, 'stopped')
-    assert.equal(w.lastWorkflow(RUN)!.endedAt, T0 + 12 * SEC)
+    assert.equal(a1.progress, 'finished')
+    assert.equal(a1.finalWords, 'Final.')
+    assert.equal(a1.closeTime, T0 + 11 * SEC)
+    assert.equal(w.lastAgent(A2)!.progress, 'halted')
+    assert.equal(w.lastWorkflow(RUN)!.progress, 'halted')
+    assert.equal(w.lastWorkflow(RUN)!.closeTime, T0 + 12 * SEC)
     assert.equal(ev1.status, 'completed')
     assert.equal(ev2.status, 'stopped')
     assert.equal(evw.status, 'stopped')
-    assert.equal(w.host.shells.list('S1')[0]!.status, 'unknown')
+    assert.equal(w.host.shells.list('S1')[0]!.progress, 'unclear')
     assert.equal(w.board.agentsRunning('S1'), 0)
     assert.ok(w.rec.logs.some(l => l[0] === 'agent ended stopped: its claude process is gone:' && l[1] === A2))
     // Unknown sessions: nothing.

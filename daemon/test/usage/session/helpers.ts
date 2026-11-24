@@ -28,8 +28,8 @@ export function compaction(extra: Record<string, unknown> = {}): string {
   return JSON.stringify({ parentUuid: 'a', isSidechain: false, type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted', uuid: 'c1', ...extra }) + '\n'
 }
 
-export const FIVE: Window = { pct: 23, resetsAt: 1_800_000_000_000 }
-export const SEVEN: Window = { pct: 41, resetsAt: 1_800_500_000_000 }
+export const FIVE: Window = { percentUsed: 23, refillTime: 1_800_000_000_000 }
+export const SEVEN: Window = { percentUsed: 41, refillTime: 1_800_500_000_000 }
 
 /** A fake host. Its learned-windows file defaults to `learned-windows.json` next to the status line folder (inside the test's mkdtemp folder). */
 export function fakeHost(statusLineFolder: string, subscription = true, windowsFile = path.join(path.dirname(statusLineFolder), 'learned-windows.json')): UsageHost & { usageCalls: number } {
@@ -37,7 +37,11 @@ export function fakeHost(statusLineFolder: string, subscription = true, windowsF
     statusLineFolder,
     windowsFile,
     usageCalls: 0,
-    usage() { host.usageCalls++; return { fiveHour: FIVE, sevenDay: SEVEN, source: 'official' as const } },
+    /** As the server now gives it: the new names, and fields the module doesn't use. */
+    usage() {
+      host.usageCalls++
+      return { shortWindow: FIVE, weeklyWindow: SEVEN, perLlm: [], perModelSeenTime: null, perModelOld: false, sampler: { success: true, beganTime: null }, comesFrom: 'from_anthropic' as const, seenTime: 1_800_000_000_000 }
+    },
     isSubscription(providerId: string) { return subscription && providerId === 'anthropic' },
   }
   return host
@@ -71,3 +75,9 @@ export function writeStatus(folder: string, id: string, body: unknown, mtimeMs?:
 export function setMtime(file: string, ms: number): void {
   fs.utimesSync(file, ms / 1000, ms / 1000)
 }
+
+/** Change 3: a strip's keys, in order, at every level. */
+export const STRIP_KEYS = ['llm', 'modelCaption', 'windowTokens', 'units', 'workerUnits', 'dollars', 'preciseCost', 'shortWindow', 'weeklyWindow', 'allowanceFrom', 'revisedTime']
+export const WINDOW_TOKENS_KEYS = ['consumed', 'bucket', 'percentUsed', 'precise']
+export const UNITS_KEYS = ['promptUnits', 'replyUnits', 'reusedUnits', 'storedUnits']
+export const WINDOW_KEYS = ['percentUsed', 'refillTime']

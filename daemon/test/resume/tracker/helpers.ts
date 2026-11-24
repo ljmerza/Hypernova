@@ -31,6 +31,9 @@ export const SECRET = 'SECRET-WORDS'
 export const SUB = 'anthropic'
 export const OTHER = 'otherai'
 
+/** The account as the host now gives it (Change 3: the protocol's new names; Change 4: the contract's own type). */
+export type HostAccount = AccountFacts
+
 export type FakeTimer = { fn: () => void; ms: number; cancelled: boolean; cancel(): void }
 
 export type Host = ResumeHost & {
@@ -42,7 +45,7 @@ export type Host = ResumeHost & {
   stopped: Set<string>
   approvals: Set<string>
   timelines: Map<string, TimelineItem[]>
-  acct: AccountFacts
+  acct: HostAccount
   troubles: Map<string, ProviderTrouble>
   loginOn: boolean
   stored: unknown
@@ -83,7 +86,7 @@ export function makeHost(t: TestContext, opts: { stored?: unknown } = {}): Host 
     stopped: new Set(),
     approvals: new Set(),
     timelines: new Map(),
-    acct: { state: 'ok', since: null, limit: null },
+    acct: { condition: 'fine', beganTime: null, cap: null },
     troubles: new Map(),
     loginOn: true,
     stored: opts.stored ?? [],

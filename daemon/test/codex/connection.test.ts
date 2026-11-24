@@ -29,7 +29,7 @@ test('turning on connects; the state file while on and off', async () => {
     assert.ok(r.host.logs.includes(`codex: connected 0.164.0 ${r.fake.socketPath}`))
     assert.ok(r.host.traces.some((t) => t.area === 'proc' && t.event === 'codex-connected'))
     assert.ok(changes >= 2)
-    assert.equal(r.codex.describe()!.connected, true)
+    assert.equal(r.codex.describe()!.linked, true)
 
     r.codex.setEnabled(true) // same value: nothing
     assert.equal(turnedOn, 1)
@@ -39,39 +39,39 @@ test('turning on connects; the state file while on and off', async () => {
     assert.equal(r.codex.isLinked(), false)
     assert.equal(r.codex.liveLink(), null)
     assert.deepEqual(stateOf(r.host.stateDir), { ok: false, socket: null, binary: null, version: null })
-    assert.equal(r.codex.describe()!.account, null)
+    assert.equal(r.codex.describe()!.identity, null)
     await until(() => r.fake.connections === 0)
   } finally { await r.done() }
 })
 
-test('refusals: no_codex, codex_too_old (only --version runs), codex_off', async () => {
+test('refusals: codex_missing, codex_outdated (only --version runs), codex_disabled', async () => {
   const r = await rig({ version: '0.162.0' })
   try {
     const old = await r.codex.needLink().catch((e) => e)
     assert.ok(old instanceof CodexRefused)
     assert.equal(old.status, 409)
-    assert.equal(old.code, 'codex_too_old')
+    assert.equal(old.code, 'codex_outdated')
     assert.equal(old.message, 'Hypernova needs Codex 0.163.0 or later (this one is 0.162.0). Run `codex update`.')
     assert.deepEqual(linesOf(path.join(r.binDir, 'calls.log')), [])
     assert.equal(r.fake.count('initialize'), 0)
     const d = r.codex.describe()!
-    assert.equal(d.available, false)
-    assert.equal(d.problem, 'Hypernova needs Codex 0.163.0 or later (this one is 0.162.0).')
+    assert.equal(d.present, false)
+    assert.equal(d.issue, 'Hypernova needs Codex 0.163.0 or later (this one is 0.162.0).')
     const start = await r.codex.startConversation({ cwd: '/w', prompt: 'hi' }).catch((e) => e)
-    assert.equal(start.code, 'no_codex')
+    assert.equal(start.code, 'codex_missing')
     assert.equal(start.message, 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
 
     process.env.HYPERNOVA_CODEX = path.join(r.binDir, 'missing')
     const none = await r.codex.needLink().catch((e) => e)
     assert.equal(none.status, 409)
-    assert.equal(none.code, 'no_codex')
+    assert.equal(none.code, 'codex_missing')
     assert.equal(none.message, 'Codex isn’t installed on this computer.')
     assert.equal(r.codex.describe(), null)
 
     r.host.codexOn = false
     const off = await r.codex.needLink().catch((e) => e)
     assert.equal(off.status, 409)
-    assert.equal(off.code, 'codex_off')
+    assert.equal(off.code, 'codex_disabled')
     assert.equal(off.message, 'Codex is turned off for Hypernova. On your computer, run hypernova codex on.')
   } finally { await r.done() }
 })
@@ -102,12 +102,12 @@ test('a dropped connection is retried with a doubling backoff up to its limit; t
     assert.ok(gaps[0]! >= 45 && gaps[0]! < 95, `gaps ${gaps}`)
     for (const g of gaps.slice(1)) assert.ok(g >= 95 && g < 180, `gaps ${gaps}`)
     assert.match(r.codex.problem()!, /^Couldn’t reach Codex: /)
-    assert.equal(r.codex.describe()!.problem, r.codex.problem())
+    assert.equal(r.codex.describe()!.issue, r.codex.problem())
     assert.ok(r.host.logs.includes('codex: disconnected'))
     assert.deepEqual(stateOf(r.host.stateDir).ok, false)
     const err = await r.codex.needLink().catch((e) => e)
     assert.equal(err.status, 503)
-    assert.equal(err.code, 'codex_unavailable')
+    assert.equal(err.code, 'codex_unreachable')
     assert.match(err.message, /^Couldn’t reach Codex: /)
 
     // back up: reconnects by itself, the backoff starts over
@@ -139,7 +139,7 @@ test('a connection made after being turned off is dropped', async () => {
     r.codex.setEnabled(false)
     const err = await p
     assert.ok(err instanceof CodexRefused)
-    assert.equal(err.code, 'codex_off')
+    assert.equal(err.code, 'codex_disabled')
     assert.equal(err.message, 'Codex is turned off for Hypernova.')
     assert.equal(r.codex.problem(), null)
     assert.equal(r.codex.isLinked(), false)

@@ -44,12 +44,12 @@ function toCommand(entry: unknown): Command | null {
   if (builtin && isHiddenCommand(name)) return null
   if (RETIRED.test(description)) return null
   return {
-    name,
-    description,
-    argumentHint: trimmed(entry.argumentHint),
-    aliases: Array.isArray(entry.aliases) ? [...(entry.aliases as string[])] : [],
-    builtin,
-    terminal: builtin && isTerminalCommand(name),
+    handle: name,
+    about: description,
+    argHint: trimmed(entry.argumentHint),
+    otherNames: Array.isArray(entry.aliases) ? [...(entry.aliases as string[])] : [],
+    stock: builtin,
+    inTty: builtin && isTerminalCommand(name),
   }
 }
 
@@ -125,7 +125,7 @@ export function openCommandList(host: CommandListHost): CommandList {
     if (program === null || program === undefined) {
       throw statusError(`Claude Code isn’t installed on this ${host.machine}.`, 409)
     }
-    // Rule 2: rejections pass through untouched (a missing SDK is 409 sdk_missing); nothing started.
+    // Rule 2: rejections pass through untouched (a missing SDK is 409 agent_kit_absent); nothing started.
     const sdk = await host.loadSdk()
     const extraArgs = await host.guardArgs(folder)
 

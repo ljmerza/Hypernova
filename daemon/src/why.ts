@@ -37,13 +37,20 @@ export type WhyKind = 'ask_rule' | 'hook' | 'outside_folder' | 'safety' | 'class
 /** `claude`: Claude Code said so (its dialog, the SDK, its suggestion); `hypernova`: Hypernova's reading of the rules. */
 export type WhySource = 'claude' | 'hypernova'
 
-/** One line on why it asked; [rule] the rule as a settings file writes it, when one is the reason. */
-export type Why = { kind: WhyKind; text: string; rule?: string; source: WhySource }
+/**
+ * One line on why it asked, as a phone reads it (mapping.tsv's Why rows): [category] the kind's word, [content] the line,
+ * [policy] the rule as a settings file writes it, when one is the reason, [comesFrom] who said so (`this_app` for Hypernova).
+ */
+export type Why = { category: string; content: string; policy?: string; comesFrom: string }
+
+/** The kinds' and sources' words on the wire. */
+const KIND_WORDS: Record<WhyKind, string> = { ask_rule: 'ask_rule', hook: 'trigger_script', outside_folder: 'outside_folder', safety: 'safety', classifier: 'classifier', mode: 'level_rule', no_rule: 'no_rule', other: 'misc' }
+const SOURCE_WORD: Record<WhySource, string> = { claude: 'claude', hypernova: 'this_app' }
 
 /** A line or a path in a reason is cut to this. */
 const TEXT_MAX = 300
 const cut = (s: string) => (s.length > TEXT_MAX ? s.slice(0, TEXT_MAX - 1) + '…' : s)
-const why = (kind: WhyKind, text: string, source: WhySource, rule?: string | null): Why => ({ kind, text: cut(text), ...(rule ? { rule: cut(rule) } : {}), source })
+const why = (kind: WhyKind, text: string, source: WhySource, rule?: string | null): Why => ({ category: KIND_WORDS[kind], content: cut(text), ...(rule ? { policy: cut(rule) } : {}), comesFrom: SOURCE_WORD[source] })
 
 // ── What Claude Code says ────────────────────────────────────────────────
 

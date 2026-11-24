@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openShells } from '../../../src/agents/shells/shells.ts'
-import type { Shell, ShellCounts, ShellStart, Shells, ShellsHost, TaskEnd } from '../../../src/agents/shells/shells.ts'
+import type { Shell, ShellCounts, ShellMessage, ShellStart, Shells, ShellsHost, TaskEnd } from '../../../src/agents/shells/shells.ts'
 
 export const T0 = 1_800_000_000_000
 
@@ -14,6 +14,8 @@ export type TestHost = {
   states: Map<string, string>
   counts: { sessionId: string; counts: ShellCounts }[]
   sent: Shell[]
+  /** Every message as sent, whole (Change 2: `{ topic, process }`). */
+  messages: ShellMessage[]
   timers: { fn: () => void; ms: number }[]
   masked: string[]
   clock: { now: number }
@@ -27,6 +29,7 @@ export function makeHost(sessions: Record<string, string> = { S: 'working' }): T
   const states = new Map(Object.entries(sessions))
   const counts: { sessionId: string; counts: ShellCounts }[] = []
   const sent: Shell[] = []
+  const messages: ShellMessage[] = []
   const timers: { fn: () => void; ms: number }[] = []
   const masked: string[] = []
   const clock = { now: T0 }
@@ -35,8 +38,9 @@ export function makeHost(sessions: Record<string, string> = { S: 'working' }): T
     sessionState: id => states.get(id) ?? null,
     setCounts: (sessionId, c) => { counts.push({ sessionId, counts: { ...c } }) },
     send: m => {
-      assert(m.t === 'shell', 'message type')
-      sent.push(structuredClone(m.shell))
+      assert(m.topic === 'process.changed', 'message topic')
+      messages.push(structuredClone(m))
+      sent.push(structuredClone(m.process))
     },
     quiet: () => quiet,
     mask: text => { masked.push(text); return text.replace(/sk-ant-\S*/g, '•••') },
@@ -46,7 +50,7 @@ export function makeHost(sessions: Record<string, string> = { S: 'working' }): T
   }
   const shells = openShells(host)
   return {
-    host, shells, states, counts, sent, timers, masked, clock,
+    host, shells, states, counts, sent, messages, timers, masked, clock,
     setQuiet(q) { quiet = q },
     fire() {
       const due = timers.splice(0)
@@ -91,7 +95,7 @@ export function writeOutput(dir: string, taskId: string, content: string, mtime:
 }
 
 export function shellOf(t: TestHost, sessionId: string, id: string): Shell {
-  const s = t.shells.list(sessionId).find(x => x.id === id)
+  const s = t.shells.list(sessionId).find(x => x.ref === id)
   if (!s) throw new Error(`no command ${id}`)
   return s
 }

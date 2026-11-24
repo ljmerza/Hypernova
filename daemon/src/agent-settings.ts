@@ -27,40 +27,43 @@ import { CLAUDE_DIR, HOME } from './util.ts'
 
 /** How a file went: it's there and read, not there (the agent's defaults), not parseable, or not readable. */
 export type FileState = 'ok' | 'missing' | 'malformed' | 'unreadable'
+/** The same, in the wire's words: what a phone is told about a file. */
+export type FileCondition = 'fine' | 'absent' | 'malformed' | 'cannot_read'
+export const conditionOf = (s: FileState): FileCondition => (s === 'ok' ? 'fine' : s === 'missing' ? 'absent' : s === 'unreadable' ? 'cannot_read' : 'malformed')
 
-/** One shown key: not in the file, in it with a value of the known shape, or in it with anything else (which stays here). */
+/** One shown key (the wire's names): not in the file, in it with a value of the known shape (applied), or in it with anything else (which stays here). */
 export type ShownValue =
-  | { key: string; state: 'unset' }
-  | { key: string; state: 'unrecognised' }
-  | { key: string; state: 'set'; value: string | boolean }
+  | { field: string; condition: 'unset' }
+  | { field: string; condition: 'unrecognised' }
+  | { field: string; condition: 'applied'; setTo: string | boolean }
 
 export type ClaudeSummary = {
-  /** Null where the file has something other than a list. */
-  rules: { allow: number | null; ask: number | null; deny: number | null }
-  plugins: { name: string; on: boolean | null }[] | null
+  /** Null where the file has something other than a list. Claude Code's allow, ask and deny lists. */
+  policies: { permitList: number | null; checkFirst: number | null; refuseList: number | null }
+  extensions: { handle: string; engaged: boolean | null }[] | null
   mcpServers: string[] | null
-  hookEvents: string[] | null
+  hookTriggers: string[] | null
   /** Names not sent, of all these lists: they don't look like a name, might be a secret, or are past the cap. */
-  hidden: number
-  /** The part of [hidden] that's hook events: the one list here a client still shows. */
+  notShown: number
+  /** The part of [notShown] that's hook events: the one list here a client still shows. */
   hiddenHooks: number
 }
-export type CodexSummary = { projects: number | null; mcpServers: string[] | null; hidden: number }
+export type CodexSummary = { workspaces: number | null; mcpServers: string[] | null; notShown: number }
 
-export type AgentSettings<S> = { state: FileState; values: ShownValue[]; summary: S | null }
-/** One MCP server's name, and where it's set. [project]: the base name of the folder, never its path. */
-export type McpName = { name: string; scope: 'user' | 'local' | 'project'; project?: string }
-/** Beside the file's state: Claude Code's MCP servers don't depend on settings.json being there. [state] is `~/.claude.json`'s. */
-export type ClaudeMcp = { state: FileState; servers: McpName[]; hidden: number; foldersNotRead: number }
+export type AgentSettings<S> = { condition: FileCondition; readings: ShownValue[]; gist: S | null }
+/** One MCP server's name, and where it's set. [workspace]: the base name of the folder, never its path. */
+export type McpName = { handle: string; reach: 'user' | 'local' | 'project'; workspace?: string }
+/** Beside the file's state: Claude Code's MCP servers don't depend on settings.json being there. [condition] is `~/.claude.json`'s. */
+export type ClaudeMcp = { condition: FileCondition; connectors: McpName[]; notShown: number; foldersNotRead: number }
 
 /**
- * One server of a session's folder: only what's shown. [command] is a base name, [host] a host, either
- * left out when it doesn't pass the check; [from] is a folder's base name when it isn't the session's own.
+ * One server of a session's folder: only what's shown. [launcher] is a command's base name, [hostname] a host, either
+ * left out when it doesn't pass the check; [startPoint] is a folder's base name when it isn't the session's own.
  */
-export type SessionMcpServer = { name: string; scope: 'local' | 'project'; transport: 'stdio' | 'http' | 'sse' | 'ws' | null; command?: string; host?: string; from?: string }
-export type SessionMcpReply = { state: FileState; servers: SessionMcpServer[]; forAllProjects: number; hidden: number; foldersNotRead: number }
+export type SessionMcpServer = { handle: string; reach: 'local' | 'project'; connectVia: 'stdio' | 'http' | 'sse' | 'ws' | null; launcher?: string; hostname?: string; startPoint?: string }
+export type SessionMcpReply = { condition: FileCondition; connectors: SessionMcpServer[]; everyWorkspace: number; notShown: number; foldersNotRead: number }
 
-export type AgentSettingsReply = { scope: 'user'; claude: AgentSettings<ClaudeSummary> & { mcp: ClaudeMcp }; codex: AgentSettings<CodexSummary> }
+export type AgentSettingsReply = { reach: 'user'; claude: AgentSettings<ClaudeSummary> & { mcp: ClaudeMcp }; codex: AgentSettings<CodexSummary> }
 
 /**
  * A shown key: its path in the file (dots go one table deeper) and what's accepted. [of]: one of
@@ -122,12 +125,12 @@ export const nameIsClean = clean
 export const modelIdFits = (s: string) => clean(s) && MODEL_ID.test(s)
 
 export function shown(rule: Shown, found: boolean, v: unknown): ShownValue {
-  const { key } = rule
-  if (!found) return { key, state: 'unset' }
-  if (rule.kind === 'boolean') return typeof v === 'boolean' ? { key, state: 'set', value: v } : { key, state: 'unrecognised' }
-  if (typeof v !== 'string' || !clean(v)) return { key, state: 'unrecognised' }
+  const field = rule.key
+  if (!found) return { field, condition: 'unset' }
+  if (rule.kind === 'boolean') return typeof v === 'boolean' ? { field, condition: 'applied', setTo: v } : { field, condition: 'unrecognised' }
+  if (typeof v !== 'string' || !clean(v)) return { field, condition: 'unrecognised' }
   const fits = rule.kind === 'word' ? rule.of.includes(v) : MODEL_ID.test(v)
-  return fits ? { key, state: 'set', value: v } : { key, state: 'unrecognised' }
+  return fits ? { field, condition: 'applied', setTo: v } : { field, condition: 'unrecognised' }
 }
 
 /** The names of [all] that may leave, up to the cap, and how many didn't. */
@@ -155,14 +158,14 @@ export const own = (o: Record<string, unknown>, k: string) => (Object.hasOwn(o, 
 /** Claude Code's `<CLAUDE_DIR>/settings.json`. */
 export function claudeSettings(dir: string = CLAUDE_DIR): AgentSettings<ClaudeSummary> {
   const file = read(join(dir, 'settings.json'))
-  if ('state' in file) return { state: file.state, values: [], summary: null }
+  if ('state' in file) return { condition: conditionOf(file.state), readings: [], gist: null }
   let doc: unknown
   try {
     doc = JSON.parse(file.text)
   } catch {
-    return { state: 'malformed', values: [], summary: null }
+    return { condition: 'malformed', readings: [], gist: null }
   }
-  if (!isTable(doc)) return { state: 'malformed', values: [], summary: null }
+  if (!isTable(doc)) return { condition: 'malformed', readings: [], gist: null }
   const root = doc
   const values = CLAUDE_SHOWN.map((rule) => {
     const [first, second] = rule.key.split('.') as [string, string | undefined]
@@ -190,35 +193,35 @@ export function claudeSettings(dir: string = CLAUDE_DIR): AgentSettings<ClaudeSu
     hidden += n.hidden
     return n.names
   }
-  const plugins = (): ClaudeSummary['plugins'] => {
+  const plugins = (): ClaudeSummary['extensions'] => {
     const t = own(root, 'enabledPlugins')
     if (t === undefined) return []
     if (!isTable(t)) return null
     // Keyed `plugin@marketplace`: the plugin's name only. A value that isn't on or off (the extended form with versions) is null.
-    const out: { name: string; on: boolean | null }[] = []
+    const out: { handle: string; engaged: boolean | null }[] = []
     let seen = 0
     for (const [id, on] of Object.entries(t)) {
       seen++
       const name = id.split('@')[0]!
       if (!NAME.test(name) || !clean(name) || out.length >= NAMES_MAX) continue
-      out.push({ name, on: typeof on === 'boolean' ? on : null })
+      out.push({ handle: name, engaged: typeof on === 'boolean' ? on : null })
     }
     hidden += seen - out.length
     return out
   }
   const summary: ClaudeSummary = {
-    rules: { allow: rule('allow'), ask: rule('ask'), deny: rule('deny') },
-    plugins: plugins(),
+    policies: { permitList: rule('allow'), checkFirst: rule('ask'), refuseList: rule('deny') },
+    extensions: plugins(),
     mcpServers: sendable('mcpServers'),
-    hookEvents: null,
-    hidden: 0,
+    hookTriggers: null,
+    notShown: 0,
     hiddenHooks: 0,
   }
   const beforeHooks = hidden
-  summary.hookEvents = sendable('hooks')
+  summary.hookTriggers = sendable('hooks')
   summary.hiddenHooks = hidden - beforeHooks
-  summary.hidden = hidden
-  return { state: 'ok', values, summary }
+  summary.notShown = hidden
+  return { condition: 'fine', readings: values, gist: summary }
 }
 
 /** Where Codex keeps its config: `CODEX_HOME` as it is for the daemon, else `~/.codex`, as Codex does. */
@@ -227,7 +230,7 @@ export const codexHome = () => process.env.CODEX_HOME || join(HOME, '.codex')
 /** Codex's `config.toml`: its top-level keys, and the names of two of its tables. */
 export function codexSettings(dir: string = codexHome()): AgentSettings<CodexSummary> {
   const file = read(join(dir, 'config.toml'))
-  if ('state' in file) return { state: file.state, values: [], summary: null }
+  if ('state' in file) return { condition: conditionOf(file.state), readings: [], gist: null }
   const top = new Map<string, unknown>()
   const projects = new Set<string>()
   const servers = new Set<string>()
@@ -244,7 +247,7 @@ export function codexSettings(dir: string = codexHome()): AgentSettings<CodexSum
       else if (first === 'mcp_servers') servers.add(second)
     })
   } catch {
-    return { state: 'malformed', values: [], summary: null }
+    return { condition: 'malformed', readings: [], gist: null }
   }
   // A plain value where a table belongs (`projects = "x"`). A number or an array is OTHER, as a table is: it shows as none.
   const plain = (k: string) => typeof top.get(k) === 'string' || typeof top.get(k) === 'boolean'
@@ -256,9 +259,9 @@ export function codexSettings(dir: string = codexHome()): AgentSettings<CodexSum
   })
   const n = names([...servers])
   return {
-    state: 'ok',
-    values,
-    summary: { projects: plain('projects') ? null : projects.size, mcpServers: plain('mcp_servers') ? null : n.names, hidden: n.hidden },
+    condition: 'fine',
+    readings: values,
+    gist: { workspaces: plain('projects') ? null : projects.size, mcpServers: plain('mcp_servers') ? null : n.names, notShown: n.hidden },
   }
 }
 
@@ -350,7 +353,7 @@ export const projectFolder = (path: string) => isAbsolute(path) && normalize(pat
 export async function claudeMcp(settingsNames: readonly string[] = [], file: string = claudeConfigFile()): Promise<ClaudeMcp> {
   const servers = new Map<string, McpName>()
   let hidden = 0
-  const add = (name: string, scope: McpName['scope'], project?: string) => {
+  const add = (name: string, scope: McpName['reach'], project?: string) => {
     if (!NAME.test(name) || !clean(name)) {
       hidden++
       return
@@ -361,9 +364,9 @@ export async function claudeMcp(settingsNames: readonly string[] = [], file: str
       hidden++
       return
     }
-    servers.set(key, project === undefined ? { name, scope } : { name, scope, project })
+    servers.set(key, project === undefined ? { handle: name, reach: scope } : { handle: name, reach: scope, workspace: project })
   }
-  const inFolder = (names: string[], scope: McpName['scope'], path: string) => {
+  const inFolder = (names: string[], scope: McpName['reach'], path: string) => {
     const folder = folderName(path)
     if (folder === null) hidden += names.length
     else for (const n of names) add(n, scope, folder)
@@ -398,7 +401,7 @@ export async function claudeMcp(settingsNames: readonly string[] = [], file: str
       }
     }
   }
-  return { state, servers: [...servers.values()], hidden, foldersNotRead }
+  return { condition: conditionOf(state), connectors: [...servers.values()], notShown: hidden, foldersNotRead }
 }
 
 /**
@@ -426,18 +429,18 @@ function urlHost(url: unknown): string | undefined {
 }
 
 /** What may be said of a server, from named fields only. `type` is optional for stdio alone (Claude Code's own schema). Any other type is null. */
-function serverDetail(v: unknown): Pick<SessionMcpServer, 'transport' | 'command' | 'host'> {
-  if (!isTable(v)) return { transport: null }
+function serverDetail(v: unknown): Pick<SessionMcpServer, 'connectVia' | 'launcher' | 'hostname'> {
+  if (!isTable(v)) return { connectVia: null }
   const type = own(v, 'type')
   if (type === 'stdio' || (type === undefined && typeof own(v, 'command') === 'string')) {
     const command = commandBase(own(v, 'command'))
-    return command === undefined ? { transport: 'stdio' } : { transport: 'stdio', command }
+    return command === undefined ? { connectVia: 'stdio' } : { connectVia: 'stdio', launcher: command }
   }
   if (type === 'http' || type === 'sse' || type === 'ws') {
     const host = urlHost(own(v, 'url'))
-    return host === undefined ? { transport: type } : { transport: type, host }
+    return host === undefined ? { connectVia: type } : { connectVia: type, hostname: host }
   }
-  return { transport: null }
+  return { connectVia: null }
 }
 
 /**
@@ -467,7 +470,7 @@ export async function repoRoot(cwd: string): Promise<string | null> {
 }
 
 /**
- * GET /v1/sessions/{id}/mcp: the MCP servers set up for one folder, not the user-level ones (only
+ * GET /api/chats/{chat}/tool-servers: the MCP servers set up for one folder, not the user-level ones (only
  * their count). Project scope is `.mcp.json` in [cwd] and every parent up to, not including, the
  * filesystem's root, and the nearer file wins a name, as Claude Code does. Local scope is
  * `~/.claude.json`'s entry for that exact folder and for the repository's root, where Claude Code files it.
@@ -483,7 +486,7 @@ export async function sessionMcp(cwd: string, file: string = claudeConfigFile(),
   const project = new Map<string, SessionMcpServer>()
   const real = (await within(realpath(cwd).catch(() => cwd), left())) ?? cwd
   const isOwn = (folder: string) => folder === cwd || folder === real
-  const put = (into: Map<string, SessionMcpServer>, scope: SessionMcpServer['scope'], table: unknown, folder: string) => {
+  const put = (into: Map<string, SessionMcpServer>, scope: SessionMcpServer['reach'], table: unknown, folder: string) => {
     const servers = isTable(table) ? own(table, 'mcpServers') : undefined
     if (!isTable(servers)) return
     const from = isOwn(folder) ? null : folderName(folder)
@@ -492,12 +495,12 @@ export async function sessionMcp(cwd: string, file: string = claudeConfigFile(),
         hidden++
         continue
       }
-      into.set(name, { name, scope, ...serverDetail(own(servers, name)), ...(from === null ? {} : { from }) })
+      into.set(name, { handle: name, reach: scope, ...serverDetail(own(servers, name)), ...(from === null ? {} : { startPoint: from }) })
     }
   }
 
   let state: FileState = 'ok'
-  const names = new Set(claudeSettings(settingsDir).summary?.mcpServers ?? [])
+  const names = new Set(claudeSettings(settingsDir).gist?.mcpServers ?? [])
   const read = await readCapped(file, CONFIG_MAX, true)
   if ('state' in read) state = read.state
   else {
@@ -529,11 +532,11 @@ export async function sessionMcp(cwd: string, file: string = claudeConfigFile(),
 
   const all = [...local.values(), ...project.values()]
   const servers = all.slice(0, NAMES_MAX)
-  return { state, servers, forAllProjects: names.size, hidden: hidden + all.length - servers.length, foldersNotRead }
+  return { condition: conditionOf(state), connectors: servers, everyWorkspace: names.size, notShown: hidden + all.length - servers.length, foldersNotRead }
 }
 
-/** GET /v1/agents/settings. It doesn't throw: what's wrong with a file is that agent's state. */
+/** GET /api/engines/preferences. It doesn't throw: what's wrong with a file is that agent's condition. */
 export async function agentSettings(dirs: { claude?: string; codex?: string; claudeConfig?: string } = {}): Promise<AgentSettingsReply> {
   const claude = claudeSettings(dirs.claude)
-  return { scope: 'user', claude: { ...claude, mcp: await claudeMcp(claude.summary?.mcpServers ?? [], dirs.claudeConfig) }, codex: codexSettings(dirs.codex) }
+  return { reach: 'user', claude: { ...claude, mcp: await claudeMcp(claude.gist?.mcpServers ?? [], dirs.claudeConfig) }, codex: codexSettings(dirs.codex) }
 }

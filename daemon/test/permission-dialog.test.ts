@@ -24,7 +24,7 @@ test('the Arc screen: Yes and No, the tool, the whole command, the ask rule in t
       '/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/',
     question: 'Do you want to proceed?',
     // Why it asked, as the dialog says it (IDEAS PA7).
-    why: { kind: 'ask_rule', text: 'Ask rule Bash(python:*) overrides auto mode for this command.', rule: 'Bash(python:*)', source: 'claude' },
+    why: { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' },
   })
   assert.deepEqual(m.body, [
     'Smoke-check all live pages',

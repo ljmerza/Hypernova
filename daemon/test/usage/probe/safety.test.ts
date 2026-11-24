@@ -147,7 +147,7 @@ describe('two looks never run at once', () => {
     s.host.sdkGate = new Promise(r => { open = r })
     s.probe.start()
     const look = s.probe.probeUsage('asked')
-    s.host.broadcast!({ t: 'account', account: { state: 'limited', limit: { window: 'five_hour', resetsAt: 1 }, since: 1 } })
+    s.host.broadcast!({ topic: 'identity.changed', identity: { condition: 'capped', cap: { bucket: 'short_window', refillTime: 1 }, beganTime: 1 } })
     await s.clock.advance(60_000)
     assert.equal(s.host.called('askSdk').length, 1)
     open()

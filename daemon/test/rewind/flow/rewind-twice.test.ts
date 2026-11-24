@@ -47,10 +47,10 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
 
   // First rewind: to just before the third prompt.
   const first = await rewindTo(original, convo.prompts[2]!.id, shared, stops)
-  const firstId = first.session.id
+  const firstId = first.chat.ref
   const askedAfterFirst = [...asked]
   assert.notEqual(firstId, originalId, `${label}: the first copy is a session of its own`)
-  assert.equal(first.session.title, title, `${label}: the first copy's title (as answered) is exactly the original's, not made longer or rewritten`)
+  assert.equal(first.chat.heading, title, `${label}: the first copy's title (as answered) is exactly the original's, not made longer or rewritten`)
   const firstRec = hub.getSession(firstId)
   assert.ok(firstRec, `${label}: the first copy has a record`)
   assert.equal(firstRec.title, title, `${label}: the first copy's record title is exactly the original's`)
@@ -59,11 +59,11 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
 
   // Second rewind: the copy, to just before its own second prompt.
   const second = await rewindTo(firstRec, firstRows[1]!.id, shared, stops)
-  const secondId = second.session.id
+  const secondId = second.chat.ref
   assert.notEqual(secondId, firstId, `${label}: the second copy is a session of its own`)
   assert.notEqual(secondId, originalId, `${label}: the second copy is not the original`)
-  assert.equal(second.session.title, title, `${label}: the second copy's title (as answered) is still exactly the same`)
-  assert.equal(second.text, convo.prompts[1]!.text, `${label}: the answer's text is the rewound (second) prompt's text`)
+  assert.equal(second.chat.heading, title, `${label}: the second copy's title (as answered) is still exactly the same`)
+  assert.equal(second.content, convo.prompts[1]!.text, `${label}: the answer's text is the rewound (second) prompt's text`)
   const secondRec = hub.getSession(secondId)
   assert.ok(secondRec, `${label}: the second copy has a record`)
   assert.equal(secondRec.title, title, `${label}: the second copy's record title is still exactly the same`)

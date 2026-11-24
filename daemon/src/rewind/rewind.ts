@@ -9,7 +9,9 @@ import type {
   ForkSession,
   ManagedRecord,
   NewSessionFields,
+  RewindDocument,
   RewindEvent,
+  RewindFile,
   RewindHost,
   RewindResult,
   RewindSession,
@@ -20,6 +22,7 @@ export type {
   ForkSession,
   ManagedRecord,
   NewSessionFields,
+  RewindDocument,
   RewindEvent,
   RewindFile,
   RewindHost,
@@ -40,6 +43,16 @@ export class RewindError extends Error {
 }
 
 export const DEFAULT_STOP_LIMIT_MS = 20_000
+
+/** The codes of rewind's own refusals, in the protocol's names (Change 1). A refusal passed on from
+ *  the host's loadFork keeps the host's code. */
+const REFUSAL_CODES = {
+  noMessage: 'sentence_missing',
+  noTranscript: 'no_transcript',
+  notFound: 'nothing_there',
+  firstMessage: 'needs_opening_words',
+  forkFailed: 'fork_failed',
+} as const
 
 const MSG_NO_MESSAGE = 'That message isn’t in this session any more.'
 const MSG_NO_TRANSCRIPT = 'Claude Code hasn’t saved this conversation yet. Try again in a moment.'
@@ -103,6 +116,11 @@ function entryOf(
   for (let i = 0; i < at; i++) if (host.sameWords(users[i].text ?? '', words)) n++
   const same = messages.filter((m) => host.sameWords(words, m.text))
   return same[n]?.id ?? null
+}
+
+/** An attached file in the protocol's names (Change 1), in that order. */
+function documentOf(f: RewindFile): RewindDocument {
+  return { location: f.path, handle: f.name, mediaType: f.mime, byteCount: f.size }
 }
 
 function hasStatusAndCode(err: unknown): err is { status: number; code: string; message?: unknown } {
@@ -178,24 +196,24 @@ export function openRewind(host: RewindHost): Rewinder {
     // 1. The message.
     const events = host.eventsOf(s)
     const msg = events.find((e) => e.kind === 'user' && e.id === eventId)
-    if (!msg) throw new RewindError(404, 'no_message', MSG_NO_MESSAGE)
+    if (!msg) throw new RewindError(404, REFUSAL_CODES.noMessage, MSG_NO_MESSAGE)
 
     // 2. The transcript (read only).
     let transcript: string
     try {
       transcript = await readFile(s.transcriptPath, 'utf8')
     } catch {
-      throw new RewindError(409, 'no_transcript', MSG_NO_TRANSCRIPT)
+      throw new RewindError(409, REFUSAL_CODES.noTranscript, MSG_NO_TRANSCRIPT)
     }
 
     // 3. The message's entry.
     const entry = entryOf(host, transcript, events, msg)
-    if (entry === null) throw new RewindError(409, 'not_found', MSG_NOT_FOUND)
+    if (entry === null) throw new RewindError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
 
     // 4. Its parent.
     const parent = parentOf(transcript, entry)
-    if (parent === undefined) throw new RewindError(409, 'not_found', MSG_NOT_FOUND)
-    if (parent === null) throw new RewindError(409, 'first_message', MSG_FIRST)
+    if (parent === undefined) throw new RewindError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
+    if (parent === null) throw new RewindError(409, REFUSAL_CODES.firstMessage, MSG_FIRST)
 
     // 5. The SDK.
     let fork: ForkSession
@@ -218,7 +236,7 @@ export function openRewind(host: RewindHost): Rewinder {
       newId = made.sessionId
     } catch (err) {
       host.log('rewind failed', s.id, err)
-      throw new RewindError(409, 'fork_failed', MSG_FORK_FAILED)
+      throw new RewindError(409, REFUSAL_CODES.forkFailed, MSG_FORK_FAILED)
     }
 
     // ── From here on there is no refusal. ──
@@ -299,7 +317,8 @@ export function openRewind(host: RewindHost): Rewinder {
     }
 
     // 16. The answer.
-    return { session: host.viewOf(newId), text: msg.text ?? '', files: msg.files ?? [], originalStays }
+    const documents = (msg.files ?? []).map(documentOf)
+    return { chat: host.viewOf(newId), content: msg.text ?? '', documents, originalStays }
   }
 
   return { rewindTo }

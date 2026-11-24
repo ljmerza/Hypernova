@@ -30,18 +30,18 @@ test('older days: active days are kept, message-only days as zeroes, empty days 
     '2026-03-08': { sessions: 1, toolRuns: 4 },
   })
   // 2026-03-08 is the ledger's own first day: it is not added twice
-  assert.deepEqual(life.older, { from: '2026-02-01', firstCountedDay: '2026-03-08', sessions: 2, toolRuns: 10 })
-  assert.equal(life.newSessions, 1, 'older days are kept apart from every other total')
-  assert.equal(life.toolRuns.all, 0)
+  assert.deepEqual(life.earlierVersions, { startDay: '2026-02-01', firstCountedDay: '2026-03-08', chats: 2, toolRuns: 10 })
+  assert.equal(life.newChats, 1, 'older days are kept apart from every other total')
+  assert.equal(life.toolRuns.overall, 0)
   assert.equal(life.firstWorkDay, '2026-03-08')
-  assert.equal(life.effort.summedMs, 30 * MIN)
+  assert.equal(life.timeUse.summedMs, 30 * MIN)
   assert.equal(life.runOfDays, 0)
-  const week = await l.report('week')
-  assert.equal(week.older, undefined, 'omitted when it would add nothing')
-  const month = await l.report('month') // from 2026-02-09
-  assert.equal(month.older, undefined)
-  const year = await l.report('year')
-  assert.deepEqual(year.older, { from: '2026-02-01', firstCountedDay: '2026-03-08', sessions: 2, toolRuns: 10 })
+  const week = await l.report('last7')
+  assert.equal(week.earlierVersions, undefined, 'omitted when it would add nothing')
+  const month = await l.report('last30') // from 2026-02-09
+  assert.equal(month.earlierVersions, undefined)
+  const year = await l.report('sinceJanuary')
+  assert.deepEqual(year.earlierVersions, { startDay: '2026-02-01', firstCountedDay: '2026-03-08', chats: 2, toolRuns: 10 })
 })
 
 test('older days: firstCountedDay is today when the ledger counted nothing; year cuts at January 1', async () => {
@@ -52,12 +52,12 @@ test('older days: firstCountedDay is today when the ledger counted nothing; year
     { date: '2026-03-04', sessionCount: 1, toolCallCount: 3, messageCount: 1 },
   ])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
-  const year = await l.report('year')
-  assert.deepEqual(year.older, { from: '2026-01-01', firstCountedDay: '2026-03-10', sessions: 2, toolRuns: 5 })
+  const year = await l.report('sinceJanuary')
+  assert.deepEqual(year.earlierVersions, { startDay: '2026-01-01', firstCountedDay: '2026-03-10', chats: 2, toolRuns: 5 })
   const life = await l.report('lifetime')
-  assert.deepEqual(life.older, { from: '2025-12-31', firstCountedDay: '2026-03-10', sessions: 7, toolRuns: 55 })
-  const week = await l.report('week') // from 2026-03-04
-  assert.deepEqual(week.older, { from: '2026-03-04', firstCountedDay: '2026-03-10', sessions: 1, toolRuns: 3 })
+  assert.deepEqual(life.earlierVersions, { startDay: '2025-12-31', firstCountedDay: '2026-03-10', chats: 7, toolRuns: 55 })
+  const week = await l.report('last7') // from 2026-03-04
+  assert.deepEqual(week.earlierVersions, { startDay: '2026-03-04', firstCountedDay: '2026-03-10', chats: 1, toolRuns: 3 })
   assert.equal(life.firstWorkDay, null)
 })
 
@@ -67,21 +67,21 @@ test('older days: a kept day never changes and is never lost', async () => {
   stats(t.home, [{ date: '2026-02-01', sessionCount: 2, toolCallCount: 10, messageCount: 50 }])
   const warnings: string[] = []
   const l = ledger({ home: t.home, store: t.store, now: c.now }, warnings)
-  assert.equal((await l.report('lifetime')).older?.sessions, 2)
+  assert.equal((await l.report('lifetime')).earlierVersions?.chats, 2)
   // the file changes the day and drops it, then goes bad, then goes away
   stats(t.home, [{ date: '2026-02-01', sessionCount: 9, toolCallCount: 99, messageCount: 50 }, { date: '2026-02-05', sessionCount: 1, toolCallCount: 1, messageCount: 1 }])
-  assert.deepEqual((await l.report('lifetime', { fresh: true })).older, { from: '2026-02-01', firstCountedDay: '2026-03-10', sessions: 3, toolRuns: 11 })
+  assert.deepEqual((await l.report('lifetime', { fresh: true })).earlierVersions, { startDay: '2026-02-01', firstCountedDay: '2026-03-10', chats: 3, toolRuns: 11 })
   stats(t.home, [])
-  assert.equal((await l.report('lifetime', { fresh: true })).older?.sessions, 3)
+  assert.equal((await l.report('lifetime', { fresh: true })).earlierVersions?.chats, 3)
   writeFileSync(join(t.home, 'stats-cache.json'), '{bad')
-  assert.equal((await l.report('lifetime', { fresh: true })).older?.sessions, 3)
+  assert.equal((await l.report('lifetime', { fresh: true })).earlierVersions?.chats, 3)
   writeFileSync(join(t.home, 'stats-cache.json'), JSON.stringify({ dailyActivity: { not: 'a list' } }))
-  assert.equal((await l.report('lifetime', { fresh: true })).older?.sessions, 3)
+  assert.equal((await l.report('lifetime', { fresh: true })).earlierVersions?.chats, 3)
   rmSync(join(t.home, 'stats-cache.json'))
-  assert.equal((await l.report('lifetime', { fresh: true })).older?.sessions, 3)
+  assert.equal((await l.report('lifetime', { fresh: true })).earlierVersions?.chats, 3)
   assert.equal(warnings.filter((w) => w.includes('stats-cache')).length, 1, 'warned once')
   const l2 = ledger({ home: t.home, store: t.store, now: c.now })
-  assert.equal((await l2.report('lifetime')).older?.toolRuns, 11)
+  assert.equal((await l2.report('lifetime')).earlierVersions?.toolRuns, 11)
 })
 
 test('older days: missing, malformed or differently shaped file means no older days, with one warning', async () => {
@@ -92,7 +92,7 @@ test('older days: missing, malformed or differently shaped file means no older d
     const l = ledger({ home: t.home, store: t.store, now: () => NOW }, warnings)
     const r = await l.report('lifetime')
     await l.report('lifetime', { fresh: true })
-    assert.equal(r.older, undefined)
+    assert.equal(r.earlierVersions, undefined)
     assert.equal(warnings.filter((w) => w.includes('stats-cache')).length, 1)
   }
 })

@@ -44,8 +44,8 @@ test('rule 3: TaskStop from the main agent stops both agents', () => {
   s.main.result(stopB, 'Task stopped.')
   hub.pollTranscripts()
 
-  assert.equal(agentOn(s, a.id)?.status, 'stopped', 'rule 3: the agent stopped by a structured TaskStop result is stopped')
-  assert.equal(agentOn(s, b.id)?.status, 'stopped', 'rule 3: the agent stopped by a TaskStop whose result is only words is stopped')
+  assert.equal(agentOn(s, a.id)?.progress, 'halted', 'rule 3: the agent stopped by a structured TaskStop result is stopped')
+  assert.equal(agentOn(s, b.id)?.progress, 'halted', 'rule 3: the agent stopped by a TaskStop whose result is only words is stopped')
   assert.equal(count(s), 0, 'rule 3: the count is 0 after both TaskStops')
   assert.notEqual(row(s, callA)?.status, 'running', "rule 3: the first launch call's row is no longer running")
   assert.notEqual(row(s, callB)?.status, 'running', "rule 3: the second launch call's row is no longer running")
@@ -66,9 +66,9 @@ test("rule 4: a foreground agent's call cut short", async () => {
 
     s.main.result(callA, '[Request interrupted by user for tool use]', 'Error: [Request interrupted by user for tool use]', true)
     hub.pollTranscripts()
-    assert.equal(agentOn(s, a.id)?.status, 'stopped', "rule 4: an interrupted foreground call's agent is stopped")
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'agent' && m.agent?.id === a.id && m.agent?.status === 'stopped')),
-      'rule 4: the client got {t:"agent"} with status stopped')
+    assert.equal(agentOn(s, a.id)?.progress, 'halted', "rule 4: an interrupted foreground call's agent is stopped")
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'worker.changed' && m.worker?.ref === a.id && m.worker?.progress === 'halted')),
+      'rule 4: the client got {topic:"worker.changed"} with progress halted')
     assert.equal(count(s), 0, 'rule 4: the count is 0 after the interruption')
 
     // A second foreground call whose error result is read before its agent's meta file exists.
@@ -81,7 +81,7 @@ test("rule 4: a foreground agent's call cut short", async () => {
     agents.pollAgents()
     const late = agentOn(s, b.id)
     assert.ok(late, 'rule 4: the late agent is on the board once its meta file is read')
-    assert.equal(late.status, 'stopped', "rule 4: an agent whose call already failed is stopped when its files appear")
+    assert.equal(late.progress, 'halted', "rule 4: an agent whose call already failed is stopped when its files appear")
     assert.equal(count(s), 0, 'rule 4: the count stays 0')
   } finally {
     client.stop()
@@ -106,11 +106,11 @@ test('rule 6: agents of a session that ended, gone quiet', () => {
   openSession(s)
   hub.upsertSession(s.id, { state: 'ended' })
   const board = agents.listAgents(s.id) // no poll: listing alone
-  const first = board.agents.find((x) => x.id === a.id)
-  const second = board.agents.find((x) => x.id === b.id)
-  assert.equal(first?.status, 'done', 'rule 6: the agent whose file ends with a hand-back is done')
-  assert.equal(first?.result, report, "rule 6: its result is the hand-back's message")
-  assert.equal(second?.status, 'stopped', 'rule 6: the agent whose file ends mid-Bash is stopped')
+  const first = board.workers.find((x) => x.ref === a.id)
+  const second = board.workers.find((x) => x.ref === b.id)
+  assert.equal(first?.progress, 'finished', 'rule 6: the agent whose file ends with a hand-back is done')
+  assert.equal(first?.finalWords, report, "rule 6: its result is the hand-back's message")
+  assert.equal(second?.progress, 'halted', 'rule 6: the agent whose file ends mid-Bash is stopped')
   assert.equal(count(s), 0, 'rule 6: the count is 0')
 })
 
@@ -125,17 +125,17 @@ test("rule 7: a limit stops a session's quiet agents", () => {
 
   openSession(s)
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.status, 'running', 'rule 7: the agent runs before any limit')
+  assert.equal(agentOn(s, a.id)?.progress, 'in_flight', 'rule 7: the agent runs before any limit')
   assert.equal(count(s), 1, 'rule 7: the count is 1 before any limit')
 
   // One model's own limit: the session may go on with another, so its agents keep running.
   hub.upsertSession(s.id, { blocked: { kind: 'model', text: "You've reached your Opus limit", resetsAt: null, autoResumeAt: null } })
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.status, 'running', "rule 7: one model's limit (kind model) leaves the agent running")
+  assert.equal(agentOn(s, a.id)?.progress, 'in_flight', "rule 7: one model's limit (kind model) leaves the agent running")
 
   hub.upsertSession(s.id, { blocked: { kind: 'limit', text: "You've hit your limit", resetsAt: Date.now() + HOUR, autoResumeAt: null } })
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.status, 'stopped', "rule 7: the session's own limit (kind limit) stops its quiet agent")
+  assert.equal(agentOn(s, a.id)?.progress, 'halted', "rule 7: the session's own limit (kind limit) stops its quiet agent")
   assert.equal(count(s), 0, 'rule 7: the count is 0 under the limit')
 })
 
@@ -167,21 +167,21 @@ test("rule 14: the main agent's Stop and its list", async () => {
     stop_hook_active: false,
     background_tasks: [{ id: B.id, type: 'local_agent', status: 'running', description: B.description, agent_type: B.type }],
   })
-  assert.equal(agentOn(s, A.id)?.status, 'stopped', "rule 14: A (mid-Bash, not in Stop's list) is stopped")
-  assert.equal(agentOn(s, C.id)?.status, 'done', "rule 14: C (ends with a hand-back, not in Stop's list) is done")
-  assert.equal(agentOn(s, C.id)?.result, reportC, "rule 14: C's result is its hand-back's message")
-  assert.equal(agentOn(s, B.id)?.status, 'running', "rule 14: B (in Stop's list) is running")
-  assert.equal(agentOn(s, D.id)?.status, 'running', "rule 14: D (started by B, which is in the list) is running")
+  assert.equal(agentOn(s, A.id)?.progress, 'halted', "rule 14: A (mid-Bash, not in Stop's list) is stopped")
+  assert.equal(agentOn(s, C.id)?.progress, 'finished', "rule 14: C (ends with a hand-back, not in Stop's list) is done")
+  assert.equal(agentOn(s, C.id)?.finalWords, reportC, "rule 14: C's result is its hand-back's message")
+  assert.equal(agentOn(s, B.id)?.progress, 'in_flight', "rule 14: B (in Stop's list) is running")
+  assert.equal(agentOn(s, D.id)?.progress, 'in_flight', "rule 14: D (started by B, which is in the list) is running")
   assert.equal(count(s), 2, 'rule 14: the count is 2 (B and D)')
 
   s.main.notify(finishedNote(A, callA, { tokens: 41000, toolUses: 9, ms: 61000 }), { queue: false })
   hub.pollTranscripts()
-  assert.equal(agentOn(s, A.id)?.status, 'done', "rule 14: A's notification (completed) makes it done")
+  assert.equal(agentOn(s, A.id)?.progress, 'finished', "rule 14: A's notification (completed) makes it done")
 
-  const snapshot = () => agents.listAgents(s.id).agents
-    .filter((x) => [A.id, B.id, C.id, D.id].includes(x.id))
-    .map((x) => ({ id: x.id, status: x.status, result: x.result, endedAt: x.endedAt }))
-    .sort((x, y) => x.id.localeCompare(y.id))
+  const snapshot = () => agents.listAgents(s.id).workers
+    .filter((x) => [A.id, B.id, C.id, D.id].includes(x.ref))
+    .map((x) => ({ ref: x.ref, progress: x.progress, finalWords: x.finalWords, closeTime: x.closeTime }))
+    .sort((x, y) => x.ref.localeCompare(y.ref))
   const before = snapshot()
   const countBefore = count(s)
   await hook(s, 'Stop', { stop_hook_active: false }) // an older Claude Code: no background_tasks at all
@@ -223,7 +223,7 @@ test('rule 15: the session ends', async () => {
 
   openSession(s)
   agents.pollAgents()
-  assert.equal(workflowOn(s, runId)?.status, 'running', 'rule 15: the workflow runs before the session ends')
+  assert.equal(workflowOn(s, runId)?.progress, 'in_flight', 'rule 15: the workflow runs before the session ends')
   const countBefore = count(s)
   assert.ok(countBefore > 0, 'rule 15: something counts as running before the session ends')
 
@@ -234,15 +234,15 @@ test('rule 15: the session ends', async () => {
   R.log.handback(reportR) // no poll after it: read as the session ends
   await hook(s, 'SessionEnd', { reason: 'prompt_input_exit' })
 
-  assert.equal(agentOn(s, P.id)?.status, 'stopped', 'rule 15: P (mid-Bash) is stopped when the process quits')
-  assert.equal(agentOn(s, Q.id)?.status, 'done', 'rule 15: Q (ends with a hand-back) is done')
-  assert.equal(agentOn(s, Q.id)?.result, reportQ, "rule 15: Q's result is its hand-back's message")
-  assert.equal(agentOn(s, R.id)?.status, 'done', 'rule 15: R (its hand-back its last word, written just before the end) is done')
-  assert.equal(agentOn(s, R.id)?.result, reportR, "rule 15: R's result is its hand-back's message")
+  assert.equal(agentOn(s, P.id)?.progress, 'halted', 'rule 15: P (mid-Bash) is stopped when the process quits')
+  assert.equal(agentOn(s, Q.id)?.progress, 'finished', 'rule 15: Q (ends with a hand-back) is done')
+  assert.equal(agentOn(s, Q.id)?.finalWords, reportQ, "rule 15: Q's result is its hand-back's message")
+  assert.equal(agentOn(s, R.id)?.progress, 'finished', 'rule 15: R (its hand-back its last word, written just before the end) is done')
+  assert.equal(agentOn(s, R.id)?.finalWords, reportR, "rule 15: R's result is its hand-back's message")
   const wf = workflowOn(s, runId)
-  assert.equal(wf?.status, 'stopped', 'rule 15: the workflow is stopped')
-  assert.equal(typeof wf?.endedAt, 'number', 'rule 15: the stopped workflow has an endedAt')
-  assert.equal(agentOn(s, W.id)?.status, 'stopped', "rule 15: the workflow's agent is stopped")
+  assert.equal(wf?.progress, 'halted', 'rule 15: the workflow is stopped')
+  assert.equal(typeof wf?.closeTime, 'number', 'rule 15: the stopped workflow has a closeTime')
+  assert.equal(agentOn(s, W.id)?.progress, 'halted', "rule 15: the workflow's agent is stopped")
   for (const [who, id] of [['P', callP], ['Q', callQ], ['R', callR], ['the workflow', callW]] as const) {
     assert.notEqual(row(s, id)?.status, 'running', `rule 15: ${who}'s launch call's row is no longer running`)
   }

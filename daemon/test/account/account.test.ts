@@ -35,18 +35,18 @@ test('one episode for many sessions, one broadcast', () => {
   a.sawBlocker(acct('limited', lim('five_hour', reset + 30 * S)), { at: now - 2 * S, sessionId: 's2', providerId: 'anthropic' })
   a.sawBlocker(acct('limited', lim('five_hour', null)), { at: now - 1 * S, sessionId: 's3', providerId: 'anthropic' })
   const v = a.view()
-  assert.equal(v.state, 'limited')
-  assert.equal(v.since, now - 3 * S)
-  assert.equal(v.sessionId, 's1')
-  assert.equal(v.limit!.resetsAt, reset)
-  assert.equal(v.text, 'Claude says limited')
+  assert.equal(v.condition, 'capped')
+  assert.equal(v.beganTime, now - 3 * S)
+  assert.equal(v.chatRef, 's1')
+  assert.equal(v.cap!.refillTime, reset)
+  assert.equal(v.content, 'Claude says limited')
   assert.equal(t.accountBroadcasts().length, 1)
   assert.equal(t.count('reviewBlocks'), 1)
   assert.deepEqual(t.callsOf('fillWindow')[0], ['five_hour', reset, now - 3 * S])
   assert.equal(t.file().account.state, 'limited')
   // a different window, or a reset far apart, is a new episode
   a.sawBlocker(acct('limited', lim('five_hour', reset + 3 * M)), { ...builtIn, at: now })
-  assert.equal(a.view().since, now)
+  assert.equal(a.view().beganTime, now)
   assert.equal(t.accountBroadcasts().length, 2)
   // a model limit with a different label is another episode
   a.sawBlocker(acct('limited', lim('model', null, { label: 'Opus limit' })), { ...builtIn, at: now + 1 })
@@ -56,8 +56,8 @@ test('one episode for many sessions, one broadcast', () => {
   assert.equal(t.accountBroadcasts().length, 4)
   // view() is fresh each call
   const v1 = a.view()
-  v1.limit!.label = 'changed'
-  assert.equal(a.view().limit!.label, 'Sonnet limit')
+  v1.cap!.caption = 'changed'
+  assert.equal(a.view().cap!.caption, 'Sonnet limit')
   // the log carries words, not Claude Code's text
   assert.ok(!t.logText().includes('Claude says'))
 })
@@ -68,14 +68,14 @@ test('a running episode takes a known reset; a blocker at or before okAt is igno
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('seven_day', null)), { ...builtIn, at: now - 10 * S })
   a.sawBlocker(acct('limited', lim('seven_day', now + H)), { ...builtIn, at: now - 5 * S })
-  assert.equal(a.view().limit!.resetsAt, now + H)
-  assert.equal(a.view().since, now - 10 * S)
+  assert.equal(a.view().cap!.refillTime, now + H)
+  assert.equal(a.view().beganTime, now - 10 * S)
   assert.equal(t.accountBroadcasts().length, 2)
   // a reply ends it, after which a blocker older than the reply is ignored
   a.sawReply('anthropic', now - 1 * S, 'claude-opus-4')
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   a.sawBlocker(acct('limited', lim('seven_day', now + H)), { ...builtIn, at: now - 2 * S })
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
 })
 
 test('a reply to an earlier request proves nothing', () => {
@@ -84,13 +84,13 @@ test('a reply to an earlier request proves nothing', () => {
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('five_hour', now + H)), { ...builtIn, at: now - 10 * S })
   a.sawReply('anthropic', now - 20 * S, 'claude-sonnet-4-5') // sent before the limit
-  assert.equal(a.view().state, 'limited')
-  assert.equal(a.view().since, now - 10 * S)
+  assert.equal(a.view().condition, 'capped')
+  assert.equal(a.view().beganTime, now - 10 * S)
   a.sawReply('anthropic', now - 10 * S, 'claude-sonnet-4-5') // at since: not later
-  assert.equal(a.view().state, 'limited')
+  assert.equal(a.view().condition, 'capped')
   a.sawReply('anthropic', now - 5 * S, 'claude-sonnet-4-5')
-  assert.equal(a.view().state, 'ok')
-  assert.equal(a.view().limit, null)
+  assert.equal(a.view().condition, 'fine')
+  assert.equal(a.view().cap, null)
   const f = t.file()
   assert.equal(f.okAt, now - 5 * S)
   assert.equal(f.replyAt, now - 5 * S)
@@ -110,7 +110,7 @@ test('replies while ok move okAt, writing the file at most once a minute', () =>
   assert.equal(t.accountBroadcasts().length, 0)
   // a blocker from before the latest reply is old
   a.sawBlocker(acct('limited', lim('five_hour', now + H)), { ...builtIn, at: now - 1500 })
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
 })
 
 test('usage credits: a reply on credits proves nothing; a stopping blocker takes credits away', () => {
@@ -119,19 +119,19 @@ test('usage credits: a reply on credits proves nothing; a stopping blocker takes
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('five_hour', now + H, { usingCredits: true }), { kind: null }), { ...builtIn, at: now - 10 * S })
   a.sawReply('anthropic', now - 5 * S, 'claude-opus-4')
-  assert.equal(a.view().state, 'limited')
-  assert.equal(a.view().limit!.usingCredits, true)
+  assert.equal(a.view().condition, 'capped')
+  assert.equal(a.view().cap!.onCredits, true)
   // a notice (kind null) without credits keeps the running one's
   a.sawBlocker(acct('limited', lim('five_hour', now + H), { kind: null }), { ...builtIn, at: now - 4 * S })
-  assert.equal(a.view().limit!.usingCredits, true)
+  assert.equal(a.view().cap!.onCredits, true)
   const before = t.accountBroadcasts().length
   // a session stopped by it: credits no longer carry Claude on
   a.sawBlocker(acct('limited', lim('five_hour', now + H)), { ...builtIn, at: now - 3 * S })
-  assert.equal(a.view().limit!.usingCredits, false)
+  assert.equal(a.view().cap!.onCredits, false)
   assert.equal(t.accountBroadcasts().length, before + 1)
   // now a reply ends it
   a.sawReply('anthropic', now - 1 * S, 'claude-opus-4')
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
 })
 
 test('a model limit needs a reply from its family', () => {
@@ -140,16 +140,16 @@ test('a model limit needs a reply from its family', () => {
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('model', now + H, { label: 'Opus limit' })), { ...builtIn, at: now - 10 * S })
   a.sawReply('anthropic', now - 8 * S, 'claude-sonnet-4-5')
-  assert.equal(a.view().state, 'limited')
+  assert.equal(a.view().condition, 'capped')
   a.sawReply('anthropic', now - 6 * S, 'CLAUDE-OPUS-4-1')
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
 
   // a label not of the "<word> limit" form: any reply counts
   const t2 = makeHost({ noClaude: true })
   const b = openAccount(t2.host)
   b.sawBlocker(acct('limited', lim('model', now + H, { label: 'limit for the big model' })), { ...builtIn, at: now - 10 * S })
   b.sawReply('anthropic', now - 8 * S, 'claude-sonnet-4-5')
-  assert.equal(b.view().state, 'ok')
+  assert.equal(b.view().condition, 'fine')
 })
 
 test('a model family is one word of letters, digits or underscores', () => {
@@ -159,15 +159,15 @@ test('a model family is one word of letters, digits or underscores', () => {
     const a = openAccount(t.host)
     a.sawBlocker(acct('limited', lim('model', now + H, { label })), { ...builtIn, at: now - 10 * S })
     a.sawReply('anthropic', now - 8 * S, model)
-    return a.view().state
+    return a.view().condition
   }
-  assert.equal(run('claude-3 limit', 'claude-sonnet-4-5'), 'ok', 'a hyphen: no family, any reply counts')
-  assert.equal(run('Opus.4 limit', 'claude-sonnet-4-5'), 'ok', 'a dot: no family')
-  assert.equal(run('opus_4 LIMIT', 'claude-sonnet-4-5'), 'limited', 'underscore and digits name a family, any case')
-  assert.equal(run('opus_4 LIMIT', 'claude-OPUS_4-x'), 'ok')
-  assert.equal(run('Sonnet4 limit', 'claude-sonnet4'), 'ok')
-  assert.equal(run('Sonnet4 limit', 'claude-opus-4'), 'limited')
-  assert.equal(run('Opus  limit', 'claude-sonnet-4-5'), 'ok', 'not exactly "<word> limit"')
+  assert.equal(run('claude-3 limit', 'claude-sonnet-4-5'), 'fine', 'a hyphen: no family, any reply counts')
+  assert.equal(run('Opus.4 limit', 'claude-sonnet-4-5'), 'fine', 'a dot: no family')
+  assert.equal(run('opus_4 LIMIT', 'claude-sonnet-4-5'), 'capped', 'underscore and digits name a family, any case')
+  assert.equal(run('opus_4 LIMIT', 'claude-OPUS_4-x'), 'fine')
+  assert.equal(run('Sonnet4 limit', 'claude-sonnet4'), 'fine')
+  assert.equal(run('Sonnet4 limit', 'claude-opus-4'), 'capped')
+  assert.equal(run('Opus  limit', 'claude-sonnet-4-5'), 'fine', 'not exactly "<word> limit"')
 })
 
 test('tick ends a limit at its reset, or 6 hours after it began when the reset is unknown', () => {
@@ -176,18 +176,18 @@ test('tick ends a limit at its reset, or 6 hours after it began when the reset i
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('five_hour', now + M)), { ...builtIn, at: now - 10 * S })
   a.tick(now + 30 * S)
-  assert.equal(a.view().state, 'limited')
+  assert.equal(a.view().condition, 'capped')
   a.tick(now + M)
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   const cleared = t.file().clearedAt
   assert.ok(cleared >= now && cleared <= Date.now() && cleared < now + M, 'cleared at the real now, not the later tick time')
 
   const t2 = makeHost({ noClaude: true, file: { account: { state: 'no_credit', limit: lim('credits', null), since: now - 6 * H + M } } })
   const b = openAccount(t2.host)
   b.tick(now)
-  assert.equal(b.view().state, 'no_credit')
+  assert.equal(b.view().condition, 'credit_out')
   b.tick(now + 2 * M)
-  assert.equal(b.view().state, 'ok')
+  assert.equal(b.view().condition, 'fine')
 })
 
 test('old news: a reset already past, an error first read long after', async () => {
@@ -195,22 +195,22 @@ test('old news: a reset already past, an error first read long after', async () 
   const a = openAccount(t.host)
   const now = Date.now()
   a.sawBlocker(acct('limited', lim('five_hour', now - 1)), { ...builtIn, at: now - H })
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   a.sawBlocker(acct('limited', lim('five_hour', null)), { ...builtIn, at: now - 7 * H })
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   a.sawBlocker(acct('logged_out', null), { ...builtIn, at: now - 31 * M })
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   assert.equal(t.broadcasts.length, 0)
   // even old news asks for a check when it says so
   a.sawBlocker(acct('logged_out', null, { check: true }), { ...builtIn, at: now - 31 * M })
   await waitFor(() => t.fake.statusCalls() === 1, 5000, 'a status check')
-  await waitFor(() => a.view().checkedAt != null)
-  assert.equal(a.view().state, 'logged_out', 'the check found no token')
+  await waitFor(() => a.view().verifiedTime != null)
+  assert.equal(a.view().condition, 'signed_out', 'the check found no token')
   // fresh enough
   const t2 = makeHost({ noClaude: true })
   const b = openAccount(t2.host)
   b.sawBlocker(acct('logged_out', null), { ...builtIn, at: now - 29 * M })
-  assert.equal(b.view().state, 'logged_out')
+  assert.equal(b.view().condition, 'signed_out')
   assert.equal(b.usageStale(), true)
 })
 
@@ -222,17 +222,17 @@ test('a sign-out in the middle of a limit keeps the limit; signing in brings it 
   a.sawBlocker(acct('limited', lim('five_hour', reset)), { ...builtIn, at: now - 10 * M })
   assert.equal(t.count('pushUsage'), 0)
   a.sawBlocker(acct('logged_out', null), { ...builtIn, at: now - 5 * M, sessionId: 's9' })
-  assert.equal(a.view().state, 'logged_out')
+  assert.equal(a.view().condition, 'signed_out')
   assert.equal(t.count('pushUsage'), 1, 'usage went stale')
   assert.equal(t.file().under.since, now - 10 * M)
   assert.equal(t.file().under.limit.resetsAt, reset)
   const fills = t.count('fillWindow')
   a.sawLoginSuccess(now - M)
   const v = a.view()
-  assert.equal(v.state, 'limited')
-  assert.equal(v.since, now - 10 * M)
-  assert.equal(v.sessionId, 's1')
-  assert.equal(v.limit!.resetsAt, reset)
+  assert.equal(v.condition, 'capped')
+  assert.equal(v.beganTime, now - 10 * M)
+  assert.equal(v.chatRef, 's1')
+  assert.equal(v.cap!.refillTime, reset)
   assert.equal(t.file().under, null)
   assert.equal(t.count('fillWindow'), fills + 1)
   assert.deepEqual(t.callsOf('fillWindow').at(-1), ['five_hour', reset, now - 10 * M])
@@ -251,7 +251,7 @@ test('a sign-in after the set-aside limit reset leaves nothing to bring back', (
   })
   const a = openAccount(t.host)
   a.sawLoginSuccess(now - 10 * S)
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   assert.equal(t.file().under, null)
   // tick forgets an ended set-aside episode
   const t2 = makeHost({
@@ -264,7 +264,7 @@ test('a sign-in after the set-aside limit reset leaves nothing to bring back', (
   const b = openAccount(t2.host)
   b.tick(now)
   assert.equal(t2.file().under, null)
-  assert.equal(b.view().state, 'logged_out')
+  assert.equal(b.view().condition, 'signed_out')
 })
 
 test('a limit from before a sign-out, read late, is set aside and shows nothing', () => {
@@ -272,7 +272,7 @@ test('a limit from before a sign-out, read late, is set aside and shows nothing'
   const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'not_logged_in', since: now - 5 * M } } })
   const a = openAccount(t.host)
   a.sawBlocker(acct('limited', lim('seven_day', now + 3 * H)), { ...builtIn, at: now - 8 * M })
-  assert.equal(a.view().state, 'logged_out')
+  assert.equal(a.view().condition, 'signed_out')
   assert.equal(t.broadcasts.length, 0)
   assert.equal(t.file().under.since, now - 8 * M)
   assert.equal(t.file().under.text, 'Claude says limited')
@@ -280,8 +280,8 @@ test('a limit from before a sign-out, read late, is set aside and shows nothing'
   a.sawBlocker(acct('limited', lim('five_hour', now + 1 * H)), { ...builtIn, at: now - 7 * M })
   assert.equal(t.file().under.limit.window, 'seven_day')
   a.sawLoginSuccess(now - M)
-  assert.equal(a.view().state, 'limited')
-  assert.equal(a.view().since, now - 8 * M)
+  assert.equal(a.view().condition, 'capped')
+  assert.equal(a.view().beganTime, now - 8 * M)
 })
 
 test('applyCheckResult table', () => {
@@ -295,8 +295,8 @@ test('applyCheckResult table', () => {
     const t = makeHost({ noClaude: true })
     const a = openAccount(t.host)
     a.applyCheckResult(null, false, now)
-    assert.equal(a.view().checkedAt, now)
-    assert.equal(a.view().state, 'ok')
+    assert.equal(a.view().verifiedTime, now)
+    assert.equal(a.view().condition, 'fine')
     assert.equal(t.accountBroadcasts().length, 1)
     assert.equal(t.file().account.checkedAt, now)
   }
@@ -306,18 +306,18 @@ test('applyCheckResult table', () => {
     const a = openAccount(t.host)
     a.applyCheckResult({ ...out, subscriptionType: 'max' }, false, now)
     const v = a.view()
-    assert.equal(v.state, 'logged_out')
-    assert.equal(v.reason, 'not_logged_in')
-    assert.equal(v.since, now)
-    assert.equal(v.plan, null, 'no plan unless signed in')
+    assert.equal(v.condition, 'signed_out')
+    assert.equal(v.cause, 'signed_out')
+    assert.equal(v.beganTime, now)
+    assert.equal(v.tier, null, 'no plan unless signed in')
     assert.equal(t.file().byCheck, true)
     a.applyCheckResult(out, false, now + 5)
-    assert.equal(a.view().since, now, 'already logged out')
-    assert.equal(a.view().checkedAt, now + 5)
+    assert.equal(a.view().beganTime, now, 'already logged out')
+    assert.equal(a.view().verifiedTime, now + 5)
     // 8: a check that finds a token ends a sign-out a check found
     a.applyCheckResult(signedIn, false, now + 10)
-    assert.equal(a.view().state, 'ok')
-    assert.equal(a.view().plan, 'max')
+    assert.equal(a.view().condition, 'fine')
+    assert.equal(a.view().tier, 'max')
     assert.equal(t.file().byCheck, false)
   }
   // 8: a sign-out an API error reported isn't ended by a check that finds a token
@@ -326,51 +326,51 @@ test('applyCheckResult table', () => {
     const a = openAccount(t.host)
     a.sawBlocker(acct('logged_out', null, { account: { state: 'logged_out', reason: 'expired', limit: null } }), { ...builtIn, at: now - S })
     a.applyCheckResult(signedIn, false, now)
-    assert.equal(a.view().state, 'logged_out')
-    assert.equal(a.view().plan, 'max')
+    assert.equal(a.view().condition, 'signed_out')
+    assert.equal(a.view().tier, 'max')
     // ...but an after-sign-in check does
     a.applyCheckResult(signedIn, true, now + 1)
-    assert.equal(a.view().state, 'ok')
+    assert.equal(a.view().condition, 'fine')
   }
   // 8: reason not_logged_in from the file (not byCheck) also ends
   {
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'not_logged_in', since: now - H } } })
     const a = openAccount(t.host)
     a.applyCheckResult(signedIn, false, now)
-    assert.equal(a.view().state, 'ok')
+    assert.equal(a.view().condition, 'fine')
   }
   // 5-7: no plan on a claude.ai login
   {
     const t = makeHost({ noClaude: true })
     const a = openAccount(t.host)
     a.applyCheckResult(noPlan, false, now)
-    assert.equal(a.view().state, 'ok', 'not suspect: ok stays ok')
+    assert.equal(a.view().condition, 'fine', 'not suspect: ok stays ok')
     a.applyCheckResult(noPlan, true, now + 1)
-    assert.equal(a.view().state, 'no_subscription')
-    assert.equal(a.view().reason, 'ended')
-    assert.equal(a.view().since, now + 1)
+    assert.equal(a.view().condition, 'plan_absent')
+    assert.equal(a.view().cause, 'over')
+    assert.equal(a.view().beganTime, now + 1)
     a.applyCheckResult(noPlan, false, now + 2)
-    assert.equal(a.view().since, now + 1, 'already ended')
+    assert.equal(a.view().beganTime, now + 1, 'already ended')
     // a plan again ends it (byCheck)
     a.applyCheckResult(signedIn, false, now + 3)
-    assert.equal(a.view().state, 'ok')
+    assert.equal(a.view().condition, 'fine')
   }
   {
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'rejected', since: now - H, sessionId: 'sx' } } })
     const a = openAccount(t.host)
     a.applyCheckResult(noPlan, false, now)
-    assert.equal(a.view().state, 'no_subscription')
-    assert.equal(a.view().reason, 'ended')
-    assert.equal(a.view().sessionId, 'sx')
+    assert.equal(a.view().condition, 'plan_absent')
+    assert.equal(a.view().cause, 'over')
+    assert.equal(a.view().chatRef, 'sx')
   }
-  // a trial that ended (no check) and a check with no plan: becomes 'ended'
+  // a trial that ended (no check) and a check with no plan: the view says 'over'
   {
     const t = makeHost({ noClaude: true })
     const a = openAccount(t.host)
     a.sawTrialEnded(now - M, 's3')
     a.applyCheckResult(noPlan, false, now)
-    assert.equal(a.view().reason, 'ended')
-    assert.equal(a.view().sessionId, 's3')
+    assert.equal(a.view().cause, 'over')
+    assert.equal(a.view().chatRef, 's3')
   }
   // a trial that ended, then a check with a plan, not after sign-in: stays
   {
@@ -378,23 +378,23 @@ test('applyCheckResult table', () => {
     const a = openAccount(t.host)
     a.sawTrialEnded(now - M, 's3')
     a.applyCheckResult(signedIn, false, now)
-    assert.equal(a.view().state, 'no_subscription')
-    assert.equal(a.view().reason, 'trial_ended')
+    assert.equal(a.view().condition, 'plan_absent')
+    assert.equal(a.view().cause, 'trial_over')
   }
   // not first-party: no plan read, and not "no plan"
   {
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'not_logged_in', since: now - H } } })
     const a = openAccount(t.host)
     a.applyCheckResult({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'bedrock', subscriptionType: 'max' }, true, now)
-    assert.equal(a.view().state, 'ok')
-    assert.equal(a.view().plan, null)
+    assert.equal(a.view().condition, 'fine')
+    assert.equal(a.view().tier, null)
   }
   // an API-key login (not claude.ai) has no plan and that's fine
   {
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'not_logged_in', since: now - H } } })
     const a = openAccount(t.host)
     a.applyCheckResult({ loggedIn: true, authMethod: 'console', apiProvider: null, subscriptionType: null }, true, now)
-    assert.equal(a.view().state, 'ok')
+    assert.equal(a.view().condition, 'fine')
   }
   // signed in, limited: the check changes nothing but plan and checkedAt
   {
@@ -402,8 +402,8 @@ test('applyCheckResult table', () => {
     const a = openAccount(t.host)
     a.sawBlocker(acct('limited', lim('five_hour', now + H)), { ...builtIn, at: now - S })
     a.applyCheckResult({ ...signedIn, subscriptionType: '  PRO ' }, true, now)
-    assert.equal(a.view().state, 'limited')
-    assert.equal(a.view().plan, 'pro')
+    assert.equal(a.view().condition, 'capped')
+    assert.equal(a.view().tier, 'pro')
   }
 })
 
@@ -412,41 +412,41 @@ test('sawLimitNotice, sawTrialEnded, sawPlan', () => {
   const a = openAccount(t.host)
   const now = Date.now()
   a.sawLimitNotice({ kind: 'armed', autoResumeAt: now + H, text: 'x' }, now)
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   a.sawBlocker(acct('limited', lim('five_hour', now + 2 * H)), { ...builtIn, at: now - 10 * S })
   a.sawLimitNotice({ kind: 'armed', autoResumeAt: now + H, text: 'x' }, now - 2 * M) // too early
-  assert.equal(a.view().limit!.autoResumeAt, null)
+  assert.equal(a.view().cap!.wakeTime, null)
   a.sawLimitNotice({ kind: 'armed', autoResumeAt: now + H, text: 'x' }, now - 10 * S - 50 * S)
-  assert.equal(a.view().limit!.autoResumeAt, now + H)
+  assert.equal(a.view().cap!.wakeTime, now + H)
   a.sawLimitNotice({ kind: 'armed', autoResumeAt: null, text: 'x' }, now)
-  assert.equal(a.view().limit!.autoResumeAt, now + 2 * H)
+  assert.equal(a.view().cap!.wakeTime, now + 2 * H)
   a.sawLimitNotice({ kind: 'off', why: 'w', text: 'x' }, now)
-  assert.equal(a.view().limit!.autoResumeAt, null)
+  assert.equal(a.view().cap!.wakeTime, null)
   const n = t.accountBroadcasts().length
   a.sawLimitNotice({ kind: 'cancelled', text: 'x' }, now)
   assert.equal(t.accountBroadcasts().length, n)
   a.sawLimitNotice({ kind: 'reset', text: 'x' }, now)
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   assert.equal(t.file().okAt, 0, 'a reset is no proof the account works')
 
   a.sawTrialEnded(now, 's5')
-  assert.equal(a.view().state, 'no_subscription')
-  assert.equal(a.view().text, 'Your Claude Code trial has ended.')
+  assert.equal(a.view().condition, 'plan_absent')
+  assert.equal(a.view().content, 'Your Claude Code trial has ended.')
   const b = t.accountBroadcasts().length
   a.sawTrialEnded(now + 1, 's6')
-  assert.equal(a.view().sessionId, 's5')
+  assert.equal(a.view().chatRef, 's5')
   assert.equal(t.accountBroadcasts().length, b)
 
   a.sawPlan('  Max_20x ')
-  assert.equal(a.view().plan, 'max_20x')
+  assert.equal(a.view().tier, 'max_20x')
   a.sawPlan('')
   a.sawPlan(5)
   a.sawPlan('9lives')
   a.sawPlan('a'.repeat(25))
   a.sawPlan('pro plan')
-  assert.equal(a.view().plan, 'max_20x')
+  assert.equal(a.view().tier, 'max_20x')
   a.sawPlan('a'.repeat(24))
-  assert.equal(a.view().plan, 'a'.repeat(24))
+  assert.equal(a.view().tier, 'a'.repeat(24))
   assert.equal(t.file().account.plan, 'a'.repeat(24))
 })
 
@@ -480,7 +480,7 @@ test('blockHolds table', () => {
   assert.equal(a.blockHolds(bl('no_credit'), 'anthropic', now - M, now), false)
   // 2. a reply after the block ends a limit; ok and cleared after it ends limit/no_credit
   a.sawLoginSuccess(now - 30 * S) // ok again, clearedAt now - 30s
-  assert.equal(a.view().state, 'ok')
+  assert.equal(a.view().condition, 'fine')
   assert.equal(a.blockHolds(bl('limit', now + H), 'anthropic', now - M, now), false)
   assert.equal(a.blockHolds(bl('no_credit', now + H), 'anthropic', now - M, now), false)
   assert.equal(a.blockHolds(bl('no_credit', now + H), 'anthropic', now - 10 * S, now), true)
@@ -489,7 +489,7 @@ test('blockHolds table', () => {
   a.sawBlocker(acct('limited', lim('five_hour', now + H)), { ...builtIn, at: now - 20 * S })
   assert.equal(a.blockHolds(bl('limit', now + H), 'anthropic', now - 20 * S, now), true)
   a.sawReply('anthropic', now - 25 * S, 'm') // before the episode: proves nothing about it, but replyAt moves
-  assert.equal(a.view().state, 'limited')
+  assert.equal(a.view().condition, 'capped')
   assert.equal(a.blockHolds(bl('limit', now + H), 'anthropic', now - 26 * S, now), false)
   assert.equal(a.blockHolds(bl('limit', now + H), 'anthropic', now - 20 * S, now), true)
   // 6 again: the account state equals the kind and the block is after okAt
@@ -506,9 +506,9 @@ test("other providers' statuses: set, deduplicated, expiring", () => {
   a.sawBlocker(prov('limited', now + H), o(now - M))
   assert.deepEqual(a.providerStatus('p1'), { state: 'limited', text: 'provider limited', since: now - M, resetsAt: now + H, budget: false })
   assert.equal(t.providerBroadcasts().length, 1)
-  assert.deepEqual(t.providerBroadcasts()[0], { t: 'providers', providers: ['provider-list'] })
+  assert.deepEqual(t.providerBroadcasts()[0], { topic: 'backends.changed', backends: ['provider-list'] })
   assert.equal(t.file().providers.p1.until, now + H)
-  assert.equal(a.view().state, 'ok', 'the account is untouched')
+  assert.equal(a.view().condition, 'fine', 'the account is untouched')
   // same state, later reset: until and resetsAt update, text stays
   a.sawBlocker(prov('limited', now + 2 * H, { text: 'new words' }), o(now - 30 * S))
   assert.equal(a.providerStatus('p1')!.resetsAt, now + 2 * H)
@@ -643,7 +643,7 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
   for (const o of [{}, { rawFile: '{not json' }, { file: [] }, { file: null }, { file: 'x' }] as const) {
     const t = makeHost({ noClaude: true, ...(o as object) })
     const a = openAccount(t.host)
-    assert.deepEqual(a.view(), { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null, loginExpiresAt: null, login: null })
+    assert.deepEqual(a.view(), { condition: 'fine', backendRef: 'anthropic', tier: null, cap: null, cause: null, content: null, beganTime: null, chatRef: null, verifiedTime: null, accessLapseTime: null, signinFlow: null })
     assert.equal(t.writes.length, 0, 'opening writes nothing')
   }
   // fields present override; providerId forced
@@ -651,10 +651,10 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', providerId: 'other', reason: 'expired', since: now - H, plan: 'max', login: { state: 'starting' } }, okAt: now - 2 * H } })
     const a = openAccount(t.host)
     const v = a.view()
-    assert.equal(v.state, 'logged_out')
-    assert.equal(v.providerId, 'anthropic')
-    assert.equal(v.plan, 'max')
-    assert.equal(v.login, null)
+    assert.equal(v.condition, 'signed_out')
+    assert.equal(v.backendRef, 'anthropic')
+    assert.equal(v.tier, 'max')
+    assert.equal(v.signinFlow, null)
     assert.equal(a.usageStale(), true)
     // replyAt falls back to okAt
     a.applyCheckResult(null, false, now)
@@ -667,8 +667,8 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
   {
     const t = makeHost({ noClaude: true, file: { account: { state: 'sleepy', plan: 'max', since: 5 }, okAt: 'x', replyAt: null, clearedAt: Infinity, byCheck: 'true' } })
     const a = openAccount(t.host)
-    assert.equal(a.view().state, 'ok')
-    assert.equal(a.view().plan, null)
+    assert.equal(a.view().condition, 'fine')
+    assert.equal(a.view().tier, null)
     a.applyCheckResult(null, false, now)
     const f = t.file()
     assert.equal(f.okAt, 0)
@@ -681,7 +681,7 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'expired', since: now - H }, byCheck: true } })
     const a = openAccount(t.host)
     a.applyCheckResult({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro' }, false, now)
-    assert.equal(a.view().state, 'ok', 'byCheck from the file lets a check end it')
+    assert.equal(a.view().condition, 'fine', 'byCheck from the file lets a check end it')
   }
   // under shapes
   const lim5 = lim('five_hour', now + H)
@@ -692,7 +692,7 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
     const t = makeHost({ noClaude: true, file: { account: { state: 'logged_out', reason: 'expired', since: now - 30 * S }, under } })
     const a = openAccount(t.host)
     a.sawLoginSuccess(now - S)
-    assert.equal(a.view().state, kept ? 'limited' : 'ok', JSON.stringify(under))
+    assert.equal(a.view().condition, kept ? 'capped' : 'fine', JSON.stringify(under))
   }
   // a set-aside episode in the file fills the usage meter at start
   {
@@ -726,9 +726,9 @@ test('a restart keeps an episode, and a file written by this piece reads back th
   assert.deepEqual(t2.file(), written)
   // the episode set aside comes back after the restart
   b.sawLoginSuccess(now - S)
-  assert.equal(b.view().state, 'limited')
-  assert.equal(b.view().since, now - 10 * M)
-  assert.equal(b.view().plan, 'max')
+  assert.equal(b.view().condition, 'capped')
+  assert.equal(b.view().beganTime, now - 10 * M)
+  assert.equal(b.view().tier, 'max')
 })
 
 test('publishing: a broadcast only when the view changed; pushUsage only when staleness changed', () => {
@@ -737,7 +737,7 @@ test('publishing: a broadcast only when the view changed; pushUsage only when st
   const a = openAccount(t.host)
   a.sawPlan('max')
   assert.equal(t.accountBroadcasts().length, 1)
-  assert.equal(t.accountBroadcasts()[0].account.plan, 'max')
+  assert.equal(t.accountBroadcasts()[0].identity.tier, 'max')
   assert.equal(t.count('pushUsage'), 0, 'still stale, as at open')
   a.sawPlan('max')
   assert.equal(t.accountBroadcasts().length, 1)
@@ -765,7 +765,7 @@ test('usageStale() only reads: a host asking inside fillWindow still gets pushUs
   assert.equal(a.usageStale(), true)
   asked.length = 0
   a.sawLoginSuccess(now - M) // the limit underneath comes back; fillWindow runs before the publish
-  assert.equal(a.view().state, 'limited')
+  assert.equal(a.view().condition, 'capped')
   assert.deepEqual(asked, [false], 'the host read the new staleness inside fillWindow')
   assert.equal(t.count('pushUsage'), 2, 'pushUsage still called once at the publish')
 })
@@ -774,7 +774,7 @@ test('a write that throws is logged and otherwise ignored', () => {
   const t = makeHost({ noClaude: true, writeThrows: true })
   const a = openAccount(t.host)
   a.sawTrialEnded(Date.now(), 's1')
-  assert.equal(a.view().state, 'no_subscription')
+  assert.equal(a.view().condition, 'plan_absent')
   assert.equal(t.accountBroadcasts().length, 1)
   assert.ok(t.logText().includes('could not write'))
 })
@@ -791,10 +791,10 @@ test('start(): fills usage, ends leftover sign-ins, checks once, ticks; only onc
   await waitFor(() => t.count('reviewBlocks') >= 3, 2000, 'ticks')
   a.start()
   assert.equal(t.count('endLeftoverSignIns'), 1)
-  await waitFor(() => a.view().checkedAt != null, 5000, 'the check')
+  await waitFor(() => a.view().verifiedTime != null, 5000, 'the check')
   assert.equal(t.fake.statusCalls(), 1)
   // the check found no token: logged out
-  assert.equal(a.view().state, 'logged_out')
+  assert.equal(a.view().condition, 'signed_out')
 })
 
 test('tick rechecks only while neither ok nor limited, every recheckMs', async () => {
@@ -803,7 +803,7 @@ test('tick rechecks only while neither ok nor limited, every recheckMs', async (
   const a = openAccount(t.host, { recheckMs: 300, checkGapMs: 0 })
   a.tick()
   await waitFor(() => t.fake.statusCalls() === 1)
-  await waitFor(() => a.view().checkedAt != null)
+  await waitFor(() => a.view().verifiedTime != null)
   a.tick()
   await new Promise((r) => setTimeout(r, 50))
   assert.equal(t.fake.statusCalls(), 1, 'not again before recheckMs')

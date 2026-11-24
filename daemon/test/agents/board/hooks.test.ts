@@ -24,11 +24,11 @@ test('hookActivity: an unknown id without a meta file is not counted and logged 
     w.clock.now = T0 + SEC
     w.board.hookActivity('S1', A1, 'Explore', 'Read', 'parser.ts')
     const a = w.lastAgent(A1)!
-    assert.equal(a.label, 'Review the parser')
-    assert.equal(a.status, 'running')
-    assert.equal(a.activity, 'Read: parser.ts')
-    assert.equal(a.toolUses, 1)
-    assert.equal(a.lastActivityAt, T0 + SEC)
+    assert.equal(a.caption, 'Review the parser')
+    assert.equal(a.progress, 'in_flight')
+    assert.equal(a.busyWith, 'Read: parser.ts')
+    assert.equal(a.callCount, 1)
+    assert.equal(a.recentTime, T0 + SEC)
     assert.equal(w.board.agentsRunning('S1'), 1)
   } finally { w.done() }
 })
@@ -43,9 +43,9 @@ test('hookActivity brings an ended agent back; the summary same as the tool is j
     w.clock.now = T0 + 2 * MIN
     w.board.hookActivity('S1', A1, 'Explore', 'TodoWrite', 'TodoWrite')
     const a = w.lastAgent(A1)!
-    assert.equal(a.status, 'running')
-    assert.equal(a.endedAt, null)
-    assert.equal(a.activity, 'TodoWrite')
+    assert.equal(a.progress, 'in_flight')
+    assert.equal(a.closeTime, null)
+    assert.equal(a.busyWith, 'TodoWrite')
     assert.equal(w.rec.sent.length, 1, 'sent at once')
     assert.deepEqual(w.rec.running, [{ sessionId: 'S1', n: 1 }])
   } finally { w.done() }
@@ -97,13 +97,13 @@ test('SubagentStop ends a running agent done with its last message as its report
     w.clock.now = T0 + MIN
     w.board.hookSubagentStop('S1', A1, '  The parser is fine.  ', [])
     const a = w.lastAgent(A1)!
-    assert.equal(a.status, 'done')
-    assert.equal(a.result, 'The parser is fine.')
-    assert.equal(a.endedAt, T0 + MIN)
+    assert.equal(a.progress, 'finished')
+    assert.equal(a.finalWords, 'The parser is fine.')
+    assert.equal(a.closeTime, T0 + MIN)
     assert.equal(ev.status, 'completed')
     w.board.hookSubagentStop('S1', A2, 'whatever', [])
-    assert.equal(w.lastAgent(A2)!.status, 'error')
-    assert.equal(w.lastAgent(A2)!.result, 'broke')
+    assert.equal(w.lastAgent(A2)!.progress, 'broke')
+    assert.equal(w.lastAgent(A2)!.finalWords, 'broke')
   } finally { w.done() }
 })
 
@@ -118,12 +118,12 @@ test('the main Stop: an agent it no longer names ends (done with its report, sto
     w.clock.now = T0 + MIN
     w.board.hookStop('S1', [])
     const a1 = w.lastAgent(A1)!
-    assert.equal(a1.status, 'done')
-    assert.equal(a1.result, 'Report one')
-    assert.equal(a1.endedAt, T0 + 2 * SEC, 'at its file\'s time')
+    assert.equal(a1.progress, 'finished')
+    assert.equal(a1.finalWords, 'Report one')
+    assert.equal(a1.closeTime, T0 + 2 * SEC, 'at its file\'s time')
     const a2 = w.lastAgent(A2)!
-    assert.equal(a2.status, 'stopped')
-    assert.equal(a2.endedAt, T0 + 3 * SEC)
+    assert.equal(a2.progress, 'halted')
+    assert.equal(a2.closeTime, T0 + 3 * SEC)
     assert.deepEqual(w.rec.logs, [
       ["agent ended: the main turn's Stop no longer lists", A1, 'in', 'S1'],
       ["agent ended: the main turn's Stop no longer lists", A2, 'in', 'S1'],
@@ -131,7 +131,7 @@ test('the main Stop: an agent it no longer names ends (done with its report, sto
     w.board.applyLinks('S1', [{ kind: 'resume', ts: T0 + 2 * MIN, agentId: A2 }])
     w.clock.now = T0 + 3 * MIN
     w.board.hookStop('S1', [])
-    assert.equal(w.lastAgent(A2)!.status, 'stopped')
+    assert.equal(w.lastAgent(A2)!.progress, 'halted')
     assert.equal(w.rec.logs.length, 2, 'logged once per session and agent')
   } finally { w.done() }
 })
@@ -170,7 +170,7 @@ test('the main Stop does not end: one it names, a workflow\'s, one with a parent
     assert.equal(w.rec.logs.length, 0)
     // The waiting one is waiting, even after its command is no longer listed... until it ends.
     w.fire()
-    assert.equal(w.lastAgent('a5555555555555555')!.activity, 'Waiting for its background command')
+    assert.equal(w.lastAgent('a5555555555555555')!.busyWith, 'Waiting for its background command')
   } finally { w.done() }
 })
 
@@ -193,14 +193,14 @@ test('the main Stop\'s list: an agent the board never saw is added, a named ende
       { id: 'bztk0kz3p', type: 'shell', status: 'running', description: 'Long sleeper', command: 'sleep 900' },
     ])
     const a2 = w.lastAgent(A2)!
-    assert.equal(a2.status, 'running')
-    assert.equal(a2.label, 'New one')
-    assert.equal(a2.type, 'Explore')
-    assert.equal(a2.startedAt, T0 + MIN)
+    assert.equal(a2.progress, 'in_flight')
+    assert.equal(a2.caption, 'New one')
+    assert.equal(a2.variety, 'Explore')
+    assert.equal(a2.launchTime, T0 + MIN)
     assert.equal(w.board.agentOnBoard('S1', A3), null)
-    assert.equal(w.lastAgent(A1)!.status, 'stopped')
-    assert.equal(w.lastWorkflow(RUN)!.status, 'error')
-    assert.equal(w.host.shells.list('S1')[0]!.id, 'bztk0kz3p')
+    assert.equal(w.lastAgent(A1)!.progress, 'halted')
+    assert.equal(w.lastWorkflow(RUN)!.progress, 'broke')
+    assert.equal(w.host.shells.list('S1')[0]!.ref, 'bztk0kz3p')
     assert.equal(w.board.agentsRunning('S1'), 1)
   } finally { w.done() }
 })

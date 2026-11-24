@@ -282,6 +282,6 @@ test('a notice on a Claude Code record ends its notice window', (t) => {
   tr.onBlockChange('s1', block('limit', { resetsAt: T0 + HOUR }), T0)
   assert.equal(tr.resumeFor('s1'), null)
   tr.onNotice('s1', N.off('setting'), T0 + SEC)
-  assert.equal(tr.resumeFor('s1')!.state, 'off')
-  assert.equal(tr.resumeFor('s1')!.why, 'setting')
+  assert.equal(tr.resumeFor('s1')!.condition, 'inactive')
+  assert.equal(tr.resumeFor('s1')!.because, 'preference')
 })

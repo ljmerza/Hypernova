@@ -215,7 +215,7 @@ export function makeWorld(opts: { stored?: unknown } = {}) {
     published: [] as string[],
     logs: [] as (string | number)[][],
     timers: [] as FakeTimer[],
-    account: { state: 'ok', since: null, limit: null } as AccountFacts,
+    account: { condition: 'fine', beganTime: null, cap: null } as AccountFacts,
     trouble: new Map<string, ProviderTrouble>(),
     sdk: new Set<string>(),
     approvals: new Set<string>(),

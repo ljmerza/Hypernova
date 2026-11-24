@@ -45,18 +45,18 @@ test('rule 1: an agent from its launch to its end', async () => {
 
     const ag = agentOn(s, a.id)
     assert.ok(ag, 'rule 1: the launched agent is on the board after pollAgents')
-    assert.equal(ag.status, 'running', 'rule 1: the agent is running')
-    assert.equal(ag.label, a.description, "rule 1: label is the meta file's description")
-    assert.equal(ag.type, 'general-purpose', "rule 1: type is the meta file's agentType")
-    assert.equal(ag.toolUseId, callId, "rule 1: toolUseId is the launch call's id")
-    assert.equal(ag.activity, `Bash: ${command}`, 'rule 1: activity is "Bash: <its command>"')
-    assert.equal(ag.tokens, expectedTokens,
+    assert.equal(ag.progress, 'in_flight', 'rule 1: the agent is running')
+    assert.equal(ag.caption, a.description, "rule 1: label is the meta file's description")
+    assert.equal(ag.variety, 'general-purpose', "rule 1: type is the meta file's agentType")
+    assert.equal(ag.callRef, callId, "rule 1: toolUseId is the launch call's id")
+    assert.equal(ag.busyWith, `Bash: ${command}`, 'rule 1: activity is "Bash: <its command>"')
+    assert.equal(ag.units, expectedTokens,
       "rule 1: tokens = the latest reply's context + each reply's output once (at its largest), unmetered reply adding nothing")
     assert.equal(count(s), 1, 'rule 1: the count is 1 while the agent runs')
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'agent' && m.agent?.id === a.id)),
-      'rule 1: the client got {t:"agent"} for the agent')
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'session' && m.session?.id === s.id && m.session?.agentsRunning === 1)),
-      'rule 1: the client got {t:"session"} for the session with agentsRunning 1')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'worker.changed' && m.worker?.ref === a.id)),
+      'rule 1: the client got {topic:"worker.changed"} for the agent')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'chat.changed' && m.chat?.ref === s.id && m.chat?.busyWorkerCount === 1)),
+      'rule 1: the client got {topic:"chat.changed"} for the session with busyWorkerCount 1')
 
     // The agent finishes: its Bash result and its hand-back, then Claude Code's notification in the main transcript.
     a.log.result(bashId, 'No problems found in src/importer.', { stdout: 'No problems found in src/importer.', stderr: '', interrupted: false })
@@ -70,11 +70,11 @@ test('rule 1: an agent from its launch to its end', async () => {
 
     const end = agentOn(s, a.id)
     assert.ok(end, 'rule 1: the agent is still on the board after it ended')
-    assert.equal(end.status, 'done', 'rule 1: the notification (completed) makes the agent done')
-    assert.equal(end.result, report, "rule 1: the agent's result is the hand-back's message")
-    assert.equal(end.tokens, 171000, "rule 1: tokens are the notification's <subagent_tokens>")
-    assert.equal(end.toolUses, 44, "rule 1: toolUses are the notification's <tool_uses>")
-    assert.equal(end.activity, null, 'rule 1: an ended agent has no activity')
+    assert.equal(end.progress, 'finished', 'rule 1: the notification (completed) makes the agent done')
+    assert.equal(end.finalWords, report, "rule 1: the agent's result is the hand-back's message")
+    assert.equal(end.units, 171000, "rule 1: tokens are the notification's <subagent_tokens>")
+    assert.equal(end.callCount, 44, "rule 1: toolUses are the notification's <tool_uses>")
+    assert.equal(end.busyWith, null, 'rule 1: an ended agent has no activity')
     assert.equal(row(s, callId)?.status, 'done', "rule 1: the launch call's row is done")
     assert.ok(await eventually(() => client.got.some((m) => m.t === 'event' && m.sessionId === s.id && m.event?.id === callId && m.event?.status === 'done')),
       'rule 1: the client got {t:"event"} for the call with status done')
@@ -143,22 +143,22 @@ test('rule 2: a workflow from its launch to its end', async () => {
 
     const wf = workflowOn(s, runId)
     assert.ok(wf, 'rule 2: the workflow is on the board under its run id')
-    assert.equal(wf.name, name, "rule 2: the workflow's name is the script's")
-    assert.equal(wf.toolUseId, callId, "rule 2: the workflow's toolUseId is the call's id")
-    assert.equal(wf.status, 'running', 'rule 2: the workflow is running')
-    assert.deepEqual(wf.phases.map((p) => p.title), ['Survey', 'Fix', 'Verify'], "rule 2: the phases' titles, in the script's order")
-    assert.equal(wf.agentCount, 2, 'rule 2: agentCount is 2')
-    assert.equal(wf.done, 1, 'rule 2: done is 1')
+    assert.equal(wf.handle, name, "rule 2: the workflow's name is the script's")
+    assert.equal(wf.callRef, callId, "rule 2: the workflow's toolUseId is the call's id")
+    assert.equal(wf.progress, 'in_flight', 'rule 2: the workflow is running')
+    assert.deepEqual(wf.stages.map((p) => p.heading), ['Survey', 'Fix', 'Verify'], "rule 2: the phases' titles, in the script's order")
+    assert.equal(wf.workerCount, 2, 'rule 2: workerCount is 2')
+    assert.equal(wf.finishedCount, 1, 'rule 2: finishedCount is 1')
     const a1 = agentOn(s, first.id)
     assert.ok(a1, 'rule 2: the first agent is on the board')
-    assert.equal(a1.status, 'done', 'rule 2: the first agent (with a result in the journal) is done')
-    assert.equal(a1.result, firstSummary, "rule 2: the first agent's result is the journal's summary")
-    assert.equal(a1.workflowId, runId, "rule 2: the first agent's workflowId is the run id")
-    assert.equal(a1.phase, 'Survey', "rule 2: the first agent's phase is its meta file's")
-    assert.equal(agentOn(s, second.id)?.status, 'running', 'rule 2: the second agent is running')
+    assert.equal(a1.progress, 'finished', 'rule 2: the first agent (with a result in the journal) is done')
+    assert.equal(a1.finalWords, firstSummary, "rule 2: the first agent's result is the journal's summary")
+    assert.equal(a1.pipelineRef, runId, "rule 2: the first agent's pipelineRef is the run id")
+    assert.equal(a1.stage, 'Survey', "rule 2: the first agent's stage is its meta file's phase")
+    assert.equal(agentOn(s, second.id)?.progress, 'in_flight', 'rule 2: the second agent is running')
     assert.equal(count(s), 1, 'rule 2: the count counts the second agent (the only one running)')
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'agent' && m.agent?.id === first.id && m.agent?.status === 'done')),
-      'rule 2: the client got {t:"agent"} for the first agent with status done')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'worker.changed' && m.worker?.ref === first.id && m.worker?.progress === 'finished')),
+      'rule 2: the client got {topic:"worker.changed"} for the first agent with progress finished')
 
     // The run ends: the second's result, the run's summary, then the workflow's notification.
     const secondSummary = 'parseRow now parses dates once; tests pass.'
@@ -192,20 +192,20 @@ test('rule 2: a workflow from its launch to its end', async () => {
 
     const end = workflowOn(s, runId)
     assert.ok(end, 'rule 2: the workflow is still on the board after it ended')
-    assert.equal(end.status, 'done', 'rule 2: the workflow is done')
-    assert.equal(end.done, 2, 'rule 2: done is 2')
-    assert.equal(end.tokens, totalTokens, "rule 2: the workflow's tokens are the run's total tokens")
-    assert.equal(end.toolUses, totalToolCalls, "rule 2: the workflow's toolUses are the run's total tool calls")
-    assert.equal(end.startedAt, startTime, "rule 2: startedAt is the summary's startTime")
-    assert.equal(end.endedAt, startTime + durationMs, "rule 2: endedAt is the summary's startTime + durationMs")
+    assert.equal(end.progress, 'finished', 'rule 2: the workflow is done')
+    assert.equal(end.finishedCount, 2, 'rule 2: finishedCount is 2')
+    assert.equal(end.units, totalTokens, "rule 2: the workflow's tokens are the run's total tokens")
+    assert.equal(end.callCount, totalToolCalls, "rule 2: the workflow's toolUses are the run's total tool calls")
+    assert.equal(end.launchTime, startTime, "rule 2: launchTime is the summary's startTime")
+    assert.equal(end.closeTime, startTime + durationMs, "rule 2: closeTime is the summary's startTime + durationMs")
     const a2 = agentOn(s, second.id)
     assert.ok(a2, 'rule 2: the second agent is still on the board')
-    assert.equal(a2.result, secondSummary, "rule 2: the second agent's result is the journal's summary")
-    assert.equal(a2.tokens, 150000, "rule 2: the second agent's tokens are its progress entry's")
+    assert.equal(a2.finalWords, secondSummary, "rule 2: the second agent's result is the journal's summary")
+    assert.equal(a2.units, 150000, "rule 2: the second agent's tokens are its progress entry's")
     assert.equal(row(s, callId)?.status, 'done', "rule 2: the Workflow call's row is done")
     assert.equal(count(s), 0, 'rule 2: the count is 0 once the run ended')
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'workflow' && m.workflow?.id === runId && m.workflow?.status === 'done')),
-      'rule 2: the client got {t:"workflow"} with status done')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'pipeline.changed' && m.pipeline?.ref === runId && m.pipeline?.progress === 'finished')),
+      'rule 2: the client got {topic:"pipeline.changed"} with progress finished')
   } finally {
     client.stop()
   }
@@ -226,7 +226,7 @@ test('rule 5: a failed agent', () => {
   assert.ok(r, "rule 5: the launch call has a row")
   assert.equal(r.status, 'error', "rule 5: a failed agent's launch row is error")
   assert.equal(r.output, summary, "rule 5: the row's output is the notification's summary")
-  assert.equal(agentOn(s, a.id)?.status, 'error', "rule 5: the agent's status is error")
+  assert.equal(agentOn(s, a.id)?.progress, 'broke', "rule 5: the agent's progress is broke")
 })
 
 test("rule 18: the Agent SDK's task messages", () => {
@@ -240,7 +240,7 @@ test("rule 18: the Agent SDK's task messages", () => {
     type: 'system', subtype: 'task_started', task_id: agentId, tool_use_id: toolUseId,
     description: 'Review the exporter', subagent_type: 'Explore', task_type: 'local_agent', is_backgrounded: true,
   })
-  assert.equal(agentOn(s, agentId)?.status, 'running', 'rule 18: task_started puts a running agent on the board')
+  assert.equal(agentOn(s, agentId)?.progress, 'in_flight', 'rule 18: task_started puts a running agent on the board')
   assert.equal(count(s), 1, 'rule 18: the count is 1 after task_started')
 
   agents.sdkTask(s.id, {
@@ -248,15 +248,15 @@ test("rule 18: the Agent SDK's task messages", () => {
     usage: { total_tokens: 20100, tool_uses: 3, duration_ms: 4000 }, last_tool_name: 'Grep',
   })
   const mid = agentOn(s, agentId)
-  assert.equal(mid?.tokens, 20100, "rule 18: task_progress sets tokens to its usage's total")
-  assert.equal(mid?.activity, 'Grep', "rule 18: task_progress with no summary makes the activity the last tool's name")
+  assert.equal(mid?.units, 20100, "rule 18: task_progress sets units to its usage's total")
+  assert.equal(mid?.busyWith, 'Grep', "rule 18: task_progress with no summary makes busyWith the last tool's name")
 
   agents.sdkTask(s.id, {
     type: 'system', subtype: 'task_notification', task_id: agentId, tool_use_id: toolUseId, status: 'completed',
     summary: 'Agent "Review the exporter" finished', usage: { total_tokens: 171000, tool_uses: 44, duration_ms: 134000 },
   })
   const end = agentOn(s, agentId)
-  assert.equal(end?.status, 'done', 'rule 18: task_notification (completed) makes the agent done')
-  assert.equal(end?.tokens, 171000, "rule 18: tokens are the notification's usage total")
+  assert.equal(end?.progress, 'finished', 'rule 18: task_notification (completed) makes the agent done')
+  assert.equal(end?.units, 171000, "rule 18: units are the notification's usage total")
   assert.equal(count(s), 0, 'rule 18: the count is 0 after the notification')
 })

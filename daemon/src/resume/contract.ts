@@ -59,10 +59,11 @@ export type SessionFacts = {
 
 export type TimelineItem = { ts: number; isUser: boolean; commandName: string | null }
 
+/** The account as the host gives it, in the protocol's names (Change 4). Other fields may be there and are ignored. */
 export type AccountFacts = {
-  state: string
-  since: number | null
-  limit: { resetsAt: number | null; usingCredits: boolean } | null
+  condition: string
+  beganTime: number | null
+  cap: { refillTime: number | null; onCredits: boolean } | null
 }
 export type ProviderTrouble = { state: 'limited' | 'down' | 'no_credit' | 'bad_key'; resetsAt: number | null } | null
 

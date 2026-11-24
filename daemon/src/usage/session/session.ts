@@ -5,7 +5,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { contextWindow, modelInfo } from './prices.ts'
-import { TranscriptFile } from './transcript.ts'
+import { TranscriptFile, type TokenCounts } from './transcript.ts'
 import { LearnedWindows, lessonOf, MAX_PASS_READS, MAX_STATUS_FILE, PASS_EVERY_MS } from './windows.ts'
 import type { ContextFigure, ContextQuery, SessionRef, SessionTokens, SessionUsage, UsageHost } from './contract.ts'
 
@@ -231,21 +231,27 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
       if (!f.update()) s.agents.delete(p)
     }
 
-    const tokens: SessionTokens = { ...s.main.tokens }
+    const counts: TokenCounts = { ...s.main.tokens }
     let agentTokens = 0
     let worked = s.main.cost
     let unpriced = s.main.unpriced
     let updatedAt = mainExists ? s.main.mtimeMs : 0
     for (const f of s.agents.values()) {
       const t = f.tokens
-      tokens.input += t.input
-      tokens.output += t.output
-      tokens.cacheRead += t.cacheRead
-      tokens.cacheWrite += t.cacheWrite
+      counts.input += t.input
+      counts.output += t.output
+      counts.cacheRead += t.cacheRead
+      counts.cacheWrite += t.cacheWrite
       agentTokens += t.input + t.output + t.cacheRead + t.cacheWrite
       worked += f.cost
       unpriced += f.unpriced
       updatedAt = Math.max(updatedAt, f.mtimeMs)
+    }
+    const units: SessionTokens = {
+      promptUnits: counts.input,
+      replyUnits: counts.output,
+      reusedUnits: counts.cacheRead,
+      storedUnits: counts.cacheWrite,
     }
 
     const model = s.main.model
@@ -253,7 +259,11 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
     const same = sameModel(status, model)
 
     const used = s.main.used
-    const context: SessionUsage['context'] = used === null ? null : { used, ...figure(status, model, used, rec.model) }
+    let windowTokens: SessionUsage['windowTokens'] = null
+    if (used !== null) {
+      const f = figure(status, model, used, rec.model)
+      windowTokens = { consumed: used, bucket: f.window, percentUsed: f.pct, precise: f.exact }
+    }
 
     const modelName = (same && status!.name !== null ? status!.name : null) ?? modelInfo(model)?.name ?? null
 
@@ -272,20 +282,21 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
       }
     }
 
-    const windows = subscription ? host.usage() : { fiveHour: null, sevenDay: null, source: 'none' as const }
+    // The host's windows go on into the strip as they come.
+    const windows = subscription ? host.usage() : { shortWindow: null, weeklyWindow: null, comesFrom: 'nothing' as const }
 
     return {
-      model,
-      modelName,
-      context,
-      tokens,
-      agentTokens,
-      costUsd,
-      costExact,
-      fiveHour: windows.fiveHour,
-      sevenDay: windows.sevenDay,
-      usageSource: windows.source,
-      updatedAt,
+      llm: model,
+      modelCaption: modelName,
+      windowTokens,
+      units,
+      workerUnits: agentTokens,
+      dollars: costUsd,
+      preciseCost: costExact,
+      shortWindow: windows.shortWindow,
+      weeklyWindow: windows.weeklyWindow,
+      allowanceFrom: windows.comesFrom,
+      revisedTime: updatedAt,
     }
   }
 

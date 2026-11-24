@@ -4,7 +4,9 @@
 
 export type RateKey = 'five' | 'seven' // the 5-hour window, the week
 /** The block phones receive; fields in this order. Paces in % per minute. */
-export type Rate = { fiveHour: number | null; sevenDay: number | null; working: boolean }
+export type Rate = { shortWindow: number | null; weeklyWindow: number | null; isBusy: boolean }
+/** A usage window as the server keeps it (protocol names): percent used, reset time in ms. */
+type UsageWindow = { percentUsed: number; refillTime: number }
 
 type Reading = { t: number; pct: number }
 type Window = { resetsAt: number | null; readings: Reading[] }
@@ -83,12 +85,16 @@ export function paceOf(k: RateKey, now: number): number | null {
   return slope < 0 ? 0 : slope
 }
 
-function windowValue(k: RateKey, win: { pct: number; resetsAt: number } | null, now: number): number | null {
+function windowValue(k: RateKey, win: UsageWindow | null, now: number): number | null {
   if (win === null || win === undefined) return null
-  if (!Number.isFinite(win.pct) || win.pct >= 100) return null
-  if (now >= win.resetsAt) return null
+  const pct = win.percentUsed
+  const resetsAt = win.refillTime
+  // A window missing these (e.g. one still using the old `pct`/`resetsAt` names) is no reading.
+  if (typeof pct !== 'number' || !Number.isFinite(pct) || pct >= 100) return null
+  if (typeof resetsAt !== 'number' || Number.isNaN(resetsAt)) return null
+  if (now >= resetsAt) return null
   const kept = windows[k].resetsAt
-  if (kept === null || !(Math.abs(win.resetsAt - kept) <= SAME_WINDOW_MS)) return null
+  if (kept === null || !(Math.abs(resetsAt - kept) <= SAME_WINDOW_MS)) return null
   const pace = paceOf(k, now)
   if (pace === null) return null
   if (pace < STILL) return 0
@@ -97,15 +103,15 @@ function windowValue(k: RateKey, win: { pct: number; resetsAt: number } | null, 
 
 export function rateFor(
   working: boolean,
-  five: { pct: number; resetsAt: number } | null,
-  seven: { pct: number; resetsAt: number } | null,
+  five: UsageWindow | null,
+  seven: UsageWindow | null,
   now: number = Date.now(),
 ): Rate | null {
   if (!working) return null
   return {
-    fiveHour: windowValue('five', five, now),
-    sevenDay: windowValue('seven', seven, now),
-    working: true,
+    shortWindow: windowValue('five', five, now),
+    weeklyWindow: windowValue('seven', seven, now),
+    isBusy: true,
   }
 }
 

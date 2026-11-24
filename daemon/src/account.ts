@@ -7,12 +7,12 @@ import { SUPPORT, findClaude, log, readJson, writeJson } from './util.ts'
 import { REMOVED_TEXT, getProvider, isSdk, isSubscription, listProviders, providerEnv, providerRemoved, providerStatusSource, type ProviderStatus } from './store.ts'
 import { broadcast, forceUsage, listSessionRecs, reviewBlocked, sendUsage, setBlocked } from './hub.ts'
 import { childEnv } from './runner.ts'
-import { endLoginTerms, ensureTerm, onTermExit, openOnMac, pressKeys, startLoginTerm, stopTerm, termAlive, termScreen, type LoginMethod } from './terms.ts'
+import { endLoginTerms, ensureTerm, onTermExit, openOnMac, pressKeys, startLoginTerm, stopTerm, termAlive, termScreen } from './terms.ts'
 import { cleanText, type Blocked, type Blocker, type LimitNotice } from './blockers.ts'
 import { noteNoCredit } from './balance.ts'
 import { MACHINE } from './platform.ts'
 import { openAccount } from './account/core.ts'
-import type { AccountView, LoginView, StatusResult } from './account/contract.ts'
+import type { AccountView, LoginView, SignInPlace, SignInWay, StatusResult } from './account/contract.ts'
 
 export { parseStatusOutput as readAuthStatus, findSignInPage as readSignIn, pageAddress as signInUrl, pageState as signInState, betterAddress as keptSignInUrl, answerBelowPrompt as afterCode } from './account/signin-reading.ts'
 
@@ -112,7 +112,7 @@ export function applyCheck(r: AuthStatus | null, afterLogin: boolean, now?: numb
 export function requestCheck(afterLogin = false): Promise<Account> {
   return account.check(afterLogin)
 }
-export function startLogin(where: 'phone' | 'mac', o?: { method?: LoginMethod; again?: boolean }): Account {
+export function startLogin(where: SignInPlace, o?: { method?: SignInWay; again?: boolean }): Account {
   return account.beginSignIn(where, o)
 }
 export function sendLoginCode(code: unknown): Promise<void> {

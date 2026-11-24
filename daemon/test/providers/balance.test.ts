@@ -80,8 +80,8 @@ test('a read: {baseUrl}/v1/key with Bearer, accept, redirect error; kept and pub
   assert.equal(c.url.href, KEY_URL)
   assert.equal(c.init.redirect, 'error')
   assert.deepEqual(c.headers, { accept: 'application/json', authorization: `Bearer ${KEY}` })
-  assert.deepEqual({ ...r!, checkedAt: 0 }, { remaining: 4.2, usedToday: 0.31, freeLeft: 37, freeLimit: 50, checkedAt: 0, error: null })
-  assert.ok(r!.checkedAt >= before)
+  assert.deepEqual({ ...r!, verifiedTime: 0 }, { leftOver: 4.2, spentToday: 0.31, freeRemaining: 37, freeCap: 50, verifiedTime: 0, trouble: null })
+  assert.ok(r!.verifiedTime >= before)
   assert.deepEqual(balanceOf('or'), r)
   assert.equal(s.published.length, 1)
   assertClean(r)
@@ -143,16 +143,16 @@ test('two at once share one request', async () => {
   assert.equal(s.fetch.calls.length, 1)
 })
 
-test('401: bad_key, the refusal recorded with its words (name, or The provider)', async () => {
+test('401: key_refused, the refusal (a bad_key status) recorded with its words (name, or The provider)', async () => {
   for (const [name, words] of [['My Router', 'My Router refused the key'], ['', 'The provider refused the key'], ['  ', 'The provider refused the key']]) {
     const s = stand([orProvider({ name: name! })])
     s.setAnswer(() => () => json(401, { error: { message: LABEL } }))
     const b = openBalances(s.host)
     const before = Date.now()
     const r = await b.checkBalance('or', false, 5)
-    assert.equal(r?.error, 'bad_key')
-    assert.equal(r?.remaining, null)
-    assert.ok(r!.checkedAt >= before)
+    assert.equal(r?.trouble, 'key_refused')
+    assert.equal(r?.leftOver, null)
+    assert.ok(r!.verifiedTime >= before)
     assert.equal(s.refused.length, 1)
     assert.equal(s.refused[0]!.id, 'or')
     assert.equal(s.refused[0]!.text, words)
@@ -161,40 +161,40 @@ test('401: bad_key, the refusal recorded with its words (name, or The provider)'
   }
 })
 
-test('failed reads keep the last numbers and their checkedAt; each failure row', async () => {
+test('failed reads keep the last numbers and their verifiedTime; each failure row', async () => {
   const s = stand()
   const b = openBalances(s.host)
   const good = await b.checkBalance('or', false, 0)
   const rows: [Answer | (() => Answer), string, string | null][] = [
-    [() => json(500, { error: LABEL }), 'unreachable', 'balance check: provider or answered 500'],
-    [() => json(403, {}), 'unreachable', 'balance check: provider or answered 403'],
-    [() => json(302, {}), 'unreachable', 'balance check: provider or answered 302'],
-    [() => text(200), 'unreachable', null],
-    [() => json(200, { data: [] }), 'unreachable', null],
-    [namedError('TimeoutError'), 'unreachable', 'balance check: provider or unreachable TimeoutError'],
-    [namedError('TypeError'), 'unreachable', 'balance check: provider or unreachable TypeError'],
-    [() => json(401, {}), 'bad_key', null],
+    [() => json(500, { error: LABEL }), 'no_route', 'balance check: provider or answered 500'],
+    [() => json(403, {}), 'no_route', 'balance check: provider or answered 403'],
+    [() => json(302, {}), 'no_route', 'balance check: provider or answered 302'],
+    [() => text(200), 'no_route', null],
+    [() => json(200, { data: [] }), 'no_route', null],
+    [namedError('TimeoutError'), 'no_route', 'balance check: provider or unreachable TimeoutError'],
+    [namedError('TypeError'), 'no_route', 'balance check: provider or unreachable TypeError'],
+    [() => json(401, {}), 'key_refused', null],
   ]
   let t = 0
-  for (const [answer, error, line] of rows) {
+  for (const [answer, trouble, line] of rows) {
     s.lines.length = 0
     s.setAnswer(() => answer as Answer)
     t += 60_000
     const r = await b.checkBalance('or', false, t)
-    assert.deepEqual(r, { ...good!, error }, String(line))
+    assert.deepEqual(r, { ...good!, trouble }, String(line))
     assert.deepEqual(s.lines, line ? [line] : [])
     assert.deepEqual(b.balanceOf('or'), r)
     assertClean(r)
   }
 })
 
-test('no keyUrl (a bad address): failed unreachable, nothing sent', async () => {
+test('no keyUrl (a bad address): failed no_route, nothing sent', async () => {
   const s = stand([orProvider({ baseUrl: 'https://user:pw@openrouter.ai/api' }), orProvider({ id: 'ftp', baseUrl: 'ftp://openrouter.ai/api' })])
   const b = openBalances(s.host)
   const r = await b.checkBalance('or', false, 1)
-  assert.equal(r?.error, 'unreachable')
-  assert.equal(r?.remaining, null)
-  assert.equal((await b.checkBalance('ftp', false, 1))?.error, 'unreachable')
+  assert.equal(r?.trouble, 'no_route')
+  assert.equal(r?.leftOver, null)
+  assert.equal((await b.checkBalance('ftp', false, 1))?.trouble, 'no_route')
   assert.equal(s.fetch.calls.length, 0)
 })
 
@@ -268,7 +268,7 @@ test('status: the account’s own credit (no budget) is never cleared; a failed 
   assert.deepEqual(s2.cleared, [])
 })
 
-test('publishProviders only when the reading changed (checkedAt aside)', async () => {
+test('publishProviders only when the reading changed (verifiedTime aside)', async () => {
   const s = stand()
   const b = openBalances(s.host)
   await b.checkBalance('or', false, 0)
@@ -279,9 +279,9 @@ test('publishProviders only when the reading changed (checkedAt aside)', async (
   await b.checkBalance('or', false, 120_000)
   assert.equal(s.published.length, 2)
   s.setAnswer(() => () => json(500, {}))
-  await b.checkBalance('or', false, 180_000)     // error now: changed
+  await b.checkBalance('or', false, 180_000)     // trouble now: changed
   assert.equal(s.published.length, 3)
-  await b.checkBalance('or', false, 240_000)     // same error: unchanged
+  await b.checkBalance('or', false, 240_000)     // same trouble: unchanged
   assert.equal(s.published.length, 3)
 })
 
@@ -383,7 +383,7 @@ test('providerSaved: a new key is read at once and waited for; a gone provider i
   assert.equal(done, false)
   gate.resolve(json(200, keyBody(1.5)))
   await saved
-  assert.equal(b.balanceOf('or')?.remaining, 1.5)
+  assert.equal(b.balanceOf('or')?.leftOver, 1.5)
 
   // Saved without a new key: nothing sent.
   await b.providerSaved('or', false)
@@ -413,7 +413,7 @@ test('providerSaved: a new key while an old read is under way gets its own read,
   await saved
   assert.equal(s.fetch.calls.length, 2)
   assert.equal(s.fetch.calls[1]!.headers.authorization, `Bearer ${KEY2}`)
-  assert.deepEqual({ ...b.balanceOf('or')!, checkedAt: 0 }, { remaining: null, usedToday: null, freeLeft: null, freeLimit: null, checkedAt: 0, error: 'unreachable' })
+  assert.deepEqual({ ...b.balanceOf('or')!, verifiedTime: 0 }, { leftOver: null, spentToday: null, freeRemaining: null, freeCap: null, verifiedTime: 0, trouble: 'no_route' })
 })
 
 test('the sweep: every 60 s, only working sessions’ providers with a balance, only readings 5 minutes old', async () => {
@@ -436,7 +436,7 @@ test('the sweep: every 60 s, only working sessions’ providers with a balance, 
   s.fetch.calls.length = 0
   await minutes(3)   // readings are 1..4 minutes old: nothing
   assert.equal(s.fetch.calls.length, 0)
-  await minutes(1)   // 5 minutes after the start reads (checkedAt at 5 s): sweep at 5:00 sees 4:55 old, 6:00 sees 5:55
+  await minutes(1)   // 5 minutes after the start reads (verifiedTime at 5 s): sweep at 5:00 sees 4:55 old, 6:00 sees 5:55
   await minutes(1)
   assert.deepEqual(s.fetch.calls.map(c => c.headers.authorization), [`Bearer ${KEY}`])
   s.sessions.push({ state: 'working', providerId: 'or3' })

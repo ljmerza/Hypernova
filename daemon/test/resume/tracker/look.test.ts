@@ -100,7 +100,7 @@ test('look: ended: Claude Code’s armed record becomes the daemon’s exited an
   await tr.check()
   assert.equal(h.saves.length, saves)
   const view = tr.resumeFor('s1')!
-  assert.equal(view.canArm, true)
+  assert.equal(view.canSchedule, true)
   await tr.setAutoContinue('s1', true)
   r = rec(h, 's1')!
   assert.equal(r.state, 'armed')
@@ -245,7 +245,7 @@ test('look: the 5 s notice window: hidden, a timer at 5.05 s, then announced', a
   tr.start()
   tr.onBlockChange('s1', s.blocked, T0)
   assert.equal(tr.resumeFor('s1'), null, 'hidden during the window')
-  assert.deepEqual(tr.blockForClients(s), { ...s.blocked, resume: null, autoResumeAt: null })
+  assert.deepEqual(tr.blockForClients(s), { cause: 'cap_hit', content: s.blocked!.text, refillTime: T0 + HOUR, wakeTime: null, pickUp: null })
   const timers = h.activeTimers()
   assert.equal(timers.length, 1)
   assert.equal(timers[0]!.ms, 5050)
@@ -258,7 +258,7 @@ test('look: the 5 s notice window: hidden, a timer at 5.05 s, then announced', a
   await tr.check()
   assert.deepEqual(h.publishes, ['s1'])
   assert.equal(h.activeTimers().length, 0, 'no more timer for it')
-  assert.equal(tr.resumeFor('s1')!.state, 'off')
+  assert.equal(tr.resumeFor('s1')!.condition, 'inactive')
   h.publishes.length = 0
   h.time = T0 + 25 * SEC
   await tr.check()

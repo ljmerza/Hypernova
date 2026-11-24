@@ -11,8 +11,8 @@ import { getManaged, getProvider, isSdk, saveManaged, settings } from './store.t
 import { endTermAndWait, termChildPid, termOf } from './terms.ts'
 import { log } from './util.ts'
 import { claudeSdk } from './sdk.ts'
-import type { Attachment } from './attachments.ts'
 import { openRewind, type RewindHost, type RewindSession } from './rewind/rewind.ts'
+import type { RewindResult } from './rewind/contract.ts'
 
 export { RewindError } from './rewind/rewind.ts'
 
@@ -68,8 +68,8 @@ const daemonRewind = openRewind(hostWith(daemonStops))
  * Rewinds session [rec] to just before its message [eventId]; [shared]: the copy goes on in a shared
  * terminal. Refusals are a RewindError (status, code, message).
  */
-export async function rewindTo(rec: HubRecord, eventId: string, shared: boolean, stops?: Stops): Promise<{ session: Session; text: string; files: Attachment[]; originalStays: string | null }> {
+export async function rewindTo(rec: HubRecord, eventId: string, shared: boolean, stops?: Stops): Promise<RewindResult & { chat: Session }> {
   const rewinder = stops ? openRewind(hostWith(stops)) : daemonRewind
   const r = await rewinder.rewindTo(rec as unknown as RewindSession, eventId, shared)
-  return { session: r.session as Session, text: r.text, files: r.files, originalStays: r.originalStays }
+  return { chat: r.chat as Session, content: r.content, documents: r.documents, originalStays: r.originalStays }
 }

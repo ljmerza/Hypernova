@@ -284,41 +284,45 @@ export function cleanLines(text: string): string[] {
   return lines.slice(-OUTPUT_LINES)
 }
 
+/** An update's state as a phone reads it (agent-updates.json keeps the server's own words). */
+const JOB_WORDS: Record<UpdateState, string> = { running: 'in_flight', updated: 'updated', unchanged: 'as_before', failed: 'broke' }
+
+/** The job in the wire's names (the chore): its state's word, what it went from and to, when, what it said. */
 function jobView(agent: Agent, job: Job | null | undefined) {
   if (!job) return null
-  const { pid: _pid, ...shown } = job
-  return job.state === 'running' ? { ...shown, output: tailOutput(agent) } : shown
+  const output = job.state === 'running' ? tailOutput(agent) : job.output
+  return { condition: JOB_WORDS[job.state], oldRelease: job.from, toward: job.to, launchTime: job.startedAt, closeTime: job.endedAt, sentence: job.message, printout: output }
 }
 
-/** The answer to all three routes. */
+/** The answer to all three routes, in the wire's names. */
 export async function versionView(agent: Agent, running: number) {
   const bin = binOf(agent)
   const s = state(agent)
-  const job = jobView(agent, s.job)
-  if (!bin) return { agent, installed: false, version: null, running: 0, how: null, words: null, channel: null, autoUpdates: null, latest: null, checkedAt: null, problem: null, newer: false, canUpdate: false, why: null, command: null, effect: null, warning: null, job }
+  const chore = jobView(agent, s.job)
+  if (!bin) return { engine: agent, present: false, release: null, inFlight: 0, installedBy: null, phrase: null, track: null, selfUpgrades: null, latest: null, verifiedTime: null, issue: null, newer: false, canUpgrade: false, because: null, invocation: null, effect: null, caution: null, chore }
   const version = await readVersion(bin)
   const c = s.check
   const newer = !!(c?.latest && version && isNewer(c.latest, version))
   const warnings = [c?.can ? networkWarning(realOf(bin)) : null, agent === 'codex' && newer ? codexWarning(c?.latest ?? null) : null].filter(Boolean)
   return {
-    agent,
-    installed: true,
-    version,
-    running,
-    how: c?.how ?? null,
-    words: c?.words ?? null,
-    channel: c?.channel ?? null,
-    autoUpdates: c?.autoUpdates ?? null,
+    engine: agent,
+    present: true,
+    release: version,
+    inFlight: running,
+    installedBy: c?.how ?? null,
+    phrase: c?.words ?? null,
+    track: c?.channel ?? null,
+    selfUpgrades: c?.autoUpdates ?? null,
     latest: c?.latest ?? null,
-    checkedAt: c?.at || null,
-    problem: c?.problem ?? null,
+    verifiedTime: c?.at || null,
+    issue: c?.problem ?? null,
     newer,
-    canUpdate: !!c?.can && newer,
-    why: c?.why ?? null,
-    command: c?.command ?? null,
+    canUpgrade: !!c?.can && newer,
+    because: c?.why ?? null,
+    invocation: c?.command ?? null,
     effect: c?.can ? effectOf(agent, c.how) : null,
-    warning: warnings.length ? warnings.join(' ') : null,
-    job,
+    caution: warnings.length ? warnings.join(' ') : null,
+    chore,
   }
 }
 
@@ -343,8 +347,8 @@ async function runCheck(agent: Agent, bin: string): Promise<void> {
 
 // ── Once a day ───────────────────────────────────────────────────────────
 
-/** What the snapshot's `claude.update` and `codex.update` say: a newer version the last check found, and what can be done. */
-export type UpdateNotice = { latest: string; canUpdate: boolean; command: string | null; updating: boolean }
+/** What the overview's `claude.upgrade` and `codex.upgrade` say (the wire's names): a newer version the last check found, and what can be done. */
+export type UpdateNotice = { latest: string; canUpgrade: boolean; invocation: string | null; updating: boolean }
 
 /** The first daily look waits this long after the daemon starts, so it isn't straight away and a restart loop never becomes a look each restart. */
 export const DAILY_FIRST_MS = 15 * 60_000
@@ -363,7 +367,7 @@ export function updateNotice(agent: Agent, version: string | null): UpdateNotice
   const s = state(agent)
   const c = s.check
   if (!c?.latest || !version || !isNewer(c.latest, version)) return null
-  return { latest: c.latest, canUpdate: c.can, command: c.can ? null : c.command, updating: s.job?.state === 'running' }
+  return { latest: c.latest, canUpgrade: c.can, invocation: c.can ? null : c.command, updating: s.job?.state === 'running' }
 }
 
 /** A daily look is due: a day since the last daily look began and since the last check, or the clock went back past them. */
@@ -592,21 +596,21 @@ export type VersionDeps = { body: () => Promise<any>; running: (agent: Agent) =>
 
 const agentOf = (v: unknown): Agent => {
   if (v === 'claude' || v === 'codex') return v
-  throw new McpRefused(400, 'bad_agent', 'That isn’t an agent this can update.')
+  throw new McpRefused(400, 'unknown_engine', 'That isn’t an agent this can update.')
 }
-const notInstalled = (agent: Agent) => new McpRefused(409, agent === 'claude' ? 'no_claude' : 'no_codex', `${NAMES[agent]} isn’t installed on this ${MACHINE}.`)
+const notInstalled = (agent: Agent) => new McpRefused(409, agent === 'claude' ? 'claude_missing' : 'codex_missing', `${NAMES[agent]} isn’t installed on this ${MACHINE}.`)
 
-/** docs/PROTOCOL.md, "Routes: updating an agent". */
+/** docs/PROTOCOL.md, "Routes: updating an agent": GET /api/engines/release, POST …/release/look and …/release/upgrade. */
 export async function versionRoute(path: string, m: string, url: URL, res: unknown, json: (res: any, status: number, body: unknown) => void, deps: VersionDeps): Promise<boolean> {
-  if (path === '/v1/agents/version' && m === 'GET') {
-    const agent = agentOf(url.searchParams.get('agent'))
+  if (path === '/api/engines/release' && m === 'GET') {
+    const agent = agentOf(url.searchParams.get('engine'))
     json(res, 200, await versionView(agent, deps.running(agent)))
     return true
   }
-  if (m !== 'POST' || (path !== '/v1/agents/version/check' && path !== '/v1/agents/version/update')) return false
+  if (m !== 'POST' || (path !== '/api/engines/release/look' && path !== '/api/engines/release/upgrade')) return false
   const b = await deps.body()
-  const agent = agentOf(b?.agent)
-  if (path === '/v1/agents/version/check') {
+  const agent = agentOf(b?.engine)
+  if (path === '/api/engines/release/look') {
     const bin = binOf(agent)
     if (bin) await runCheck(agent, bin)
     json(res, 200, await versionView(agent, deps.running(agent)))
@@ -616,10 +620,10 @@ export async function versionRoute(path: string, m: string, url: URL, res: unkno
   if (b?.confirmRun !== true) throw new McpRefused(403, 'confirm_run', `Updating ${NAMES[agent]} runs its updater on the server. Confirm it first.`)
   const bin = binOf(agent)
   if (!bin || !existsSync(bin)) throw notInstalled(agent)
-  if (state(agent).job?.state === 'running') throw new McpRefused(409, 'update_running', `${NAMES[agent]} is already updating here. Its result will be on this page.`)
+  if (state(agent).job?.state === 'running') throw new McpRefused(409, 'upgrade_under_way', `${NAMES[agent]} is already updating here. Its result will be on this page.`)
   const c = state(agent).check
   if (!c) throw new McpRefused(409, 'check_first', 'Check for an update first, so the confirm can say what it does.')
-  if (!c.can) throw new McpRefused(409, 'cant_update', c.why ?? `${NAMES[agent]} can’t update from here.`, { command: c.command })
+  if (!c.can) throw new McpRefused(409, 'cant_update', c.why ?? `${NAMES[agent]} can’t update from here.`, { invocation: c.command })
   await startUpdate(agent, bin)
   json(res, 200, await versionView(agent, deps.running(agent)))
   return true

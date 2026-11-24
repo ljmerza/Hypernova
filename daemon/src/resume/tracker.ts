@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { ResumeRefusal } from './contract.ts'
 import type {
+  AccountFacts,
   Block,
   BlockKind,
   Entry,
@@ -20,13 +21,158 @@ export type ResumeTracker = {
   onBlockChange(sessionId: string, block: Block | null, at: number): void
   onReply(sessionId: string, at: number): void
   onNotice(sessionId: string, notice: LimitNotice, at: number): void
-  blockForClients(session: SessionFacts): Block | null
+  blockForClients(session: SessionFacts): ClientBlock | null
   check(): Promise<void>
   setAutoContinue(sessionId: string, on: boolean, term?: TerminalPort): Promise<void>
   setLoginContinue(on: boolean): void
   continueWords(sessionId: string): string
-  resumeFor(sessionId: string): ResumeView | null
+  resumeFor(sessionId: string): PickUp | null
   forgetAll(): void
+}
+
+// ---- Change 3: the names clients see ----
+// Records, inputs and logs keep today's names; only what goes to clients (and the account as the host now
+// gives it) uses the protocol's new names. Every translation is in this one place.
+
+export type PickUpCondition = 'scheduled' | 'inactive' | 'due'
+export type PickUpActor = 'claude' | 'this_app'
+export type PickUpBecause =
+  | 'called_off'
+  | 'preference'
+  | 'way_off'
+  | 'again_said'
+  | 'quit'
+  | 'suspended'
+  | 'discarded'
+  | 'no_refill'
+  | 'returned_here'
+
+/** The carrying-on view as clients get it (`pickUp`, and what `resumeFor` returns). Keys in this order. */
+export type PickUp = {
+  condition: PickUpCondition
+  moment: number | null
+  actor: PickUpActor
+  canAbort: boolean
+  canSchedule: boolean
+  because: PickUpBecause | null
+}
+
+/** The block as clients get it from `blockForClients`. Keys in this order. */
+export type ClientBlock = {
+  cause: string
+  content: string
+  refillTime: number | null
+  wakeTime: number | null
+  pickUp: PickUp | null
+}
+
+/** The account as the host now gives it. Kept as a name for `AccountFacts` (Change 4: the contract types it). */
+export type WireAccount = AccountFacts
+
+export const WIRE = {
+  state: { armed: 'scheduled', off: 'inactive', ready: 'due' },
+  by: { claude: 'claude', hypernova: 'this_app' },
+  why: {
+    cancelled: 'called_off',
+    setting: 'preference',
+    far: 'way_off',
+    repeated: 'again_said',
+    exited: 'quit',
+    slept: 'suspended',
+    dropped: 'discarded',
+    no_reset: 'no_refill',
+    back: 'returned_here',
+  },
+  kind: {
+    limit: 'cap_hit',
+    model: 'model',
+    no_credit: 'credit_out',
+    logged_out: 'signed_out',
+    no_subscription: 'plan_absent',
+    on_hold: 'paused_now',
+    provider: 'backend',
+    signed_in: 'signed_in',
+  },
+  code: {
+    no_session: 'chat_missing',
+    needs_answer: 'permit_open',
+    no_terminal: 'tty_missing',
+    not_confirmed: 'ok_missing',
+    not_limited: 'cap_not_hit',
+    terminal_busy: 'tty_occupied',
+    waiting: 'dialog_open',
+    typing: 'unsent_text',
+    not_available: 'not_available',
+  },
+  /** The account's condition words, new → today's. */
+  account: {
+    fine: 'ok',
+    capped: 'limited',
+    credit_out: 'no_credit',
+    signed_out: 'logged_out',
+    plan_absent: 'no_subscription',
+    paused_now: 'on_hold',
+    unclear: 'unknown',
+  },
+} as const satisfies {
+  state: Record<ResumeView['state'], PickUpCondition>
+  by: Record<ResumeView['by'], PickUpActor>
+  why: Record<WhyWord, PickUpBecause>
+  kind: Record<BlockKind, string>
+  code: Record<string, string>
+  account: Record<string, string>
+}
+
+function pick(table: Readonly<Record<string, string>>, word: string): string {
+  return Object.hasOwn(table, word) ? table[word]! : word
+}
+
+/** Today's view in the names clients see. */
+export function toPickUp(v: ResumeView | null | undefined): PickUp | null {
+  if (!v) return null
+  return {
+    condition: WIRE.state[v.state],
+    moment: v.at ?? null,
+    actor: WIRE.by[v.by],
+    canAbort: v.canCancel,
+    canSchedule: v.canArm,
+    because: v.why == null ? null : WIRE.why[v.why],
+  }
+}
+
+function toClientBlock(b: Block, pickUp: PickUp | null): ClientBlock {
+  return {
+    cause: pick(WIRE.kind, b.kind),
+    content: b.text,
+    refillTime: b.resetsAt ?? null,
+    wakeTime: b.autoResumeAt ?? null,
+    pickUp,
+  }
+}
+
+/** A refusal carrying the code clients see. */
+function refuse(status: number, code: keyof typeof WIRE.code, words: string, extra?: Record<string, unknown>): ResumeRefusal {
+  return new ResumeRefusal(status, WIRE.code[code], words, extra)
+}
+
+/** The account in the meanings the rules use (today's words), read from the host's new names. */
+type Account = { state: string; since: number | null; limit: { resetsAt: number | null; usingCredits: boolean } | null }
+
+function readAccount(host: ResumeHost): Account {
+  // Typed as AccountFacts, but a host may still hand over anything at run time: every field is checked.
+  let a: AccountFacts | null | undefined
+  try {
+    a = host.account()
+  } catch {
+    a = null
+  }
+  if (!a || typeof a !== 'object') return { state: 'unknown', since: null, limit: null }
+  const cap: Partial<NonNullable<AccountFacts['cap']>> | null = a.cap && typeof a.cap === 'object' ? a.cap : null
+  return {
+    state: typeof a.condition === 'string' ? pick(WIRE.account, a.condition) : 'unknown',
+    since: typeof a.beganTime === 'number' ? a.beganTime : null,
+    limit: cap ? { resetsAt: typeof cap.refillTime === 'number' ? cap.refillTime : null, usingCredits: cap.onCredits === true } : null,
+  }
 }
 
 // ---- Words (exact) ----
@@ -423,7 +569,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
   // ---- The sign-in pass ----
   const signInPass = (now: number): void => {
-    const acct = host.account()
+    const acct = readAccount(host)
     if (acct.state !== 'ok' && acct.state !== 'limited') return
     const underLimit = acct.state === 'limited' && !(acct.limit && acct.limit.usingCredits)
     const list = [...records.values()]
@@ -464,7 +610,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   const carryOn = async (rec: Entry, s: SessionFacts, now: number): Promise<void> => {
     const sid = rec.sid
     if (rec.login === true) {
-      const acct = host.account()
+      const acct = readAccount(host)
       const ok = acct.state === 'ok' || (acct.state === 'limited' && !!acct.limit && acct.limit.usingCredits)
       if (!ok) {
         rec.state = 'hidden'
@@ -493,7 +639,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     }
     const sub = isSub(rec.providerId)
     if (sub) {
-      const acct = host.account()
+      const acct = readAccount(host)
       const reset = acct.limit?.resetsAt ?? null
       if (acct.state === 'limited' && acct.limit && !acct.limit.usingCredits && reset != null && reset - now > TIMES.subStillLimited) {
         rec.at = reset + spread(true)
@@ -658,7 +804,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
       if (block.kind === 'logged_out') {
         if (rec && rec.login === true && rec.since === at && rec.state !== 'fired') return
-        const acct = host.account()
+        const acct = readAccount(host)
         const make =
           isSub(s.providerId) && acct.state === 'logged_out' && (acct.since == null || at >= acct.since - TIMES.olderBy)
         if (make) {
@@ -778,36 +924,33 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       changed(sessionId)
     },
 
-    blockForClients(session: SessionFacts): Block | null {
+    blockForClients(session: SessionFacts): ClientBlock | null {
       const now = host.now()
       const rec = records.get(session.id)
       const b = session.blocked ?? null
       if (!rec) {
         if (!b) return null
-        if (isLimitKind(b.kind)) return { ...b, resume: null }
-        return b
+        if (isLimitKind(b.kind)) return toClientBlock(b, null)
+        return toClientBlock(b, toPickUp(b.resume))
       }
-      if (b && !isLimitKind(b.kind)) return b
+      if (b && !isLimitKind(b.kind)) return toClientBlock(b, toPickUp(b.resume))
       const view = viewOf(rec, session, now)
       if (b) {
         let autoResumeAt: number | null
         if (view && view.state === 'armed') autoResumeAt = view.at
         else if (rec.by === 'claude' && !rec.noticed) autoResumeAt = b.autoResumeAt ?? null
         else autoResumeAt = null
-        return { ...b, resume: view, autoResumeAt }
+        return toClientBlock({ ...b, autoResumeAt }, toPickUp(view))
       }
       if (!view || (view.state !== 'armed' && view.state !== 'ready')) return null
       if (rec.login === true) {
         if (view.state !== 'ready') return null
-        return { kind: 'signed_in', text: rec.text, resetsAt: null, autoResumeAt: null, resume: view }
+        return toClientBlock({ kind: 'signed_in', text: rec.text, resetsAt: null, autoResumeAt: null }, toPickUp(view))
       }
-      return {
-        kind: rec.kind,
-        text: rec.text,
-        resetsAt: rec.resetsAt ?? null,
-        autoResumeAt: view.state === 'armed' ? view.at : null,
-        resume: view,
-      }
+      return toClientBlock(
+        { kind: rec.kind, text: rec.text, resetsAt: rec.resetsAt ?? null, autoResumeAt: view.state === 'armed' ? view.at : null },
+        toPickUp(view),
+      )
     },
 
     async check(): Promise<void> {
@@ -832,14 +975,14 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
     async setAutoContinue(sessionId: string, on: boolean, term?: TerminalPort): Promise<void> {
       const s = host.session(sessionId)
-      if (!s) throw new ResumeRefusal(404, 'no_session', WORDS.noSession)
+      if (!s) throw refuse(404, 'no_session', WORDS.noSession)
       const now = host.now()
       const rec = records.get(sessionId)
       const view = rec ? viewOf(rec, s, now) : null
-      if (!rec || !view || view.state === 'ready') throw new ResumeRefusal(409, 'not_limited', WORDS.notLimited)
+      if (!rec || !view || view.state === 'ready') throw refuse(409, 'not_limited', WORDS.notLimited)
       if ((view.state === 'armed') === on) return
-      if (on && !view.canArm) throw new ResumeRefusal(409, 'not_available', WORDS.cantArm)
-      if (!on && !view.canCancel) throw new ResumeRefusal(409, 'not_available', WORDS.cantCancel(host.machineWord))
+      if (on && !view.canArm) throw refuse(409, 'not_available', WORDS.cantArm)
+      if (!on && !view.canCancel) throw refuse(409, 'not_available', WORDS.cantCancel(host.machineWord))
 
       if (rec.by === 'hypernova') {
         if (on) {
@@ -857,10 +1000,10 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       }
 
       const termId = ownTermId(s) ?? host.terminalOf(sessionId)
-      if (!termId) throw new ResumeRefusal(409, 'no_terminal', WORDS.noTerminal)
-      if (isBusy(s)) throw new ResumeRefusal(409, 'not_limited', WORDS.workingAgain)
-      if (host.hasOpenApproval(sessionId)) throw new ResumeRefusal(409, 'needs_answer', WORDS.needsAnswer)
-      if (switching.has(sessionId)) throw new ResumeRefusal(409, 'waiting', WORDS.beingChanged)
+      if (!termId) throw refuse(409, 'no_terminal', WORDS.noTerminal)
+      if (isBusy(s)) throw refuse(409, 'not_limited', WORDS.workingAgain)
+      if (host.hasOpenApproval(sessionId)) throw refuse(409, 'needs_answer', WORDS.needsAnswer)
+      if (switching.has(sessionId)) throw refuse(409, 'waiting', WORDS.beingChanged)
 
       switching.add(sessionId)
       try {
@@ -881,22 +1024,22 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
         if (!result.ok) {
           switch (result.code) {
             case 'working':
-              throw new ResumeRefusal(409, 'not_limited', WORDS.workingAgain)
+              throw refuse(409, 'not_limited', WORDS.workingAgain)
             case 'waiting':
-              throw new ResumeRefusal(409, 'waiting', WORDS.somethingShowing)
+              throw refuse(409, 'waiting', WORDS.somethingShowing)
             case 'typing':
-              throw new ResumeRefusal(
+              throw refuse(
                 409,
                 'typing',
                 WORDS.unsentText,
                 typeof result.pending === 'string' && result.pending !== '' ? { pending: result.pending } : undefined,
               )
             case 'not_available':
-              throw new ResumeRefusal(409, 'not_available', WORDS.notOffered)
+              throw refuse(409, 'not_available', WORDS.notOffered)
             case 'terminal_busy':
-              throw new ResumeRefusal(409, 'terminal_busy', WORDS.terminalSilent)
+              throw refuse(409, 'terminal_busy', WORDS.terminalSilent)
             default:
-              throw new ResumeRefusal(409, 'not_confirmed', WORDS.didntGoThrough)
+              throw refuse(409, 'not_confirmed', WORDS.didntGoThrough)
           }
         }
         if (!isCurrent(rec)) return
@@ -932,12 +1075,12 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       return rec && rec.login === true ? host.words.manualAfterLogin : host.words.manual
     },
 
-    resumeFor(sessionId: string): ResumeView | null {
+    resumeFor(sessionId: string): PickUp | null {
       const rec = records.get(sessionId)
       if (!rec) return null
       const s = host.session(sessionId)
       if (!s) return null
-      return viewOf(rec, s, host.now())
+      return toPickUp(viewOf(rec, s, host.now()))
     },
 
     forgetAll(): void {

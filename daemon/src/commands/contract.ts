@@ -3,17 +3,20 @@
 import type { Query, SDKControlInitializeResponse } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeSdk } from '../sdk.ts'
 
-/** One entry of the "/" list, as phones receive it (GET /v1/commands). Field names are the wire's. */
+/** One entry of the "/" list, as phones receive it (GET /api/shortcuts). Field names are the wire's. */
 export type Command = {
-  /** Without the "/". */
-  name: string
-  description: string
-  argumentHint: string
-  aliases: string[]
+  /** The command's name, without the "/". */
+  handle: string
+  /** Its description, trimmed. */
+  about: string
+  /** Its argument hint, trimmed. */
+  argHint: string
+  /** Its aliases. */
+  otherNames: string[]
   /** One of Claude Code's own. */
-  builtin: boolean
+  stock: boolean
   /** One of Claude Code's own that opens a screen of its own in the terminal. */
-  terminal: boolean
+  inTty: boolean
 }
 
 export type CommandListHost = {

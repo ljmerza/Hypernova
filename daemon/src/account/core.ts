@@ -2,13 +2,14 @@
 
 import { execFile } from 'node:child_process'
 import type {
-  AccountHandle, AccountHost, AccountReason, AccountState, AccountView, Blocked, Blocker, Limit, LimitNotice,
-  LoginView, Method, ProviderState, ProviderStatus, StatusResult, Timing,
+  AccountHandle, AccountHost, AccountReason, AccountState, AccountView, Blocked, Blocker, BackendsMessage, IdentityMessage,
+  KeptAccount, Limit, LimitNotice, Method, ProviderState, ProviderStatus, SignInPlace, SignInWay, SignInWhere, StatusResult, Timing,
 } from './contract.ts'
 import {
   answerBelowPrompt, betterAddress, countNotAccepted, findSignInPage, isNewSignIn, isRefusedAnswer, pageState, parseStatusOutput,
 } from './signin-reading.ts'
 import { readLoginExpiry } from './status-expiry.ts'
+import { ERROR_CODE, accountView, methodFromWay, whereFromPlace, type KeptLogin } from './wire.ts'
 
 export type * from './contract.ts'
 
@@ -50,7 +51,8 @@ const MSG_TIMED_OUT = 'The sign-in timed out. Try again.'
 const MSG_REFUSED_AGAIN = 'That code didn’t work either. Start the sign-in again.'
 const MSG_SIGNED_IN_BUT = 'Signed in, but Claude still can’t use this account.'
 
-type Account = Omit<AccountView, 'login'>
+// The account as this piece keeps it, in memory and in the file: today's names and words (Change 5).
+type Account = KeptAccount
 type Episode = { state: AccountState; reason: AccountReason | null; limit: Limit; text: string | null; since: number | null; sessionId: string | null }
 type KeptProvider = { state: ProviderState; text: string; since: number; until?: number | null; resetsAt?: number | null; budget?: boolean }
 type StateFile = {
@@ -66,11 +68,11 @@ type StateFile = {
 type SignIn = {
   id: string
   pid: number | null
-  where: 'phone' | 'mac'
+  where: SignInWhere
   method: Method
   startedAt: number
   deadline: number
-  view: LoginView
+  view: KeptLogin        // today's words; turned into the wire's only in view()
   restarts: number
   again: boolean
   timedOut: boolean
@@ -85,10 +87,11 @@ type SignIn = {
 
 export type CodedError = Error & { status: number; code: string }
 
-function refusal(status: number, code: string, message: string): CodedError {
+// The codes clients see are the wire's (Change 5): ERROR_CODE maps today's to them.
+function refusal(status: number, code: keyof typeof ERROR_CODE, message: string): CodedError {
   const e = new Error(message) as CodedError
   e.status = status
-  e.code = code
+  e.code = ERROR_CODE[code]
   return e
 }
 
@@ -221,7 +224,13 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
   // ---- views and publishing ----
 
+  /** What clients see: a fresh object each call, in the wire's names (Change 5). */
   function view(): AccountView {
+    return accountView(account, signIn ? signIn.view : null)
+  }
+
+  /** The account record as the file keeps it: today's names and words, whatever clients see. */
+  function keptAccount(): Account {
     const a = account
     return {
       state: a.state,
@@ -234,7 +243,6 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       sessionId: a.sessionId,
       checkedAt: a.checkedAt,
       loginExpiresAt: a.loginExpiresAt,
-      login: signIn ? { ...signIn.view } : null,
     }
   }
 
@@ -247,8 +255,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
   function persist(): void {
     lastWriteAt = now()
-    const { login: _login, ...acc } = view()
-    const file = { account: acc, okAt, replyAt, clearedAt, byCheck, under, providers }
+    const file = { account: keptAccount(), okAt, replyAt, clearedAt, byCheck, under, providers }
     try {
       host.writeJson(host.stateFile, file)
     } catch (e) {
@@ -262,7 +269,8 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     const json = JSON.stringify(v)
     if (json !== lastSent) {
       lastSent = json
-      host.broadcast({ t: 'account', account: v })
+      const message: IdentityMessage = { topic: 'identity.changed', identity: v }
+      host.broadcast(message)
     }
     const stale = usageStale()
     if (stale !== lastStale) {
@@ -322,7 +330,8 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   // ---- other providers ----
 
   function broadcastProviders(): void {
-    host.broadcast({ t: 'providers', providers: host.listProviders() })
+    const message: BackendsMessage = { topic: 'backends.changed', backends: host.listProviders() }
+    host.broadcast(message)
   }
 
   function setProvider(id: string, state: ProviderState, text: string, at: number, resetsAt: number | null = null, budget = false): void {
@@ -448,7 +457,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
   // ---- signing in ----
 
-  function startSignIn(where: 'phone' | 'mac', method: Method, again: boolean, restarts: number): void {
+  function startSignIn(where: SignInWhere, method: Method, again: boolean, restarts: number): void {
     const t = host.startSignInTerminal(method)
     const n = now()
     const s: SignIn = {
@@ -619,12 +628,13 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     publish(false)
   }
 
-  function beginSignIn(where: 'phone' | 'mac', o?: { method?: Method; again?: boolean }): AccountView {
+  // Takes the wire's words (Change 5); the host, the log and the sign-in itself keep today's.
+  function beginSignIn(where: SignInPlace, o?: { method?: SignInWay; again?: boolean }): AccountView {
     if (signIn && signIn.view.state !== 'failed') return view()
     if (account.state === 'ok' && o?.again !== true) {
       throw refusal(409, 'not_needed', `Claude Code is already signed in on this ${host.machine}.`)
     }
-    startSignIn(where, o?.method ?? 'subscription', account.state === 'ok', 0)
+    startSignIn(whereFromPlace(where), methodFromWay(o?.method), account.state === 'ok', 0)
     return view()
   }
 

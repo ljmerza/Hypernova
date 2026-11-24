@@ -4,11 +4,12 @@
 import { maskText } from './mcp-view.ts'
 import type { RawFacts } from './mcp-client.ts'
 
-export type ToolParam = { name: string; type: string; required: boolean; description?: string; default?: string; choices?: string[] }
-export type ToolAnnotations = { title?: string; readOnly?: boolean; destructive?: boolean; idempotent?: boolean; openWorld?: boolean }
-export type ToolDetail = { name: string; description?: string; annotations: ToolAnnotations; params: ToolParam[]; schema?: string }
-export type NamedThing = { name: string; description?: string; uri?: string; args?: string[] }
-export type ServerFacts = { serverName?: string; version?: string; instructions?: string; tools: ToolDetail[]; prompts: NamedThing[]; resources: NamedThing[]; moreTools: number }
+// The wire's names (mapping.tsv): a phone reads these as they are.
+export type ToolParam = { handle: string; variety: string; mandatory: boolean; about?: string; fallback?: string; choices?: string[] }
+export type ToolAnnotations = { heading?: string; sideEffectFree?: boolean; destructive?: boolean; idempotent?: boolean; openWorld?: boolean }
+export type ToolDetail = { handle: string; about?: string; annotations: ToolAnnotations; inputs: ToolParam[]; schema?: string }
+export type NamedThing = { handle: string; about?: string; uri?: string; arguments?: string[] }
+export type ServerFacts = { serverName?: string; release?: string; guidance?: string; functions: ToolDetail[]; drafts: NamedThing[]; resources: NamedThing[]; moreTools: number }
 
 const TOOLS_MAX = 500
 const THINGS_MAX = 200
@@ -58,7 +59,7 @@ function paramsOf(schema: Record<string, unknown>): ToolParam[] {
       const description = text(s.description)
       const def = s.default === undefined ? undefined : text(JSON.stringify(s.default), SHORT_MAX)
       const choices = Array.isArray(s.enum) ? s.enum.slice(0, 40).flatMap((e) => text(typeof e === 'string' ? e : JSON.stringify(e), SHORT_MAX) ?? []) : undefined
-      return [{ name: n, type: text(typeWords(s), SHORT_MAX) ?? 'any', required: required.has(name), ...(description ? { description } : {}), ...(def ? { default: def } : {}), ...(choices?.length ? { choices } : {}) }]
+      return [{ handle: n, variety: text(typeWords(s), SHORT_MAX) ?? 'any', mandatory: required.has(name), ...(description ? { about: description } : {}), ...(def ? { fallback: def } : {}), ...(choices?.length ? { choices } : {}) }]
     })
 }
 
@@ -71,8 +72,8 @@ function toolOf(raw: unknown): ToolDetail | null {
   const flag = (k: string) => (typeof a[k] === 'boolean' ? (a[k] as boolean) : undefined)
   const annotations: ToolAnnotations = {}
   const title = text(a.title ?? t.title, SHORT_MAX)
-  if (title) annotations.title = title
-  for (const [from, to] of [['readOnlyHint', 'readOnly'], ['destructiveHint', 'destructive'], ['idempotentHint', 'idempotent'], ['openWorldHint', 'openWorld']] as const) {
+  if (title) annotations.heading = title
+  for (const [from, to] of [['readOnlyHint', 'sideEffectFree'], ['destructiveHint', 'destructive'], ['idempotentHint', 'idempotent'], ['openWorldHint', 'openWorld']] as const) {
     const v = flag(from)
     if (v !== undefined) annotations[to] = v
   }
@@ -81,7 +82,7 @@ function toolOf(raw: unknown): ToolDetail | null {
   try {
     pretty = text(JSON.stringify(schema, null, 2), SCHEMA_MAX)
   } catch {}
-  return { name, ...(description ? { description } : {}), annotations, params: paramsOf(schema), ...(pretty && pretty !== '{}' ? { schema: pretty } : {}) }
+  return { handle: name, ...(description ? { about: description } : {}), annotations, inputs: paramsOf(schema), ...(pretty && pretty !== '{}' ? { schema: pretty } : {}) }
 }
 
 function thingOf(raw: unknown): NamedThing | null {
@@ -91,7 +92,7 @@ function thingOf(raw: unknown): NamedThing | null {
   const description = text(t.description)
   const uri = text(t.uri, SHORT_MAX)
   const args = Array.isArray(t.arguments) ? t.arguments.flatMap((a) => text(table(a).name, SHORT_MAX) ?? []) : undefined
-  return { name, ...(description ? { description } : {}), ...(uri ? { uri } : {}), ...(args?.length ? { args } : {}) }
+  return { handle: name, ...(description ? { about: description } : {}), ...(uri ? { uri } : {}), ...(args?.length ? { arguments: args } : {}) }
 }
 
 export function factsOf(raw: RawFacts): ServerFacts {
@@ -101,10 +102,10 @@ export function factsOf(raw: RawFacts): ServerFacts {
   const instructions = text(raw.instructions)
   return {
     ...(serverName ? { serverName } : {}),
-    ...(version ? { version } : {}),
-    ...(instructions ? { instructions } : {}),
-    tools,
-    prompts: raw.prompts.slice(0, THINGS_MAX).flatMap((p) => thingOf(p) ?? []),
+    ...(version ? { release: version } : {}),
+    ...(instructions ? { guidance: instructions } : {}),
+    functions: tools,
+    drafts: raw.prompts.slice(0, THINGS_MAX).flatMap((p) => thingOf(p) ?? []),
     resources: raw.resources.slice(0, THINGS_MAX).flatMap((r) => thingOf(r) ?? []),
     moreTools: Math.max(0, raw.tools.length - TOOLS_MAX),
   }

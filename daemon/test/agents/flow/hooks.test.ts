@@ -32,10 +32,10 @@ test("rule 8: a subagent's own PreToolUse hook sets its activity", async () => {
     await agentHook(a, 'PreToolUse', { tool_name: 'Bash', tool_input: { command, description: 'Run the checks' }, tool_use_id: subCall })
 
     const ag = agentOn(s, a.id)
-    assert.equal(ag?.activity, `Bash: ${command}`, "rule 8: a subagent's PreToolUse makes its activity \"Bash: <command>\"")
-    assert.equal(ag?.status, 'running', 'rule 8: the agent is running')
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'agent' && m.agent?.id === a.id)),
-      'rule 8: a listening client got {t:"agent"} for it')
+    assert.equal(ag?.busyWith, `Bash: ${command}`, "rule 8: a subagent's PreToolUse makes its activity \"Bash: <command>\"")
+    assert.equal(ag?.progress, 'in_flight', 'rule 8: the agent is running')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'worker.changed' && m.worker?.ref === a.id)),
+      'rule 8: a listening client got {topic:"worker.changed"} for it')
     assert.equal(rawRow(s, subCall), undefined, "rule 8: the main transcript's rows have nothing under the subagent's tool_use_id")
   } finally {
     client.stop()
@@ -57,7 +57,7 @@ test("rule 8: hooks from an agent with no meta file (one of Claude Code's own he
     }
     await settle()
     assert.equal(agentOn(s, helperId), undefined, 'rule 8: an agent with no meta file is not on the board')
-    assert.ok(!client.got.some((m) => m.t === 'agent' && m.agent?.id === helperId), 'rule 8: no {t:"agent"} names the agent with no meta file')
+    assert.ok(!client.got.some((m) => m.topic === 'worker.changed' && m.worker?.ref === helperId), 'rule 8: no {topic:"worker.changed"} names the agent with no meta file')
     assert.equal(count(s), 0, 'rule 8: the count stays 0')
     await eventually(() => logLines(srv, 'no meta file', helperId).length > 0)
     assert.equal(logLines(srv, 'no meta file', helperId).length, 1,
@@ -99,8 +99,8 @@ test('rule 9: a subagent asks for approval', async () => {
     const ap = mine()[0]!
     assert.equal(ap.agentId, a.id, "rule 9: the approval's agentId is the agent's")
     assert.equal(ap.agentLabel, a.description, "rule 9: the approval's agentLabel is its meta file's description")
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'approval' && m.approval?.agentId === a.id)),
-      'rule 9: a listening client got {t:"approval"} with the agent\'s id')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'permit.opened' && m.permit?.workerRef === a.id)),
+      'rule 9: a listening client got {topic:"permit.opened"} with the agent\'s id as workerRef')
     await delay(50)
     assert.equal(settled, false, "rule 9: the hook's promise stays open while the approval waits")
 
@@ -136,18 +136,18 @@ test('rule 10: SubagentStop ends an agent; one already stopped stays stopped', a
     const message = 'The router is fine; one dead route in admin.ts.'
     await agentHook(a, 'SubagentStop', { stop_hook_active: false, last_assistant_message: message })
     const first = agentOn(s, a.id)
-    assert.equal(first?.status, 'done', 'rule 10: SubagentStop makes the agent done')
-    assert.equal(first?.result, message, "rule 10: its result is SubagentStop's last_assistant_message")
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'session' && m.session?.id === s.id && m.session?.agentsRunning === 1)),
-      'rule 10: a listening client got {t:"session"} with agentsRunning 1')
+    assert.equal(first?.progress, 'finished', 'rule 10: SubagentStop makes the agent done')
+    assert.equal(first?.finalWords, message, "rule 10: its result is SubagentStop's last_assistant_message")
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'chat.changed' && m.chat?.ref === s.id && m.chat?.busyWorkerCount === 1)),
+      'rule 10: a listening client got {topic:"chat.changed"} with busyWorkerCount 1')
 
     const stopB = s.main.call('TaskStop', { task_id: b.id })
     s.main.result(stopB, `Successfully stopped task: ${b.id} (Review the views)`,
       { message: `Successfully stopped task: ${b.id} (Review the views)`, task_id: b.id, task_type: 'local_agent' })
     hub.pollTranscripts()
-    assert.equal(agentOn(s, b.id)?.status, 'stopped', 'rule 10: TaskStop stops the second agent')
+    assert.equal(agentOn(s, b.id)?.progress, 'halted', 'rule 10: TaskStop stops the second agent')
     await agentHook(b, 'SubagentStop', { stop_hook_active: false })
-    assert.equal(agentOn(s, b.id)?.status, 'stopped', 'rule 10: a SubagentStop (no message) after TaskStop leaves it stopped')
+    assert.equal(agentOn(s, b.id)?.progress, 'halted', 'rule 10: a SubagentStop (no message) after TaskStop leaves it stopped')
     assert.equal(count(s), 0, 'rule 10: the count is 0')
   } finally {
     client.stop()

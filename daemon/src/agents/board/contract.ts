@@ -7,46 +7,52 @@ export type { Shell, ShellStart, TaskEnd, Shells }
 export type AgentStatus = 'running' | 'done' | 'error' | 'stopped'
 export type WorkflowPhase = { title: string; detail: string | null }
 
-/** What a phone sees of one agent. Exactly these fields, plus `superseded` only when it's true. */
+/** The status words clients see (Change 2), for agents and workflows alike. */
+export type WireStatus = 'in_flight' | 'finished' | 'broke' | 'halted'
+
+/** One phase of a workflow as clients see it (Change 2). */
+export type WorkflowStage = { heading: string; subline: string | null }
+
+/** What a phone sees of one agent. Exactly these fields, in this order, plus `outdated` only when it's true. */
 export type Agent = {
-  id: string
-  sessionId: string
-  toolUseId: string | null
-  parentAgentId: string | null
-  workflowId: string | null
-  phase: string | null
-  label: string
-  type: string
-  model: string | null
-  background: boolean
-  status: AgentStatus
-  activity: string | null
-  startedAt: number
-  endedAt: number | null
-  lastActivityAt: number
-  tokens: number | null
-  toolUses: number | null
-  result: string | null
-  superseded?: true
+  ref: string
+  chatRef: string
+  callRef: string | null
+  parentWorkerRef: string | null
+  pipelineRef: string | null
+  stage: string | null
+  caption: string
+  variety: string
+  llm: string | null
+  detached: boolean
+  progress: WireStatus
+  busyWith: string | null
+  launchTime: number
+  closeTime: number | null
+  recentTime: number
+  units: number | null
+  callCount: number | null
+  finalWords: string | null
+  outdated?: true
 }
 
-/** What a phone sees of one workflow run. Exactly these fields. */
+/** What a phone sees of one workflow run. Exactly these fields, in this order. */
 export type Workflow = {
-  id: string
-  sessionId: string
-  toolUseId: string | null
-  taskId: string | null
-  name: string
-  summary: string | null
-  status: AgentStatus
-  phases: WorkflowPhase[]
-  agentCount: number
-  done: number
-  failed: number
-  startedAt: number
-  endedAt: number | null
-  tokens: number | null
-  toolUses: number | null
+  ref: string
+  chatRef: string
+  callRef: string | null
+  backgroundRef: string | null
+  handle: string
+  gist: string | null
+  progress: WireStatus
+  stages: WorkflowStage[]
+  workerCount: number
+  finishedCount: number
+  brokeCount: number
+  launchTime: number
+  closeTime: number | null
+  units: number | null
+  callCount: number | null
 }
 
 /** What the server's transcript reader found in a session's main transcript, in transcript order. */
@@ -73,7 +79,7 @@ export type LiveSession = {
   parse: { byId: Map<string, Ev> } | null
 }
 
-export type BoardMessage = { t: 'agent'; agent: Agent } | { t: 'workflow'; workflow: Workflow }
+export type BoardMessage = { topic: 'worker.changed'; worker: Agent } | { topic: 'pipeline.changed'; pipeline: Workflow }
 
 export type BoardHost = {
   getSession(id: string): LiveSession | undefined
@@ -109,7 +115,7 @@ export type Board = {
   sdkTask(sessionId: string, message: any): void
   endSessionAgents(sessionId: string): void
   pollAgents(): void
-  listAgents(sessionId: string): { agents: Agent[]; workflows: Workflow[]; shells: Shell[] }
+  listAgents(sessionId: string): { workers: Agent[]; pipelines: Workflow[]; processes: Shell[] }
   agentsRunning(sessionId: string): number
   backgroundRunning(sessionId: string): boolean
   agentLabel(sessionId: string, agentId: string): string | null

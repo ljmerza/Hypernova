@@ -29,7 +29,7 @@ export const SDK_MISSING_LINUX =
 /** The one coded refusal for everything that needs the SDK while it isn't there. */
 export class SdkMissingError extends Error {
   readonly status = 409 as const
-  readonly code = 'sdk_missing' as const
+  readonly code = 'agent_kit_absent' as const
 
   constructor(message?: string, options?: { cause?: unknown }) {
     const text = message ?? (ON_MAC ? SDK_MISSING_MAC : SDK_MISSING_LINUX)

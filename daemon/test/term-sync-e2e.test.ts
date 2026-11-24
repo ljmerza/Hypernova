@@ -218,15 +218,15 @@ test('a /btw panel another client’s drawing hid is still read, and put away', 
   await fromTheBox()
   const q = `${T} side while hidden`
   const a = await askAside(id, q)
-  assert.equal(a.state, 'asking')
+  assert.equal(a.condition, 'thinking_it_over')
   await until('the panel open', () => waiting(id), 15_000)
   // The owner's window resizes while the panel is open: Claude Code draws for it again, and the panel can't be read here.
   const w = otherWindow(job, 150, 40)
   await sleep(1500)
   save('2-hidden', (await lines(tid)).join('\n'))
-  await until('the answer', () => asideOf(id)?.state !== 'asking', 60_000)
-  assert.equal(asideOf(id)?.state, 'answered', JSON.stringify(asideOf(id)))
-  assert.equal(asideOf(id)?.answer, SIDE)
+  await until('the answer', () => asideOf(id)?.condition !== 'thinking_it_over', 60_000)
+  assert.equal(asideOf(id)?.condition, 'replied', JSON.stringify(asideOf(id)))
+  assert.equal(asideOf(id)?.explanation, SIDE)
   await until('the panel put away', async () => !waiting(id) && readAside((await lines(tid)).join('\n'), q) === null, 15_000)
 })
 
@@ -240,9 +240,9 @@ test('a /btw panel left open is put away before the next question; one still ans
   assert.ok(waiting(id), 'the job waits while the panel is open')
   const q = `${T} side after the one left open`
   const a = await askAside(id, q)
-  assert.equal(a.state, 'asking')
-  await until('the answer', () => asideOf(id)?.state !== 'asking', 45_000)
-  assert.equal(asideOf(id)?.state, 'answered', JSON.stringify(asideOf(id)))
+  assert.equal(a.condition, 'thinking_it_over')
+  await until('the answer', () => asideOf(id)?.condition !== 'thinking_it_over', 45_000)
+  assert.equal(asideOf(id)?.condition, 'replied', JSON.stringify(asideOf(id)))
   await until('the panel put away', async () => !waiting(id), 15_000)
 
   // A panel still being answered isn't ours to close: the refusal names its question.
@@ -268,7 +268,7 @@ test('a side question refused for a menu in the terminal names its question and 
     save('4-refusal', e.message)
     assert.equal(e.code, 'dialog_open')
     assert.match(e.message, /^Claude is asking in the terminal: “.+” \(1\. .+ · 2\. .+\)\. Answer it first, in the chat or in the terminal\.$/)
-    assert.equal(e.extra?.onScreen?.kind, 'dialog')
+    assert.equal(e.extra?.onScreen?.category, 'dialog')
     return true
   })
   pressKeys(tid, '\x1b')

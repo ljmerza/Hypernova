@@ -6,20 +6,23 @@ import { TalkFailed, talkTo, type TalkTrouble } from './mcp-client.ts'
 import { factsOf, type ServerFacts } from './mcp-tools.ts'
 import { codexAdd, codexEdit, codexList, codexLogin, codexLogout, codexReconnect, codexRemove, codexServer, codexStatus, codexToggle, codexTools, codexUndo } from './mcp-codex.ts'
 import { addServer, editServer, loginCancel, loginFinish, loginStart, logout, McpRefused, removeServer, resetChoices, scopeOf, setApproval, undoLast, undoOffer } from './mcp-edit.ts'
-import { forgetLive, LIVE_NAME, liveServers, reconnectServer, toggleServer, type LiveServer } from './mcp-probe.ts'
-import { approvalOf, claudeList, configHash, findConfig, folderId, heldBack, HOME_FOLDER, knownFolders, readClaudeConfig, setupOf, whereOf, type Scope } from './mcp-view.ts'
+import { forgetLive, LIVE_NAME, liveServers, liveWire, reconnectServer, toggleServer, type LiveServer } from './mcp-probe.ts'
+import { approvalOf, claudeList, configHash, findConfig, folderId, heldBack, HOME_FOLDER, knownFolders, permitWord, readClaudeConfig, scopeIn, scopeOut, setupOf, whereOf, type Scope } from './mcp-view.ts'
 import { dirname } from 'node:path'
 
 export { McpRefused }
 
 export type McpDeps = { folders: () => string[]; body: () => Promise<any>; changed: (agent: 'claude' | 'codex') => void }
 
+/** The MCP servers' routes (`/v1/agents/mcp` before the wire rename). */
+const MCP = '/api/engines/tool-servers'
+
 const SCOPES: readonly string[] = ['user', 'local', 'project', 'settings']
 const LIVE_SCOPES: readonly string[] = ['plugin', 'managed', 'enterprise', 'claudeai', 'dynamic', 'agent', 'unknown']
 
 export function agentOf(v: string | null | undefined): 'claude' | 'codex' {
   if (v === 'claude' || v === 'codex') return v
-  throw new McpRefused(400, 'bad_agent', 'That isn’t an agent with MCP servers here.')
+  throw new McpRefused(400, 'unknown_engine', 'That isn’t an agent with MCP servers here.')
 }
 
 /** A folder's path from its id: one the daemon knows, or a parent of one (a session's `.mcp.json` can sit above it). */
@@ -32,19 +35,19 @@ export async function folderPath(id: string | null | undefined, deps: McpDeps): 
   for (const { path } of known.values()) {
     for (let d = dirname(path), i = 0; i < 64 && dirname(d) !== d; d = dirname(d), i++) if (folderId(d) === want) return d
   }
-  throw new McpRefused(404, 'no_folder', 'That folder isn’t one this server knows.')
+  throw new McpRefused(404, 'folder_missing', 'That folder isn’t one this server knows.')
 }
 
-/** GET /v1/agents/mcp/server for Claude Code: where it's defined, how it's set up. Never a secret. */
+/** GET /api/engines/tool-servers/one for Claude Code: where it's defined, how it's set up. Never a secret. In the wire's names. */
 export async function claudeServer(name: string, scope: string, folderIdValue: string | null, deps: McpDeps) {
-  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That isn’t a server’s name.')
+  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
   if (LIVE_SCOPES.includes(scope)) {
     const folder = await folderPath(folderIdValue, deps)
     const held = await heldBack(folder)
     const live = (await liveServers(folder, held.waiting, held.rejected)).find((s) => s.name === name)
     if (!live) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     const setup = live.setup ?? setupOf(null)
-    return { agent: 'claude', name, scope, folder: folderIdValue ?? HOME_FOLDER, ...setup, source: live.source, editable: false }
+    return { engine: 'claude', handle: name, reach: scope, directory: folderIdValue ?? HOME_FOLDER, ...setup, comesFrom: live.source, editable: false }
   }
   if (!SCOPES.includes(scope)) throw new McpRefused(400, 'bad_scope', 'That isn’t a place a server is kept.')
   const needsFolder = scope === 'local' || scope === 'project'
@@ -55,16 +58,16 @@ export async function claudeServer(name: string, scope: string, folderIdValue: s
   const project = folder === null ? undefined : (knownFolders(root, [...deps.folders(), folder]).get(folderId(folder))?.name ?? undefined)
   const setup = setupOf(found.config)
   return {
-    agent: 'claude',
-    name,
-    scope,
-    ...(needsFolder ? { folder: folderIdValue ?? HOME_FOLDER, ...(project ? { project } : {}) } : {}),
-    where: whereOf(scope as Scope, project),
+    engine: 'claude',
+    handle: name,
+    reach: scopeOut(scope as Scope),
+    ...(needsFolder ? { directory: folderIdValue ?? HOME_FOLDER, ...(project ? { workspace: project } : {}) } : {}),
+    place: whereOf(scope as Scope, project),
     ...setup,
-    ...(scope === 'project' && folder ? { approval: approvalOf(name, folder, root) } : {}),
-    hash: configHash(found.config),
+    ...(scope === 'project' && folder ? { permit: permitWord(approvalOf(name, folder, root)) } : {}),
+    digest: configHash(found.config),
     // settings.json's servers are in a file Claude Code's own commands don't change.
-    editable: scope !== 'settings' && setup.transport !== null && setup.transport !== 'ws',
+    editable: scope !== 'settings' && setup.connectVia !== null && setup.connectVia !== 'ws',
   }
 }
 
@@ -79,6 +82,8 @@ export async function isDisabled(root: Record<string, unknown> | null, folder: s
   }
   return false
 }
+/** Why a server's tools weren't read, as a phone reads it. */
+const WHY_NOT: Record<string, string> = { approval: 'permit', failed: 'broke' }
 type ToolsWhyNot = 'approval' | 'disabled' | 'no_direct' | TalkTrouble
 const TOOLS_FRESH_MS = 60_000
 const toolsCache = new Map<string, { at: number; facts: ServerFacts }>()
@@ -86,13 +91,13 @@ const toolsCache = new Map<string, { at: number; facts: ServerFacts }>()
 export const forgetTools = () => toolsCache.clear()
 
 /**
- * GET /v1/agents/mcp/tools for Claude Code: a server's tools in full, from the server (mcp-client.ts). Never for one
+ * GET /api/engines/tool-servers/tool-list for Claude Code: a server's tools in full, from the server (mcp-client.ts). Never for one
  * that's off or that nobody approved: seeing its tools isn't a way round that. A plugin's or an organization's isn't
  * reachable from here (its env isn't in any file this reads), so the status's names are all there is.
  */
-export async function claudeTools(name: string, scope: string, id: string | null, deps: McpDeps): Promise<{ agent: 'claude'; name: string; whyNot?: ToolsWhyNot } & Partial<ServerFacts>> {
-  const none = (whyNot: ToolsWhyNot) => ({ agent: 'claude' as const, name, whyNot, tools: [], prompts: [], resources: [], moreTools: 0 })
-  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That isn’t a server’s name.')
+export async function claudeTools(name: string, scope: string, id: string | null, deps: McpDeps): Promise<{ engine: 'claude'; handle: string; whyNot?: string } & Partial<ServerFacts>> {
+  const none = (why: ToolsWhyNot) => ({ engine: 'claude' as const, handle: name, whyNot: WHY_NOT[why] ?? why, functions: [], drafts: [], resources: [], moreTools: 0 })
+  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
   if (LIVE_SCOPES.includes(scope)) return none('no_direct')
   if (!SCOPES.includes(scope)) throw new McpRefused(400, 'bad_scope', 'That isn’t a place a server is kept.')
   const folder = await folderPath(id, deps)
@@ -104,11 +109,11 @@ export async function claudeTools(name: string, scope: string, id: string | null
   if (!isTable(found.config)) return none('no_direct')
   const key = `${name}\0${folder}\0${configHash(found.config)}`
   const hit = toolsCache.get(key)
-  if (hit && Date.now() - hit.at < TOOLS_FRESH_MS) return { agent: 'claude', name, ...hit.facts }
+  if (hit && Date.now() - hit.at < TOOLS_FRESH_MS) return { engine: 'claude', handle: name, ...hit.facts }
   try {
     const facts = factsOf(await talkTo(found.config, folder))
     toolsCache.set(key, { at: Date.now(), facts })
-    return { agent: 'claude', name, ...facts }
+    return { engine: 'claude', handle: name, ...facts }
   } catch (e) {
     return none(e instanceof TalkFailed ? e.why : 'failed')
   }
@@ -120,8 +125,8 @@ const send = (res: ServerResponse, json: (res: ServerResponse, status: number, b
 
 /** Handles [path] if it's one of these. A refusal is thrown; http.ts answers it as its own. */
 export async function mcpRoute(path: string, m: string, url: URL, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
-  if (path === '/v1/agents/mcp' && m === 'GET') {
-    const agent = agentOf(param(url, 'agent'))
+  if (path === '/api/engines/tool-servers' && m === 'GET') {
+    const agent = agentOf(param(url, 'engine'))
     if (agent === 'codex') {
       send(res, json, await codexList())
       return true
@@ -133,35 +138,35 @@ export async function mcpRoute(path: string, m: string, url: URL, res: ServerRes
     send(res, json, { ...list, scopes: ['user', 'project', 'local'], undo: await undoOffer(ids) })
     return true
   }
-  if (path === '/v1/agents/mcp/status' && m === 'GET') {
-    const agent = agentOf(param(url, 'agent'))
+  if (path === '/api/engines/tool-servers/health' && m === 'GET') {
+    const agent = agentOf(param(url, 'engine'))
     if (agent === 'codex') {
-      send(res, json, await codexStatus(param(url, 'fresh') === '1'))
+      send(res, json, await codexStatus(param(url, 'recheck') === '1'))
       return true
     }
-    const id = param(url, 'folder') || HOME_FOLDER
+    const id = param(url, 'directory') || HOME_FOLDER
     const folder = await folderPath(id, deps)
     const held = await heldBack(folder)
-    const servers: LiveServer[] = await liveServers(folder, held.waiting, held.rejected, param(url, 'fresh') === '1')
-    send(res, json, { agent, folder: id, servers })
+    const servers: LiveServer[] = await liveServers(folder, held.waiting, held.rejected, param(url, 'recheck') === '1')
+    send(res, json, { engine: agent, directory: id, connectors: servers.map(liveWire) })
     return true
   }
-  if (path === '/v1/agents/mcp/server' && m === 'GET') {
-    const agent = agentOf(param(url, 'agent'))
+  if (path === '/api/engines/tool-servers/one' && m === 'GET') {
+    const agent = agentOf(param(url, 'engine'))
     if (agent === 'codex') {
-      send(res, json, await codexServer(param(url, 'name') ?? ''))
+      send(res, json, await codexServer(param(url, 'handle') ?? ''))
       return true
     }
-    send(res, json, await claudeServer(param(url, 'name') ?? '', param(url, 'scope') ?? '', param(url, 'folder'), deps))
+    send(res, json, await claudeServer(param(url, 'handle') ?? '', scopeIn(param(url, 'reach')) ?? '', param(url, 'directory'), deps))
     return true
   }
-  if (path === '/v1/agents/mcp/tools' && m === 'GET') {
-    const agent = agentOf(param(url, 'agent'))
+  if (path === '/api/engines/tool-servers/tool-list' && m === 'GET') {
+    const agent = agentOf(param(url, 'engine'))
     if (agent === 'codex') {
-      send(res, json, await codexTools(param(url, 'name') ?? ''))
+      send(res, json, await codexTools(param(url, 'handle') ?? ''))
       return true
     }
-    send(res, json, await claudeTools(param(url, 'name') ?? '', param(url, 'scope') ?? '', param(url, 'folder'), deps))
+    send(res, json, await claudeTools(param(url, 'handle') ?? '', scopeIn(param(url, 'reach')) ?? '', param(url, 'directory'), deps))
     return true
   }
   return writeRoute(path, m, res, json, deps)
@@ -170,38 +175,39 @@ export async function mcpRoute(path: string, m: string, url: URL, res: ServerRes
 /** The routes that change something. Each answers once it's done, and tells the other phones. */
 async function writeRoute(path: string, m: string, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
   const routes: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
-    'POST /v1/agents/mcp/servers': async (b) => addServer(b, scopeOf(b.scope), await folderOf(b, deps)),
-    'PUT /v1/agents/mcp/servers': async (b) => editServer(b, scopeOf(b.scope), await folderOf(b, deps)),
-    'POST /v1/agents/mcp/servers/remove': async (b) => removeServer(b, scopeOf(b.scope), await folderOf(b, deps)),
-    'POST /v1/agents/mcp/undo': (b) => undoLast(b),
-    'POST /v1/agents/mcp/toggle': async (b) => {
+    [`POST ${MCP}`]: async (b) => addServer(b, scopeOf(scopeIn(b.reach)), await folderOf(b, deps)),
+    [`PUT ${MCP}`]: async (b) => editServer(b, scopeOf(scopeIn(b.reach)), await folderOf(b, deps)),
+    [`POST ${MCP}/drop`]: async (b) => removeServer(b, scopeOf(scopeIn(b.reach)), await folderOf(b, deps)),
+    [`POST ${MCP}/revert`]: (b) => undoLast(b),
+    [`POST ${MCP}/switch-on-off`]: async (b) => {
       const name = liveName(b)
-      if (typeof b.enabled !== 'boolean') throw new McpRefused(400, 'bad_request', 'Say on or off.')
-      const folder = await folderPath(b.folder as string | undefined, deps)
+      if (typeof b.isOn !== 'boolean') throw new McpRefused(400, 'malformed_request', 'Say on or off.')
+      const folder = await folderPath(b.directory as string | undefined, deps)
       const held = await heldBack(folder)
-      if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'needs_approval', 'Approve this one first: it isn’t running to switch off or on.')
-      await toggleServer(folder, held.waiting, name, b.enabled)
-      return { ok: true, name, enabled: b.enabled }
+      if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'permit_needed', 'Approve this one first: it isn’t running to switch off or on.')
+      await toggleServer(folder, held.waiting, name, b.isOn)
+      return { success: true, handle: name, isOn: b.isOn }
     },
-    'POST /v1/agents/mcp/reconnect': async (b) => {
+    [`POST ${MCP}/relink`]: async (b) => {
       const name = liveName(b)
-      const folder = await folderPath(b.folder as string | undefined, deps)
+      const folder = await folderPath(b.directory as string | undefined, deps)
       const held = await heldBack(folder)
-      if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'needs_approval', 'Approve this one first.')
-      return { ok: true, server: await reconnectServer(folder, held.waiting, name) }
+      if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'permit_needed', 'Approve this one first.')
+      const server = await reconnectServer(folder, held.waiting, name)
+      return { success: true, connector: server ? liveWire(server) : null }
     },
-    'POST /v1/agents/mcp/approval': async (b) => setApproval(b, await folderPath(b.folder as string | undefined, deps)),
-    'POST /v1/agents/mcp/reset-choices': async (b) => resetChoices(await folderPath(b.folder as string | undefined, deps)),
-    'POST /v1/agents/mcp/login': async (b) => loginStart(liveName(b), await folderPath(b.folder as string | undefined, deps)),
-    'POST /v1/agents/mcp/login/finish': (b) => loginFinish(b),
-    'POST /v1/agents/mcp/login/cancel': async (b) => loginCancel(b),
-    'POST /v1/agents/mcp/logout': async (b) => logout(liveName(b), await folderPath(b.folder as string | undefined, deps)),
+    [`POST ${MCP}/trust`]: async (b) => setApproval(b, await folderPath(b.directory as string | undefined, deps)),
+    [`POST ${MCP}/forget-trust`]: async (b) => resetChoices(await folderPath(b.directory as string | undefined, deps)),
+    [`POST ${MCP}/signin`]: async (b) => loginStart(liveName(b), await folderPath(b.directory as string | undefined, deps)),
+    [`POST ${MCP}/signin/complete`]: (b) => loginFinish(b),
+    [`POST ${MCP}/signin/abandon`]: async (b) => loginCancel(b),
+    [`POST ${MCP}/signout`]: async (b) => logout(liveName(b), await folderPath(b.directory as string | undefined, deps)),
   }
   const route = routes[`${m} ${path}`]
   if (!route) return false
   const b = await deps.body()
-  if (!isTable(b)) throw new McpRefused(400, 'bad_request', 'Send what to change.')
-  const agent = agentOf(typeof b.agent === 'string' ? b.agent : null)
+  if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
+  const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
   const out = agent === 'codex' ? await codexRoute(path, m, b) : await route(b)
   forgetLive()
   forgetTools()
@@ -213,26 +219,26 @@ async function writeRoute(path: string, m: string, res: ServerResponse, json: (r
 /** The same routes for Codex: one scope, no folders, no approvals. */
 async function codexRoute(path: string, m: string, b: Record<string, unknown>): Promise<unknown> {
   switch (`${m} ${path}`) {
-    case 'POST /v1/agents/mcp/servers':
+    case `POST ${MCP}`:
       return codexAdd(b)
-    case 'PUT /v1/agents/mcp/servers':
+    case `PUT ${MCP}`:
       return codexEdit(b)
-    case 'POST /v1/agents/mcp/servers/remove':
+    case `POST ${MCP}/drop`:
       return codexRemove(b)
-    case 'POST /v1/agents/mcp/undo':
+    case `POST ${MCP}/revert`:
       return codexUndo(b)
-    case 'POST /v1/agents/mcp/toggle':
-      if (typeof b.enabled !== 'boolean') throw new McpRefused(400, 'bad_request', 'Say on or off.')
-      return codexToggle(liveName(b), b.enabled)
-    case 'POST /v1/agents/mcp/reconnect':
+    case `POST ${MCP}/switch-on-off`:
+      if (typeof b.isOn !== 'boolean') throw new McpRefused(400, 'malformed_request', 'Say on or off.')
+      return codexToggle(liveName(b), b.isOn)
+    case `POST ${MCP}/relink`:
       return codexReconnect(liveName(b))
-    case 'POST /v1/agents/mcp/login':
+    case `POST ${MCP}/signin`:
       return codexLogin(liveName(b))
-    case 'POST /v1/agents/mcp/login/finish':
+    case `POST ${MCP}/signin/complete`:
       return loginFinish(b)
-    case 'POST /v1/agents/mcp/login/cancel':
+    case `POST ${MCP}/signin/abandon`:
       return loginCancel(b)
-    case 'POST /v1/agents/mcp/logout':
+    case `POST ${MCP}/signout`:
       return codexLogout(liveName(b))
     default:
       throw new McpRefused(409, 'not_for_codex', 'Codex has no such thing: its servers have no approvals, and no folders.')
@@ -240,8 +246,8 @@ async function codexRoute(path: string, m: string, b: Record<string, unknown>): 
 }
 
 const liveName = (b: Record<string, unknown>) => {
-  if (typeof b.name !== 'string' || !LIVE_NAME.test(b.name)) throw new McpRefused(400, 'bad_name', 'That isn’t a server’s name.')
-  return b.name
+  if (typeof b.handle !== 'string' || !LIVE_NAME.test(b.handle)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
+  return b.handle
 }
-const folderOf = async (b: Record<string, unknown>, deps: McpDeps) => (b.scope === 'user' ? null : folderPath(typeof b.folder === 'string' ? b.folder : null, deps))
+const folderOf = async (b: Record<string, unknown>, deps: McpDeps) => (b.reach === 'user' ? null : folderPath(typeof b.directory === 'string' ? b.directory : null, deps))
 

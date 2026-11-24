@@ -115,31 +115,31 @@ export function suggestedScope(suggestions: unknown): AlwaysScope | null {
 
 /** Why an Always answer's `scope` and `rules` were refused: a code and the words the phone shows. */
 export class AlwaysError extends Error {
-  readonly code: 'bad_scope' | 'bad_rule'
-  constructor(code: 'bad_scope' | 'bad_rule', message: string) {
+  readonly code: 'bad_scope' | 'rule_unreadable'
+  constructor(code: 'bad_scope' | 'rule_unreadable', message: string) {
     super(message)
     this.code = code
   }
 }
 
 /**
- * The owner's choice from an answer's body (`POST /v1/approvals/{id}`): none when it names neither
- * `scope` nor `rules` (Claude Code's suggestion as it is). `rules` without a scope, a scope that
+ * The owner's choice from an answer's body (`POST /api/permits/{permit}`, the wire's names): none when it names neither
+ * `reach` nor `policies` (Claude Code's suggestion as it is). `policies` without a scope, a scope that
  * isn't one of [ALWAYS_SCOPES], or a rule that isn't one throws.
  */
 export function readAlwaysChoice(b: any): AlwaysChoice | undefined {
-  if (b?.scope === undefined && b?.rules === undefined) return undefined
-  if (!ALWAYS_SCOPES.includes(b?.scope)) throw new AlwaysError('bad_scope', 'Choose this session, this project or everywhere.')
-  if (b.rules === undefined || b.rules === null) return { scope: b.scope, rules: null }
-  if (!Array.isArray(b.rules) || b.rules.length === 0) throw new AlwaysError('bad_rule', 'Give at least one rule.')
-  if (b.rules.length > ALWAYS_RULES_MAX) throw new AlwaysError('bad_rule', `At most ${ALWAYS_RULES_MAX} rules at once.`)
+  if (b?.reach === undefined && b?.policies === undefined) return undefined
+  if (!ALWAYS_SCOPES.includes(b?.reach)) throw new AlwaysError('bad_scope', 'Choose this session, this project or everywhere.')
+  if (b.policies === undefined || b.policies === null) return { scope: b.reach, rules: null }
+  if (!Array.isArray(b.policies) || b.policies.length === 0) throw new AlwaysError('rule_unreadable', 'Give at least one rule.')
+  if (b.policies.length > ALWAYS_RULES_MAX) throw new AlwaysError('rule_unreadable', `At most ${ALWAYS_RULES_MAX} rules at once.`)
   const rules: RuleValue[] = []
-  for (const r of b.rules) {
+  for (const r of b.policies) {
     const v = parseRule(r)
-    if (!v) throw new AlwaysError('bad_rule', `“${String(r).slice(0, 80)}” isn’t a rule. Write Tool or Tool(pattern), such as Bash(npm test *).`)
+    if (!v) throw new AlwaysError('rule_unreadable', `“${String(r).slice(0, 80)}” isn’t a rule. Write Tool or Tool(pattern), such as Bash(npm test *).`)
     if (!rules.some((x) => ruleString(x) === ruleString(v))) rules.push(v)
   }
-  return { scope: b.scope, rules }
+  return { scope: b.reach, rules }
 }
 
 /**

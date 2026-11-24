@@ -111,8 +111,8 @@ test('preview: lines, none, refusals', async () => {
   assert.equal(p.bytes, Buffer.byteLength(p.text))
   assert.equal(p.maxBytes, CARRY_MAX_BYTES)
   assert.deepEqual(await sw.preview('c1', 'codex', 'none'), { text: '', messages: 0, bytes: 0, maxBytes: 98304 })
-  await assert.rejects(sw.preview('nope', 'codex', 'all'), { status: 404, code: 'no_session', message: 'That session no longer exists.' })
-  await assert.rejects(sw.preview('c1', 'claude', 'all'), { status: 409, code: 'same_agent', message: 'This conversation already runs on Claude.' })
+  await assert.rejects(sw.preview('nope', 'codex', 'all'), { status: 404, code: 'chat_missing', message: 'That session no longer exists.' })
+  await assert.rejects(sw.preview('c1', 'claude', 'all'), { status: 409, code: 'engine_unchanged', message: 'This conversation already runs on Claude.' })
 })
 
 test('preview: all follows the chain oldest first, loading Codex history; recent keeps the last 20 messages', async () => {
@@ -170,31 +170,31 @@ test('commit refusals, each with its code', async () => {
     if (message) assert.equal(e.message, message)
     return e
   }
-  await refused('nope', { to: 'codex' }, 404, 'no_session', 'That session no longer exists.')
-  await refused('c', { to: 'gemini' }, 400, 'bad_agent', 'Switch to claude or codex.')
-  await refused('c', {}, 400, 'bad_agent')
-  await refused('c', { to: 'claude' }, 409, 'same_agent', 'This conversation already runs on Claude.')
+  await refused('nope', { to: 'codex' }, 404, 'chat_missing', 'That session no longer exists.')
+  await refused('c', { to: 'gemini' }, 400, 'unknown_engine', 'Switch to claude or codex.')
+  await refused('c', {}, 400, 'unknown_engine')
+  await refused('c', { to: 'claude' }, 409, 'engine_unchanged', 'This conversation already runs on Claude.')
   for (const over of [{ state: 'working' }, { state: 'starting' }, { state: 'needs_you' }, { queued: 1 }]) {
     Object.assign(s.sessions.get('c')!, over)
-    await refused('c', { to: 'codex' }, 409, 'busy', 'Claude is still at work here. Stop it first, then switch.')
+    await refused('c', { to: 'codex' }, 409, 'occupied', 'Claude is still at work here. Stop it first, then switch.')
     Object.assign(s.sessions.get('c')!, { state: 'idle', queued: 0 })
   }
   s.waitingAsk.add('c')
-  await refused('c', { to: 'codex' }, 409, 'busy')
+  await refused('c', { to: 'codex' }, 409, 'occupied')
   s.waitingAsk.clear()
   s.foreign.add('c')
-  await refused('c', { to: 'codex' }, 409, 'terminal_session', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
+  await refused('c', { to: 'codex' }, 409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
   s.foreign.clear()
   s.codexUsable = false
-  await refused('c', { to: 'codex' }, 409, 'no_codex', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
+  await refused('c', { to: 'codex' }, 409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
   s.codexUsable = true
-  const tooBig = await refused('c', { to: 'codex', text: 'é'.repeat(50 * 1024) }, 413, 'context_too_large', 'That’s more than 96 KB. Shorten it, or pick Recent.')
+  const tooBig = await refused('c', { to: 'codex', text: 'é'.repeat(50 * 1024) }, 413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.')
   assert.deepEqual(tooBig.extra, { maxBytes: 98304 })
-  await refused('c', { to: 'codex', permissionMode: 'danger-full-access' }, 400, 'bad_mode', 'Codex runs read-only or workspace-write.')
+  await refused('c', { to: 'codex', permissionMode: 'danger-full-access' }, 400, 'ask_mode_wrong', 'Codex runs read-only or workspace-write.')
   s.add('x', [], {}, true)
-  await refused('x', { to: 'claude', permissionMode: 'yolo' }, 400, 'bad_mode', 'That isn’t a permission mode.')
+  await refused('x', { to: 'claude', permissionMode: 'yolo' }, 400, 'ask_mode_wrong', 'That isn’t a permission mode.')
   s.links.c = { to: 'elsewhere' }
-  const sw2 = await refused('c', { to: 'codex' }, 409, 'switched', 'This conversation already went on in another session.')
+  const sw2 = await refused('c', { to: 'codex' }, 409, 'moved_on', 'This conversation already went on in another session.')
   assert.deepEqual(sw2.extra, { to: 'elsewhere' })
   assert.equal(s.called('startConversation').length + s.called('startClaude').length, 0)
 })
@@ -261,7 +261,7 @@ test('two commits at once make one switch', async () => {
   const [a, b] = await Promise.allSettled([sw.commit('c', { to: 'codex' }), sw.commit('c', { to: 'codex' })])
   assert.equal(a.status, 'fulfilled')
   assert.equal(b.status, 'rejected')
-  assert.equal((b as PromiseRejectedResult).reason.code, 'switched')
+  assert.equal((b as PromiseRejectedResult).reason.code, 'moved_on')
   assert.deepEqual((b as PromiseRejectedResult).reason.extra, { to: 'codex-1' })
   assert.equal(s.called('startConversation').length, 1)
 })

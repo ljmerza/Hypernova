@@ -22,7 +22,7 @@ export function signedOut(o: HostOptions = {}, timing: Partial<Timing> = {}) {
 export async function waitForCode(a: A, t: TestHost, n: number) {
   await waitFor(() => t.fake.logins() >= n, 5000, `sign-in ${n}`)
   const want = t.fake.login(n)
-  await waitFor(() => a.view().login?.url === want.url && a.view().login?.state === 'waiting_code', 5000, `address ${n}`)
+  await waitFor(() => a.view().signinFlow?.link === want.url && a.view().signinFlow?.condition === 'code_awaited', 5000, `address ${n}`)
   return want
 }
 

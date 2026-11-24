@@ -88,7 +88,7 @@ export class FakeHost implements ProbeHost {
   sdk: SdkLook = { ok: false, why: 'no sdk here' }
   sdkGate: Promise<void> | null = null
   stale = false
-  accountNow: AccountNow = { state: 'ok' }
+  accountNow: AccountNow = { condition: 'fine', cap: null }
   working = false
   clients = 1
   phones = 1
