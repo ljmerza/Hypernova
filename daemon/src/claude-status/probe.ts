@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readStatusScreen, type StatusScreen } from './screen.ts'
-import { statusFacts, type ClaudeStatusFacts } from './view.ts'
+import { statusFacts, type ClaudeStatusFacts, type SignInKind } from './view.ts'
 
 export type ScreenText = { text: string }
 export type MenuSeen = { title: string | null; options: { label: string }[] }
@@ -54,17 +54,52 @@ export type StatusHost = {
 
 export type StatusClock = { now(): number; sleep(ms: number): Promise<void> }
 
-/** docs/PROTOCOL.md, "ClaudeStatus". */
+/** docs/PROTOCOL.md, "ClaudeStatus", in the wire's names. */
 export type ClaudeStatus = {
-  agent: 'claude'
-  installed: boolean
-  /** When the facts were read (epoch ms); null: never read here, and the facts are empty. */
-  at: number | null
-  /** The last try failed, in words; the facts are then the last good read's, if any. */
-  error: string | null
+  engine: 'claude'
+  present: boolean
   /** A read is running now. */
-  reading: boolean
-} & Omit<ClaudeStatusFacts, 'signIn'> & { signIn: ClaudeStatusFacts['signIn'] | null }
+  busyChecking: boolean
+  /** The last try failed, in words; the facts are then the last good read's, if any. */
+  trouble: string | null
+  release: string | null
+  signIn: { category: string; caption: string | null; setTo: string | null } | null
+  llm: string | null
+  settingSources: string[]
+  mcp: string | null
+  instructionFiles: string | null
+  problemsShown: boolean
+  problems: { document: string | null; about: string | null; sentence: string }[]
+  moreProblems: number
+  fields: { caption: string; setTo: string }[]
+  /** When the facts were read (epoch ms); null: never read here, and the facts are empty. */
+  moment: number | null
+}
+
+/** How it's signed in, as a phone reads it. */
+const KIND_WORDS: Record<SignInKind, string> = { subscription: 'plan_signin', api_key: 'secret_key', auth_token: 'auth_token', api_key_helper: 'api_key_helper', profile: 'saved_login', provider: 'backend', none: 'nothing' }
+
+type Facts = Omit<ClaudeStatusFacts, 'signIn'> & { signIn: ClaudeStatusFacts['signIn'] | null }
+/** The facts, and what's known about reading them, in the wire's names. */
+function wireStatus(base: { installed: boolean; reading: boolean; error: string | null }, f: Facts, at: number | null): ClaudeStatus {
+  return {
+    engine: 'claude',
+    present: base.installed,
+    busyChecking: base.reading,
+    trouble: base.error,
+    release: f.version,
+    signIn: f.signIn ? { category: KIND_WORDS[f.signIn.kind], caption: f.signIn.label, setTo: f.signIn.value } : null,
+    llm: f.model,
+    settingSources: f.settingSources,
+    mcp: f.mcp,
+    instructionFiles: f.memory,
+    problemsShown: f.problemsShown,
+    problems: f.problems.map((p) => ({ document: p.file, about: p.subject, sentence: p.message })),
+    moreProblems: f.moreProblems,
+    fields: f.rows.map((r) => ({ caption: r.label, setTo: r.value })),
+    moment: at,
+  }
+}
 
 const NO_FACTS: Omit<ClaudeStatusFacts, 'signIn'> & { signIn: null } = {
   version: null, signIn: null, model: null, settingSources: [], mcp: null, memory: null,
@@ -272,9 +307,9 @@ export function openStatusProbe(host: StatusHost, clock: StatusClock = realClock
 
   function current(): ClaudeStatus {
     const installed = host.findClaude() !== null
-    const base = { agent: 'claude' as const, installed, reading: running !== null, error: lastError ? whyWords(lastError.why) : null }
-    if (!installed) return { ...base, at: null, error: null, ...NO_FACTS }
-    return last ? { ...base, ...last.facts, at: last.at } : { ...base, at: null, ...NO_FACTS }
+    const base = { installed, reading: running !== null, error: lastError ? whyWords(lastError.why) : null }
+    if (!installed) return wireStatus({ ...base, error: null }, NO_FACTS, null)
+    return last ? wireStatus(base, last.facts, last.at) : wireStatus(base, NO_FACTS, null)
   }
 
   /** The last answer still holds: a read younger than KEEP_MS, or a failure younger than ERROR_KEEP_MS. */

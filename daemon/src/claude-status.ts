@@ -92,22 +92,22 @@ const READ_WORDS = 'Only a paired phone can read these.'
 
 function agentOf(v: unknown): 'claude' {
   if (v === 'claude' || v === undefined || v === null) return 'claude'
-  throw new Refusal(400, 'bad_agent', 'Only Claude Code has a status page.')
+  throw new Refusal(400, 'unknown_engine', 'Only Claude Code has a status page.')
 }
 
-/** `GET /v1/agents/status` and `POST /v1/agents/status/read`: a paired client only. */
+/** `GET /api/engines/health-report` and `POST /api/engines/health-report/refresh`: a paired client only. */
 export async function statusRoute(call: Call): Promise<boolean> {
   const { path, method, res } = call
-  if (path !== '/v1/agents/status' && path !== '/v1/agents/status/read') return false
-  if (typeof call.deviceId !== 'string' || call.deviceId === '') throw new Refusal(401, 'unauthorized', READ_WORDS)
-  if (path === '/v1/agents/status' && method === 'GET') {
-    agentOf(call.url.searchParams.get('agent'))
+  if (path !== '/api/engines/health-report' && path !== '/api/engines/health-report/refresh') return false
+  if (typeof call.deviceId !== 'string' || call.deviceId === '') throw new Refusal(401, 'not_signed', READ_WORDS)
+  if (path === '/api/engines/health-report' && method === 'GET') {
+    agentOf(call.url.searchParams.get('engine'))
     answer(res, 200, await probe.get())
     return true
   }
-  if (path === '/v1/agents/status/read' && method === 'POST') {
+  if (path === '/api/engines/health-report/refresh' && method === 'POST') {
     const body = await call.body()
-    agentOf(body?.agent)
+    agentOf(body?.engine)
     answer(res, 200, await probe.refresh())
     return true
   }
