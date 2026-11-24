@@ -34,9 +34,9 @@ class ItemsMessageRowsTest {
     }
 
     @Test fun noticeRowAndTones() {
-        assertEquals(Item.Notice("n1", "t", Tone.Warn, null, "b"), one(notice("n1", "t", "warn", blocker = "b")))
+        assertEquals(Item.Notice("n1", "t", Tone.Warn, null, "b"), one(notice("n1", "t", "alert", blocker = "b")))
         assertEquals(Item.Notice("n2", "t", Tone.Error), one(notice("n2", "t", "error")))
-        assertEquals(Item.Notice("n3", "t", Tone.Info), one(notice("n3", "t", "info")))
+        assertEquals(Item.Notice("n3", "t", Tone.Info), one(notice("n3", "t", "plain")))
         assertEquals(Item.Notice("n4", "t", Tone.Info), one(notice("n4", "t", "loud")))
     }
 
@@ -96,21 +96,21 @@ class ItemsTerminalTest {
     }
 
     @Test fun runningStoppedFinished() {
-        val running = itemsTerm(tool("b", "Bash", status = "running", exitCode = 3, ts = ItemsFixtures.NOW - 700))
+        val running = itemsTerm(tool("b", "Bash", status = "in_flight", exitCode = 3, ts = ItemsFixtures.NOW - 700))
         assertEquals(true, running.running)
         assertEquals(false, running.stopped)
         assertNull(running.exitCode)
         assertEquals(700L, running.elapsedMs)
         assertEquals(ItemsFixtures.NOW - 700, running.startedAt)
 
-        val stopped = itemsTerm(tool("b", "Bash", status = "running", exitCode = 3, ts = ItemsFixtures.NOW - 700), active = false)
+        val stopped = itemsTerm(tool("b", "Bash", status = "in_flight", exitCode = 3, ts = ItemsFixtures.NOW - 700), active = false)
         assertEquals(false, stopped.running)
         assertEquals(true, stopped.stopped)
         assertNull(stopped.exitCode)
         assertEquals(0L, stopped.elapsedMs)
         assertNull(stopped.startedAt)
 
-        val done = itemsTerm(tool("b", "Bash", status = "done"))
+        val done = itemsTerm(tool("b", "Bash", status = "finished"))
         assertEquals(false, done.running)
         assertEquals(false, done.stopped)
         assertEquals(0, done.exitCode)
@@ -118,14 +118,14 @@ class ItemsTerminalTest {
         assertEquals(1, itemsTerm(tool("b", "Bash", status = "error")).exitCode)
         assertEquals(0, itemsTerm(tool("b", "Bash", status = "weird")).exitCode)
         assertEquals(7, itemsTerm(tool("b", "Bash", status = "error", exitCode = 7)).exitCode)
-        assertEquals(2, itemsTerm(tool("b", "Bash", status = "done", exitCode = 2)).exitCode)
+        assertEquals(2, itemsTerm(tool("b", "Bash", status = "finished", exitCode = 2)).exitCode)
     }
 
     @Test fun elapsed() {
-        assertEquals(42L, itemsTerm(tool("b", "Bash", status = "running", durationMs = 42, ts = 0)).elapsedMs)
-        assertEquals(42L, itemsTerm(tool("b", "Bash", status = "done", durationMs = 42)).elapsedMs)
-        assertEquals(0L, itemsTerm(tool("b", "Bash", status = "running", ts = ItemsFixtures.NOW + 500)).elapsedMs)
-        assertEquals(0L, itemsTerm(tool("b", "Bash", status = "done", ts = 5)).elapsedMs)
+        assertEquals(42L, itemsTerm(tool("b", "Bash", status = "in_flight", durationMs = 42, ts = 0)).elapsedMs)
+        assertEquals(42L, itemsTerm(tool("b", "Bash", status = "finished", durationMs = 42)).elapsedMs)
+        assertEquals(0L, itemsTerm(tool("b", "Bash", status = "in_flight", ts = ItemsFixtures.NOW + 500)).elapsedMs)
+        assertEquals(0L, itemsTerm(tool("b", "Bash", status = "finished", ts = 5)).elapsedMs)
     }
 
     @Test fun portsFromOutputAndAlwaysTerminal() {
@@ -198,11 +198,11 @@ class ItemsToolRowTest {
     }
 
     @Test fun runningAndFailed() {
-        assertEquals(true, itemsRow(tool("t", status = "running")).running)
-        assertEquals(false, itemsRow(tool("t", status = "running"), active = false).running)
-        assertEquals(false, itemsRow(tool("t", status = "done")).running)
+        assertEquals(true, itemsRow(tool("t", status = "in_flight")).running)
+        assertEquals(false, itemsRow(tool("t", status = "in_flight"), active = false).running)
+        assertEquals(false, itemsRow(tool("t", status = "finished")).running)
         assertEquals(true, itemsRow(tool("t", status = "error")).failed)
-        assertEquals(false, itemsRow(tool("t", status = "running")).failed)
+        assertEquals(false, itemsRow(tool("t", status = "in_flight")).failed)
     }
 
     @Test fun targetPathFirst() {
@@ -240,7 +240,7 @@ class ItemsToolRowTest {
         assertEquals("first\nsecond\nthird", itemsRow(tool("t", status = "error", output = out)).error)
         assertEquals("", itemsRow(tool("t", status = "error", output = " \n ")).error)
         assertNull(itemsRow(tool("t", status = "error", output = null)).error)
-        assertNull(itemsRow(tool("t", status = "done", output = "boom")).error)
+        assertNull(itemsRow(tool("t", status = "finished", output = "boom")).error)
         assertEquals("a", itemsRow(tool("t", status = "error", output = "a")).error)
     }
 }
@@ -250,7 +250,7 @@ class ItemsCommandOutputTest {
         val rows = build(
             listOf(
                 user("u1", text = "/model"),
-                notice("n1", "first", "info", command = "u1"),
+                notice("n1", "first", "plain", command = "u1"),
                 assistant("a1"),
                 notice("n2", "second", "error", command = "u1"),
             ),
@@ -263,7 +263,7 @@ class ItemsCommandOutputTest {
     }
 
     @Test fun keptWhenUserMissing() {
-        val rows = build(listOf(notice("n1", "orphan", "warn", command = "gone"), user("u2")))
+        val rows = build(listOf(notice("n1", "orphan", "alert", command = "gone"), user("u2")))
         assertEquals(Item.Notice("n1", "orphan", Tone.Warn, command = "gone"), rows[0])
         assertEquals(emptyList(), (rows[1] as Item.User).output)
     }

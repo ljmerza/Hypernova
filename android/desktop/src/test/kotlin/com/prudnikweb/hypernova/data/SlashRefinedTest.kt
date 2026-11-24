@@ -28,9 +28,9 @@ class SlashRefinedTest {
     }
 
     @Test fun bashUnchanged() {
-        val r = CommandRun("!", "ls", "bash", guessed = true)
+        val r = CommandRun("!", "ls", "shell_command", guessed = true)
         assertSame(r, r.refined(list))
-        val r2 = CommandRun("/init", "", "bash", guessed = true)
+        val r2 = CommandRun("/init", "", "shell_command", guessed = true)
         assertSame(r2, r2.refined(list))
     }
 
@@ -48,11 +48,11 @@ class SlashRefinedTest {
     }
 
     @Test fun foundByAlias() {
-        val r = CommandRun("/cost", "", "prompt", guessed = true)
+        val r = CommandRun("/cost", "", "words_sent", guessed = true)
         val out = r.refined(list)
         assertEquals(CommandRun("/cost", "", "local", true), out)
         val s = CommandRun("/s", "now", "local", guessed = true)
-        assertEquals(CommandRun("/s", "now", "prompt", true), s.refined(list))
+        assertEquals(CommandRun("/s", "now", "words_sent", true), s.refined(list))
     }
 
     @Test fun builtinOwnCommandStaysLocal() {
@@ -62,23 +62,23 @@ class SlashRefinedTest {
     }
 
     @Test fun builtinOwnCommandBecomesLocal() {
-        val r = CommandRun("/model", "opus", "skill", guessed = true)
+        val r = CommandRun("/model", "opus", "ability", guessed = true)
         assertEquals("local", r.refined(list).kind)
     }
 
     @Test fun builtinNotOwnBecomesPrompt() {
         val r = CommandRun("/init", "x", "local", guessed = true)
         val out = r.refined(list)
-        assertEquals(CommandRun("/init", "x", "prompt", true), out)
+        assertEquals(CommandRun("/init", "x", "words_sent", true), out)
         val typed = CommandRun.typed("/init")!!
-        assertEquals("prompt", typed.kind)
+        assertEquals("words_sent", typed.kind)
         assertSame(typed, typed.refined(list))
     }
 
     @Test fun ownNameOnlyAsAlias() {
         // "tally" isn't own, but its alias "config" is, and it's built-in.
         val r = CommandRun.typed("/tally")!!
-        assertEquals("prompt", r.kind)
+        assertEquals("words_sent", r.kind)
         val out = r.refined(list)
         assertEquals(CommandRun("/tally", "", "local", true), out)
     }
@@ -87,7 +87,7 @@ class SlashRefinedTest {
         // "effort" is an own name, but this list's "effort" is the person's own command.
         val r = CommandRun.typed("/effort high")!!
         assertEquals("local", r.kind)
-        assertEquals(CommandRun("/effort", "high", "prompt", true), r.refined(list))
+        assertEquals(CommandRun("/effort", "high", "words_sent", true), r.refined(list))
     }
 
     @Test fun copyKeepsFields() {
@@ -100,13 +100,13 @@ class SlashRefinedTest {
         assertTrue(out.guessed)
         assertEquals("/review", out.name)
         assertEquals("the diff", out.args)
-        assertEquals("prompt", out.kind)
+        assertEquals("words_sent", out.kind)
     }
 
     @Test fun unknownKindRefined() {
         val r = CommandRun("/deploy", "", "weird", guessed = true)
-        assertEquals("prompt", r.refined(list).kind)
-        val p = CommandRun("/deploy", "", "prompt", guessed = true)
+        assertEquals("words_sent", r.refined(list).kind)
+        val p = CommandRun("/deploy", "", "words_sent", guessed = true)
         assertSame(p, p.refined(list))
     }
 }

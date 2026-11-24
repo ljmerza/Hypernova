@@ -38,7 +38,7 @@ class ItemsApprovalTest {
     private val itemsPlan = approval("p1", kind = "plan", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
 
     @Test fun mineFirst() {
-        assertEquals(Resolution.AllowedSession, itemsRow("deny", itemsTool, Resolved("closed", "terminal"), Resolution.AllowedSession).resolved)
+        assertEquals(Resolution.AllowedSession, itemsRow("refuse", itemsTool, Resolved("closed", "terminal"), Resolution.AllowedSession).resolved)
     }
 
     @Test fun noDecisionIsWaiting() {
@@ -46,8 +46,8 @@ class ItemsApprovalTest {
     }
 
     @Test fun decisionFromServerBeforeEvent() {
-        assertEquals(Resolution.Denied, itemsRow("allow", itemsTool, Resolved("deny", null)).resolved)
-        assertEquals(Resolution.Allowed, itemsRow("allow", itemsTool).resolved)
+        assertEquals(Resolution.Denied, itemsRow("grant", itemsTool, Resolved("refuse", null)).resolved)
+        assertEquals(Resolution.Allowed, itemsRow("grant", itemsTool).resolved)
     }
 
     @Test fun closedBeforeBy() {
@@ -59,29 +59,29 @@ class ItemsApprovalTest {
     @Test fun terminalAndUnknown() {
         assertEquals(Resolution.AnsweredOnMac, itemsRow("terminal").resolved)
         assertEquals(Resolution.AnsweredOnMac, itemsRow("unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("allow", "terminal")).resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timeout", "terminal")).resolved)
+        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("grant", "terminal")).resolved)
+        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timed_out", "terminal")).resolved)
     }
 
     @Test fun timeout() {
-        assertEquals(Resolution.TimedOut, itemsRow("timeout").resolved)
-        assertEquals(Resolution.TimedOut, itemsRow(r = Resolved("deny", "timeout")).resolved)
+        assertEquals(Resolution.TimedOut, itemsRow("timed_out").resolved)
+        assertEquals(Resolution.TimedOut, itemsRow(r = Resolved("refuse", "timeout")).resolved)
     }
 
     @Test fun allowByKind() {
-        assertEquals(Resolution.Allowed, itemsRow("allow", itemsTool).resolved)
+        assertEquals(Resolution.Allowed, itemsRow("grant", itemsTool).resolved)
         assertEquals(Resolution.AllowedAlways, itemsRow("always", itemsTool).resolved)
-        assertEquals(Resolution.Allowed, itemsRow("allow").resolved)
-        assertEquals(Resolution.Answered, itemsRow("allow", itemsQuestion).resolved)
+        assertEquals(Resolution.Allowed, itemsRow("grant").resolved)
+        assertEquals(Resolution.Answered, itemsRow("grant", itemsQuestion).resolved)
         assertEquals(Resolution.Answered, itemsRow("always", itemsQuestion).resolved)
-        assertEquals(Resolution.PlanApproved, itemsRow("allow", itemsPlan).resolved)
+        assertEquals(Resolution.PlanApproved, itemsRow("grant", itemsPlan).resolved)
         assertEquals(Resolution.PlanApproved, itemsRow("always", itemsPlan).resolved)
     }
 
     @Test fun otherDecisions() {
-        assertEquals(Resolution.Denied, itemsRow("deny", itemsTool).resolved)
+        assertEquals(Resolution.Denied, itemsRow("refuse", itemsTool).resolved)
         assertEquals(Resolution.Denied, itemsRow("whatever", itemsQuestion).resolved)
-        assertEquals(Resolution.KeptPlanning, itemsRow("deny", itemsPlan).resolved)
+        assertEquals(Resolution.KeptPlanning, itemsRow("refuse", itemsPlan).resolved)
     }
 
     @Test fun kinds() {
@@ -118,11 +118,11 @@ class ItemsApprovalTest {
             canAlways = true, canSession = true, questions = emptyList(), plan = "p", agentId = null, agentLabel = null,
             autoDeny = true, alwaysRules = listOf("Edit(*)"), alwaysScope = "project",
         )
-        val row = itemsRow(summary = "ignored: z", a = a, r = Resolved("allow", "phone"))
+        val row = itemsRow(summary = "ignored: z", a = a, r = Resolved("grant", "handset"))
         assertEquals(
             Item.Approval(
                 key = "e1", tool = "Edit", detail = "a.kt", reason = "why not", resolved = Resolution.Allowed, approvalId = "p1",
-                kind = ApprovalKind.Tool, canAlways = true, canSession = true, plan = "p", expiresAt = 99, by = "phone",
+                kind = ApprovalKind.Tool, canAlways = true, canSession = true, plan = "p", expiresAt = 99, by = "handset",
                 partial = false, agent = null, change = listOf(DiffLine('-', "x"), DiffLine('+', "y")), autoDeny = true,
                 alwaysRules = listOf("Edit(*)"), alwaysScope = "project",
             ),
@@ -165,7 +165,7 @@ class ItemsApprovalTest {
         assertEquals(listOf("u1", "a1", "e1"), keys(waiting))
         val answered = build(events, approvals = mapOf("p1" to approval("p1")), answered = mapOf("p1" to Resolution.Denied))
         assertEquals(listOf("u1", "e1", "a1"), keys(answered))
-        val resolvedRows = build(events, resolved = mapOf("p1" to Resolved("allow", null)))
+        val resolvedRows = build(events, resolved = mapOf("p1" to Resolved("grant", null)))
         assertEquals(listOf("u1", "e1", "a1"), keys(resolvedRows))
     }
 
@@ -199,48 +199,48 @@ class ItemsHiddenToolTest {
 
     @Test fun onlyLastMatchHidden() {
         val events = listOf(
-            tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"),
-            tool("t2", "Bash", input = mapOf("command" to "make"), status = "running"),
-            tool("t3", "Bash", input = mapOf("command" to "make"), status = "done"),
+            tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"),
+            tool("t2", "Bash", input = mapOf("command" to "make"), status = "in_flight"),
+            tool("t3", "Bash", input = mapOf("command" to "make"), status = "finished"),
         )
         assertEquals(listOf("t1", "t3", "approval-p1"), keys(build(events, approvals = mapOf("p1" to itemsBash))))
     }
 
     @Test fun differentCommandNotHidden() {
         val events = listOf(
-            tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"),
-            tool("t2", "Bash", input = mapOf("command" to "ls"), status = "running"),
+            tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"),
+            tool("t2", "Bash", input = mapOf("command" to "ls"), status = "in_flight"),
         )
         assertEquals(listOf("t2", "approval-p1"), keys(build(events, approvals = mapOf("p1" to itemsBash))))
     }
 
     @Test fun missingCommandMatchesAnyway() {
-        val events = listOf(tool("t1", "Bash", status = "running"), tool("t2", "Read", status = "running"))
+        val events = listOf(tool("t1", "Bash", status = "in_flight"), tool("t2", "Read", status = "in_flight"))
         assertEquals(listOf("t2", "approval-p1"), keys(build(events, approvals = mapOf("p1" to itemsBash))))
     }
 
     @Test fun agentApprovalHidesNothing() {
-        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"))
+        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"))
         val a = approval("p1", toolName = "Bash", input = mapOf("command" to "make"), agentId = "ag")
         assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = mapOf("p1" to a))))
     }
 
     @Test fun resolvedOrAnsweredHidesNothing() {
-        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"))
+        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"))
         val approvals = mapOf("p1" to itemsBash)
-        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, resolved = mapOf("p1" to Resolved("allow", null)))))
+        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, resolved = mapOf("p1" to Resolved("grant", null)))))
         assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, answered = mapOf("p1" to Resolution.Allowed))))
     }
 
     @Test fun otherSessionHidesNothing() {
-        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"))
+        val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"))
         val a = approval("p1", sessionId = "other", toolName = "Bash", input = mapOf("command" to "make"))
         assertEquals(listOf("t1"), keys(build(events, approvals = mapOf("p1" to a))))
     }
 
     @Test fun hiddenWithItsApprovalEvent() {
         val events = listOf(
-            tool("t1", "Bash", input = mapOf("command" to "make"), status = "running"),
+            tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"),
             approvalEvent("e1", "p1"),
             assistant("a1"),
         )

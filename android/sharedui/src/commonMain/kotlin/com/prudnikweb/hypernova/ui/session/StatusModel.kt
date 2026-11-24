@@ -133,8 +133,8 @@ internal fun wpAskingIds(items: List<Item>): Set<String> {
     return ids
 }
 
-/** Whether the session's turn can be stopped from here. */
-internal fun wpCanStop(session: Session): Boolean = session.term != null || session.origin == "hypernova"
+/** Whether the session's turn can be stopped from here: it has a shared terminal, or the server's origin word says this app started it ("this_app"). */
+internal fun wpCanStop(session: Session): Boolean = session.term != null || session.origin == "this_app"
 
 /** The agents at work on [board] (those in no running workflow), oldest first, in the panel's words. */
 internal fun wpAgentsAtWork(res: Strings, board: AgentBoard, askingIds: Set<String>): List<WpAgent> =
