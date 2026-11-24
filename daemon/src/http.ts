@@ -406,8 +406,14 @@ const sessionRoutes = openSessionRoutes({
   codexSessionUsage: (rec) => codex.codexSessionUsage(as(rec)),
   promptSession: (id, text, o) => sending.promptSession(id, text, o),
   restartShared: (id) => sending.restartShared(id),
-  checkScheduledStart: (ns, confirmed) => sending.checkScheduledStart(ns, confirmed),
-  attachedFiles: (body, known) => sending.attachedFiles(body, known),
+  // The routes hand over a scheduled start in the store's names; the sending piece checks it in the wire's.
+  checkScheduledStart: (ns, confirmed) => {
+    if (ns === null || typeof ns !== 'object') return sending.checkScheduledStart(ns, confirmed)
+    const r = sending.checkScheduledStart({ directory: ns.folder, engine: ns.agent, askMode: ns.permissionMode, heading: ns.title }, confirmed)
+    return r !== null && typeof r === 'object' ? { folder: r.directory, agent: r.engine, permissionMode: r.askMode, title: r.heading } : r
+  },
+  // A scheduled message's files come as uploads (the later routes' rows); the sending piece reads a prompt's attachments.
+  attachedFiles: (body, known) => sending.attachedFiles(body !== null && typeof body === 'object' ? { attachments: body.uploads } : body, known),
   continuesIn: (id) => sending.continuesIn(id),
   tooLate: (id) => sending.tooLate(id),
   sharedTerminals: () => sending.sharedTerminals(),

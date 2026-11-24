@@ -539,6 +539,8 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   snap.chats.sort((a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref))
   snap.workspaces.sort((a: { location: string }, b: { location: string }) => a.location.localeCompare(b.location))
   contract('snapshot', snap)
+  // The health fixture names the app on offer now (before {t:"app"} below offers a newer one).
+  contract('rest-health', await ok(call('GET', '/api/health', undefined, null)))
 })
 
 // ── Live messages ────────────────────────────────────────────────────────
@@ -1295,13 +1297,13 @@ test('GET …/blocked, Allow & retry and Dismiss', async () => {
   noteBlocked('sess-blocked', { tool: 'Bash', input: { command: 'git push origin main' }, reason: 'auto_mode', why: 'Pushes to the default branch', toolUseId: 'toolu_blk1' })
   noteBlocked('sess-blocked', { tool: 'WebFetch', input: { url: 'https://example.com/spec' }, reason: 'auto_mode', why: null, toolUseId: 'toolu_blk2' })
   const list = await ok(get('/api/chats/sess-blocked/stopped-calls'))
-  list.blocked.sort((a: { tool: string }, b: { tool: string }) => a.tool.localeCompare(b.tool))
+  list.stoppedCalls.sort((a: { function: string }, b: { function: string }) => a.function.localeCompare(b.function))
   contract('rest-blocked', list)
-  const [bash, web] = list.blocked
-  const retried = await ok(post(`/api/chats/sess-blocked/stopped-calls/${bash.id}/again`))
+  const [bash, web] = list.stoppedCalls
+  const retried = await ok(post(`/api/chats/sess-blocked/stopped-calls/${bash.ref}/again`))
   contract('rest-blocked-retry', retried)
   await until('the approval typed', () => typed('boxblk01').includes('Bash: git push origin main'))
-  contract('rest-blocked-dismiss', await ok(call('DELETE', `/api/chats/sess-blocked/stopped-calls/${web.id}`)))
+  contract('rest-blocked-dismiss', await ok(call('DELETE', `/api/chats/sess-blocked/stopped-calls/${web.ref}`)))
 })
 
 test('GET /v1/agents/settings: the fixed list and the summaries, from scratch files', async () => {
@@ -1781,7 +1783,6 @@ test('GET /v1/commands: Claude Code’s commands and skills in a project', async
 
 // ── The connection, the device certificate and the Mac-only features ─────
 test('GET /v1/health, and {t:"ping"} as a phone socket hears it', async () => {
-  contract('rest-health', await ok(call('GET', '/api/health', undefined, null)))
   const { wsTiming } = await import('../src/http.ts')
   const { WebSocket } = await import('ws')
   const was = wsTiming.pingMs

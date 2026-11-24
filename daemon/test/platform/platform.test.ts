@@ -86,12 +86,25 @@ test('4. unavailable(f) and has', () => {
       assert.ok(e instanceof Error)
       assert.equal(e.message, P.UNAVAILABLE[wire] ?? P.LINUX_REASONS[f])
       assert.equal(e.status, 501)
-      assert.equal(e.code, 'unavailable')
+      assert.equal(e.code, 'feature_missing')
       assert.deepEqual(e.extra, { capability: wire })
       assert.equal(P.has(asked), !(wire in P.UNAVAILABLE))
     }
   }
   assert.deepEqual(P.UNAVAILABLE, P.unavailableOn(P.PLATFORM, P.PLATFORM === 'linux' && P.isWsl()))
+})
+
+test('change 3: unavailable(\'openWindow\') on Linux has the code feature_missing, status 501 and its extra field', () => {
+  const e = P.unavailable('openWindow')
+  assert.equal(e.code, 'feature_missing')
+  assert.notEqual(e.code, 'unavailable')
+  assert.equal(e.status, 501)
+  assert.deepEqual(e.extra, { capability: 'showWindow' })
+  if (P.PLATFORM === 'linux') {
+    // as in wire/after/rest-session-open-unavailable.json
+    assert.equal(e.message, P.UNAVAILABLE.showWindow)
+    assert.ok(e.message === P.LINUX_REASONS.openWindow || e.message === P.WSL_REASONS.openWindow)
+  }
 })
 
 test('change 1: the overview\'s list of missing features has the new keys on Linux', () => {

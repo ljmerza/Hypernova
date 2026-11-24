@@ -244,7 +244,11 @@ const registry = openRegistry({
   linkCleared: (from, to) => linkCleared(from, to),
   moveHeld: (from, to) => moveHeld(from, to),
   forgetBlocked: (id) => forgetBlocked(id),
-  outdatedClaude: (runs, installed) => outdatedClaude(runs, installed),
+  // The session's engineOutdated, under the wire's names (Session.agentOutdated rows); util.ts keeps its own.
+  outdatedClaude: (runs, installed) => {
+    const o = outdatedClaude(runs, installed)
+    return o ? ({ tally: o.runs, present: o.installed } as never) : undefined
+  },
   installedClaudeVersion: () => installedClaudeVersion(),
   claudeDir: () => CLAUDE_DIR,
   transcriptPathFor: (cwd, id) => records.transcriptPathFor(cwd, id),

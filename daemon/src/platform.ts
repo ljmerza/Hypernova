@@ -390,14 +390,14 @@ export const has = (f: Feature | FeatureName): boolean => {
   return k === undefined || !Object.prototype.hasOwnProperty.call(UNAVAILABLE, FEATURE_NAMES[k])
 }
 
-/** The refusal for an unavailable feature; its extra field carries the apps' feature name, as `capability`. */
+/** The refusal for an unavailable feature (code `feature_missing`); its extra field carries the apps' feature name, as `capability`. */
 export function unavailable(f: Feature | FeatureName): Error & { status: number; code: string; extra: Record<string, unknown> } {
   const k = featureOf(f) ?? (f as Feature)
   const name = FEATURE_NAMES[k] ?? f
   const message = UNAVAILABLE[name] ?? LINUX_REASONS[k]
   const err = new Error(message) as Error & { status: number; code: string; extra: Record<string, unknown> }
   err.status = 501
-  err.code = 'unavailable'
+  err.code = 'feature_missing'
   err.extra = { capability: name }
   return err
 }
