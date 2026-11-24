@@ -15,12 +15,12 @@ object FeatureContracts {
     private const val T = 1_800_000_000_000L
     private const val MAIN = "c0ffee00-0000-4000-8000-00000000c0de"
 
-    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.str("t")) }
+    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.str("topic")) }
 
     val checks: Map<String, (JSONObject) -> Unit> = mapOf(
         "ws-note" to { o ->
-            val n = ServerNote.of(ws(o, "note").obj("note"))!!
-            assertEquals(ServerNote("no_0000000001", "Waiting message", "A waiting message couldn’t be sent. Open it to see why.", "phone"), n)
+            val n = ServerNote.of(ws(o, "notice.raised").obj("notice"))!!
+            assertEquals(ServerNote("no_0000000001", "Waiting message", "A waiting message couldn’t be sent. Open it to see why.", "handset"), n)
         },
         // ── Codex (LiveHub.setCodexEnabled, codexModels, setCodexModel, switchPreview, switchAgent) ──
         "rest-codex" to { o ->
@@ -38,9 +38,9 @@ object FeatureContracts {
             assertEquals("gpt-test", m.pick(null)?.value)
         },
         "rest-codex-session-model" to { o ->
-            assertEquals("gpt-other", o.str("model"))
-            assertEquals("now", o.str("applies"))
-            val s = Wire.session(o.obj("session")!!)
+            assertEquals("gpt-other", o.str("llm"))
+            assertEquals("immediately", o.str("takesEffect"))
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(AgentKind.CODEX, s.agent)
             assertEquals("gpt-other", s.model)
         },
@@ -49,21 +49,21 @@ object FeatureContracts {
         },
         // switchAgent's SwitchRefused: the code, and the most it takes.
         "rest-switch-too-large" to { o ->
-            val e = o.obj("error")!!
-            assertEquals("context_too_large", e.str("code"))
-            assertEquals(96 * 1024, e.int("maxBytes"))
+            val e = o.obj("refusal")!!
+            assertEquals("window_overflow", e.str("cause"))
+            assertEquals(96 * 1024, e.int("byteCap"))
         },
         // …and where it went on.
         "rest-switch-switched" to { o ->
-            val e = o.obj("error")!!
-            assertEquals("switched", e.str("code"))
-            assertEquals("00000000-0000-4000-8000-000000000001", e.str("to"))
+            val e = o.obj("refusal")!!
+            assertEquals("moved_on", e.str("cause"))
+            assertEquals("00000000-0000-4000-8000-000000000001", e.str("nowIn"))
         },
         "rest-switch" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(AgentKind.CLAUDE, s.agent)
             assertEquals("00000000-0000-4000-8000-000000000002", s.switchedFrom)
-            assertEquals("idle", s.state)
+            assertEquals("resting", s.state)
         },
         // ── Files (LiveHub.files) ──
         "rest-files" to { o ->

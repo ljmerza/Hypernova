@@ -35,7 +35,7 @@ data class McpList(val agent: String, val state: String, val servers: List<McpRo
             scopes = McpWire.strings(o.arr("scopes")),
             undo = o.obj("undo")?.let { u ->
                 val name = u.str("handle") ?: return@let null
-                McpUndo(u.str("operation") ?: "insert", name, u.str("reach") ?: Mcp.USER, u.str("directory"), u.bool("needsCheck"), u.str("invocation"))
+                McpUndo(u.str("operation") ?: "insert", name, u.str("reach") ?: Mcp.USER, u.str("directory"), u.bool("needsCheck"), u.str("launcher"))
             },
         )
     }
