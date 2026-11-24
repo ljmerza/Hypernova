@@ -21,32 +21,32 @@ class CallsFilesTest {
 
     @Test
     fun filesReadsThePage() = callsTest { rig ->
-        val answer = """{"path":"/p/app","total":2,"entries":[]}"""
+        val answer = """{"location":"/p/app","count":2,"listing":[]}"""
         rig.answer(answer)
         assertEquals(parseFolderPage(JSONObject(answer), "/p/app"), rig.calls.files("/p/app").getOrThrow())
     }
 
     @Test
     fun filesRefusedKeepsTheStatusAndCode() = callsTest { rig ->
-        rig.refuse(403, "outside", "Outside the projects folder")
+        rig.refuse(403, "beyond_reach", "Outside the projects folder")
         val e = callsFailure(rig.calls.files("/etc"))
         assertTrue(e is FileRefused)
         e as FileRefused
         assertEquals(403, e.refusal.status)
-        assertEquals("outside", e.refusal.code)
+        assertEquals("beyond_reach", e.refusal.code)
         assertEquals("Outside the projects folder", e.message)
     }
 
     @Test
     fun foldersJoinsOnlyThePartsThereAre() = callsTest { rig ->
-        val answer = """{"path":"/home/me","home":"/home/me","folders":[]}"""
+        val answer = """{"location":"/home/me","userDir":"/home/me","directories":[]}"""
         repeat(3) { rig.answer(answer) }
         assertEquals(FolderPick.wire(JSONObject(answer)), rig.calls.folders(null).getOrThrow())
-        assertEquals("/v1/folders", rig.take().path)
+        assertEquals("/api/directories", rig.take().path)
         rig.calls.folders(null, hidden = true).getOrThrow()
-        assertEquals("/v1/folders?hidden=1", rig.take().path)
+        assertEquals("/api/directories?dotfiles=1", rig.take().path)
         rig.calls.folders("/a b").getOrThrow()
-        assertEquals("/v1/folders?path=%2Fa+b", rig.take().path)
+        assertEquals("/api/directories?location=%2Fa+b", rig.take().path)
     }
 
     @Test
@@ -68,7 +68,7 @@ class CallsFilesTest {
         assertEquals(3L, r.totalBytes)
         assertTrue(started)
         assertEquals("abc", target.readText())
-        assertEquals("/v1/file?path=%2Fp%2Fa.txt&download=1", rig.take().path)
+        assertEquals("/api/document?location=%2Fp%2Fa.txt&asFile=1", rig.take().path)
         rig.answer("xyz")
         rig.calls.download("${rig.base}/direct/file.zip", target, null, {}, { _, _ -> }).getOrThrow()
         assertEquals("/direct/file.zip", rig.take().path)
@@ -78,20 +78,20 @@ class CallsFilesTest {
 
     @Test
     fun previewOpensOnTheRouteInUse() = callsTest { rig ->
-        rig.answer("""{"url":"http://10.0.0.2:47321/preview/abc/"}""")
+        rig.answer("""{"link":"http://10.0.0.2:47321/preview/abc/"}""")
         assertEquals("${rig.base}/preview/abc/", rig.calls.preview(port = 8080).getOrThrow())
-        callsAssertRequest(rig.take(), "POST", "/v1/preview", """{"port":8080}""")
+        callsAssertRequest(rig.take(), "POST", "/api/share-link", """{"listenOn":8080}""")
         rig.answer("{}")
         assertEquals("err_preview", callsFailure(rig.calls.preview()).message)
-        callsAssertRequest(rig.take(), "POST", "/v1/preview", "{}")
+        callsAssertRequest(rig.take(), "POST", "/api/share-link", "{}")
     }
 
     // ── the client's log ──
 
     @Test
     fun sendClientLogReadsWhatWasSaved() = callsTest { rig ->
-        val log = JSONObject("""{"path":"/logs/a.txt","name":"a.txt","size":3,"at":5}""")
-        rig.answer(JSONObject().put("log", log).toString())
+        val log = JSONObject("""{"location":"/logs/a.txt","handle":"a.txt","byteCount":3,"moment":5}""")
+        rig.answer(JSONObject().put("journal", log).toString())
         assertEquals(ClientLogSaved.wire(log), rig.calls.sendClientLog(Upload("x", "text/plain", 3) { it.write("abc".toByteArray()) }).getOrThrow())
         assertEquals(3L, rig.take().bodySize)
     }
@@ -106,7 +106,7 @@ class CallsFilesTest {
     fun sendClientLogToAnOlderServerIsTooOld() = callsTest { rig ->
         rig.refuse(404, null, null)
         assertTrue(callsFailure(rig.calls.sendClientLog(Upload("x", "text/plain", 0) {})) is ClientLogTooOld)
-        rig.refuse(429, "too_many", "Too many logs")
+        rig.refuse(429, "over_count", "Too many logs")
         assertEquals("Too many logs", callsFailure(rig.calls.sendClientLog(Upload("x", "text/plain", 0) {})).message)
     }
 
@@ -114,7 +114,7 @@ class CallsFilesTest {
 
     @Test
     fun searchHistoryReadsTheHits() = callsTest { rig ->
-        val answer = """{"hits":[{"id":"s1","snippet":"hello"}],"partial":true}"""
+        val answer = """{"hits":[{"ref":"s1","snippet":"hello"}],"incomplete":true}"""
         rig.answer(answer)
         assertEquals(HistorySearch.wire(JSONObject(answer)), rig.calls.searchHistory("hello").getOrThrow())
     }
@@ -140,12 +140,12 @@ class CallsFilesTest {
 
     @Test
     fun activityReportGivesTheTextOrTooOldOrTheWords() = callsTest { rig ->
-        rig.answer("""{"period":"day","total":3}""")
-        assertEquals(Fetched.Report("""{"period":"day","total":3}"""), rig.calls.activityReport(Period.Day))
-        assertEquals("/v2/activity?period=day", rig.take().path)
+        rig.answer("""{"span":"today","count":3}""")
+        assertEquals(Fetched.Report("""{"span":"today","count":3}"""), rig.calls.activityReport(Period.Day))
+        assertEquals("/api/stats?span=today", rig.take().path)
         rig.refuse(404, null, null)
         assertEquals(Fetched.TooOld, rig.calls.activityReport(Period.Lifetime))
-        assertEquals("/v2/activity?period=lifetime", rig.take().path)
+        assertEquals("/api/stats?span=lifetime", rig.take().path)
         rig.refuse(400, "bad_period", "No such period")
         assertEquals(Fetched.Failed("No such period"), rig.calls.activityReport(Period.Year))
         rig.refuse(401, null, null)
@@ -157,7 +157,7 @@ class CallsFilesTest {
 
     @Test
     fun createProjectGivesThePath() = callsTest { rig ->
-        rig.answer("""{"project":{"path":"/p/new","name":"new"}}""")
+        rig.answer("""{"workspace":{"location":"/p/new","handle":"new"}}""")
         assertEquals("/p/new", rig.calls.createProject("new").getOrThrow())
     }
 
@@ -165,25 +165,25 @@ class CallsFilesTest {
     fun createProjectWithoutAProjectOrPathFails() = callsTest { rig ->
         rig.answer("{}")
         assertEquals("err_generic", callsFailure(rig.calls.createProject("new")).message)
-        rig.answer("""{"project":{"name":"new"}}""")
+        rig.answer("""{"workspace":{"handle":"new"}}""")
         assertEquals("err_generic", callsFailure(rig.calls.createProject("new")).message)
     }
 
     // ── send later ──
 
-    private val items = JSONArray("""[{"id":"d1","sessionId":"s1","text":"later"}]""")
+    private val items = JSONArray("""[{"ref":"d1","chatRef":"s1","content":"later"}]""")
 
     @Test
     fun loadDeferredReadsAnArray() = callsTest { rig ->
         rig.answer("  " + items.toString() + "\n")
         rig.calls.loadDeferred("s 1").getOrThrow()
-        assertEquals("/v2/deferred?session=s+1", rig.take().path)
+        assertEquals("/api/later?chat=s+1", rig.take().path)
         assertTrue(callsSameJson(JSONArray(rig.state.deferredJson("s 1")), items))
     }
 
     @Test
     fun loadDeferredReadsAnObjectWithItems() = callsTest { rig ->
-        rig.answer(JSONObject().put("items", items).toString())
+        rig.answer(JSONObject().put("scheduled", items).toString())
         rig.calls.loadDeferred("s1").getOrThrow()
         assertTrue(callsSameJson(JSONArray(rig.state.deferredJson("s1")), items))
     }
@@ -199,7 +199,7 @@ class CallsFilesTest {
 
     @Test
     fun loadScheduledReadsBothShapes() = callsTest { rig ->
-        rig.answer(JSONObject().put("items", items).toString())
+        rig.answer(JSONObject().put("scheduled", items).toString())
         rig.calls.loadScheduled().getOrThrow()
         assertTrue(callsSameJson(JSONArray(rig.state.scheduledJson()), items))
         rig.answer("[]")
@@ -213,8 +213,8 @@ class CallsFilesTest {
         val calls = listOf<suspend () -> Result<Unit>>(
             { rig.calls.loadDeferred("s1") },
             { rig.calls.loadScheduled() },
-            { rig.calls.addDeferred("s1", "t", """{"kind":"at","at":1}""") },
-            { rig.calls.addDeferredNewSession("/p", "codex", "read-only", "t", """{"kind":"at","at":1}""") },
+            { rig.calls.addDeferred("s1", "t", """{"category":"once","moment":1}""") },
+            { rig.calls.addDeferredNewSession("/p", "codex", "read-only", "t", """{"category":"once","moment":1}""") },
         )
         for (c in calls) {
             rig.refuse(404, null, null)
@@ -234,7 +234,7 @@ class CallsFilesTest {
             { rig.calls.sendDeferredNow("d1") },
         )
         for (c in calls) {
-            rig.refuse(404, "not_found", "That message has gone")
+            rig.refuse(404, "nothing_there", "That message has gone")
             val e = callsFailure(c())
             assertFalse(e is DeferredTooOld)
             assertEquals("That message has gone", e.message)
@@ -246,27 +246,27 @@ class CallsFilesTest {
     @Test
     fun addDeferredNewSessionSendsItsWholeBody() = callsTest { rig ->
         rig.answer("{}")
-        rig.calls.addDeferredNewSession("/p", "codex", "read-only", "t", """{"kind":"repeat","days":[1,2],"time":"09:00"}""").getOrThrow()
+        rig.calls.addDeferredNewSession("/p", "codex", "read-only", "t", """{"category":"weekly","weekPattern":[1,2],"clock":"09:00"}""").getOrThrow()
         callsAssertRequest(
-            rig.take(), "POST", "/v2/deferred",
-            """{"newSession":{"folder":"/p","agent":"codex","permissionMode":"read-only","title":null},"text":"t","when":{"kind":"repeat","days":[1,2],"time":"09:00"}}""",
+            rig.take(), "POST", "/api/later",
+            """{"startChat":{"directory":"/p","engine":"codex","askMode":"read-only","heading":null},"content":"t","schedule":{"category":"weekly","weekPattern":[1,2],"clock":"09:00"}}""",
         )
     }
 
     @Test
     fun addDeferredSendsItsAttachments() = callsTest { rig ->
         rig.answer("{}")
-        rig.calls.addDeferred("s1", "t", """{"kind":"at","at":1}""", listOf("/f/a", "/f/b")).getOrThrow()
-        callsAssertRequest(rig.take(), "POST", "/v2/deferred", """{"sessionId":"s1","text":"t","when":{"kind":"at","at":1},"attachments":["/f/a","/f/b"]}""")
+        rig.calls.addDeferred("s1", "t", """{"category":"once","moment":1}""", listOf("/f/a", "/f/b")).getOrThrow()
+        callsAssertRequest(rig.take(), "POST", "/api/later", """{"chatRef":"s1","content":"t","schedule":{"category":"once","moment":1},"uploads":["/f/a","/f/b"]}""")
     }
 
     @Test
     fun editDeferredSendsOnlyWhatIsSet() = callsTest { rig ->
         repeat(2) { rig.answer("{}") }
-        rig.calls.editDeferred("d1", whenJson = """{"kind":"at","at":9}""").getOrThrow()
-        callsAssertRequest(rig.take(), "PUT", "/v2/deferred/d1", """{"when":{"kind":"at","at":9}}""")
+        rig.calls.editDeferred("d1", whenJson = """{"category":"once","moment":9}""").getOrThrow()
+        callsAssertRequest(rig.take(), "PUT", "/api/later/d1", """{"schedule":{"category":"once","moment":9}}""")
         rig.calls.editDeferred("d1").getOrThrow()
-        callsAssertRequest(rig.take(), "PUT", "/v2/deferred/d1", "{}")
+        callsAssertRequest(rig.take(), "PUT", "/api/later/d1", "{}")
     }
 
     @Test

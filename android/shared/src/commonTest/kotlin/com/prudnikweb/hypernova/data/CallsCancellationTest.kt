@@ -37,7 +37,7 @@ class CallsCancellationTest {
         "answerMenuFrom" to { r -> r.calls.answerMenuFrom("s1", "m1", 1, null) },
         "switchAgent" to { r -> r.calls.switchAgent("s1", "codex", "t", null, null, null) },
         "the setting rule" to { r -> r.calls.changeAgentSetting("claude", "k", "v", null) },
-        "the provider rule" to { r -> r.calls.saveProvider(null, ProviderInput("P", "custom", null, null, ProviderModels())) },
+        "the provider rule" to { r -> r.calls.saveProvider(null, ProviderInput("P", "self_hosted", null, null, ProviderModels())) },
         "files" to { r -> r.calls.files("/p") },
         "send later" to { r -> r.calls.loadDeferred("s1") },
         "searchHistory" to { r -> r.calls.searchHistory("x") },
@@ -96,7 +96,7 @@ class CallsCancellationTest {
     fun aCancelledModelsFetchKeepsNothing() = callsTest { rig ->
         rig.calls.clock = { 0L }
         cancelledWhileOut(rig) { rig.calls.models() }
-        rig.answer("""{"providers":[]}""")
+        rig.answer("""{"backends":[]}""")
         assertTrue(rig.calls.models().isSuccess)
         assertEquals(2, rig.server.requestCount)
     }

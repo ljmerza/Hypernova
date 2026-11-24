@@ -66,7 +66,7 @@ class HubCalls(
 
     private fun JSONObject.putOn(key: String, on: Boolean): JSONObject = if (on) put(key, true) else this
 
-    private fun JSONObject.applies(): String? = opt("applies") as? String
+    private fun JSONObject.applies(): String? = opt("takesEffect") as? String
 
     private fun body(vararg pairs: Pair<String, Any?>): JSONObject =
         JSONObject().also { o -> pairs.forEach { (k, v) -> o.put(k, v ?: jsonNull) } }
@@ -125,13 +125,13 @@ class HubCalls(
 
     private fun is404(c: ApiException) = c.status == 404
 
-    /** A 404 from a server without the route: any 404 whose code isn't `no_session`. */
-    private fun olderRoute(c: ApiException) = c.status == 404 && c.code != "no_session"
+    /** A 404 from a server without the route: any 404 whose code isn't `chat_missing`. */
+    private fun olderRoute(c: ApiException) = c.status == 404 && c.code != "chat_missing"
 
     /** The setting rule (agents' settings and extensions). */
     private fun settingFailure(e: Throwable): Throwable {
         val c = Net.classify(e)
-        if (c.status == 404 && (c.code == null || c.code == "not_found")) return AgentSettingsTooOld(words(Str.as_edit_too_old))
+        if (c.status == 404 && (c.code == null || c.code == "nothing_there")) return AgentSettingsTooOld(words(Str.as_edit_too_old))
         if (c.problem != Problem.Server) return failures.failure(e, Str.as_edit_err)
         return AgentSettingRefused(c.code, c.serverMessage?.takeIf { it.isNotBlank() } ?: words(Str.as_edit_err))
     }
@@ -153,13 +153,13 @@ class HubCalls(
     /** A page the server hands out, opened on the route in use now. */
     private fun page(url: String): String = RoutePolicy.rebase(url, api.url(""))
 
-    private fun sessionPath(sid: String, tail: String = "") = "/v1/sessions/$sid$tail"
+    private fun sessionPath(sid: String, tail: String = "") = "/api/chats/$sid$tail"
 
-    /** A deferred list: a JSON array, or an object whose `items` is one. */
+    /** A deferred list: a JSON array, or an object whose `scheduled` is one. */
     private fun deferredList(bytes: ByteArray): String {
         val text = String(bytes, Charsets.UTF_8).trim()
         val array = try {
-            if (text.startsWith("[")) JSONArray(text) else JSONObject(text).opt("items") as? JSONArray
+            if (text.startsWith("[")) JSONArray(text) else JSONObject(text).opt("scheduled") as? JSONArray
         } catch (e: org.json.JSONException) {
             null
         } ?: missing()
@@ -169,7 +169,7 @@ class HubCalls(
     /** The model a model change leaves: the answer's when it is text, else [asked]; the stored session follows. */
     private fun modelNow(sid: String, answer: JSONObject, asked: String?): String? {
         state.sessionFrom(answer)
-        val now = answer.textOrNull("model") ?: asked
+        val now = answer.textOrNull("llm") ?: asked
         if (now != null && state.wire(sid)?.model != now) state.patch(sid) { it.copy(model = now) }
         return now
     }
@@ -177,14 +177,14 @@ class HubCalls(
     // ═══ Sessions ═════════════════════════════════════════════════════════════════════════════════
 
     suspend fun upload(file: Upload): Result<Attachment> = act(Str.err_upload) {
-        val answer = api.upload("/v1/attachments?name=${Api.q(file.name)}", file)
-        Wire.attachment(answer.need("attachment")) ?: missing()
+        val answer = api.upload("/api/uploads?handle=${Api.q(file.name)}", file)
+        Wire.attachment(answer.need("upload")) ?: missing()
     }
 
     fun interrupt(sessionId: String) {
         scope.launch {
             try {
-                api.post(sessionPath(sessionId, "/interrupt"))
+                api.post(sessionPath(sessionId, "/halt"))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -194,52 +194,52 @@ class HubCalls(
     }
 
     suspend fun resume(sessionId: String): Result<String> = act(Str.err_continue) {
-        val applied = state.sessionFrom(api.post(sessionPath(sessionId, "/continue")))
+        val applied = state.sessionFrom(api.post(sessionPath(sessionId, "/proceed")))
         if (state.wire(sessionId)?.stoppedForAway == true) state.patch(sessionId) { it.copy(stoppedForAway = false) }
         applied?.id ?: sessionId
     }
 
     /** Resume with nothing sent (Change 3): the server starts the ended session again; the answer's session is the truth. */
     suspend fun reopen(sessionId: String): Result<String> = act(Str.err_reopen) {
-        state.sessionFrom(api.postSlow(sessionPath(sessionId, "/resume"), JSONObject()))?.id ?: sessionId
+        state.sessionFrom(api.postSlow(sessionPath(sessionId, "/pick-up"), JSONObject()))?.id ?: sessionId
     }
 
     suspend fun askAside(sessionId: String, question: String): Result<Aside> {
-        val r = act(Str.aside_err_ask) { AsideWire.of(api.post(sessionPath(sessionId, "/btw"), JSONObject().put("question", question.trim()))) }
+        val r = act(Str.aside_err_ask) { AsideWire.of(api.post(sessionPath(sessionId, "/aside"), JSONObject().put("inquiry", question.trim()))) }
         return r.fold({ it?.let { a -> Result.success(a) } ?: Result.failure(HubException(words(Str.aside_err_ask))) }, { Result.failure(it) })
     }
 
     suspend fun aside(sessionId: String): Result<Aside?> = act(Str.aside_err_read) {
-        AsideWire.of(api.get(sessionPath(sessionId, "/btw")))
+        AsideWire.of(api.get(sessionPath(sessionId, "/aside")))
     }
 
     suspend fun permissionRules(sessionId: String): Result<PermissionRules> = act(Str.rules_err) {
-        PermissionRulesWire.of(api.get(sessionPath(sessionId, "/permissions")))
+        PermissionRulesWire.of(api.get(sessionPath(sessionId, "/rules-in-force")))
     }
 
     suspend fun setMode(sessionId: String, mode: String): Result<Boolean> = act(Str.err_generic) {
-        val answer = api.post(sessionPath(sessionId, "/mode"), JSONObject().put("permissionMode", mode))
+        val answer = api.post(sessionPath(sessionId, "/ask-mode"), JSONObject().put("askMode", mode))
         state.sessionFrom(answer)
-        answer.applies() == "next_turn"
+        answer.applies() == NEXT_TURN
     }
 
     suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean = false): Result<Boolean> =
         act(Str.err_effort, { SwitchAsked.of(it) }) {
-            val answer = api.post(sessionPath(sessionId, "/effort"), JSONObject().put("effort", effort).putOn("confirmSwitch", confirmSwitch))
+            val answer = api.post(sessionPath(sessionId, "/depth"), JSONObject().put("depth", effort).putOn("confirmSwitch", confirmSwitch))
             state.sessionFrom(answer)
-            answer.applies() == "next_turn"
+            answer.applies() == NEXT_TURN
         }
 
     suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean = false, confirmSwitch: Boolean = false): Result<ModelSwitch> {
         val failed: Throwable
         try {
             val answer = api.post(
-                sessionPath(sessionId, "/model"),
-                body("model" to model).putOn("confirmPaid", confirmPaid).putOn("confirmSwitch", confirmSwitch),
+                sessionPath(sessionId, "/llm"),
+                body("llm" to model).putOn("okToPay", confirmPaid).putOn("confirmSwitch", confirmSwitch),
             )
             val now = modelNow(sessionId, answer, model)
             val applies = answer.applies()
-            return Result.success(ModelSwitch(now, nextTurn = applies == "next_turn" || applies == "on_resume"))
+            return Result.success(ModelSwitch(now, nextTurn = applies == NEXT_TURN || applies == ON_RESUME))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -247,10 +247,10 @@ class HubCalls(
         }
         val c = Net.classify(failed)
         return when {
-            c.status == 409 && c.code == "confirm_paid" ->
+            c.status == 409 && c.code == "paid_needs_ok" ->
                 Result.failure(PaidModel(c.serverMessage?.takeIf { it.isNotBlank() } ?: words(Str.model_paid_q)))
             c.status == 409 && c.code == "confirm_switch" -> Result.failure(SwitchAsked.of(c) ?: failures.failure(failed, Str.err_model))
-            c.status == 404 && c.code == "not_found" && state.wire(sessionId)?.term != null ->
+            c.status == 404 && c.code == "nothing_there" && state.wire(sessionId)?.term != null ->
                 send(sessionId, "/model ${model ?: "default"}").map { ModelSwitch(model, nextTurn = false) }
             else -> Result.failure(failures.failure(failed, Str.err_model))
         }
@@ -259,9 +259,9 @@ class HubCalls(
     suspend fun answerMenu(sessionId: String, menuId: String, choice: Int?, alt: Boolean = false): Result<Unit> {
         menuAnswered(sessionId)
         return act(Str.err_generic) {
-            val b = JSONObject().put("menuId", menuId)
-            if (choice == null) b.put("cancel", true) else b.put("choice", choice).put("alt", alt)
-            api.post(sessionPath(sessionId, "/menu"), b)
+            val b = JSONObject().put("dialogRef", menuId)
+            if (choice == null) b.put("backOut", true) else b.put("selection", choice).put("alternate", alt)
+            api.post(sessionPath(sessionId, "/dialog"), b)
             Unit
         }
     }
@@ -270,15 +270,15 @@ class HubCalls(
         menuAnswered(sessionId)
         return try {
             api.post(
-                sessionPath(sessionId, "/menu"),
-                JSONObject().put("menuId", menuId).put("choice", choice).put("alt", false).putSet("shownAt", shownAt),
+                sessionPath(sessionId, "/dialog"),
+                JSONObject().put("dialogRef", menuId).put("selection", choice).put("alternate", false).putSet("appearTime", shownAt),
             )
             NotifySent.Ok
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             val c = Net.classify(e)
-            if (c.status == 409 && c.code == "menu_gone") {
+            if (c.status == 409 && c.code == "dialog_closed") {
                 NotifySent.Moved
             } else {
                 failures.failure(e, Str.err_generic)
@@ -288,111 +288,114 @@ class HubCalls(
     }
 
     suspend fun menuStep(sessionId: String, menuId: String, move: Int? = null, step: Int? = null): Result<Unit> = act(Str.err_generic) {
-        val b = JSONObject().put("menuId", menuId)
-        if (step != null) b.put("step", step) else b.put("move", if ((move ?: 1) < 0) -1 else 1)
-        api.post(sessionPath(sessionId, "/menu"), b)
+        val b = JSONObject().put("dialogRef", menuId)
+        if (step != null) b.put("currentTool", step) else b.put("shift", if ((move ?: 1) < 0) -1 else 1)
+        api.post(sessionPath(sessionId, "/dialog"), b)
         Unit
     }
 
     suspend fun renameSession(sessionId: String, name: String): Result<Unit> = act(Str.err_rename) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/rename"), JSONObject().put("name", name.trim())))
+        state.sessionFrom(api.post(sessionPath(sessionId, "/retitle"), JSONObject().put("handle", name.trim())))
         Unit
     }
 
     suspend fun stopSession(sessionId: String): Result<Unit> = act(Str.err_stop_session) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/stop")))
+        state.sessionFrom(api.post(sessionPath(sessionId, "/end")))
         Unit
     }
 
     suspend fun respawnSession(sessionId: String): Result<Unit> = act(Str.err_restart_session) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/respawn")))
+        state.sessionFrom(api.post(sessionPath(sessionId, "/relaunch")))
         Unit
     }
 
     suspend fun restartSession(sessionId: String): Result<Unit> =
         act(Str.err_restart_session, { if (olderRoute(it)) HubException(words(Str.err_restart_older)) else null }) {
-            state.sessionFrom(api.postSlow(sessionPath(sessionId, "/restart"), JSONObject()))
+            state.sessionFrom(api.postSlow(sessionPath(sessionId, "/reboot"), JSONObject()))
             Unit
         }
 
     suspend fun respawnOutdated(sessionIds: List<String>): Result<List<JobRestart>> = act(Str.err_restart_jobs) {
-        OutdatedJobs.results(api.postSlow("/v1/jobs/respawn", JSONObject().put("ids", JSONArray(sessionIds))))
+        OutdatedJobs.results(api.postSlow("/api/background-jobs/relaunch", JSONObject().put("refs", JSONArray(sessionIds))))
     }
 
     suspend fun deleteSession(sessionId: String): Result<Unit> =
-        act(Str.err_delete_session, { if (it.code == "not_agents") HubException(words(Str.err_delete_older)) else null }) {
+        act(Str.err_delete_session, { if (it.code == "not_job_mode") HubException(words(Str.err_delete_older)) else null }) {
             if (state.sessionFrom(api.delete(sessionPath(sessionId))) == null) state.forget(sessionId)
             Unit
         }
 
     suspend fun start(req: NewSessionRequest): Result<String> = act(Str.err_start) {
-        val b = JSONObject().put("prompt", req.prompt.trim()).put("permissionMode", req.permissionMode)
+        val b = JSONObject().put("prompt", req.prompt.trim()).put("askMode", req.permissionMode)
         val newProject = req.newProject
-        if (newProject != null) b.put("newProject", JSONObject().put("name", newProject.trim()).put("git", true))
-        else b.putSet("projectPath", req.projectPath)
+        if (newProject != null) b.put("createWorkspace", JSONObject().put("handle", newProject.trim()).put("isRepo", true))
+        else b.putSet("workspacePath", req.projectPath)
         if (req.agent == AgentKind.CODEX) {
-            b.put("agent", AgentKind.CODEX).putSet("effort", req.effort)
+            b.put("engine", AgentKind.CODEX).putSet("depth", req.effort)
         } else {
-            b.putSet("providerId", req.providerId).putSet("effort", req.effort)
+            b.putSet("backendRef", req.providerId).putSet("depth", req.effort)
         }
-        b.putSet("model", req.model)
-        if (req.files.isNotEmpty()) b.put("attachments", JSONArray(req.files.map { it.path }))
-        (state.sessionFrom(api.post("/v1/sessions", b)) ?: missing()).id
+        b.putSet("llm", req.model)
+        if (req.files.isNotEmpty()) b.put("uploads", JSONArray(req.files.map { it.path }))
+        (state.sessionFrom(api.post("/api/chats", b)) ?: missing()).id
     }
 
     suspend fun terminal(sessionId: String): Result<TermTicket> = act(Str.err_terminal) {
-        val answer = api.post(sessionPath(sessionId, "/terminal"))
-        TermTicket.of(answer.needText("url"), api.route())
+        val answer = api.post(sessionPath(sessionId, "/tty"))
+        TermTicket.of(answer.needText("link"), api.route())
     }
 
     suspend fun openOnMac(sessionId: String): Result<Pair<String, Boolean>> = act(Str.err_open_on_mac) {
-        val answer = api.post(sessionPath(sessionId, "/open"))
-        (answer.textOrNull("app") ?: "Terminal") to answer.bool("already")
+        val answer = api.post(sessionPath(sessionId, "/show-window"))
+        (answer.textOrNull("latestApk") ?: "Terminal") to answer.bool("beforehand")
     }
 
     suspend fun switchProvider(sessionId: String, providerId: String): Result<String> = act(Str.err_switch_provider) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/provider"), JSONObject().put("providerId", providerId)))?.id ?: sessionId
+        state.sessionFrom(api.post(sessionPath(sessionId, "/backend"), JSONObject().put("backendRef", providerId)))?.id ?: sessionId
     }
 
     suspend fun autoContinue(sessionId: String, on: Boolean): Result<Unit> = act(Str.resume_failed) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/auto-continue"), JSONObject().put("on", on)))
+        state.sessionFrom(api.post(sessionPath(sessionId, "/carry-on"), JSONObject().put("engaged", on)))
         Unit
     }
 
     suspend fun continueAfterLimit(sessionId: String): Result<String> = act(Str.err_continue) {
-        state.sessionFrom(api.post(sessionPath(sessionId, "/continue"), JSONObject().put("reason", "limit")))?.id ?: sessionId
+        state.sessionFrom(api.post(sessionPath(sessionId, "/proceed"), JSONObject().put("cause", "cap_hit")))?.id ?: sessionId
     }
 
     suspend fun blocked(sessionId: String): Result<List<BlockedCall>> = act(Str.blocked_err_load) {
-        BlockedWire.list(api.get(sessionPath(sessionId, "/blocked")))
+        BlockedWire.list(api.get(sessionPath(sessionId, "/stopped-calls")))
     }
 
     suspend fun retryBlocked(sessionId: String, id: String): Result<List<BlockedCall>> = act(Str.blocked_err_retry) {
-        val answer = api.post(sessionPath(sessionId, "/blocked/$id/retry"))
+        val answer = api.post(sessionPath(sessionId, "/stopped-calls/$id/again"))
         state.sessionFrom(answer)
         BlockedWire.list(answer)
     }
 
     suspend fun dismissBlocked(sessionId: String, id: String): Result<List<BlockedCall>> = act(Str.blocked_err_dismiss) {
-        BlockedWire.list(api.delete(sessionPath(sessionId, "/blocked/$id")))
+        BlockedWire.list(api.delete(sessionPath(sessionId, "/stopped-calls/$id")))
     }
 
     suspend fun sessionMcp(id: String): Result<SessionMcpReply> =
         act(Str.sm_err, { if (olderRoute(it)) SessionMcpTooOld(words(Str.sm_too_old)) else null }) {
-            SessionMcpReply.wire(api.get(sessionPath(id, "/mcp")))
+            SessionMcpReply.wire(api.get(sessionPath(id, "/tool-servers")))
         }
 
     // ═══ Approvals ════════════════════════════════════════════════════════════════════════════════
 
+    /** An answer to a permit (wire type `ApprovalAnswer`): its `verdict`. */
+    private fun verdict(word: String): JSONObject = JSONObject().put("verdict", word)
+
     private fun approvalBody(answer: Answer): Pair<JSONObject, Resolution> = when (answer) {
-        Answer.Allow -> JSONObject().put("decision", "allow") to Resolution.Allowed
-        Answer.Always -> JSONObject().put("decision", "always") to Resolution.AllowedAlways
-        is Answer.AlwaysAs -> JSONObject().put("decision", "always").put("scope", answer.scope.wire).put("rules", JSONArray(answer.rules)) to Resolution.AllowedAlways
-        Answer.Session -> JSONObject().put("decision", "session") to Resolution.AllowedSession
-        Answer.Deny -> JSONObject().put("decision", "deny") to Resolution.Denied
-        Answer.ApprovePlan -> JSONObject().put("decision", "allow") to Resolution.PlanApproved
-        Answer.KeepPlanning -> JSONObject().put("decision", "deny").put("message", words(Str.plan_keep_message)) to Resolution.KeptPlanning
-        is Answer.Answers -> JSONObject().put("decision", "allow").put("answers", JSONObject().also { o -> answer.answers.forEach { (q, l) -> o.put(q, l) } }) to Resolution.Answered
+        Answer.Allow -> verdict(ALLOW) to Resolution.Allowed
+        Answer.Always -> verdict(ALWAYS) to Resolution.AllowedAlways
+        is Answer.AlwaysAs -> verdict(ALWAYS).put("reach", answer.scope.wire).put("policies", JSONArray(answer.rules)) to Resolution.AllowedAlways
+        Answer.Session -> verdict(SESSION) to Resolution.AllowedSession
+        Answer.Deny -> verdict(DENY) to Resolution.Denied
+        Answer.ApprovePlan -> verdict(ALLOW) to Resolution.PlanApproved
+        Answer.KeepPlanning -> verdict(DENY).put("sentence", words(Str.plan_keep_message)) to Resolution.KeptPlanning
+        is Answer.Answers -> verdict(ALLOW).put("responses", JSONObject().also { o -> answer.answers.forEach { (q, l) -> o.put(q, l) } }) to Resolution.Answered
     }
 
     fun answerSent(id: String, answer: Answer): Deferred<NotifySent> {
@@ -400,7 +403,7 @@ class HubCalls(
         state.markAnswered(listOf(id), shown)
         return scope.async {
             try {
-                api.post("/v1/approvals/$id", b)
+                api.post("/api/permits/$id", b)
                 state.dropApprovals(listOf(id))
                 NotifySent.Ok
             } catch (e: CancellationException) {
@@ -435,9 +438,9 @@ class HubCalls(
     suspend fun allowSeveral(sessionId: String, ids: List<String>): Result<Int> {
         state.markAnswered(ids, Resolution.Allowed)
         return try {
-            val answer = api.post(sessionPath(sessionId, "/allow"), JSONObject().put("ids", JSONArray(ids)))
+            val answer = api.post(sessionPath(sessionId, "/grant-all"), JSONObject().put("refs", JSONArray(ids)))
             state.dropApprovals(ids)
-            Result.success((answer.opt("allowed") as? JSONArray)?.length() ?: ids.size)
+            Result.success((answer.opt("granted") as? JSONArray)?.length() ?: ids.size)
         } catch (e: CancellationException) {
             state.unmarkAnswered(ids)
             throw e
@@ -450,43 +453,43 @@ class HubCalls(
     // ═══ The computer and its agents ══════════════════════════════════════════════════════════════
 
     suspend fun setBrowseOutsideProjects(on: Boolean): Result<Unit> = act(Str.err_browse_setting) {
-        val answer = api.post("/v1/mac/files", JSONObject().put("browseOutsideProjects", on))
-        state.browseChanged(answer.obj("files")?.bool("browseOutsideProjects") ?: on)
+        val answer = api.post("/api/computer/browsing", JSONObject().put("openBeyondWorkspaces", on))
+        state.browseChanged(answer.obj("browsing")?.bool("openBeyondWorkspaces") ?: on)
     }
 
     suspend fun setAutoUpdate(on: Boolean): Result<Unit> = act(Str.err_auto_update) {
-        val answer = api.post("/v1/mac/update", JSONObject().put("autoUpdate", on))
-        state.updateChanged(ServerUpdate.parse(answer.obj("update")) ?: state.serverUpdate?.copy(auto = on))
+        val answer = api.post("/api/computer/upgrade", JSONObject().put("selfUpgrade", on))
+        state.updateChanged(ServerUpdate.parse(answer.obj("upgrade")) ?: state.serverUpdate?.copy(auto = on))
     }
 
     suspend fun setServerDebug(on: Boolean): Result<Unit> = act(Str.err_server_debug) {
-        val answer = api.post("/v1/mac/debug", JSONObject().put("on", on))
-        state.debugChanged(ServerDebug.parse(answer.obj("debug")) ?: state.serverDebug?.copy(on = on))
+        val answer = api.post("/api/computer/tracing", JSONObject().put("engaged", on))
+        state.debugChanged(ServerDebug.parse(answer.obj("tracing")) ?: state.serverDebug?.copy(on = on))
     }
 
     private suspend fun claudeSetting(key: String, on: Boolean): Result<ClaudeState?> = act(Str.ag_claude_agents_err) {
-        val c = ClaudeState.parse(api.post("/v1/claude", JSONObject().put(key, on)).obj("claude"))
+        val c = ClaudeState.parse(api.post("/api/claude-engine", JSONObject().put(key, on)).obj("claude"))
         if (c != null) state.claudeChanged(c)
         c
     }
 
-    suspend fun setClaudeAgents(on: Boolean): Result<ClaudeState?> = claudeSetting("agents", on)
+    suspend fun setClaudeAgents(on: Boolean): Result<ClaudeState?> = claudeSetting("asJobs", on)
 
     suspend fun setLoginContinue(on: Boolean): Result<ClaudeState?> = claudeSetting("loginContinue", on)
 
     suspend fun setCodexEnabled(on: Boolean): Result<CodexState?> = act(if (on) Str.cx_err_turn_on else Str.cx_err_turn_off) {
-        val c = CodexWire.state(api.post("/v1/codex", JSONObject().put("enabled", on)).obj("codex"))
+        val c = CodexWire.state(api.post("/api/codex-engine", JSONObject().put("isOn", on)).obj("codex"))
         state.codexChanged(c)
         c
     }
 
     suspend fun setCodexModel(sessionId: String, model: String?, effort: String?): Result<ModelSwitch> = act(Str.err_model) {
-        val answer = api.post(sessionPath(sessionId, "/model"), body("model" to model).putSet("effort", effort))
-        ModelSwitch(modelNow(sessionId, answer, model), nextTurn = answer.applies() == "next_turn")
+        val answer = api.post(sessionPath(sessionId, "/llm"), body("llm" to model).putSet("depth", effort))
+        ModelSwitch(modelNow(sessionId, answer, model), nextTurn = answer.applies() == NEXT_TURN)
     }
 
     suspend fun switchPreview(sessionId: String, to: String, context: String): Result<SwitchPreview> = act(Str.cx_err_preview) {
-        CodexWire.preview(api.post(sessionPath(sessionId, "/switch/preview"), JSONObject().put("to", to).put("context", context)))
+        CodexWire.preview(api.post(sessionPath(sessionId, "/move-engine/dry-run"), JSONObject().put("toward", to).put("windowTokens", context)))
     }
 
     suspend fun switchAgent(sessionId: String, to: String, text: String, model: String?, effort: String?, mode: String?): Result<String> =
@@ -495,25 +498,25 @@ class HubCalls(
             val f = failures.failure(e, Str.cx_err_switch)
             val code = c.code
             if (c.problem == Problem.Server && code != null) {
-                SwitchRefused(f.message.orEmpty(), code, c.error?.textOrNull("to"), c.error?.int("maxBytes"))
+                SwitchRefused(f.message.orEmpty(), code, c.error?.textOrNull("nowIn"), c.error?.int("byteCap"))
             } else f
         }) {
-            val b = JSONObject().put("to", to).put("text", text).putSet("model", model).putSet("effort", effort).putSet("permissionMode", mode)
-            (state.sessionFrom(api.post(sessionPath(sessionId, "/switch"), b)) ?: missing()).id
+            val b = JSONObject().put("toward", to).put("content", text).putSet("llm", model).putSet("depth", effort).putSet("askMode", mode)
+            (state.sessionFrom(api.post(sessionPath(sessionId, "/move-engine"), b)) ?: missing()).id
         }
 
     suspend fun checkAccount(): Result<Unit> = act(Str.err_check_account) {
-        state.accountFrom(api.post("/v1/account/check"))
+        state.accountFrom(api.post("/api/identity/verify"))
     }
 
     suspend fun signIn(onMac: Boolean, console: Boolean = false, again: Boolean = false): Result<Unit> {
         val failed: Throwable
         try {
             val b = JSONObject()
-                .put("where", if (onMac) "mac" else "phone")
-                .put("method", if (console) "console" else "subscription")
-                .putOn("again", again)
-            state.accountFrom(api.post("/v1/account/login", b))
+                .put("place", if (onMac) "computer" else "handset")
+                .put("signinWay", if (console) "console" else "plan_signin")
+                .putOn("anew", again)
+            state.accountFrom(api.post("/api/identity/signin", b))
             return Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -521,7 +524,7 @@ class HubCalls(
             failed = e
         }
         val c = Net.classify(failed)
-        if (c.problem == Problem.Server && c.code == "not_needed") {
+        if (c.problem == Problem.Server && c.code == "needless") {
             checkAccount()
             return Result.success(Unit)
         }
@@ -529,27 +532,27 @@ class HubCalls(
     }
 
     suspend fun sendSignInCode(code: String): Result<Unit> = act(Str.err_sign_in_code) {
-        api.post("/v1/account/login/code", JSONObject().put("code", code.trim()))
+        api.post("/api/identity/signin/passcode", JSONObject().put("passcode", code.trim()))
         Unit
     }
 
     suspend fun cancelSignIn(): Result<Unit> = act(Str.err_generic) {
-        api.delete("/v1/account/login")
+        api.delete("/api/identity/signin")
         state.loginCancelled()
     }
 
     suspend fun agentSettings(): Result<AgentSettingsReply> =
         act(Str.as_err, { if (is404(it)) AgentSettingsTooOld(words(Str.as_too_old)) else null }) {
-            AgentSettingsReply.wire(api.get("/v1/agents/settings"))
+            AgentSettingsReply.wire(api.get("/api/engines/preferences"))
         }
 
     suspend fun changeAgentSetting(agent: String, key: String, value: Any, expected: String?): Result<SettingChange> = guard(Str.as_edit_err, ::settingFailure) {
-        val b = JSONObject().put("agent", agent).put("key", key).put("value", jsonOf(value)).put("expected", expected ?: jsonNull)
-        SettingChange.wire(api.put("/v1/agents/settings", b))
+        val b = JSONObject().put("engine", agent).put("field", key).put("setTo", jsonOf(value)).put("expected", expected ?: jsonNull)
+        SettingChange.wire(api.put("/api/engines/preferences", b))
     }
 
     suspend fun undoAgentSetting(agent: String, expected: String): Result<Unit> = guard(Str.as_edit_err, ::settingFailure) {
-        api.post("/v1/agents/settings/undo", JSONObject().put("agent", agent).put("expected", expected))
+        api.post("/api/engines/preferences/revert", JSONObject().put("engine", agent).put("expected", expected))
         Unit
     }
 
@@ -567,39 +570,39 @@ class HubCalls(
     }
 
     suspend fun forget(): Result<Unit> = guard(Str.err_generic, { Net.classify(it) }) {
-        api.delete("/v1/devices/me")
+        api.delete("/api/phones/self")
         Unit
     }
 
     // ═══ Providers and models ═════════════════════════════════════════════════════════════════════
 
     private fun providerOf(answer: JSONObject): Provider {
-        val o = answer.need("provider")
+        val o = answer.need("backend")
         return try { Wire.provider(o) } catch (e: org.json.JSONException) { missing() }
     }
 
     suspend fun checkProvider(id: String): Result<Provider> = act(Str.err_generic) {
-        providerOf(api.post("/v1/providers/$id/check")).also { state.providerChanged(it) }
+        providerOf(api.post("/api/backends/$id/try")).also { state.providerChanged(it) }
     }
 
     suspend fun saveProvider(id: String?, input: ProviderInput): Result<ProviderSaved> = guard(Str.err_provider_save, { providerFailure(it, Str.err_provider_save) }) {
-        val answer = if (id == null) api.post("/v1/providers", input.toJson()) else api.put("/v1/providers/$id", input.toJson())
+        val answer = if (id == null) api.post("/api/backends", input.toJson()) else api.put("/api/backends/$id", input.toJson())
         val p = providerOf(answer)
         state.providerChanged(p)
-        ProviderSaved(p, ProviderWire.check(answer.obj("check")), answer.bool("keyDropped"))
+        ProviderSaved(p, ProviderWire.check(answer.obj("trial")), answer.bool("keyLost"))
     }
 
     suspend fun checkNewProvider(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<ProviderCheck> =
         guard(Str.err_provider_check, { providerFailure(it, Str.err_provider_check) }) {
-            val b = JSONObject().put("kind", kind)
-                .putSet("baseUrl", baseUrl?.trim()?.takeIf { it.isNotEmpty() })
-                .putSet("apiKey", apiKey?.trim()?.takeIf { it.isNotEmpty() })
-                .putSet("id", id)
-            ProviderWire.check(api.post("/v1/providers/check", b).obj("check")) ?: missing()
+            val b = JSONObject().put("category", kind)
+                .putSet("endpoint", baseUrl?.trim()?.takeIf { it.isNotEmpty() })
+                .putSet("secretKey", apiKey?.trim()?.takeIf { it.isNotEmpty() })
+                .putSet("ref", id)
+            ProviderWire.check(api.post("/api/backends/try", b).obj("trial")) ?: missing()
         }
 
     suspend fun deleteProvider(id: String): Result<Unit> = act(Str.err_provider_delete) {
-        api.delete("/v1/providers/$id")
+        api.delete("/api/backends/$id")
         state.providerRemoved(id)
     }
 
@@ -610,7 +613,7 @@ class HubCalls(
             if (clock() - kept.at < ttl) return Result.success(kept.value)
         }
         val r = try {
-            Result.success(ModelCatalog.wire(api.get("/v1/models")))
+            Result.success(ModelCatalog.wire(api.get("/api/llms")))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -625,7 +628,7 @@ class HubCalls(
     suspend fun codexModels(fresh: Boolean = false): Result<List<CodexModel>> {
         val kept = codexModelsKept
         if (!fresh && kept != null && kept.epoch == state.codexEpoch && clock() - kept.at < 10 * MINUTE) return Result.success(kept.value)
-        return act(Str.cx_err_models) { CodexWire.models(api.get("/v1/codex/models")) }
+        return act(Str.cx_err_models) { CodexWire.models(api.get("/api/codex-engine/llms")) }
             .onSuccess { codexModelsKept = Kept(it, clock(), state.codexEpoch) }
     }
 
@@ -633,7 +636,7 @@ class HubCalls(
         val key = cwd ?: ""
         val kept = commandsKept[key]
         if (kept != null && clock() - kept.at < 5 * MINUTE) return Result.success(kept.value)
-        val path = if (cwd != null) "/v1/commands?project=${Api.q(cwd)}" else "/v1/commands"
+        val path = if (cwd != null) "/api/shortcuts?workspace=${Api.q(cwd)}" else "/api/shortcuts"
         return act(Str.err_commands) { Wire.commands(api.get(path)) }
             .onSuccess { commandsKept[key] = Kept(it, clock(), 0) }
     }
@@ -641,16 +644,16 @@ class HubCalls(
     // ═══ Files, statistics, send later ════════════════════════════════════════════════════════════
 
     suspend fun files(path: String): Result<FolderPage> = guard(Str.err_files, { failures.fileFailure(it, Str.err_files) }) {
-        parseFolderPage(api.get("/v1/files?path=${Api.q(path)}"), path)
+        parseFolderPage(api.get("/api/listing?location=${Api.q(path)}"), path)
     }
 
     suspend fun folders(path: String?, hidden: Boolean = false): Result<Folders> = guard(Str.err_files, { failures.fileFailure(it, Str.err_files) }) {
-        val parts = listOfNotNull(path?.let { "path=${Api.q(it)}" }, if (hidden) "hidden=1" else null)
-        FolderPick.wire(api.get("/v1/folders" + if (parts.isEmpty()) "" else parts.joinToString("&", prefix = "?")))
+        val parts = listOfNotNull(path?.let { "location=${Api.q(it)}" }, if (hidden) "dotfiles=1" else null)
+        FolderPick.wire(api.get("/api/directories" + if (parts.isEmpty()) "" else parts.joinToString("&", prefix = "?")))
     }
 
     suspend fun file(path: String): Result<OpenedFile> = guard(Str.err_file, { failures.fileFailure(it, Str.err_file) }) {
-        api.bytes("/v1/file?path=${Api.q(path)}", max = 32L * 1024 * 1024)
+        api.bytes("/api/document?location=${Api.q(path)}", max = 32L * 1024 * 1024)
     }
 
     suspend fun download(
@@ -660,24 +663,24 @@ class HubCalls(
         onStart: (etag: String?) -> Unit,
         onProgress: (done: Long, total: Long) -> Unit,
     ): Result<FetchResult> = guard(Str.err_download, { failures.fileFailure(it, Str.err_download) }) {
-        val from = if (source.startsWith("http")) source else "/v1/file?path=${Api.q(source)}&download=1"
+        val from = if (source.startsWith("http")) source else "/api/document?location=${Api.q(source)}&asFile=1"
         api.download(from, target, resume, onStart, onProgress)
     }
 
     suspend fun preview(path: String? = null, port: Int? = null): Result<String> = act(Str.err_preview) {
-        page(api.post("/v1/preview", JSONObject().putSet("path", path).putSet("port", port)).needText("url"))
+        page(api.post("/api/share-link", JSONObject().putSet("location", path).putSet("listenOn", port)).needText("link"))
     }
 
     suspend fun sendClientLog(file: Upload): Result<ClientLogSaved> =
         act(Str.debuglog_send_failed, { if (is404(it)) ClientLogTooOld() else null }) {
-            val saved = ClientLogSaved.wire(api.upload("/v1/client-logs", file).need("log")) ?: missing()
+            val saved = ClientLogSaved.wire(api.upload("/api/phone-logs", file).need("journal")) ?: missing()
             DebugLog.i("log") { "logs sent, ${DebugLog.size(file.length)}" }
             saved
         }
 
     suspend fun searchHistory(query: String): Result<TextHits?> {
         return try {
-            Result.success(HistorySearch.wire(api.get("/v1/history/search?q=${Api.q(query.trim())}")))
+            Result.success(HistorySearch.wire(api.get("/api/past/find?find=${Api.q(query.trim())}")))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -686,7 +689,7 @@ class HubCalls(
     }
 
     suspend fun activityReport(period: Period): Fetched = try {
-        Fetched.Report(String(api.bytes("/v2/activity?period=${period.name.lowercase()}").bytes, Charsets.UTF_8))
+        Fetched.Report(String(api.bytes("/api/stats?span=${ReportParser.wireName(period)}").bytes, Charsets.UTF_8))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -694,15 +697,15 @@ class HubCalls(
     }
 
     suspend fun createProject(name: String): Result<String> = act(Str.err_generic) {
-        api.post("/v1/projects", JSONObject().put("name", name).put("git", true)).need("project").needText("path")
+        api.post("/api/workspaces", JSONObject().put("handle", name).put("isRepo", true)).need("workspace").needText("location")
     }
 
     suspend fun loadDeferred(sessionId: String): Result<Unit> = guard(Str.err_generic, { deferredFailure(it, tooOld = true) }) {
-        state.deferredChanged(sessionId, deferredList(api.bytes("/v2/deferred?session=${Api.q(sessionId)}").bytes))
+        state.deferredChanged(sessionId, deferredList(api.bytes("/api/later?chat=${Api.q(sessionId)}").bytes))
     }
 
     suspend fun loadScheduled(): Result<Unit> = guard(Str.err_generic, { deferredFailure(it, tooOld = true) }) {
-        state.scheduledChanged(deferredList(api.bytes("/v2/deferred").bytes))
+        state.scheduledChanged(deferredList(api.bytes("/api/later").bytes))
     }
 
     /** [whenJson] as an object; a malformed one is this device's mistake, said in the generic words. */
@@ -720,12 +723,12 @@ class HubCalls(
         val at = whenOf(whenJson) ?: return Result.failure(HubException(words(Str.err_generic)))
         return guard(Str.err_generic, { deferredFailure(it, tooOld = true) }) {
             val b = JSONObject()
-                .put("newSession", body("folder" to folder, "agent" to agent, "permissionMode" to permissionMode, "title" to null))
-                .put("text", text)
-                .put("when", at)
-            if (attachments.isNotEmpty()) b.put("attachments", JSONArray(attachments))
+                .put("startChat", body("directory" to folder, "engine" to agent, "askMode" to permissionMode, "heading" to null))
+                .put("content", text)
+                .put("schedule", at)
+            if (attachments.isNotEmpty()) b.put("uploads", JSONArray(attachments))
             b.putOn("confirmRun", confirmRun)
-            api.post("/v2/deferred", b)
+            api.post("/api/later", b)
             Unit
         }
     }
@@ -733,9 +736,9 @@ class HubCalls(
     suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String> = emptyList()): Result<Unit> {
         val at = whenOf(whenJson) ?: return Result.failure(HubException(words(Str.err_generic)))
         return guard(Str.err_generic, { deferredFailure(it, tooOld = true) }) {
-            val b = JSONObject().put("sessionId", sessionId).put("text", text).put("when", at)
-            if (attachments.isNotEmpty()) b.put("attachments", JSONArray(attachments))
-            api.post("/v2/deferred", b)
+            val b = JSONObject().put("chatRef", sessionId).put("content", text).put("schedule", at)
+            if (attachments.isNotEmpty()) b.put("uploads", JSONArray(attachments))
+            api.post("/api/later", b)
             Unit
         }
     }
@@ -743,28 +746,39 @@ class HubCalls(
     suspend fun editDeferred(id: String, text: String? = null, whenJson: String? = null, attachments: List<String>? = null): Result<Unit> {
         val at = whenJson?.let { whenOf(it) ?: return Result.failure(HubException(words(Str.err_generic))) }
         return guard(Str.err_generic, { deferredFailure(it, tooOld = false) }) {
-            val b = JSONObject().putSet("text", text).putSet("when", at).putSet("attachments", attachments?.let { JSONArray(it) })
-            api.put("/v2/deferred/${Api.q(id)}", b)
+            val b = JSONObject().putSet("content", text).putSet("schedule", at).putSet("uploads", attachments?.let { JSONArray(it) })
+            api.put("/api/later/${Api.q(id)}", b)
             Unit
         }
     }
 
     suspend fun cancelDeferred(id: String): Result<Unit> = guard(Str.err_generic, { deferredFailure(it, tooOld = false) }) {
-        api.delete("/v2/deferred/${Api.q(id)}")
+        api.delete("/api/later/${Api.q(id)}")
         Unit
     }
 
     suspend fun retryDeferred(id: String): Result<Unit> = guard(Str.err_generic, { deferredFailure(it, tooOld = false) }) {
-        api.post("/v2/deferred/${Api.q(id)}/retry")
+        api.post("/api/later/${Api.q(id)}/again")
         Unit
     }
 
     suspend fun sendDeferredNow(id: String): Result<Unit> = guard(Str.err_generic, { deferredFailure(it, tooOld = false) }) {
-        api.post("/v2/deferred/${Api.q(id)}/send-now")
+        api.post("/api/later/${Api.q(id)}/deliver-now")
         Unit
     }
 
     private companion object {
         const val MINUTE = 60_000L
+
+        // Server words (protocol 2) compared or sent in more than one place.
+        /** `takesEffect`: the change starts with the next turn. */
+        const val NEXT_TURN = "following_round"
+        /** `takesEffect`: the change starts when the session is resumed (no row in the mapping: kept). */
+        const val ON_RESUME = "on_resume"
+        /** `ApprovalAnswer.verdict` words. */
+        const val ALLOW = "grant"
+        const val ALWAYS = "remember"
+        const val SESSION = "chat"
+        const val DENY = "refuse"
     }
 }

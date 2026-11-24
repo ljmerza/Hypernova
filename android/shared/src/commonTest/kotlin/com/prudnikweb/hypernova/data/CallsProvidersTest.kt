@@ -9,15 +9,15 @@ import org.junit.Test
 
 class CallsProvidersTest {
 
-    private val modelsAnswer = """{"providers":[{"providerId":"anthropic","source":"live","models":[{"value":null,"name":"Default"}]}]}"""
-    private val modelsWithError = """{"providers":[{"providerId":"p1","source":"cache","models":[],"error":"key refused"}]}"""
+    private val modelsAnswer = """{"backends":[{"backendRef":"anthropic","comesFrom":"live","llms":[{"setTo":null,"handle":"Default"}]}]}"""
+    private val modelsWithError = """{"backends":[{"backendRef":"p1","comesFrom":"cache","llms":[],"trouble":"key refused"}]}"""
 
     // ── providers ──
 
     @Test
     fun checkProviderAppliesAndGivesTheProvider() = callsTest { rig ->
-        val p = JSONObject("""{"id":"p1","name":"Proxy renamed","kind":"custom","status":{"state":"bad_key","text":"Key refused"}}""")
-        rig.answer(JSONObject().put("provider", p).toString())
+        val p = JSONObject("""{"ref":"p1","handle":"Proxy renamed","category":"self_hosted","standing":{"condition":"key_refused","content":"Key refused"}}""")
+        rig.answer(JSONObject().put("backend", p).toString())
         val got = rig.calls.checkProvider("p1").getOrThrow()
         assertEquals(Wire.provider(p), got)
         assertEquals(got, rig.state.providers.first { it.id == "p1" })
@@ -27,18 +27,18 @@ class CallsProvidersTest {
     fun checkProviderWithoutAProviderFails() = callsTest { rig ->
         rig.answer("{}")
         assertEquals("err_generic", callsFailure(rig.calls.checkProvider("p1")).message)
-        rig.answer("""{"provider":{"name":"no id"}}""")
+        rig.answer("""{"backend":{"handle":"no id"}}""")
         assertEquals("err_generic", callsFailure(rig.calls.checkProvider("p1")).message)
     }
 
     @Test
     fun saveProviderPutsAnExistingOneAndGivesWhatWasSaved() = callsTest { rig ->
-        val p = JSONObject("""{"id":"p1","name":"Proxy","kind":"custom","hasKey":true}""")
-        val check = JSONObject("""{"state":"ok","text":"Works","checkedAt":5}""")
-        rig.answer(JSONObject().put("provider", p).put("check", check).put("keyDropped", true).toString())
-        val input = ProviderInput("Proxy", "custom", null, "  ", ProviderModels())
+        val p = JSONObject("""{"ref":"p1","handle":"Proxy","category":"self_hosted","secretStored":true}""")
+        val check = JSONObject("""{"condition":"fine","content":"Works","verifiedTime":5}""")
+        rig.answer(JSONObject().put("backend", p).put("trial", check).put("keyLost", true).toString())
+        val input = ProviderInput("Proxy", "self_hosted", null, "  ", ProviderModels())
         val saved = rig.calls.saveProvider("p1", input).getOrThrow()
-        callsAssertRequest(rig.take(), "PUT", "/v1/providers/p1", input.toJson().toString())
+        callsAssertRequest(rig.take(), "PUT", "/api/backends/p1", input.toJson().toString())
         assertEquals(Wire.provider(p), saved.provider)
         assertEquals(ProviderWire.check(check), saved.check)
         assertTrue(saved.keyDropped)
@@ -47,8 +47,8 @@ class CallsProvidersTest {
 
     @Test
     fun saveProviderWithoutACheckOrKeyDropped() = callsTest { rig ->
-        rig.answer("""{"provider":{"id":"p4"}}""")
-        val saved = rig.calls.saveProvider(null, ProviderInput("New", "custom", "https://x.test", "k", ProviderModels())).getOrThrow()
+        rig.answer("""{"backend":{"ref":"p4"}}""")
+        val saved = rig.calls.saveProvider(null, ProviderInput("New", "self_hosted", "https://x.test", "k", ProviderModels())).getOrThrow()
         assertNull(saved.check)
         assertFalse(saved.keyDropped)
         assertTrue(rig.state.providers.any { it.id == "p4" })
@@ -56,21 +56,21 @@ class CallsProvidersTest {
 
     @Test
     fun saveProviderWithoutAProviderFails() = callsTest { rig ->
-        rig.answer("""{"check":{"state":"ok"}}""")
-        val e = callsFailure(rig.calls.saveProvider(null, ProviderInput("New", "custom", null, null, ProviderModels())))
+        rig.answer("""{"trial":{"condition":"fine"}}""")
+        val e = callsFailure(rig.calls.saveProvider(null, ProviderInput("New", "self_hosted", null, null, ProviderModels())))
         assertEquals("err_provider_save", e.message)
     }
 
     @Test
     fun theProviderRuleGivesTheFieldsCodeAndWords() = callsTest { rig ->
-        rig.refuse(400, "insecure_url", "Use the https:// address.")
-        val e = callsFailure(rig.calls.saveProvider(null, ProviderInput("New", "custom", "http://x.test", "k", ProviderModels())))
+        rig.refuse(400, "address_not_safe", "Use the https:// address.")
+        val e = callsFailure(rig.calls.saveProvider(null, ProviderInput("New", "self_hosted", "http://x.test", "k", ProviderModels())))
         assertTrue(e is ProviderRefused)
-        assertEquals("insecure_url", (e as ProviderRefused).code)
+        assertEquals("address_not_safe", (e as ProviderRefused).code)
         assertEquals("Use the https:// address.", e.message)
-        rig.refuse(400, "bad_name", "")
-        val e2 = callsFailure(rig.calls.checkNewProvider("custom", null, null, null)) as ProviderRefused
-        assertEquals("bad_name", e2.code)
+        rig.refuse(400, "handle_wrong", "")
+        val e2 = callsFailure(rig.calls.checkNewProvider("self_hosted", null, null, null)) as ProviderRefused
+        assertEquals("handle_wrong", e2.code)
         assertEquals("err_provider_check", e2.message)
         assertEquals(0, rig.unpaired)
     }
@@ -78,11 +78,11 @@ class CallsProvidersTest {
     @Test
     fun theProviderRuleSaysANetworkProblemOrA401AsTheUsualFailure() = callsTest { rig ->
         rig.refuse(401, null, null)
-        val e2 = callsFailure(rig.calls.saveProvider("p1", ProviderInput("P", "custom", null, null, ProviderModels())))
+        val e2 = callsFailure(rig.calls.saveProvider("p1", ProviderInput("P", "self_hosted", null, null, ProviderModels())))
         assertFalse(e2 is ProviderRefused)
         assertEquals(1, rig.unpaired)
         rig.goAway()
-        val e = callsFailure(rig.calls.checkNewProvider("custom", "https://x.test", "k", "p1"))
+        val e = callsFailure(rig.calls.checkNewProvider("self_hosted", "https://x.test", "k", "p1"))
         assertFalse(e is ProviderRefused)
         assertTrue(e is HubException)
         assertTrue(e.message, e.message in setOf("problem_not_running", "problem_unreachable"))
@@ -90,16 +90,16 @@ class CallsProvidersTest {
 
     @Test
     fun checkNewProviderSendsOnlyWhatIsThereAndReadsTheCheck() = callsTest { rig ->
-        val check = JSONObject("""{"state":"ok","text":"Works"}""")
-        rig.answer(JSONObject().put("check", check).toString())
+        val check = JSONObject("""{"condition":"fine","content":"Works"}""")
+        rig.answer(JSONObject().put("trial", check).toString())
         assertEquals(ProviderWire.check(check), rig.calls.checkNewProvider("deepseek", "  ", null, "p1").getOrThrow())
-        callsAssertRequest(rig.take(), "POST", "/v1/providers/check", """{"kind":"deepseek","id":"p1"}""")
+        callsAssertRequest(rig.take(), "POST", "/api/backends/try", """{"category":"deepseek","ref":"p1"}""")
     }
 
     @Test
     fun checkNewProviderWithoutACheckFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_provider_check", callsFailure(rig.calls.checkNewProvider("custom", null, null, null)).message)
+        assertEquals("err_provider_check", callsFailure(rig.calls.checkNewProvider("self_hosted", null, null, null)).message)
     }
 
     @Test
@@ -136,8 +136,8 @@ class CallsProvidersTest {
         rig.calls.models().getOrThrow()
         rig.calls.models(fresh = true).getOrThrow()
         assertEquals(2, rig.server.requestCount)
-        assertEquals("/v1/models", rig.take().path)
-        assertEquals("/v1/models", rig.take().path)
+        assertEquals("/api/llms", rig.take().path)
+        assertEquals("/api/llms", rig.take().path)
     }
 
     @Test
@@ -146,7 +146,7 @@ class CallsProvidersTest {
         rig.answer(modelsAnswer)
         rig.calls.models().getOrThrow()
         val epoch = rig.state.modelsEpoch
-        rig.state.message(HubMessage.ProvidersChanged(listOf(Provider("p1", "Proxy", "custom", null, true, ProviderModels(default = "other"), false))))
+        rig.state.message(HubMessage.ProvidersChanged(listOf(Provider("p1", "Proxy", "self_hosted", null, true, ProviderModels(default = "other"), false))))
         assertTrue(rig.state.modelsEpoch != epoch)
         rig.answer(modelsAnswer)
         rig.calls.models().getOrThrow()
@@ -194,7 +194,7 @@ class CallsProvidersTest {
     fun codexModelsAreKeptTenMinutesAndFreshSkipsTheCache() = callsTest { rig ->
         var now = 0L
         rig.calls.clock = { now }
-        val answer = """{"models":[{"value":"gpt-5","name":"GPT-5","isDefault":true}]}"""
+        val answer = """{"llms":[{"setTo":"gpt-5","handle":"GPT-5","isUsual":true}]}"""
         rig.answer(answer)
         assertEquals(CodexWire.models(JSONObject(answer)), rig.calls.codexModels().getOrThrow())
         now += 599_000L
@@ -204,7 +204,7 @@ class CallsProvidersTest {
         rig.calls.codexModels(fresh = true).getOrThrow()
         assertEquals(2, rig.server.requestCount)
         rig.take()
-        assertEquals("/v1/codex/models", rig.take().path)
+        assertEquals("/api/codex-engine/llms", rig.take().path)
         now += 599_000L
         rig.calls.codexModels().getOrThrow()
         assertEquals(2, rig.server.requestCount)
@@ -217,7 +217,7 @@ class CallsProvidersTest {
     @Test
     fun codexModelsAskAgainWhenCodexTurnsOn() = callsTest { rig ->
         rig.calls.clock = { 0L }
-        val answer = """{"models":[]}"""
+        val answer = """{"llms":[]}"""
         rig.answer(answer)
         rig.calls.codexModels().getOrThrow()
         rig.state.codexChanged(CodexState(available = true, enabled = true, connected = true))
@@ -232,13 +232,13 @@ class CallsProvidersTest {
     fun commandsAreKeptFiveMinutesPerFolder() = callsTest { rig ->
         var now = 0L
         rig.calls.clock = { now }
-        val answer = """{"commands":[{"name":"review","description":"Review"}]}"""
+        val answer = """{"shortcuts":[{"handle":"review","about":"Review"}]}"""
         rig.answer(answer)
         assertEquals(Wire.commands(JSONObject(answer)), rig.calls.commands(null).getOrThrow())
-        assertEquals("/v1/commands", rig.take().path)
+        assertEquals("/api/shortcuts", rig.take().path)
         rig.answer(answer)
         rig.calls.commands("/p/a b").getOrThrow()
-        assertEquals("/v1/commands?project=%2Fp%2Fa+b", rig.take().path)
+        assertEquals("/api/shortcuts?workspace=%2Fp%2Fa+b", rig.take().path)
         now += 299_000L
         rig.calls.commands(null).getOrThrow()
         rig.calls.commands("/p/a b").getOrThrow()
@@ -252,7 +252,7 @@ class CallsProvidersTest {
     @Test
     fun commandsForTheEmptyFolderShareTheNullFoldersCache() = callsTest { rig ->
         rig.calls.clock = { 0L }
-        rig.answer("""{"commands":[]}""")
+        rig.answer("""{"shortcuts":[]}""")
         rig.calls.commands(null).getOrThrow()
         rig.calls.commands("").getOrThrow()
         assertEquals(1, rig.server.requestCount)
