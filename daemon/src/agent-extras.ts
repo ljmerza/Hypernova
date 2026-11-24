@@ -98,7 +98,7 @@ const confirmed = (b: Record<string, unknown>, what: string) => {
 
 async function foldersOf(deps: McpDeps) {
   const { root } = await readClaudeConfig(claudeConfigFile())
-  return [...knownFolders(root, deps.folders())].map(([id, f]) => ({ id, name: f.name }))
+  return [...knownFolders(root, deps.folders())].map(([id, f]) => ({ ref: id, handle: f.name }))
 }
 
 // ── Plugins: Claude Code ─────────────────────────────────────────────────
@@ -108,12 +108,12 @@ function claudePluginRow(p: any) {
   if (!PLUGIN_ID.test(id)) return []
   const [name, marketplace] = id.split('@')
   return [{
-    id,
-    name,
+    ref: id,
+    handle: name,
     ...opt('marketplace', marketplace),
-    ...opt('version', p.version, 80),
-    scope: typeof p.scope === 'string' ? clip(p.scope, 32) : 'user',
-    enabled: p.enabled === true,
+    ...opt('release', p.version, 80),
+    reach: typeof p.scope === 'string' ? clip(p.scope, 32) : 'user',
+    isOn: p.enabled === true,
     hasConfig: p.hasUserConfig === true,
     // Names only: its `mcpServers` carries commands and env.
     mcpServers: isTable(p.mcpServers) ? Object.keys(p.mcpServers).flatMap((n) => text(n, 128) ?? []) : [],
@@ -126,7 +126,7 @@ function marketRow(m: any) {
   if (!MARKET_NAME.test(name)) return []
   const where = m.repo ?? m.url ?? m.path ?? m.root ?? m.marketplaceSource?.source
   const type = m.source ?? m.marketplaceSource?.sourceType
-  return [{ name, ...opt('type', type, 40), ...(typeof where === 'string' ? { where: clip(maskUrl(where)) } : {}) }]
+  return [{ handle: name, ...opt('variety', type, 40), ...(typeof where === 'string' ? { place: clip(maskUrl(where)) } : {}) }]
 }
 
 async function claudePlugins(folder: string, deps: McpDeps) {
@@ -135,7 +135,7 @@ async function claudePlugins(folder: string, deps: McpDeps) {
   const markets = await run('claude', ['plugin', 'marketplace', 'list', '--json'], folder)
   const plugins = jsonOf(list.stdout)
   const m = jsonOf(markets.stdout)
-  return { agent: 'claude', plugins: (Array.isArray(plugins) ? plugins : []).flatMap(claudePluginRow), marketplaces: (Array.isArray(m) ? m : []).flatMap(marketRow), scopes: SCOPES, folders: await foldersOf(deps) }
+  return { engine: 'claude', extensions: (Array.isArray(plugins) ? plugins : []).flatMap(claudePluginRow), marketplaces: (Array.isArray(m) ? m : []).flatMap(marketRow), scopes: SCOPES, directories: await foldersOf(deps) }
 }
 
 const AVAILABLE_FRESH = 5 * 60_000
@@ -165,20 +165,20 @@ async function availablePlugins(agent: 'claude' | 'codex', folder: string, q: st
   const needle = q.trim().toLowerCase()
   const hits = rows.filter((p) => (!market || p.marketplaceName === market) && (!needle || `${p.pluginId ?? ''} ${p.description ?? ''} ${p.interface?.shortDescription ?? ''}`.toLowerCase().includes(needle)))
   return {
-    agent,
-    total: hits.length,
-    plugins: hits.slice(0, AVAILABLE_MAX).flatMap((p) => {
+    engine: agent,
+    count: hits.length,
+    extensions: hits.slice(0, AVAILABLE_MAX).flatMap((p) => {
       const id = typeof p?.pluginId === 'string' ? p.pluginId : typeof p?.id === 'string' ? p.id : ''
       if (!PLUGIN_ID.test(id)) return []
-      return [{ id, ...opt('description', p.description ?? p.interface?.shortDescription, 400), ...opt('marketplace', p.marketplaceName ?? id.split('@')[1]), ...opt('version', p.version ?? p.localVersion, 80), ...(sourceWords(p.source) ? { source: sourceWords(p.source) } : {}), ...(sourceWords(p.marketplaceSource) ? { marketplaceSource: sourceWords(p.marketplaceSource) } : {}) }]
+      return [{ ref: id, ...opt('about', p.description ?? p.interface?.shortDescription, 400), ...opt('marketplace', p.marketplaceName ?? id.split('@')[1]), ...opt('release', p.version ?? p.localVersion, 80), ...(sourceWords(p.source) ? { comesFrom: sourceWords(p.source) } : {}), ...(sourceWords(p.marketplaceSource) ? { marketplaceSource: sourceWords(p.marketplaceSource) } : {}) }]
     }),
   }
 }
 
-/** `claude plugin details` is text: its inventory lines read into lists. */
+/** `claude plugin details` is text: its inventory lines read into lists, under the names a phone reads. */
 export function parseDetails(out: string) {
-  const parts: Record<string, string[]> = { skills: [], agents: [], hooks: [], mcpServers: [], lspServers: [], commands: [] }
-  const keys: Record<string, string> = { Skills: 'skills', Agents: 'agents', Hooks: 'hooks', 'MCP servers': 'mcpServers', 'LSP servers': 'lspServers', Commands: 'commands' }
+  const parts: Record<string, string[]> = { abilities: [], workers: [], scriptCount: [], mcpServers: [], lspServers: [], shortcuts: [] }
+  const keys: Record<string, string> = { Skills: 'abilities', Agents: 'workers', Hooks: 'scriptCount', 'MCP servers': 'mcpServers', 'LSP servers': 'lspServers', Commands: 'shortcuts' }
   let tokens: number | undefined
   let description: string | undefined
   for (const raw of out.split('\n')) {
@@ -190,7 +190,7 @@ export function parseDetails(out: string) {
     const d = /^Description:\s*(.+)$/.exec(line)
     if (d) description = text(d[1], 600)
   }
-  return { ...parts, ...(tokens === undefined ? {} : { alwaysOnTokens: tokens }), ...(description ? { description } : {}) }
+  return { ...parts, ...(tokens === undefined ? {} : { alwaysOnTokens: tokens }), ...(description ? { about: description } : {}) }
 }
 
 /** A plugin's options: a sensitive one is write-only, and says only that it's set. */
@@ -201,7 +201,7 @@ function optionsOf(j: any) {
     if (!/^[A-Za-z0-9_.-]{1,128}$/.test(key) || !isTable(raw)) return []
     const sensitive = raw.sensitive === true
     const value = !sensitive && isTable(j?.inputs) ? j.inputs[key] : undefined
-    return [{ key, sensitive, set: configured.has(key), ...opt('title', raw.title, 120), ...opt('description', raw.description, 400), ...(typeof value === 'string' && value ? opt('value', value) : {}) }]
+    return [{ field: key, sensitive, applied: configured.has(key), ...opt('heading', raw.title, 120), ...opt('description', raw.description, 400), ...(typeof value === 'string' && value ? opt('setTo', value) : {}) }]
   })
 }
 
@@ -209,7 +209,7 @@ async function claudeDetail(id: string, folder: string) {
   const d = await run('claude', ['plugin', 'details', id], folder)
   if (d.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(d) ?? 'Claude Code didn’t say what that plugin brings.')
   const c = await run('claude', ['plugin', 'configure', id, '--json'], folder)
-  return { agent: 'claude', id, ...parseDetails(d.stdout), options: c.code === 0 ? optionsOf(jsonOf(c.stdout)) : [] }
+  return { engine: 'claude', ref: id, ...parseDetails(d.stdout), alternatives: c.code === 0 ? optionsOf(jsonOf(c.stdout)) : [] }
 }
 
 // ── Plugins: Codex ───────────────────────────────────────────────────────
@@ -222,15 +222,15 @@ async function codexPlugins(deps: McpDeps) {
   const m = jsonOf(markets.stdout)
   void deps
   return {
-    agent: 'codex',
-    plugins: (Array.isArray(j?.installed) ? j.installed : []).flatMap((p: any) => {
+    engine: 'codex',
+    extensions: (Array.isArray(j?.installed) ? j.installed : []).flatMap((p: any) => {
       const id = typeof p?.pluginId === 'string' ? p.pluginId : ''
       if (!PLUGIN_ID.test(id)) return []
-      return [{ id, name: text(p.name, 128) ?? id, ...opt('marketplace', p.marketplaceName), ...opt('version', p.version, 80), scope: 'user', enabled: p.enabled === true, hasConfig: false, mcpServers: [], ...(sourceWords(p.source) ? { source: sourceWords(p.source) } : {}) }]
+      return [{ ref: id, handle: text(p.name, 128) ?? id, ...opt('marketplace', p.marketplaceName), ...opt('release', p.version, 80), reach: 'user', isOn: p.enabled === true, hasConfig: false, mcpServers: [], ...(sourceWords(p.source) ? { comesFrom: sourceWords(p.source) } : {}) }]
     }),
     marketplaces: (Array.isArray(m?.marketplaces) ? m.marketplaces : []).flatMap(marketRow),
     scopes: ['user'],
-    folders: [{ id: HOME_FOLDER, name: '~' }],
+    directories: [{ ref: HOME_FOLDER, handle: '~' }],
   }
 }
 
@@ -243,7 +243,7 @@ async function codexDetail(id: string) {
     const r = await req('plugin/read', { marketplacePath: market.path, pluginName })
     const p = r?.plugin ?? r ?? {}
     const names = (v: unknown, k = 'name') => (Array.isArray(v) ? v.flatMap((x) => text(typeof x === 'string' ? x : isTable(x) ? x[k] : null, 128) ?? []) : [])
-    return { agent: 'codex', id, skills: names(p.skills), agents: [], hooks: names(p.hooks, 'eventName'), mcpServers: names(p.mcpServers), lspServers: [], commands: [], apps: names(p.apps), ...opt('description', p.description ?? p.summary?.interface?.shortDescription, 600), options: [] }
+    return { engine: 'codex', ref: id, abilities: names(p.skills), workers: [], scriptCount: names(p.hooks, 'eventName'), mcpServers: names(p.mcpServers), lspServers: [], shortcuts: [], programCount: names(p.apps), ...opt('about', p.description ?? p.summary?.interface?.shortDescription, 600), alternatives: [] }
   })
 }
 
@@ -253,7 +253,7 @@ async function codexDetail(id: string) {
 const needsAccept = (j: any) => {
   const c = j?.shownCommand
   if (!c) return null
-  return { ok: false, needsAccept: { command: text(c.command ?? c.text ?? '', 2000) ?? '', sha256: typeof c.sha256 === 'string' ? c.sha256 : '' } }
+  return { success: false, needsAccept: { invocation: text(c.command ?? c.text ?? '', 2000) ?? '', sha256: typeof c.sha256 === 'string' ? c.sha256 : '' } }
 }
 const acceptArgs = (b: Record<string, unknown>) => {
   if (b.acceptCommand === undefined) return []
@@ -263,135 +263,139 @@ const acceptArgs = (b: Record<string, unknown>) => {
 
 type Route = (b: Record<string, unknown>, deps: McpDeps) => Promise<unknown>
 
-const whereFor = async (b: Record<string, unknown>, deps: McpDeps) => (b.scope === 'user' ? HOME : folderPath(typeof b.folder === 'string' ? b.folder : null, deps))
+const whereFor = async (b: Record<string, unknown>, deps: McpDeps) => (b.reach === 'user' ? HOME : folderPath(typeof b.directory === 'string' ? b.directory : null, deps))
 
 const claudeRoutes: Record<string, Route> = {
-  '/install': async (b, deps) => {
-    const id = pluginArg(b.plugin)
-    const scope = scopeArg(b.scope)
+  '/add': async (b, deps) => {
+    const id = pluginArg(b.extension)
+    const scope = scopeArg(b.reach)
     confirmed(b, 'Installing a plugin')
     const r = await run('claude', ['plugin', 'install', '--json', '--scope', scope, ...acceptArgs(b), id], await whereFor(b, deps), undefined, INSTALL_MS)
     const o = outcome(r, 'Claude Code didn’t install that plugin.')
     log(`plugins: installed ${id} (${scope})`)
-    return needsAccept(o.raw) ?? { ok: true, id, ...(o.message ? { message: o.message } : {}) }
+    return needsAccept(o.raw) ?? { success: true, ref: id, ...(o.message ? { sentence: o.message } : {}) }
   },
-  '/uninstall': async (b, deps) => {
-    const id = pluginArg(b.plugin)
-    const scope = scopeArg(b.scope)
+  '/drop': async (b, deps) => {
+    const id = pluginArg(b.extension)
+    const scope = scopeArg(b.reach)
     const r = await run('claude', ['plugin', 'uninstall', '--json', '--scope', scope, ...(b.keepData === true ? ['--keep-data'] : []), id], await whereFor(b, deps), undefined, INSTALL_MS)
     const o = outcome(r, 'Claude Code didn’t uninstall that plugin.')
     log(`plugins: uninstalled ${id} (${scope})`)
-    return { ok: true, id, ...(o.message ? { message: o.message } : {}) }
+    return { success: true, ref: id, ...(o.message ? { sentence: o.message } : {}) }
   },
-  '/toggle': async (b, deps) => {
-    const id = pluginArg(b.plugin)
-    const scope = scopeArg(b.scope)
-    if (typeof b.enabled !== 'boolean') throw new McpRefused(400, 'bad_request', 'Say on or off.')
-    const o = outcome(await run('claude', ['plugin', b.enabled ? 'enable' : 'disable', '--json', '--scope', scope, id], await whereFor(b, deps)), 'Claude Code didn’t change that plugin.')
-    return { ok: true, id, enabled: b.enabled, ...(o.message ? { message: o.message } : {}) }
+  '/switch-on-off': async (b, deps) => {
+    const id = pluginArg(b.extension)
+    const scope = scopeArg(b.reach)
+    if (typeof b.isOn !== 'boolean') throw new McpRefused(400, 'malformed_request', 'Say on or off.')
+    const o = outcome(await run('claude', ['plugin', b.isOn ? 'enable' : 'disable', '--json', '--scope', scope, id], await whereFor(b, deps)), 'Claude Code didn’t change that plugin.')
+    return { success: true, ref: id, isOn: b.isOn, ...(o.message ? { sentence: o.message } : {}) }
   },
-  '/update': async (b, deps) => {
-    const id = pluginArg(b.plugin)
-    const scope = typeof b.scope === 'string' ? scopeArg(b.scope) : 'user'
+  '/upgrade': async (b, deps) => {
+    const id = pluginArg(b.extension)
+    const scope = typeof b.reach === 'string' ? scopeArg(b.reach) : 'user'
     confirmed(b, 'Updating a plugin')
-    const o = outcome(await run('claude', ['plugin', 'update', '--json', '--scope', scope, ...acceptArgs(b), id], await whereFor({ ...b, scope }, deps), undefined, INSTALL_MS), 'Claude Code didn’t update that plugin.')
+    const o = outcome(await run('claude', ['plugin', 'update', '--json', '--scope', scope, ...acceptArgs(b), id], await whereFor({ ...b, reach: scope }, deps), undefined, INSTALL_MS), 'Claude Code didn’t update that plugin.')
     log(`plugins: updated ${id}`)
-    return needsAccept(o.raw) ?? { ok: true, id, ...(o.message ? { message: o.message } : {}), ...opt('newVersion', o.raw?.newVersion, 80) }
+    return needsAccept(o.raw) ?? { success: true, ref: id, ...(o.message ? { sentence: o.message } : {}), ...opt('newVersion', o.raw?.newVersion, 80) }
   },
-  '/configure': async (b, deps) => {
-    const id = pluginArg(b.plugin)
-    if (!isTable(b.values) || !Object.keys(b.values).length) throw new McpRefused(400, 'bad_values', 'Say which options to set.')
-    for (const [k, v] of Object.entries(b.values)) {
+  '/options': async (b, deps) => {
+    const id = pluginArg(b.extension)
+    if (!isTable(b.readings) || !Object.keys(b.readings).length) throw new McpRefused(400, 'bad_values', 'Say which options to set.')
+    for (const [k, v] of Object.entries(b.readings)) {
       // eslint-disable-next-line no-control-regex
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(k) || typeof v !== 'string' || v.length > 8192 || /[\u0000-\u001f\u007f]/.test(v)) throw new McpRefused(400, 'bad_values', 'An option’s value has to be one line of text.')
     }
-    const r = await run('claude', ['plugin', 'configure', id, '--values-stdin', '--json'], await whereFor({ ...b, scope: 'project' }, deps), JSON.stringify(b.values))
-    if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r, Object.values(b.values) as string[]) ?? 'Claude Code didn’t save those options.')
-    return { ok: true, id }
+    const r = await run('claude', ['plugin', 'configure', id, '--values-stdin', '--json'], await whereFor({ ...b, reach: 'project' }, deps), JSON.stringify(b.readings))
+    if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r, Object.values(b.readings) as string[]) ?? 'Claude Code didn’t save those options.')
+    return { success: true, ref: id }
   },
-  '/prune': async (b, deps) => {
-    const scope = scopeArg(b.scope)
+  '/tidy': async (b, deps) => {
+    const scope = scopeArg(b.reach)
     const r = await run('claude', ['plugin', 'prune', '--scope', scope, '--yes'], await whereFor(b, deps))
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Claude Code didn’t tidy them up.')
-    return { ok: true, ...opt('message', r.stdout.trim().split('\n').at(-1), 300) }
+    return { success: true, ...opt('sentence', r.stdout.trim().split('\n').at(-1), 300) }
   },
-  '/marketplaces/add': async (b, deps) => {
-    if (typeof b.source !== 'string' || !SOURCE.test(b.source.trim())) throw new McpRefused(400, 'bad_source', 'A source is owner/repo, a URL or a path.')
-    const scope = typeof b.scope === 'string' ? scopeArg(b.scope) : 'user'
+  '/stores/new': async (b, deps) => {
+    if (typeof b.comesFrom !== 'string' || !SOURCE.test(b.comesFrom.trim())) throw new McpRefused(400, 'origin_wrong', 'A source is owner/repo, a URL or a path.')
+    const scope = typeof b.reach === 'string' ? scopeArg(b.reach) : 'user'
     confirmed(b, 'Adding a marketplace')
-    const o = outcome(await run('claude', ['plugin', 'marketplace', 'add', '--json', '--scope', scope, b.source.trim()], await whereFor({ ...b, scope }, deps), undefined, INSTALL_MS), 'Claude Code didn’t add that marketplace.')
+    const o = outcome(await run('claude', ['plugin', 'marketplace', 'add', '--json', '--scope', scope, b.comesFrom.trim()], await whereFor({ ...b, reach: scope }, deps), undefined, INSTALL_MS), 'Claude Code didn’t add that marketplace.')
     availableCache.clear()
     log(`plugins: added a marketplace (${scope})`)
-    return { ok: true, ...opt('name', o.raw?.marketplace, 128), ...(o.message ? { message: o.message } : {}) }
+    return { success: true, ...opt('handle', o.raw?.marketplace, 128), ...(o.message ? { sentence: o.message } : {}) }
   },
-  '/marketplaces/remove': async (b, deps) => {
-    const name = marketArg(b.name)
-    const o = outcome(await run('claude', ['plugin', 'marketplace', 'remove', '--json', name], await whereFor({ ...b, scope: b.folder ? 'project' : 'user' }, deps)), 'Claude Code didn’t remove that marketplace.')
+  '/stores/drop': async (b, deps) => {
+    const name = marketArg(b.handle)
+    const o = outcome(await run('claude', ['plugin', 'marketplace', 'remove', '--json', name], await whereFor({ ...b, reach: b.directory ? 'project' : 'user' }, deps)), 'Claude Code didn’t remove that marketplace.')
     availableCache.clear()
-    return { ok: true, name, ...(o.message ? { message: o.message } : {}) }
+    return { success: true, handle: name, ...(o.message ? { sentence: o.message } : {}) }
   },
-  '/marketplaces/update': async (b, deps) => {
-    const name = b.name === undefined || b.name === null ? null : marketArg(b.name)
-    const r = await run('claude', ['plugin', 'marketplace', 'update', ...(name ? ['--json', name] : [])], await whereFor({ ...b, scope: b.folder ? 'project' : 'user' }, deps), undefined, INSTALL_MS)
+  '/stores/refresh': async (b, deps) => {
+    const name = b.handle === undefined || b.handle === null ? null : marketArg(b.handle)
+    const r = await run('claude', ['plugin', 'marketplace', 'update', ...(name ? ['--json', name] : [])], await whereFor({ ...b, reach: b.directory ? 'project' : 'user' }, deps), undefined, INSTALL_MS)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Claude Code didn’t update that marketplace.')
     availableCache.clear()
-    return { ok: true }
+    return { success: true }
   },
 }
 
 const codexRoutes: Record<string, Route> = {
-  '/install': async (b) => {
-    const id = pluginArg(b.plugin)
+  '/add': async (b) => {
+    const id = pluginArg(b.extension)
     if (!id.includes('@')) throw new McpRefused(400, 'bad_plugin', 'Codex needs plugin@marketplace.')
     confirmed(b, 'Installing a plugin')
     const r = await run('codex', ['plugin', 'add', id, '--json'], HOME, undefined, INSTALL_MS)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t install that plugin.')
     log(`plugins: installed ${id} in codex`)
-    return { ok: true, id }
+    return { success: true, ref: id }
   },
-  '/uninstall': async (b) => {
-    const id = pluginArg(b.plugin)
+  '/drop': async (b) => {
+    const id = pluginArg(b.extension)
     const r = await run('codex', ['plugin', 'remove', id, '--json'], HOME, undefined, INSTALL_MS)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t remove that plugin.')
-    return { ok: true, id }
+    return { success: true, ref: id }
   },
-  '/toggle': async (b) => {
-    const id = pluginArg(b.plugin)
-    if (typeof b.enabled !== 'boolean') throw new McpRefused(400, 'bad_request', 'Say on or off.')
+  '/switch-on-off': async (b) => {
+    const id = pluginArg(b.extension)
+    if (typeof b.isOn !== 'boolean') throw new McpRefused(400, 'malformed_request', 'Say on or off.')
     if (id.includes('.')) throw new McpRefused(409, 'not_for_codex', 'That name can’t be switched from here.')
-    await withAppServer((req) => req('config/value/write', { keyPath: `plugins.${id}.enabled`, value: b.enabled, mergeStrategy: 'upsert' }))
-    return { ok: true, id, enabled: b.enabled }
+    await withAppServer((req) => req('config/value/write', { keyPath: `plugins.${id}.enabled`, value: b.isOn, mergeStrategy: 'upsert' }))
+    return { success: true, ref: id, isOn: b.isOn }
   },
-  '/marketplaces/add': async (b) => {
-    if (typeof b.source !== 'string' || !SOURCE.test(b.source.trim())) throw new McpRefused(400, 'bad_source', 'A source is owner/repo, a URL or a path.')
+  '/stores/new': async (b) => {
+    if (typeof b.comesFrom !== 'string' || !SOURCE.test(b.comesFrom.trim())) throw new McpRefused(400, 'origin_wrong', 'A source is owner/repo, a URL or a path.')
     confirmed(b, 'Adding a marketplace')
-    const r = await run('codex', ['plugin', 'marketplace', 'add', b.source.trim()], HOME, undefined, INSTALL_MS)
+    const r = await run('codex', ['plugin', 'marketplace', 'add', b.comesFrom.trim()], HOME, undefined, INSTALL_MS)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t add that marketplace.')
     availableCache.clear()
     log('plugins: added a marketplace to codex')
-    return { ok: true }
+    return { success: true }
   },
-  '/marketplaces/remove': async (b) => {
-    const name = marketArg(b.name)
+  '/stores/drop': async (b) => {
+    const name = marketArg(b.handle)
     const r = await run('codex', ['plugin', 'marketplace', 'remove', name], HOME)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t remove that marketplace.')
     availableCache.clear()
-    return { ok: true, name }
+    return { success: true, handle: name }
   },
-  '/marketplaces/update': async (b) => {
-    const name = b.name === undefined || b.name === null ? null : marketArg(b.name)
+  '/stores/refresh': async (b) => {
+    const name = b.handle === undefined || b.handle === null ? null : marketArg(b.handle)
     // Unlike Claude Code's, this moves what's installed from it to the new version: Codex has no other update of a plugin.
     confirmed(b, 'Updating a Codex marketplace updates its plugins too, which')
     const r = await run('codex', ['plugin', 'marketplace', 'upgrade', ...(name ? [name] : [])], HOME, undefined, INSTALL_MS)
     if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t refresh that marketplace.')
     availableCache.clear()
-    return { ok: true }
+    return { success: true }
   },
 }
 
 // ── Skills ───────────────────────────────────────────────────────────────
 
 export const SKILL_STATES = ['on', 'name-only', 'user-invocable-only', 'off'] as const
+/** A skill's state as a phone says it: Claude Code's `on` and `off` have the wire's own words; the others are Claude Code's. */
+const SKILL_WIRE: Record<string, string> = { on: 'enabled', off: 'inactive' }
+const wireSkill = (s: string) => SKILL_WIRE[s] ?? s
+const ownSkill = (s: unknown) => (s === 'enabled' ? 'on' : s === 'inactive' ? 'off' : s)
 
 /** The rows of Claude Code's own `/skills` menu, from a process in that folder. It says what it says of a host drawing that menu; the request isn't in the SDK's types, so a missing answer is a state, not a crash. */
 async function claudeSkills(folder: string, deps: McpDeps) {
@@ -399,14 +403,14 @@ async function claudeSkills(folder: string, deps: McpDeps) {
   const r: any = await askProcess(folder, held.waiting, async (q) => (q as unknown as { request(r: unknown): Promise<any> }).request({ subtype: 'get_skills_dialog' }))
   const rows: any[] = r?.response?.skills ?? r?.skills ?? []
   return {
-    agent: 'claude',
-    folder: folderId(folder),
-    states: SKILL_STATES,
-    folders: await foldersOf(deps),
-    skills: rows.flatMap((s) => {
+    engine: 'claude',
+    directory: folderId(folder),
+    conditions: SKILL_STATES.map(wireSkill),
+    directories: await foldersOf(deps),
+    abilities: rows.flatMap((s) => {
       const name = typeof s?.name === 'string' ? s.name : ''
       if (!SKILL_NAME.test(name)) return []
-      return [{ name, ...opt('displayName', s.display_name, 128), ...opt('description', s.description), ...opt('source', s.source, 40), state: SKILL_STATES.includes(s.state) ? s.state : 'on', ...(typeof s.tokens === 'number' ? { tokens: s.tokens } : {}), ...opt('lockedBy', s.locked_by, 40) }]
+      return [{ handle: name, ...opt('shownName', s.display_name, 128), ...opt('about', s.description), ...opt('comesFrom', s.source, 40), condition: wireSkill(SKILL_STATES.includes(s.state) ? s.state : 'on'), ...(typeof s.tokens === 'number' ? { units: s.tokens } : {}), ...opt('lockedBy', s.locked_by, 40) }]
     }),
   }
 }
@@ -417,116 +421,117 @@ async function codexSkills() {
   const r = await withAppServer((req) => req('skills/list', { cwds: [HOME], forceReload: true }))
   const rows: any[] = r?.data?.[0]?.skills ?? []
   return {
-    agent: 'codex',
-    folder: HOME_FOLDER,
-    states: ['on', 'off'],
-    folders: [{ id: HOME_FOLDER, name: '~' }],
-    skills: rows.flatMap((s) => {
+    engine: 'codex',
+    directory: HOME_FOLDER,
+    conditions: ['on', 'off'].map(wireSkill),
+    directories: [{ ref: HOME_FOLDER, handle: '~' }],
+    abilities: rows.flatMap((s) => {
       const name = typeof s?.name === 'string' ? s.name : ''
       if (!SKILL_NAME.test(name)) return []
       const source = s.pluginId ? 'plugin' : codexScope(s.scope)
-      return [{ name, ...opt('displayName', s.interface?.displayName, 128), ...opt('description', s.shortDescription ?? s.interface?.shortDescription ?? s.description), source, state: s.enabled === false ? 'off' : 'on' }]
+      return [{ handle: name, ...opt('shownName', s.interface?.displayName, 128), ...opt('about', s.shortDescription ?? s.interface?.shortDescription ?? s.description), comesFrom: source, condition: wireSkill(s.enabled === false ? 'off' : 'on') }]
     }),
   }
 }
 
 async function setSkill(agent: 'claude' | 'codex', b: Record<string, unknown>, deps: McpDeps) {
-  const name = b.name
+  const name = b.handle
+  const state = ownSkill(b.condition)
   if (typeof name !== 'string' || !SKILL_NAME.test(name)) throw new McpRefused(400, 'bad_skill', 'That isn’t a skill’s name.')
   if (agent === 'codex') {
-    if (b.state !== 'on' && b.state !== 'off') throw new McpRefused(400, 'bad_state', 'For Codex a skill is on or off.')
-    const r = await withAppServer((req) => req('skills/config/write', { name, enabled: b.state === 'on' }))
-    if (r?.effectiveEnabled !== (b.state === 'on')) throw new McpRefused(409, 'not_saved', 'Codex says that skill is still as it was. Something over its config decides it.')
-    return { ok: true, name, state: b.state }
+    if (state !== 'on' && state !== 'off') throw new McpRefused(400, 'bad_state', 'For Codex a skill is on or off.')
+    const r = await withAppServer((req) => req('skills/config/write', { name, enabled: state === 'on' }))
+    if (r?.effectiveEnabled !== (state === 'on')) throw new McpRefused(409, 'not_saved', 'Codex says that skill is still as it was. Something over its config decides it.')
+    return { success: true, handle: name, condition: wireSkill(state) }
   }
-  if (!SKILL_STATES.includes(b.state as never)) throw new McpRefused(400, 'bad_state', 'That isn’t a state for a skill.')
-  const folder = await folderPath(typeof b.folder === 'string' ? b.folder : null, deps)
-  const r = await run('claude', ['edit-skill-overrides', '--json'], folder, JSON.stringify({ name, state: b.state }))
+  if (!SKILL_STATES.includes(state as never)) throw new McpRefused(400, 'bad_state', 'That isn’t a state for a skill.')
+  const folder = await folderPath(typeof b.directory === 'string' ? b.directory : null, deps)
+  const r = await run('claude', ['edit-skill-overrides', '--json'], folder, JSON.stringify({ name, state }))
   if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Claude Code didn’t change that skill.')
   if (jsonOf(r.stdout)?.ok !== true) throw new McpRefused(502, 'not_saved', 'Claude Code didn’t say that was saved. Try again.')
-  return { ok: true, name, state: b.state }
+  return { success: true, handle: name, condition: wireSkill(state as string) }
 }
 
 // ── Routes ───────────────────────────────────────────────────────────────
 
 const param = (url: URL, k: string) => url.searchParams.get(k)
 
-/** GET /v1/agents/env: the rows, the files they come from, and what Undo would do. */
+/** GET /api/engines/env-vars: the rows, the files they come from, and what Undo would do. */
 async function envList(agent: 'claude' | 'codex', id: string | null, deps: McpDeps) {
-  if (agent === 'codex') return { ...(await codexEnv()), folder: HOME_FOLDER, folders: [{ id: HOME_FOLDER, name: '~' }] }
+  if (agent === 'codex') return { ...(await codexEnv()), directory: HOME_FOLDER, directories: [{ ref: HOME_FOLDER, handle: '~' }] }
   const folder = await folderPath(id, deps)
   const folders = await foldersOf(deps)
-  const label = folders.find((f) => f.id === folderId(folder))?.name ?? '~'
-  return { ...(await claudeEnv(folder, label)), folder: folderId(folder), folders, undo: claudeUndoOffer((p) => (p === null ? null : folderId(p))) }
+  const label = folders.find((f) => f.ref === folderId(folder))?.handle ?? '~'
+  return { ...(await claudeEnv(folder, label)), directory: folderId(folder), directories: folders, undo: claudeUndoOffer((p) => (p === null ? null : folderId(p))) }
 }
 
 export async function extrasRoute(path: string, m: string, url: URL, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
   const folderParam = async () => folderPath(param(url, 'folder'), deps)
-  if (path === '/v1/agents/raw' && m === 'GET') {
+  if (path === '/api/engines/settings-file' && m === 'GET') {
     if (agentOf(param(url, 'agent')) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text: its inline tables can’t be masked safely.')
     const folder = await folderPath(param(url, 'folder'), deps)
     const folders = await foldersOf(deps)
-    const label = folders.find((f) => f.id === folderId(folder))?.name ?? '~'
-    json(res, 200, { ...rawRead(param(url, 'scope'), folder, label, folderId), folder: folderId(folder), folders })
+    const label = folders.find((f) => f.ref === folderId(folder))?.handle ?? '~'
+    json(res, 200, { ...rawRead(param(url, 'scope'), folder, label, folderId), directory: folderId(folder), directories: folders })
     return true
   }
-  if (path === '/v1/agents/raw' || path === '/v1/agents/raw/undo') {
+  if (path === '/api/engines/settings-file' || path === '/api/engines/settings-file/revert') {
     if (m !== 'POST') return false
     const b = await deps.body()
-    if (!isTable(b)) throw new McpRefused(400, 'bad_request', 'Send what to change.')
+    if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
     if (agentOf(typeof b.agent === 'string' ? b.agent : null) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text.')
-    const out = path === '/v1/agents/raw' ? await rawSave(b, await folderPath(typeof b.folder === 'string' ? b.folder : null, deps)) : await rawUndo(b)
+    const out = path === '/api/engines/settings-file' ? await rawSave(b, await folderPath(typeof b.folder === 'string' ? b.folder : null, deps)) : await rawUndo(b)
     deps.changed('claude')
     json(res, 200, out)
     return true
   }
-  if (path === '/v1/agents/rules' && m === 'GET') {
+  if (path === '/api/engines/rule-lists' && m === 'GET') {
     json(res, 200, await rulesReply(agentOf(param(url, 'agent'))))
     return true
   }
-  if (path === '/v1/agents/env' && m === 'GET') {
+  if (path === '/api/engines/env-vars' && m === 'GET') {
     json(res, 200, await envList(agentOf(param(url, 'agent')), param(url, 'folder'), deps))
     return true
   }
-  if (path === '/v1/agents/env' || path === '/v1/agents/env/remove' || path === '/v1/agents/env/undo') {
+  if (path === '/api/engines/env-vars' || path === '/api/engines/env-vars/drop' || path === '/api/engines/env-vars/revert') {
     if (m !== 'POST') return false
     const b = await deps.body()
-    if (!isTable(b)) throw new McpRefused(400, 'bad_request', 'Send what to change.')
+    if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
     const agent = agentOf(typeof b.agent === 'string' ? b.agent : null)
-    const folder = agent === 'claude' && path !== '/v1/agents/env/undo' ? await folderPath(typeof b.folder === 'string' ? b.folder : null, deps) : HOME
+    const folder = agent === 'claude' && path !== '/api/engines/env-vars/revert' ? await folderPath(typeof b.folder === 'string' ? b.folder : null, deps) : HOME
     let out: unknown
-    if (path === '/v1/agents/env') out = agent === 'codex' ? await codexSet(b) : await claudeSet(b, folder)
-    else if (path === '/v1/agents/env/remove') out = agent === 'codex' ? await codexRemove(b) : await claudeRemove(b, folder)
+    if (path === '/api/engines/env-vars') out = agent === 'codex' ? await codexSet(b) : await claudeSet(b, folder)
+    else if (path === '/api/engines/env-vars/drop') out = agent === 'codex' ? await codexRemove(b) : await claudeRemove(b, folder)
     else out = agent === 'codex' ? await codexUndo(b) : await claudeUndo(b)
     deps.changed(agent)
     json(res, 200, out)
     return true
   }
   if (m === 'GET') {
-    const agent = agentOf(param(url, 'agent'))
+    const agent = agentOf(param(url, 'engine'))
     let body: unknown
-    if (path === '/v1/agents/plugins') body = agent === 'codex' ? await codexPlugins(deps) : await claudePlugins(await folderParam(), deps)
-    else if (path === '/v1/agents/plugins/available') body = await availablePlugins(agent, agent === 'codex' ? HOME : await folderParam(), param(url, 'q') ?? '', param(url, 'marketplace'))
-    else if (path === '/v1/agents/plugins/detail') {
+    if (path === '/api/engines/extensions') body = agent === 'codex' ? await codexPlugins(deps) : await claudePlugins(await folderParam(), deps)
+    else if (path === '/api/engines/extensions/catalogue') body = await availablePlugins(agent, agent === 'codex' ? HOME : await folderParam(), param(url, 'find') ?? '', param(url, 'marketplace'))
+    else if (path === '/api/engines/extensions/one') {
       const id = pluginArg(param(url, 'plugin'))
       body = agent === 'codex' ? await codexDetail(id) : await claudeDetail(id, await folderParam())
-    } else if (path === '/v1/agents/skills') body = agent === 'codex' ? await codexSkills() : await claudeSkills(await folderParam(), deps)
+    } else if (path === '/api/engines/abilities') body = agent === 'codex' ? await codexSkills() : await claudeSkills(await folderParam(), deps)
     else return false
     json(res, 200, body)
     return true
   }
   if (m !== 'POST') return false
-  const isSkill = path === '/v1/agents/skills'
-  const sub = path.startsWith('/v1/agents/plugins/') ? path.slice('/v1/agents/plugins'.length) : null
+  const isSkill = path === '/api/engines/abilities'
+  const sub = path.startsWith('/api/engines/extensions/') ? path.slice('/api/engines/extensions'.length) : null
   if (!isSkill && !sub) return false
   const b = await deps.body()
-  if (!isTable(b)) throw new McpRefused(400, 'bad_request', 'Send what to change.')
-  const agent = agentOf(typeof b.agent === 'string' ? b.agent : null)
+  if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
+  const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
   let out: unknown
   if (isSkill) out = await serial(() => setSkill(agent, b, deps))
   else {
     const route = (agent === 'codex' ? codexRoutes : claudeRoutes)[sub!]
-    if (!route) throw new McpRefused(agent === 'codex' && claudeRoutes[sub!] ? 409 : 404, agent === 'codex' && claudeRoutes[sub!] ? 'not_for_codex' : 'not_found', agent === 'codex' && claudeRoutes[sub!] ? 'Codex has no such thing.' : 'Unknown endpoint.')
+    if (!route) throw new McpRefused(agent === 'codex' && claudeRoutes[sub!] ? 409 : 404, agent === 'codex' && claudeRoutes[sub!] ? 'not_for_codex' : 'nothing_there', agent === 'codex' && claudeRoutes[sub!] ? 'Codex has no such thing.' : 'Unknown endpoint.')
     out = await serial(() => route(b, deps))
   }
   deps.changed(agent)
