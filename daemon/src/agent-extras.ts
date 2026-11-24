@@ -50,7 +50,7 @@ export const useExtrasCli = (f: typeof stand) => {
 function binOf(agent: 'claude' | 'codex'): string {
   if (agent === 'codex') return codexBin()
   const b = findClaude()
-  if (!b) throw new McpRefused(409, 'no_claude', `Claude Code isn’t installed on this ${MACHINE}.`)
+  if (!b) throw new McpRefused(409, 'claude_missing', `Claude Code isn’t installed on this ${MACHINE}.`)
   return b
 }
 const run = (agent: 'claude' | 'codex', args: string[], cwd: string, input?: string, timeout = LIST_MS) => (stand ? stand(agent, args, cwd, input) : runCli(binOf(agent), args, cwd, {}, input, timeout))
@@ -466,39 +466,39 @@ async function envList(agent: 'claude' | 'codex', id: string | null, deps: McpDe
 }
 
 export async function extrasRoute(path: string, m: string, url: URL, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
-  const folderParam = async () => folderPath(param(url, 'folder'), deps)
+  const folderParam = async () => folderPath(param(url, 'directory'), deps)
   if (path === '/api/engines/settings-file' && m === 'GET') {
-    if (agentOf(param(url, 'agent')) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text: its inline tables can’t be masked safely.')
-    const folder = await folderPath(param(url, 'folder'), deps)
+    if (agentOf(param(url, 'engine')) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text: its inline tables can’t be masked safely.')
+    const folder = await folderPath(param(url, 'directory'), deps)
     const folders = await foldersOf(deps)
     const label = folders.find((f) => f.ref === folderId(folder))?.handle ?? '~'
-    json(res, 200, { ...rawRead(param(url, 'scope'), folder, label, folderId), directory: folderId(folder), directories: folders })
+    json(res, 200, { ...rawRead(param(url, 'reach'), folder, label, folderId), directory: folderId(folder), directories: folders })
     return true
   }
   if (path === '/api/engines/settings-file' || path === '/api/engines/settings-file/revert') {
     if (m !== 'POST') return false
     const b = await deps.body()
     if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-    if (agentOf(typeof b.agent === 'string' ? b.agent : null) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text.')
-    const out = path === '/api/engines/settings-file' ? await rawSave(b, await folderPath(typeof b.folder === 'string' ? b.folder : null, deps)) : await rawUndo(b)
+    if (agentOf(typeof b.engine === 'string' ? b.engine : null) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text.')
+    const out = path === '/api/engines/settings-file' ? await rawSave(b, await folderPath(typeof b.directory === 'string' ? b.directory : null, deps)) : await rawUndo(b)
     deps.changed('claude')
     json(res, 200, out)
     return true
   }
   if (path === '/api/engines/rule-lists' && m === 'GET') {
-    json(res, 200, await rulesReply(agentOf(param(url, 'agent'))))
+    json(res, 200, await rulesReply(agentOf(param(url, 'engine'))))
     return true
   }
   if (path === '/api/engines/env-vars' && m === 'GET') {
-    json(res, 200, await envList(agentOf(param(url, 'agent')), param(url, 'folder'), deps))
+    json(res, 200, await envList(agentOf(param(url, 'engine')), param(url, 'directory'), deps))
     return true
   }
   if (path === '/api/engines/env-vars' || path === '/api/engines/env-vars/drop' || path === '/api/engines/env-vars/revert') {
     if (m !== 'POST') return false
     const b = await deps.body()
     if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-    const agent = agentOf(typeof b.agent === 'string' ? b.agent : null)
-    const folder = agent === 'claude' && path !== '/api/engines/env-vars/revert' ? await folderPath(typeof b.folder === 'string' ? b.folder : null, deps) : HOME
+    const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
+    const folder = agent === 'claude' && path !== '/api/engines/env-vars/revert' ? await folderPath(typeof b.directory === 'string' ? b.directory : null, deps) : HOME
     let out: unknown
     if (path === '/api/engines/env-vars') out = agent === 'codex' ? await codexSet(b) : await claudeSet(b, folder)
     else if (path === '/api/engines/env-vars/drop') out = agent === 'codex' ? await codexRemove(b) : await claudeRemove(b, folder)
@@ -513,7 +513,7 @@ export async function extrasRoute(path: string, m: string, url: URL, res: Server
     if (path === '/api/engines/extensions') body = agent === 'codex' ? await codexPlugins(deps) : await claudePlugins(await folderParam(), deps)
     else if (path === '/api/engines/extensions/catalogue') body = await availablePlugins(agent, agent === 'codex' ? HOME : await folderParam(), param(url, 'find') ?? '', param(url, 'marketplace'))
     else if (path === '/api/engines/extensions/one') {
-      const id = pluginArg(param(url, 'plugin'))
+      const id = pluginArg(param(url, 'extension'))
       body = agent === 'codex' ? await codexDetail(id) : await claudeDetail(id, await folderParam())
     } else if (path === '/api/engines/abilities') body = agent === 'codex' ? await codexSkills() : await claudeSkills(await folderParam(), deps)
     else return false

@@ -93,7 +93,7 @@ export async function rulesReply(agent: 'claude' | 'codex', dirs: Dirs = {}): Pr
     }
   }
   // The hash first: if the file moves on after it, a change is refused rather than made over what wasn't seen.
-  const { hash, whyNot } = fieldsOf('claude', dirs, null)
+  const { digest: hash, whyNot } = fieldsOf('claude', dirs, null)
   const base = { engine: agent, canEdit: true as const, place: '~/.claude/settings.json', whyNot, digest: hash, lists: null, undo: null }
   const read = await readCapped(join(dirs.claude ?? CLAUDE_DIR, 'settings.json'), RULES_MAX, true)
   if ('state' in read) {
@@ -142,7 +142,7 @@ function wanted(rule: unknown): Wanted {
 /** What's typed, as it goes in the file: spaces round it off (measured: Claude Code doesn't read a rule with them), and each placeholder back. */
 function typedRule(text: string, was: string | null, list: RuleList, asTyped: boolean): string {
   const t = text.trim()
-  if (t.length > RULE_MAX || CONTROL.test(t)) throw new EditRefused(400, 'bad_value', 'That can’t be a rule: it’s too long, or has control characters in it.')
+  if (t.length > RULE_MAX || CONTROL.test(t)) throw new EditRefused(400, 'setting_wrong', 'That can’t be a rule: it’s too long, or has control characters in it.')
   if (t.includes(MASK)) throw new EditRefused(400, 'masked_value', 'That still has a mask in it. Type what goes there, or start again from the rule as it’s shown.')
   const real = restoredRule(t, was)
   if (real === null) throw new EditRefused(400, 'placeholder_unknown', 'A hidden value stays where it was. Put it back, or type a new one.')
@@ -227,7 +227,7 @@ export function changeRule(body: Record<string, unknown>, dirs: Dirs = {}, testH
   }
   const asks = loosening(w, before, after)
   if (asks && body.userSure !== true) throw new EditRefused(403, 'confirm_needed', asks)
-  const hash = commitEdit('claude', file, cur, expected, Buffer.from(next, 'utf8'), { key: RULES_KEY, before: { key: RULES_KEY, state: 'unset' }, after: null }, testHooks)
+  const hash = commitEdit('claude', file, cur, expected, Buffer.from(next, 'utf8'), { key: RULES_KEY, before: { field: RULES_KEY, condition: 'unset' }, after: null }, testHooks)
   // Which list and what was done, never a rule's text: it can hold a secret.
   log(`agent settings: claude rules ${w.op} ${w.list}${w.op === 'move' ? ` -> ${w.to}` : ''}${asks ? ' (loosens, confirmed)' : ''}`)
   return { success: true as const, engine: 'claude' as const, field: RULES_KEY, setTo: null, altered: true, digest: hash, loosened: !!asks }

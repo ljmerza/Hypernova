@@ -80,7 +80,7 @@ export function loosens(key: string, from: ShownValue, to: Value | null): boolea
   const order = ORDER[key]!
   const rankOf = (v: Value | null | undefined) => (typeof v === 'string' && Object.hasOwn(order, v) ? order[v]! : null)
   const target = to === null ? rankOf(UNSET_MEANS[key]) : rankOf(to)
-  const was = from.state === 'set' ? rankOf(from.value) : from.state === 'unset' ? rankOf(UNSET_MEANS[key]) : null
+  const was = from.condition === 'applied' ? rankOf(from.setTo) : from.condition === 'unset' ? rankOf(UNSET_MEANS[key]) : null
   if (target === null || was === null) return true
   return target > was
 }
@@ -124,7 +124,7 @@ export function readCurrent(file: string): Current {
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code
     if (code === 'ENOENT') return null
-    if (code === 'ENOTDIR') throw new EditRefused(409, 'no_folder', 'The agent’s settings folder isn’t there on the server.')
+    if (code === 'ENOTDIR') throw new EditRefused(409, 'folder_missing', 'The agent’s settings folder isn’t there on the server.')
     throw new EditRefused(409, 'file_unreadable', 'That file can’t be read on the server. Nothing was written.')
   }
   if (first.isSymbolicLink()) throw new EditRefused(409, 'file_is_link', 'That file is a link on the server, so it isn’t changed from here. Change it there.')
@@ -636,7 +636,7 @@ function syncFolder(dir: string): void {
 }
 
 /** A value's words in the log: only what the phone could be shown. */
-const inLog = (v: ShownValue) => (v.state === 'set' ? String(v.value) : v.state === 'unset' ? '(not set)' : '(unrecognised)')
+const inLog = (v: ShownValue) => (v.condition === 'applied' ? String(v.setTo) : v.condition === 'unset' ? '(not set)' : '(unrecognised)')
 
 /** The key a change to the permission rules goes by, in the last change and the reply. Not a key in the file. */
 export const RULES_KEY = 'permissions.rules'
@@ -644,10 +644,25 @@ export const RULES_KEY = 'permissions.rules'
 /** What the last change wrote, for Undo. Its values have been checked, as the phone's are. */
 export type Last = { wrote: string; backup: string | null; key: string; before: ShownValue; after: Value | null; form?: true }
 
+/**
+ * A value as last-<agent>.json keeps it: today's keys and words (`key`, `state` set/unset/unrecognised,
+ * `value`), not the wire's, so a file written before the wire rename reads the same and an older server
+ * still reads one written after it.
+ */
+type StoredValue = { key: string; state: 'set' | 'unset' | 'unrecognised'; value?: Value }
+const toStored = (v: ShownValue): StoredValue => (v.condition === 'applied' ? { key: v.field, state: 'set', value: v.setTo } : { key: v.field, state: v.condition })
+function fromStored(v: Record<string, unknown>): ShownValue | null {
+  if (typeof v.key !== 'string') return null
+  if (v.state === 'set') return typeof v.value === 'string' || typeof v.value === 'boolean' ? { field: v.key, condition: 'applied', setTo: v.value } : null
+  return v.state === 'unset' ? { field: v.key, condition: 'unset' } : { field: v.key, condition: 'unrecognised' }
+}
+
 export function readLast(agent: Agent): Last | null {
   try {
     const l = JSON.parse(readFileSync(lastFile(agent), 'utf8'))
-    return isTable(l) && typeof l.wrote === 'string' && typeof l.key === 'string' && (l.backup === null || typeof l.backup === 'string') && isTable(l.before) ? (l as unknown as Last) : null
+    if (!(isTable(l) && typeof l.wrote === 'string' && typeof l.key === 'string' && (l.backup === null || typeof l.backup === 'string') && isTable(l.before))) return null
+    const before = fromStored(l.before)
+    return before ? ({ ...l, before } as unknown as Last) : null
   } catch {
     return null
   }
@@ -655,7 +670,7 @@ export function readLast(agent: Agent): Last | null {
 function saveLast(agent: Agent, last: Last): void {
   const file = lastFile(agent)
   const tmp = `${file}.${randomBytes(6).toString('hex')}`
-  writeFileSync(tmp, JSON.stringify(last), { mode: 0o600 })
+  writeFileSync(tmp, JSON.stringify({ ...last, before: toStored(last.before) }), { mode: 0o600 })
   renameSync(tmp, file)
 }
 
@@ -665,14 +680,15 @@ function saveLast(agent: Agent, last: Last): void {
  * could be one. Both stay on the server's backup to restore by hand.
  */
 function restorable(rule: Rule, before: ShownValue): boolean {
-  if (before.state === 'unset') return true
-  if (before.state !== 'set') return false
+  if (before.condition === 'unset') return true
+  if (before.condition !== 'applied') return false
   // `default` by its other name.
-  if (rule.key === 'permissions.defaultMode' && before.value === 'manual') return true
-  return rule.of === 'models' ? typeof before.value === 'string' && modelIdFits(before.value) : rule.of.includes(before.value)
+  if (rule.key === 'permissions.defaultMode' && before.setTo === 'manual') return true
+  return rule.of === 'models' ? typeof before.setTo === 'string' && modelIdFits(before.setTo) : rule.of.includes(before.setTo)
 }
 
-export type UndoOffer = { key: string; to: Value | null; loosens: boolean }
+/** What Undo would do, as a phone sees it: the setting ([field]), what it goes back to ([toward]). */
+export type UndoOffer = { field: string; toward: Value | null; loosens: boolean }
 
 function undoOffer(agent: Agent, hash: string | null): UndoOffer | null {
   if (hash === null) return null
@@ -681,8 +697,8 @@ function undoOffer(agent: Agent, hash: string | null): UndoOffer | null {
   // Offered on its own screen, in its own words: rulesUndo.
   const rule = ruleOf(agent, last.key)
   if (!rule || !restorable(rule, last.before)) return null
-  const to = last.before.state === 'set' ? last.before.value : null
-  return { key: last.key, to, loosens: loosens(last.key, last.after === null ? { key: last.key, state: 'unset' } : { key: last.key, state: 'set', value: last.after }, to) }
+  const to = last.before.condition === 'applied' ? last.before.setTo : null
+  return { field: last.key, toward: to, loosens: loosens(last.key, last.after === null ? { field: last.key, condition: 'unset' } : { field: last.key, condition: 'applied', setTo: last.after }, to) }
 }
 
 const listOf = (doc: unknown, list: RuleList): string[] => {
@@ -720,20 +736,20 @@ export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm:
 
 // ── The routes ───────────────────────────────────────────────────────────
 
-/** An agent's models, as the daemon knows them: Codex's (`GET /v1/codex/models`), Claude Code's `/model` list (models.ts). Null: no list right now. */
+/** An agent's models, as the daemon knows them: Codex's (`GET /api/codex-engine/llms`), Claude Code's `/model` list (models.ts). Null: no list right now. */
 export type ModelList = { value: string; name: string }[] | null
 
 /** One of Claude Code's models, for its effort rows. */
 export type EffortModel = { model: string; name: string }
-/** Beside the fixed list, so an older app sees nothing new: each model's saved effort, what it can be set to, and null to take it out. */
-export type EffortRows = { rows: (ShownValue & { model: string; name: string; editable: boolean })[]; choices: Choice[] }
+/** Beside the fixed list, so an older app sees nothing new: each model's saved effort (the wire's names: llm, handle), what it can be set to, and null to take it out. */
+export type EffortRows = { fields: (ShownValue & { llm: string; handle: string; editable: boolean })[]; choices: Choice[] }
 
-/** A value the phone may pick for a key, and whether picking it now loosens a permission. Null: take it out of the file. */
-export type Choice = { value: Value | null; loosens: boolean; label?: string }
-export type Editable = { key: string; choices: Choice[] }
-/** Why a file's keys can't be edited though it reads fine. */
-export type WhyNot = 'link' | 'read_only' | 'no_folder' | 'unreadable' | null
-export type EditFields = { hash: string | null; editable: Editable[]; undo: UndoOffer | null; whyNot: WhyNot }
+/** A value the phone may pick for a key ([setTo]), and whether picking it now loosens a permission. Null: take it out of the file. */
+export type Choice = { setTo: Value | null; loosens: boolean; caption?: string }
+export type Editable = { field: string; choices: Choice[] }
+/** Why a file's keys can't be edited though it reads fine (the wire's words). */
+export type WhyNot = 'link' | 'read_only' | 'directory_absent' | 'cannot_read' | null
+export type EditFields = { digest: string | null; editable: Editable[]; undo: UndoOffer | null; whyNot: WhyNot }
 
 /**
  * Claude Code's per-model effort (docs/DECISIONS.md, "Effort per model"): a row for each model of its own
@@ -744,32 +760,32 @@ function effortRows(text: string | null, models: readonly EffortModel[]): Effort
   const keys = isTable(saved) ? Object.keys(saved).filter((m) => effortModel(`modelSettings.${m}.effortLevel`) && isTable(saved[m]) && Object.hasOwn(saved[m] as object, 'effortLevel')) : []
   const named = new Map(models.filter((m) => effortModel(`modelSettings.${m.model}.effortLevel`)).map((m) => [m.model, m.name]))
   for (const m of keys) if (!named.has(m)) named.set(m, m)
-  const rows: EffortRows['rows'] = []
+  const rows: EffortRows['fields'] = []
   for (const [model, name] of named) {
     const key = `modelSettings.${model}.effortLevel`
-    const before = text === null ? ({ key, state: 'unset' } as ShownValue) : currentValue('claude', text, key)
+    const before = text === null ? ({ field: key, condition: 'unset' } as ShownValue) : currentValue('claude', text, key)
     let editable = true
     try {
       edited('claude', text, key, 'high')
     } catch {
       editable = false
     }
-    rows.push({ ...before, model, name, editable })
+    rows.push({ ...before, llm: model, handle: name, editable })
   }
-  return { rows, choices: [...EFFORT_LEVELS.map((value) => ({ value, loosens: false })), { value: null, loosens: false }] }
+  return { fields: rows, choices: [...EFFORT_LEVELS.map((value) => ({ setTo: value, loosens: false })), { setTo: null, loosens: false }] }
 }
 
 export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditFields {
   const file = fileOf(agent, dirs)
-  const none = (hash: string | null, whyNot: WhyNot): EditFields => ({ hash, editable: [], undo: null, whyNot })
+  const none = (hash: string | null, whyNot: WhyNot): EditFields => ({ digest: hash, editable: [], undo: null, whyNot })
   let cur: Current
   try {
     cur = readCurrent(file)
   } catch (e) {
     const code = e instanceof EditRefused ? e.code : ''
-    return none(null, code === 'file_is_link' ? 'link' : code === 'no_folder' ? 'no_folder' : 'unreadable')
+    return none(null, code === 'file_is_link' ? 'link' : code === 'folder_missing' ? 'directory_absent' : 'cannot_read')
   }
-  if (!cur && !existsSync(dirname(file))) return none(null, 'no_folder')
+  if (!cur && !existsSync(dirname(file))) return none(null, 'directory_absent')
   const hash = cur?.hash ?? null
   const text = cur ? textOf(cur.bytes) : null
   if (cur && (text === null || !(agent === 'claude' ? parseJson(text) : parseToml(text)))) return none(hash, null)
@@ -782,26 +798,26 @@ export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditField
   const editable: Editable[] = []
   for (const rule of EDITABLE) {
     if (rule.agent !== agent) continue
-    const before = text === null ? ({ key: rule.key, state: 'unset' } as ShownValue) : currentValue(agent, text, rule.key)
-    const list: { value: Value; label?: string }[] = rule.of === 'models' ? (models ?? []).filter((m) => modelIdFits(m.value)).map((m) => ({ value: m.value, label: m.name })) : rule.of.map((value) => ({ value }))
+    const before = text === null ? ({ field: rule.key, condition: 'unset' } as ShownValue) : currentValue(agent, text, rule.key)
+    const list: { setTo: Value; caption?: string }[] = rule.of === 'models' ? (models ?? []).filter((m) => modelIdFits(m.value)).map((m) => ({ setTo: m.value, caption: m.name })) : rule.of.map((value) => ({ setTo: value }))
     // No list, or a key in a shape that can't be edited in place: it stays as shown.
     if (!list.length) continue
     try {
-      edited(agent, text, rule.key, list[0]!.value)
+      edited(agent, text, rule.key, list[0]!.setTo)
     } catch {
       continue
     }
     // Taking it out comes first, as the agent's own picker puts its Default.
-    const clear: Choice[] = rule.clears ? [{ value: null, loosens: loosens(rule.key, before, null) }] : []
-    editable.push({ key: rule.key, choices: [...clear, ...list.map((c) => ({ ...c, loosens: loosens(rule.key, before, c.value) }))] })
+    const clear: Choice[] = rule.clears ? [{ setTo: null, loosens: loosens(rule.key, before, null) }] : []
+    editable.push({ field: rule.key, choices: [...clear, ...list.map((c) => ({ ...c, loosens: loosens(rule.key, before, c.setTo) }))] })
   }
-  return { hash, editable, undo: undoOffer(agent, hash), whyNot: null }
+  return { digest: hash, editable, undo: undoOffer(agent, hash), whyNot: null }
 }
 
-export type EditableReply = { scope: 'user'; claude: AgentSettingsReply['claude'] & EditFields & { effort?: EffortRows }; codex: AgentSettingsReply['codex'] & EditFields }
+export type EditableReply = { reach: 'user'; claude: AgentSettingsReply['claude'] & EditFields & { depthPerModel?: EffortRows }; codex: AgentSettingsReply['codex'] & EditFields }
 
 /**
- * GET /v1/agents/settings: what's shown, with what each file can do. The hash is read first: if the
+ * GET /api/engines/preferences: what's shown, with what each file can do. The hash is read first: if the
  * file changes between the two, the phone's `expected` is older than what it saw and gets a 409,
  * never a write over something it didn't see.
  */
@@ -811,17 +827,18 @@ export async function settingsReply(models: ModelList, dirs: Dirs = {}, effortMo
   const view = await agentSettings(dirs)
   const reply: EditableReply = { ...view, claude: { ...view.claude, ...claude }, codex: { ...view.codex, ...codex } }
   // Only where the file can be read and changed.
-  if (claude.whyNot === null && (reply.claude.state === 'ok' || reply.claude.state === 'missing')) {
+  if (claude.whyNot === null && (reply.claude.condition === 'fine' || reply.claude.condition === 'absent')) {
     try {
       const cur = readCurrent(fileOf('claude', dirs))
       const text = cur ? textOf(cur.bytes) : null
-      if (!cur || text !== null) reply.claude.effort = effortRows(text, effortModels)
+      if (!cur || text !== null) reply.claude.depthPerModel = effortRows(text, effortModels)
     } catch {}
   }
   return reply
 }
 
-export type Change = { ok: true; agent: Agent; key: string; value: Value | null; changed: boolean; hash: string; loosened: boolean; undo: UndoOffer | null }
+/** A change's answer, in the wire's names. */
+export type Change = { success: true; engine: Agent; field: string; setTo: Value | null; altered: boolean; digest: string; loosened: boolean; undo: UndoOffer | null }
 
 /**
  * The file as it stands for an edit, or the refusal: the hash a client read, then what a rename would
@@ -830,7 +847,7 @@ export type Change = { ok: true; agent: Agent; key: string; value: Value | null;
 export function openForEdit(agent: Agent, file: string, expected: string | null): { cur: Current; text: string | null } {
   const cur = readCurrent(file)
   if ((cur?.hash ?? null) !== expected) throw changed()
-  if (!cur && !existsSync(dirname(file))) throw new EditRefused(409, 'no_folder', 'The agent’s settings folder isn’t there on the server.')
+  if (!cur && !existsSync(dirname(file))) throw new EditRefused(409, 'folder_missing', 'The agent’s settings folder isn’t there on the server.')
   const text = cur ? textOf(cur.bytes) : null
   if (cur && text === null) throw shape()
   if (text !== null && !(agent === 'claude' ? parseJson(text) : parseToml(text))) throw malformed()
@@ -882,9 +899,9 @@ export function commitEdit(agent: Agent, file: string, cur: Current, expected: s
 
 /** The checks that need no file: anything off the list stops here. */
 function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value: Value | null; expected: string | null } {
-  if (!isTable(body)) throw new EditRefused(400, 'bad_request', 'Send an agent, a key, a value and what you expect the file to be.')
-  const { agent, key, value, expected } = body
-  if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'bad_agent', 'That isn’t an agent with settings here.')
+  if (!isTable(body)) throw new EditRefused(400, 'malformed_request', 'Send an agent, a key, a value and what you expect the file to be.')
+  const { engine: agent, field: key, setTo: value, expected } = body
+  if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'unknown_engine', 'That isn’t an agent with settings here.')
   const rule = typeof key === 'string' ? ruleOf(agent, key) : undefined
   if (!rule) throw new EditRefused(403, 'key_not_editable', 'That setting can’t be changed from a phone.')
   if (value === null && ((effortModel(rule.key) !== null && rule.agent === 'claude') || rule.clears)) {
@@ -898,7 +915,7 @@ function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value:
 }
 
 /**
- * PUT /v1/agents/settings. Everything on the file happens in one synchronous stretch, so two phones
+ * PUT /api/engines/preferences. Everything on the file happens in one synchronous stretch, so two phones
  * can't interleave here; another program can only be caught by [hash] looked at again last thing.
  * [testHooks]: a test's way into that last moment.
  */
@@ -914,23 +931,24 @@ export async function changeSetting(body: unknown, models: (agent: Agent) => Pro
   const file = fileOf(agent, dirs)
   const { cur, text } = openForEdit(agent, file, expected)
 
-  const before: ShownValue = text === null ? { key, state: 'unset' } : currentValue(agent, text, key)
+  const before: ShownValue = text === null ? { field: key, condition: 'unset' } : currentValue(agent, text, key)
   const loosened = loosens(key, before, value)
-  if ((before.state === 'set' && before.value === value && cur) || (value === null && before.state === 'unset')) {
-    return { ok: true, agent, key, value, changed: false, hash: cur?.hash ?? '', loosened: false, undo: cur ? undoOffer(agent, cur.hash) : null }
+  if ((before.condition === 'applied' && before.setTo === value && cur) || (value === null && before.condition === 'unset')) {
+    return { success: true, engine: agent, field: key, setTo: value, altered: false, digest: cur?.hash ?? '', loosened: false, undo: cur ? undoOffer(agent, cur.hash) : null }
   }
   const wrote = commitEdit(agent, file, cur, expected, Buffer.from(edited(agent, text, key, value), 'utf8'), { key, before, after: value }, testHooks)
   log(`agent settings: ${agent} ${key} ${inLog(before)} -> ${value === null ? '(not set)' : String(value)}${loosened ? ' (loosens)' : ''}`)
-  return { ok: true, agent, key, value, changed: true, hash: wrote, loosened, undo: undoOffer(agent, wrote) }
+  return { success: true, engine: agent, field: key, setTo: value, altered: true, digest: wrote, loosened, undo: undoOffer(agent, wrote) }
 }
 
-export type Undone = { ok: true; agent: Agent; key: string; hash: string | null; loosened: boolean }
+/** An Undo's answer, in the wire's names. */
+export type Undone = { success: true; engine: Agent; field: string; digest: string | null; loosened: boolean }
 
-/** POST /v1/agents/settings/undo: the last change, if the file is still what it wrote. One step. */
+/** POST /api/engines/preferences/revert: the last change, if the file is still what it wrote. One step. */
 export function undoChange(body: unknown, dirs: Dirs = {}): Undone {
-  if (!isTable(body)) throw new EditRefused(400, 'bad_request', 'Send an agent and what you expect the file to be.')
-  const { agent, expected } = body
-  if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'bad_agent', 'That isn’t an agent with settings here.')
+  if (!isTable(body)) throw new EditRefused(400, 'malformed_request', 'Send an agent and what you expect the file to be.')
+  const { engine: agent, expected } = body
+  if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'unknown_engine', 'That isn’t an agent with settings here.')
   if (typeof expected !== 'string') throw new EditRefused(400, 'bad_expected', 'Say which version of the file this is for.')
   const last = readLast(agent)
   if (!last) throw new EditRefused(409, 'nothing_to_undo', 'There’s no change here to undo.')
@@ -948,7 +966,7 @@ export function undoChange(body: unknown, dirs: Dirs = {}): Undone {
     } catch {
       throw new EditRefused(409, 'nothing_to_undo', 'There’s no change here to undo.')
     }
-    if (rulesAsk.length && body.confirmed !== true) throw new EditRefused(403, 'confirm_needed', `Putting this back lets more through: ${rulesAsk.join(' ')}`)
+    if (rulesAsk.length && body.userSure !== true) throw new EditRefused(403, 'confirm_needed', `Putting this back lets more through: ${rulesAsk.join(' ')}`)
   }
   try {
     accessSync(file, constants.W_OK)
@@ -956,11 +974,11 @@ export function undoChange(body: unknown, dirs: Dirs = {}): Undone {
     throw new EditRefused(409, 'file_read_only', 'That file is read-only on the server. Nothing was written.')
   }
 
-  const to = last.before.state === 'set' ? last.before.value : null
-  const loosened = rules ? rulesAsk.length > 0 : loosens(last.key, last.after === null ? { key: last.key, state: 'unset' } : { key: last.key, state: 'set', value: last.after }, to)
+  const to = last.before.condition === 'applied' ? last.before.setTo : null
+  const loosened = rules ? rulesAsk.length > 0 : loosens(last.key, last.after === null ? { field: last.key, condition: 'unset' } : { field: last.key, condition: 'applied', setTo: last.after }, to)
   const hash = restoreLast(agent, file, cur, last)
   log(`agent settings: ${agent} ${last.key} ${last.after === null ? '(not set)' : String(last.after)} -> ${inLog(last.before)} (undo${loosened ? ', loosens' : ''})`)
-  return { ok: true, agent, key: last.key, hash, loosened }
+  return { success: true, engine: agent, field: last.key, digest: hash, loosened }
 }
 
 /** Puts the file back as [last] found it: its backup, or nothing if that change made the file. The new hash, null with no file. */

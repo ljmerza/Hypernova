@@ -342,7 +342,7 @@ function permissionChanges(a: Record<string, unknown>, b: Record<string, unknown
       else if (typeof to !== 'string' || !MODES.has(to)) add(['permissions', k], 'refused', to)
       else {
         const from = a[k]
-        const was = from === undefined ? ({ key: k, state: 'unset' } as const) : typeof from === 'string' ? ({ key: k, state: 'set', value: from } as const) : ({ key: k, state: 'unrecognised' } as const)
+        const was = from === undefined ? ({ field: k, condition: 'unset' } as const) : typeof from === 'string' ? ({ field: k, condition: 'applied', setTo: from } as const) : ({ field: k, condition: 'unrecognised' } as const)
         add(['permissions', k], loosens('permissions.defaultMode', was, to) ? 'check' : 'plain', to)
       }
     } else if ((k === 'allow' || k === 'additionalDirectories') && list(a[k]) && list(b[k])) {
@@ -439,10 +439,10 @@ export function rawRead(scopeValue: unknown, folder: string, folderLabel: string
 /** POST /api/engines/settings-file: the whole file, checked, compared, and written all at once. */
 export function rawSave(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
-    const scope = scopeOf(body.scope)
+    const scope = scopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
-    if (typeof body.text !== 'string' || body.text.length > RAW_MAX) refuse(400, 'bad_text', 'That’s too long for a settings file.')
-    const sent = body.text as string
+    if (typeof body.content !== 'string' || body.content.length > RAW_MAX) refuse(400, 'words_wrong', 'That’s too long for a settings file.')
+    const sent = body.content as string
     const bad = parseError(sent)
     if (bad) refuse(400, 'unparsable_text', `Line ${bad.line}, column ${bad.column}: that isn’t valid JSON. Nothing was written.`)
     if (!isTable(JSON.parse(sent))) refuse(400, 'not_an_object', 'A settings file is one object, in braces.')

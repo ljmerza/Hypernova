@@ -16,8 +16,8 @@ export type StartAgent = 'claude' | 'codex'
 const CLAUDE_MODES: readonly unknown[] = ['default', 'acceptEdits', 'plan', 'auto']
 
 const valueOf = (values: readonly ShownValue[], key: string): unknown => {
-  const v = values.find((s) => s.key === key)
-  return v?.state === 'set' ? v.value : undefined
+  const v = values.find((s) => s.field === key)
+  return v?.condition === 'applied' ? v.setTo : undefined
 }
 
 function claudeMode(values: readonly ShownValue[]): string {
@@ -30,13 +30,13 @@ function claudeMode(values: readonly ShownValue[]): string {
  * not set, which means that. `never` isn't carried over, and nor is `untrusted`, as a thread from here would ask less.
  */
 function codexMode(values: readonly ShownValue[]): string {
-  const approval = values.find((s) => s.key === 'approval_policy')
-  const asks = approval?.state === 'unset' || valueOf(values, 'approval_policy') === 'on-request'
+  const approval = values.find((s) => s.field === 'approval_policy')
+  const asks = approval?.condition === 'unset' || valueOf(values, 'approval_policy') === 'on-request'
   return asks && valueOf(values, 'sandbox_mode') === 'workspace-write' ? 'workspace-write' : 'read-only'
 }
 
 const fileOf = (agent: StartAgent) => (agent === 'claude' ? join(CLAUDE_DIR, 'settings.json') : join(codexHome(), 'config.toml'))
-const read = (agent: StartAgent) => (agent === 'claude' ? claudeMode(claudeSettings().values) : codexMode(codexSettings().values))
+const read = (agent: StartAgent) => (agent === 'claude' ? claudeMode(claudeSettings().readings) : codexMode(codexSettings().readings))
 
 /** When the file last changed, its permissions too (ctime). Empty: it can't be looked at. */
 function stampOf(file: string): string {

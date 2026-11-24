@@ -243,14 +243,14 @@ const refuse = (status: number, code: string, message: string): never => {
   throw new McpRefused(status, code, message)
 }
 
-/** What a request wants of [name]: its checks, the same for both agents. */
+/** What a request wants of [name]: its checks, the same for both agents. The body's names: handle, setTo, flip. */
 function wanted(body: Record<string, unknown>, removing: boolean): { name: string; value?: string; flip: boolean } {
-  const name = body.name
-  if (typeof name !== 'string' || !ENV_NAME.test(name)) refuse(400, 'bad_name', 'A name is letters, numbers and underscores, and doesn’t start with a number.')
+  const name = body.handle
+  if (typeof name !== 'string' || !ENV_NAME.test(name)) refuse(400, 'handle_wrong', 'A name is letters, numbers and underscores, and doesn’t start with a number.')
   if (removing) return { name: name as string, flip: false }
   if (body.flip === true) return { name: name as string, flip: true }
-  const value = body.value
-  if (typeof value !== 'string' || value.length > VALUE_MAX || CONTROL.test(value)) refuse(400, 'bad_value', 'That value can’t be used: it has to be one line of text.')
+  const value = body.setTo
+  if (typeof value !== 'string' || value.length > VALUE_MAX || CONTROL.test(value)) refuse(400, 'setting_wrong', 'That value can’t be used: it has to be one line of text.')
   if ((value as string).includes(MASK)) refuse(400, 'masked_value', 'That still has a mask in it. Type the new value, or leave it as it is.')
   return { name: name as string, value: value as string, flip: false }
 }
@@ -304,7 +304,7 @@ function writeClaude(file: string, scope: string, folderPath: string | null, nam
 export function claudeSet(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
     const want = wanted(body, false)
-    const scope = claudeScopeOf(body.scope)
+    const scope = claudeScopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
     const cur = readChecked(file)
     if ((cur?.hash ?? null) !== (body.expected ?? null)) throw stale()
@@ -325,7 +325,7 @@ export function claudeSet(body: Record<string, unknown>, folder: string, dir: st
 export function claudeRemove(body: Record<string, unknown>, folder: string, dir: string = CLAUDE_DIR) {
   return serial(async () => {
     const want = wanted(body, true)
-    const scope = claudeScopeOf(body.scope)
+    const scope = claudeScopeOf(body.reach)
     const file = claudeFile(scope, folder, dir)
     const cur = readChecked(file)
     if ((cur?.hash ?? null) !== (body.expected ?? null)) throw stale()
