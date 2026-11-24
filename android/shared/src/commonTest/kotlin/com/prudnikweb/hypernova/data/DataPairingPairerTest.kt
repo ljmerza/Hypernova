@@ -19,6 +19,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import com.prudnikweb.hypernova.data.DataPairingFakes.refusal
 
 /** Pairer: installId and each step of pair. */
 class DataPairingPairerTest {

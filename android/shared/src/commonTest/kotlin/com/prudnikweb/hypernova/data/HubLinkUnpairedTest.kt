@@ -38,7 +38,7 @@ class HubLinkUnpairedTest : LinkHarness() {
         pump("unpaired") { l.link.state == LinkState.Unpaired }
         val line = log().single { it.text == "failed: Unauthorized, HTTP 401" }
         assertEquals(ConnResult.Http, line.result)
-        nothingMoreReaches(l, s, 2)
+        nothingMoreReaches(l, s, 3)
     }
 
     @Test
@@ -52,7 +52,7 @@ class HubLinkUnpairedTest : LinkHarness() {
         assertEquals(ConnKind.Socket, line.kind)
         assertEquals(ConnResult.Http, line.result)
         assertEquals(0, events.connected.get())
-        nothingMoreReaches(l, s, 3)
+        nothingMoreReaches(l, s, 4)
     }
 
     @Test
@@ -63,7 +63,7 @@ class HubLinkUnpairedTest : LinkHarness() {
         l.unpair()
         assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
         pump("the socket closed on the server") { s.socketsClosed.get() == 1 }
-        nothingMoreReaches(l, s, 3)
+        nothingMoreReaches(l, s, 4)
         // A message the server still sends goes nowhere.
         runCatching { s.ws().send("{\"v\":\"late\"}") }
         settle(200)

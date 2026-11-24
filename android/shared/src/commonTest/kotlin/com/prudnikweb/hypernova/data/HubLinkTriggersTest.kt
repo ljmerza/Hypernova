@@ -29,7 +29,7 @@ class HubLinkTriggersTest : LinkHarness() {
         connect(l, s)
         s.snapshot = { gate.await(); LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
         s.ws().close(1000, "")
-        pump("the attempt to ask for the snapshot") { s.count("/v1/snapshot") == 2 }
+        pump("the attempt to ask for the snapshot") { s.count("/api/overview") == 2 }
         assertEquals(LinkState.Reconnecting, l.link.state)
         s.snapshot = { LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
     }
@@ -83,14 +83,14 @@ class HubLinkTriggersTest : LinkHarness() {
         advance(2_999)
         net.change()
         settle()
-        assertEquals(2, s.count("/v1/snapshot"))
+        assertEquals(2, s.count("/api/overview"))
         assertEquals(0, asked("the app is back"))
         assertEquals(0, asked("the network changed"))
         advance(1)
         net.change()
         pump("connected") { l.connected }
         assertEquals(1, asked("the network changed"))
-        assertEquals(3, s.count("/v1/snapshot"))
+        assertEquals(3, s.count("/api/overview"))
     }
 
     @Test
@@ -165,7 +165,7 @@ class HubLinkTriggersTest : LinkHarness() {
         assertEquals("127.0.0.1:${tls.server.port}", changed.target)
         val asking = log().single { it.text == "connecting: asking for the snapshot" }
         assertEquals(RouteKind.Local, asking.route)
-        assertEquals(1, tls.server.count("/v1/snapshot"))
+        assertEquals(1, tls.server.count("/api/overview"))
     }
 
     @Test
@@ -179,7 +179,7 @@ class HubLinkTriggersTest : LinkHarness() {
         assertEquals(RouteKind.Local, l.routeKind)
         assertFalse(logTexts().contains("the route changed: reconnecting over it"))
         assertEquals(1, logTexts().count { it.endsWith(": asking for the snapshot") })
-        assertEquals(0, s.count("/v1/snapshot"))
-        assertEquals(1, tls.server.count("/v1/snapshot"))
+        assertEquals(0, s.count("/api/overview"))
+        assertEquals(1, tls.server.count("/api/overview"))
     }
 }

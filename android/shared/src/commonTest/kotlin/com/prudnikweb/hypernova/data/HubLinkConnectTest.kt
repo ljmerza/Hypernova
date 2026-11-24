@@ -19,8 +19,8 @@ class HubLinkConnectTest : LinkHarness() {
 
         connect(l, s)
 
-        // The probe, then the snapshot, then the socket, in that order.
-        assertEquals(listOf("GET /v1/health", "GET /v1/snapshot", "GET /v1/ws"), s.paths.toList())
+        // The probe, then the version check, then the snapshot (the overview), then the socket, in that order.
+        assertEquals(listOf("GET /api/health", "GET /api/health", "GET /api/overview", "GET /api/live"), s.paths.toList())
         assertEquals(Link(LinkState.Connected), l.link)
         assertTrue(l.connected)
         assertFalse(l.away)
@@ -66,8 +66,8 @@ class HubLinkConnectTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         val all = generateSequence { s.server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS) }.toList()
-        val snap = all.first { it.path == "/v1/snapshot" }
-        val ws = all.first { it.path == "/v1/ws" }
+        val snap = all.first { it.path == "/api/overview" }
+        val ws = all.first { it.path == "/api/live" }
         assertEquals("Bearer secret-token", snap.getHeader("Authorization"))
         assertEquals("Bearer secret-token", ws.getHeader("Authorization"))
         assertEquals("websocket", ws.getHeader("Upgrade"))

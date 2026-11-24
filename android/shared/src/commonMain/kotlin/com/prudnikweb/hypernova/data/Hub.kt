@@ -25,6 +25,7 @@ data class Link(
     val retrying: Boolean = false,
     val tried: RouteReport? = null,
     val failedOver: RouteKind? = null,
+    val offer: AppUpdate? = null,
 )
 
 sealed interface Answer {
@@ -241,10 +242,10 @@ class SwitchAsked(message: String, val title: String?, val warning: List<String>
     companion object {
         /** A 409 `confirm_switch` as the question it asks; null for any other refusal. */
         fun of(e: ApiException): SwitchAsked? {
-            if (e.status != 409 || e.code != "confirm_switch") return null
+            if (e.status != 409 || e.code != CONFIRM_SWITCH) return null
             val err = e.error
-            val title = (err?.opt("title") as? String)?.takeIf { it.isNotBlank() }
-            val list = err?.opt("warning") as? JSONArray
+            val title = (err?.opt(KEY_TITLE) as? String)?.takeIf { it.isNotBlank() }
+            val list = err?.opt(KEY_WARNING) as? JSONArray
             val warning = ArrayList<String>()
             if (list != null) {
                 for (i in 0 until list.length()) {
@@ -256,5 +257,10 @@ class SwitchAsked(message: String, val title: String?, val warning: List<String>
             }
             return SwitchAsked(e.serverMessage.orEmpty(), title, warning)
         }
+
+        /** The refusal's cause, and its fields (wire context `Error`, protocol 2). */
+        private const val CONFIRM_SWITCH = "confirm_switch"
+        private const val KEY_TITLE = "heading"
+        private const val KEY_WARNING = "caution"
     }
 }

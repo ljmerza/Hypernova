@@ -261,7 +261,10 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
     val socketsClosed = AtomicInteger()
     val release = CountDownLatch(1)
 
-    @Volatile var health: () -> MockResponse = { MockResponse().setBody("{\"ok\":true}") }
+    /** `GET /api/health`, the version check (and the router's first probe): a protocol 2 server by default. */
+    @Volatile var health: (RecordedRequest) -> MockResponse = { json(healthJson()) }
+    /** `GET /v1/health`, the legacy door every server keeps for older apps: only its status is ever looked at. */
+    @Volatile var oldHealth: (RecordedRequest) -> MockResponse = { json("{\"ok\":true}") }
     @Volatile var snapshot: () -> MockResponse = { json(snapshotJson()) }
     @Volatile var socket: () -> MockResponse = { MockResponse().withWebSocketUpgrade(listener) }
     /** Device certificates this server issued, in order. */
@@ -275,6 +278,8 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
     @Volatile var deviceId: () -> String? = { null }
     /** Certificate requests that came without a `csr` (or with a blank one). */
     val csrMissing = AtomicInteger()
+    /** Each counted request's `Protocol` header (null: none), in order. */
+    val protocols = CopyOnWriteArrayList<Pair<String, String?>>()
     /**
      * Requests from another program (any whose `User-Agent` doesn't start with `okhttp/`), as `"<METHOD> <path>"`
      * without the query, in arrival order. Each was answered 404 and touched nothing else: not [paths], [total],
@@ -303,12 +308,14 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
                     return MockResponse().setResponseCode(404)
                 }
                 paths += "${request.method} $path"
+                protocols += "${request.method} $path" to request.getHeader("Protocol")
                 clientCerts += path to (request.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)
                 return when (path) {
-                    "/v1/health" -> health()
-                    "/v1/snapshot" -> snapshot()
-                    "/v1/ws" -> socket()
-                    "/v1/device/cert" -> cert(request)
+                    HEALTH -> health(request)
+                    OLD_HEALTH -> oldHealth(request)
+                    OVERVIEW -> snapshot()
+                    LIVE -> socket()
+                    CERT, STAND_IN_CERT -> cert(request)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -324,6 +331,9 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
     val port: Int get() = server.port
 
     fun count(path: String): Int = paths.count { it.endsWith(" $path") }
+
+    /** Requests for a device certificate, on either of the routes [issue] answers. */
+    fun certCount(): Int = count(CERT) + count(STAND_IN_CERT)
     val total: Int get() = paths.size
 
     /** The newest socket the server holds. */
@@ -331,12 +341,17 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
 
     /**
      * Issues a device certificate signed by [LinkDeviceCa] for the key [deviceKey] gives (the test's own
-     * [LinkDeviceKeys]), named [deviceId] (the pairing's). The request's `csr` is only checked to be present,
-     * non-empty text: it is never decoded or parsed.
+     * [LinkDeviceKeys]), named [deviceId] (the pairing's). The request's certificate request is only checked to be
+     * present, non-empty text: it is never decoded or parsed.
+     *
+     * Protocol 2's route is [CERT], with `{certRequest}` and the answer's `certificate`, `authority`: what the
+     * host's real `DeviceCertStore` sends and reads. `host/Host.kt`'s stand-in store (which these tests can't change)
+     * still posts to [STAND_IN_CERT] with `{csr}` and reads `cert`, `ca`, so that route is answered in its words.
      */
     fun issue(request: RecordedRequest): MockResponse {
+        val standIn = request.path.orEmpty().substringBefore('?') == STAND_IN_CERT
         val body = runCatching { JSONObject(request.body.readUtf8()) }.getOrNull()
-        val csr = body?.opt("csr")
+        val csr = body?.opt(if (standIn) "csr" else "certRequest")
         if (csr !is String || csr.isBlank()) {
             csrMissing.incrementAndGet()
             return refuse(400, "no_csr")
@@ -345,16 +360,20 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
         val id = deviceId() ?: return refuse(500, "no_device_id")
         val c = LinkDeviceCa.issue(key, id)
         issued += c
-        return json(JSONObject().put("cert", LinkDeviceCa.b64(c)).put("ca", LinkDeviceCa.b64(LinkDeviceCa.held.certificate)).toString())
+        val cert = LinkDeviceCa.b64(c)
+        val ca = LinkDeviceCa.b64(LinkDeviceCa.held.certificate)
+        val answer = if (standIn) JSONObject().put("cert", cert).put("ca", ca) else JSONObject().put("certificate", cert).put("authority", ca)
+        return json(answer.toString())
     }
 
     /** The client certificate the newest request to [path] came with. */
     fun clientCert(path: String): X509Certificate? = clientCerts.last { it.first == path }.second
 
+    /** A refusal as protocol 2 sends it: `{"refusal": {"cause", "sentence"}}`. */
     fun refuse(code: Int, errorCode: String? = null): MockResponse {
-        val err = JSONObject().put("message", "refused")
-        if (errorCode != null) err.put("code", errorCode)
-        return MockResponse().setResponseCode(code).setBody(JSONObject().put("error", err).toString())
+        val err = JSONObject().put("sentence", "refused")
+        if (errorCode != null) err.put("cause", errorCode)
+        return MockResponse().setResponseCode(code).setBody(JSONObject().put("refusal", err).toString())
     }
 
     fun shutdown() {
@@ -364,24 +383,42 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
     }
 
     companion object {
+        // The server's routes (protocol 2), and the legacy health door it keeps.
+        const val HEALTH = "/api/health"
+        const val OLD_HEALTH = "/v1/health"
+        const val OVERVIEW = "/api/overview"
+        const val LIVE = "/api/live"
+        const val CERT = "/api/phones/certificate"
+        /** The route `host/Host.kt`'s stand-in `DeviceCertStore` still posts to (see [issue]). */
+        const val STAND_IN_CERT = "/v1/device/cert"
+
         fun json(body: String): MockResponse = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
-        fun snapshotJson(name: String = "Studio", lan: JSONObject? = null): String {
-            val o = JSONObject()
-                .put("mac", JSONObject().put("id", "mac-1").put("name", name))
-                .put("sessions", org.json.JSONArray())
-                .put("approvals", org.json.JSONArray())
-                .put("projects", org.json.JSONArray())
-                .put("providers", org.json.JSONArray())
-            if (lan != null) o.put("lan", lan)
+        /** `GET /api/health`'s answer: the protocol the server speaks and, when given, the Android app it offers. */
+        fun healthJson(version: Int = 2, offerBuild: Int? = null, offerRelease: String? = null): String {
+            val o = JSONObject().put("success", true).put("wireVersion", version).put("handle", "server")
+            if (offerBuild != null) o.put("latestApk", JSONObject().put("build", offerBuild).put("release", offerRelease))
             return o.toString()
         }
 
+        /** `GET /api/overview`'s answer (the old snapshot), in protocol 2's names. */
+        fun snapshotJson(name: String = "Studio", lan: JSONObject? = null): String {
+            val o = JSONObject()
+                .put("computer", JSONObject().put("ref", "mac-1").put("handle", name))
+                .put("chats", org.json.JSONArray())
+                .put("permits", org.json.JSONArray())
+                .put("workspaces", org.json.JSONArray())
+                .put("backends", org.json.JSONArray())
+            if (lan != null) o.put("localNet", lan)
+            return o.toString()
+        }
+
+        /** The overview's `localNet` (context `Lan`). */
         fun lanJson(port: Int, fingerprint: String, deviceCert: Boolean): JSONObject = JSONObject()
-            .put("port", port)
-            .put("addresses", org.json.JSONArray().put("127.0.0.1"))
-            .put("fingerprint", fingerprint)
-            .put("deviceCert", deviceCert)
+            .put("listenOn", port)
+            .put("ips", org.json.JSONArray().put("127.0.0.1"))
+            .put("certHash", fingerprint)
+            .put("hasDeviceCertificate", deviceCert)
     }
 }
 
