@@ -92,7 +92,7 @@ class AgentsLiveTest {
 
         // The next ask carries the cursor; the answer is only a changed reply and a new line.
         val changedId = first[1].id
-        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event(changedId, "Reading it again.")).put(event("ev-new", "Found it."))).put("caret", "cursor-2").put("full", false))
+        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event(changedId, "Reading it again.")).put(event("ev-new", "Found it."))).put("pageMark", "cursor-2").put("whole", false))
         val second = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
         assertEquals("most=300&fromMark=cursor", daemon.calls("GET", EVENTS).last().query)
         assertEquals(first.map { it.id } + "ev-new", second.map { it.id })
@@ -100,7 +100,7 @@ class AgentsLiveTest {
         assertSame("the task is kept as it was", first[0], second[0])
 
         // Nothing changed: the same list comes back, so the screen doesn't rebuild.
-        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray()).put("caret", "cursor-3").put("full", false))
+        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray()).put("pageMark", "cursor-3").put("whole", false))
         val third = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
         assertEquals("most=300&fromMark=cursor-2", daemon.calls("GET", EVENTS).last().query)
         assertSame(second, third)
@@ -113,7 +113,7 @@ class AgentsLiveTest {
         val ended = Fixtures.json("ws-agent")
         ended.getJSONObject("worker").put("progress", "finished").put("recentTime", 1_900_000_000_000L)
         rig.push(ended) { !rig.hub.agents(MAIN).agents.getValue(PLAIN).running }
-        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event("only", "The report."))).put("caret", "c"))
+        daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event("only", "The report."))).put("pageMark", "c"))
         val whole = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
         assertEquals("no cursor: the whole of it", "most=300", daemon.calls("GET", EVENTS).last().query)
         assertEquals(listOf("only"), whole.map { it.id })

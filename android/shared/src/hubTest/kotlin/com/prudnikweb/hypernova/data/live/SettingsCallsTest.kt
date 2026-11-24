@@ -441,7 +441,7 @@ class SettingsCallsTest {
         assertFalse(b.has("ref"))
         // What came back: the provider (in the hub's list at once), its check, the key kept.
         assertEquals("prov-gateway", saved.provider.id)
-        assertEquals(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1_800_000_000_000L), saved.check)
+        assertEquals(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1_800_000_000_000L), saved.check)
         assertFalse(saved.keyDropped)
         assertEquals(listOf("prov-gateway"), rig.hub.providers.filter { !it.builtIn }.map { it.id })
     }
@@ -534,12 +534,12 @@ class SettingsCallsTest {
         assertEquals(Account.Login("launching", null, false, null), rig.hub.account.login)
         // The page to open, from the socket.
         val page = fixture("ws-account-sign-in")
-        rig.push(page) { rig.hub.account.login?.state == "waiting_code" }
+        rig.push(page) { rig.hub.account.login?.state == "code_awaited" }
         assertEquals(page.getJSONObject("identity").getJSONObject("signinFlow").getString("link"), rig.hub.account.login?.url)
         // The code as copied, trimmed.
         answer("POST", "/api/identity/signin/passcode", "rest-account-login-code")
         assertTrue(rig.call { rig.hub.sendSignInCode("  AuthCode0123#FakeState1x  ") }.isSuccess)
-        assertEquals("AuthCode0123#FakeState1x", last("POST", "/api/identity/signin/passcode").json.getString("cause"))
+        assertEquals("AuthCode0123#FakeState1x", last("POST", "/api/identity/signin/passcode").json.getString("passcode"))
         // Cancel: the sign-in is off the phone at once, before the server's account arrives.
         answer("DELETE", "/api/identity/signin", "rest-account-login-cancel")
         assertTrue(rig.call { rig.hub.cancelSignIn() }.isSuccess)
@@ -675,8 +675,8 @@ class SettingsCallsTest {
 
     @Test fun aNewSessionLaterPostsTheFormAndBypassSaysItWasConfirmed() {
         connect()
-        daemon.ok("POST", "/api/later", JSONObject().put("item", JSONObject()))
-        daemon.ok("POST", "/api/workspaces", JSONObject().put("project", JSONObject().put("path", "/p/new")))
+        daemon.ok("POST", "/api/later", JSONObject().put("planned", JSONObject()))
+        daemon.ok("POST", "/api/workspaces", JSONObject().put("workspace", JSONObject().put("location", "/p/new")))
         val whenJson = """{"category":"cap_hit"}"""
         assertTrue(rig.call { rig.hub.addDeferredNewSession("/p/a", "codex", "read-only", "Do it.", whenJson, listOf("/a/one.png")) }.isSuccess)
         val body = last("POST", "/api/later").json
