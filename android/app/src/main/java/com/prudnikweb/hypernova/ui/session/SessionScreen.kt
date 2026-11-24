@@ -512,7 +512,7 @@ private fun SsnChat(
                 ChatStatusBar(hub, session, panel, Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { headPx.intValue })
 
                 // 10. The terminal-session note.
-                val noteShows = !hasTerm && draft.isNotBlank() && session.origin == "terminal" && session.phase != Phase.Ended
+                val noteShows = !hasTerm && draft.isNotBlank() && session.origin == "tty" && session.phase != Phase.Ended
                 if (noteShows) {
                     HText(stringResource(R.string.terminal_session_note), Modifier.padding(top = CARD_ROOM / 2), style = Type.small, color = HN.inkDim)
                 }
