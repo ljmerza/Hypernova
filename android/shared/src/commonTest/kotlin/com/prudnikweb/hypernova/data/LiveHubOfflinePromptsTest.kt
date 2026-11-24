@@ -12,7 +12,7 @@ class LiveHubOfflinePromptsTest {
     @After
     fun tearDown() = rig.close()
 
-    private fun prompts() = rig.server.requests.filter { it.method == "POST" && it.route.endsWith("/prompt") }
+    private fun prompts() = rig.server.requests.filter { it.method == "POST" && it.route.endsWith("/say") }
 
     @Test
     fun promptsTypedBeforeTheLinkIsUpWaitThenGoInOrderWhenTheSocketOpens() {
@@ -33,12 +33,12 @@ class LiveHubOfflinePromptsTest {
         rig.pump("every prompt to go") { prompts().size == 3 && hub.waitingCount("s1") == 0 && hub.waitingCount("s2") == 0 }
 
         val sent = prompts()
-        val s1 = sent.filter { it.route == "/v1/sessions/s1/prompt" }
-        assertEquals(listOf("first for s1", "second for s1"), s1.map { it.json.getString("text") })
-        assertEquals("each goes under its waiting id", waiting.map { it.waitingId }, s1.map { it.json.getString("clientId") })
-        assertTrue(sent.all { it.json.optBoolean("hold") && !it.json.has("replace") })
-        assertEquals("one for s2", sent.single { it.route == "/v1/sessions/s2/prompt" }.json.getString("text"))
-        val ws = rig.server.requests.indexOfFirst { it.route == "/v1/ws" }
+        val s1 = sent.filter { it.route == "/api/chats/s1/say" }
+        assertEquals(listOf("first for s1", "second for s1"), s1.map { it.json.getString("content") })
+        assertEquals("each goes under its waiting id", waiting.map { it.waitingId }, s1.map { it.json.getString("sendRef") })
+        assertTrue(sent.all { it.json.optBoolean("park") && !it.json.has("overwrite") })
+        assertEquals("one for s2", sent.single { it.route == "/api/chats/s2/say" }.json.getString("content"))
+        val ws = rig.server.requests.indexOfFirst { it.route == "/api/live" }
         assertTrue("only once the socket opened", rig.server.requests.indexOf(sent.first()) > ws)
         assertTrue(hub.waiting("s1").isEmpty())
     }
@@ -49,7 +49,7 @@ class LiveHubOfflinePromptsTest {
         rig.connect(hub)
         assertEquals(Result.success("s1"), rig.call { hub.send("s1", "right now") })
         assertEquals(0, hub.waitingCount("s1"))
-        assertEquals("right now", prompts().single().json.getString("text"))
+        assertEquals("right now", prompts().single().json.getString("content"))
     }
 
     @Test
@@ -66,7 +66,7 @@ class LiveHubOfflinePromptsTest {
         hub.foreground(true)
         rig.pump("the prompt to go") { prompts().size == 1 && hub.waitingCount("s2") == 0 }
         assertEquals(2, rig.server.opened.get())
-        assertEquals("while away", prompts().single().json.getString("text"))
+        assertEquals("while away", prompts().single().json.getString("content"))
     }
 
     @Test
@@ -83,6 +83,6 @@ class LiveHubOfflinePromptsTest {
         rig.connect(hub)
         rig.pump("the edited prompt") { prompts().size == 1 && hub.waitingCount("s1") == 0 }
         rig.idle(200)
-        assertEquals(listOf("draft, edited"), prompts().map { it.json.getString("text") })
+        assertEquals(listOf("draft, edited"), prompts().map { it.json.getString("content") })
     }
 }

@@ -39,7 +39,7 @@ class LiveHubConnectingTest {
     fun theSnapshotFillsSessionsUsageMacSyncedAndApprovalsThenTheSocketOpens() {
         rig.server.snapshot = LiveJson.snapshot(
             sessions = listOf(
-                LiveJson.session("s1", "Fix the parser", state = "needs_you") { put("pendingApprovalIds", org.json.JSONArray().put("a1")) },
+                LiveJson.session("s1", "Fix the parser", state = "your_turn") { put("openPermitRefs", org.json.JSONArray().put("a1")) },
                 LiveJson.session("s2", "Write the docs", at = LiveJson.NOW - 120_000),
             ),
             approvals = listOf(LiveJson.approval("a1", "s1", "npm test")),
@@ -52,7 +52,7 @@ class LiveHubConnectingTest {
         assertEquals("Fix the parser", hub.sessions[0].name)
         assertEquals(SessionState.NeedsYou, hub.sessions[0].state)
         // Which window the first meter shows is the host's UsageWindow's to say.
-        val wire = Wire.usage(rig.server.snapshot.getJSONObject("usage"))!!
+        val wire = Wire.usage(rig.server.snapshot.getJSONObject("allowance"))!!
         val reported = UsageWindow.fiveHourReported(wire.fiveHour, wire.sevenDay)
         assertEquals(if (reported) 0.25f else 0.40f, hub.usage.fiveHour, 0.001f)
         assertEquals(0.40f, hub.usage.sevenDay, 0.001f)
@@ -74,13 +74,16 @@ class LiveHubConnectingTest {
         assertEquals("1.2.3", mac.daemonVersion)
         assertEquals(Mac.LINUX, mac.platform)
 
-        // The probe, then the snapshot, then the socket; all with the pairing's token.
+        // The version check, then the overview, then the live feed; all with the pairing's token.
         val routes = rig.server.requests.map { it.route }
-        assertTrue(routes.indexOf("/v1/health") < routes.indexOf("/v1/snapshot"))
-        assertTrue(routes.indexOf("/v1/snapshot") < routes.indexOf("/v1/ws"))
-        assertEquals("Bearer ${LiveRig.TOKEN}", rig.server.seen("GET", "/v1/snapshot").single().auth)
-        assertEquals("Bearer ${LiveRig.TOKEN}", rig.server.seen("GET", "/v1/ws").single().auth)
+        assertTrue(routes.indexOf("/api/health") >= 0)
+        assertTrue(routes.lastIndexOf("/api/health") < routes.indexOf("/api/overview"))
+        assertTrue(routes.indexOf("/api/overview") < routes.indexOf("/api/live"))
+        assertEquals("Bearer ${LiveRig.TOKEN}", rig.server.seen("GET", "/api/overview").single().auth)
+        assertEquals("Bearer ${LiveRig.TOKEN}", rig.server.seen("GET", "/api/live").single().auth)
         assertEquals(1, rig.server.opened.get())
+        // Protocol 2: every request the app made, the socket's upgrade included, said so.
+        assertEquals(rig.server.requests.map { "2" }, rig.server.requests.map { it.protocol })
     }
 
     @Test
@@ -90,15 +93,55 @@ class LiveHubConnectingTest {
         assertEquals("heard when the socket opened", LiveJson.NOW, hub.lastHeardAt)
 
         rig.now += 5_000
-        rig.push("""{"t":"agent_settings"}""") { hub.agentSettingsVersion == 1 }
+        rig.push("""{"topic":"preferences.changed"}""") { hub.agentSettingsVersion == 1 }
         assertEquals(LiveJson.NOW + 5_000, hub.lastHeardAt)
 
         rig.now += 7_000
-        rig.push("""{"t":"ping"}""") { rig.server.fromClient.contains("""{"t":"pong"}""") }
+        rig.push(LiveJson.BEAT) { rig.server.fromClient.contains(LiveJson.BEAT_BACK) }
         assertEquals(LiveJson.NOW + 12_000, hub.lastHeardAt)
 
         rig.now += 3_000
-        rig.push("""{"t":"something-new"}""") { hub.lastHeardAt == LiveJson.NOW + 15_000 }
+        rig.push("""{"topic":"something.new"}""") { hub.lastHeardAt == LiveJson.NOW + 15_000 }
+    }
+
+    @Test
+    fun aServerOnANewerProtocolOffersItsNewerAppAsTheHubsAppUpdate() {
+        // Change 4: the version check says protocol 3 and offers build 200, above this app's 100.
+        rig.server.health = LiveJson.health(wireVersion = 3, offer = LiveJson.offer(200, "2.0.0"))
+        val hub = rig.make()
+        assertNull("nothing offered before the check", hub.appUpdate)
+        hub.start()
+        rig.pump("the check to fail") { hub.link.problem == Problem.AppOutdated }
+        val expected = WireCheck.Fit(3, "studio", 200, "2.0.0").offer(rig.server.baseUrl)
+        assertEquals(AppUpdate("2.0.0", 200, rig.server.baseUrl + "/download/android"), expected)
+        assertEquals(expected, hub.link.offer)
+        assertEquals("the hub's app update is the link's offer", expected, hub.appUpdate)
+        assertFalse(hub.synced)
+        assertEquals("the overview it can't read isn't asked for", 0, rig.server.count("GET", "/api/overview"))
+        assertEquals(0, rig.server.opened.get())
+    }
+
+    @Test
+    fun anOfferNoNewerThanThisAppIsNoAppUpdate() {
+        // Protocol 3 again, but the build offered is this app's own (100): the state's app update stands (none).
+        rig.server.health = LiveJson.health(wireVersion = 3, offer = LiveJson.offer(100, "1.0.0"))
+        val hub = rig.make()
+        hub.start()
+        rig.pump("the check to fail") { hub.link.problem == Problem.AppOutdated }
+        assertEquals(100, hub.link.offer?.versionCode)
+        assertNull(hub.appUpdate)
+    }
+
+    @Test
+    fun onProtocolTwoTheAppUpdateIsTheOverviewsOffer() {
+        // The check offers a newer build too, but the link is up: the app update is the state's, from the overview.
+        rig.server.health = LiveJson.health(offer = LiveJson.offer(300, "3.0.0"))
+        rig.server.snapshot = LiveJson.snapshot(app = LiveJson.offer(200, "2.0.0"))
+        val hub = rig.make()
+        rig.connect(hub)
+        assertNull(hub.link.problem)
+        assertEquals(200, hub.appUpdate?.versionCode)
+        assertEquals("srv-1", hub.appUpdate?.server)
     }
 
     @Test
@@ -106,7 +149,7 @@ class LiveHubConnectingTest {
         rig.server.snapshotStatus = 500
         val hub = rig.make()
         hub.start()
-        rig.pump("two failures") { rig.server.count("GET", "/v1/snapshot") >= 2 && hub.link.retryAt != null }
+        rig.pump("two failures") { rig.server.count("GET", "/api/overview") >= 2 && hub.link.retryAt != null }
         assertFalse(hub.synced)
         assertFalse(hub.mac.online)
         assertEquals(0, rig.server.opened.get())
@@ -120,8 +163,8 @@ class LiveHubConnectingTest {
         val listener = LiveServer(tls = cert)
         try {
             val pin = MessageDigest.getInstance("SHA-256").digest(cert.certificate.encoded).joinToString("") { "%02x".format(it) }
-            val lan = JSONObject().put("port", listener.port).put("addresses", org.json.JSONArray().put("127.0.0.1"))
-                .put("fingerprint", pin).put("deviceCert", true)
+            val lan = JSONObject().put("listenOn", listener.port).put("ips", org.json.JSONArray().put("127.0.0.1"))
+                .put("certHash", pin).put("hasDeviceCertificate", true)
             rig.server.snapshot = LiveJson.snapshot(lan = lan)
             listener.snapshot = rig.server.snapshot
             rig.platform.net.netKind = NetKind.Wifi
@@ -136,8 +179,8 @@ class LiveHubConnectingTest {
             assertTrue(mac.online)
             assertEquals(Mac.VIA_LOCAL, mac.via)
             assertEquals("https://127.0.0.1:${listener.port}", mac.url)
-            assertTrue(listener.count("GET", "/v1/health") >= 1)
-            assertEquals("the snapshot came again over Local", 1, listener.count("GET", "/v1/snapshot"))
+            assertTrue(listener.count("GET", "/api/health") >= 1)
+            assertEquals("the snapshot came again over Local", 1, listener.count("GET", "/api/overview"))
             assertNull(hub.link.problem)
         } finally {
             listener.close()

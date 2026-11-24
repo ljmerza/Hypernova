@@ -33,10 +33,10 @@ class LiveHubDelegationTest {
     @Test
     fun setModeGoesToTheServerAndItsAnswerToTheState() {
         val hub = connected()
-        rig.server.reply("POST", "/v1/sessions/s1/mode", 200,
-            JSONObject().put("applies", "next_turn").put("session", LiveJson.session("s1", "Fix the parser") { put("permissionMode", "plan") }).toString())
+        rig.server.reply("POST", "/api/chats/s1/ask-mode", 200,
+            JSONObject().put("takesEffect", "following_round").put("chat", LiveJson.session("s1", "Fix the parser") { put("askMode", "plan") }).toString())
         assertEquals(Result.success(true), rig.call { hub.setMode("s1", "plan") })
-        assertEquals("plan", rig.server.seen("POST", "/v1/sessions/s1/mode").single().json.getString("permissionMode"))
+        assertEquals("plan", rig.server.seen("POST", "/api/chats/s1/ask-mode").single().json.getString("askMode"))
         assertEquals("plan", hub.session("s1")?.mode)
     }
 
@@ -44,11 +44,11 @@ class LiveHubDelegationTest {
     fun reopenPostsResumeAndResolvesTheSessionInTheAnswer() {
         // Change 2: reopen is the actions' (HubCalls.reopen), not the interface's unsupported failure.
         val hub = connected()
-        rig.server.reply("POST", "/v1/sessions/s1/resume", 200,
-            JSONObject().put("session", LiveJson.session("s1r", "Fix the parser, reopened", at = LiveJson.NOW)).toString())
+        rig.server.reply("POST", "/api/chats/s1/pick-up", 200,
+            JSONObject().put("chat", LiveJson.session("s1r", "Fix the parser, reopened", at = LiveJson.NOW)).toString())
         assertEquals(Result.success("s1r"), rig.call { hub.reopen("s1") })
-        assertEquals(1, rig.server.count("POST", "/v1/sessions/s1/resume"))
-        assertEquals(0, rig.server.count("POST", "/v1/sessions/s1/continue"))
+        assertEquals(1, rig.server.count("POST", "/api/chats/s1/pick-up"))
+        assertEquals(0, rig.server.count("POST", "/api/chats/s1/proceed"))
         assertNotNull("the answer's session is the state's", hub.session("s1r"))
     }
 
@@ -59,47 +59,47 @@ class LiveHubDelegationTest {
         assertEquals(listOf("a1", "a2"), hub.waitingAsks("s1").map { it.id })
 
         assertTrue(rig.call { hub.answerApproval("a1", Answer.Allow) })
-        assertEquals("allow", rig.server.seen("POST", "/v1/approvals/a1").single().json.getString("decision"))
+        assertEquals("grant", rig.server.seen("POST", "/api/permits/a1").single().json.getString("verdict"))
         assertEquals(listOf("a2"), hub.pendingApprovals.map { it.id })
 
         val sent = hub.answerSent("a2", Answer.Deny)
         assertEquals(listOf<String>(), hub.waitingAsks("s1").map { it.id }) // marked answered at once
         assertEquals(NotifySent.Ok, rig.call { sent.await() })
-        assertEquals("deny", rig.server.seen("POST", "/v1/approvals/a2").single().json.getString("decision"))
+        assertEquals("refuse", rig.server.seen("POST", "/api/permits/a2").single().json.getString("verdict"))
 
-        rig.server.reply("POST", "/v1/approvals/a3", 409, """{"error":{"code":"resolved","message":"gone"}}""")
+        rig.server.reply("POST", "/api/permits/a3", 409, LiveJson.refusal("settled_already", "gone"))
         assertEquals(NotifySent.Moved, rig.call { hub.answerSent("a3", Answer.Always).await() })
 
-        rig.server.reply("POST", "/v1/approvals/a4", 200, "{}")
+        rig.server.reply("POST", "/api/permits/a4", 200, "{}")
         val async = hub.answerAsync("a4", Answer.Session)
         assertTrue(rig.call { async.await() })
-        assertEquals("session", rig.server.seen("POST", "/v1/approvals/a4").single().json.getString("decision"))
+        assertEquals("chat", rig.server.seen("POST", "/api/permits/a4").single().json.getString("verdict"))
     }
 
     @Test
     fun answerMenuFromPostsTheChoiceAndSaysWhenTheMenuMoved() {
         val hub = connected()
         assertEquals(NotifySent.Ok, rig.call { hub.answerMenuFrom("s1", "m1", 2, 1234L) })
-        val body = rig.server.seen("POST", "/v1/sessions/s1/menu").single().json
-        assertEquals("m1", body.getString("menuId"))
-        assertEquals(2, body.getInt("choice"))
-        assertEquals(1234L, body.getLong("shownAt"))
+        val body = rig.server.seen("POST", "/api/chats/s1/dialog").single().json
+        assertEquals("m1", body.getString("dialogRef"))
+        assertEquals(2, body.getInt("selection"))
+        assertEquals(1234L, body.getLong("appearTime"))
 
-        rig.server.reply("POST", "/v1/sessions/s2/menu", 409, """{"error":{"code":"menu_gone","message":"gone"}}""")
+        rig.server.reply("POST", "/api/chats/s2/dialog", 409, LiveJson.refusal("dialog_closed", "gone"))
         assertEquals(NotifySent.Moved, rig.call { hub.answerMenuFrom("s2", "m2", 0, null) })
-        assertFalse(rig.server.seen("POST", "/v1/sessions/s2/menu").single().json.has("shownAt"))
+        assertFalse(rig.server.seen("POST", "/api/chats/s2/dialog").single().json.has("appearTime"))
 
         assertTrue(rig.call { hub.answerMenu("s1", "m3", null) }.isSuccess)
-        assertTrue(rig.server.seen("POST", "/v1/sessions/s1/menu").last().json.getBoolean("cancel"))
+        assertTrue(rig.server.seen("POST", "/api/chats/s1/dialog").last().json.getBoolean("backOut"))
     }
 
     @Test
     fun forgetDeletesThisDevice() {
         val hub = connected()
         assertTrue(rig.call { hub.forget() }.isSuccess)
-        assertEquals(1, rig.server.count("DELETE", "/v1/devices/me"))
+        assertEquals(1, rig.server.count("DELETE", "/api/phones/self"))
 
-        rig.server.reply("DELETE", "/v1/devices/me", 500, """{"error":{"code":"x","message":"no"}}""")
+        rig.server.reply("DELETE", "/api/phones/self", 500, LiveJson.refusal("x", "no"))
         assertTrue(rig.call { hub.forget() }.isFailure)
     }
 
@@ -107,36 +107,37 @@ class LiveHubDelegationTest {
     fun modelsAndOtherReadsComeFromTheServer() {
         // Each answer is read by the host's own reader: the expected value is that reader's result on the same answer.
         val hub = connected()
-        val modelsAnswer = """{"providers":[{"providerId":"anthropic","source":"server"},{"providerId":"p2","source":"provider","error":"offline"}]}"""
-        rig.server.reply("GET", "/v1/models", 200, modelsAnswer)
+        val modelsAnswer = """{"backends":[{"backendRef":"anthropic","comesFrom":"stock"},{"backendRef":"p2","comesFrom":"config_file","trouble":"offline"}]}"""
+        rig.server.reply("GET", "/api/llms", 200, modelsAnswer)
         assertEquals(ModelCatalog.wire(JSONObject(modelsAnswer)), rig.call { hub.models() }.getOrThrow())
-        assertEquals(1, rig.server.count("GET", "/v1/models"))
+        assertEquals(1, rig.server.count("GET", "/api/llms"))
 
-        val hitsAnswer = """{"hits":[{"id":"s1","snippet":"parser"}],"partial":true}"""
-        rig.server.reply("GET", "/v1/history/search", 200, hitsAnswer)
+        val hitsAnswer = """{"hits":[{"ref":"s1","snippet":"parser"}],"incomplete":true}"""
+        rig.server.reply("GET", "/api/past/find", 200, hitsAnswer)
         assertEquals(HistorySearch.wire(JSONObject(hitsAnswer)), rig.call { hub.searchHistory(" parser ") }.getOrThrow())
-        assertEquals("/v1/history/search?q=parser", rig.server.seen("GET", "/v1/history/search").single().path)
+        assertEquals("/api/past/find?find=parser", rig.server.seen("GET", "/api/past/find").single().path)
 
-        val filesAnswer = """{"path":"/home/me","total":3}"""
-        rig.server.reply("GET", "/v1/files", 200, filesAnswer)
+        val filesAnswer = """{"location":"/home/me","count":3}"""
+        rig.server.reply("GET", "/api/listing", 200, filesAnswer)
         assertEquals(parseFolderPage(JSONObject(filesAnswer), "/home/me"), rig.call { hub.files("/home/me") }.getOrThrow())
-        assertEquals("/v1/files?path=%2Fhome%2Fme", rig.server.seen("GET", "/v1/files").single().path)
+        assertEquals("/api/listing?location=%2Fhome%2Fme", rig.server.seen("GET", "/api/listing").single().path)
 
-        val foldersAnswer = """{"path":"/home/me/Projects","home":"/home/me"}"""
-        rig.server.reply("GET", "/v1/folders", 200, foldersAnswer)
+        val foldersAnswer = """{"location":"/home/me/Projects","userDir":"/home/me"}"""
+        rig.server.reply("GET", "/api/directories", 200, foldersAnswer)
         assertEquals(FolderPick.wire(JSONObject(foldersAnswer)), rig.call { hub.folders("/home/me/Projects") }.getOrThrow())
+        assertEquals("/api/directories?location=%2Fhome%2Fme%2FProjects", rig.server.seen("GET", "/api/directories").single().path)
 
-        val codexAnswer = """{"models":[{"value":"gpt-5","name":"GPT-5","isDefault":true}]}"""
-        rig.server.reply("GET", "/v1/codex/models", 200, codexAnswer)
+        val codexAnswer = """{"llms":[{"setTo":"gpt-5","handle":"GPT-5","isUsual":true}]}"""
+        rig.server.reply("GET", "/api/codex-engine/llms", 200, codexAnswer)
         assertEquals(CodexWire.models(JSONObject(codexAnswer)), rig.call { hub.codexModels() }.getOrThrow())
 
-        rig.server.reply("POST", "/v1/account/check", 200, """{"account":{"state":"limited","since":3}}""")
+        rig.server.reply("POST", "/api/identity/verify", 200, """{"identity":{"condition":"capped","beganTime":3}}""")
         assertTrue(rig.call { hub.checkAccount() }.isSuccess)
-        assertEquals("limited", hub.account.state)
+        assertEquals("capped", hub.account.state)
 
-        rig.server.reply("GET", "/v2/activity?period=week", 200, """{"sessions":4}""")
-        assertEquals(Fetched.Report("""{"sessions":4}"""), rig.call { hub.activityReport(Period.Week) })
-        rig.server.reply("GET", "/v2/activity?period=year", 404, "{}")
+        rig.server.reply("GET", "/api/stats?span=last7", 200, """{"chats":4}""")
+        assertEquals(Fetched.Report("""{"chats":4}"""), rig.call { hub.activityReport(Period.Week) })
+        rig.server.reply("GET", "/api/stats?span=sinceJanuary", 404, "{}")
         assertEquals(Fetched.TooOld, rig.call { hub.activityReport(Period.Year) })
     }
 
@@ -144,9 +145,9 @@ class LiveHubDelegationTest {
     fun anAnswerThatIsNotAJsonObjectIsTheServersFailure() {
         // The host's Api reads a GET's blank answer, and one that isn't a JSON object, as the server's failure.
         val hub = connected()
-        rig.server.reply("GET", "/v1/models", 200, "")
+        rig.server.reply("GET", "/api/llms", 200, "")
         assertTrue(rig.call { hub.models(fresh = true) }.isFailure)
-        rig.server.reply("GET", "/v1/history/search", 200, "[]")
+        rig.server.reply("GET", "/api/past/find", 200, "[]")
         assertTrue(rig.call { hub.searchHistory("parser") }.isFailure)
         assertEquals(LinkState.Connected, hub.link.state)
     }
@@ -154,34 +155,34 @@ class LiveHubDelegationTest {
     @Test
     fun startMakesASessionAndInterruptAndRenameReachTheServer() {
         val hub = connected()
-        rig.server.reply("POST", "/v1/sessions", 200, JSONObject().put("session", LiveJson.session("s9", "Brand new", at = LiveJson.NOW)).toString())
+        rig.server.reply("POST", "/api/chats", 200, JSONObject().put("chat", LiveJson.session("s9", "Brand new", at = LiveJson.NOW)).toString())
         val req = NewSessionRequest("/home/me/Projects/app", null, "  start here ", null, null, "default")
         assertEquals(Result.success("s9"), rig.call { hub.start(req) })
-        val body = rig.server.seen("POST", "/v1/sessions").single().json
+        val body = rig.server.seen("POST", "/api/chats").single().json
         assertEquals("start here", body.getString("prompt"))
-        assertEquals("/home/me/Projects/app", body.getString("projectPath"))
+        assertEquals("/home/me/Projects/app", body.getString("workspacePath"))
         assertNotNull(hub.session("s9"))
 
         hub.interrupt("s1")
-        rig.pump("the interrupt") { rig.server.count("POST", "/v1/sessions/s1/interrupt") == 1 }
+        rig.pump("the interrupt") { rig.server.count("POST", "/api/chats/s1/halt") == 1 }
 
         assertTrue(rig.call { hub.renameSession("s1", "  Parser fix ") }.isSuccess)
-        assertEquals("Parser fix", rig.server.seen("POST", "/v1/sessions/s1/rename").single().json.getString("name"))
+        assertEquals("Parser fix", rig.server.seen("POST", "/api/chats/s1/retitle").single().json.getString("handle"))
     }
 
     @Test
     fun loadDeferredFillsDeferredJsonAndATooOldServerIsNamedByTheComputersName() {
         val hub = connected()
-        rig.server.reply("GET", "/v2/deferred?session=s1", 200, """[{"id":"d1","sessionId":"s1","text":"later"}]""")
+        rig.server.reply("GET", "/api/later?chat=s1", 200, """[{"ref":"d1","chatRef":"s1","content":"later"}]""")
         assertTrue(rig.call { hub.loadDeferred("s1") }.isSuccess)
         assertTrue(hub.deferredJson("s1").contains("d1"))
 
-        rig.server.reply("GET", "/v2/deferred", 200, """{"items":[{"id":"d1"},{"id":"d2"}]}""")
+        rig.server.reply("GET", "/api/later", 200, """{"scheduled":[{"ref":"d1"},{"ref":"d2"}]}""")
         assertTrue(rig.call { hub.loadScheduled() }.isSuccess)
         assertEquals(2, JSONArray(hub.scheduledJson()).length())
 
-        rig.server.reply("POST", "/v2/deferred", 404, """{"error":{"code":"not_found","message":"no"}}""")
-        rig.server.reply("GET", "/v2/deferred?session=s2", 404, """{"error":{"code":"not_found","message":"no"}}""")
+        rig.server.reply("POST", "/api/later", 404, LiveJson.refusal("nothing_there", "no"))
+        rig.server.reply("GET", "/api/later?chat=s2", 404, LiveJson.refusal("nothing_there", "no"))
         val e = rig.call { hub.loadDeferred("s2") }.exceptionOrNull()
         assertTrue(e is DeferredTooOld)
         val words = ComputerWords.wordedFor(rig.platform.strings, hub.mac.platform)
@@ -193,14 +194,14 @@ class LiveHubDelegationTest {
 
     @Test
     fun aModelChangeAnOlderTerminalSessionRefusesGoesAsATypedPromptThroughTheChat() {
-        withSession { put("term", JSONObject().put("id", "t1").put("mac", 1).put("phone", 1)) }
+        withSession { put("tty", JSONObject().put("ref", "t1").put("computerCols", 1).put("handsetCols", 1)) }
         val hub = connected()
-        rig.server.reply("POST", "/v1/sessions/s1/model", 404, """{"error":{"code":"not_found","message":"no"}}""")
+        rig.server.reply("POST", "/api/chats/s1/llm", 404, LiveJson.refusal("nothing_there", "no"))
         val r = rig.call { hub.setModel("s1", "opus") }
         assertEquals("opus", r.getOrThrow().model)
-        val prompt = rig.server.seen("POST", "/v1/sessions/s1/prompt").single().json
-        assertEquals("/model opus", prompt.getString("text"))
-        assertTrue("no files, not a replace", prompt.optBoolean("hold") && !prompt.has("replace") && !prompt.has("attachments"))
+        val prompt = rig.server.seen("POST", "/api/chats/s1/say").single().json
+        assertEquals("/model opus", prompt.getString("content"))
+        assertTrue("no files, not a replace", prompt.optBoolean("park") && !prompt.has("overwrite") && !prompt.has("uploads"))
     }
 
     @Test
@@ -209,11 +210,11 @@ class LiveHubDelegationTest {
         hub.pause()
         rig.call { hub.send("s1", "make it a new session") }
         val id = hub.waiting("s1").single().waitingId!!
-        rig.server.reply("POST", "/v1/sessions", 200, JSONObject().put("session", LiveJson.session("s7", "From the queue", at = LiveJson.NOW)).toString())
+        rig.server.reply("POST", "/api/chats", 200, JSONObject().put("chat", LiveJson.session("s7", "From the queue", at = LiveJson.NOW)).toString())
         assertEquals(Result.success("s7"), rig.call { hub.startFromWaiting(id) })
-        val body = rig.server.seen("POST", "/v1/sessions").single().json
+        val body = rig.server.seen("POST", "/api/chats").single().json
         assertEquals("make it a new session", body.getString("prompt"))
-        assertEquals("/home/me/Projects/app", body.getString("projectPath"))
+        assertEquals("/home/me/Projects/app", body.getString("workspacePath"))
         assertEquals(0, hub.waitingCount("s1"))
     }
 
@@ -221,28 +222,28 @@ class LiveHubDelegationTest {
 
     @Test
     fun theTranscriptLoadsPagesAndSaysItsError() {
-        val page = JSONArray((1..200).map { JSONObject().put("id", "h$it").put("kind", "assistant").put("ts", LiveJson.NOW - 1_000_000 + it).put("text", "line $it") })
-        rig.server.reply("GET", "/v1/sessions/s1/events?limit=200&output=8192", 200, JSONObject().put("events", page).toString())
-        val older = JSONArray((-199..200).map { JSONObject().put("id", "h$it").put("kind", "assistant").put("ts", LiveJson.NOW - 1_000_000 + it).put("text", "line $it") })
-        rig.server.reply("GET", "/v1/sessions/s1/events?limit=400&output=8192", 200, JSONObject().put("events", older).toString())
+        val page = JSONArray((1..200).map { JSONObject().put("ref", "h$it").put("category", "assistant").put("stamp", LiveJson.NOW - 1_000_000 + it).put("content", "line $it") })
+        rig.server.reply("GET", "/api/chats/s1/posts?most=200&tail=8192", 200, JSONObject().put("posts", page).toString())
+        val older = JSONArray((-199..200).map { JSONObject().put("ref", "h$it").put("category", "assistant").put("stamp", LiveJson.NOW - 1_000_000 + it).put("content", "line $it") })
+        rig.server.reply("GET", "/api/chats/s1/posts?most=400&tail=8192", 200, JSONObject().put("posts", older).toString())
         val hub = connected()
         hub.opened("s1")
         assertTrue(hub.loadingTranscript("s1"))
         rig.pump("the history") { !hub.loadingTranscript("s1") && hub.transcript("s1").size == 200 }
         assertTrue(hub.hasEarlier("s1"))
-        assertEquals(1, rig.server.count("GET", "/v1/sessions/s1/agents"))
+        assertEquals(1, rig.server.count("GET", "/api/chats/s1/workers"))
 
         hub.loadEarlier("s1")
         assertTrue(hub.loadingEarlier("s1"))
         rig.pump("the earlier page") { !hub.loadingEarlier("s1") && hub.transcript("s1").size == 400 }
         assertEquals("h-199", hub.transcript("s1").first().key)
 
-        val broken = """{"error":{"code":"x","message":"history is broken"}}"""
-        rig.server.reply("GET", "/v1/sessions/s2/events", 500, broken)
+        val broken = LiveJson.refusal("x", "history is broken")
+        rig.server.reply("GET", "/api/chats/s2/posts", 500, broken)
         hub.opened("s2")
         rig.pump("the error") { hub.transcriptError("s2") != null }
         assertEquals("the server's own words", Api.errorOf(500, broken).serverMessage, hub.transcriptError("s2"))
-        rig.server.reply("GET", "/v1/sessions/s2/events", 200, """{"events":[{"id":"x1","kind":"assistant","ts":5,"text":"ok now"}]}""")
+        rig.server.reply("GET", "/api/chats/s2/posts", 200, """{"posts":[{"ref":"x1","category":"assistant","stamp":5,"content":"ok now"}]}""")
         hub.reloadTranscript("s2")
         rig.pump("the reload") { hub.transcript("s2").map { it.key } == listOf("x1") }
         assertEquals(null, hub.transcriptError("s2"))
@@ -251,11 +252,11 @@ class LiveHubDelegationTest {
     @Test
     fun agentEventsAndTheirTranscriptComeThroughTheChat() {
         val hub = connected()
-        rig.server.reply("GET", "/v1/sessions/s1/agents/ag1/events", 200,
-            """{"events":[{"id":"ae1","kind":"assistant","ts":10,"text":"looking"}],"cursor":"c1","full":true}""")
+        rig.server.reply("GET", "/api/chats/s1/workers/ag1/posts", 200,
+            """{"posts":[{"ref":"ae1","category":"assistant","stamp":10,"content":"looking"}],"pageMark":"c1","whole":true}""")
         val events = rig.call { hub.agentEvents("s1", "ag1") }.getOrThrow()
         assertEquals(listOf("ae1"), events.map { it.id })
-        assertTrue(rig.server.seen("GET", "/v1/sessions/s1/agents/ag1/events").single().path.contains("limit="))
+        assertTrue(rig.server.seen("GET", "/api/chats/s1/workers/ag1/posts").single().path.contains("most="))
         val rows = hub.agentTranscript("s1", "ag1", events)
         assertEquals("looking", (rows.single() as Item.Assistant).text)
         assertTrue("the same rows while nothing changed", rows === hub.agentTranscript("s1", "ag1", events))
@@ -264,29 +265,29 @@ class LiveHubDelegationTest {
     @Test
     fun heldAndQueuedPromptsAreTheChatsToChangeOrTakeBack() {
         withSession {
-            put("held", JSONArray().put(JSONObject().put("id", "h1").put("text", "held one").put("at", LiveJson.NOW)))
-            put("queue", JSONArray().put(JSONObject().put("id", "q1").put("text", "queued one").put("at", LiveJson.NOW)))
+            put("parked", JSONArray().put(JSONObject().put("ref", "h1").put("content", "held one").put("moment", LiveJson.NOW)))
+            put("upcoming", JSONArray().put(JSONObject().put("ref", "q1").put("content", "queued one").put("moment", LiveJson.NOW)))
         }
         val hub = connected()
         assertEquals(1, hub.heldCount("s1"))
 
         assertTrue(rig.call { hub.editHeld("s1", "h1", "held, changed") }.isSuccess)
-        assertEquals("held, changed", rig.server.seen("PUT", "/v1/sessions/s1/held/h1").single().json.getString("text"))
+        assertEquals("held, changed", rig.server.seen("PUT", "/api/chats/s1/parked/h1").single().json.getString("content"))
 
         val queued = Item.User("q", "queued one", queueId = "q1")
         assertTrue(rig.call { hub.removeWaitingMessage("s1", queued) }.isSuccess)
-        assertEquals(1, rig.server.count("DELETE", "/v1/sessions/s1/queue/q1"))
+        assertEquals(1, rig.server.count("DELETE", "/api/chats/s1/upcoming/q1"))
 
         assertTrue(rig.call { hub.removeHeld("s1", "h1") }.isSuccess)
-        assertEquals(1, rig.server.count("DELETE", "/v1/sessions/s1/held/h1"))
+        assertEquals(1, rig.server.count("DELETE", "/api/chats/s1/parked/h1"))
 
-        rig.server.reply("POST", "/v1/sessions/s1/queue/q2/edit", 200, """{"text":"from the server","heldId":"h2"}""")
+        rig.server.reply("POST", "/api/chats/s1/upcoming/q2/reopen", 200, """{"content":"from the server","parkedRef":"h2"}""")
         val edit = rig.call { hub.openWaitingEdit("s1", Item.User("q2", "queued two", queueId = "q2")) }.getOrThrow()
         assertEquals("from the server", edit.text)
         assertEquals("h2", edit.heldId)
         hub.cancelWaitingEdit(edit)
-        rig.pump("editing off") { rig.server.seen("PUT", "/v1/sessions/s1/held/h2").any { it.json.has("editing") } }
-        assertFalse(rig.server.seen("PUT", "/v1/sessions/s1/held/h2").single().json.getBoolean("editing"))
+        rig.pump("editing off") { rig.server.seen("PUT", "/api/chats/s1/parked/h2").any { it.json.has("openForChange") } }
+        assertFalse(rig.server.seen("PUT", "/api/chats/s1/parked/h2").single().json.getBoolean("openForChange"))
     }
 
     @Test
@@ -299,11 +300,11 @@ class LiveHubDelegationTest {
 
         rig.connect(hub)
         rig.idle(300)
-        assertEquals("it doesn't go while edited", 0, rig.server.count("POST", "/v1/sessions/s1/prompt"))
+        assertEquals("it doesn't go while edited", 0, rig.server.count("POST", "/api/chats/s1/say"))
 
         assertTrue(rig.call { hub.saveWaitingEdit(edit, "second draft") }.isSuccess)
-        rig.pump("the prompt") { rig.server.count("POST", "/v1/sessions/s1/prompt") == 1 }
-        assertEquals("second draft", rig.server.seen("POST", "/v1/sessions/s1/prompt").single().json.getString("text"))
+        rig.pump("the prompt") { rig.server.count("POST", "/api/chats/s1/say") == 1 }
+        assertEquals("second draft", rig.server.seen("POST", "/api/chats/s1/say").single().json.getString("content"))
         assertTrue(hub.orphanedPrompts().isEmpty())
     }
 
@@ -311,7 +312,7 @@ class LiveHubDelegationTest {
     fun aPromptForASessionThatIsGoneBecomesAnOrphan() {
         val hub = rig.make()
         rig.call { hub.send("gone", "for a session that went") }
-        rig.server.reply("POST", "/v1/sessions/gone/prompt", 404, """{"error":{"code":"no_session","message":"no such session"}}""")
+        rig.server.reply("POST", "/api/chats/gone/say", 404, LiveJson.refusal("chat_missing", "no such session"))
         rig.connect(hub)
         rig.pump("the orphan") { hub.orphanedPrompts().isNotEmpty() }
         assertEquals("for a session that went", hub.orphanedPrompts().single().text)

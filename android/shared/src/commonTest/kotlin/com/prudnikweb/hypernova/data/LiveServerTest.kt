@@ -67,22 +67,22 @@ class LiveServerTest {
     @Test
     fun theServersOwnPathsAndASetAnswerAre404ForAStranger() {
         val used = AtomicInteger()
-        server.reply("GET", "/v1/sessions") { used.incrementAndGet(); server.json(200, "{}") }
-        assertEquals(404, stranger("/v1/health"))
-        assertEquals(404, stranger("/v1/snapshot"))
-        assertEquals(404, stranger("/v1/sessions"))
+        server.reply("GET", "/api/chats") { used.incrementAndGet(); server.json(200, "{}") }
+        assertEquals(404, stranger("/api/health"))
+        assertEquals(404, stranger("/api/overview"))
+        assertEquals(404, stranger("/api/chats"))
         assertTrue(server.requests.isEmpty())
         assertEquals(0, used.get())
         // The real other program only ever asks for `/`, so these three are this test's own, in order.
-        assertEquals(listOf("/v1/health", "/v1/snapshot", "/v1/sessions"), server.strangers.map { it.path }.filter { it != "/" })
+        assertEquals(listOf("/api/health", "/api/overview", "/api/chats"), server.strangers.map { it.path }.filter { it != "/" })
         assertEquals(0, server.opened.get())
     }
 
     @Test
     fun aRequestWithNoUserAgentIsAStrangerToo() {
-        assertEquals(404, stranger("/v1/health", userAgent = null))
+        assertEquals(404, stranger("/api/health", userAgent = null))
         assertTrue(server.requests.isEmpty())
-        assertEquals(listOf("/v1/health"), server.strangers.map { it.path }.filter { it != "/" })
+        assertEquals(listOf("/api/health"), server.strangers.map { it.path }.filter { it != "/" })
     }
 
     @Test
@@ -103,7 +103,7 @@ class LiveServerTest {
 
     @Test
     fun knocksAfterUnpairingDoNotChangeTheCount() {
-        server.reply("GET", "/v1/snapshot", 401, """{"error":{"code":"unauthorized","message":"this device was removed"}}""")
+        server.reply("GET", "/api/overview", 401, LiveJson.refusal("not_signed", "this device was removed"))
         val hub = rig.make()
         hub.start()
         rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }

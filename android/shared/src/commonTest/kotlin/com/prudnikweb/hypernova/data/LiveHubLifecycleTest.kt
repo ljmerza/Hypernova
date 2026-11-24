@@ -14,7 +14,7 @@ class LiveHubLifecycleTest {
     @After
     fun tearDown() = rig.close()
 
-    private fun snapshots() = rig.server.count("GET", "/v1/snapshot")
+    private fun snapshots() = rig.server.count("GET", "/api/overview")
 
     @Test
     fun foregroundFalseDoesNothing() {
@@ -36,7 +36,7 @@ class LiveHubLifecycleTest {
             other.now += 60_000
             h2.foreground(false)
             other.idle(300)
-            assertEquals(1, other.server.count("GET", "/v1/snapshot"))
+            assertEquals(1, other.server.count("GET", "/api/overview"))
             assertEquals(1, other.server.opened.get())
         } finally {
             other.close()
@@ -98,7 +98,7 @@ class LiveHubLifecycleTest {
     fun foregroundTrueWorksOutTheUsageAgain() {
         val hub = rig.make()
         rig.connect(hub)
-        val wire = Wire.usage(rig.server.snapshot.getJSONObject("usage"))!!
+        val wire = Wire.usage(rig.server.snapshot.getJSONObject("allowance"))!!
         assertTrue("the five-hour window is the first meter's", UsageWindow.fiveHourReported(wire.fiveHour, wire.sevenDay))
         assertEquals(0.25f, hub.usage.fiveHour, 0.001f)
         rig.now += 3_700_000 // past the five-hour window's reset, with no timer run
