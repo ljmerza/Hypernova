@@ -5688,7 +5688,8 @@ command; batch B2b does the agents, Codex, providers, account, MCP and usage pie
    Where the daemon sent a name the table had no row for, a row was added through the plan's generator,
    never by hand: the terminal socket's tag key (`topic`), the live feed's first message
    (`{topic: "overview.full", overview}`), the app's answer to a ping (`topic`), and a queued or held
-   prompt's files (`documents`). Names the pieces kept for lack of a row are listed in each job's
+   prompt's files (`documents`), the browse answer's list (`browsing`), and a turn's result event's
+   `ok`, `costUsd`, `turns` (`success`, `dollars`, `rounds`, as elsewhere). Names the pieces kept for lack of a row are listed in each job's
    `NOTES.md` under "Not in the table".
 2. **`/api/`, `Protocol: 2` and the door.** Every app route moves under `/api/`. `GET /api/health` is
    open and answers `{success, wireVersion: 2, handle, latestApk}`. Every other `/api/…` route and both
@@ -5714,10 +5715,12 @@ command; batch B2b does the agents, Codex, providers, account, MCP and usage pie
 5. **Sealed pieces** changed only through CHANGE runs, one after another, each re-synced from the repo
    first and copied back with only import paths changed: dhub-records, -approvals, -registry,
    -transcripts, -usage; apierror-v2; attachments-server; changes-git; files-server; machine-power;
-   daemon-lan; daemon-platform (2 runs); daemon-main; http-server, -pairing, -send, -sessions, -settings;
+   daemon-lan; daemon-platform; daemon-main; http-server, -pairing, -send, -sessions, -settings;
    terms-holders; terms-sessions; cli-server; hub-tests; lan-tests. Not changed: deferred-server and
    store-server (their shapes are disk shapes, renamed at the edge), the termkeep jobs (the holders'
-   protocol stays), term-hidden, terms-window and daemon-qa (nothing of the apps' in them).
+   protocol stays), term-hidden, terms-window and daemon-qa (nothing of the apps' in them). Several had a
+   second or later run for the table's later rows (refusal extras, the open answer, the menu body, the
+   engine query, `broke`).
 6. **Events stay the transcript reader's inside the server** (agreed with batch B2b): the reader writes and
    changes them in place, so there is one set of names inside. `daemon/src/posts.ts` makes the wire's `Event`
    on the way out (the posts routes, an agent's posts, the live feed's `post.added`), and back for a notice a
