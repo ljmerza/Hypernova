@@ -36,6 +36,14 @@ const lines: Record<string, any> = JSON.parse(readFileSync(join(fixtures, 'accou
 const limitText: string = lines.limit.message.content[0].text
 
 const MINUTE = 60_000
+/** The words the apps see for the person's account's condition (the protocol's names). */
+const ACCOUNT_CONDITIONS = ['fine', 'capped', 'credit_out', 'signed_out', 'plan_absent', 'paused_now', 'unclear']
+/** The account's condition now, checked to be one of the protocol's words (so comparing two never passes on two undefineds). */
+function accountCondition(): string {
+  const c = account.getAccount().condition
+  assert.ok(ACCOUNT_CONDITIONS.includes(c), `the account's condition is one of the protocol's words: ${JSON.stringify(account.getAccount())}`)
+  return c
+}
 const DAY = 24 * 60 * MINUTE
 
 /** A folder inside the scratch folder for one test's sessions. */
@@ -55,7 +63,7 @@ const session = (id: string): Record<string, any> => {
   assert.ok(s, `no session ${id}`)
   return view(s)
 }
-const providerEntry = (id: string): Record<string, any> | undefined => store.listProviders().map(view).find((p) => p.id === id)
+const providerEntry = (id: string): Record<string, any> | undefined => store.listProviders().map(view).find((p) => p.ref === id)
 const blockedKind = (id: string): unknown => view(hub.getSession(id))?.blocked?.kind
 const until = waiter({ ms: 5000, every: 50 })
 
@@ -63,7 +71,7 @@ describe('what stops a session, on the server\'s real path', () => {
   test('B1: another provider\'s out-of-credit is its own, not the person\'s account; a reply clears it', async () => {
     const provider = otherProvider('Test OpenRouter (credits)')
     try {
-      const before = account.getAccount().state
+      const before = accountCondition()
       const id = randomUUID()
       const cwd = workFolder('b1')
       hub.upsertSession(id, { cwd, origin: 'hypernova', state: 'working', providerId: provider.id })
@@ -73,18 +81,18 @@ describe('what stops a session, on the server\'s real path', () => {
       const reading = classifyApiError({ status: 402, text: 'API Error: 402 Insufficient credits', builtIn: false, at: now })
       hub.blockSession(id, reading, now)
 
-      assert.equal(account.getAccount().state, before, 'the person\'s own account is untouched')
-      assert.equal(providerEntry(provider.id)?.status?.state, 'no_credit', JSON.stringify(providerEntry(provider.id)))
+      assert.equal(accountCondition(), before, 'the person\'s own account is untouched')
+      assert.equal(providerEntry(provider.id)?.standing?.condition, 'credit_out', JSON.stringify(providerEntry(provider.id)))
       const toldNoCredit = () =>
         told
           .slice(from)
-          .some((m) => m.t === 'providers' && Array.isArray(m.providers) && m.providers.some((p: any) => p?.id === provider.id && p?.status?.state === 'no_credit'))
-      await until('the apps to be sent the provider\'s no_credit status', toldNoCredit, 2000)
+          .some((m) => m.topic === 'backends.changed' && Array.isArray(m.backends) && m.backends.some((p: any) => p?.ref === provider.id && p?.standing?.condition === 'credit_out'))
+      await until('the apps to be sent the provider\'s credit_out standing', toldNoCredit, 2000)
       assert.equal(session(id).blocked?.kind, 'provider', JSON.stringify(session(id).blocked))
 
       hub.sessionHealthy(id, now + 1000, 'openai/gpt-5-mini')
       assert.equal(account.providerStatus(provider.id), null)
-      assert.equal(providerEntry(provider.id)?.status ?? null, null)
+      assert.equal(providerEntry(provider.id)?.standing ?? null, null)
       assert.equal(session(id).blocked ?? null, null, 'the session isn\'t blocked after a reply')
     } finally {
       store.deleteProvider(provider.id)
@@ -191,7 +199,7 @@ describe('what stops a session, on the server\'s real path', () => {
 
   test('B5: a provider deleted under its sessions', async () => {
     const provider = otherProvider('Test OpenRouter (deleted)')
-    const before = account.getAccount().state
+    const before = accountCondition()
     const cwd = workFolder('b5')
     const now = Date.now()
 
@@ -221,7 +229,7 @@ describe('what stops a session, on the server\'s real path', () => {
     hub.blockSession(terminalId, classifyApiError({ error: 'billing_error', status: 402, text: 'API Error: 402 Insufficient credits.', builtIn: false, at: t402 }), t402)
     const t401 = Date.now()
     hub.blockSession(terminalId, classifyApiError({ error: 'authentication_failed', status: 401, text: 'API Error: 401 invalid x-api-key', builtIn: false, at: t401 }), t401)
-    assert.equal(account.getAccount().state, before, 'the person\'s account is unchanged')
+    assert.equal(accountCondition(), before, 'the person\'s account is unchanged')
     assert.equal(account.providerStatus(provider.id), null, 'the deleted provider has no status')
     assert.equal(session(terminalId).blocked?.kind, 'provider', JSON.stringify(session(terminalId).blocked))
 
@@ -254,6 +262,6 @@ describe('what stops a session, on the server\'s real path', () => {
     assert.equal(notice.kind, 'notice', JSON.stringify(events.slice(-2)))
     assert.equal(notice.text, `Not sent. ${store.REMOVED_TEXT}`)
     assert.equal(session(sdkId).state, 'idle')
-    assert.equal(account.getAccount().state, before, 'the person\'s account is still unchanged')
+    assert.equal(accountCondition(), before, 'the person\'s account is still unchanged')
   })
 })
