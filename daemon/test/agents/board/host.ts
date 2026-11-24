@@ -180,7 +180,7 @@ export function world(): World {
   const shellsHost: ShellsHost = {
     sessionState: id => sessions.get(id)?.state ?? null,
     setCounts: (sessionId, counts) => { rec.counts.push({ sessionId, counts }) },
-    send: m => { rec.shellSent.push(m.shell) },
+    send: m => { rec.shellSent.push(m.process) },
     quiet: () => (board ? board.quiet() : false),
     mask, shorten,
     now: () => clock.now,
@@ -278,17 +278,17 @@ export function world(): World {
       for (const t of due) t.fn()
     },
     agents(sessionId) {
-      return rec.sent.filter(m => m.t === 'agent' && (!sessionId || m.agent.sessionId === sessionId)).map(m => (m as { agent: Agent }).agent)
+      return rec.sent.filter(m => m.topic === 'worker.changed' && (!sessionId || m.worker.chatRef === sessionId)).map(m => (m as { worker: Agent }).worker)
     },
     workflows(sessionId) {
-      return rec.sent.filter(m => m.t === 'workflow' && (!sessionId || m.workflow.sessionId === sessionId)).map(m => (m as { workflow: Workflow }).workflow)
+      return rec.sent.filter(m => m.topic === 'pipeline.changed' && (!sessionId || m.pipeline.chatRef === sessionId)).map(m => (m as { pipeline: Workflow }).pipeline)
     },
     lastAgent(id) {
-      const all = w.agents().filter(a => a.id === id)
+      const all = w.agents().filter(a => a.ref === id)
       return all[all.length - 1]
     },
     lastWorkflow(id) {
-      const all = w.workflows().filter(x => x.id === id)
+      const all = w.workflows().filter(x => x.ref === id)
       return all[all.length - 1]
     },
     clear() {

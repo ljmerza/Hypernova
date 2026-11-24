@@ -64,7 +64,7 @@ test('an agent id that isn\'t one never makes a path and never reads a file', ()
       assert.ok(!path.normalize(p).includes(`${path.sep}..${path.sep}`))
     }
     // The 15-hex id is a safe id: the SDK may name an agent by it, but it never has a file.
-    assert.equal(w.board.listAgents('S1').agents.every(a => a.result !== 'should not be read'), true)
+    assert.equal(w.board.listAgents('S1').workers.every(a => a.finalWords !== 'should not be read'), true)
     assert.equal(w.board.agentLabel('S1', 'a0123456789abcde'), 'sdk')
     assert.deepEqual(w.rec.logs.filter(l => l[0] === 'agent hook not counted: no meta file for').map(l => l[1]), ['a0123456789abcde', 'A0123456789ABCDEF'], 'only safe ids are logged')
   } finally { w.done() }
@@ -81,8 +81,8 @@ test('a run id that isn\'t one in a folder is ignored; summaries named otherwise
     }
     w.board.pollAgents()
     const list = w.board.listAgents('S1')
-    assert.deepEqual(list.workflows, [])
-    assert.deepEqual(list.agents, [])
+    assert.deepEqual(list.pipelines, [])
+    assert.deepEqual(list.workers, [])
   } finally { w.done() }
 })
 
@@ -163,7 +163,7 @@ test('every function works when taken off the object', () => {
     hookStop('S1', [])
     endSessionAgents('S1')
     assert.equal(quiet(), false)
-    assert.equal(listAgents('S1').agents[0]!.status, 'done')
+    assert.equal(listAgents('S1').workers[0]!.progress, 'finished')
     void SEC
     void MIN
     void said

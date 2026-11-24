@@ -26,7 +26,7 @@ test('pollAgents chooses sessions: going, recent, ended long ago but with a work
     w.host.shells.recount('cmd')
     assert.equal(w.host.shells.running('cmd'), 1)
     w.board.pollAgents()
-    const seen = new Set(w.agents().map(a => a.sessionId))
+    const seen = new Set(w.agents().map(a => a.chatRef))
     assert.deepEqual([...seen].sort(), ['cmd', 'going', 'recent', 'wf'])
   } finally { w.done() }
 })
@@ -39,7 +39,7 @@ test('pollAgents: a failure in one session is logged and the others still go', (
     writeJson(metaFile(w, 'good', A1), { description: 'g' }, T0)
     Object.defineProperty(bad, 'transcriptPath', { get() { throw new Error('boom') } })
     w.board.pollAgents()
-    assert.equal(w.lastAgent(A1)!.sessionId, 'good')
+    assert.equal(w.lastAgent(A1)!.chatRef, 'good')
     assert.equal(w.rec.logs.length, 1)
     assert.equal(w.rec.logs[0]![0], 'agents scan failed')
     assert.equal(w.rec.logs[0]![1], 'bad')
@@ -49,7 +49,7 @@ test('pollAgents: a failure in one session is logged and the others still go', (
 test('listAgents: an unknown session; an ended one listed quietly; 60 most recent plus running; superseded left out', () => {
   const w = world()
   try {
-    assert.deepEqual(w.board.listAgents('nope'), { agents: [], workflows: [], shells: [] })
+    assert.deepEqual(w.board.listAgents('nope'), { workers: [], pipelines: [], processes: [] })
     w.session('S1', 'ended')
     const links = []
     for (let i = 0; i < 70; i++) {
@@ -71,13 +71,13 @@ test('listAgents: an unknown session; an ended one listed quietly; 60 most recen
     assert.equal(w.rec.logs.length, 0)
     w.fire()
     assert.equal(w.rec.sent.length, 0)
-    const ids = list.agents.map(a => a.id)
+    const ids = list.workers.map(a => a.ref)
     assert.equal(ids[0], A2, 'newest first')
     assert.ok(!ids.includes(A1), 'superseded left out')
     assert.equal(ids.length, 60 + 5, '60 most recent, then the running ones after them')
     for (let i = 0; i < 5; i++) assert.ok(ids.includes('a' + i.toString(16).padStart(16, '0')))
-    assert.equal(list.workflows.length, 1)
-    assert.deepEqual(list.shells, [])
+    assert.equal(list.pipelines.length, 1)
+    assert.deepEqual(list.processes, [])
   } finally { w.done() }
 })
 
@@ -87,12 +87,12 @@ test('listAgents reads the report once for a done plain agent', () => {
     w.session('S1')
     launch(w, 'S1', A1, 'toolu_1')
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', result: 'delivered' }, T0 + MIN)], true)
-    assert.equal(w.board.listAgents('S1').agents[0]!.result, 'delivered')
+    assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'delivered')
     writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'The real report.' } }] })])
     w.clock.now += 5 * SEC
-    assert.equal(w.board.listAgents('S1').agents[0]!.result, 'The real report.')
+    assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'The real report.')
     writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h2', name: 'SubagentHandback', input: { message: 'Changed.' } }] })])
-    assert.equal(w.board.listAgents('S1').agents[0]!.result, 'The real report.', 'once')
+    assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'The real report.', 'once')
   } finally { w.done() }
 })
 
@@ -129,8 +129,8 @@ test('listing an ended session settles quietly: an agent ended by a guess there 
     w.clear()
     const list = w.board.listAgents('S1')
     w.fire()
-    assert.equal(list.agents[0]!.status, 'done')
-    assert.equal(list.agents[0]!.result, 'Last words.')
+    assert.equal(list.workers[0]!.progress, 'finished')
+    assert.equal(list.workers[0]!.finalWords, 'Last words.')
     assert.equal(w.rec.sent.length, 0)
     assert.equal(w.rec.logs.length, 0)
     assert.equal(w.board.quiet(), false)

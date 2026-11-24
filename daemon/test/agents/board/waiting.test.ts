@@ -44,7 +44,7 @@ function stopNaming(w: World, ...ids: string[]) {
   w.fire()
 }
 
-const view = (w: World) => w.board.listAgents('S1').agents.find(a => a.id === A1)!
+const view = (w: World) => w.board.listAgents('S1').workers.find(a => a.ref === A1)!
 
 test('a background command, then SubagentStop: still running, waiting for its background command; its call left running', () => {
   const { w, ev } = setup(bgCommand('c1', 'b1', T0))
@@ -52,8 +52,8 @@ test('a background command, then SubagentStop: still running, waiting for its ba
     w.clock.now = T0 + 6 * SEC
     stopNaming(w, 'b1')
     const a = view(w)
-    assert.equal(a.status, 'running')
-    assert.equal(a.activity, 'Waiting for its background command')
+    assert.equal(a.progress, 'in_flight')
+    assert.equal(a.busyWith, 'Waiting for its background command')
     assert.equal(ev.status, 'running')
     assert.equal(w.board.agentsRunning('S1'), 1)
   } finally { w.done() }
@@ -65,7 +65,7 @@ test('two commands; agents; mixed', () => {
     try {
       w.clock.now = T0 + 6 * SEC
       stopNaming(w, 'b1', 'b2')
-      assert.equal(view(w).activity, 'Waiting for its 2 background commands')
+      assert.equal(view(w).busyWith, 'Waiting for its 2 background commands')
     } finally { w.done() }
   }
   {
@@ -73,7 +73,7 @@ test('two commands; agents; mixed', () => {
     try {
       w.clock.now = T0 + 6 * SEC
       stopNaming(w)
-      assert.equal(view(w).activity, 'Waiting for the agents it started', 'its agents are left alone by the list')
+      assert.equal(view(w).busyWith, 'Waiting for the agents it started', 'its agents are left alone by the list')
     } finally { w.done() }
   }
   {
@@ -81,7 +81,7 @@ test('two commands; agents; mixed', () => {
     try {
       w.clock.now = T0 + 6 * SEC
       stopNaming(w, 'b2')
-      assert.equal(view(w).activity, 'Waiting for its background work')
+      assert.equal(view(w).busyWith, 'Waiting for its background work')
     } finally { w.done() }
   }
 })
@@ -95,8 +95,8 @@ test('Claude Code\'s waiting notification ends nothing and keeps its call runnin
     w.board.applyLinks('S1', [end({ taskId: A1, toolUseId: 'toolu_1', status: 'completed', summary: WAITING, result: 'Agent has not reported yet' }, w.clock.now)])
     w.fire()
     const a = view(w)
-    assert.equal(a.status, 'running')
-    assert.equal(a.activity, 'Waiting for its background work')
+    assert.equal(a.progress, 'in_flight')
+    assert.equal(a.busyWith, 'Waiting for its background work')
     assert.equal(ev.status, 'running')
     assert.equal(w.rec.emitted.length, 0)
     // Its cap: 2 h with no write; then stopped, since it hasn't reported yet.
@@ -134,8 +134,8 @@ test('wording that says neither: its file decides', () => {
       w.clock.now = T0 + 6 * SEC
       w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: 'Agent "Fix" completed' }, w.clock.now)])
       w.fire()
-      assert.equal(view(w).status, 'running')
-      assert.equal(view(w).activity, 'Waiting for its background command')
+      assert.equal(view(w).progress, 'in_flight')
+      assert.equal(view(w).busyWith, 'Waiting for its background command')
     } finally { w.done() }
   }
   {
@@ -144,8 +144,8 @@ test('wording that says neither: its file decides', () => {
     try {
       w.clock.now = T0 + 6 * SEC
       w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: 'Agent "Fix" completed' }, w.clock.now)])
-      assert.equal(view(w).status, 'done')
-      assert.equal(view(w).result, 'Waiting for it.')
+      assert.equal(view(w).progress, 'finished')
+      assert.equal(view(w).finalWords, 'Waiting for it.')
       assert.equal(ev.status, 'completed')
     } finally { w.done() }
   }
@@ -164,7 +164,7 @@ test('"finished" with a command still in its file ends it', () => {
   try {
     w.clock.now = T0 + 6 * SEC
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: FINISHED }, w.clock.now)])
-    assert.equal(view(w).status, 'done')
+    assert.equal(view(w).progress, 'finished')
     assert.equal(ev.status, 'completed')
   } finally { w.done() }
 })
@@ -180,8 +180,8 @@ test('the wake-up carries on (a hook, a line after the word, a notification in i
       w.clock.now = T0 + 10 * SEC
       w.board.hookActivity('S1', A1, 'general-purpose', 'Read', 'out.log')
       w.fire()
-      assert.equal(view(w).activity, 'Read: out.log')
-      assert.equal(view(w).status, 'running')
+      assert.equal(view(w).busyWith, 'Read: out.log')
+      assert.equal(view(w).progress, 'in_flight')
     } finally { w.done() }
   }
   // A notification in its file, then a line after the word; then a second wait.
@@ -196,9 +196,9 @@ test('the wake-up carries on (a hook, a line after the word, a notification in i
       w.board.pollAgents()
       w.fire()
       let a = view(w)
-      assert.equal(a.status, 'running')
-      assert.equal(a.activity, null, 'woken: no longer waiting')
-      assert.equal(w.host.shells.list('S1')[0]!.status, 'done')
+      assert.equal(a.progress, 'in_flight')
+      assert.equal(a.busyWith, null, 'woken: no longer waiting')
+      assert.equal(w.host.shells.list('S1')[0]!.progress, 'finished')
       appendLines(file, [
         said({ ts: T0 + 22 * SEC, tools: [{ id: 'c2', name: 'Bash', input: { command: 'make again' } }] }),
         ...bgCommand('c3', 'b3', T0 + 23 * SEC),
@@ -208,10 +208,10 @@ test('the wake-up carries on (a hook, a line after the word, a notification in i
       w.board.hookSubagentStop('S1', A1, 'Waiting again.', [{ id: 'b3', type: 'shell', status: 'running' }])
       w.fire()
       a = view(w)
-      assert.equal(a.status, 'running')
-      assert.equal(a.activity, 'Waiting for its background command')
+      assert.equal(a.progress, 'in_flight')
+      assert.equal(a.busyWith, 'Waiting for its background command')
       w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: WAITING }, w.clock.now)])
-      assert.equal(view(w).status, 'running')
+      assert.equal(view(w).progress, 'in_flight')
     } finally { w.done() }
   }
 })
@@ -226,9 +226,9 @@ test('its report handed back ends it at once, whatever it left running', () => {
     w.clock.now = T0 + 31 * SEC
     w.board.pollAgents()
     const a = view(w)
-    assert.equal(a.status, 'done')
-    assert.equal(a.result, 'Here is my report.')
-    assert.equal(a.endedAt, T0 + 30 * SEC)
+    assert.equal(a.progress, 'finished')
+    assert.equal(a.finalWords, 'Here is my report.')
+    assert.equal(a.closeTime, T0 + 30 * SEC)
     assert.equal(ev.status, 'completed')
   } finally { w.done() }
 })
@@ -239,8 +239,8 @@ test('a report handed back before a "completed" notification ends it, whatever i
     appendLines(file, [said({ ts: T0 + 5 * SEC, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Report.' } }] }), subagentStopLine(T0 + 5 * SEC)])
     w.clock.now = T0 + 6 * SEC
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: 'Agent "Fix" completed' }, w.clock.now)])
-    assert.equal(view(w).status, 'done')
-    assert.equal(view(w).result, 'Report.')
+    assert.equal(view(w).progress, 'finished')
+    assert.equal(view(w).finalWords, 'Report.')
   } finally { w.done() }
 })
 
@@ -249,8 +249,8 @@ test('a command its list no longer names has ended; one started within 2 s still
   try {
     w.clock.now = T0 + 6 * SEC
     stopNaming(w) // b1 started 6 s ago: ended; b2 1.4 s ago: still counts
-    assert.equal(view(w).status, 'running')
-    assert.equal(view(w).activity, 'Waiting for its background command')
+    assert.equal(view(w).progress, 'in_flight')
+    assert.equal(view(w).busyWith, 'Waiting for its background command')
     w.clock.now = T0 + 10 * SEC
     w.board.hookStop('S1', [])
     w.fire()
@@ -271,9 +271,9 @@ test('the cap: done with last words, stopped after "hasn\'t reported yet"', () =
       w.clock.now = T0 + 5 * SEC + 2 * HOUR + MIN
       w.board.pollAgents()
       const a = view(w)
-      assert.equal(a.status, 'done')
-      assert.equal(a.result, 'Waiting for it.')
-      assert.equal(a.endedAt, T0 + 5 * SEC)
+      assert.equal(a.progress, 'finished')
+      assert.equal(a.finalWords, 'Waiting for it.')
+      assert.equal(a.closeTime, T0 + 5 * SEC)
     } finally { w.done() }
   }
   {
@@ -284,7 +284,7 @@ test('the cap: done with last words, stopped after "hasn\'t reported yet"', () =
       w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: WAITING, result: 'Agent "Fix" has not reported yet' }, w.clock.now)])
       w.clock.now = T0 + 5 * SEC + 2 * HOUR + MIN
       w.board.pollAgents()
-      assert.equal(view(w).status, 'stopped')
+      assert.equal(view(w).progress, 'halted')
     } finally { w.done() }
   }
 })
@@ -313,7 +313,7 @@ test('the cap: a long Monitor extends it up to its end plus 10 minutes; a persis
     try {
       w.clock.now = T0 + 6 * SEC
       stopNaming(w, 'bm1')
-      assert.equal(w.host.shells.list('S1')[0]!.kind, 'monitor')
+      assert.equal(w.host.shells.list('S1')[0]!.category, 'monitor')
       w.clock.now = T0 + 5 * SEC + 11 * HOUR
       w.board.pollAgents()
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
@@ -357,7 +357,7 @@ test('a monitor\'s event in its file (no status) ends nothing; a prompt only quo
     w.clock.now = T0 + 12 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(view(w).activity, 'Waiting for its background command')
+    assert.equal(view(w).busyWith, 'Waiting for its background command')
   } finally { w.done() }
 })
 
@@ -367,22 +367,22 @@ test('a list ending the last command forgets only the wait: "hasn\'t reported ye
     w.clock.now = T0 + 6 * SEC
     w.board.hookSubagentStop('S1', A1, 'Waiting for the build.', [{ id: 'b1', type: 'shell', status: 'running' }])
     w.fire()
-    assert.equal(view(w).status, 'running')
+    assert.equal(view(w).progress, 'in_flight')
     w.clock.now = T0 + 7 * SEC
     w.board.applyLinks('S1', [end({
       taskId: A1, toolUseId: 'toolu_1', status: 'completed', summary: WAITING,
       result: 'This agent has not reported yet: it is waiting on its own background work and will deliver its report through SubagentHandback when that finishes.',
     }, w.clock.now)])
-    assert.equal(view(w).status, 'running')
+    assert.equal(view(w).progress, 'in_flight')
     w.clock.now = T0 + 8 * SEC
     w.board.hookStop('S1', [{ id: 'b1', type: 'shell', status: 'running' }])
     w.fire()
-    assert.equal(view(w).status, 'running')
+    assert.equal(view(w).progress, 'in_flight')
     w.clock.now = T0 + 12 * SEC
     w.board.hookStop('S1', [])
     w.fire()
     const a = view(w)
-    assert.equal(a.status, 'stopped')
-    assert.equal(a.result, null)
+    assert.equal(a.progress, 'halted')
+    assert.equal(a.finalWords, null)
   } finally { w.done() }
 })

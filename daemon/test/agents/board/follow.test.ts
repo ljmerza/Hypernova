@@ -20,20 +20,20 @@ test('activity from a tool call, but not over a newer hook', () => {
     w.clock.now = T0 + 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.activity, 'Bash: ./gradlew build')
+    assert.equal(w.lastAgent(A1)!.busyWith, 'Bash: ./gradlew build')
     // A hook at T0+10s; a line older than it changes no activity.
     w.clock.now = T0 + 10 * SEC
     w.board.hookActivity('S1', A1, 'Explore', 'Read', 'parser.ts')
     appendLines(file, [said({ ts: T0 + 5 * SEC, tools: [{ id: 'c2', name: 'Grep', input: { command: 'old' } }] })])
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.activity, 'Read: parser.ts')
+    assert.equal(w.lastAgent(A1)!.busyWith, 'Read: parser.ts')
     appendLines(file, [said({ ts: T0 + 11 * SEC, tools: [{ id: 'c3', name: 'Bash', input: { command: 'make' } }] })])
     w.clock.now = T0 + 20 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.activity, 'Bash: make')
-    assert.equal(w.lastAgent(A1)!.lastActivityAt, T0 + 11 * SEC)
+    assert.equal(w.lastAgent(A1)!.busyWith, 'Bash: make')
+    assert.equal(w.lastAgent(A1)!.recentTime, T0 + 11 * SEC)
   } finally { w.done() }
 })
 
@@ -47,7 +47,7 @@ test('the report from SubagentHandback, and from a structured output', () => {
     w.clock.now = T0 + 3 * SEC
     w.board.pollAgents()
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', result: 'The agent\'s report was delivered as a message.' }, w.clock.now)])
-    assert.equal(w.lastAgent(A1)!.result, 'The build passes.')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'The build passes.')
 
     // A structured output.
     w.board.applyLinks('S1', [{ kind: 'resume', ts: T0 + 4 * SEC, agentId: A1 }])
@@ -55,7 +55,7 @@ test('the report from SubagentHandback, and from a structured output', () => {
     w.clock.now = T0 + 6 * SEC
     w.board.pollAgents()
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', result: 'delivered' }, w.clock.now)])
-    assert.equal(w.lastAgent(A1)!.result, 'Survey done')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'Survey done')
   } finally { w.done() }
 })
 
@@ -66,7 +66,7 @@ test('a done notification reads its report from the end of its file when nothing
       said({ ts: T0 + SEC, text: 'Last words of the agent.' }),
     ])
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: 'Agent "x" finished', result: 'delivered' }, T0 + MIN)])
-    assert.equal(w.lastAgent(A1)!.result, 'Last words of the agent.')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'Last words of the agent.')
   } finally { w.done() }
 })
 
@@ -80,7 +80,7 @@ test('tokens as the footer counts them', () => {
     ])
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.tokens, 20012 + 140, 'one reply counted once, with its larger output')
+    assert.equal(w.lastAgent(A1)!.units, 20012 + 140, 'one reply counted once, with its larger output')
     appendLines(file, [
       said({ ts: T0, id: 'msg_02', tools: [{ id: 't2', name: 'Read', input: {} }], usage: u(5, 21000, 60) }),
       said({ ts: T0, id: 'msg_03', text: 'x', unmetered: true, usage: u(5, 0, 5000) }),
@@ -89,15 +89,15 @@ test('tokens as the footer counts them', () => {
     w.clock.now += 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.tokens, 21005 + 140 + 60, 'the latest context replaces the earlier; outputs add up; unmetered not counted')
+    assert.equal(w.lastAgent(A1)!.units, 21005 + 140 + 60, 'the latest context replaces the earlier; outputs add up; unmetered not counted')
     appendLines(file, [said({ ts: T0, text: 'no id', usage: { output_tokens: 7 } }), said({ ts: T0, text: 'no id', usage: { output_tokens: 3, input_tokens: -5 } })])
     w.clock.now += 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.tokens, 21005 + 140 + 60 + 10, 'a missing id is a new reply; input 0 keeps the context')
+    assert.equal(w.lastAgent(A1)!.units, 21005 + 140 + 60 + 10, 'a missing id is a new reply; input 0 keeps the context')
     // Claude Code's own total replaces it at the end.
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', tokens: 171000 }, w.clock.now)])
-    assert.equal(w.lastAgent(A1)!.tokens, 171000)
+    assert.equal(w.lastAgent(A1)!.units, 171000)
   } finally { w.done() }
 })
 
@@ -112,17 +112,17 @@ test('a file followed from its last 256 KB (first cut line skipped, earlier outp
     w.board.pollAgents()
     w.fire()
     let a = w.lastAgent(A1)!
-    assert.equal(a.tokens, 50 + 1000 + 5, 'only the output in the last 256 KB')
-    assert.equal(a.activity, 'Read: a.ts')
-    assert.equal(a.startedAt, T0, 'not moved by lines from a cut file')
+    assert.equal(a.units, 50 + 1000 + 5, 'only the output in the last 256 KB')
+    assert.equal(a.busyWith, 'Read: a.ts')
+    assert.equal(a.launchTime, T0, 'not moved by lines from a cut file')
     appendLines(file, [said({ ts: T0 + 3 * SEC, id: 'later', tools: [{ id: 'c2', name: 'Bash', input: { command: 'ls' } }], usage: { input_tokens: 60, output_tokens: 6 } })])
     w.clock.now = T0 + 4 * SEC
     w.board.pollAgents()
     w.fire()
     a = w.lastAgent(A1)!
-    assert.equal(a.tokens, 60 + 1000 + 5 + 6)
-    assert.equal(a.activity, 'Bash: ls')
-    assert.equal(a.toolUses, 2)
+    assert.equal(a.units, 60 + 1000 + 5 + 6)
+    assert.equal(a.busyWith, 'Bash: ls')
+    assert.equal(a.callCount, 2)
   } finally { w.done() }
 })
 
@@ -135,13 +135,13 @@ test('a rewritten file is read afresh; a line cut between looks is read whole', 
     ])
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.tokens, 130)
-    assert.equal(w.lastAgent(A1)!.startedAt, T0 - MIN, 'followed whole: an earlier line moves startedAt')
+    assert.equal(w.lastAgent(A1)!.units, 130)
+    assert.equal(w.lastAgent(A1)!.launchTime, T0 - MIN, 'followed whole: an earlier line moves startedAt')
     writeLines(file, [said({ ts: T0, id: 'n1', text: 'z', usage: { input_tokens: 7, output_tokens: 1 } })])
     w.clock.now += 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.tokens, 8, 'its tokens\' parts forgotten')
+    assert.equal(w.lastAgent(A1)!.units, 8, 'its tokens\' parts forgotten')
     // A line with multi-byte characters cut between looks.
     const line = JSON.stringify(said({ ts: T0, id: 'n2', tools: [{ id: 'c9', name: 'Bash', input: { command: 'echo é€😀' } }] }))
     const bytes = Buffer.from(line + '\n')
@@ -150,12 +150,12 @@ test('a rewritten file is read afresh; a line cut between looks is read whole', 
     w.clock.now += 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.notEqual(w.lastAgent(A1)!.activity, 'Bash: echo é€😀')
+    assert.notEqual(w.lastAgent(A1)!.busyWith, 'Bash: echo é€😀')
     fs.appendFileSync(file, bytes.subarray(cutAt))
     w.clock.now += 2 * SEC
     w.board.pollAgents()
     w.fire()
-    assert.equal(w.lastAgent(A1)!.activity, 'Bash: echo é€😀')
+    assert.equal(w.lastAgent(A1)!.busyWith, 'Bash: echo é€😀')
   } finally { w.done() }
 })
 
@@ -170,9 +170,9 @@ test('an agent\'s own background command started through the shells piece and st
     w.board.pollAgents()
     let sh = w.host.shells.list('S1')
     assert.equal(sh.length, 1)
-    assert.equal(sh[0]!.id, 'b1x2y3z4')
-    assert.equal(sh[0]!.status, 'running')
-    assert.equal(sh[0]!.command, 'sleep 600')
+    assert.equal(sh[0]!.ref, 'b1x2y3z4')
+    assert.equal(sh[0]!.progress, 'in_flight')
+    assert.equal(sh[0]!.invocation, 'sleep 600')
     assert.equal(w.host.shells.running('S1'), 1)
     appendLines(file, [
       said({ ts: T0 + 4 * SEC, tools: [{ id: 'ts', name: 'TaskStop', input: { task_id: 'b1x2y3z4' } }] }),
@@ -182,12 +182,12 @@ test('an agent\'s own background command started through the shells piece and st
     w.clock.now = T0 + 7 * SEC
     w.board.pollAgents()
     sh = w.host.shells.list('S1')
-    assert.equal(sh[0]!.status, 'stopped')
+    assert.equal(sh[0]!.progress, 'halted')
     assert.equal(w.host.shells.running('S1'), 0)
     // With nothing outstanding, its turn's end ends it.
     w.board.hookSubagentStop('S1', A1, 'Done here.', [])
-    assert.equal(w.lastAgent(A1)!.status, 'done')
-    assert.equal(w.lastAgent(A1)!.result, 'Done here.')
+    assert.equal(w.lastAgent(A1)!.progress, 'finished')
+    assert.equal(w.lastAgent(A1)!.finalWords, 'Done here.')
   } finally { w.done() }
 })
 
@@ -203,7 +203,7 @@ test('the recorded agent with two background commands: started through the shell
     fs.writeFileSync(agentFile(w, 'S1', id), text)
     w.clock.now = Date.parse('2026-11-03T21:12:45.000Z')
     w.board.pollAgents()
-    const shells = w.host.shells.list('S1').map(s => s.id).sort()
+    const shells = w.host.shells.list('S1').map(s => s.ref).sort()
     assert.deepEqual(shells, ['b2nvyag9i', 'bw6buvt9g'])
     w.board.hookSubagentStop('S1', id, 'Waiting for both.', [
       { id: 'b2nvyag9i', type: 'shell', status: 'running', description: 'Subagent shell' },
@@ -211,9 +211,9 @@ test('the recorded agent with two background commands: started through the shell
     ])
     w.fire()
     const a = w.lastAgent(id)!
-    assert.equal(a.status, 'running')
-    assert.equal(a.activity, 'Waiting for its 2 background commands')
-    assert.equal(a.toolUses, 2)
-    assert.equal(a.model, 'claude-opus-5-5')
+    assert.equal(a.progress, 'in_flight')
+    assert.equal(a.busyWith, 'Waiting for its 2 background commands')
+    assert.equal(a.callCount, 2)
+    assert.equal(a.llm, 'claude-opus-5-5')
   } finally { w.done() }
 })

@@ -3,7 +3,7 @@
 
 import * as path from 'node:path'
 import type {
-  Agent, AgentLink, AgentStatus, Board, BoardHost, LiveSession, TaskEnd, Workflow, WorkflowPhase,
+  Agent, AgentLink, AgentStatus, Board, BoardHost, LiveSession, TaskEnd, WireStatus, Workflow, WorkflowPhase,
 } from './contract.ts'
 import {
   agentFileIn, isAgentId, isRunId, isSafeId, metaFileIn, runSummariesFolder, subagentsFolder,
@@ -377,28 +377,31 @@ export function openBoard(host: BoardHost): Board {
     return v > 0 ? v : null
   }
 
+  /** The word clients see for a status (Change 2). Inside the board, and in `agentOnBoard`, the old words stay. */
+  const WIRE: Record<AgentStatus, WireStatus> = { running: 'in_flight', done: 'finished', error: 'broke', stopped: 'halted' }
+
   function viewA(a: A): Agent {
     const v: Agent = {
-      id: a.id,
-      sessionId: a.sessionId,
-      toolUseId: a.toolUseId,
-      parentAgentId: a.parentAgentId,
-      workflowId: a.workflowId,
-      phase: a.phase,
-      label: a.label ?? a.type ?? 'agent',
-      type: a.type ?? 'agent',
-      model: a.model,
-      background: a.background,
-      status: a.status,
-      activity: a.status === 'running' ? a.activity : null,
-      startedAt: a.startedAt,
-      endedAt: a.endedAt,
-      lastActivityAt: a.lastActivityAt,
-      tokens: a.tokens,
-      toolUses: toolUsesOf(a),
-      result: a.result,
+      ref: a.id,
+      chatRef: a.sessionId,
+      callRef: a.toolUseId,
+      parentWorkerRef: a.parentAgentId,
+      pipelineRef: a.workflowId,
+      stage: a.phase,
+      caption: a.label ?? a.type ?? 'agent',
+      variety: a.type ?? 'agent',
+      llm: a.model,
+      detached: a.background,
+      progress: WIRE[a.status],
+      busyWith: a.status === 'running' ? a.activity : null,
+      launchTime: a.startedAt,
+      closeTime: a.endedAt,
+      recentTime: a.lastActivityAt,
+      units: a.tokens,
+      callCount: toolUsesOf(a),
+      finalWords: a.result,
     }
-    if (a.superseded) v.superseded = true
+    if (a.superseded) v.outdated = true
     return v
   }
 
@@ -411,12 +414,12 @@ export function openBoard(host: BoardHost): Board {
 
   function viewW(s: S, w: W): Workflow {
     const counted = countedOf(s, w)
-    const phases = w.phases.map(p => ({ title: p.title, detail: p.detail }))
-    const titles = new Set(phases.map(p => p.title))
+    const stages = w.phases.map(p => ({ heading: p.title, subline: p.detail }))
+    const titles = new Set(stages.map(p => p.heading))
     for (const a of counted) {
       if (a.phase !== null && !titles.has(a.phase)) {
         titles.add(a.phase)
-        phases.push({ title: a.phase, detail: null })
+        stages.push({ heading: a.phase, subline: null })
       }
     }
     let tokens: number | null = null
@@ -427,21 +430,21 @@ export function openBoard(host: BoardHost): Board {
       if (t !== null) toolUses = (toolUses ?? 0) + t
     }
     return {
-      id: w.id,
-      sessionId: w.sessionId,
-      toolUseId: w.toolUseId,
-      taskId: w.taskId,
-      name: w.name,
-      summary: w.summary,
-      status: w.status,
-      phases,
-      agentCount: Math.max(w.rAgentCount ?? 0, counted.length),
-      done: counted.filter(a => a.status === 'done').length,
-      failed: counted.filter(a => a.status === 'error').length,
-      startedAt: w.startedAt,
-      endedAt: w.endedAt,
-      tokens: w.rTokens ?? tokens,
-      toolUses: w.rToolUses ?? toolUses,
+      ref: w.id,
+      chatRef: w.sessionId,
+      callRef: w.toolUseId,
+      backgroundRef: w.taskId,
+      handle: w.name,
+      gist: w.summary,
+      progress: WIRE[w.status],
+      stages,
+      workerCount: Math.max(w.rAgentCount ?? 0, counted.length),
+      finishedCount: counted.filter(a => a.status === 'done').length,
+      brokeCount: counted.filter(a => a.status === 'error').length,
+      launchTime: w.startedAt,
+      closeTime: w.endedAt,
+      units: w.rTokens ?? tokens,
+      callCount: w.rToolUses ?? toolUses,
     }
   }
 
@@ -478,7 +481,7 @@ export function openBoard(host: BoardHost): Board {
       const v = viewA(a)
       const json = JSON.stringify(v)
       const last = s.sent.get('a:' + id)
-      const statusChanged = !last || last.status !== v.status
+      const statusChanged = !last || last.status !== a.status
       if ((statusChanged || urgentA.has(id)) && a.workflowId !== null && s.workflows.has(a.workflowId)) {
         forced.add(a.workflowId)
         wids.add(a.workflowId)
@@ -486,8 +489,8 @@ export function openBoard(host: BoardHost): Board {
       if (last && last.json === json && !urgentA.has(id)) continue
       // Its workflow's counts and totals come from its agents: sent too when that view changed.
       if (a.workflowId !== null && s.workflows.has(a.workflowId)) wids.add(a.workflowId)
-      s.sent.set('a:' + id, { json, status: v.status })
-      host.send({ t: 'agent', agent: v })
+      s.sent.set('a:' + id, { json, status: a.status })
+      host.send({ topic: 'worker.changed', worker: v })
       any = true
     }
     for (const id of wids) {
@@ -497,8 +500,8 @@ export function openBoard(host: BoardHost): Board {
       const json = JSON.stringify(v)
       const last = s.sent.get('w:' + id)
       if (last && last.json === json && !forced.has(id)) continue
-      s.sent.set('w:' + id, { json, status: v.status })
-      host.send({ t: 'workflow', workflow: v })
+      s.sent.set('w:' + id, { json, status: w.status })
+      host.send({ topic: 'pipeline.changed', pipeline: v })
       any = true
     }
     if (any) s.lastBatch = now()
@@ -1861,12 +1864,12 @@ export function openBoard(host: BoardHost): Board {
     }
   }
 
-  function listAgents(sessionId: string): { agents: Agent[]; workflows: Workflow[]; shells: ReturnType<BoardHost['shells']['list']> } {
+  function listAgents(sessionId: string): { workers: Agent[]; pipelines: Workflow[]; processes: ReturnType<BoardHost['shells']['list']> } {
     let sess: LiveSession | undefined
     try {
       sess = host.getSession(sessionId)
     } catch { /* nothing */ }
-    if (!sess) return { agents: [], workflows: [], shells: [] }
+    if (!sess) return { workers: [], pipelines: [], processes: [] }
     const live = sess.state !== 'ended'
     return withQuiet(!live, () => {
       const s = session(sessionId)
@@ -1898,7 +1901,7 @@ export function openBoard(host: BoardHost): Board {
       try {
         shells = host.shells.list(sessionId)
       } catch { /* nothing */ }
-      return { agents: shown.map(viewA), workflows: workflows.map(w => viewW(s, w)), shells }
+      return { workers: shown.map(viewA), pipelines: workflows.map(w => viewW(s, w)), processes: shells }
     })
   }
 
