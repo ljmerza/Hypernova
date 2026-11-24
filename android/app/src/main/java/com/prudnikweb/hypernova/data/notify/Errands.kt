@@ -106,7 +106,7 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
             state = SessionState.NeedsYou, model = "sample", mode = "default", activity = "", updatedAt = now,
         )
         val ask = WApproval(
-            id = "sample-approval", sessionId = session.id, createdAt = now, expiresAt = null, kind = "tool",
+            id = "sample-approval", sessionId = session.id, createdAt = now, expiresAt = null, kind = AskKind.CALL,
             toolName = "Bash", summary = "Bash: ls -la", input = mapOf("command" to "ls -la"),
             reason = "To see what the folder holds", canAlways = false, questions = emptyList(), plan = null,
         )

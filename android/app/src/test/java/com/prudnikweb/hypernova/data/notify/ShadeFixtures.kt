@@ -15,7 +15,7 @@ import com.prudnikweb.hypernova.data.WApproval
 fun anAsk(
     id: String = "a1",
     sessionId: String = "s1",
-    kind: String = "tool",
+    kind: String = "call",
     toolName: String = "Bash",
     summary: String = "Run ls -la",
     input: Map<String, String> = mapOf("command" to "ls -la"),

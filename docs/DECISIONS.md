@@ -5677,3 +5677,39 @@ The owner, 2026-11-23: "yes", to this batch: the prose the docs pass of 2026-11-
    "/rate-limit-options" menu) and the daemon's own messages. In LINUX: the two commands blocks, a
    heading, the hn table's header row (the writer picked the same two words), and two
    troubleshooting rows that are the doctor's words and their commands.
+
+## The wire rename on the screens, the widget and the desktop (batch B3b, 2026-11-24)
+
+The owner's rename of every wire name (protocol 2): this batch's part is the screens, the terminal pages, the
+notifications, the widget, the desktop client and the app's "Update this server" and "Update the app" states. The names
+all come from the rename's mapping table, by context.
+
+1. **What the screens hold.** A Kotlin field that holds a word the server sends (a session's origin, an approval's kind, a
+   shell's status, a refusal's code, an account's reason) now holds the new word, so every screen compares the new one:
+   `this_app` and `tty` for an origin, `call`, `inquiry` and `proposal` for an approval, `in_flight`, `finished`, `broke`
+   and `halted` for a shell or worker, `linking_off` and `attempts_used_up` for pairing, and so on. Kotlin's own names
+   (properties, constants, classes) didn't change. Words the app keeps on the device stay as they were, so nothing stored
+   before the update is lost: the widget's stored rows, notification extras, the desktop's token file and keychain
+   entries, the top bar's item order.
+2. **The terminal pages** speak the renamed terminal socket: `topic` for `t`, `tty.opened`, `tty.status`, `tty.screen`,
+   `tty.closed` and `tty.sized` (`scroll` stays), `width`, `height`, `heading`, `handsetCols` and `exitStatus`, and the
+   `width` and `height` query on a socket the page opens itself. The bridge with the app (`HN.state`'s JSON) keeps its
+   own keys. The table had only `cols` for this socket; the other keys were added to it (`wiremap.py`), as was the rules
+   editor's change (`policy`, `operation`, `pile`, `position`, `content`, `toward`, `userSure`), whose words (`add`,
+   `edit`, `move`, `delete`, the lists' names) stay.
+3. **An old or a newer server** (door-spec.md 2.2, 2.3): the link's new problems `ServerOutdated` and `AppOutdated` are
+   drawn as one Console note (`ui/link/VersionGap.kt`): the tag, "Update this server" or "Update the app", a body with
+   the server's name, and the steps under it, wrapping at the person's text size. On the phone it takes the place of
+   Home's offline card, of a server's offline panel in Settings, and the pairing failure page says the same, with no Try
+   again; "Update the app" offers the server's update (`Link.offer`) as one button. On the desktop it is over the
+   sessions list, the link word says it, and "Update the app" says to use get-client.sh.
+4. **How it was done.** Sealed files changed only through CHANGE runs, behaviour only, with the table and, for readers,
+   the old and new fixtures side by side as data; every run's tool calls were audited (paths under `/job` only, no
+   `claude`, network tools or real home folders). Where a job's host stand-in still compared old words, two writers added
+   a translation back to them; the stand-ins were moved to the new words and a second run took the translation out. The
+   fork's own tests were renamed by a script that decides each key by its parent key and each word by its field, then
+   every place it couldn't decide was done by hand.
+5. **Not proven here:** that the screens read a real protocol-2 daemon (the data layer, the daemon and the fixtures are
+   other batches'; the screens' tests pass only once all four are merged), the version check against a real old and a
+   real new server, and the update button taking a real APK. A refusal's own extra fields for files (`size`, `max`,
+   `projectsRoot`) have no row in the table and kept their names.

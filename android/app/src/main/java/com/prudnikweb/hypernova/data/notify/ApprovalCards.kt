@@ -12,7 +12,7 @@ object ApprovalCards {
     fun move(gate: Gate, a: WApproval, s: Session?, failed: Boolean, server: String?, label: String?, untitled: String): Move =
         if (!gate.canPost || !gate.allows(Notice.Kind.Approval)) Move.Skip else Move.Show(card(a, s, failed, server, label, untitled))
 
-    /** The ask's short summary, the same as the app's own banner shows. */
+    /** The ask's short summary, the same as the app's own banner shows (the host reads its kind in its own words). */
     fun summary(a: WApproval, s: Session?, untitled: String): NeedsYouSummary = NeedsYouSummary.of(a, s, untitled)
 
     /** "Needs you · <session> · <what>", either part left out when absent; with neither, the plain tool words. */
@@ -36,9 +36,10 @@ object ApprovalCards {
         val title = title(summary)
         val subject = Ids.askSubject(server, a.id)
         val open = ButtonActs.opening(a.sessionId, server)
-        val buttons = if (a.kind == "tool") emptyList() else NotifyButtons.forApproval(a).orEmpty()
+        val call = AskKind.isCall(a)
+        val buttons = if (call) emptyList() else NotifyButtons.forApproval(a).orEmpty()
         // A tool's ask always offers Deny and Allow (Change 3): the short line, whole, cut or masked, changes neither.
-        val acts = if (a.kind == "tool") {
+        val acts = if (call) {
             listOf(
                 denyOrAllow(a.id, server, subject, allow = false),
                 denyOrAllow(a.id, server, subject, allow = true),

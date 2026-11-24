@@ -107,6 +107,8 @@ import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.link.VersionGap
+import com.prudnikweb.hypernova.ui.link.VersionGapNote
 
 // ─── The contract's plain values ────────────────────────────────────────────
 
@@ -608,10 +610,18 @@ private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: 
             h.mac.debug?.let { ServerDebugRow(h, it) }
         }
         if (h.link.state == LinkState.Offline || h.link.state == LinkState.Reconnecting) {
-            Panel {
-                HText(linkProblemText(context.resources.strings, h.link), style = Type.small, color = HN.inkMuted)
-                h.link.tried?.let { RouteTriedRow(it, showBase = h.mac.via == Mac.VIA_REMOTE) }
-                Button(stringResource(R.string.retry_now), onClick = { h.retry() })
+            val link = h.link
+            when (val gap = VersionGap.of(link.problem)) {
+                null -> Panel {
+                    HText(linkProblemText(context.resources.strings, link), style = Type.small, color = HN.inkMuted)
+                    link.tried?.let { RouteTriedRow(it, showBase = h.mac.via == Mac.VIA_REMOTE) }
+                    Button(stringResource(R.string.retry_now), onClick = { h.retry() })
+                }
+                VersionGap.ServerBehind -> VersionGapNote(gap, s.name)
+                VersionGap.AppBehind -> {
+                    val offer = link.offer
+                    VersionGapNote(gap, s.name, onUpdate = offer?.let { { AppUpdater.start(context, it) } })
+                }
             }
         }
         val question = stringResource(R.string.forget_q, s.name)

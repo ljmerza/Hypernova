@@ -57,8 +57,9 @@ class ShadeReceiverTest {
     class Calls : Notifier {
         val log = mutableListOf<String>()
         val notices = mutableListOf<Notice>()
+        val asks = mutableListOf<WApproval>()
         override fun canPost() = true
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) { log += "approval(${a.id},${s?.id},$failed,$server)" }
+        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) { asks += a; log += "approval(${a.id},${s?.id},$failed,$server)" }
         override fun answered(id: String) { log += "answered($id)" }
         override fun notice(n: Notice, server: String?) { log += "notice(${n.kind},$server)" }
         override fun replied(sessionId: String, server: String?) { log += "replied($sessionId,$server)" }
@@ -322,5 +323,15 @@ class ShadeReceiverTest {
         assertTrue(r.calls.log[0].endsWith(",false,null)"))
         assertEquals("notice(Finished,null)", r.calls.log[1])
         assertTrue(r.finder.asked.isEmpty())
+    }
+
+    @Test fun sampleIsACallWithDenyAndAllow() {
+        val r = Rig()
+        r.errands.sample()
+        val ask = r.calls.asks.single()
+        assertEquals("call", ask.kind)
+        val c = Desking().also { it.desk.approval(ask, null, false, null) }.tray.posted.single()
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals("ls -la", c.text.read())
     }
 }

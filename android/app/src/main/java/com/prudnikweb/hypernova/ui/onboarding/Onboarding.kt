@@ -113,6 +113,9 @@ private const val OnbDefaultWaitSeconds = 600
 private const val OnbCodeClosed = "linking_off"
 private const val OnbCodeTooMany = "attempts_used_up"
 
+/** The failures where trying again can't help: the code is used up, or one side needs an update first. */
+private val OnbNoRetry = setOf(Problem.CodeExpired, Problem.ServerOutdated, Problem.AppOutdated)
+
 /** How strongly the page's colour lies over the star chart. */
 private const val OnbDimOnboarding = 0.5f
 private const val OnbDimState = 0.62f
@@ -431,7 +434,7 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
                 body = body,
             ) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-                    if (link != null && flow.problem != Problem.CodeExpired) {
+                    if (link != null && flow.problem !in OnbNoRetry) {
                         Button(
                             stringResource(R.string.try_again),
                             onClick = { onRetry(link) },
@@ -453,6 +456,10 @@ private fun failureWordsOnb(flow: PairFlow.Failed): Pair<String, String> {
     val link = flow.link
     return when {
         link == null -> stringResource(R.string.pair_bad_link) to stringResource(R.string.pair_bad_link_body)
+        flow.problem == Problem.ServerOutdated ->
+            stringResource(R.string.gap_server_title) to stringResource(R.string.gap_server_body, link.macName)
+        flow.problem == Problem.AppOutdated ->
+            stringResource(R.string.gap_app_title) to stringResource(R.string.gap_app_body, link.macName)
         flow.code == OnbCodeClosed -> stringResource(R.string.pair_closed) to stringResource(R.string.pair_closed_body)
         flow.code == OnbCodeTooMany -> {
             val minutes = waitMinutesOnb(flow.retryAfterSeconds)
