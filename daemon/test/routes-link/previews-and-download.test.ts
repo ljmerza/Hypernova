@@ -118,10 +118,10 @@ after(async () => {
 
 /** Asks for a preview of [path] and returns the link's path (and query) with the page's name taken off. */
 async function previewBase(path: string): Promise<{ base: string; page: string; query: string }> {
-  const res = await call('POST', '/api/share-link', { location: path })
+  const res = await call('POST', '/v1/preview', { path })
   assert.equal(res.status, 200, `preview of ${path}: ${res.text}`)
-  assert.equal(typeof res.json?.link, 'string', `preview answer carries a link: ${res.text}`)
-  const link = new URL(res.json.link as string, `http://127.0.0.1:${ports.api}`)
+  assert.equal(typeof res.json?.url, 'string', `preview answer carries a url: ${res.text}`)
+  const link = new URL(res.json.url as string, `http://127.0.0.1:${ports.api}`)
   const cut = link.pathname.lastIndexOf('/')
   return { base: link.pathname.slice(0, cut + 1), page: link.pathname.slice(cut + 1), query: link.search }
 }
@@ -153,18 +153,18 @@ test('files holding keys and dotfiles beside a previewed page are not found thro
 
 test('asking for a preview of a key file is refused as a secret', async () => {
   for (const name of ['signing.key', 'gateway.pem', 'credentials.json']) {
-    const res = await call('POST', '/api/share-link', { location: join(site, name) })
+    const res = await call('POST', '/v1/preview', { path: join(site, name) })
     assert.equal(res.status, 403, `preview of ${name}: ${res.text}`)
-    assert.equal(res.json?.refusal?.cause, 'private_file', `preview of ${name}: ${res.text}`)
+    assert.equal(res.json?.error?.code, 'secret_file', `preview of ${name}: ${res.text}`)
     assert.ok(!res.text.includes(secretWordsOf(name)), `${name}'s contents stay out of the refusal`)
   }
 })
 
 test('asking for a preview of a page outside the projects folder is refused', async () => {
-  const res = await call('POST', '/api/share-link', { location: homePage })
+  const res = await call('POST', '/v1/preview', { path: homePage })
   assert.ok(res.status >= 400, `preview of a page in the home answers an error, not ${res.status}: ${res.text}`)
-  assert.equal(res.json?.refusal?.cause, 'beyond_workspaces', res.text)
-  assert.equal(res.json?.link, undefined, 'no link is given')
+  assert.equal(res.json?.error?.code, 'outside_projects', res.text)
+  assert.equal(res.json?.url, undefined, 'no link is given')
 })
 
 test('a subfolder index linked to a private ssh key is never served', async () => {
@@ -196,9 +196,9 @@ test('a subfolder index linked to the stylesheet inside the same folder is serve
 test('a session is not started in a project folder the server cannot read', { skip: process.getuid?.() === 0 ? 'running as root: folder modes do not stop reads' : false }, async () => {
   chmodSync(locked, 0o000)
   try {
-    const res = await call('POST', '/api/chats', { prompt: 'list what is in here', workspacePath: locked })
+    const res = await call('POST', '/v1/sessions', { prompt: 'list what is in here', projectPath: locked })
     assert.equal(res.status, 409, res.text)
-    assert.equal(res.json?.refusal?.cause, 'unreadable', res.text)
+    assert.equal(res.json?.error?.code, 'unreadable', res.text)
   } finally {
     chmodSync(locked, 0o755)
   }
