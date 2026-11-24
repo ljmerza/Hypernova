@@ -100,8 +100,8 @@ data class WAgent(
     val label: String, val type: String, val model: String?, val background: Boolean, val status: String, val activity: String?,
     val startedAt: Long, val endedAt: Long?, val lastActivityAt: Long, val tokens: Long?, val toolUses: Int?, val result: String?,
 ) {
-    /** Whether the agent is still running ([status] is `"running"`). */
-    val running: Boolean get() = status == "running"
+    /** Whether the agent is still running ([status] is `"in_flight"`). */
+    val running: Boolean get() = status == "in_flight"
 }
 
 /** A background command (or, when [monitor], a monitor) a session started. */
@@ -110,11 +110,11 @@ data class WShell(
     val id: String, val sessionId: String, val monitor: Boolean, val command: String?, val description: String?,
     val status: String, val startedAt: Long, val endedAt: Long?, val exitCode: Int?,
 ) {
-    /** Whether it is still running ([status] is `"running"`). */
-    val running: Boolean get() = status == "running"
+    /** Whether it is still running ([status] is `"in_flight"`). */
+    val running: Boolean get() = status == "in_flight"
 
-    /** Whether the server lost track of it ([status] is `"unknown"`). */
-    val unknown: Boolean get() = status == "unknown"
+    /** Whether the server lost track of it ([status] is `"unclear"`). */
+    val unknown: Boolean get() = status == "unclear"
 }
 
 /** A workflow run a session started, with its [phases] and agent counts. */
@@ -124,8 +124,8 @@ data class WWorkflow(
     val phases: List<WPhase>, val agentCount: Int, val done: Int, val failed: Int,
     val startedAt: Long, val endedAt: Long?, val tokens: Long?, val toolUses: Int?,
 ) {
-    /** Whether the workflow is still running ([status] is `"running"`). */
-    val running: Boolean get() = status == "running"
+    /** Whether the workflow is still running ([status] is `"in_flight"`). */
+    val running: Boolean get() = status == "in_flight"
 }
 
 /** One phase of a workflow. */
@@ -282,9 +282,9 @@ data class Project(val path: String, val name: String, val lastActivityAt: Long?
 /** The model names a provider maps each role to. */
 @Immutable
 data class ProviderModels(val default: String? = null, val opus: String? = null, val sonnet: String? = null, val haiku: String? = null) {
-    /** The non-blank names, trimmed; `{}` when there are none. */
+    /** The non-blank names, trimmed (keys `main`, `opus`, `sonnet`, `haiku`); `{}` when there are none. */
     fun toJson(): JSONObject = JSONObject().also { o ->
-        putTrimmed(o, "default", default)
+        putTrimmed(o, "main", default)
         putTrimmed(o, "opus", opus)
         putTrimmed(o, "sonnet", sonnet)
         putTrimmed(o, "haiku", haiku)
@@ -303,19 +303,19 @@ data class Provider(
 /** A provider's health ([state] is one of the constants below, or kept as sent). */
 @Immutable
 data class ProviderStatus(val state: String, val text: String, val since: Long?, val resetsAt: Long? = null, val budget: Boolean = false) {
-    companion object { const val NO_CREDIT = "no_credit"; const val BAD_KEY = "bad_key"; const val LIMITED = "limited"; const val DOWN = "down" }
+    companion object { const val NO_CREDIT = "credit_out"; const val BAD_KEY = "key_refused"; const val LIMITED = "limited"; const val DOWN = "unreachable_now" }
 }
 
 /** A provider as the person edits it, to be sent to the server. */
 @Immutable
 data class ProviderInput(val name: String, val kind: String, val baseUrl: String?, val apiKey: String?, val models: ProviderModels) {
-    /** `name` trimmed, `kind` as is, `baseUrl`/`apiKey` only when not blank (trimmed), `models` always. */
+    /** `handle` (name, trimmed), `category` (kind, as is), `endpoint`/`secretKey` only when not blank (trimmed), `llms` always. */
     fun toJson(): JSONObject = JSONObject().also { o ->
-        o.put("name", name.trim())
-        o.put("kind", kind)
-        putTrimmed(o, "baseUrl", baseUrl)
-        putTrimmed(o, "apiKey", apiKey)
-        o.put("models", models.toJson())
+        o.put("handle", name.trim())
+        o.put("category", kind)
+        putTrimmed(o, "endpoint", baseUrl)
+        putTrimmed(o, "secretKey", apiKey)
+        o.put("llms", models.toJson())
     }
 }
 
@@ -505,106 +505,106 @@ object Wire {
         return out
     }
 
-    // ── mac ──
+    // ── mac (wire context `Snapshot.mac`, its `latestApk` offer `AppOffer`, its `power` `Battery`) ──
 
-    /** [m] with the offered app build replaced by [app]'s (cleared when it has no `versionCode`). */
+    /** [m] with the offered app build replaced by [app]'s (cleared when it has no `build`). */
     fun withApp(m: MacInfo, app: JSONObject?): MacInfo {
-        val code = app?.int("versionCode")
-        return m.copy(appVersionCode = code, appVersionName = if (code != null) app.str("versionName") else null)
+        val code = app?.int("build")
+        return m.copy(appVersionCode = code, appVersionName = if (code != null) app.str("release") else null)
     }
 
     /** The computer the server runs on. */
     fun mac(o: JSONObject): MacInfo {
-        val app = o.obj("app")
+        val app = o.obj("latestApk")
         return MacInfo(
-            id = o.str("id") ?: "",
-            name = o.str("name") ?: "Mac",
-            daemonVersion = o.str("daemonVersion"),
-            claudeVersion = o.str("claudeVersion"),
-            projectsRoot = o.str("projectsRoot"),
-            appVersionCode = app?.int("versionCode"),
-            appVersionName = app?.str("versionName"),
-            battery = battery(o.obj("battery")),
-            platform = if (o.str("platform") == "linux") Mac.LINUX else Mac.DARWIN,
-            browseOutsideProjects = o.obj("files")?.bool("browseOutsideProjects"),
-            update = ServerUpdate.parse(o.obj("update")),
-            debug = ServerDebug.parse(o.obj("debug")),
-            unavailable = textMap(o.obj("unavailable"), nonBlank = false),
+            id = o.str("ref") ?: "",
+            name = o.str("handle") ?: "Mac",
+            daemonVersion = o.str("release"),
+            claudeVersion = o.str("claudeRelease"),
+            projectsRoot = o.str("workspacesBase"),
+            appVersionCode = app?.int("build"),
+            appVersionName = app?.str("release"),
+            battery = battery(o.obj("power")),
+            platform = if (o.str("os") == "linux") Mac.LINUX else Mac.DARWIN,
+            browseOutsideProjects = o.obj("browsing")?.bool("openBeyondWorkspaces"),
+            update = ServerUpdate.parse(o.obj("upgrade")),
+            debug = ServerDebug.parse(o.obj("tracing")),
+            unavailable = textMap(o.obj("missingFeatures"), nonBlank = false),
         )
     }
 
-    /** The computer's battery; `null` without one (no number `percent`). */
+    /** The computer's battery; `null` without one (no number `charge`). */
     fun battery(o: JSONObject?): MacBattery? {
         if (o == null) return null
-        val pct = o.dbl("percent") ?: return null
+        val pct = o.dbl("charge") ?: return null
         val rounded = kotlin.math.floor(pct + 0.5).coerceIn(0.0, 100.0).toInt()
         return MacBattery(
             percent = rounded,
-            charging = o.bool("charging"),
-            onAC = o.bool("onAC"),
-            minutesLeft = o.int("minutesLeft")?.takeIf { it >= 0 },
+            charging = o.bool("plugged"),
+            onAC = o.bool("onMains"),
+            minutesLeft = o.int("runtimeLeft")?.takeIf { it >= 0 },
         )
     }
 
-    // ── sessions ──
+    // ── sessions (wire context `Session` and its `Session.*` parts) ──
 
-    /** One session. Throws [JSONException] without a text `id`. */
+    /** One session. Throws [JSONException] without a text `ref`. */
     fun session(o: JSONObject): WSession {
-        val id = o.required("id")
-        val cwd = o.str("cwd") ?: ""
-        val createdAt = o.long("createdAt")
+        val id = o.required("ref")
+        val cwd = o.str("workFolder") ?: ""
+        val createdAt = o.long("madeTime")
         return WSession(
             id = id,
-            title = o.str("title") ?: "",
+            title = o.str("heading") ?: "",
             cwd = cwd,
-            projectName = o.text("projectName") ?: lastPart(cwd).ifBlank { "~" },
-            origin = o.str("origin") ?: "hypernova",
-            state = o.str("state") ?: "idle",
-            providerId = o.str("providerId"),
-            model = o.str("model"),
-            permissionMode = o.str("permissionMode") ?: "default",
+            projectName = o.text("workspaceName") ?: lastPart(cwd).ifBlank { "~" },
+            origin = o.str("startedIn") ?: "this_app",
+            state = o.str("condition") ?: "resting",
+            providerId = o.str("backendRef"),
+            model = o.str("llm"),
+            permissionMode = o.str("askMode") ?: "default",
             createdAt = createdAt ?: 0L,
-            lastActivityAt = o.long("lastActivityAt") ?: createdAt ?: 0L,
-            lastText = o.str("lastText"),
-            activity = o.str("activity"),
-            pendingApprovalIds = o.arr("pendingApprovalIds").strings(),
-            stoppedForAway = o.bool("stoppedForAway"),
-            contextPct = o.dbl("contextPct"),
-            costUsd = o.dbl("costUsd"),
-            queued = o.int("queued") ?: 0,
-            term = o.obj("term")?.let { t -> t.str("id")?.let { TermLink(it, t.int("mac") ?: 0, t.int("phone") ?: 0) } },
-            menu = o.obj("menu")?.let(::menu),
+            lastActivityAt = o.long("recentTime") ?: createdAt ?: 0L,
+            lastText = o.str("latestWords"),
+            activity = o.str("busyWith"),
+            pendingApprovalIds = o.arr("openPermitRefs").strings(),
+            stoppedForAway = o.bool("pausedAway"),
+            contextPct = o.dbl("contextUsedPercent"),
+            costUsd = o.dbl("dollars"),
+            queued = o.int("waitingCount") ?: 0,
+            term = o.obj("tty")?.let { t -> t.str("ref")?.let { TermLink(it, t.int("computerCols") ?: 0, t.int("handsetCols") ?: 0) } },
+            menu = o.obj("dialog")?.let(::menu),
             loginScreen = o.bool("loginScreen"),
-            queue = o.arr("queue").mapObjects(::queued),
-            agentsRunning = o.int("agentsRunning") ?: 0,
+            queue = o.arr("upcoming").mapObjects(::queued),
+            agentsRunning = o.int("busyWorkerCount") ?: 0,
             shellsRunning = o.int("shellsRunning") ?: 0,
             monitorsRunning = o.int("monitorsRunning") ?: 0,
-            blocked = try { blocked(o.obj("blocked")) } catch (e: Exception) { null },
-            bypassAvailable = o.trueUnlessFalse("bypassAvailable"),
-            endedBy = o.text("endedBy"),
-            browsable = o.trueUnlessFalse("browsable"),
-            outsideProjects = o.bool("outsideProjects"),
-            agent = o.text("agent") ?: AgentKind.CLAUDE,
-            switchedFrom = o.text("switchedFrom"),
-            switchedTo = o.text("switchedTo"),
-            agentJob = o.text("agentJob"),
-            agentRunning = if (o.has("agentRunning")) o.bool("agentRunning") else null,
-            agentOutdated = o.obj("agentOutdated")?.let { a ->
-                val runs = a.text("runs")
-                val installed = a.text("installed")
+            blocked = try { blocked(o.obj("heldUp")) } catch (e: Exception) { null },
+            bypassAvailable = o.trueUnlessFalse("canSkipAsking"),
+            endedBy = o.text("closedBy"),
+            browsable = o.trueUnlessFalse("canOpenFolder"),
+            outsideProjects = o.bool("beyondWorkspaces"),
+            agent = o.text("engine") ?: AgentKind.CLAUDE,
+            switchedFrom = o.text("movedFrom"),
+            switchedTo = o.text("movedTo"),
+            agentJob = o.text("runsAsJob"),
+            agentRunning = if (o.has("engineBusy")) o.bool("engineBusy") else null,
+            agentOutdated = o.obj("engineOutdated")?.let { a ->
+                val runs = a.text("tally")
+                val installed = a.text("present")
                 if (runs != null && installed != null) OutdatedClaude(runs, installed) else null
             },
             died = o.opt("died") is JSONObject,
-            question = o.text("question"),
-            questionText = o.text("questionText"),
+            question = o.text("inquiry"),
+            questionText = o.text("inquiryWords"),
             blockedCalls = o.int("blockedCalls") ?: 0,
-            held = o.arr("held").mapObjects(::queued),
-            queueEdit = o.bool("queueEdit"),
+            held = o.arr("parked").mapObjects(::queued),
+            queueEdit = o.bool("upcomingEdit"),
             removeLeavesOpen = o.bool("removeLeavesOpen"),
-            effort = o.text("effort"),
-            turnStartedAt = o.positive("turnStartedAt"),
+            effort = o.text("depth"),
+            turnStartedAt = o.positive("roundLaunchTime"),
             todo = o.obj("todo")?.let(::todo),
-            turn = o.obj("turn")?.let(::turn),
+            turn = o.obj("round")?.let(::turn),
             verb = verb(o.opt("verb")),
         )
     }
@@ -619,71 +619,71 @@ object Wire {
     }
 
     private fun todo(t: JSONObject): TodoNow? {
-        val total = t.int("total") ?: 0
+        val total = t.int("count") ?: 0
         if (total <= 0) return null
-        return TodoNow(t.text("active"), (t.int("done") ?: 0).coerceIn(0, total), total)
+        return TodoNow(t.text("ongoing"), (t.int("finishedCount") ?: 0).coerceIn(0, total), total)
     }
 
     private fun turn(t: JSONObject): TurnNow = TurnNow(
         waitedMs = (t.long("waitedMs") ?: 0L).coerceAtLeast(0L),
         waitingSince = t.positive("waitingSince"),
-        tokens = t.positive("tokens"),
-        step = t.obj("step")?.let { s ->
-            s.positive("startedAt")?.let { startedAt ->
-                TurnStep(s.str("tool") ?: "", s.text("command"), startedAt, (s.int("running") ?: 0).coerceAtLeast(0))
+        tokens = t.positive("units"),
+        step = t.obj("currentTool")?.let { s ->
+            s.positive("launchTime")?.let { startedAt ->
+                TurnStep(s.str("function") ?: "", s.text("invocation"), startedAt, (s.int("inFlight") ?: 0).coerceAtLeast(0))
             }
         },
     )
 
-    /** A queued or held prompt; `null` without a text `id` (a blank one is kept). */
+    /** A queued (`upcoming`) or held (`parked`) prompt; `null` without a text `ref` (a blank one is kept). */
     private fun queued(q: JSONObject): WQueued? {
-        val id = q.str("id") ?: return null
+        val id = q.str("ref") ?: return null
         return WQueued(
             id = id,
-            text = q.str("text") ?: "",
-            files = q.arr("files").mapObjects(::attachment),
-            at = q.long("at") ?: 0L,
-            clientId = q.text("clientId"),
-            editing = q.bool("editing"),
+            text = q.str("content") ?: "",
+            files = q.arr("documents").mapObjects(::attachment),
+            at = q.long("moment") ?: 0L,
+            clientId = q.text("sendRef"),
+            editing = q.bool("openForChange"),
         )
     }
 
-    /** A terminal menu; `null` without a text `id`, a list `options` or at least 2 usable options. */
+    /** A terminal menu (`dialog`); `null` without a text `ref`, a list `alternatives` or at least 2 usable options. */
     private fun menu(m: JSONObject): TermMenu? {
-        val id = m.str("id") ?: return null
-        val list = m.arr("options") ?: return null
+        val id = m.str("ref") ?: return null
+        val list = m.arr("alternatives") ?: return null
         val options = list.mapObjects { e ->
-            val label = e.str("label") ?: return@mapObjects null
+            val label = e.str("caption") ?: return@mapObjects null
             TermMenu.Option(
                 label = label,
-                detail = e.str("detail"),
-                current = e.bool("current"),
-                checked = if (present(e, "checked") == null) null else e.bool("checked"),
+                detail = e.str("subline"),
+                current = e.bool("selected"),
+                checked = if (present(e, "ticked") == null) null else e.bool("ticked"),
             )
         }
         if (options.size < 2) return null
         return TermMenu(
             id = id,
-            title = m.str("title"),
-            body = m.arr("body").strings(),
+            title = m.str("heading"),
+            body = m.arr("mainText").strings(),
             options = options,
-            cursor = m.int("cursor") ?: 0,
-            more = m.bool("more"),
-            cancel = m.bool("cancel"),
-            alt = m.obj("alt")?.let { a ->
-                val enter = a.str("enter")
-                val key = a.str("key")
-                val label = a.str("label")
+            cursor = m.int("caret") ?: 0,
+            more = m.bool("beyondShown"),
+            cancel = m.bool("backOut"),
+            alt = m.obj("alternate")?.let { a ->
+                val enter = a.str("submitKey")
+                val key = a.str("field")
+                val label = a.str("caption")
                 if (enter != null && key != null && label != null) TermMenu.Alt(enter, key, label) else null
             },
             permission = m.obj("permission")?.let { p ->
-                p.str("question")?.let { q -> TermMenu.Permission(p.str("tool"), p.text("command"), q, Why.wire(p.obj("why"))) }
+                p.str("inquiry")?.let { q -> TermMenu.Permission(p.str("function"), p.text("invocation"), q, Why.wire(p.obj("because"))) }
             },
-            steps = m.obj("steps")?.let { s ->
-                val labels = s.arr("labels").strings()
+            steps = m.obj("pages")?.let { s ->
+                val labels = s.arr("captions").strings()
                 if (labels.isEmpty()) null
                 else {
-                    val answered = s.arr("answered")
+                    val answered = s.arr("repliedTo")
                     TermMenu.Steps(labels, labels.indices.map { i ->
                         when (val v = answered?.opt(i)) {
                             is Boolean -> v
@@ -694,220 +694,223 @@ object Wire {
                 }
             },
             submit = m.int("submit")?.takeIf { it in options.indices },
-            shownAt = m.long("shownAt"),
+            shownAt = m.long("appearTime"),
         )
     }
 
-    /** Why a session is blocked; `null` without a non-blank `kind`. */
+    /** Why a session is held up (wire context `Session.blocked`); `null` without a non-blank `cause`. */
     fun blocked(o: JSONObject?): Blocked? {
         if (o == null) return null
-        val kind = o.text("kind") ?: return null
-        return Blocked(kind, o.str("text") ?: "", o.positive("resetsAt"), o.positive("autoResumeAt"), ProviderWire.resume(o.obj("resume")))
+        val kind = o.text("cause") ?: return null
+        return Blocked(kind, o.str("content") ?: "", o.positive("refillTime"), o.positive("wakeTime"), ProviderWire.resume(o.obj("pickUp")))
     }
 
-    // ── account ──
+    // ── account (wire context `Account`) ──
 
     /** The agent's sign-in and plan; every field has a default, so this never fails. */
     fun account(o: JSONObject): Account = Account(
-        state = o.str("state") ?: Account.OK,
-        providerId = o.str("providerId") ?: "anthropic",
-        plan = o.str("plan"),
-        limit = o.obj("limit")?.let { l ->
+        state = o.str("condition") ?: "fine",
+        providerId = o.str("backendRef") ?: "anthropic",
+        plan = o.str("tier"),
+        limit = o.obj("cap")?.let { l ->
             Account.Limit(
-                window = l.str("window") ?: "five_hour",
-                label = l.text("label"),
-                resetsAt = l.positive("resetsAt"),
-                autoResumeAt = l.positive("autoResumeAt"),
-                usingCredits = l.bool("usingCredits"),
+                window = l.str("bucket") ?: "short_window",
+                label = l.text("caption"),
+                resetsAt = l.positive("refillTime"),
+                autoResumeAt = l.positive("wakeTime"),
+                usingCredits = l.bool("onCredits"),
             )
         },
-        reason = o.str("reason"),
-        text = o.text("text"),
-        since = o.long("since"),
-        sessionId = o.text("sessionId"),
-        checkedAt = o.long("checkedAt"),
-        login = o.obj("login")?.let { l ->
+        reason = o.str("cause"),
+        text = o.text("content"),
+        since = o.long("beganTime"),
+        sessionId = o.text("chatRef"),
+        checkedAt = o.long("verifiedTime"),
+        login = o.obj("signinFlow")?.let { l ->
             Account.Login(
-                state = l.str("state") ?: "starting",
-                url = l.str("url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
-                onMac = l.str("where") == "mac",
-                error = l.text("error"),
-                console = l.str("method") == "console",
+                state = l.str("condition") ?: "launching",
+                url = l.str("link")?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
+                onMac = l.str("place") == "computer",
+                error = l.text("trouble"),
+                console = l.str("signinWay") == "console",
             )
         },
-        loginExpiresAt = o.positive("loginExpiresAt"),
+        loginExpiresAt = o.positive("accessLapseTime"),
     )
 
-    // ── agents, shells, workflows ──
+    // ── agents, shells, workflows (wire contexts `Agent`, `Shell`, `Workflow`) ──
 
-    /** A sub-agent; `null` without a non-blank `id`. */
+    /** A sub-agent; `null` without a non-blank `ref`. */
     fun agent(o: JSONObject): WAgent? {
-        val id = o.text("id") ?: return null
-        val startedAt = o.long("startedAt") ?: 0L
+        val id = o.text("ref") ?: return null
+        val startedAt = o.long("launchTime") ?: 0L
         return WAgent(
             id = id,
-            sessionId = o.str("sessionId") ?: "",
-            toolUseId = o.str("toolUseId"),
-            parentAgentId = o.str("parentAgentId"),
-            workflowId = o.str("workflowId"),
-            phase = o.text("phase"),
-            label = o.text("label") ?: o.str("type") ?: "agent",
-            type = o.text("type") ?: "agent",
-            model = o.str("model"),
-            background = o.bool("background"),
-            status = o.str("status") ?: "running",
-            activity = o.text("activity"),
+            sessionId = o.str("chatRef") ?: "",
+            toolUseId = o.str("callRef"),
+            parentAgentId = o.str("parentWorkerRef"),
+            workflowId = o.str("pipelineRef"),
+            phase = o.text("stage"),
+            label = o.text("caption") ?: o.str("variety") ?: "agent",
+            type = o.text("variety") ?: "agent",
+            model = o.str("llm"),
+            background = o.bool("detached"),
+            status = o.str("progress") ?: "in_flight",
+            activity = o.text("busyWith"),
             startedAt = startedAt,
-            endedAt = o.long("endedAt"),
-            lastActivityAt = o.long("lastActivityAt") ?: startedAt,
-            tokens = o.long("tokens"),
-            toolUses = o.int("toolUses"),
-            result = o.text("result"),
+            endedAt = o.long("closeTime"),
+            lastActivityAt = o.long("recentTime") ?: startedAt,
+            tokens = o.long("units"),
+            toolUses = o.int("callCount"),
+            result = o.text("finalWords"),
         )
     }
 
-    /** A background command or monitor; `null` without a non-blank `id`. */
+    /** A background command or monitor; `null` without a non-blank `ref`. */
     fun shell(o: JSONObject): WShell? {
-        val id = o.text("id") ?: return null
+        val id = o.text("ref") ?: return null
         return WShell(
             id = id,
-            sessionId = o.str("sessionId") ?: "",
-            monitor = o.str("kind") == "monitor",
-            command = o.text("command"),
-            description = o.text("description"),
-            status = o.str("status") ?: "unknown",
-            startedAt = o.long("startedAt") ?: 0L,
-            endedAt = o.long("endedAt"),
-            exitCode = o.int("exitCode"),
+            sessionId = o.str("chatRef") ?: "",
+            monitor = o.str("category") == "monitor",
+            command = o.text("invocation"),
+            description = o.text("about"),
+            status = o.str("progress") ?: "unclear",
+            startedAt = o.long("launchTime") ?: 0L,
+            endedAt = o.long("closeTime"),
+            exitCode = o.int("exitStatus"),
         )
     }
 
-    /** A workflow run; `null` without a non-blank `id`. */
+    /** A workflow run; `null` without a non-blank `ref`. */
     fun workflow(o: JSONObject): WWorkflow? {
-        val id = o.text("id") ?: return null
+        val id = o.text("ref") ?: return null
         return WWorkflow(
             id = id,
-            sessionId = o.str("sessionId") ?: "",
-            toolUseId = o.str("toolUseId"),
-            name = o.text("name") ?: "workflow",
-            summary = o.text("summary"),
-            status = o.str("status") ?: "running",
-            phases = o.arr("phases").mapObjects { p -> p.text("title")?.let { WPhase(it, p.text("detail")) } },
-            agentCount = o.int("agentCount") ?: 0,
-            done = o.int("done") ?: 0,
-            failed = o.int("failed") ?: 0,
-            startedAt = o.long("startedAt") ?: 0L,
-            endedAt = o.long("endedAt"),
-            tokens = o.long("tokens"),
-            toolUses = o.int("toolUses"),
+            sessionId = o.str("chatRef") ?: "",
+            toolUseId = o.str("callRef"),
+            name = o.text("handle") ?: "workflow",
+            summary = o.text("gist"),
+            status = o.str("progress") ?: "in_flight",
+            phases = o.arr("stages").mapObjects { p -> p.text("heading")?.let { WPhase(it, p.text("subline")) } },
+            agentCount = o.int("workerCount") ?: 0,
+            done = o.int("finishedCount") ?: 0,
+            failed = o.int("brokeCount") ?: 0,
+            startedAt = o.long("launchTime") ?: 0L,
+            endedAt = o.long("closeTime"),
+            tokens = o.long("units"),
+            toolUses = o.int("callCount"),
         )
     }
 
-    // ── events ──
+    // ── events (wire context `Event`) ──
 
-    /** One transcript entry. Throws [JSONException] without a text `id`. */
+    /** One transcript entry. Throws [JSONException] without a text `ref`. */
     fun event(o: JSONObject): WEvent {
-        val id = o.required("id")
-        val sent = o.long("ts")
+        val id = o.required("ref")
+        val sent = o.long("stamp")
         val ts = sent ?: System.currentTimeMillis()
         val guessed = sent == null
-        return when (val kind = o.str("kind")) {
+        return when (val kind = o.str("category")) {
             "user" -> WEvent.User(
                 id = id, ts = ts,
-                text = o.str("text") ?: "",
-                files = o.arr("files").mapObjects(::attachment),
-                command = o.obj("command")?.let { c -> try { commandRun(c) } catch (e: Exception) { null } },
-                clientId = o.text("clientId"),
+                text = o.str("content") ?: "",
+                files = o.arr("documents").mapObjects(::attachment),
+                command = o.obj("slashCall")?.let { c -> try { commandRun(c) } catch (e: Exception) { null } },
+                clientId = o.text("sendRef"),
                 tsGuessed = guessed,
             )
-            "assistant" -> WEvent.Assistant(id, ts, o.str("text") ?: "", o.bool("streaming"), guessed)
-            "thinking" -> WEvent.Thinking(id, ts, o.int("chars") ?: 0, guessed)
-            "tool" -> WEvent.Tool(
+            "assistant" -> WEvent.Assistant(id, ts, o.str("content") ?: "", o.bool("stillComing"), guessed)
+            "reasoning" -> WEvent.Thinking(id, ts, o.int("letterCount") ?: 0, guessed)
+            "call" -> WEvent.Tool(
                 id = id, ts = ts,
-                toolUseId = o.str("toolUseId"),
-                name = o.str("name") ?: "Tool",
-                summary = o.str("summary"),
-                input = flatInput(o.obj("input")),
-                status = o.str("status") ?: "done",
-                output = o.str("output"),
-                exitCode = o.int("exitCode"),
-                durationMs = o.long("durationMs"),
-                diff = o.obj("diff")?.let(::diff),
-                path = o.str("path"),
+                toolUseId = o.str("callRef"),
+                name = o.str("handle") ?: "Tool",
+                summary = o.str("gist"),
+                input = flatInput(o.obj("toolArgs")),
+                status = o.str("progress") ?: "finished",
+                output = o.str("printout"),
+                exitCode = o.int("exitStatus"),
+                durationMs = o.long("tookMs"),
+                diff = o.obj("patch")?.let(::diff),
+                path = o.str("location"),
                 tsGuessed = guessed,
-                chart = o.obj("chart")?.let { c -> try { WChart.read(c) } catch (e: Exception) { null } },
+                chart = o.obj("graph")?.let { c -> try { WChart.read(c) } catch (e: Exception) { null } },
             )
-            "approval" -> WEvent.Approval(id, ts, o.str("approvalId") ?: "", o.str("summary"), o.str("resolution"), guessed)
-            "result" -> WEvent.Result(
+            "permit" -> WEvent.Approval(id, ts, o.str("permitRef") ?: "", o.str("gist"), o.str("settledAs"), guessed)
+            "outcome_text" -> WEvent.Result(
                 id = id, ts = ts,
-                ok = o.trueUnlessFalse("ok"),
-                durationMs = o.long("durationMs"),
-                costUsd = o.dbl("costUsd"),
-                turns = o.int("turns"),
-                error = o.str("error"),
+                ok = o.trueUnlessFalse("success"),
+                durationMs = o.long("tookMs"),
+                costUsd = o.dbl("dollars"),
+                turns = o.int("rounds"),
+                error = o.str("trouble"),
                 tsGuessed = guessed,
             )
-            "notice" -> WEvent.Notice(
+            "heads_up" -> WEvent.Notice(
                 id = id, ts = ts,
-                text = o.str("text") ?: "",
-                tone = o.str("tone") ?: "info",
-                command = (o.opt("command") as? String)?.takeIf { it.isNotBlank() },
-                unsent = o.obj("unsent")?.let { u -> try { unsent(u) } catch (e: Exception) { null } },
-                blocker = o.text("blocker"),
+                text = o.str("content") ?: "",
+                tone = o.str("mood") ?: "plain",
+                command = (o.opt("slashCall") as? String)?.takeIf { it.isNotBlank() },
+                unsent = o.obj("notDelivered")?.let { u -> try { unsent(u) } catch (e: Exception) { null } },
+                blocker = o.text("holdup"),
                 tsGuessed = guessed,
             )
-            else -> WEvent.Unknown(id, ts, kind ?: "?", o.str("text") ?: o.str("summary"), guessed)
+            else -> WEvent.Unknown(id, ts, kind ?: "?", o.str("content") ?: o.str("gist"), guessed)
         }
     }
 
+    /** A user event's `slashCall` (wire context `Command`). */
     private fun commandRun(c: JSONObject): CommandRun? {
-        val name = c.text("name") ?: return null
-        return CommandRun(name = name, args = c.str("args")?.trim() ?: "", kind = c.str("kind") ?: "local")
+        val name = c.text("handle") ?: return null
+        return CommandRun(name = name, args = c.str("arguments")?.trim() ?: "", kind = c.str("category") ?: "local")
     }
 
+    /** A tool event's `patch` (wire contexts `Diff`, `Diff.hunks`). */
     private fun diff(d: JSONObject): WDiff = WDiff(
-        path = d.str("path") ?: "",
-        added = d.int("added") ?: 0,
-        removed = d.int("removed") ?: 0,
-        hunks = d.arr("hunks").mapObjects { h ->
-            WHunk(h.int("oldStart") ?: 0, h.int("oldLines") ?: 0, h.int("newStart") ?: 0, h.int("newLines") ?: 0, h.arr("lines").strings())
+        path = d.str("location") ?: "",
+        added = d.int("linesIn") ?: 0,
+        removed = d.int("linesOut") ?: 0,
+        hunks = d.arr("chunks").mapObjects { h ->
+            WHunk(h.int("beforeFrom") ?: 0, h.int("beforeLength") ?: 0, h.int("afterFrom") ?: 0, h.int("afterLength") ?: 0, h.arr("textRows").strings())
         },
     )
 
+    /** A notice's `notDelivered` (wire contexts `Unsent`, `Unsent.prompts`). */
     private fun unsent(u: JSONObject): Unsent = Unsent(
-        returned = u.str("reason") == "returned",
-        prompts = u.arr("prompts").mapObjects { p -> Unsent.Prompt(p.str("text") ?: "", p.text("clientId")) },
+        returned = u.str("cause") == "handed_back",
+        prompts = u.arr("drafts").mapObjects { p -> Unsent.Prompt(p.str("content") ?: "", p.text("sendRef")) },
     )
 
-    // ── approvals ──
+    // ── approvals (wire context `Approval`) ──
 
-    /** A question the agent asked. Throws [JSONException] without a text `id`. */
+    /** A question the agent asked. Throws [JSONException] without a text `ref`. */
     fun approval(o: JSONObject): WApproval {
-        val id = o.required("id")
-        val input = o.obj("input")
+        val id = o.required("ref")
+        val input = o.obj("toolArgs")
         return WApproval(
             id = id,
-            sessionId = o.str("sessionId") ?: "",
-            createdAt = o.long("createdAt") ?: System.currentTimeMillis(),
-            expiresAt = o.long("expiresAt"),
-            kind = o.str("kind") ?: "tool",
-            toolName = o.str("toolName") ?: "Tool",
-            summary = o.str("summary") ?: "",
+            sessionId = o.str("chatRef") ?: "",
+            createdAt = o.long("madeTime") ?: System.currentTimeMillis(),
+            expiresAt = o.long("lapseTime"),
+            kind = o.str("category") ?: "call",
+            toolName = o.str("function") ?: "Tool",
+            summary = o.str("gist") ?: "",
             input = flatInput(input),
-            reason = o.text("reason"),
-            canAlways = o.bool("canAlways"),
-            canSession = o.bool("canSession"),
-            questions = o.arr("questions").mapObjects { q ->
+            reason = o.text("cause"),
+            canAlways = o.bool("canRemember"),
+            canSession = o.bool("canForChat"),
+            questions = o.arr("inquiries").mapObjects { q ->
                 Question(
-                    question = q.str("question") ?: "",
-                    header = q.str("header") ?: "",
-                    multiSelect = q.bool("multiSelect"),
-                    options = q.arr("options").mapObjects { op -> Question.Option(op.str("label") ?: "", op.text("description")) },
+                    question = q.str("inquiry") ?: "",
+                    header = q.str("chip") ?: "",
+                    multiSelect = q.bool("pickMany"),
+                    options = q.arr("alternatives").mapObjects { op -> Question.Option(op.str("caption") ?: "", op.text("about")) },
                 )
             },
-            plan = o.str("plan"),
-            agentId = o.text("agentId"),
-            agentLabel = o.text("agentLabel"),
+            plan = o.str("proposal"),
+            agentId = o.text("workerRef"),
+            agentLabel = o.text("workerCaption"),
             edits = input?.arr("edits").mapObjects { e -> (e.str("old_string") ?: "") to (e.str("new_string") ?: "") },
             autoDeny = o.bool("autoDeny"),
             alwaysRules = o.arr("alwaysRules").let { a ->
@@ -915,89 +918,89 @@ object Wire {
                 else (0 until a.length()).mapNotNull { i -> (a.opt(i) as? String)?.takeIf { it.isNotBlank() } }
             },
             alwaysScope = o.text("alwaysScope"),
-            why = Why.wire(o.obj("why")),
+            why = Why.wire(o.obj("because")),
         )
     }
 
-    // ── usage ──
+    // ── usage (wire contexts `Usage`, `Window`, `Usage.rate`) ──
 
     /** The account's usage windows; `null` when [o] is `null`. */
     fun usage(o: JSONObject?): WUsage? {
         if (o == null) return null
         return WUsage(
-            fiveHour = window(o.obj("fiveHour")),
-            sevenDay = window(o.obj("sevenDay")),
-            source = o.str("source") ?: "none",
-            observedAt = o.long("observedAt"),
-            models = ModelWeeks.wire(o.arr("models")),
-            rate = o.obj("rate")?.let { r -> UsageRate(r.dbl("fiveHour")?.toFloat(), r.dbl("sevenDay")?.toFloat()) },
+            fiveHour = window(o.obj("shortWindow")),
+            sevenDay = window(o.obj("weeklyWindow")),
+            source = o.str("comesFrom") ?: "nothing",
+            observedAt = o.long("seenTime"),
+            models = ModelWeeks.wire(o.arr("perLlm")),
+            rate = o.obj("pace")?.let { r -> UsageRate(r.dbl("shortWindow")?.toFloat(), r.dbl("weeklyWindow")?.toFloat()) },
         )
     }
 
     private fun window(w: JSONObject?): Window? {
         if (w == null) return null
-        val pct = w.dbl("pct") ?: return null
-        return Window(pct, w.long("resetsAt") ?: 0L)
+        val pct = w.dbl("percentUsed") ?: return null
+        return Window(pct, w.long("refillTime") ?: 0L)
     }
 
     // ── projects, providers, commands, attachments ──
 
-    /** A project folder. Throws [JSONException] without a text `path`. */
+    /** A project folder (wire context `Project`). Throws [JSONException] without a text `location`. */
     fun project(o: JSONObject): Project {
-        val path = o.required("path")
-        return Project(path, o.str("name") ?: lastPart(path), o.long("lastActivityAt"), o.int("sessionCount") ?: 0)
+        val path = o.required("location")
+        return Project(path, o.str("handle") ?: lastPart(path), o.long("recentTime"), o.int("chatCount") ?: 0)
     }
 
-    /** A model provider. Throws [JSONException] without a text `id`. */
+    /** A model provider (wire context `Provider`). Throws [JSONException] without a text `ref`. */
     fun provider(o: JSONObject): Provider {
-        val id = o.required("id")
-        val m = o.obj("models")
+        val id = o.required("ref")
+        val m = o.obj("llms")
         return Provider(
             id = id,
-            name = o.str("name") ?: id,
-            kind = o.str("kind") ?: "custom",
-            baseUrl = o.str("baseUrl"),
-            hasKey = o.bool("hasKey"),
-            models = ProviderModels(m?.str("default"), m?.str("opus"), m?.str("sonnet"), m?.str("haiku")),
-            builtIn = o.bool("builtIn"),
-            status = ProviderWire.status(o.obj("status")),
-            balance = ProviderWire.balance(o.obj("balance")),
+            name = o.str("handle") ?: id,
+            kind = o.str("category") ?: "self_hosted",
+            baseUrl = o.str("endpoint"),
+            hasKey = o.bool("secretStored"),
+            models = ProviderModels(m?.str("main"), m?.str("opus"), m?.str("sonnet"), m?.str("haiku")),
+            builtIn = o.bool("shipped"),
+            status = ProviderWire.status(o.obj("standing")),
+            balance = ProviderWire.balance(o.obj("credit")),
         )
     }
 
-    /** A project's "/" command list. */
-    fun commands(o: JSONObject): List<SlashCommand> = o.arr("commands").mapObjects { c ->
-        val name = c.text("name") ?: return@mapObjects null
+    /** A project's "/" command list (wire context `GET /v1/commands answer`). */
+    fun commands(o: JSONObject): List<SlashCommand> = o.arr("shortcuts").mapObjects { c ->
+        val name = c.text("handle") ?: return@mapObjects null
         SlashCommand(
             name = name,
-            description = c.str("description") ?: "",
-            argumentHint = c.str("argumentHint") ?: "",
-            aliases = c.arr("aliases").strings(),
-            builtin = c.bool("builtin"),
-            terminal = c.bool("terminal"),
+            description = c.str("about") ?: "",
+            argumentHint = c.str("argHint") ?: "",
+            aliases = c.arr("otherNames").strings(),
+            builtin = c.bool("stock"),
+            terminal = c.bool("inTty"),
         )
     }
 
-    /** A file the person attached; `null` without a text `path`. */
+    /** A file the person attached (wire context `Attachment`); `null` without a text `location`. */
     fun attachment(o: JSONObject): Attachment? {
-        val path = o.str("path") ?: return null
-        return Attachment(path, o.str("name") ?: path.substringAfterLast('/'), o.str("mime"), o.long("size") ?: 0L)
+        val path = o.str("location") ?: return null
+        return Attachment(path, o.str("handle") ?: path.substringAfterLast('/'), o.str("mediaType"), o.long("byteCount") ?: 0L)
     }
 
-    // ── snapshot ──
+    // ── snapshot (wire context `Snapshot`) ──
 
     /** Everything the app loads first. Malformed list entries are dropped. */
     fun snapshot(o: JSONObject): Snapshot = Snapshot(
-        mac = mac(o.obj("mac") ?: JSONObject()),
-        usage = usage(o.obj("usage")),
-        sessions = o.arr("sessions").mapObjects(::session),
-        approvals = o.arr("approvals").mapObjects(::approval),
-        projects = o.arr("projects").mapObjects(::project),
-        providers = o.arr("providers").mapObjects(::provider),
-        account = o.obj("account")?.let { a -> try { account(a) } catch (e: Exception) { null } },
-        lan = LanInfo.parse(o.obj("lan")),
+        mac = mac(o.obj("computer") ?: JSONObject()),
+        usage = usage(o.obj("allowance")),
+        sessions = o.arr("chats").mapObjects(::session),
+        approvals = o.arr("permits").mapObjects(::approval),
+        projects = o.arr("workspaces").mapObjects(::project),
+        providers = o.arr("backends").mapObjects(::provider),
+        account = o.obj("identity")?.let { a -> try { account(a) } catch (e: Exception) { null } },
+        lan = LanInfo.parse(o.obj("localNet")),
         codex = try { CodexWire.state(o.obj("codex")) } catch (e: Exception) { null },
         claude = try { ClaudeState.parse(o.obj("claude")) } catch (e: Exception) { null },
-        replaced = textMap(o.obj("replaced"), nonBlank = true),
+        replaced = textMap(o.obj("supersededBy"), nonBlank = true),
     )
 }
