@@ -9,7 +9,7 @@ import org.junit.Test
 
 class DataTypesAccountTest {
 
-    private fun limit(window: String = "five_hour", resetsAt: Long? = null, credits: Boolean = false) =
+    private fun limit(window: String = "short_window", resetsAt: Long? = null, credits: Boolean = false) =
         Account.Limit(window, null, resetsAt, null, credits)
 
     private fun provider(id: String, status: ProviderStatus? = null, builtIn: Boolean = false, hasKey: Boolean = true, kind: String = "api") =
@@ -20,7 +20,7 @@ class DataTypesAccountTest {
 
     @Test fun accountDefaults() {
         val a = Account()
-        assertEquals("ok", a.state); assertEquals("anthropic", a.providerId)
+        assertEquals("fine", a.state); assertEquals("anthropic", a.providerId)
         assertNull(a.plan); assertNull(a.limit); assertNull(a.reason); assertNull(a.text); assertNull(a.since)
         assertNull(a.sessionId); assertNull(a.checkedAt); assertNull(a.login); assertNull(a.loginExpiresAt)
         assertEquals(Account(), Account.Ok)
@@ -28,26 +28,26 @@ class DataTypesAccountTest {
     }
 
     @Test fun accountConstants() {
-        assertEquals("ok", Account.OK)
-        assertEquals("limited", Account.LIMITED)
-        assertEquals("no_credit", Account.NO_CREDIT)
-        assertEquals("logged_out", Account.LOGGED_OUT)
-        assertEquals("no_subscription", Account.NO_SUBSCRIPTION)
-        assertEquals("on_hold", Account.ON_HOLD)
-        assertEquals("unknown", Account.UNKNOWN)
+        assertEquals("fine", Account.OK)
+        assertEquals("capped", Account.LIMITED)
+        assertEquals("credit_out", Account.NO_CREDIT)
+        assertEquals("signed_out", Account.LOGGED_OUT)
+        assertEquals("plan_absent", Account.NO_SUBSCRIPTION)
+        assertEquals("paused_now", Account.ON_HOLD)
+        assertEquals("unclear", Account.UNKNOWN)
     }
 
     @Test fun okNeedsYouEclipsed() {
         data class Row(val state: String, val ok: Boolean, val needs: Boolean, val eclipsed: Boolean)
         val rows = listOf(
-            Row("ok", true, false, false),
-            Row("limited", false, false, false),
-            Row("no_credit", false, true, false),
-            Row("logged_out", false, true, true),
-            Row("no_subscription", false, true, true),
-            Row("on_hold", false, true, true),
-            Row("unknown", false, false, false),
-            Row("OK", false, false, false),
+            Row("fine", true, false, false),
+            Row("capped", false, false, false),
+            Row("credit_out", false, true, false),
+            Row("signed_out", false, true, true),
+            Row("plan_absent", false, true, true),
+            Row("paused_now", false, true, true),
+            Row("unclear", false, false, false),
+            Row("FINE", false, false, false),
         )
         for (r in rows) {
             val a = Account(state = r.state)
@@ -82,11 +82,11 @@ class DataTypesAccountTest {
     }
 
     @Test fun episode() {
-        assertEquals("limited:5", Account(state = "limited", since = 5).episode)
-        assertEquals("limited:five_hour:99:null", Account(state = "limited", limit = Account.Limit("five_hour", null, 99, null, false)).episode)
-        assertEquals("ok:null:null:null", Account().episode)
-        assertEquals("no_credit:null:null:spent", Account(state = "no_credit", reason = "spent").episode)
-        assertEquals("ok:3", Account(since = 3, reason = "r", limit = limit()).episode)
+        assertEquals("capped:5", Account(state = "capped", since = 5).episode)
+        assertEquals("capped:short_window:99:null", Account(state = "capped", limit = Account.Limit("short_window", null, 99, null, false)).episode)
+        assertEquals("fine:null:null:null", Account().episode)
+        assertEquals("credit_out:null:null:spent", Account(state = "credit_out", reason = "spent").episode)
+        assertEquals("fine:3", Account(since = 3, reason = "r", limit = limit()).episode)
     }
 
     @Test fun usage() {
@@ -133,7 +133,7 @@ class DataTypesAccountTest {
         assertNull(listOf(provider("t", status = trouble)).healthyOther(Account.Ok, null, 0L))
         assertNull(listOf(anthropic.copy(status = trouble)).healthyOther(Account.Ok, "x", 0L))
         assertNull(listOf(provider("nk", hasKey = false)).healthyOther(Account.Ok, null, 0L))
-        val custom = provider("c", hasKey = false, kind = "custom")
+        val custom = provider("c", hasKey = false, kind = "self_hosted")
         assertSame(custom, listOf(custom).healthyOther(Account.Ok, null, 0L))
         // A non-built-in provider doesn't care about the account.
         assertSame(other, listOf(other).healthyOther(Account(state = Account.LOGGED_OUT), null, 0L))
