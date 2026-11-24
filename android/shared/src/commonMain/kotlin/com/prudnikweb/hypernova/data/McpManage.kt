@@ -27,7 +27,7 @@ data class McpList(val agent: String, val state: String, val servers: List<McpRo
                 McpRow(name, s.str("reach") ?: Mcp.USER, s.str("directory"), s.str("workspace"), s.str("connectVia"), s.str("gist"), s.str("permit"))
             },
             folders = o.arr("directories").mapObjects { f ->
-                val id = f.str("id") ?: return@mapObjects null
+                val id = f.str("ref") ?: return@mapObjects null
                 McpFolder(id, f.str("handle") ?: id)
             },
             hidden = o.int("notShown") ?: 0,

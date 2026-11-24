@@ -19,10 +19,10 @@ object ChangesRepo {
     private const val DIFF_ANSWER_MAX = 2L * 1024 * 1024
 
     suspend fun load(sessionId: String, all: Boolean = false): Result<ChangeList> =
-        ask({ it.get("/v1/sessions/$sessionId/changes" + if (all) "?all=1" else "") }) { readChangeList(it.getJSONObject("changes")) }
+        ask({ it.get("/api/chats/$sessionId/git-status" + if (all) "?everything=1" else "") }) { readChangeList(it.getJSONObject("gitStatus")) }
 
     suspend fun diff(sessionId: String, path: String): Result<FileDelta> =
-        ask({ it.get("/v1/sessions/$sessionId/changes/diff?path=${Api.q(path)}", max = DIFF_ANSWER_MAX) }) { readFileDelta(path, it) }
+        ask({ it.get("/api/chats/$sessionId/git-status/patch?location=${Api.q(path)}", max = DIFF_ANSWER_MAX) }) { readFileDelta(path, it) }
 
     private suspend fun <T> ask(request: suspend (Api) -> JSONObject, read: (JSONObject) -> T): Result<T> {
         val server = Core.pairing ?: return Result.failure(HubException(ChangesWords.couldNotLoad))

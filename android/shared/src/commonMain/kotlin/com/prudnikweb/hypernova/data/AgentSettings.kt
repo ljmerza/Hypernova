@@ -229,5 +229,5 @@ data class ClaudeMcp(val state: String, val servers: List<McpName>, val hidden: 
     }
 }
 
-/** The server has no `GET /v1/agents/settings`: it's older than this app. */
+/** The server has no `GET /api/engines/preferences`: it's older than this app. */
 class AgentSettingsTooOld(message: String) : HubException(message)

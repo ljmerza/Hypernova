@@ -41,7 +41,7 @@ data class AgentRulesReply(val supported: Boolean, val where: String, val state:
         /** Each list's key in the answer's `lists`. */
         private val LIST_KEYS = mapOf(ALLOW to "permitList", ASK to "checkFirst", DENY to "refuseList")
         const val CONFIRM_NEEDED = "confirm_needed"
-        const val BAD_RULE = "bad_rule"
+        const val BAD_RULE = "rule_unreadable"
 
         fun wire(o: JSONObject): AgentRulesReply {
             val lists = o.obj("lists")?.let { l -> LISTS.associateWith { n -> l.obj(LIST_KEYS.getValue(n))?.let(::listOf) ?: RuleListView(emptyList(), 0) } }
