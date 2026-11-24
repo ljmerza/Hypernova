@@ -11,7 +11,7 @@ import org.junit.Test
 private fun agent(
     id: String,
     startedAt: Long = 0,
-    status: String = "running",
+    status: String = "in_flight",
     toolUseId: String? = null,
     parent: String? = null,
     workflowId: String? = null,
@@ -25,12 +25,12 @@ private fun agent(
 )
 
 private fun workflow(id: String, toolUseId: String? = null, name: String = "wf-$id") = WWorkflow(
-    id = id, sessionId = "s", name = name, status = "running", phases = emptyList(), startedAt = 0,
+    id = id, sessionId = "s", name = name, status = "in_flight", phases = emptyList(), startedAt = 0,
     toolUseId = toolUseId, summary = null, agentCount = 0, done = 0, failed = 0, endedAt = null, tokens = null,
     toolUses = null,
 )
 
-private fun shell(id: String, status: String = "running") = WShell(
+private fun shell(id: String, status: String = "in_flight") = WShell(
     id = id, sessionId = "s", status = status, startedAt = 0, monitor = false, command = "ls",
     description = null, endedAt = null, exitCode = null,
 )
@@ -143,7 +143,7 @@ class BoardLeadBoardTest {
         assertEquals("b", b1.byCall["tb"]!!.id)
         assertEquals(b0.workflows, b1.workflows)
         assertEquals(b0.shells, b1.shells)
-        val b2 = b1.with(agent("a", status = "done", label = "new"))
+        val b2 = b1.with(agent("a", status = "finished", label = "new"))
         assertEquals(2, b2.agents.size)
         assertEquals("new", b2.agents["a"]!!.label)
         assertEquals("label-a", b1.agents["a"]!!.label)
@@ -164,10 +164,10 @@ class BoardLeadBoardTest {
     @Test fun withShellAddsAndReplaces() {
         val b0 = board(agent("a"), workflows = listOf(workflow("w")))
         val b1 = b0.with(shell("s"))
-        assertEquals("running", b1.shells["s"]!!.status)
-        val b2 = b1.with(shell("s", status = "done")).with(shell("t"))
+        assertEquals("in_flight", b1.shells["s"]!!.status)
+        val b2 = b1.with(shell("s", status = "finished")).with(shell("t"))
         assertEquals(setOf("s", "t"), b2.shells.keys)
-        assertEquals("done", b2.shells["s"]!!.status)
+        assertEquals("finished", b2.shells["s"]!!.status)
         assertEquals(b0.agents, b2.agents)
         assertEquals(b0.workflows, b2.workflows)
         assertTrue(b0.shells.isEmpty())
@@ -197,20 +197,46 @@ class BoardLeadBoardTest {
     }
 
     @Test fun agentStateWords() {
-        assertEquals(AgentState.Running, agentState("running"))
-        assertEquals(AgentState.Done, agentState("done"))
-        assertEquals(AgentState.Failed, agentState("error"))
-        assertEquals(AgentState.Stopped, agentState("stopped"))
+        assertEquals(AgentState.Running, agentState("in_flight"))
+        assertEquals(AgentState.Done, agentState("finished"))
+        assertEquals(AgentState.Failed, agentState("broke"))
+        assertEquals(AgentState.Stopped, agentState("halted"))
         assertEquals(AgentState.Stopped, agentState("paused-by-a-newer-server"))
-        assertEquals(AgentState.Stopped, agentState("Running"))
-        assertEquals(AgentState.Stopped, agentState("DONE"))
-        assertEquals(AgentState.Stopped, agentState("Error"))
+        assertEquals(AgentState.Stopped, agentState("In_Flight"))
+        assertEquals(AgentState.Stopped, agentState("FINISHED"))
+        assertEquals(AgentState.Stopped, agentState("Broke"))
         assertEquals(AgentState.Stopped, agentState(""))
+    }
+
+    @Test fun oldStatusWordsNoLongerMatch() {
+        // Protocol 1's words are no longer the server's: each is just an unknown word now.
+        assertEquals(AgentState.Stopped, agentState("running"))
+        assertEquals(AgentState.Stopped, agentState("done"))
+        assertEquals(AgentState.Stopped, agentState("error"))
+        val old = AgentBoard(
+            agents = linkedMapOf(
+                "r" to agent("r", status = "running", workflowId = "w", phase = "A"),
+                "d" to agent("d", status = "done", workflowId = "w", phase = "A"),
+                "e" to agent("e", status = "error", workflowId = "w", phase = "B"),
+            ),
+            workflows = emptyMap(),
+        )
+        val w = WWorkflow(
+            id = "w", sessionId = "s", name = "n", status = "running",
+            phases = listOf(WPhase(title = "A", detail = null), WPhase(title = "B", detail = null)), startedAt = 0,
+            toolUseId = null, summary = null, agentCount = 0, done = 0, failed = 0, endedAt = null, tokens = null,
+            toolUses = null,
+        )
+        val v = old.workflowView(w, emptySet())
+        assertEquals(AgentState.Stopped, v.state)
+        assertEquals(0, v.running)
+        assertEquals(listOf(PhaseState.Done, PhaseState.Done), v.phases.map { it.state })
+        assertEquals(listOf(0, 0), v.phases.map { it.done })
     }
 
     @Test fun viewCarriesEveryField() {
         val a = WAgent(
-            id = "id1", sessionId = "s", label = "Lbl", type = "Explore", status = "error", startedAt = 11,
+            id = "id1", sessionId = "s", label = "Lbl", type = "Explore", status = "broke", startedAt = 11,
             lastActivityAt = 12, toolUseId = "t", parentAgentId = "p", workflowId = "w", phase = "Survey",
             model = "m", background = true, activity = "Reading", endedAt = 13, tokens = 1400L, toolUses = 7,
             result = "res",
@@ -232,7 +258,7 @@ class BoardLeadBoardTest {
     }
 
     @Test fun viewDefaults() {
-        val v = agent("a", status = "done").view()
+        val v = agent("a", status = "finished").view()
         assertFalse(v.asking)
         assertEquals(0, v.depth)
         assertEquals(AgentState.Done, v.state)

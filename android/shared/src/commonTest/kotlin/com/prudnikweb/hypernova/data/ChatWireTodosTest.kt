@@ -8,14 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatWireTodosTest {
-    private fun fixture(name: String) = JSONObject(javaClass.classLoader!!.getResource("fixtures/$name")!!.readText())
+    /** `rest-session-todos.json` in the new names (as in `wire2/fixtures-new/`), built inline. */
+    private val fixtureJson = """{"checklist":[
+        {"ref":"1","content":"Trim the input","ongoing":"Trimming the input","standing":"completed"},
+        {"ref":"2","content":"Run the tests","ongoing":"Running the tests","standing":"in_progress"},
+        {"ref":"3","content":"Update the docs","ongoing":"Updating the docs","standing":"pending"}],
+        "revisedTime":1800000000000}"""
 
     private fun todos(json: String) = ChatRepo.parseTodos(JSONObject(json))
 
     private fun status(word: String?): TodoStatus {
-        val e = JSONObject().put("text", "t")
-        if (word != null) e.put("status", word)
-        return ChatRepo.parseTodos(JSONObject().put("todos", JSONArray().put(e))).single().status
+        val e = JSONObject().put("content", "t")
+        if (word != null) e.put("standing", word)
+        return ChatRepo.parseTodos(JSONObject().put("checklist", JSONArray().put(e))).single().status
     }
 
     @Test fun fixtureInFull() {
@@ -25,7 +30,7 @@ class ChatWireTodosTest {
                 Todo("2", "Run the tests", "Running the tests", TodoStatus.Active),
                 Todo("3", "Update the docs", "Updating the docs", TodoStatus.Pending),
             ),
-            ChatRepo.parseTodos(fixture("rest-session-todos.json")),
+            ChatRepo.parseTodos(JSONObject(fixtureJson)),
         )
     }
 
@@ -38,7 +43,7 @@ class ChatWireTodosTest {
     @Test fun unknownAndMissingStatusArePending() {
         assertEquals(TodoStatus.Pending, status("blocked"))
         assertEquals(TodoStatus.Pending, status(null))
-        assertEquals(TodoStatus.Pending, todos("""{"todos":[{"text":"t","status":null}]}""").single().status)
+        assertEquals(TodoStatus.Pending, todos("""{"checklist":[{"content":"t","standing":null}]}""").single().status)
     }
 
     @Test fun statusIsCaseSensitive() {
@@ -49,42 +54,53 @@ class ChatWireTodosTest {
 
     @Test fun blankAndMissingTextsSkippedButPositionsCount() {
         val list = todos(
-            """{"todos":[{"text":"  "},{"id":"x"},{"text":null},{"text":""},{"text":"fifth"},{"id":"own","text":"sixth"}]}""",
+            """{"checklist":[{"content":"  "},{"ref":"x"},{"content":null},{"content":""},{"content":"fifth"},{"ref":"own","content":"sixth"}]}""",
         )
         assertEquals(listOf("4", "own"), list.map { it.id })
         assertEquals(listOf("fifth", "sixth"), list.map { it.text })
     }
 
     @Test fun nonObjectEntriesSkippedButCounted() {
-        val list = todos("""{"todos":["text",42,null,[1],{"text":"real"}]}""")
+        val list = todos("""{"checklist":["content",42,null,[1],{"content":"real"}]}""")
         assertEquals(listOf(Todo("4", "real", null, TodoStatus.Pending)), list)
     }
 
     @Test fun missingIdIsPosition() {
-        val list = todos("""{"todos":[{"text":"a"},{"text":"b","id":null},{"text":"c","id":7}]}""")
+        val list = todos("""{"checklist":[{"content":"a"},{"content":"b","ref":null},{"content":"c","ref":7}]}""")
         assertEquals(listOf("0", "1", "7"), list.map { it.id })
     }
 
     @Test fun blankAndNullActive() {
-        val list = todos("""{"todos":[{"text":"a","active":"  "},{"text":"b","active":null},{"text":"c"},{"text":"d","active":" Doing "}]}""")
+        val list = todos("""{"checklist":[{"content":"a","ongoing":"  "},{"content":"b","ongoing":null},{"content":"c"},{"content":"d","ongoing":" Doing "}]}""")
         assertEquals(listOf(null, null, null, " Doing "), list.map { it.active })
     }
 
     @Test fun noListGivesEmpty() {
         assertTrue(todos("{}").isEmpty())
-        assertTrue(todos("""{"todos": null}""").isEmpty())
-        assertTrue(todos("""{"todos": {"text":"a"}}""").isEmpty())
-        assertTrue(todos("""{"todos": "a"}""").isEmpty())
-        assertTrue(todos("""{"todos": []}""").isEmpty())
+        assertTrue(todos("""{"checklist": null}""").isEmpty())
+        assertTrue(todos("""{"checklist": {"content":"a"}}""").isEmpty())
+        assertTrue(todos("""{"checklist": "a"}""").isEmpty())
+        assertTrue(todos("""{"checklist": []}""").isEmpty())
     }
 
     @Test fun textKeptUntrimmed() {
-        val t = todos("""{"todos":[{"text":"  spaced out \n"}]}""").single()
+        val t = todos("""{"checklist":[{"content":"  spaced out \n"}]}""").single()
         assertEquals("  spaced out \n", t.text)
         assertNull(t.active)
     }
 
     @Test fun updatedAtIgnored() {
-        assertEquals(todos("""{"todos":[{"text":"a"}]}"""), todos("""{"todos":[{"text":"a"}],"updatedAt":5}"""))
+        assertEquals(todos("""{"checklist":[{"content":"a"}]}"""), todos("""{"checklist":[{"content":"a"}],"revisedTime":5}"""))
+    }
+
+    @Test fun oldNamesNoLongerRead() {
+        assertTrue(todos("""{"todos":[{"id":"1","text":"Trim the input","active":"Trimming","status":"completed"}]}""").isEmpty())
+        // Old entry keys under the new list name: no text, so nothing is read.
+        assertTrue(todos("""{"checklist":[{"id":"1","text":"Trim the input","active":"Trimming","status":"completed"}]}""").isEmpty())
+        // Only the new text: the old id, active and status aren't read.
+        assertEquals(
+            listOf(Todo("0", "Trim the input", null, TodoStatus.Pending)),
+            todos("""{"checklist":[{"id":"1","content":"Trim the input","active":"Trimming","status":"completed"}]}"""),
+        )
     }
 }

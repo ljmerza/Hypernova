@@ -17,17 +17,17 @@ data class ClaudeState(
     val update: AgentUpdateNotice? = null,
 ) {
     companion object {
-        /** Reads the server's `claude` object; null for null. */
+        /** Reads the server's `claude` object (protocol 2 names: `present`, `release`, `asJobs`, `loginContinue`, `startMode`, `upgrade`); null for null. */
         fun parse(o: JSONObject?): ClaudeState? {
             if (o == null) return null
-            val v = o.str("version")
+            val v = o.str("release")
             return ClaudeState(
-                available = o.optBoolean("available", true),
+                available = o.optBoolean("present", true),
                 version = if (v == null || v.isBlank()) null else v,
-                agents = if (o.has("agents")) o.optBoolean("agents") else null,
+                agents = if (o.has("asJobs")) o.optBoolean("asJobs") else null,
                 loginContinue = if (o.has("loginContinue")) o.optBoolean("loginContinue") else null,
                 startMode = o.str("startMode"),
-                update = AgentUpdateNotice.wire(o.obj("update")),
+                update = AgentUpdateNotice.wire(o.obj("upgrade")),
             )
         }
     }

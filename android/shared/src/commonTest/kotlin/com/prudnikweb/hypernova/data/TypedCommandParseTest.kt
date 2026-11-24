@@ -83,10 +83,10 @@ class TypedCommandParseTest {
     @Test fun typedTableExamples() {
         assertRun(CommandRun("/Compact", "", "local", true), "/Compact")
         assertRun(CommandRun("/effort", "max", "local", true), "\t/effort   max  ")
-        assertRun(CommandRun("/deploy", "staging\nthen tell me", "prompt", true), "/deploy staging\nthen tell me")
-        assertRun(CommandRun("/models", "", "prompt", true), "/models")
-        assertRun(CommandRun("!", "pwd", "bash", true), "!pwd")
-        assertRun(CommandRun("!", "ls -la", "bash", true), " !   ls -la ")
+        assertRun(CommandRun("/deploy", "staging\nthen tell me", "words_sent", true), "/deploy staging\nthen tell me")
+        assertRun(CommandRun("/models", "", "words_sent", true), "/models")
+        assertRun(CommandRun("!", "pwd", "shell_command", true), "!pwd")
+        assertRun(CommandRun("!", "ls -la", "shell_command", true), " !   ls -la ")
     }
 
     @Test fun typedNullExamples() {
@@ -105,7 +105,7 @@ class TypedCommandParseTest {
             assertNotNull("space ${s.code}", run)
             assertEquals("/deploy", run!!.name)
             assertEquals("now", run.args)
-            assertEquals("prompt", run.kind)
+            assertEquals("words_sent", run.kind)
         }
     }
 
@@ -125,7 +125,7 @@ class TypedCommandParseTest {
 
     @Test fun typedNeighboursOfOwnCommandsArePrompt() {
         for (t in listOf("/models", "/mode", "/compacts", "/clea", "/add_dir", "/usage-credit")) {
-            assertEquals(t, "prompt", CommandRun.typed(t)?.kind)
+            assertEquals(t, "words_sent", CommandRun.typed(t)?.kind)
         }
     }
 
@@ -140,7 +140,7 @@ class TypedCommandParseTest {
     }
 
     @Test fun typedBangArgsAreTrimmedInside() {
-        assertRun(CommandRun("!", "echo  a\nb", "bash", true), "!\techo  a\nb\n")
+        assertRun(CommandRun("!", "echo  a\nb", "shell_command", true), "!\techo  a\nb\n")
     }
 
     @Test fun typedPlainWordsAreNull() {

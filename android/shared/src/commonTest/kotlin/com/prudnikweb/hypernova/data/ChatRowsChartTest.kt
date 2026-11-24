@@ -28,10 +28,10 @@ class ChatRowsChartTest {
     @Test
     fun failedAndRunningToolRowsCarryTheChartToo() {
         val chart = chartForTests("soil-ph")
-        val failed = single(tool("t-chart-3", "Chart", status = "error", output = "bad series").copy(chart = chart)) as Item.Tool
+        val failed = single(tool("t-chart-3", "Chart", status = "broke", output = "bad series").copy(chart = chart)) as Item.Tool
         assertSame(chart, failed.chart)
         assertTrue(failed.failed)
-        val running = single(tool("t-chart-4", "Chart", status = "running").copy(chart = chart)) as Item.Tool
+        val running = single(tool("t-chart-4", "Chart", status = "in_flight").copy(chart = chart)) as Item.Tool
         assertSame(chart, running.chart)
         assertTrue(running.running)
     }
@@ -68,7 +68,7 @@ class ChatRowsChartTest {
         val b = single(withChart)
         assertTrue(a is Item.Terminal)
         assertEquals(a, b)
-        val stopped = plain.copy(status = "running", durationMs = null)
+        val stopped = plain.copy(status = "in_flight", durationMs = null)
         assertEquals(single(stopped, active = false), single(stopped.copy(chart = chartForTests("x")), active = false))
     }
 
@@ -85,7 +85,7 @@ class ChatRowsChartTest {
     @Test
     fun helperCardIgnoresChart() {
         val board = AgentBoard(mapOf("ag-9" to agent("ag-9", "call-9")), emptyMap())
-        val plain = tool("t-chart-9", "Agent", status = "running", toolUseId = "call-9")
+        val plain = tool("t-chart-9", "Agent", status = "in_flight", toolUseId = "call-9")
         val a = rows(listOf(plain), board = board).single()
         val b = rows(listOf(plain.copy(chart = chartForTests("helper"))), board = board).single()
         assertTrue(a is Item.AgentCard)
@@ -94,7 +94,7 @@ class ChatRowsChartTest {
 
     @Test
     fun hiddenToolWithChartStillGivesNoRow() {
-        val e = tool("t-chart-10", "Bash", status = "running", input = mapOf("command" to "make seeds"))
+        val e = tool("t-chart-10", "Bash", status = "in_flight", input = mapOf("command" to "make seeds"))
             .copy(chart = chartForTests("hidden"))
         val out = rows(listOf(e), approvals = mapOf("ap-10" to waiting("ap-10")))
         assertEquals(listOf("approval-ap-10"), out.map { it.key })

@@ -53,8 +53,12 @@ private fun lim(window: String, label: String? = null, resetsAt: Long? = null, a
 private fun usage(limitedAt: Long? = null, weekLimitedAt: Long? = null, fiveHourResetAt: Long = 0, sevenDayResetAt: Long = 0) =
     Usage(fiveHour = 0f, sevenDay = 0f, fiveHourResetAt = fiveHourResetAt, sevenDayResetAt = sevenDayResetAt, limitedAt = limitedAt, weekLimitedAt = weekLimitedAt)
 
-private fun ready() = Resume("ready", null, false, false, false, null)
-private fun armed() = Resume("armed", NOW + HOUR, true, true, false, null)
+/**
+ * A carry-on the host counts as [Resume.ready]. The mapping has no `Resume.state` row for this word, so its
+ * protocol-2 name is the default `due`; the stand-in still says `ready`, so take whichever the host reads as ready.
+ */
+private fun ready() = listOf("due", "ready").map { Resume(it, null, false, false, false, null) }.first { it.ready }
+private fun armed() = Resume("scheduled", NOW + HOUR, true, true, false, null)
 
 class NoticeWordsTimesTest {
     private var oldLocale: Locale? = null
@@ -96,20 +100,25 @@ class NoticeWordsTimesTest {
 class NoticeWordsLabelTest {
     private val res = FakeStrings()
 
-    @Test fun ownLabel() = assertEquals("Weekly limit", AccountWords.label(res, lim("five_hour", "weekly limit")))
-    @Test fun ownLabelTrimmed() = assertEquals("Opus limit", AccountWords.label(res, lim("seven_day", "  opus limit \n")))
-    @Test fun blankLabelUsesWindow() = assertEquals("limit_weekly", AccountWords.label(res, lim("seven_day", "   ")))
-    @Test fun sevenDay() = assertEquals("limit_weekly", AccountWords.label(res, lim("seven_day")))
+    @Test fun ownLabel() = assertEquals("Weekly limit", AccountWords.label(res, lim("short_window", "weekly limit")))
+    @Test fun ownLabelTrimmed() = assertEquals("Opus limit", AccountWords.label(res, lim("weekly_window", "  opus limit \n")))
+    @Test fun blankLabelUsesWindow() = assertEquals("limit_weekly", AccountWords.label(res, lim("weekly_window", "   ")))
+    @Test fun sevenDay() = assertEquals("limit_weekly", AccountWords.label(res, lim("weekly_window")))
     @Test fun modelWindow() = assertEquals("limit_model", AccountWords.label(res, lim("model")))
-    @Test fun credits() = assertEquals("limit_credits", AccountWords.label(res, lim("credits")))
-    @Test fun fiveHour() = assertEquals("limit_session", AccountWords.label(res, lim("five_hour")))
+    @Test fun credits() = assertEquals("limit_credits", AccountWords.label(res, lim("prepaid")))
+    @Test fun fiveHour() = assertEquals("limit_session", AccountWords.label(res, lim("short_window")))
     @Test fun otherWindow() = assertEquals("limit_session", AccountWords.label(res, lim("monthly", "")))
+    /** Protocol 1's window words (`seven_day`, `credits`) are no longer read as those windows. */
+    @Test fun oldWindowWordsNoLongerMatch() {
+        assertEquals("limit_session", AccountWords.label(res, lim("seven_day")))
+        assertEquals("limit_session", AccountWords.label(res, lim("credits")))
+    }
     @Test fun nullLimit() = assertEquals("limit_session", AccountWords.label(res, null))
 
     @Test fun modelHaiku() = assertEquals("Haiku", AccountWords.model(lim("model", "haiku limit")))
     @Test fun modelWithVersionAnyCase() = assertEquals("Haiku 4.5", AccountWords.model(lim("model", "Haiku 4.5 LIMIT")))
     @Test fun modelTrimmed() = assertEquals("Opus", AccountWords.model(lim("model", "  opus   limit  ")))
-    @Test fun modelOtherWindow() = assertNull(AccountWords.model(lim("seven_day", "haiku limit")))
+    @Test fun modelOtherWindow() = assertNull(AccountWords.model(lim("weekly_window", "haiku limit")))
     @Test fun modelOnlyLimit() = assertNull(AccountWords.model(lim("model", " limit")))
     @Test fun modelSpacesThenLimit() = assertNull(AccountWords.model(lim("model", "   limit")))
     @Test fun modelNoEnding() = assertNull(AccountWords.model(lim("model", "haiku cap")))
@@ -119,11 +128,11 @@ class NoticeWordsLabelTest {
     private fun blocked(kind: String, text: String = "") = Blocked(kind = kind, text = text)
 
     @Test fun blockMatchesNonModelLimit() = assertEquals("Weekly cap",
-        AccountWords.label(res, blocked(Blocked.LIMIT, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("seven_day", "weekly cap"))))
+        AccountWords.label(res, blocked(Blocked.LIMIT, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("weekly_window", "weekly cap"))))
     @Test fun blockMatchesModelLimit() = assertEquals("Opus limit",
         AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
     @Test fun modelBlockWithNonModelLimit() = assertEquals("Opus limit",
-        AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your opus limit · resets 3pm"), Account(state = Account.LIMITED, limit = lim("seven_day", "weekly"))))
+        AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your opus limit · resets 3pm"), Account(state = Account.LIMITED, limit = lim("weekly_window", "weekly"))))
     @Test fun limitBlockWithModelLimit() = assertEquals("limit_session",
         AccountWords.label(res, blocked(Blocked.LIMIT, "stopped"), Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
     @Test fun hitYourWithDot() = assertEquals("Daily cap",
@@ -181,7 +190,7 @@ class NoticeWordsActivityTest {
     @Test fun resetAhead() = assertEquals("activity_limit(limit_session|12:00)",
         act(Blocked(kind = Blocked.LIMIT, text = "stopped", resetsAt = NOW + 2 * HOUR)))
     @Test fun usesAccountLabelLowerCase() = assertEquals("activity_limit(weekly limit|12:00)",
-        act(Blocked(kind = Blocked.LIMIT, text = hit, resetsAt = NOW + 2 * HOUR), account = Account(state = Account.LIMITED, limit = lim("seven_day", "Weekly Limit"))))
+        act(Blocked(kind = Blocked.LIMIT, text = hit, resetsAt = NOW + 2 * HOUR), account = Account(state = Account.LIMITED, limit = lim("weekly_window", "Weekly Limit"))))
     @Test fun modelNoReset() = assertEquals("activity_model_unavailable", act(Blocked(kind = Blocked.MODEL, text = hit)))
     @Test fun modelResetPast() = assertEquals("activity_limit_paused(daily cap)",
         act(Blocked(kind = Blocked.MODEL, text = hit, resetsAt = NOW)))
@@ -231,26 +240,26 @@ class NoticeWordsHeadlineTest {
     @Test fun onHold() = assertEquals("headline_on_hold", head(Account(state = Account.ON_HOLD)))
     @Test fun onHoldBoth() = assertEquals("headline_on_hold_claude", head(Account(state = Account.ON_HOLD), both = true))
     @Test fun noCredit() = assertEquals("headline_no_credit",
-        head(Account(state = Account.NO_CREDIT, limit = lim("seven_day", resetsAt = NOW + HOUR))))
+        head(Account(state = Account.NO_CREDIT, limit = lim("weekly_window", resetsAt = NOW + HOUR))))
     @Test fun noCreditBoth() = assertEquals("headline_no_credit_claude", head(Account(state = Account.NO_CREDIT), both = true))
     @Test fun usingCreditsIsNull() = assertNull(
-        head(Account(state = Account.LIMITED, limit = lim("seven_day", resetsAt = NOW + HOUR, usingCredits = true)), weekUsage))
+        head(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW + HOUR, usingCredits = true)), weekUsage))
 
     @Test fun restingWeek() = assertEquals("headline_limit(limit_weekly|11:00)",
-        head(Account(state = Account.LIMITED, limit = lim("seven_day", resetsAt = NOW + HOUR))))
+        head(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW + HOUR))))
     @Test fun restingWeekBoth() = assertEquals("headline_limit_claude(Weekly|11:00)",
-        head(Account(state = Account.LIMITED, limit = lim("seven_day", "weekly", resetsAt = NOW + HOUR)), both = true))
+        head(Account(state = Account.LIMITED, limit = lim("weekly_window", "weekly", resetsAt = NOW + HOUR)), both = true))
     @Test fun restingWeekWinsOverUsageWeek() = assertEquals("headline_limit(limit_weekly|11:00)",
-        head(Account(state = Account.LIMITED, limit = lim("seven_day", resetsAt = NOW + HOUR)), weekUsage))
+        head(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW + HOUR)), weekUsage))
     @Test fun usageWeek() = assertEquals("headline_limit(limit_weekly|13:00)", head(Account(), weekUsage))
     @Test fun usageWeekBoth() = assertEquals("headline_limit_claude(limit_weekly|13:00)", head(Account(), weekUsage, both = true))
     @Test fun usageWeekResetPast() = assertNull(head(Account(), usage(weekLimitedAt = NOW - HOUR, sevenDayResetAt = NOW)))
     @Test fun usageWeekWinsOverRestingFive() = assertEquals("headline_limit(limit_weekly|13:00)",
-        head(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR)), weekUsage))
+        head(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR)), weekUsage))
     @Test fun restingFive() = assertEquals("headline_limit(Session|11:00)",
-        head(Account(state = Account.LIMITED, limit = lim("five_hour", "session", resetsAt = NOW + HOUR))))
+        head(Account(state = Account.LIMITED, limit = lim("short_window", "session", resetsAt = NOW + HOUR))))
     @Test fun restingFiveWinsOverUsageFive() = assertEquals("headline_limit(limit_session|11:00)",
-        head(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR)), fiveUsage))
+        head(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR)), fiveUsage))
     @Test fun usageFive() = assertEquals("headline_limit(limit_session|12:00)", head(Account(), fiveUsage))
     @Test fun usageFiveBoth() = assertEquals("headline_limit_claude(limit_session|12:00)", head(Account(), fiveUsage, both = true))
     @Test fun usageFiveResetPast() = assertNull(head(Account(), usage(limitedAt = NOW - HOUR, fiveHourResetAt = NOW - 1)))
@@ -262,8 +271,8 @@ class NoticeWordsHeadlineTest {
         head(Account(state = Account.LIMITED, limit = lim("model", "opus limit", resetsAt = NOW + 48 * HOUR))))
     @Test fun restingOtherWindowBoth() = assertEquals("headline_limit_claude(limit_model|11:00)",
         head(Account(state = Account.LIMITED, limit = lim("model", resetsAt = NOW + HOUR)), both = true))
-    @Test fun restingWithoutReset() = assertNull(head(Account(state = Account.LIMITED, limit = lim("seven_day"))))
-    @Test fun restingResetPast() = assertNull(head(Account(state = Account.LIMITED, limit = lim("seven_day", resetsAt = NOW))))
+    @Test fun restingWithoutReset() = assertNull(head(Account(state = Account.LIMITED, limit = lim("weekly_window"))))
+    @Test fun restingResetPast() = assertNull(head(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW))))
     @Test fun okIsNull() = assertNull(head(Account()))
     @Test fun usageNotLimitedIsNull() = assertNull(head(Account(), usage(fiveHourResetAt = NOW + HOUR, sevenDayResetAt = NOW + HOUR)))
 }
@@ -291,14 +300,14 @@ class NoticeWordsAccountTest {
     @Test fun onHold() = check(Notice.Kind.Account, "notice_on_hold", note(Account(state = Account.ON_HOLD)))
     @Test fun onHoldBoth() = check(Notice.Kind.Account, "notice_on_hold_both", note(Account(state = Account.ON_HOLD), true))
     @Test fun noCredit() = check(Notice.Kind.Account, "notice_no_credit",
-        note(Account(state = Account.NO_CREDIT, limit = lim("credits", resetsAt = NOW + HOUR))))
+        note(Account(state = Account.NO_CREDIT, limit = lim("prepaid", resetsAt = NOW + HOUR))))
     @Test fun noCreditBoth() = check(Notice.Kind.Account, "notice_no_credit_both", note(Account(state = Account.NO_CREDIT), true))
     @Test fun okIsNull() = assertNull(note(Account()))
-    @Test fun unknownIsNull() = assertNull(note(Account(state = Account.UNKNOWN, limit = lim("five_hour", resetsAt = NOW + HOUR))))
+    @Test fun unknownIsNull() = assertNull(note(Account(state = Account.UNKNOWN, limit = lim("short_window", resetsAt = NOW + HOUR))))
     @Test fun limitedWithoutLimit() = assertNull(note(Account(state = Account.LIMITED)))
-    @Test fun limitedResetPast() = assertNull(note(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW))))
+    @Test fun limitedResetPast() = assertNull(note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW))))
     @Test fun limitedUsingCredits() = assertNull(
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR, usingCredits = true))))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR, usingCredits = true))))
 
     @Test fun modelWithTime() = check(Notice.Kind.Limit, "notice_model(Opus limit|at_clock(11:00))",
         note(Account(state = Account.LIMITED, limit = lim("model", "opus limit", resetsAt = NOW + HOUR))))
@@ -306,17 +315,17 @@ class NoticeWordsAccountTest {
         note(Account(state = Account.LIMITED, limit = lim("model", resetsAt = NOW + HOUR, autoResumeAt = NOW + 48 * HOUR))))
     @Test fun modelNoTime() = check(Notice.Kind.Limit, "Opus limit",
         note(Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
-    @Test fun noTime() = check(Notice.Kind.Limit, "limit_weekly", note(Account(state = Account.LIMITED, limit = lim("seven_day"))))
+    @Test fun noTime() = check(Notice.Kind.Limit, "limit_weekly", note(Account(state = Account.LIMITED, limit = lim("weekly_window"))))
     @Test fun noTimeAutoPast() = check(Notice.Kind.Limit, "Session",
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", "session", autoResumeAt = NOW - MIN))))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", "session", autoResumeAt = NOW - MIN))))
     @Test fun autoAhead() = check(Notice.Kind.Limit, "notice_limit_auto(limit_session|at_clock(10:30))",
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR, autoResumeAt = NOW + 30 * MIN))))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR, autoResumeAt = NOW + 30 * MIN))))
     @Test fun autoAheadBothSame() = check(Notice.Kind.Limit, "notice_limit_auto(limit_session|at_clock(10:30))",
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR, autoResumeAt = NOW + 30 * MIN)), true))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR, autoResumeAt = NOW + 30 * MIN)), true))
     @Test fun autoAlreadyPastUsesReset() = check(Notice.Kind.Limit, "notice_limit(limit_weekly|Wed 10:00)",
-        note(Account(state = Account.LIMITED, limit = lim("seven_day", resetsAt = NOW + 48 * HOUR, autoResumeAt = NOW - HOUR))))
+        note(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW + 48 * HOUR, autoResumeAt = NOW - HOUR))))
     @Test fun autoExactlyNowUsesReset() = check(Notice.Kind.Limit, "notice_limit(limit_session|at_clock(11:00))",
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", resetsAt = NOW + HOUR, autoResumeAt = NOW))))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR, autoResumeAt = NOW))))
     @Test fun plainLimit() = check(Notice.Kind.Limit, "notice_limit(Daily|at_clock(11:00))",
-        note(Account(state = Account.LIMITED, limit = lim("five_hour", " daily ", resetsAt = NOW + HOUR))))
+        note(Account(state = Account.LIMITED, limit = lim("short_window", " daily ", resetsAt = NOW + HOUR))))
 }

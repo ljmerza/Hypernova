@@ -17,7 +17,7 @@ object AllowRule {
      * (Deny and Open instead). Only a tool's ask whose [detail] is whole, trimmed, and passing [exactText].
      */
     fun answerable(a: WApproval, max: Int = DETAIL_MAX): String? {
-        if (a.kind != "tool") return null
+        if (a.kind != "call") return null
         val (text, whole) = detail(a)
         if (!whole) return null
         return exactText(text.trim(), max)
@@ -33,9 +33,9 @@ object AllowRule {
 
     /** What [a] is about, and whether that text is exactly what the tool will act on. */
     fun detail(a: WApproval): Pair<String, Boolean> {
-        if (a.kind == "question" && a.questions.isNotEmpty()) return a.questions[0].question to false
-        if (a.kind == "plan") planHeadline(a.plan)?.let { return it to false }
-        if (a.kind == "tool") toolDetail(a)?.let { return it }
+        if (a.kind == "inquiry" && a.questions.isNotEmpty()) return a.questions[0].question to false
+        if (a.kind == "proposal") planHeadline(a.plan)?.let { return it to false }
+        if (a.kind == "call") toolDetail(a)?.let { return it }
         a.input["command"]?.let { return it to false }
         val prefix = a.toolName + ": "
         val summary = if (a.summary.startsWith(prefix)) a.summary.substring(prefix.length) else a.summary

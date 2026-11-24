@@ -170,16 +170,16 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule5_parseNeedsA64HexFingerprint() {
         val good = "AB".repeat(32)
-        assertEquals(good.lowercase(), LanInfo.parse(JSONObject().put("fingerprint", good))!!.fingerprint)
-        assertNull("missing", LanInfo.parse(JSONObject().put("port", 47323)))
-        assertNull("null", LanInfo.parse(JSONObject("{\"fingerprint\":null}")))
-        assertNull("short", LanInfo.parse(JSONObject().put("fingerprint", "ab".repeat(31) + "a")))
-        assertNull("long", LanInfo.parse(JSONObject().put("fingerprint", "ab".repeat(32) + "a")))
-        assertNull("non-hex", LanInfo.parse(JSONObject().put("fingerprint", "ag".repeat(32))))
-        assertNull("colons", LanInfo.parse(JSONObject().put("fingerprint", List(32) { "ab" }.joinToString(":"))))
-        assertNull("spaces", LanInfo.parse(JSONObject().put("fingerprint", " " + "ab".repeat(32))))
-        assertNull("number", LanInfo.parse(JSONObject().put("fingerprint", 12345)))
-        assertNull("empty", LanInfo.parse(JSONObject().put("fingerprint", "")))
+        assertEquals(good.lowercase(), LanInfo.parse(JSONObject().put("certHash", good))!!.fingerprint)
+        assertNull("missing", LanInfo.parse(JSONObject().put("listenOn", 47323)))
+        assertNull("null", LanInfo.parse(JSONObject("{\"certHash\":null}")))
+        assertNull("short", LanInfo.parse(JSONObject().put("certHash", "ab".repeat(31) + "a")))
+        assertNull("long", LanInfo.parse(JSONObject().put("certHash", "ab".repeat(32) + "a")))
+        assertNull("non-hex", LanInfo.parse(JSONObject().put("certHash", "ag".repeat(32))))
+        assertNull("colons", LanInfo.parse(JSONObject().put("certHash", List(32) { "ab" }.joinToString(":"))))
+        assertNull("spaces", LanInfo.parse(JSONObject().put("certHash", " " + "ab".repeat(32))))
+        assertNull("number", LanInfo.parse(JSONObject().put("certHash", 12345)))
+        assertNull("empty", LanInfo.parse(JSONObject().put("certHash", "")))
         assertNull("null object", LanInfo.parse(null))
     }
 

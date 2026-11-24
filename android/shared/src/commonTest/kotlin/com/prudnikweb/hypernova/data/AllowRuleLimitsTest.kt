@@ -54,7 +54,7 @@ class AllowRuleLimitsTest {
     @Test
     fun securityRule2WhitespaceOnlyBashCommandIsNotAnswerable() {
         val a = WApproval(
-            "a", "s", 0L, null, "tool", "Bash", "Bash:", mapOf("command" to "\n \n"), null, false,
+            "a", "s", 0L, null, "call", "Bash", "Bash:", mapOf("command" to "\n \n"), null, false,
             questions = emptyList(), plan = null,
         )
         assertNull(AllowRule.answerable(a))

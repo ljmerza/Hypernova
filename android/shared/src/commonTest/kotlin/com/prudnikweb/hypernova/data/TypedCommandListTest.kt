@@ -23,21 +23,21 @@ class TypedCommandListTest {
     // ---- refined ----
 
     @Test fun refinedSameWhenNotGuessed() {
-        val run = CommandRun("/compact", "", "prompt", guessed = false)
+        val run = CommandRun("/compact", "", "words_sent", guessed = false)
         assertSame(run, run.refined(list))
     }
 
     @Test fun refinedSameWhenBash() {
-        val run = CommandRun("!", "ls", "bash", guessed = true)
+        val run = CommandRun("!", "ls", "shell_command", guessed = true)
         assertSame(run, run.refined(list))
-        val bangOtherKind = CommandRun("!", "ls", "prompt", guessed = true)
+        val bangOtherKind = CommandRun("!", "ls", "words_sent", guessed = true)
         assertSame(bangOtherKind, bangOtherKind.refined(listOf(cmd("!", builtin = true))))
-        val bashKind = CommandRun("/compact", "", "bash", guessed = true)
+        val bashKind = CommandRun("/compact", "", "shell_command", guessed = true)
         assertSame(bashKind, bashKind.refined(list))
     }
 
     @Test fun refinedSameWhenListUnknown() {
-        val run = CommandRun("/compact", "", "prompt", guessed = true)
+        val run = CommandRun("/compact", "", "words_sent", guessed = true)
         assertSame(run, run.refined(null))
     }
 
@@ -50,12 +50,12 @@ class TypedCommandListTest {
     @Test fun refinedSameWhenKindAlreadyRight() {
         val local = CommandRun("/compact", "", "local", guessed = true)
         assertSame(local, local.refined(list))
-        val prompt = CommandRun("/deploy", "", "prompt", guessed = true)
+        val prompt = CommandRun("/deploy", "", "words_sent", guessed = true)
         assertSame(prompt, prompt.refined(list))
     }
 
     @Test fun refinedBuiltinOwnCommandBecomesLocal() {
-        val run = CommandRun("/compact", "now", "prompt", guessed = true)
+        val run = CommandRun("/compact", "now", "words_sent", guessed = true)
         val out = run.refined(list)
         assertNotSame(run, out)
         assertEquals(CommandRun("/compact", "now", "local", true), out)
@@ -63,31 +63,39 @@ class TypedCommandListTest {
 
     @Test fun refinedFoundThroughAlias() {
         val list2 = listOf(cmd("compact", listOf("squash"), builtin = true))
-        val out = CommandRun("/squash", "", "prompt", guessed = true).refined(list2)
+        val out = CommandRun("/squash", "", "words_sent", guessed = true).refined(list2)
         assertEquals("local", out.kind)
         assertEquals("/squash", out.name)
     }
 
     @Test fun refinedBuiltinNotOwnBecomesPrompt() {
         val out = CommandRun("/review", "", "local", guessed = true).refined(list)
-        assertEquals("prompt", out.kind)
+        assertEquals("words_sent", out.kind)
     }
 
     @Test fun refinedOwnNameOnlyAmongAliases() {
-        val out = CommandRun("/leave", "", "prompt", guessed = true).refined(list)
+        val out = CommandRun("/leave", "", "words_sent", guessed = true).refined(list)
         assertEquals("local", out.kind)
     }
 
     @Test fun refinedNotBuiltinIsPromptEvenWithOwnName() {
         val run = CommandRun("/status", "", "local", guessed = true)
-        assertEquals("prompt", run.refined(list).kind)
-        val deployRun = CommandRun("/deploy", "", "skill", guessed = true)
-        assertEquals("prompt", deployRun.refined(list).kind)
+        assertEquals("words_sent", run.refined(list).kind)
+        val deployRun = CommandRun("/deploy", "", "ability", guessed = true)
+        assertEquals("words_sent", deployRun.refined(list).kind)
     }
 
     @Test fun refinedUnknownKindIsCorrected() {
         val out = CommandRun("/compact", "", "mystery", guessed = true).refined(list)
         assertEquals("local", out.kind)
+    }
+
+    @Test fun refinedOldWireKindNoLongerMatches() {
+        // Protocol 1's "prompt" isn't the kind a non-own entry gets any more, so the guess is corrected.
+        val run = CommandRun("/deploy", "", "prompt", guessed = true)
+        val out = run.refined(list)
+        assertNotSame(run, out)
+        assertEquals("words_sent", out.kind)
     }
 
     @Test fun refinedKeepsNameArgsAndGuessed() {
@@ -96,13 +104,13 @@ class TypedCommandListTest {
         assertEquals("/Review", out.name)
         assertEquals("a b\nc", out.args)
         assertTrue(out.guessed)
-        assertEquals("prompt", out.kind)
+        assertEquals("words_sent", out.kind)
     }
 
     @Test fun refinedComparesOwnNamesExactly() {
         val out = CommandRun("/Compact", "", "local", guessed = true)
             .refined(listOf(cmd("Compact", builtin = true)))
-        assertEquals("prompt", out.kind)
+        assertEquals("words_sent", out.kind)
     }
 
     // ---- find ----

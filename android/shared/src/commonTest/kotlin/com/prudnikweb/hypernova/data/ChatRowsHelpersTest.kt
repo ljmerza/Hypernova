@@ -18,7 +18,7 @@ class ChatRowsHelpersTest {
     @Test fun agentCardForAgentAndTask() {
         val lead = agent("ag-1", "call-1")
         val child = agent("ag-2", null, parent = "ag-1")
-        val other = agent("ag-3", "call-3", status = "done")
+        val other = agent("ag-3", "call-3", status = "finished")
         val b = board(listOf(lead, child, other))
         val ap = mapOf("ap-1" to waiting("ap-1", agentId = "ag-2"))
         val r = rows(listOf(tool("t-1", "Agent", toolUseId = "call-1"), tool("t-3", "Task", toolUseId = "call-3")), ap, board = b)
@@ -55,7 +55,7 @@ class ChatRowsHelpersTest {
     }
 
     @Test fun unknownCallIdOrWrongNameGivesOrdinaryRow() {
-        val b = board(listOf(agent("ag-7", "call-7", status = "done")), listOf(workflow("wf-3", "call-8", status = "done")))
+        val b = board(listOf(agent("ag-7", "call-7", status = "finished")), listOf(workflow("wf-3", "call-8", status = "finished")))
         val r = rows(
             listOf(
                 tool("t-8", "Agent", toolUseId = "nope", summary = "Agent: explore"),
@@ -80,7 +80,7 @@ class ChatRowsHelpersTest {
             agent("ag-early", "c-early", startedAt = 20_000),
             agent("ag-child", "c-child", startedAt = 1, parent = "ag-early"),
             agent("ag-wf", "c-wf", startedAt = 1, workflow = "wf-x"),
-            agent("ag-done", "c-done", startedAt = 1, status = "done"),
+            agent("ag-done", "c-done", startedAt = 1, status = "finished"),
             agent("ag-placed", "c-placed", startedAt = 1),
             agent("ag-new-nocall", null, startedAt = 95_000),
             agent("ag-edge-nocall", null, startedAt = 90_000),
@@ -89,7 +89,7 @@ class ChatRowsHelpersTest {
         val workflows = listOf(
             workflow("wf-b", null, startedAt = 30_000),
             workflow("wf-a", "c-wa", startedAt = 10_000),
-            workflow("wf-done", null, status = "done"),
+            workflow("wf-done", null, status = "finished"),
             workflow("wf-placed", "c-wp", startedAt = 1),
         )
         val b = board(agents, workflows)

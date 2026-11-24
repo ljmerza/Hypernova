@@ -21,7 +21,7 @@ object UsageRefresh {
         last.set(0L)
     }
 
-    /** Sends `POST /v1/usage/refresh` on [Core.scope] when one is due; returns at once. The answer is ignored. */
+    /** Sends `POST /api/allowance/recheck` on [Core.scope] when one is due; returns at once. The answer is ignored. */
     fun ask() {
         val pairing = Core.pairing ?: return
         val now = System.currentTimeMillis()
@@ -32,7 +32,7 @@ object UsageRefresh {
         }
         Core.scope.launch {
             try {
-                Api(pairing.baseUrl, pairing.token).post("/v1/usage/refresh", JSONObject())
+                Api(pairing.baseUrl, pairing.token).post("/api/allowance/recheck", JSONObject())
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

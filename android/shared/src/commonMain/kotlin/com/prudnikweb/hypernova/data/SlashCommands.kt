@@ -22,12 +22,12 @@ data class SlashCommand(
 
 /**
  * A command someone ran. [name] keeps its slash (`/deploy`) or is `!` for a shell line; [args] is the rest;
- * [kind] is the server's word (`local`, `skill`, `prompt`, `bash`, or one not known yet); [guessed] is true
- * when this device made it from typed text before the server confirmed it.
+ * [kind] is the server's word (`local`, `ability`, `words_sent`, `shell_command`, or one not known yet);
+ * [guessed] is true when this device made it from typed text before the server confirmed it.
  */
 @Immutable
 data class CommandRun(val name: String, val args: String, val kind: String, val guessed: Boolean = false) {
-    /** True for a shell line: kind `bash`, or name `!` whatever the kind. */
+    /** True for a shell line: kind `shell_command`, or name `!` whatever the kind. */
     val bash: Boolean
         get() = kind == KIND_BASH || name == BANG
 
@@ -137,9 +137,9 @@ private val commandStore = mutableStateMapOf<String, Array<List<SlashCommand>>>(
 private const val SLASH = "/"
 private const val BANG = "!"
 private const val KIND_LOCAL = "local"
-private const val KIND_SKILL = "skill"
-private const val KIND_PROMPT = "prompt"
-private const val KIND_BASH = "bash"
+private const val KIND_SKILL = "ability"
+private const val KIND_PROMPT = "words_sent"
+private const val KIND_BASH = "shell_command"
 
 /** The commands Claude Code runs itself, compared exactly (all lower case). */
 private val OWN_COMMANDS: Set<String> = setOf(

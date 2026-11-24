@@ -63,36 +63,36 @@ class ChatRowsCacheTest {
 
     @Test fun runningToolRowUpdatesWhenActiveFlips() {
         val cache = Items.Cache()
-        val events = listOf(tool("x-3", "Read", status = "running"))
+        val events = listOf(tool("x-3", "Read", status = "in_flight"))
         assertTrue((rows(events, cache = cache)[0] as Item.Tool).running)
         assertFalse((rows(events, cache = cache, active = false)[0] as Item.Tool).running)
     }
 
     @Test fun runningBashNeverReused() {
         val cache = Items.Cache()
-        val running = tool("b-1", "Bash", status = "running", ts = 1_000)
+        val running = tool("b-1", "Bash", status = "in_flight", ts = 1_000)
         val first = rows(listOf(running), cache = cache, now = 2_000)[0] as Item.Terminal
         val second = rows(listOf(running), cache = cache, now = 5_000)[0] as Item.Terminal
         assertNotSame(first, second)
         assertEquals(1_000L, first.elapsedMs)
         assertEquals(4_000L, second.elapsedMs)
-        val timed = tool("b-2", "Bash", status = "running", durationMs = 10, ts = 1_000)
+        val timed = tool("b-2", "Bash", status = "in_flight", durationMs = 10, ts = 1_000)
         assertSame(rows(listOf(timed), cache = cache)[0], rows(listOf(timed), cache = cache)[0])
-        val done = tool("b-3", "Bash", status = "done")
+        val done = tool("b-3", "Bash", status = "finished")
         assertSame(rows(listOf(done), cache = cache)[0], rows(listOf(done), cache = cache)[0])
-        val stopped = tool("b-4", "Bash", status = "running")
+        val stopped = tool("b-4", "Bash", status = "in_flight")
         assertSame(rows(listOf(stopped), cache = cache, active = false)[0], rows(listOf(stopped), cache = cache, active = false)[0])
     }
 
     @Test fun approvalRowsNeverReused() {
         val cache = Items.Cache()
-        val e = approvalEvent("e-1", "ap-1", "Bash: ls", "allow")
+        val e = approvalEvent("e-1", "ap-1", "Bash: ls", "grant")
         assertNotSame(rows(listOf(e), cache = cache)[0], rows(listOf(e), cache = cache)[0])
     }
 
     @Test fun helperCardsNeverReused() {
         val cache = Items.Cache()
-        val ag = WAgent("ag-1", "s", "c-1", null, null, null, "l", "t", null, false, "running", null, 1, null, 1, null, null, null)
+        val ag = WAgent("ag-1", "s", "c-1", null, null, null, "l", "t", null, false, "in_flight", null, 1, null, 1, null, null, null)
         val board = AgentBoard(mapOf("ag-1" to ag), emptyMap())
         val e = tool("t-1", "Agent", toolUseId = "c-1")
         assertNotSame(rows(listOf(e), cache = cache, board = board)[0], rows(listOf(e), cache = cache, board = board)[0])
@@ -116,7 +116,7 @@ class ChatRowsCacheTest {
         val cache = Items.Cache()
         val u = user("u-3")
         val n1 = notice("n-1", "out one", command = "u-3")
-        val n2 = notice("n-2", "out two", "warn", command = "u-3")
+        val n2 = notice("n-2", "out two", "alert", command = "u-3")
         val first = rows(listOf(u, n1), cache = cache)[0] as Item.User
         assertEquals(listOf(CommandOutput("n-1", "out one", Tone.Info)), first.output)
         assertSame(first, rows(listOf(u, n1), cache = cache)[0])
@@ -150,7 +150,7 @@ class ChatRowsCacheTest {
                     0 -> user("u$i", ts = i.toLong())
                     1 -> thinking("t$i", i.toLong())
                     2 -> assistant("a$i", "reply $i at localhost:${3000 + i % 100}")
-                    3 -> tool("b$i", "Bash", status = "running", input = mapOf("command" to "c$i"), output = "x\ny", ts = i.toLong())
+                    3 -> tool("b$i", "Bash", status = "in_flight", input = mapOf("command" to "c$i"), output = "x\ny", ts = i.toLong())
                     4 -> tool("r$i", "Read", path = "/srv/garden/f$i")
                     5 -> approvalEvent("e$i", "ap$i", "Bash: c$i")
                     6 -> notice("n$i", "out", command = "u${i - 6}")
