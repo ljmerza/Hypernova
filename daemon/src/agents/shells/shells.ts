@@ -1,7 +1,7 @@
 // A session's background commands: their records, their statuses, their counts, and
 // every change sent to the phones. See NOTES.md for the design.
 
-import type { Shell, ShellStart, Shells, ShellsHost, ShellStatus, TaskEnd } from './contract.ts'
+import type { Shell, ShellKind, ShellStart, Shells, ShellsHost, ShellStatus, TaskEnd } from './contract.ts'
 import { lookAtOutput, type FileEnd, type LookState } from './outputfile.ts'
 
 export type * from './contract.ts'
@@ -17,6 +17,21 @@ const BATCH_MS = 1000
 
 type Ended = 'done' | 'error' | 'stopped'
 
+/**
+ * The status as this module reasons about it: the words of SPEC.md, the same words the
+ * inputs use. Change 2 renamed only what clients see; `view` translates.
+ */
+type Status = 'running' | Ended | 'unknown'
+
+/** Change 2: the words clients see for each status and kind. */
+const STATUS_OUT: Record<Status, ShellStatus> = {
+  running: 'in_flight', done: 'finished', error: 'broke', stopped: 'halted', unknown: 'unclear',
+}
+const KIND_OUT: Record<'shell' | 'monitor', ShellKind> = { shell: 'process', monitor: 'monitor' }
+
+/** Change 2: the message's topic. */
+const TOPIC = 'process.changed'
+
 type Rec = {
   id: string
   sessionId: string
@@ -24,7 +39,7 @@ type Rec = {
   kind: 'shell' | 'monitor'
   command: string | null
   description: string | null
-  status: ShellStatus
+  status: Status
   startedAt: number
   endedAt: number | null
   exitCode: number | null
@@ -134,17 +149,18 @@ export function openShells(host: ShellsHost): Shells {
   const keepDescription = (t: unknown) => keep(t, DESCRIPTION_MAX, false)
 
   function view(r: Rec): Shell {
+    // Change 2: the new names and words, in the order of SPEC.md's `Shell`.
     return {
-      id: r.id,
-      sessionId: r.sessionId,
-      toolUseId: r.toolUseId,
-      kind: r.kind,
-      command: r.command,
-      description: r.description,
-      status: r.status,
-      startedAt: r.startedAt,
-      endedAt: r.endedAt,
-      exitCode: r.exitCode,
+      ref: r.id,
+      chatRef: r.sessionId,
+      callRef: r.toolUseId,
+      category: KIND_OUT[r.kind],
+      invocation: r.command,
+      about: r.description,
+      progress: STATUS_OUT[r.status],
+      launchTime: r.startedAt,
+      closeTime: r.endedAt,
+      exitStatus: r.exitCode,
     }
   }
 
@@ -164,7 +180,7 @@ export function openShells(host: ShellsHost): Shells {
     s.lastBatch = host.now()
     for (const id of ids) {
       const r = s.cmds.get(id)
-      if (r) host.send({ t: 'shell', shell: view(r) })
+      if (r) host.send({ topic: TOPIC, process: view(r) })
     }
   }
 

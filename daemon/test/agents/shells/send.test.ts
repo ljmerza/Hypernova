@@ -11,10 +11,10 @@ test('a list item has exactly the fields of data/ws-shell.json and of the REST l
   const t = makeHost()
   t.shells.started('sess-shells', start('bwatch004', { toolUseId: 'toolu_shell4', command: 'tail -f app.log', description: 'Watch the log' }), 1800000000000)
   const [s] = t.shells.list('sess-shells')
-  assert.deepEqual(Object.keys(s!).sort(), Object.keys(wsShell.shell).sort())
-  assert.deepEqual(s, wsShell.shell)
-  assert.deepEqual(t.sent[0], wsShell.shell)
-  for (const r of rest.shells) assert.deepEqual(Object.keys(s!).sort(), Object.keys(r).sort())
+  assert.deepEqual(Object.keys(s!).sort(), Object.keys(wsShell.process).sort())
+  assert.deepEqual(s, wsShell.process)
+  assert.deepEqual(t.sent[0], wsShell.process)
+  for (const r of rest.processes) assert.deepEqual(Object.keys(s!).sort(), Object.keys(r).sort())
 })
 
 test('reproduces data/rest-agents-shells.json', () => {
@@ -26,7 +26,7 @@ test('reproduces data/rest-agents-shells.json', () => {
   t.shells.started('sess-shells', start('bgone0003', { toolUseId: 'toolu_shell3', command: 'sleep 600', description: 'Sleep' }), at)
   t.shells.notified('sess-shells', end('bbuild002', 'failed', 'Background command "Build the app" failed with exit code 3'), at)
   t.shells.notified('sess-shells', end('bgone0003', 'stopped', "Background command \"Sleep\" didn't finish before the previous session ended"), at)
-  assert.deepEqual(t.shells.list('sess-shells'), rest.shells)
+  assert.deepEqual(t.shells.list('sess-shells'), rest.processes)
 })
 
 test('list: newest first, the first 30, then any running or unknown', () => {
@@ -35,10 +35,10 @@ test('list: newest first, the first 30, then any running or unknown', () => {
   // The oldest ten: b0..b9. End some of them, make one unknown.
   for (let i = 0; i < 10; i++) if (i !== 2 && i !== 5) t.shells.notified('S', end(`b${i}`, 'completed', null), T0 + 100_000)
   t.shells.notified('S', end('b5', 'stopped', 'didn’t finish before the previous session ended'), T0 + 100_000)
-  const ids = t.shells.list('S').map(s => s.id)
+  const ids = t.shells.list('S').map(s => s.ref)
   const first = Array.from({ length: 30 }, (_, k) => `b${39 - k}`)
   assert.deepEqual(ids, [...first, 'b5', 'b2'])
-  assert.equal(t.shells.list('S').find(s => s.id === 'b5')!.status, 'unknown')
+  assert.equal(t.shells.list('S').find(s => s.ref === 'b5')!.progress, 'unclear')
 })
 
 test('sending: at once on a new command and on a status change', () => {
@@ -48,7 +48,7 @@ test('sending: at once on a new command and on a status change', () => {
   t.shells.notified('S', end('b1', 'completed', 'exit code 0'), T0 + 10)
   const sent = t.take()
   assert.equal(sent.length, 1)
-  assert.equal(sent[0]!.status, 'done')
+  assert.equal(sent[0]!.progress, 'finished')
   assert.equal(t.timers.length, 0)
 })
 
@@ -68,10 +68,10 @@ test('small changes are batched, one batch a second, each command once with its 
   t.advance(900)
   t.fire()
   const batch = t.take()
-  assert.deepEqual(batch.map(s => s.id).sort(), ['b1', 'b2'])
-  const b1 = batch.find(s => s.id === 'b1')!
-  assert.equal(b1.toolUseId, 'toolu_a')
-  assert.equal(b1.command, 'npm test')
+  assert.deepEqual(batch.map(s => s.ref).sort(), ['b1', 'b2'])
+  const b1 = batch.find(s => s.ref === 'b1')!
+  assert.equal(b1.callRef, 'toolu_a')
+  assert.equal(b1.invocation, 'npm test')
   // Another small change right after: waits a full second.
   t.shells.started('S', start('b2', { toolUseId: null, command: 'x', description: null }), T0)
   assert.equal(t.sent.length, 0)
@@ -95,7 +95,7 @@ test('a status change sends what was waiting with it', () => {
   assert.equal(t.sent.length, 0)
   t.shells.notified('S', end('b2', 'killed', null), T0 + 5)
   const sent = t.take()
-  assert.deepEqual(sent.map(s => s.id).sort(), ['b1', 'b2'])
+  assert.deepEqual(sent.map(s => s.ref).sort(), ['b1', 'b2'])
   t.fire()
   assert.equal(t.take().length, 0, 'nothing left for the timer')
 })
@@ -110,8 +110,8 @@ test('an earlier at is a small change; an end time kept with a new exit code too
   t.advance(2000)
   t.fire()
   const [s] = t.take()
-  assert.equal(s!.exitCode, 0)
-  assert.equal(s!.endedAt, T0 + 3000)
+  assert.equal(s!.exitStatus, 0)
+  assert.equal(s!.closeTime, T0 + 3000)
 })
 
 test('nothing sent while quiet, and nothing later either', () => {
@@ -166,5 +166,5 @@ test('every function works when taken off the object', () => {
   assert.equal(running('S'), 2)
   gone('S')
   assert.equal(running('S'), 0)
-  assert.deepEqual(list('S').map(s => s.status).sort(), ['done', 'error', 'stopped', 'unknown', 'unknown'])
+  assert.deepEqual(list('S').map(s => s.progress).sort(), ['broke', 'finished', 'halted', 'unclear', 'unclear'])
 })

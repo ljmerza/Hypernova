@@ -1,19 +1,23 @@
 // Types only: the fixed contract of the background-commands module.
 
-export type ShellStatus = 'running' | 'done' | 'error' | 'stopped' | 'unknown'
+/** A command's status as clients see it (Change 2: the new words). */
+export type ShellStatus = 'in_flight' | 'finished' | 'broke' | 'halted' | 'unclear'
 
-/** What a phone sees of one background command. Exactly these fields. */
+/** A command's kind as clients see it (Change 2: `shell` is now `process`). */
+export type ShellKind = 'process' | 'monitor'
+
+/** What a phone sees of one background command. Exactly these fields, in this order. */
 export type Shell = {
-  id: string
-  sessionId: string
-  toolUseId: string | null
-  kind: 'shell' | 'monitor'
-  command: string | null
-  description: string | null
-  status: ShellStatus
-  startedAt: number
-  endedAt: number | null
-  exitCode: number | null
+  ref: string                   // Claude Code's task id ("b…")
+  chatRef: string               // the session id
+  callRef: string | null        // the call that started it (its tool use id), when one is known
+  category: ShellKind
+  invocation: string | null     // its command's first line, masked, 300 characters at most
+  about: string | null          // its description, masked, 120 characters at most
+  progress: ShellStatus
+  launchTime: number            // epoch ms
+  closeTime: number | null
+  exitStatus: number | null
 }
 
 /** A command that started, as the server read it from a call and its result. */
@@ -42,7 +46,8 @@ export type TaskEnd = {
   waiting: boolean | null
 }
 
-export type ShellMessage = { t: 'shell'; shell: Shell }
+/** The message to the phones (Change 2: was `{ t: 'shell', shell }`). */
+export type ShellMessage = { topic: 'process.changed'; process: Shell }
 
 export type ShellCounts = { shellsRunning: number | undefined; monitorsRunning: number | undefined }
 

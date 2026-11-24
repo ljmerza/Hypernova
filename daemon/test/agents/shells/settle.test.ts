@@ -12,17 +12,17 @@ test('a Monitor past its end plus 5 s is stopped at its end time; a persistent o
   t.shells.started('S', start('bnone', { monitor: true, until: 0 }), T0)
   t.clock.now = T0 + 65_000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bmon').status, 'running', 'not past by more than 5 s yet')
+  assert.equal(shellOf(t, 'S', 'bmon').progress, 'in_flight', 'not past by more than 5 s yet')
   t.clock.now = T0 + 65_001
   t.shells.settle('S', true)
   const s = shellOf(t, 'S', 'bmon')
-  assert.equal(s.status, 'stopped')
-  assert.equal(s.endedAt, T0 + 60_000)
-  assert.equal(s.exitCode, null)
+  assert.equal(s.progress, 'halted')
+  assert.equal(s.closeTime, T0 + 60_000)
+  assert.equal(s.exitStatus, null)
   t.clock.now = T0 + 100 * 24 * 3600_000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bpers').status, 'running')
-  assert.equal(shellOf(t, 'S', 'bnone').status, 'running')
+  assert.equal(shellOf(t, 'S', 'bpers').progress, 'in_flight')
+  assert.equal(shellOf(t, 'S', 'bnone').progress, 'in_flight')
 })
 
 test("a Monitor's own end is a guess: its notification still decides", () => {
@@ -31,8 +31,8 @@ test("a Monitor's own end is a guess: its notification still decides", () => {
   t.clock.now = T0 + 10_000
   t.shells.settle('S', true)
   t.shells.notified('S', end('bmon', 'failed', 'exit code 2'), T0 + 9000)
-  assert.equal(shellOf(t, 'S', 'bmon').status, 'error')
-  assert.equal(shellOf(t, 'S', 'bmon').endedAt, T0 + 1000)
+  assert.equal(shellOf(t, 'S', 'bmon').progress, 'broke')
+  assert.equal(shellOf(t, 'S', 'bmon').closeTime, T0 + 1000)
 })
 
 test('the output file comes before the own end time', () => {
@@ -41,8 +41,8 @@ test('the output file comes before the own end time', () => {
   t.shells.started('S', start('bmf', { monitor: true, until: T0 + 1000, output: path }), T0)
   t.clock.now = T0 + 10_000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bmf').status, 'done')
-  assert.equal(shellOf(t, 'S', 'bmf').endedAt, T0 + 500)
+  assert.equal(shellOf(t, 'S', 'bmf').progress, 'finished')
+  assert.equal(shellOf(t, 'S', 'bmf').closeTime, T0 + 500)
 })
 
 test('an ended session makes running commands unknown', () => {
@@ -53,9 +53,9 @@ test('an ended session makes running commands unknown', () => {
   t.clock.now = T0 + 5000
   t.shells.settle('S', false)
   const s = shellOf(t, 'S', 'b1')
-  assert.equal(s.status, 'unknown')
-  assert.equal(s.endedAt, null)
-  assert.equal(shellOf(t, 'S', 'b2').status, 'done')
+  assert.equal(s.progress, 'unclear')
+  assert.equal(s.closeTime, null)
+  assert.equal(shellOf(t, 'S', 'b2').progress, 'finished')
 })
 
 test('a live session with no process known keeps its running commands', () => {
@@ -63,7 +63,7 @@ test('a live session with no process known keeps its running commands', () => {
   t.shells.started('S', start('b1'), T0)
   t.clock.now = T0 + 3600_000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'b1').status, 'running')
+  assert.equal(shellOf(t, 'S', 'b1').progress, 'in_flight')
 })
 
 test('a newer process start makes an unnamed older command unknown', () => {
@@ -73,8 +73,8 @@ test('a newer process start makes an unnamed older command unknown', () => {
   t.shells.noteProcess('S', T0 + 1000)
   t.clock.now = T0 + 3000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bold').status, 'unknown')
-  assert.equal(shellOf(t, 'S', 'bnew').status, 'running')
+  assert.equal(shellOf(t, 'S', 'bold').progress, 'unclear')
+  assert.equal(shellOf(t, 'S', 'bnew').progress, 'in_flight')
 })
 
 test('a list naming it after that process start keeps it running', () => {
@@ -84,7 +84,7 @@ test('a list naming it after that process start keeps it running', () => {
   t.shells.listed('S', [{ id: 'bold', type: 'shell', status: 'running' }], T0 + 1500)
   t.clock.now = T0 + 3000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bold').status, 'running')
+  assert.equal(shellOf(t, 'S', 'bold').progress, 'in_flight')
   // A list before the process start does not count.
   const t2 = makeHost()
   t2.shells.started('S', start('bold'), T0)
@@ -92,7 +92,7 @@ test('a list naming it after that process start keeps it running', () => {
   t2.shells.noteProcess('S', T0 + 1000)
   t2.clock.now = T0 + 3000
   t2.shells.settle('S', true)
-  assert.equal(shellOf(t2, 'S', 'bold').status, 'unknown')
+  assert.equal(shellOf(t2, 'S', 'bold').progress, 'unclear')
 })
 
 test('noteProcess ignores anything but a finite number', () => {
@@ -101,7 +101,7 @@ test('noteProcess ignores anything but a finite number', () => {
   for (const v of ['1', null, undefined, NaN, Infinity, {}]) t.shells.noteProcess('S', v)
   t.clock.now = T0 + 3000
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'bold').status, 'running')
+  assert.equal(shellOf(t, 'S', 'bold').progress, 'in_flight')
 })
 
 test('an unknown command runs again when the process is back', () => {
@@ -109,16 +109,16 @@ test('an unknown command runs again when the process is back', () => {
   t.shells.noteProcess('S', T0)
   t.shells.started('S', start('b1'), T0 + 100)
   t.shells.gone('S')
-  assert.equal(shellOf(t, 'S', 'b1').status, 'unknown')
+  assert.equal(shellOf(t, 'S', 'b1').progress, 'unclear')
   t.take()
   t.shells.settle('S', false)
-  assert.equal(shellOf(t, 'S', 'b1').status, 'unknown', 'not when the session has ended')
+  assert.equal(shellOf(t, 'S', 'b1').progress, 'unclear', 'not when the session has ended')
   t.shells.settle('S', true)
   const s = shellOf(t, 'S', 'b1')
-  assert.equal(s.status, 'running')
-  assert.equal(s.endedAt, null)
+  assert.equal(s.progress, 'in_flight')
+  assert.equal(s.closeTime, null)
   assert.equal(t.sent.length, 1)
-  assert.equal(t.sent[0]!.status, 'running')
+  assert.equal(t.sent[0]!.progress, 'in_flight')
 })
 
 test('an unknown command older than the process start stays unknown; no process known: stays', () => {
@@ -126,10 +126,10 @@ test('an unknown command older than the process start stays unknown; no process 
   t.shells.started('S', start('b1'), T0)
   t.shells.gone('S')
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'b1').status, 'unknown')
+  assert.equal(shellOf(t, 'S', 'b1').progress, 'unclear')
   t.shells.noteProcess('S', T0 + 1)
   t.shells.settle('S', true)
-  assert.equal(shellOf(t, 'S', 'b1').status, 'unknown')
+  assert.equal(shellOf(t, 'S', 'b1').progress, 'unclear')
 })
 
 test('gone: running commands are unknown, except what the output file says', () => {
@@ -140,11 +140,11 @@ test('gone: running commands are unknown, except what the output file says', () 
   t.shells.started('S', start('bgd'), T0)
   t.shells.notified('S', end('bgd', 'failed', 'exit code 1'), T0 + 10)
   t.shells.gone('S')
-  assert.equal(shellOf(t, 'S', 'bgf').status, 'done')
-  assert.equal(shellOf(t, 'S', 'bgf').endedAt, T0 + 400)
-  assert.equal(shellOf(t, 'S', 'bgu').status, 'unknown')
-  assert.equal(shellOf(t, 'S', 'bgu').endedAt, null)
-  assert.equal(shellOf(t, 'S', 'bgd').status, 'error')
+  assert.equal(shellOf(t, 'S', 'bgf').progress, 'finished')
+  assert.equal(shellOf(t, 'S', 'bgf').closeTime, T0 + 400)
+  assert.equal(shellOf(t, 'S', 'bgu').progress, 'unclear')
+  assert.equal(shellOf(t, 'S', 'bgu').closeTime, null)
+  assert.equal(shellOf(t, 'S', 'bgd').progress, 'broke')
 })
 
 test('gone publishes the counts', () => {
