@@ -246,7 +246,7 @@ function drop(sessionId: string, why: string): void {
  * Type session [sessionId]'s held prompts in, oldest first, one at a time, while its box takes
  * them (Claude Code queues the ones after the first while Claude works). One the box doesn't take
  * stays first in line for the next look, except: it went into the box but Enter didn't send it
- * (`not_seen`, `not_sent`), so it's in the terminal's box now ("returned"); or the conversation
+ * (the route's `unnoticed`, `undelivered`), so it's in the terminal's box now ("returned"); or the conversation
  * went on in another session, or the session is gone, so none of them will go ("dropped").
  */
 export async function drain(sessionId: string, now = Date.now): Promise<void> {
@@ -270,14 +270,14 @@ export async function drain(sessionId: string, now = Date.now): Promise<void> {
       ops.changed(sessionId)
       continue
     }
-    if (code === 'not_seen' || code === 'not_sent') {
+    if (code === 'unnoticed' || code === 'undelivered') {
       take(sessionId, [e.id])
       ops.changed(sessionId)
       ops.unsent(sessionId, { reason: 'returned', text: 'A held message is in the terminal’s input box but wasn’t sent. Open the terminal to send it.', prompts: [{ text: splitAttachments(e.prompt).text, clientId: e.clientId }] })
       return
     }
-    if (code === 'switched') return drop(sessionId, 'This conversation went on in another session')
-    if (code === 'no_session') {
+    if (code === 'moved_on') return drop(sessionId, 'This conversation went on in another session')
+    if (code === 'chat_missing') {
       // Nowhere left to say so.
       take(sessionId, (held[sessionId] ?? []).map((x) => x.id))
       return

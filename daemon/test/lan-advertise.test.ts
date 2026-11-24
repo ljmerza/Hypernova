@@ -38,7 +38,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
 
 function get(port: number, path: string, tls: boolean, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = (tls ? httpsRequest : httpRequest)({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, ...headers }, rejectUnauthorized: false, agent: false }, (res) => {
+    const req = (tls ? httpsRequest : httpRequest)({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, protocol: '2', ...headers }, rejectUnauthorized: false, agent: false }, (res) => {
       let data = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (data += c))
@@ -71,11 +71,11 @@ test('parseAdvertise takes a private address with an optional port, and ignores 
 })
 
 test('the snapshot and the pairing link name the advertised address and port, not this machine’s', async () => {
-  assert.deepEqual({ ...lanInfo(), fingerprint: undefined }, { port: 47333, addresses: ['192.168.1.76'], fingerprint: undefined })
+  assert.deepEqual({ ...lanInfo(), certHash: undefined }, { listenOn: 47333, ips: ['192.168.1.76'], certHash: undefined })
   const snap = await get(API, '/api/overview', false, { authorization: `Bearer ${TOKEN}` })
-  const lan = JSON.parse(snap.body).lan
-  assert.equal(lan.port, 47333)
-  assert.deepEqual(lan.addresses, ['192.168.1.76'])
+  const lan = JSON.parse(snap.body).localNet
+  assert.equal(lan.listenOn, 47333)
+  assert.deepEqual(lan.ips, ['192.168.1.76'])
   const p = await startPairing()
   assert.ok(p.link.startsWith(`https://192.168.1.76:47333/pair?c=${p.code}&n=`), p.link)
   const q = new URL(p.link).searchParams

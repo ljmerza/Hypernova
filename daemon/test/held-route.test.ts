@@ -77,7 +77,7 @@ after(async () => {
 function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : undefined
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, ...(data ? { 'content-type': 'application/json' } : {}) } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}`, ...(data ? { 'content-type': 'application/json' } : {}) } }, (res) => {
       let s = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (s += c))
@@ -125,16 +125,16 @@ test('an approval open: hold: true is held (200, held, heldId, queued); without 
   assert.equal(heldReady('held-ask-1'), 'wait')
   const old = await call('POST', '/api/chats/held-ask-1/say', { text: 'and then?' })
   assert.equal(old.status, 409)
-  assert.equal(old.json?.error?.code ?? old.json?.code, 'needs_answer')
-  const r = await call('POST', '/api/chats/held-ask-1/say', { text: 'and then?', clientId: 'phone-send-1', hold: true })
+  assert.equal(old.json?.refusal?.cause, 'permit_open')
+  const r = await call('POST', '/api/chats/held-ask-1/say', { text: 'and then?', clientId: 'phone-send-1', park: true })
   assert.equal(r.status, 200)
-  assert.equal(r.json.held, true)
-  assert.equal(r.json.queued, true, 'an app that only reads queued shows it waiting')
-  assert.ok(r.json.heldId)
-  assert.deepEqual(r.json.session.held.map((h: any) => [h.id, h.text, h.clientId]), [[r.json.heldId, 'and then?', 'phone-send-1']])
+  assert.equal(r.json.wasParked, true)
+  assert.equal(r.json.addedToUpcoming, true, 'an app that only reads queued shows it waiting')
+  assert.ok(r.json.parkedRef)
+  assert.deepEqual(r.json.chat.parked.map((h: any) => [h.ref, h.content, h.sendRef]), [[r.json.parkedRef, 'and then?', 'phone-send-1']])
   // The same send again (the phone never saw the answer): the same answer, held once.
-  const again = await call('POST', '/api/chats/held-ask-1/say', { text: 'and then?', clientId: 'phone-send-1', hold: true })
-  assert.equal(again.json.heldId, r.json.heldId)
+  const again = await call('POST', '/api/chats/held-ask-1/say', { text: 'and then?', clientId: 'phone-send-1', park: true })
+  assert.equal(again.json.parkedRef, r.json.parkedRef)
   assert.equal(heldOf('held-ask-1').length, 1)
 })
 
@@ -146,7 +146,7 @@ test('behind a held prompt, the next is held too, so they go in order', async ()
 
 test('a command Claude Code runs at once (/btw, /status) is never held: the route’s 409, nothing in line', async () => {
   for (const cmd of ['/btw is it slow?', '/status']) {
-    await assert.rejects(promptOrHold('held-ask-1', cmd, `phone-${cmd.length}`), (e: any) => e.code === 'needs_answer')
+    await assert.rejects(promptOrHold('held-ask-1', cmd, `phone-${cmd.length}`), (e: any) => e.code === 'permit_open')
   }
   assert.deepEqual(heldOf('held-ask-1').map((e) => e.prompt), ['and then?', 'second'])
   // A regular command still waits its turn.
@@ -158,10 +158,10 @@ test('a command Claude Code runs at once (/btw, /status) is never held: the rout
 
 test('PUT edits a held prompt, DELETE takes it back; one that left is 404 no_held', async () => {
   const second = heldOf('held-ask-1')[1]!
-  const ed = await call('PUT', `/api/chats/held-ask-1/parked/${second.id}`, { text: 'second, edited' })
+  const ed = await call('PUT', `/api/chats/held-ask-1/parked/${second.id}`, { content: 'second, edited' })
   assert.equal(ed.status, 200)
-  assert.equal(ed.json.session.held[1].text, 'second, edited')
-  assert.equal((await call('PUT', `/api/chats/held-ask-1/parked/${second.id}`, { text: ' ' })).status, 400)
+  assert.equal(ed.json.chat.parked[1].content, 'second, edited')
+  assert.equal((await call('PUT', `/api/chats/held-ask-1/parked/${second.id}`, { content: ' ' })).status, 400)
   assert.equal((await call('DELETE', `/api/chats/held-ask-1/parked/${second.id}`)).status, 200)
   assert.equal(heldOf('held-ask-1').length, 1)
   const gone = await call('DELETE', `/api/chats/held-ask-1/parked/${second.id}`)

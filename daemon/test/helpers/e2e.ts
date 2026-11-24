@@ -94,13 +94,25 @@ export function addPhone(addDevice: DeviceStore, token: string, o: { id?: string
 export type Answer = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
 
 /**
- * One HTTP call to the daemon on 127.0.0.1:[port], as a paired client makes it: the header `Protocol: 2` on
- * every call, a bearer [token] (none when null), a JSON body when one is given. The answer's `json` is its parsed body, or null when it was empty or
+ * The headers an app sends for [method] [path]: `{ protocol: '2' }` for a path (its query left out) under
+ * `/api/`, except `GET /api/health`, which needs none; `{}` for any other path (`/v1/…`, `/local/…`, `/qa…`,
+ * `/hooks/…`…).
+ */
+export function protocolHeaders(method: string, path: string): Record<string, string> {
+  const bare = path.split('?')[0]
+  if (!bare.startsWith('/api/')) return {}
+  if (method.toUpperCase() === 'GET' && bare === '/api/health') return {}
+  return { protocol: '2' }
+}
+
+/**
+ * One HTTP call to the daemon on 127.0.0.1:[port], as a paired client makes it: the headers
+ * `protocolHeaders` gives for [method] and [path], a bearer [token] (none when null), a JSON body when one is given. The answer's `json` is its parsed body, or null when it was empty or
  * not JSON.
  */
 export function callDaemon(port: number, token: string | null, method: string, path: string, body?: unknown): Promise<Answer> {
   const sent = body === undefined ? undefined : JSON.stringify(body)
-  const headers: Record<string, string | number> = { host: `127.0.0.1:${port}`, protocol: '2' }
+  const headers: Record<string, string | number> = { host: `127.0.0.1:${port}`, ...protocolHeaders(method, path) }
   if (token) headers.authorization = `Bearer ${token}`
   if (sent !== undefined) {
     headers['content-type'] = 'application/json'

@@ -53,7 +53,7 @@ type Reply = { status: number; json: any }
 /** POST to [path]: [body] whole with its length, or (an array) in chunks with no length. */
 function send(body: Buffer | Buffer[], o: { path?: string; token?: string | null; type?: string | null; method?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, ...(o.headers ?? {}) }
+    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', ...(o.headers ?? {}) }
     const type = o.type === undefined ? 'text/plain; charset=utf-8' : o.type
     if (type) headers['content-type'] = type
     const token = o.token === undefined ? TOKEN : o.token
@@ -81,15 +81,15 @@ test('kept as it came, under the device, in a name of the server\'s, folders 070
   const text = Buffer.from('2026-11-02 10:00:00.000 I app  started\n')
   const r = await send(text)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const l = r.json.log
-  assert.equal(dirname(l.path), join(CLIENT_LOGS_DIR, 'phone1'))
-  assert.equal(basename(l.path), l.name)
-  assert.match(l.name, /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}\.log$/)
-  assert.equal(l.size, text.length)
-  assert.ok(Math.abs(l.at - Date.now()) < 60_000)
-  assert.deepEqual(readFileSync(l.path), text)
-  assert.equal(statSync(l.path).mode & 0o777, 0o600)
-  assert.equal(statSync(dirname(l.path)).mode & 0o777, 0o700)
+  const l = r.json.journal
+  assert.equal(dirname(l.location), join(CLIENT_LOGS_DIR, 'phone1'))
+  assert.equal(basename(l.location), l.handle)
+  assert.match(l.handle, /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}\.log$/)
+  assert.equal(l.byteCount, text.length)
+  assert.ok(Math.abs(l.moment - Date.now()) < 60_000)
+  assert.deepEqual(readFileSync(l.location), text)
+  assert.equal(statSync(l.location).mode & 0o777, 0o600)
+  assert.equal(statSync(dirname(l.location)).mode & 0o777, 0o700)
   assert.equal(statSync(CLIENT_LOGS_DIR).mode & 0o777, 0o700)
 })
 
@@ -100,19 +100,19 @@ test('only a paired device: no token and a wrong one are refused, and nothing is
 })
 
 test('one way: no route reads a log back, and another verb is an unknown route', async () => {
-  const { log } = (await send(Buffer.from('x'))).json
+  const { journal: log } = (await send(Buffer.from('x'))).json
   for (const method of ['GET', 'PUT', 'DELETE']) {
     assert.equal((await send(Buffer.alloc(0), { method })).status, 404, method)
-    assert.equal((await send(Buffer.alloc(0), { method, path: `/v1/client-logs/phone1/${log.name}` })).status, 404, method)
+    assert.equal((await send(Buffer.alloc(0), { method, path: `/api/phone-logs/phone1/${log.handle}` })).status, 404, method)
   }
-  assert.ok(existsSync(log.path))
+  assert.ok(existsSync(log.location))
 })
 
 test('plain text only', async () => {
   for (const type of ['application/json', 'application/octet-stream', 'text/plainish', null]) {
     const r = await send(Buffer.from('{}'), { type })
     assert.equal(r.status, 415, String(type))
-    assert.equal(r.json.error.code, 'not_text')
+    assert.equal(r.json.refusal.cause, 'binary_file')
   }
   assert.ok(!existsSync(CLIENT_LOGS_DIR))
 })
@@ -120,22 +120,22 @@ test('plain text only', async () => {
 test('6 MB at most: refused by its length, or once a stream of no length passes it, with nothing left behind', async () => {
   const big = await send(Buffer.alloc(MAX_CLIENT_LOG + 1, 65))
   assert.equal(big.status, 413)
-  assert.equal(big.json.error.code, 'too_large')
+  assert.equal(big.json.refusal.cause, 'oversized')
   const chunk = Buffer.alloc(1024 * 1024, 65)
   const streamed = await send(Array.from({ length: 7 }, () => chunk))
   assert.equal(streamed.status, 413)
-  assert.equal(streamed.json.error.code, 'too_large')
+  assert.equal(streamed.json.refusal.cause, 'oversized')
   assert.deepEqual(logsOf('phone1'), [])
   // Exactly the limit goes.
   const most = await send(Array.from({ length: 6 }, () => chunk))
   assert.equal(most.status, 200, JSON.stringify(most.json))
-  assert.equal(most.json.log.size, MAX_CLIENT_LOG)
+  assert.equal(most.json.journal.byteCount, MAX_CLIENT_LOG)
 })
 
 test('an empty one is refused', async () => {
   const r = await send(Buffer.alloc(0))
   assert.equal(r.status, 400)
-  assert.equal(r.json.error.code, 'empty_log')
+  assert.equal(r.json.refusal.cause, 'empty_log')
   assert.deepEqual(logsOf('phone1'), [])
 })
 
@@ -143,8 +143,8 @@ test('the rate limit is per device, says how long to wait, and keeps nothing', a
   for (let i = 0; i < RATE_MAX; i++) assert.equal((await send(Buffer.from('x'))).status, 200)
   const r = await send(Buffer.from('x'))
   assert.equal(r.status, 429)
-  assert.equal(r.json.error.code, 'too_many_logs')
-  assert.ok(r.json.error.retryAfterSeconds > 0 && r.json.error.retryAfterSeconds <= 3600)
+  assert.equal(r.json.refusal.cause, 'too_many_logs')
+  assert.ok(r.json.refusal.waitSeconds > 0 && r.json.refusal.waitSeconds <= 3600)
   assert.equal((await send(Buffer.from('x'), { token: OTHER })).status, 200)
   assert.ok(logsOf('phone1').length <= KEEP_PER_DEVICE)
 })
@@ -156,9 +156,9 @@ test('the client chooses no part of the path, whatever it says, and its text is 
     headers: { 'x-file-name': '../../evil.sh', 'content-disposition': 'attachment; filename="../../evil.sh"' },
   })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.equal(dirname(r.json.log.path), join(CLIENT_LOGS_DIR, 'phone1'))
-  assert.match(r.json.log.name, /^[\dTZ-]+-[0-9a-f]{6}\.log$/)
-  assert.deepEqual(readFileSync(r.json.log.path), hostile)
+  assert.equal(dirname(r.json.journal.location), join(CLIENT_LOGS_DIR, 'phone1'))
+  assert.match(r.json.journal.handle, /^[\dTZ-]+-[0-9a-f]{6}\.log$/)
+  assert.deepEqual(readFileSync(r.json.journal.location), hostile)
   assert.ok(!existsSync(join(SUPPORT, 'evil.sh')))
   assert.ok(!existsSync('/tmp/hn-pwned'))
   assert.deepEqual(readdirSync(CLIENT_LOGS_DIR), ['phone1'])
@@ -170,28 +170,28 @@ test('the client chooses no part of the path, whatever it says, and its text is 
 test('only the newest few per device stay; another device\'s are its own', async () => {
   const names: string[] = []
   for (let i = 0; i < KEEP_PER_DEVICE + 2; i++) {
-    names.push((await send(Buffer.from(`log ${i}`))).json.log.name)
+    names.push((await send(Buffer.from(`log ${i}`))).json.journal.handle)
     await new Promise((r) => setTimeout(r, 3))
   }
-  const other = (await send(Buffer.from('other'), { token: OTHER })).json.log
+  const other = (await send(Buffer.from('other'), { token: OTHER })).json.journal
   const kept = logsOf('phone1').sort()
   assert.equal(kept.length, KEEP_PER_DEVICE)
   assert.deepEqual(kept, [...names].sort().slice(-KEEP_PER_DEVICE))
-  assert.ok(existsSync(other.path))
+  assert.ok(existsSync(other.location))
 })
 
 test('past 30 days they go, a stopped upload\'s leftovers and an emptied folder with them', async () => {
-  const fresh = (await send(Buffer.from('fresh'))).json.log
-  const stale = (await send(Buffer.from('stale'), { token: OTHER })).json.log
-  const part = join(dirname(stale.path), 'leftover.log.part')
+  const fresh = (await send(Buffer.from('fresh'))).json.journal
+  const stale = (await send(Buffer.from('stale'), { token: OTHER })).json.journal
+  const part = join(dirname(stale.location), 'leftover.log.part')
   writeFileSync(part, 'x', { mode: 0o600 })
   const old = new Date(Date.now() - 31 * 24 * 3600_000)
-  utimesSync(stale.path, old, old)
+  utimesSync(stale.location, old, old)
   utimesSync(part, old, old)
   reapClientLogs()
-  assert.ok(existsSync(fresh.path))
-  assert.ok(!existsSync(stale.path))
-  assert.ok(!existsSync(dirname(stale.path)))
+  assert.ok(existsSync(fresh.location))
+  assert.ok(!existsSync(stale.location))
+  assert.ok(!existsSync(dirname(stale.location)))
 })
 
 test('`hypernova client-logs` lists them newest first with their paths and never their contents', async () => {
@@ -208,13 +208,13 @@ test('`hypernova client-logs` lists them newest first with their paths and never
   assert.equal(await clientLogs(noneLatest.cli, { latest: true }), 1)
   assert.deepEqual(noneLatest.out, [])
 
-  const first = (await send(Buffer.from('SECRET-OF-THE-LOG first'))).json.log
+  const first = (await send(Buffer.from('SECRET-OF-THE-LOG first'))).json.journal
   await new Promise((r) => setTimeout(r, 20))
-  const second = (await send(Buffer.from('SECRET-OF-THE-LOG second'), { token: OTHER })).json.log
+  const second = (await send(Buffer.from('SECRET-OF-THE-LOG second'), { token: OTHER })).json.journal
   // A stopped upload isn't a log.
-  writeFileSync(join(dirname(first.path), 'x.log.part'), 'y')
+  writeFileSync(join(dirname(first.location), 'x.log.part'), 'y')
   const rows = listClientLogs(SUPPORT)
-  assert.deepEqual(rows.map((r) => r.path), [second.path, first.path])
+  assert.deepEqual(rows.map((r) => r.path), [second.location, first.location])
   assert.equal(rows[1]!.device, 'phone1')
   // The name a device gave itself has its controls taken out.
   assert.equal(rows[1]!.deviceName, 'Pixel')
@@ -222,16 +222,16 @@ test('`hypernova client-logs` lists them newest first with their paths and never
   const table = printed()
   assert.equal(await clientLogs(table.cli, {}), 0)
   const text = table.out.join('\n')
-  assert.ok(text.includes(first.path) && text.includes(second.path), text)
-  assert.ok(text.indexOf(second.path) < text.indexOf(first.path))
+  assert.ok(text.includes(first.location) && text.includes(second.location), text)
+  assert.ok(text.indexOf(second.location) < text.indexOf(first.location))
   assert.ok(!text.includes('SECRET-OF-THE-LOG'))
   assert.deepEqual(clientLogLines(rows, SUPPORT).join('\n'), text)
 
   const latest = printed()
   assert.equal(await clientLogs(latest.cli, { latest: true }), 0)
-  assert.deepEqual(latest.out, [second.path])
+  assert.deepEqual(latest.out, [second.location])
 
   const asJson = printed()
   assert.equal(await clientLogs(asJson.cli, { json: true }), 0)
-  assert.equal(JSON.parse(asJson.out.join(''))[0].path, second.path)
+  assert.equal(JSON.parse(asJson.out.join(''))[0].path, second.location)
 })

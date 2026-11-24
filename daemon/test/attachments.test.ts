@@ -44,7 +44,7 @@ type Reply = { status: number; json: any }
  */
 function upload(name: string, body: Buffer | Buffer[], token: string | null = TOKEN): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, 'content-type': 'application/octet-stream' }
+    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', 'content-type': 'application/octet-stream' }
     if (token) headers.authorization = `Bearer ${token}`
     if (!Array.isArray(body)) headers['content-length'] = body.length
     // A connection of its own each time: one whose refused body wasn't read isn't used again.
@@ -67,26 +67,26 @@ test('a picked file is kept as it came, under a safe name, for the device alone'
   const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3, 255])
   const r = await upload('../../screen "shot".png', bytes)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const a = r.json.attachment
-  assert.equal(a.name, 'screen -shot-.png')
-  assert.equal(a.size, bytes.length)
-  assert.equal(a.mime, 'image/png')
-  assert.equal(dirname(dirname(a.path)), ATTACH_DIR)
-  assert.match(basename(dirname(a.path)), /^[0-9a-f]{12}$/)
-  assert.deepEqual(readFileSync(a.path), bytes)
-  assert.equal(statSync(a.path).mode & 0o777, 0o600)
-  assert.equal(statSync(dirname(a.path)).mode & 0o777, 0o700)
+  const a = r.json.upload
+  assert.equal(a.handle, 'screen -shot-.png')
+  assert.equal(a.byteCount, bytes.length)
+  assert.equal(a.mediaType, 'image/png')
+  assert.equal(dirname(dirname(a.location)), ATTACH_DIR)
+  assert.match(basename(dirname(a.location)), /^[0-9a-f]{12}$/)
+  assert.deepEqual(readFileSync(a.location), bytes)
+  assert.equal(statSync(a.location).mode & 0o777, 0o600)
+  assert.equal(statSync(dirname(a.location)).mode & 0o777, 0o700)
   // Two of the same name never meet.
-  const again = (await upload('../../screen "shot".png', Buffer.from('x'))).json.attachment
-  assert.notEqual(again.path, a.path)
+  const again = (await upload('../../screen "shot".png', Buffer.from('x'))).json.upload
+  assert.notEqual(again.location, a.location)
   // No name: "file".
-  assert.equal((await upload('', Buffer.from('x'))).json.attachment.name, 'file')
+  assert.equal((await upload('', Buffer.from('x'))).json.upload.handle, 'file')
 })
 
 /** One request over [agent] (kept alive): its status and body. */
 function over(agent: Agent, method: string, path: string, body?: Buffer[]): Promise<{ status: number; conn: string | undefined }> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}` }
+    const headers: Record<string, string> = { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}` }
     const req = request({ host: '127.0.0.1', port: API, method, path, headers, agent }, (res) => {
       res.resume()
       res.on('end', () => resolve({ status: res.statusCode ?? 0, conn: res.headers.connection }))
@@ -124,7 +124,7 @@ test('an upload stopped while a write is on its way to the disk leaves nothing u
     yield Buffer.from('y')
     throw new Error('the phone went away')
   }
-  await assert.rejects(saveAttachment('gone.bin', stopsMidWrite()), (e: any) => e.status === 400 && e.code === 'aborted')
+  await assert.rejects(saveAttachment('gone.bin', stopsMidWrite()), (e: any) => e.status === 400 && e.code === 'called_off')
   // Anything uncaught fails this test while it waits.
   await new Promise((r) => setTimeout(r, 100))
   const { readdirSync } = await import('node:fs')
@@ -139,15 +139,15 @@ test('only with the token', async () => {
 test('30 MB at most: refused at once by its length, or once a stream of no length passes it, and nothing is kept', async () => {
   const big = await upload('big.bin', Buffer.alloc(MAX_ATTACHMENT + 1))
   assert.equal(big.status, 413)
-  assert.equal(big.json.error.code, 'too_large')
+  assert.equal(big.json.refusal.cause, 'oversized')
   const chunk = Buffer.alloc(1024 * 1024, 7)
   const streamed = await upload('stream.bin', Array.from({ length: 31 }, () => chunk))
   assert.equal(streamed.status, 413)
-  assert.equal(streamed.json.error.code, 'too_large')
+  assert.equal(streamed.json.refusal.cause, 'oversized')
   // Exactly 30 MB goes.
   const most = await upload('most.bin', Array.from({ length: 30 }, () => chunk))
   assert.equal(most.status, 200, JSON.stringify(most.json))
-  assert.equal(most.json.attachment.size, MAX_ATTACHMENT)
+  assert.equal(most.json.upload.byteCount, MAX_ATTACHMENT)
   // The refused stream left no file behind.
   const { readdirSync } = await import('node:fs')
   const names = readdirSync(ATTACH_DIR).flatMap((d) => readdirSync(join(ATTACH_DIR, d)))

@@ -211,8 +211,7 @@ test('POST /api/claude-engine: an older app moving its setting, the moved-settin
 test('the computer’s files, update and debug switches', async () => {
   const r = await rig()
   try {
-    // The table names the GET answer's key `documents` and the POST answer's `browsing`.
-    assert.deepEqual((await r.ask('GET', '/api/computer/browsing', { token: DEVICE('d1') })).body, { documents: { openBeyondWorkspaces: false } })
+    assert.deepEqual((await r.ask('GET', '/api/computer/browsing', { token: DEVICE('d1') })).body, { browsing: { openBeyondWorkspaces: false } })
     let reply = await r.ask('POST', '/api/computer/browsing', { token: DEVICE('d1'), body: { openBeyondWorkspaces: 'true' } })
     assert.equal(reply.status, 400)
     assert.deepEqual(reply.body, err('setting_wrong', 'Say browseOutsideProjects: true or false.'))

@@ -58,6 +58,14 @@ function isError(a: { status: number; json: any; text: string }, status: number,
   if (code !== undefined) assert.equal(a.json?.refusal?.cause, code, a.text.slice(0, 300))
 }
 
+/** An error on a kept path (`/p/…`, `/qa…`, `/local/…`…): today's `{"error": {"code", "message"}}`, today's code. */
+function isKeptError(a: { status: number; json: any; text: string }, status: number, code: string): void {
+  assert.equal(a.status, status, `HTTP ${a.status} ${a.text.slice(0, 300)}`)
+  assert.equal(a.json?.error?.code, code, a.text.slice(0, 300))
+  assert.equal(typeof a.json?.error?.message, 'string', `error.message: ${a.text.slice(0, 300)}`)
+  assert.equal('refusal' in (a.json ?? {}), false, `no refusal on a kept path: ${a.text.slice(0, 300)}`)
+}
+
 /** Asks the phone API for a certificate for [who] (with its token) and returns it with its key. */
 async function certify(who: { id: string; token: string }): Promise<Creds & { der: Buffer }> {
   const key = newKey(phones)
@@ -346,7 +354,7 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(css.status, 200, css.text.slice(0, 300))
     assert.match(css.text, /css-marker-7731/)
 
-    isError(await over({ path: page, hostHeader }), 401, 'certificate_needed')
+    isKeptError(await over({ path: page, hostHeader }), 401, 'device_cert_required')
 
     const proxied = await loopbackCall({ port: ports.api, path: page, headers: { 'x-forwarded-for': '192.168.1.30' } })
     assert.equal(proxied.status, 200, proxied.text.slice(0, 300))
@@ -377,5 +385,25 @@ describe('§9 the whole server over the local-network listener', () => {
 
     const proxied = await loopbackCall({ port: ports.api, path: page, headers: { 'x-forwarded-for': '192.168.1.30' } })
     assert.equal(proxied.status, 200, proxied.text.slice(0, 300))
+  })
+
+  test('change 2: a request without a certificate gets the old error shape on a preview page and the new refusal shape on an /api/… path', async () => {
+    const site = join(projectsRoot, 'change-2-preview')
+    mkdirSync(site, { recursive: true })
+    writeFileSync(join(site, 'index.html'), '<!doctype html><html><body>change-2-marker</body></html>')
+    const hostHeader = `192.168.1.20:${lanPort}`
+    const made = await over({ method: 'POST', path: '/api/share-link', token: A.token, creds: certA2, hostHeader, body: { location: join(site, 'index.html') } })
+    assert.equal(made.status, 200, made.text)
+    const url = new URL(made.json.link)
+    const page = url.pathname + url.search
+    assert.ok(url.pathname.startsWith('/p/'), `a preview page path: ${url.pathname}`)
+
+    // The same phone, the same missing certificate, two kinds of path.
+    const onPreview = await over({ path: page, hostHeader })
+    isKeptError(onPreview, 401, 'device_cert_required')
+    const onApi = await over({ path: '/api/overview', token: A.token, hostHeader })
+    isError(onApi, 401, 'certificate_needed')
+    assert.equal(typeof onApi.json.refusal.sentence, 'string', 'refusal.sentence')
+    assert.equal('error' in onApi.json, false, `no error key on an /api/… path: ${onApi.text.slice(0, 300)}`)
   })
 })

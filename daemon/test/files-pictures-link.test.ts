@@ -70,7 +70,7 @@ const bodies: string[] = []
 type Answer = { status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer; json: any }
 function call(method: string, path: string): Promise<Answer> {
   return new Promise((done, fail) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}` } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}` } }, (res) => {
       const parts: Buffer[] = []
       res.on('data', (c) => parts.push(c))
       res.on('end', () => {
@@ -88,7 +88,11 @@ function call(method: string, path: string): Promise<Answer> {
   })
 }
 const q = encodeURIComponent
-const refusal = async (route: string, p: string, extra = '') => (await call('GET', `/v1/${route}?path=${q(p)}${extra}`)).json?.error
+const ROUTE: Record<string, string> = { file: 'document', files: 'listing', folders: 'directories' }
+const refusal = async (route: string, p: string, extra = '') => {
+  const r = (await call('GET', `/api/${ROUTE[route]}?location=${q(p)}${extra}`)).json?.refusal
+  return r && { ...r, code: r.cause }
+}
 
 let stop: () => Promise<void>
 before(async () => {
@@ -110,37 +114,37 @@ test('a real picture in a session’s tmp folder opens for viewing, by its full 
     const r = await call('GET', `/api/document?location=${q(p)}`)
     assert.equal(r.status, 200, p)
     assert.equal(r.headers['content-type'], 'image/png', p)
-    assert.equal(r.headers['x-hypernova-view-only'], '1', p)
+    assert.equal(r.headers['watch-only'], '1', p)
     assert.deepEqual(r.body, PNG, p)
   }
   // For viewing only: it doesn't download.
-  assert.equal((await refusal('file', join(TMP, 'a', 'b.png'), '&download=1')).code, 'locked_folder')
+  assert.equal((await refusal('file', join(TMP, 'a', 'b.png'), '&asFile=1')).code, 'folder_shut')
 })
 
 test('a .png that isn’t a picture stays closed', async () => {
-  assert.equal((await refusal('file', join(TMP, 'a', 'words.png'))).code, 'locked_folder')
+  assert.equal((await refusal('file', join(TMP, 'a', 'words.png'))).code, 'folder_shut')
 })
 
 test('~/.claude/.credentials.json stays closed, however it’s asked for', async () => {
   for (const p of [join(AGENT, '.credentials.json'), '~/.claude/.credentials.json', join(TMP, '..', '..', '..', '.credentials.json'), join(TMP, 'cred.png')]) {
-    assert.equal((await refusal('file', p)).code, 'locked_folder', p)
+    assert.equal((await refusal('file', p)).code, 'folder_shut', p)
   }
 })
 
 test('a real picture anywhere else under ~/.claude stays closed', async () => {
   for (const p of [join(AGENT, 'a.png'), join(AGENT, 'jobs', 'x', 'a.png'), join(AGENT, 'projects', 'p', 'a.png'), join(TMP, '..', 'a.png')]) {
-    assert.equal((await refusal('file', p)).code, 'locked_folder', p)
+    assert.equal((await refusal('file', p)).code, 'folder_shut', p)
   }
 })
 
 test('a link from the tmp folder to a picture outside it is judged where it leads', async () => {
-  assert.equal((await refusal('file', join(TMP, 'out.png'))).code, 'outside_projects')
+  assert.equal((await refusal('file', join(TMP, 'out.png'))).code, 'beyond_workspaces')
 })
 
 test('the tmp folder is never listed', async () => {
   for (const p of [TMP, join(TMP, 'a'), join(AGENT, 'jobs', 'x'), join(AGENT, 'jobs')]) {
-    assert.equal((await refusal('files', p)).code, 'locked_folder', p)
-    assert.equal((await refusal('folders', p)).code, 'locked_folder', p)
+    assert.equal((await refusal('files', p)).code, 'folder_shut', p)
+    assert.equal((await refusal('folders', p)).code, 'folder_shut', p)
   }
 })
 

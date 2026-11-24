@@ -74,7 +74,7 @@ test('Enter didn’t send it: it leaves the line as "returned", naming it; the r
   sent.length = 0
   unsent.length = 0
   ready.set('s3', 'ready')
-  fail.set('s3', ['not_sent', 'typing'])
+  fail.set('s3', ['undelivered', 'typing'])
   held.hold('s3', 'stuck in the box', 'c3')
   held.hold('s3', 'after it', 'c4')
   await held.drain('s3', () => later())
@@ -87,7 +87,7 @@ test('Enter didn’t send it: it leaves the line as "returned", naming it; the r
 test('the conversation went on elsewhere: every held prompt is dropped, named', async () => {
   unsent.length = 0
   ready.set('s4', 'ready')
-  fail.set('s4', ['switched'])
+  fail.set('s4', ['moved_on'])
   held.hold('s4', 'a', 'ca')
   held.hold('s4', 'b', 'cb')
   await held.drain('s4', () => later())

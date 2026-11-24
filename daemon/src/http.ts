@@ -75,6 +75,9 @@ import { knownSecret } from './debug-scrub.ts'
 import { openServers, wsTiming } from './http/server.ts'
 import { openDoor } from './legacy-door.ts'
 
+/** The share link's refusals from services.ts, under their codes on the wire. */
+const PREVIEW_CODES: Record<string, string> = { outside_projects: 'beyond_workspaces', not_found: 'nothing_there', secret_file: 'private_file' }
+
 /** The debug log's state as the apps read it (the overview's `computer.tracing`, ServerDebug rows). */
 const tracingOf = (v: { on: boolean; until: number | null }) => ({ engaged: v.on, endTime: v.until })
 
@@ -262,7 +265,17 @@ const settingsPiece = openSettings({
   downloadMax: files.DOWNLOAD_MAX,
   fileFor: (p, max) => files.fileFor(p, max),
   sendChecked: (req, res, f, download) => files.sendChecked(req, res, as(f), download),
-  createPreview: (body, base) => createPreview(body, base),
+  // services.ts takes the share link's body and gives its answer under its own names: the wire's are made here.
+  createPreview: (body, base) => {
+    const b = (body ?? {}) as { location?: string; listenOn?: number }
+    try {
+      return { link: createPreview({ path: b.location, port: b.listenOn }, base).url }
+    } catch (e) {
+      const err = e as { code?: string }
+      if (typeof err.code === 'string' && err.code in PREVIEW_CODES) err.code = PREVIEW_CODES[err.code]
+      throw e
+    }
+  },
 })
 
 // ── Sending to a session, starting one, its model, effort and provider ──

@@ -411,8 +411,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
         return true
       case '/api/computer/browsing':
         if (method === 'GET') {
-          // The table names this answer's key `documents` (the POST's `browsing`).
-          answer(res, 200, { documents: host.filesState() })
+          answer(res, 200, { browsing: host.filesState() })
           return true
         }
         if (method === 'POST') {
