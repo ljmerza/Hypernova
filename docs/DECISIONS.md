@@ -5730,3 +5730,33 @@ comes from `mapping.tsv`; files on disk keep their keys and words.
    probe-tests and routes-tests. The jobs hooks-server, normalize-server, normalize-v2, fakes-claude,
    fakes-codex, fakes-provider, daemon-util and wsl-tests hold only Claude Code's, Codex's, a provider's
    or the server's own names and needed no run.
+
+## The wire rename, daemon part B2c: the fork's own settings, MCP, status and update files (2026-11-24)
+
+Batch B2c finishes B2b (same branch). Every name comes from `mapping.tsv`.
+
+1. **Renamed where it is made, or at the edge.** Where a type is only ever an answer (the settings
+   reply and its edits, the agent-update view, MCP lists, forms, tools and sign-ins, why an ask came,
+   charts), it takes the wire's names where it is built. Where the server keeps a record and also
+   reasons over it (the settings form's rows, a side question, Claude Code's status facts, the running
+   MCP servers and a session's MCP rows), the record keeps the server's words and one function names it
+   for a phone, key by key in the order it was built, so the answers keep their order.
+2. **Files on disk keep their keys.** `last-<agent>.json` keeps `key`, `state` (set, unset,
+   unrecognised) and `value` for what Undo puts back, read and written through a disk shape of its
+   own; `agent-updates.json` and `mcp-last-<agent>.json` are as they were.
+3. **settings.json's MCP servers** are `config_file` on the wire and `settings` inside; a phone that
+   sends `settings` is refused as an unknown scope.
+4. **Table rows added** (`wiremap.py`, the B2c block, then `build` and `expected`; the expected
+   fixtures didn't change): the gaps B2b left (`Provider.state` limited, a model row's
+   `cost.input`/`cost.output`, a model list's `settings`, the file states' `missing`), the query
+   parameters of the env, raw, rules, form, plugin, skill and MCP routes (`folder` -> `directory`,
+   `scope` -> `reach`, `plugin` -> `extension`, `agent` -> `engine`), the env, raw and form
+   bodies, the settings form's rules and Undo, MCP's form, sign-in and status words, the agent update's
+   job states, Claude Code's sign-in kinds, a session's MCP categories and endings, Why's `other`, and
+   kept words: the rule change's `op` and `list` words, and an Always's `session` reach (Claude
+   Code's own words, as the apps send them). One row is set by hand: an MCP form's `command` is
+   `launcher`, the word the server page and Undo answer with.
+5. **Left for later runs**: the switch's bodies and answers in `codex/switchover.ts` and a model
+   row's price and list source in `providers/` (sealed jobs codex-server and providers-models), and
+   the e2e jobs probe-tests and routes-tests, which go through B2a's test helper and routes.
+

@@ -94,7 +94,7 @@ test('two asks at once share one read', async () => {
   const probe = openStatusProbe(host, fakeClock())
   const [a, b] = await Promise.all([probe.get(), probe.refresh()])
   assert.equal(seen.started.length, 1)
-  assert.equal(a.at, b.at)
+  assert.equal(a.moment, b.moment)
 })
 
 test('a read is kept 5 minutes; Read again reads afresh, but not twice within 5 seconds', async () => {
@@ -102,9 +102,9 @@ test('a read is kept 5 minutes; Read again reads afresh, but not twice within 5 
   const { host, seen } = fakeHost(join(dir, 'g'), {})
   const probe = openStatusProbe(host, clock)
   const first = await probe.get()
-  assert.equal(first.at, clock.now())
+  assert.equal(first.moment, clock.now())
   clock.t += KEEP_MS - 1
-  assert.equal((await probe.get()).at, first.at)
+  assert.equal((await probe.get()).moment, first.moment)
   assert.equal(seen.started.length, 1)
   clock.t += 1
   await probe.get()
@@ -124,9 +124,9 @@ test('a failed read keeps the last good facts, says why, and is tried again afte
   h.set({ start: 'nothing' })
   clock.t += KEEP_MS
   const failed = await probe.get()
-  assert.equal(failed.error, 'Claude Code didn’t open its prompt in time.')
-  assert.equal(failed.at, good.at)
-  assert.equal(failed.version, '2.1.327')
+  assert.equal(failed.trouble, 'Claude Code didn’t open its prompt in time.')
+  assert.equal(failed.moment, good.moment)
+  assert.equal(failed.release, '2.1.327')
   const tries = h.seen.started.length
   clock.t += 59_000
   await probe.get()
@@ -134,7 +134,7 @@ test('a failed read keeps the last good facts, says why, and is tried again afte
   h.set({})
   clock.t += 1_000
   const again = await probe.get()
-  assert.equal(again.error, null)
+  assert.equal(again.trouble, null)
   assert.equal(h.seen.started.length, tries + 1)
 })
 
@@ -142,12 +142,12 @@ test('with no Claude Code nothing starts, and the answer says so', async () => {
   const { host, seen } = fakeHost(join(dir, 'i'), { claude: null })
   const probe = openStatusProbe(host, fakeClock())
   const s = await probe.get()
-  assert.equal(s.installed, false)
-  assert.equal(s.at, null)
-  assert.equal(s.version, null)
+  assert.equal(s.present, false)
+  assert.equal(s.moment, null)
+  assert.equal(s.release, null)
   assert.deepEqual(s.problems, [])
   assert.equal(s.problemsShown, false)
-  assert.equal((await probe.refresh()).installed, false)
+  assert.equal((await probe.refresh()).present, false)
   assert.equal(seen.started.length, 0)
 })
 
@@ -155,7 +155,7 @@ test('never read: empty facts and no error', () => {
   const { host } = fakeHost(join(dir, 'j'), {})
   const s = openStatusProbe(host, fakeClock()).current()
   assert.deepEqual(s, {
-    agent: 'claude', installed: true, reading: false, error: null, at: null,
-    version: null, signIn: null, model: null, settingSources: [], mcp: null, memory: null, problemsShown: false, problems: [], moreProblems: 0, rows: [],
+    engine: 'claude', present: true, busyChecking: false, trouble: null,
+    release: null, signIn: null, llm: null, settingSources: [], mcp: null, instructionFiles: null, problemsShown: false, problems: [], moreProblems: 0, fields: [], moment: null,
   })
 })
