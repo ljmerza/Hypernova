@@ -134,7 +134,7 @@ class DeviceIdentity(val chain: Array<X509Certificate>, val key: PrivateKey) {
 class DeviceCertStore(storage: Storage, private val keys: DeviceKeys, server: String = Servers.LEGACY_ID) {
     private val prefs: Prefs = storage.prefs(Servers.scoped(PREFS, server))
 
-    /** The request for `POST /v1/device/cert`, in base64; makes the key when there's none. */
+    /** The request for `POST /api/phones/certificate`, in base64; makes the key when there's none. */
     fun csr(deviceId: String): String {
         val (public, private) = keys.ensure()
         return Base64.getEncoder().encodeToString(Csr.build(deviceId, public, private))
@@ -183,13 +183,13 @@ class DeviceCertStore(storage: Storage, private val keys: DeviceKeys, server: St
         null
     }
 
-    /** `POST /v1/device/cert` over whatever route [api] goes by; the answer installed. */
+    /** `POST /api/phones/certificate` over whatever route [api] goes by; the answer installed. */
     suspend fun request(api: Api, deviceId: String) {
         val csr = withContext(Dispatchers.IO) { csr(deviceId) }
-        val answer = api.post(PATH, JSONObject().put("csr", csr))
-        val cert = answer.str("cert")?.takeIf { it.isNotEmpty() } ?: throw ApiException(Problem.Server, 200, "no_cert")
-        val ca = answer.str("ca")?.takeIf { it.isNotEmpty() } ?: throw ApiException(Problem.Server, 200, "no_ca")
-        val fp = answer.str("fingerprint")?.takeIf { it.isNotEmpty() }
+        val answer = api.post(PATH, JSONObject().put("certRequest", csr))
+        val cert = answer.str("certificate")?.takeIf { it.isNotEmpty() } ?: throw ApiException(Problem.Server, 200, "no_cert")
+        val ca = answer.str("authority")?.takeIf { it.isNotEmpty() } ?: throw ApiException(Problem.Server, 200, "no_ca")
+        val fp = answer.str("certHash")?.takeIf { it.isNotEmpty() }
         try {
             install(cert, ca, fp)
         } catch (e: Exception) {
@@ -202,7 +202,7 @@ class DeviceCertStore(storage: Storage, private val keys: DeviceKeys, server: St
         const val CERT = "cert"
         const val CA = "ca"
         const val FP = "fp"
-        const val PATH = "/v1/device/cert"
+        const val PATH = "/api/phones/certificate"
 
         fun parse(b64: String): X509Certificate {
             val der = Base64.getMimeDecoder().decode(b64)

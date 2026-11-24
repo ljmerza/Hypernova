@@ -93,13 +93,13 @@ class DataPairingPairerTest {
         val b = base(paired(token = token))
         val platform = FakePlatform()
         Pairer.pair(platform, PairLink(DataPairingFakes.baseOf(b), code, "Studio"))
-        val body = JSONObject(b.takeRequest(10, TimeUnit.SECONDS)!!.body.readUtf8())
-        assertEquals(setOf("code", "deviceName", "model", "appVersion", "installId"), body.keys().asSequence().toSet())
-        assertEquals(code, body.getString("code"))
-        assertEquals("Test Phone", body.getString("deviceName"))
-        assertEquals("Acme T1", body.getString("model"))
-        assertEquals("4.2.0-test", body.getString("appVersion"))
-        assertEquals(Pairer.installId(platform.storage), body.getString("installId"))
+        val body = JSONObject(DataPairingFakes.pairRequests(b).single().body.readUtf8())
+        assertEquals(setOf("passcode", "phoneName", "llm", "appRelease", "appCopyRef"), body.keys().asSequence().toSet())
+        assertEquals(code, body.getString("passcode"))
+        assertEquals("Test Phone", body.getString("phoneName"))
+        assertEquals("Acme T1", body.getString("llm"))
+        assertEquals("4.2.0-test", body.getString("appRelease"))
+        assertEquals(Pairer.installId(platform.storage), body.getString("appCopyRef"))
     }
 
     // ---- over the listener ----
@@ -143,28 +143,28 @@ class DataPairingPairerTest {
         assertEquals(token, p.token)
         assertNull(p.pinnedAt)
         assertEquals(DataPairingFakes.baseOf(b), p.baseUrl)
-        assertEquals(1, b.requestCount)
+        assertEquals(1, DataPairingFakes.pairCount(b))
     }
 
     @Test
     fun aListenerAnswering500IsSilenceAndTheBaseUrlIsTried() = runBlocking {
         val cert = DataPairingFakes.serverCert()
-        val lan = listener(cert, json(500, """{"error":{"code":"boom"}}"""))
+        val lan = listener(cert, refusal(500, "boom"))
         val b = base(paired(token = token))
         val p = Pairer.pair(FakePlatform(), PairLink(DataPairingFakes.baseOf(b), code, "Studio", fpOf(cert), listOf("127.0.0.1"), lan.port))
         assertNull(p.pinnedAt)
-        assertEquals(1, b.requestCount)
+        assertEquals(1, DataPairingFakes.pairCount(b))
     }
 
     @Test
     fun aListenerRefusing401IsFinal() {
         val cert = DataPairingFakes.serverCert()
-        val lan = listener(cert, json(401, """{"error":{"code":"bad_code","message":"no"}}"""))
+        val lan = listener(cert, refusal(401, "passcode_wrong", "no"))
         val b = base(paired(token = token))
         val e = failure { Pairer.pair(FakePlatform(), PairLink(DataPairingFakes.baseOf(b), code, "S", fpOf(cert), listOf("127.0.0.1"), lan.port)) }
         assertEquals(Problem.CodeExpired, e.problem)
         assertEquals(401, e.status)
-        assertEquals("bad_code", e.code)
+        assertEquals("passcode_wrong", e.code)
         assertEquals("no", e.serverMessage)
         assertEquals(0, b.requestCount)
     }
@@ -183,10 +183,10 @@ class DataPairingPairerTest {
 
     @Test
     fun base401IsACodeNoGood() {
-        val e = baseFailure(json(401, """{"error":{"code":"unauthorized","message":"bad code"}}"""))
+        val e = baseFailure(refusal(401, "not_signed", "bad code"))
         assertEquals(Problem.CodeExpired, e.problem)
         assertEquals(401, e.status)
-        assertEquals("unauthorized", e.code)
+        assertEquals("not_signed", e.code)
         assertEquals("bad code", e.serverMessage)
         assertTrue(e.cause is ApiException)
         assertEquals(Problem.Unauthorized, (e.cause as ApiException).problem)
@@ -194,7 +194,7 @@ class DataPairingPairerTest {
 
     @Test
     fun base404IsACodeNoGood() {
-        val e = baseFailure(json(404, """{"error":{"code":"no_code"}}"""))
+        val e = baseFailure(refusal(404, "no_code"))
         assertEquals(Problem.CodeExpired, e.problem)
         assertEquals(404, e.status)
         assertEquals("no_code", e.code)
@@ -202,7 +202,7 @@ class DataPairingPairerTest {
 
     @Test
     fun base429StaysAsItWas() {
-        val e = baseFailure(json(429, """{"error":{"code":"slow_down"}}"""))
+        val e = baseFailure(refusal(429, "slow_down"))
         assertEquals(Problem.Server, e.problem)
         assertEquals(429, e.status)
         assertEquals("slow_down", e.code)
@@ -210,7 +210,7 @@ class DataPairingPairerTest {
 
     @Test
     fun base500StaysAsItWas() {
-        val e = baseFailure(json(500, """{"error":{"code":"boom"}}"""))
+        val e = baseFailure(refusal(500, "boom"))
         assertEquals(Problem.Server, e.problem)
         assertEquals(500, e.status)
     }
@@ -219,17 +219,17 @@ class DataPairingPairerTest {
 
     @Test
     fun silentListenerThenBaseCodeExpiredIsThrownAsItIs() {
-        val e = baseFailure(json(410, """{"error":{"code":"expired"}}"""), lan = true)
+        val e = baseFailure(refusal(410, "expired"), lan = true)
         assertEquals(Problem.CodeExpired, e.problem)
         assertEquals(410, e.status)
     }
 
     @Test
     fun silentListenerThenBaseServerErrorIsThrownAsItIs() {
-        val e = baseFailure(json(500, """{"error":{"code":"boom"}}"""), lan = true)
+        val e = baseFailure(refusal(500, "boom"), lan = true)
         assertEquals(Problem.Server, e.problem)
         assertEquals(500, e.status)
-        val t = baseFailure(json(429, """{"error":{"code":"too_many_tries"}}"""), lan = true)
+        val t = baseFailure(refusal(429, "attempts_used_up"), lan = true)
         assertEquals(Problem.Server, t.problem)
         assertEquals(429, t.status)
     }
@@ -267,7 +267,7 @@ class DataPairingPairerTest {
 
     @Test
     fun theAnswersNameIsCleaned() = runBlocking {
-        val b = base(json(200, """{"token":"$token","deviceId":"d","mac":{"name":"  Big‮\n Mac ","id":"m"}}"""))
+        val b = base(json(200, """{"secret":"$token","phoneRef":"d","computer":{"handle":"  Big‮\n Mac ","ref":"m"}}"""))
         val p = Pairer.pair(FakePlatform(), PairLink(DataPairingFakes.baseOf(b), code, "Link Name"))
         assertEquals("Big Mac", p.macName)
         assertEquals("m", p.macId)
@@ -277,8 +277,8 @@ class DataPairingPairerTest {
     @Test
     fun withoutANameTheLinksIsKept() = runBlocking {
         val b = base(
-            json(200, """{"token":"$token"}"""),
-            json(200, """{"token":"$token","mac":{"name":" \u0001 "}}"""),
+            json(200, """{"secret":"$token"}"""),
+            json(200, """{"secret":"$token","computer":{"handle":" \u0001 "}}"""),
         )
         val p = Pairer.pair(FakePlatform(), PairLink(DataPairingFakes.baseOf(b), code, "Link Name"))
         assertEquals("Link Name", p.macName)
@@ -291,7 +291,7 @@ class DataPairingPairerTest {
 
     @Test
     fun noTokenIsAServerProblem() {
-        for (answer in listOf("""{"deviceId":"d"}""", """{"token":""}""", "")) {
+        for (answer in listOf("""{"phoneRef":"d"}""", """{"secret":""}""", "")) {
             val e = baseFailure(json(200, answer))
             assertEquals(Problem.Server, e.problem)
             assertEquals(200, e.status)
@@ -305,8 +305,131 @@ class DataPairingPairerTest {
         // Even with a pairing under the same base elsewhere, the request goes to the link's base exactly.
         val link = PairLink(DataPairingFakes.baseOf(b) + "/", code, "S")
         Pairer.pair(FakePlatform(), link)
-        val r = b.takeRequest(10, TimeUnit.SECONDS)!!
-        assertEquals("/v1/pair", r.path)
+        val r = DataPairingFakes.pairRequests(b).single()
+        assertEquals("/api/link-phone", r.path)
         assertSame(Net.client, NetRoute.remote(link.baseUrl).client)
+    }
+
+    // ---- the protocol check before pairing (protocol 2) ----
+
+    private fun nothingStored(storage: MemStorage) = synchronized(storage.files) { storage.files.values.all { it.all.isEmpty() } }
+
+    private fun listenerLink(base: MockWebServer, cert: okhttp3.tls.HeldCertificate, lan: MockWebServer) =
+        PairLink(DataPairingFakes.baseOf(base), code, "S", fpOf(cert), listOf("127.0.0.1"), lan.port)
+
+    @Test
+    fun anOlderServerAtTheBaseUrlIsServerOutdatedAndNothingIsSentOrStored() {
+        val b = DataPairingFakes.plain(version = null).also { servers += it; it.enqueue(paired(token = token)) }
+        val platform = FakePlatform()
+        val e = failure { Pairer.pair(platform, PairLink(DataPairingFakes.baseOf(b), code, "S")) }
+        assertEquals(Problem.ServerOutdated, e.problem)
+        assertEquals(listOf("/api/health", "/v1/health"), DataPairingFakes.seen(b).map { it.path })
+        assertEquals(0, DataPairingFakes.pairCount(b))
+        assertTrue(nothingStored(platform.storage as MemStorage))
+    }
+
+    @Test
+    fun anOlderListenerIsServerOutdatedAndFinal() {
+        val cert = DataPairingFakes.serverCert()
+        val lan = DataPairingFakes.listener(cert, version = null).also { servers += it; it.enqueue(paired(token = token)) }
+        val b = base(paired(token = token))
+        val platform = FakePlatform()
+        val e = failure { Pairer.pair(platform, listenerLink(b, cert, lan)) }
+        assertEquals(Problem.ServerOutdated, e.problem)
+        assertEquals(0, DataPairingFakes.pairCount(lan))
+        assertEquals("no other route is tried", 0, b.requestCount)
+        assertTrue(nothingStored(platform.storage as MemStorage))
+    }
+
+    @Test
+    fun aNewerServerAtTheBaseUrlIsAppOutdated() {
+        val b = DataPairingFakes.plain(version = 3).also { servers += it; it.enqueue(paired(token = token)) }
+        val platform = FakePlatform()
+        val e = failure { Pairer.pair(platform, PairLink(DataPairingFakes.baseOf(b), code, "S")) }
+        assertEquals(Problem.AppOutdated, e.problem)
+        assertEquals("app_too_old", e.code)
+        assertEquals(0, DataPairingFakes.pairCount(b))
+        assertTrue(nothingStored(platform.storage as MemStorage))
+    }
+
+    @Test
+    fun aNewerListenerIsAppOutdatedAndFinal() {
+        val cert = DataPairingFakes.serverCert()
+        val lan = DataPairingFakes.listener(cert, version = 3).also { servers += it; it.enqueue(paired(token = token)) }
+        val b = base(paired(token = token))
+        val platform = FakePlatform()
+        val e = failure { Pairer.pair(platform, listenerLink(b, cert, lan)) }
+        assertEquals(Problem.AppOutdated, e.problem)
+        assertEquals("app_too_old", e.code)
+        assertEquals(0, DataPairingFakes.pairCount(lan))
+        assertEquals(0, b.requestCount)
+        assertTrue(nothingStored(platform.storage as MemStorage))
+    }
+
+    @Test
+    fun aFailedVersionCheckAtTheBaseUrlIsNeverACodeNoGood() {
+        val b = MockWebServer().also { servers += it }
+        val paths = java.util.Collections.synchronizedList(ArrayList<String?>())
+        b.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                paths += request.path
+                return refusal(404, "nothing_there")
+            }
+        }
+        b.start(DataPairingFakes.LOOPBACK, 0)
+        val e = failure { Pairer.pair(FakePlatform(), PairLink(DataPairingFakes.baseOf(b), code, "S")) }
+        assertEquals(Problem.Server, e.problem)
+        assertEquals(404, e.status)
+        assertEquals(listOf("/api/health", "/v1/health"), paths.toList())
+    }
+
+    @Test
+    fun a426FromThePairingRequestKeepsItsProblem() {
+        for (lan in listOf(false, true)) {
+            val s = baseFailure(refusal(426, "server_too_old", "update the server"), lan)
+            assertEquals(Problem.ServerOutdated, s.problem)
+            assertEquals(426, s.status)
+            assertEquals("server_too_old", s.code)
+            val a = baseFailure(refusal(426, "app_too_old"), lan)
+            assertEquals(Problem.AppOutdated, a.problem)
+            assertEquals(426, a.status)
+        }
+    }
+
+    @Test
+    fun a426FromTheListenerIsFinal() {
+        val cert = DataPairingFakes.serverCert()
+        val lan = listener(cert, refusal(426, "app_too_old"))
+        val b = base(paired(token = token))
+        val e = failure { Pairer.pair(FakePlatform(), listenerLink(b, cert, lan)) }
+        assertEquals(Problem.AppOutdated, e.problem)
+        assertEquals(426, e.status)
+        assertEquals(0, b.requestCount)
+    }
+
+    @Test
+    fun everyRequestCarriesProtocol2() = runBlocking {
+        val cert = DataPairingFakes.serverCert()
+        val lan = listener(cert, refusal(500, "boom"))
+        val b = base(paired(token = token))
+        Pairer.pair(FakePlatform(), listenerLink(b, cert, lan))
+        val all = DataPairingFakes.seen(lan) + DataPairingFakes.seen(b)
+        assertEquals(listOf("/api/health", "/api/link-phone", "/api/health", "/api/link-phone"), all.map { it.path })
+        for (r in all) assertEquals(r.path, "2", r.getHeader("Protocol"))
+    }
+
+    @Test
+    fun oldNamesAreNoLongerRead() {
+        // The pairing answer in the old names: no secret is found.
+        val e = baseFailure(json(200, """{"token":"$token","deviceId":"d","mac":{"name":"Old","id":"m"}}"""))
+        assertEquals(Problem.Server, e.problem)
+        assertEquals("no_token", e.code)
+        // A refusal in the old shape: its code isn't read, so a 429 from the listener is no longer final.
+        val cert = DataPairingFakes.serverCert()
+        val lan = listener(cert, json(429, """{"error":{"code":"too_many_tries","message":"slow down"}}"""))
+        val b = base(paired(token = token))
+        val p = runBlocking { Pairer.pair(FakePlatform(), listenerLink(b, cert, lan)) }
+        assertEquals(token, p.token)
+        assertEquals(1, DataPairingFakes.pairCount(b))
     }
 }

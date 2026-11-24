@@ -23,12 +23,12 @@ class DataPairingSecurityConnLogTest {
     private val key = "Zr14" + "k".repeat(40) + "9"
     private val user = "zr14user"
     private val password = "zr14pass"
-    private val secrets = listOf(token, bearer, basic, pairCode, ticket, key, user, password, "/v1/ws", "?ticket", "c=")
+    private val secrets = listOf(token, bearer, basic, pairCode, ticket, key, user, password, "/api/live", "?pass", "c=")
 
     private fun planted(): List<ConnEntry> {
         val at = System.currentTimeMillis()
         return listOf(
-            ConnEntry(at, ConnKind.Socket, ConnResult.Closed, RouteKind.Local, "https://$user:$password@192.168.0.149:47323/v1/ws?ticket=$ticket", "closed with Authorization: Bearer $bearer"),
+            ConnEntry(at, ConnKind.Socket, ConnResult.Closed, RouteKind.Local, "https://$user:$password@192.168.0.149:47323/api/live?pass=$ticket", "closed with Authorization: Bearer $bearer"),
             ConnEntry(at, ConnKind.Link, ConnResult.Info, null, null, "opened hypernova://pair?v=1&u=https%3A%2F%2F10.0.0.5&c=$pairCode by a scan"),
             ConnEntry(at, ConnKind.Probe, ConnResult.Http, RouteKind.Remote, "mac.example.com:443", "sent token $token and Basic $basic"),
             ConnEntry(at, ConnKind.Mac, ConnResult.Info, null, null, "pin $key at /pair?c=$pairCode&ticket=$ticket now"),
@@ -45,7 +45,7 @@ class DataPairingSecurityConnLogTest {
             val s = ConnScrub.entry(e)
             assertClean("entry", "${s.target} ${s.text}")
         }
-        assertEquals("192.168.0.149:47323", ConnScrub.text("https://$user:$password@192.168.0.149:47323/v1/ws?ticket=$ticket"))
+        assertEquals("192.168.0.149:47323", ConnScrub.text("https://$user:$password@192.168.0.149:47323/api/live?pass=$ticket"))
     }
 
     @Test
@@ -54,7 +54,7 @@ class DataPairingSecurityConnLogTest {
         ConnLog.init(tmp.root, InlineMain(), log)
         ConnLog.clear()
         for (e in planted()) ConnLog.add(e)
-        ConnLog.add(ConnKind.Socket, ConnResult.Failed, RouteKind.Local, "https://10.0.0.5:47323/v1/ws?ticket=$ticket", "Bearer $bearer then $token")
+        ConnLog.add(ConnKind.Socket, ConnResult.Failed, RouteKind.Local, "https://10.0.0.5:47323/api/live?pass=$ticket", "Bearer $bearer then $token")
         val mine = ConnLog.entries().filter { e -> e.kind in setOf(ConnKind.Socket, ConnKind.Link, ConnKind.Probe, ConnKind.Mac) }
         assertTrue(mine.size >= 5)
         for (e in ConnLog.entries()) assertClean("memory", "${e.target} ${e.text}")
@@ -83,7 +83,7 @@ class DataPairingSecurityConnLogTest {
     @Test
     fun rule14_entriesReadFromAnOlderFileAreScrubbedBeforeTheyAreKept() {
         val dir = tmp.newFolder("old")
-        val old = ConnEntry(1_000, ConnKind.Socket, ConnResult.Closed, null, "https://10.0.0.5:47323/v1/ws?ticket=$ticket", "Bearer $bearer")
+        val old = ConnEntry(1_000, ConnKind.Socket, ConnResult.Closed, null, "https://10.0.0.5:47323/api/live?pass=$ticket", "Bearer $bearer")
         File(dir, "connlog.jsonl").writeText(ConnText.encode(old) + "\n")
         val book = ConnLog.Book(saveDelayMs = 50)
         book.init(dir, InlineMain(), MemLog())

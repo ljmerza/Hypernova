@@ -230,7 +230,7 @@ class DataPairingSecurityCertTest {
         server.enqueue(MockResponse().setBody("ok"))
         try {
             val client = PinnedTls.client(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), id)
-            client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/v1/health").build()).execute().use {
+            client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/api/health").build()).execute().use {
                 assertEquals(200, it.code)
             }
             val r = server.takeRequest(10, TimeUnit.SECONDS)!!
@@ -257,7 +257,7 @@ class DataPairingSecurityCertTest {
         try {
             val client = PinnedTls.client(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), store.identity())
             val ok = try {
-                client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/v1/health").build()).execute().use { it.code == 200 }
+                client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/api/health").build()).execute().use { it.code == 200 }
             } catch (e: java.io.IOException) {
                 false
             }
