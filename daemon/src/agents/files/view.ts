@@ -244,13 +244,13 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
             newer.push(ev)
           }
         }
-        if (fits) return { events: newer, cursor, full: false }
+        if (fits) return { posts: newer, pageMark: cursor, whole: false }
       }
     }
     const window = events.slice(Math.max(0, events.length - n))
     const task = events.find((ev) => ev.kind === 'user')
     if (task !== undefined && !window.includes(task)) window.unshift(task)
-    return { events: window, cursor, full: true }
+    return { posts: window, pageMark: cursor, whole: true }
   }
 
   function agentEvents(sessionId: string, agentId: string, limit: number = DEFAULT_LIMIT, after: string | null = null): AgentEvents | null {
@@ -266,7 +266,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
         board = null
       }
       if (board && board.status === 'running' && now - board.startedAt < STARTING_MS) {
-        return { events: [], cursor: '', full: true, starting: true }
+        return { posts: [], pageMark: '', whole: true, launching: true }
       }
       return null
     }
