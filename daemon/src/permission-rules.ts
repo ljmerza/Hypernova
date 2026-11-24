@@ -178,3 +178,27 @@ export function rulesInEffect(cwd: string, session: { allow: string[] } = { allo
   sources.push(fileRules('user', join(claudeDir, 'settings.json')).file)
   return { sources, managedOnly }
 }
+
+/** The PermissionSource rows: a source's keys and words as a session's permissions answer sends them. */
+const SOURCE_KEYS: Record<string, string> = { source: 'layer', path: 'settingsAt', state: 'condition' }
+const SOURCE_WORDS: Record<string, string> = { managed: 'org_policy', session: 'chat' }
+const STATE_WORDS: Record<string, string> = { missing: 'absent', ok: 'fine' }
+const wordIn = (m: Record<string, string>, v: string) => (Object.hasOwn(m, v) ? m[v]! : v)
+
+/**
+ * The rules in effect as phones read them (a session's permissions answer): sources become settingFiles, each
+ * source's keys and words by the PermissionSource rows; Claude Code's own keys (allow, ask, deny, defaultMode,
+ * additionalDirectories) and the words with no row stay. The rules themselves are read by the server in its
+ * own names.
+ */
+export function rulesForPhones(r: RulesInEffect): { settingFiles: Record<string, unknown>[]; managedOnly: boolean } {
+  const settingFiles = r.sources.map((f) => {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(f)) {
+      const value = k === 'source' ? wordIn(SOURCE_WORDS, v as string) : k === 'state' ? wordIn(STATE_WORDS, v as string) : v
+      out[SOURCE_KEYS[k] ?? k] = value
+    }
+    return out
+  })
+  return { settingFiles, managedOnly: r.managedOnly }
+}

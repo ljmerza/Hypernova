@@ -46,7 +46,8 @@ import { continueText, setAutoContinue, setLoginContinue, typeContinue } from '.
 import { blockedWire, dismissBlocked, retryBlocked } from './blocked.ts'
 import { askAside, asideOf } from './aside.ts'
 import { changeRule, isRuleChange } from './agent-rules.ts'
-import { rulesInEffect } from './permission-rules.ts'
+import { rulesForPhones, rulesInEffect } from './permission-rules.ts'
+import { providerToWire } from './http/settings-wire.ts'
 import { maskedRule } from './rule-text.ts'
 import { readAlwaysChoice } from './always.ts'
 import { checkBalance, hasBalance, providerSaved } from './balance.ts'
@@ -92,6 +93,22 @@ import { openSettings } from './http/settings.ts'
 
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
+/** The store's provider refusals keep their codes (the hypernova command reads them); phones get the error.code rows' words. */
+const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing' }
+function providerCause<T>(f: () => T): T {
+  try {
+    return f()
+  } catch (e) {
+    const code = (e as { code?: unknown }).code
+    if (typeof code === 'string' && Object.hasOwn(PROVIDER_CAUSE, code)) (e as { code: string }).code = PROVIDER_CAUSE[code]!
+    throw e
+  }
+}
+/** A model choice with its price in the send piece's names (the models piece gives the wire's, promptRate and replyRate). */
+const sendPrice = <T extends { cost?: unknown }>(o: T): T => {
+  const c = o.cost as { promptRate?: number; replyRate?: number; input?: number; output?: number } | null | undefined
+  return c ? { ...o, cost: { input: c.promptRate ?? c.input, output: c.replyRate ?? c.output } } : o
+}
 const here = dirname(fileURLToPath(import.meta.url))
 const isDir = (p: string) => {
   try {
@@ -235,7 +252,7 @@ const settingsPiece = openSettings({
   listCommands: (folder) => listCommands(folder),
   allowedPath: (p) => files.allowedPath(p),
   exists: (p) => existsSync(p),
-  editProvider: (body, id) => as(store.editProvider(body, id)),
+  editProvider: (body, id) => as(providerCause(() => store.editProvider(body, id))),
   deleteProvider: (id) => store.deleteProvider(id),
   findProvider: (id) => as(store.findProvider(id)),
   cleanBaseUrl: (raw) => store.cleanBaseUrl(raw),
@@ -340,9 +357,11 @@ const sending = openSending({
   codexInstalled: () => codex.codexBinary().ok,
   claudeHere: () => settingsPiece.claudeHere(),
   createCodexSession: (o) => codex.createCodexSession(as(o)),
-  findProvider: (id) => as(store.findProvider(id)),
-  getProvider: (id) => as(store.getProvider(id)),
-  listModels: (providerId) => as(listModels(providerId)),
+  // The send piece reads a provider in the wire's names (providerToWire drops any key), and a model's price in its
+  // own (input, output), as its host type has it.
+  findProvider: (id) => as(providerToWire(store.findProvider(id))),
+  getProvider: (id) => as(providerToWire(store.getProvider(id))),
+  listModels: async (providerId) => (await listModels(providerId)).map((list) => ({ ...list, llms: list.llms.map(sendPrice) })) as never,
   isClaudeEffort: (v): v is string => store.isClaudeEffort(v),
   bypassBlockedByRoot: () => bypassBlockedByRoot(),
   allowedPath: (p) => files.allowedPath(p),
@@ -431,7 +450,8 @@ const sessionRoutes = openSessionRoutes({
     const r = agents.agentEvents(id, agentId, limit, after) as { posts?: unknown } | null
     return r && r.posts !== undefined ? { ...r, posts: postsOut(r.posts) } : r
   },
-  sessionUsage: (rec) => sessionUsage(as(rec)),
+  // The usage piece reads a session in the server's own names.
+  sessionUsage: (rec) => sessionUsage({ id: rec.ref, transcriptPath: rec.transcriptPath, providerId: rec.backendRef ?? 'anthropic', model: rec.llm ?? null }),
   todosOf: (events) => todosOf(as((events as unknown[]).map(postIn))),
   rewindTo: (rec, eventId, shared) => rewindTo(as(rec), eventId, shared),
   changesOf: (cwd, wrote, all) => changesOf(cwd, wrote, all),
@@ -446,7 +466,7 @@ const sessionRoutes = openSessionRoutes({
   asideOf: (id) => asideOf(id),
   askAside: (id, question) => askAside(id, question),
   sessionRules: (id) => [...hub.sessionAllowedTools(id), ...hub.sessionAlwaysRules(id)],
-  rulesInEffect: (cwd, session) => as(rulesInEffect(cwd, session)),
+  rulesInEffect: (cwd, session) => as(rulesForPhones(rulesInEffect(cwd, session))),
   maskRule: (rule) => maskedRule(rule).shown,
   allowSeveral: (id, askIds, by) => {
     const r = hub.allowSeveral(id, askIds, by)

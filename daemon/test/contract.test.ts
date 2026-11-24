@@ -1442,10 +1442,10 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         return JSON.parse(t.replace(/"digest":"[0-9a-f]{32}"/g, '"digest":"entry-hash"'))
       }
       contract('rest-mcp-list', stable(list))
-      const status = await ok(get('/api/engines/tool-servers/health?engine=claude&folder=home&recheck=1'))
+      const status = await ok(get('/api/engines/tool-servers/health?engine=claude&directory=home&recheck=1'))
       assert.ok(!JSON.stringify(status).includes('never-sent'))
       contract('rest-mcp-status', stable(status))
-      const page = await ok(get(`/api/engines/tool-servers/one?engine=claude&handle=docs&scope=project&folder=${folderId(cwd)}`))
+      const page = await ok(get(`/api/engines/tool-servers/one?engine=claude&handle=docs&reach=project&directory=${folderId(cwd)}`))
       assert.ok(!JSON.stringify(page).includes('never-sent'))
       contract('rest-mcp-server', stable(page))
       // One session's own connections (mcp-session.ts): a terminal played from real /mcp screens, read back after an action, and what can't be reached.
@@ -1488,7 +1488,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       const talker = join(scratch, 'tiny-mcp.mjs')
       writeFileSync(talker, TINY_MCP)
       writeFileSync(claudeJson, JSON.stringify({ ...JSON.parse(readFileSync(claudeJson, 'utf8')), mcpServers: { github: { command: process.execPath, args: [talker] } } }))
-      contract('rest-mcp-tools', await ok(get('/api/engines/tool-servers/tool-list?agent=claude&name=github&scope=user')))
+      contract('rest-mcp-tools', await ok(get('/api/engines/tool-servers/tool-list?engine=claude&handle=github&reach=user')))
       // Changing them, against a stand-in for Claude Code's own commands that does what they do to the file.
       const { useCli, forgetLast } = await import('../src/mcp-edit.ts')
       const onDisk = () => JSON.parse(readFileSync(claudeJson, 'utf8'))
@@ -1543,10 +1543,10 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       })
       for (const [name, value] of [
         ['rest-mcp-codex-list', await ok(get('/api/engines/tool-servers?engine=codex'))],
-        ['rest-mcp-codex-server', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=fetch&scope=user'))],
-        ['rest-mcp-codex-web', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=web&scope=user'))],
+        ['rest-mcp-codex-server', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=fetch&reach=user'))],
+        ['rest-mcp-codex-web', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=web&reach=user'))],
         ['rest-mcp-codex-status', await ok(get('/api/engines/tool-servers/health?engine=codex&recheck=1'))],
-        ['rest-mcp-codex-tools', await ok(get('/api/engines/tool-servers/tool-list?agent=codex&name=web&scope=user'))],
+        ['rest-mcp-codex-tools', await ok(get('/api/engines/tool-servers/tool-list?engine=codex&handle=web&reach=user'))],
       ] as const) {
         assert.ok(!JSON.stringify(value).includes('never-sent'), name)
         contract(name, stable(value))
@@ -1570,7 +1570,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       contract('rest-plugins', stable(pluginList))
       contract('rest-plugins-codex', stable(await ok(get('/api/engines/extensions?engine=codex'))))
       contract('rest-plugins-available', await ok(get('/api/engines/extensions/catalogue?engine=claude&find=hello')))
-      contract('rest-plugin-detail', await ok(get('/api/engines/extensions/one?engine=claude&plugin=hello@testmp')))
+      contract('rest-plugin-detail', await ok(get('/api/engines/extensions/one?engine=claude&extension=hello@testmp')))
       contract('rest-plugin-install-refused', await refused(post('/api/engines/extensions/add', { engine: 'claude', extension: 'hello@testmp', reach: 'user' }), 403))
       contract('rest-plugin-installed', await ok(post('/api/engines/extensions/add', { engine: 'claude', extension: 'hello@testmp', reach: 'user', confirmRun: true })))
       contract('rest-plugin-update-refused', await refused(post('/api/engines/extensions/upgrade', { engine: 'claude', extension: 'hello@testmp', reach: 'user' }), 403))
@@ -1671,7 +1671,7 @@ esac
         const sent = (j: unknown) => assert.ok(!JSON.stringify(j).includes('never-sent'))
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, JSON.stringify({ ...JSON.parse(before), env: { SECRET: 'never-sent', DISABLE_TELEMETRY: '1', BASH_MAX_OUTPUT_LENGTH: '30000', PATH: '/opt/bin:/usr/bin' } }))
-        const list = await ok(get('/api/engines/env-vars?agent=claude'))
+        const list = await ok(get('/api/engines/env-vars?engine=claude'))
         sent(list)
         contract('rest-env', stable(list))
         const hash = list.documents.find((x: any) => x.reach === 'user').digest
@@ -1681,13 +1681,13 @@ esac
         contract('rest-env-stale', await refused(set({ name: 'X', value: '1', expected: hash }), 409))
         contract('rest-env-confirm', await refused(set({ name: 'LD_PRELOAD', value: '/tmp/x.so', expected: flipped.digest }), 403))
         contract('rest-env-refused', await refused(set({ name: 'IS_SANDBOX', value: '1', expected: flipped.digest, confirmRun: true }), 403))
-        const offered = (await ok(get('/api/engines/env-vars?agent=claude'))).undo
+        const offered = (await ok(get('/api/engines/env-vars?engine=claude'))).undo
         contract('rest-env-undo-offer', offered)
         contract('rest-env-undone', stable({ ...(await ok(post('/api/engines/env-vars/revert', { engine: 'claude' }))), digest: 'file-hash' }))
         writeFileSync(claudeFile, before)
         const { useCodex: stand } = await import('../src/mcp-codex.ts')
         stand({ rpc: async (work) => work(async () => ({ config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } }, layers: [{ name: { type: 'user' }, version: 'sha256:abc', config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } } }] })) })
-        const codexList = await ok(get('/api/engines/env-vars?agent=codex'))
+        const codexList = await ok(get('/api/engines/env-vars?engine=codex'))
         sent(codexList)
         contract('rest-env-codex', codexList)
         stand(null)
@@ -1696,7 +1696,7 @@ esac
       {
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, '{\n  "theme": "dark",\n  "env": { "SECRET": "never-sent" }\n}\n')
-        const raw = await ok(get('/api/engines/settings-file?agent=claude&scope=user'))
+        const raw = await ok(get('/api/engines/settings-file?engine=claude&reach=user'))
         assert.ok(!JSON.stringify(raw).includes('never-sent'))
         contract('rest-raw', stable({ ...raw, digest: 'file-hash' }))
         const save = (o: object) => post('/api/engines/settings-file', { engine: 'claude', reach: 'user', ...o })
@@ -1712,7 +1712,7 @@ esac
 
         // The form of every setting: docs/PROTOCOL.md, "The settings form".
         writeFileSync(claudeFile, '{\n  "theme": "dark",\n  "verbose": true,\n  "cleanupPeriodDays": 30,\n  "availableModels": ["opus"],\n  "attribution": { "commit": "a" },\n  "apiKeyHelper": "/opt/never-sent",\n  "env": { "SECRET": "never-sent" },\n  "allowManagedHooksOnly": true,\n  "laterKey": 1,\n  "permissions": { "defaultMode": "bypassPermissions", "allow": ["never-sent"] }\n}\n')
-        const form = await ok(get('/api/engines/preferences/all-fields?agent=claude'))
+        const form = await ok(get('/api/engines/preferences/all-fields?engine=claude'))
         assert.ok(!JSON.stringify(form).includes('never-sent'))
         const kept = new Set(['theme', 'verbose', 'cleanupPeriodDays', 'availableModels', 'attribution', 'apiKeyHelper', 'env', 'allowManagedHooksOnly', 'laterKey', 'permissions.defaultMode', 'permissions.allow', 'editorMode'])
         contract('rest-settings-form', stable({ ...form, digest: 'file-hash', fields: form.fields.filter((r: { field: string }) => kept.has(r.field)) }))
@@ -1730,10 +1730,10 @@ esac
       {
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, JSON.stringify({ permissions: { allow: ['Bash(npm run test:*)', 'Bash', 'Bash(curl -H "Authorization: Bearer never-sent" *)', 'Read', 'Bash('], ask: ['Read'], deny: ['Read(~/.ssh/**)'] } }, null, 2) + '\n')
-        const rules = await ok(get('/api/engines/rule-lists?agent=claude'))
+        const rules = await ok(get('/api/engines/rule-lists?engine=claude'))
         assert.ok(!JSON.stringify(rules).includes('never-sent'))
         contract('rest-rules', stable({ ...rules, digest: 'file-hash' }))
-        contract('rest-rules-codex', await ok(get('/api/engines/rule-lists?agent=codex')))
+        contract('rest-rules-codex', await ok(get('/api/engines/rule-lists?engine=codex')))
         const change = (rule: object, more: object = {}) => put({ engine: 'claude', policy: rule, expected: rules.digest, ...more })
         contract('rest-rules-confirm', await refused(change({ operation: 'add', pile: 'allow', content: 'Bash(*)' }), 403))
         contract('rest-rules-bad', await refused(change({ operation: 'add', pile: 'deny', content: 'Bash(' }), 400))
@@ -1741,7 +1741,7 @@ esac
         contract('rest-rules-placeholder', await refused(change({ operation: 'add', pile: 'deny', content: 'Bash(x <hidden on the server 1>)' }), 400))
         const done = await ok(change({ operation: 'move', pile: 'allow', position: 0, toward: 'deny' }))
         contract('rest-rules-changed', { ...done, digest: 'file-hash' })
-        const offered = (await ok(get('/api/engines/rule-lists?agent=claude'))).undo
+        const offered = (await ok(get('/api/engines/rule-lists?engine=claude'))).undo
         contract('rest-rules-undo-offer', offered)
         contract('rest-rules-undo-confirm', await refused(post('/api/engines/preferences/revert', { engine: 'claude', expected: done.digest }), 403))
         contract('rest-rules-undone', { ...(await ok(post('/api/engines/preferences/revert', { engine: 'claude', expected: done.digest, userSure: true }))), digest: 'file-hash' })
@@ -1751,7 +1751,7 @@ esac
       process.env.HYPERNOVA_CODEX = fakeCodexBin(join(scratch, 'old-codex'), '0.39.0')
       contract('rest-codex-too-old', asServer(await refused(get('/api/engines/tool-servers?engine=codex'), 409)))
       process.env.HYPERNOVA_CODEX = usual
-      contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&scope=user'), 404))
+      contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&reach=user'), 404))
     }
     contract('rest-agent-settings-undo-nothing', await refused(post('/api/engines/preferences/revert', { engine: 'claude', expected: r.claude.digest }), 409))
   } finally {
