@@ -69,6 +69,7 @@ import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Problem
 import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.data.Mac
@@ -407,6 +408,16 @@ private fun stateWordKey(state: LinkState): Str = when (state) {
     LinkState.Unpaired -> Str.link_unpaired
 }
 
+/**
+ * The words for a link that is down only because one side is out of date: offline with [problem] `ServerOutdated` or
+ * `AppOutdated`. Null for any other problem, no problem, or any other state.
+ */
+private fun outdatedWordKey(state: LinkState, problem: Problem?): Str? = if (state != LinkState.Offline) null else when (problem) {
+    Problem.ServerOutdated -> Str.gap_server_title
+    Problem.AppOutdated -> Str.gap_app_title
+    else -> null
+}
+
 /** The figure in the others-need-you badge: the count, `9+` above 9. */
 private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count.toString()
 
@@ -417,18 +428,24 @@ private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count
  * [routeMark] is false); and a small amber badge counting the others that need the owner ([elsewhere]). It draws no
  * frame of its own. A screen reader hears one sentence for the whole chip ([said] replacing all but the others' count)
  * and nothing inside it. [glass] has no effect on the drawing.
+ *
+ * [problem] is why the link is down, as the caller knows it. Only while [state] is `Offline` and the problem is
+ * `ServerOutdated` or `AppOutdated` does it matter: the state's word becomes "Update this server" or "Update the app"
+ * (shown, and in the sentence), and the state's colour becomes `HN.amber` for the mark and the words, since nothing is
+ * broken; the mark keeps its offline shape. Any other problem, and every other state, draws and reads as without it.
  */
 @Composable
 fun ConnectionChip(
     state: LinkState, modifier: Modifier = Modifier, name: String? = null,
     battery: MacBattery? = null, via: String? = null, named: Boolean = false, elsewhere: Int = 0, said: String? = null,
-    glass: Boolean = true, routeMark: Boolean = true,
+    glass: Boolean = true, routeMark: Boolean = true, problem: Problem? = null,
 ) {
     val look = kitLook()
     val connected = state == LinkState.Connected
-    val stateTone = linkTone(state)
+    val outdated = outdatedWordKey(state, problem)
+    val stateTone = if (outdated != null) HN.amber else linkTone(state)
     val tone = animateColorAsState(stateTone, tween(800), label = "linkTone")
-    val stateWord = stringResource(stateWordKey(state))
+    val stateWord = stringResource(outdated ?: stateWordKey(state))
     val shownName = name?.takeIf { it.isNotBlank() && (connected || named) }
     val quietWhileLinking = connected || state == LinkState.Connecting
     val wordsTone = when {
