@@ -147,7 +147,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   const yes = await job('yes in the terminal')
   await until('the approval', () => waitingIn(yes).length === 1)
   assert.equal(stateOf(yes), 'needs_you')
-  assert.equal(waitingIn(yes)[0]!.why?.kind, 'ask_rule')
+  assert.equal(waitingIn(yes)[0]!.why?.category, 'ask_rule')
   await answerInTerminal(await jobTerm(yes), YES)
   await until('the command run', () => existsSync(join(proj, 'yes-marker')))
   await until('the approval gone', () => waitingIn(yes).length === 0, 10_000)
