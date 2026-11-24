@@ -47,6 +47,42 @@ test('daemonCall errors: not running, an error answer, a bare status', async (t)
   await assert.rejects(daemonCall(m, 'GET', '/local/status'), { status: 500, code: 'error', message: 'The daemon answered 500.' })
 })
 
+test('change 2: a refusal in either shape becomes the same DaemonCallError', async (t) => {
+  const d = await startDaemon(t)
+  const { m } = testMachine(t, { apiPort: d.apiPort, localPort: d.localPort })
+  d.fail.set('POST /local/settings', { status: 403, body: { error: { code: 'forbidden', message: 'The admin token doesn’t match.' } } })
+  d.fail.set('POST /api/codex-engine/recheck', { status: 403, body: { refusal: { cause: 'forbidden', sentence: 'The admin token doesn’t match.' } } })
+  const caught: DaemonCallError[] = []
+  for (const p of ['/local/settings', '/api/codex-engine/recheck']) {
+    await assert.rejects(daemonCall(m, 'POST', p, {}), (e: unknown) => {
+      assert.ok(e instanceof DaemonCallError)
+      caught.push(e)
+      return true
+    })
+  }
+  const [old, now] = caught
+  assert.deepEqual([now.status, now.code, now.message, now.name], [old.status, old.code, old.message, old.name])
+  assert.deepEqual([now.status, now.code, now.message], [403, 'forbidden', 'The admin token doesn’t match.'])
+  // The code is the word the server sent: `cause` is read where `code` was.
+  d.fail.set('POST /api/codex-engine/recheck', { status: 403, body: { refusal: { cause: 'off_limits', sentence: 'The admin token doesn’t match.' } } })
+  await assert.rejects(daemonCall(m, 'POST', '/api/codex-engine/recheck'), { status: 403, code: 'off_limits', message: 'The admin token doesn’t match.' })
+  // A refusal without a cause or sentence falls back the same way an error without them does.
+  d.fail.set('POST /api/codex-engine/recheck', { status: 409, body: { refusal: {} } })
+  await assert.rejects(daemonCall(m, 'POST', '/api/codex-engine/recheck'), { status: 409, code: 'error', message: 'The daemon answered 409.' })
+  // An /api/… call carries Protocol: 2; a /local/… one need not.
+  const api = d.requests.filter((r) => r.url.startsWith('/api/'))
+  assert.ok(api.length > 0 && api.every((r) => r.headers.protocol === '2'))
+})
+
+test('change 2: the stand-in server refuses an /api/… call without Protocol: 2, and daemonCall reads that refusal', async (t) => {
+  const d = await startDaemon(t)
+  const res = await fetch(`http://127.0.0.1:${d.localPort}/api/codex-engine/recheck`, { method: 'POST' })
+  assert.equal(res.status, 426)
+  assert.deepEqual(await res.json(), { refusal: { cause: 'app_too_old', sentence: 'Update the app.' } })
+  const { m } = testMachine(t, { apiPort: d.apiPort, localPort: d.localPort })
+  await assert.rejects(daemonCall(m, 'GET', '/api/nothing-here'), { status: 404, code: 'nothing_there', message: 'No such route.' })
+})
+
 test('daemonCall resolves null for an empty answer', async (t) => {
   const d = await startDaemon(t)
   d.status = undefined

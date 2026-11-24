@@ -14,39 +14,39 @@ export function codexRows(c: CodexFacts | null | undefined, alone: boolean): Che
   if (c === null || c === undefined) {
     return [{ name: 'codex', mark: 'info', text: 'Codex isn’t installed (optional).', fix: CODEX_INSTALL_FIX }]
   }
-  const version = c.version ?? ''
-  if (!c.available) {
+  const version = c.release ?? ''
+  if (!c.present) {
     return [{
       name: 'codex', mark: alone ? 'fail' : 'warn',
-      text: closeSpaces(`Codex ${version} is too old: Hypernova needs ${c.min} or later${c.path ? ` (${c.path})` : ''}.`),
+      text: closeSpaces(`Codex ${version} is too old: Hypernova needs ${c.lower} or later${c.location ? ` (${c.location})` : ''}.`),
       fix: 'codex update',
     }]
   }
-  if (!c.enabled) {
+  if (!c.isOn) {
     return [{
       name: 'codex', mark: alone ? 'warn' : 'info',
-      text: closeSpaces(`Codex ${version}${c.path ? ` (${c.path})` : ''}, off for Hypernova.`).replace(' ,', ','),
+      text: closeSpaces(`Codex ${version}${c.location ? ` (${c.location})` : ''}, off for Hypernova.`).replace(' ,', ','),
       fix: 'hypernova codex on',
     }]
   }
   const rows: CheckRow[] = []
-  if (c.problem) {
-    rows.push({ name: 'codex', mark: 'warn', text: `Codex: ${c.problem}`, fix: 'hypernova logs' })
+  if (c.issue) {
+    rows.push({ name: 'codex', mark: 'warn', text: `Codex: ${c.issue}`, fix: 'hypernova logs' })
   } else {
     rows.push({
-      name: 'codex', mark: c.connected ? 'ok' : 'info',
-      text: closeSpaces(`Codex ${version}, on for Hypernova${c.connected ? '' : ' (connecting)'}${c.path ? ` (${c.path})` : ''}`).replace(' ,', ','),
+      name: 'codex', mark: c.linked ? 'ok' : 'info',
+      text: closeSpaces(`Codex ${version}, on for Hypernova${c.linked ? '' : ' (connecting)'}${c.location ? ` (${c.location})` : ''}`).replace(' ,', ','),
     })
   }
-  if (c.account?.signedIn === false) {
+  if (c.identity?.loggedIn === false) {
     rows.push({
       name: 'codex-login', mark: alone ? 'fail' : 'warn', text: 'Codex isn’t signed in.',
       fix: `${CODEX_SIGNIN_LINE}   (or: printenv OPENAI_API_KEY | codex login --with-api-key)`,
     })
-  } else if (c.account?.signedIn === true) {
+  } else if (c.identity?.loggedIn === true) {
     let text = 'Codex signed in'
-    if (c.account.type === 'apiKey') text += ' with an API key (every turn costs money)'
-    else if (c.account.planType) text += ` (ChatGPT ${planWord(c.account.planType)})`
+    if (c.identity.variety === 'apiKey') text += ' with an API key (every turn costs money)'
+    else if (c.identity.tier) text += ` (ChatGPT ${planWord(c.identity.tier)})`
     rows.push({ name: 'codex-login', mark: 'ok', text })
   }
   return rows

@@ -94,7 +94,7 @@ async function older(t: any, opts: any = {}, o: { ownPid?: boolean; session?: Re
   addSession(rr, dirs, s, { pid, ...(o.session ?? {}) })
   rr.holders.scan()
   assert.ok(await rr.holders.waitFor(h.id))
-  rr.upsert(s, { term: { id: h.id, mac: 0, phone: 0 } })
+  rr.upsert(s, { tty: { ref: h.id, computerCols: 0, handsetCols: 0 } })
   return { h, rr, s }
 }
 

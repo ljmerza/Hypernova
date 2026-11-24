@@ -47,8 +47,8 @@ before(async () => {
   lan.startLan(rec.handler, rec.upgrade)
   infoRightAfterStart = lan.lanInfo() // listen() binds asynchronously
   await until('the listener to bind', () => lan.lanInfo() !== null)
-  port = lan.lanInfo()!.port
-  fp = lan.lanInfo()!.fingerprint
+  port = lan.lanInfo()!.listenOn
+  fp = lan.lanInfo()!.certHash
 })
 
 after(async () => {
@@ -74,18 +74,18 @@ describe('§6 the listener: lanInfo and TLS', () => {
     assert.equal(infoBeforeStart, null, 'before startLan')
     assert.equal(infoRightAfterStart, null, 'right after startLan, before the port is bound')
     const info = lan.lanInfo()!
-    assert.ok(info.port > 0)
-    assert.deepEqual(info.addresses, lan.advertisedAddresses())
-    assert.equal(info.fingerprint, tls.serverIdentity()!.fingerprint)
-    assert.deepEqual(Object.keys(info).sort(), ['addresses', 'fingerprint', 'port'])
+    assert.ok(info.listenOn > 0)
+    assert.deepEqual(info.ips, lan.advertisedAddresses())
+    assert.equal(info.certHash, tls.serverIdentity()!.fingerprint)
+    assert.deepEqual(Object.keys(info).sort(), ['certHash', 'ips', 'listenOn'])
   })
 
   test('the port speaks TLS and presents the server’s certificate', async () => {
     const a = await tlsCall({ port })
     assert.equal(a.status, 200)
-    assert.equal(a.serverFp, lan.lanInfo()!.fingerprint)
+    assert.equal(a.serverFp, lan.lanInfo()!.certHash)
     const v6 = await tlsCall({ port, host: '::1' })
-    assert.equal(v6.serverFp, lan.lanInfo()!.fingerprint, 'over IPv6 too')
+    assert.equal(v6.serverFp, lan.lanInfo()!.certHash, 'over IPv6 too')
   })
 
   test('a plain-HTTP request on the port never gets an HTTP answer, and never reaches the handler', async () => {

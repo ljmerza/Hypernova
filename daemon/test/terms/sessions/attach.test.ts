@@ -20,13 +20,13 @@ let pidN = 920000
 async function job(o: { name?: string; status?: string; scn?: Record<string, unknown>; plain?: boolean } = {}) {
   const s = sid()
   const pid = ++pidN
-  addSession(r, dirs, s, { pid, state: 'idle' })
+  addSession(r, dirs, s, { pid, condition: 'resting' })
   writeRegistry(dirs, pid, { sessionId: s, kind: 'bg', jobId: 'feedbeef', status: o.status ?? 'idle', ...(o.name !== undefined ? { name: o.name } : {}) })
   const T = await startReal(env, r, started, {
     args: o.plain ? [] : ['attach', 'feedbeef'], sessionId: s,
     scn: o.scn ?? { attach: 'needs-winch', screen: 'box', title: o.name ?? 'Claude Code' },
   })
-  assert.equal(r.host.getSession(s)!.term?.id, T)
+  assert.equal(r.host.getSession(s)!.tty?.ref, T)
   return { s, pid, T }
 }
 
@@ -132,8 +132,8 @@ test('job rule 1: no dialog is answered in a claude attach terminal that shows a
     await r.sessionsApi.drawnForTyping(T)
     const menu = r.host.readMenu((await r.holders.screen(T))!.split('\n'))!
     assert.ok(menu)
-    assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.id, { choice: 1 }), { ok: false, reason: 'menu_gone' })
-    assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.id, { cancel: true }), { ok: false, reason: 'menu_gone' })
+    assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.ref, { selection: 1 }), { ok: false, reason: 'menu_gone' })
+    assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.ref, { backOut: true }), { ok: false, reason: 'menu_gone' })
   } finally {
     r.holders.request = realRequest
   }
@@ -186,7 +186,7 @@ test('change 1: typing, a mode change, taking the queue out and drawnForTyping d
   const keys = rec(dirs, T)!.keys
   const menu = r.host.readMenu((await r.holders.screen(T))!.split('\n'))!
   assert.ok(menu)
-  assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.id, { choice: 1 }), { ok: false, reason: 'menu_gone' })
+  assert.deepEqual(await r.sessionsApi.answerMenu(T, menu.ref, { selection: 1 }), { ok: false, reason: 'menu_gone' })
   await sleep(200)
   assert.equal(rec(dirs, T)!.keys, keys)
   assert.deepEqual(rec(dirs, T)!.picks, [])

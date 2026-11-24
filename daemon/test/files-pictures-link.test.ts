@@ -107,7 +107,7 @@ after(async () => {
 
 test('a real picture in a session’s tmp folder opens for viewing, by its full path and by ~/', async () => {
   for (const p of [join(TMP, 'a', 'b.png'), '~/.claude/jobs/x/tmp/a/b.png']) {
-    const r = await call('GET', `/v1/file?path=${q(p)}`)
+    const r = await call('GET', `/api/document?location=${q(p)}`)
     assert.equal(r.status, 200, p)
     assert.equal(r.headers['content-type'], 'image/png', p)
     assert.equal(r.headers['x-hypernova-view-only'], '1', p)

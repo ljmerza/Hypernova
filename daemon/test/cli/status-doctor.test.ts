@@ -9,15 +9,15 @@ import { type Kit, type KitOptions, kit } from './setup-kit.ts'
 
 const FULL_STATUS = {
   daemonVersion: '0.28.99',
-  lan: { port: 47323, addresses: ['192.168.1.20', '10.0.0.5'] },
+  lan: { listenOn: 47323, ips: ['192.168.1.20', '10.0.0.5'] },
   claude: { version: '2.1.9', path: '/x/claude' },
-  codex: { available: true, enabled: true, connected: true, version: '0.200.0', min: '0.150.0', path: null, problem: null, account: { signedIn: true, type: 'chatgpt', planType: 'plus' } },
+  codex: { present: true, isOn: true, linked: true, release: '0.200.0', lower: '0.150.0', location: null, issue: null, identity: { loggedIn: true, variety: 'chatgpt', tier: 'plus' } },
   hooks: { installed: true },
   statusLine: { installed: true },
   shell: { installed: false, supported: true },
   devices: [{ id: 'a', name: 'Pixel' }, { id: 'b', name: 'iPad' }],
-  sessions: [{ state: 'working', term: true }, { state: 'needs_you' }, { state: 'idle', term: 'x' }, { state: 'working' }],
-  account: { state: 'limited', text: 'Usage limit until 15:00' },
+  sessions: [{ condition: 'busy', tty: true }, { condition: 'your_turn' }, { condition: 'resting', tty: 'x' }, { condition: 'busy' }],
+  account: { condition: 'capped', content: 'Usage limit until 15:00' },
   apk: null,
 }
 
@@ -46,7 +46,7 @@ test('status, running', async (t) => {
 })
 
 test('status, running with little known', async (t) => {
-  const k = await kit(t, { status: { lan: null, codex: null, sessions: [{ state: 'starting' }], account: { state: 'ok' } }, claude: 'absent' })
+  const k = await kit(t, { status: { lan: null, codex: null, sessions: [{ condition: 'launching' }], account: { condition: 'fine' } }, claude: 'absent' })
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 0)
   assert.deepEqual(k.tools.lines, [
     'Hypernova on box',
@@ -65,11 +65,11 @@ test('status, running with little known', async (t) => {
 test('status: Codex’s other answers and a signed-out Claude Code', async (t) => {
   const codex = FULL_STATUS.codex
   const cases: [any, string][] = [
-    [{ ...codex, available: false, version: '0.1.0' }, '0.1.0, too old: needs 0.150.0 (codex update)'],
-    [{ ...codex, available: false, version: null }, '?, too old: needs 0.150.0 (codex update)'],
-    [{ ...codex, enabled: false }, '0.200.0, off for Hypernova (hypernova codex on)'],
-    [{ ...codex, account: { signedIn: false, type: null, planType: null }, problem: 'app-server exited' }, '0.200.0, on, not signed in: codex login --device-auth; app-server exited'],
-    [{ ...codex, account: null }, '0.200.0, on'],
+    [{ ...codex, present: false, release: '0.1.0' }, '0.1.0, too old: needs 0.150.0 (codex update)'],
+    [{ ...codex, present: false, release: null }, '?, too old: needs 0.150.0 (codex update)'],
+    [{ ...codex, isOn: false }, '0.200.0, off for Hypernova (hypernova codex on)'],
+    [{ ...codex, identity: { loggedIn: false, variety: null, tier: null }, issue: 'app-server exited' }, '0.200.0, on, not signed in: codex login --device-auth; app-server exited'],
+    [{ ...codex, identity: null }, '0.200.0, on'],
   ]
   for (const [cx, words] of cases) {
     const k = await kit(t, { status: { codex: cx }, login: { loggedIn: false } })
@@ -271,7 +271,7 @@ test('doctor: with no kernel tables it tries this machine’s own addresses', as
 })
 
 test('doctor: Codex alone', async (t) => {
-  const codex = { ...FULL_STATUS.codex, account: { signedIn: false, type: null, planType: null } }
+  const codex = { ...FULL_STATUS.codex, identity: { loggedIn: false, variety: null, tier: null } }
   const k = await healthy(t, { claude: 'absent', status: { ...FULL_STATUS, codex } })
   const rows = await allChecks(k.m, k.host, { listenersOn: loopbackOnly })
   const names = rows.map((r) => r.name)

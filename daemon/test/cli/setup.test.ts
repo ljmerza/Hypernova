@@ -228,7 +228,7 @@ test('setup: the integration with an unsupported shell, hooks missing, and faili
 })
 
 test('setup: what’s left, with Codex off and Claude Code signed out', async (t) => {
-  const codex = { available: true, enabled: false, connected: false, version: '0.200.0', min: '0.150.0', path: null, problem: null, account: null }
+  const codex = { present: true, isOn: false, linked: false, release: '0.200.0', lower: '0.150.0', location: null, issue: null, identity: null }
   const k = await kit(t, { status: { codex }, login: { loggedIn: false } })
   await cmdSetup(k.m, k.host, { from: k.repo }, [])
   const out = k.tools.lines

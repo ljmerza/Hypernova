@@ -41,7 +41,7 @@ function assertBadCsr(what: string, deviceId: string, csrBase64: string): void {
     },
     (e: unknown) => {
       assert.ok(e instanceof tls.TlsError, `${what}: a TlsError`)
-      assert.equal(e.code, 'bad_csr', `${what}: code`)
+      assert.equal(e.code, 'cert_request_wrong', `${what}: code`)
       return true
     },
     what,
@@ -83,31 +83,31 @@ describe('§5 issueDeviceCert', () => {
     assert.notEqual(new X509Certificate(a.cert).serialNumber, new X509Certificate(b.cert).serialNumber)
   })
 
-  test('bad_csr: a request whose subject names another device', () => {
+  test('cert_request_wrong: a request whose subject names another device', () => {
     assertBadCsr('another device', DEVICE, csrDer(work, deviceKey, 'dev-someone-else').toString('base64'))
     assertBadCsr('a prefix of the id', DEVICE, csrDer(work, deviceKey, `${DEVICE}x`).toString('base64'))
   })
 
-  test('bad_csr: a key on another curve (P-384)', () => {
+  test('cert_request_wrong: a key on another curve (P-384)', () => {
     assertBadCsr('P-384', DEVICE, csrDer(work, ecKey(work, 'secp384r1'), DEVICE).toString('base64'))
   })
 
-  test('bad_csr: an RSA key', () => {
+  test('cert_request_wrong: an RSA key', () => {
     assertBadCsr('RSA', DEVICE, csrDer(work, rsaKey(work), DEVICE).toString('base64'))
   })
 
-  test('bad_csr: bytes that are not a request', () => {
+  test('cert_request_wrong: bytes that are not a request', () => {
     assertBadCsr('text', DEVICE, Buffer.from('this is certainly not a certificate request, just words').toString('base64'))
     assertBadCsr('not base64', DEVICE, '!!!! not base64 at all ????')
     assertBadCsr('a certificate instead of a request', DEVICE, identity.caDer.toString('base64'))
     assertBadCsr('a cut-off request', DEVICE, goodCsr.subarray(0, goodCsr.length - 10).toString('base64'))
   })
 
-  test('bad_csr: an empty string', () => {
+  test('cert_request_wrong: an empty string', () => {
     assertBadCsr('empty', DEVICE, '')
   })
 
-  test('bad_csr: a sound request with one byte of its signature changed', () => {
+  test('cert_request_wrong: a sound request with one byte of its signature changed', () => {
     const tampered = Buffer.from(goodCsr)
     tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 0x01 // the last byte is the signature's
     assertBadCsr('tampered signature', DEVICE, tampered.toString('base64'))

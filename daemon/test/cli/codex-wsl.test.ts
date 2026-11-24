@@ -4,7 +4,7 @@ import type { CodexFacts, WslFacts } from '../../src/cli/core/index.ts'
 import { codexRows, readWslNetworking, wslMachineRows, wslNetworkRow, wslPairingHint } from '../../src/cli/core/index.ts'
 import { standInHost, testMachine } from './helpers.ts'
 
-const base: CodexFacts = { available: true, enabled: true, connected: true, version: '0.200.0', min: '0.150.0', path: '/x/codex', problem: null, account: null }
+const base: CodexFacts = { present: true, isOn: true, linked: true, release: '0.200.0', lower: '0.150.0', location: '/x/codex', issue: null, identity: null }
 
 test('codexRows: not installed', () => {
   assert.deepEqual(codexRows(null, false), [{
@@ -15,29 +15,29 @@ test('codexRows: not installed', () => {
 })
 
 test('codexRows: too old', () => {
-  assert.deepEqual(codexRows({ ...base, available: false, version: '0.1.0' }, false), [{ name: 'codex', mark: 'warn', text: 'Codex 0.1.0 is too old: Hypernova needs 0.150.0 or later (/x/codex).', fix: 'codex update' }])
-  assert.deepEqual(codexRows({ ...base, available: false, version: null, path: null }, true), [{ name: 'codex', mark: 'fail', text: 'Codex is too old: Hypernova needs 0.150.0 or later.', fix: 'codex update' }])
+  assert.deepEqual(codexRows({ ...base, present: false, release: '0.1.0' }, false), [{ name: 'codex', mark: 'warn', text: 'Codex 0.1.0 is too old: Hypernova needs 0.150.0 or later (/x/codex).', fix: 'codex update' }])
+  assert.deepEqual(codexRows({ ...base, present: false, release: null, location: null }, true), [{ name: 'codex', mark: 'fail', text: 'Codex is too old: Hypernova needs 0.150.0 or later.', fix: 'codex update' }])
 })
 
 test('codexRows: off', () => {
-  assert.deepEqual(codexRows({ ...base, enabled: false }, false), [{ name: 'codex', mark: 'info', text: 'Codex 0.200.0 (/x/codex), off for Hypernova.', fix: 'hypernova codex on' }])
-  assert.deepEqual(codexRows({ ...base, enabled: false, path: null }, true), [{ name: 'codex', mark: 'warn', text: 'Codex 0.200.0, off for Hypernova.', fix: 'hypernova codex on' }])
+  assert.deepEqual(codexRows({ ...base, isOn: false }, false), [{ name: 'codex', mark: 'info', text: 'Codex 0.200.0 (/x/codex), off for Hypernova.', fix: 'hypernova codex on' }])
+  assert.deepEqual(codexRows({ ...base, isOn: false, location: null }, true), [{ name: 'codex', mark: 'warn', text: 'Codex 0.200.0, off for Hypernova.', fix: 'hypernova codex on' }])
 })
 
 test('codexRows: on, connecting, a problem, and the sign-in rows', () => {
   assert.deepEqual(codexRows(base, false), [{ name: 'codex', mark: 'ok', text: 'Codex 0.200.0, on for Hypernova (/x/codex)' }])
-  assert.deepEqual(codexRows({ ...base, connected: false, path: null }, false), [{ name: 'codex', mark: 'info', text: 'Codex 0.200.0, on for Hypernova (connecting)' }])
-  assert.deepEqual(codexRows({ ...base, problem: 'app-server exited' }, false)[0], { name: 'codex', mark: 'warn', text: 'Codex: app-server exited', fix: 'hypernova logs' })
-  const out = { signedIn: false, type: null, planType: null }
-  assert.deepEqual(codexRows({ ...base, account: out }, false)[1], {
+  assert.deepEqual(codexRows({ ...base, linked: false, location: null }, false), [{ name: 'codex', mark: 'info', text: 'Codex 0.200.0, on for Hypernova (connecting)' }])
+  assert.deepEqual(codexRows({ ...base, issue: 'app-server exited' }, false)[0], { name: 'codex', mark: 'warn', text: 'Codex: app-server exited', fix: 'hypernova logs' })
+  const out = { loggedIn: false, variety: null, tier: null }
+  assert.deepEqual(codexRows({ ...base, identity: out }, false)[1], {
     name: 'codex-login', mark: 'warn', text: 'Codex isn’t signed in.', fix: 'codex login --device-auth   (or: printenv OPENAI_API_KEY | codex login --with-api-key)',
   })
-  assert.equal(codexRows({ ...base, account: out }, true)[1].mark, 'fail')
-  assert.deepEqual(codexRows({ ...base, account: { signedIn: true, type: 'apiKey', planType: null } }, false)[1],
+  assert.equal(codexRows({ ...base, identity: out }, true)[1].mark, 'fail')
+  assert.deepEqual(codexRows({ ...base, identity: { loggedIn: true, variety: 'apiKey', tier: null } }, false)[1],
     { name: 'codex-login', mark: 'ok', text: 'Codex signed in with an API key (every turn costs money)' })
-  assert.equal(codexRows({ ...base, account: { signedIn: true, type: 'chatgpt', planType: 'plus' } }, false)[1].text, 'Codex signed in (ChatGPT Plus)')
-  assert.equal(codexRows({ ...base, account: { signedIn: true, type: 'chatgpt', planType: 'prolite' } }, false)[1].text, 'Codex signed in (ChatGPT Pro Lite)')
-  assert.equal(codexRows({ ...base, account: { signedIn: true, type: 'chatgpt', planType: null } }, false)[1].text, 'Codex signed in')
+  assert.equal(codexRows({ ...base, identity: { loggedIn: true, variety: 'chatgpt', tier: 'plus' } }, false)[1].text, 'Codex signed in (ChatGPT Plus)')
+  assert.equal(codexRows({ ...base, identity: { loggedIn: true, variety: 'chatgpt', tier: 'prolite' } }, false)[1].text, 'Codex signed in (ChatGPT Pro Lite)')
+  assert.equal(codexRows({ ...base, identity: { loggedIn: true, variety: 'chatgpt', tier: null } }, false)[1].text, 'Codex signed in')
 })
 
 const wsl2: WslFacts = { version: 2, systemdRunning: true, container: false, distroName: 'Debian' }

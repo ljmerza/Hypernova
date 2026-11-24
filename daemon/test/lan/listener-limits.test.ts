@@ -35,7 +35,7 @@ async function restartWith(limits: Partial<typeof lan.lanLimits>): Promise<numbe
   assert.equal(lan.lanInfo(), null)
   lan.setLanAccess(true)
   await until('the restarted listener to bind', () => lan.lanInfo() !== null)
-  return lan.lanInfo()!.port
+  return lan.lanInfo()!.listenOn
 }
 
 /** Resolves with how long after [from] the connection closed, or fails after [ms]. */

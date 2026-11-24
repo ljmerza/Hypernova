@@ -150,7 +150,7 @@ test('secrets and conversations, planted through every door, stay out of the fil
   setDebug(true)
   const everywhere = [
     adminToken, hookSecret, DEVICE_TOKEN, PEM_CERT, PEM_KEY, PAIR_CODE, TICKET, PROVIDER_KEY, FIRE, `Bearer ${BEARER}`, `Authorization: Bearer ${BEARER}`,
-    `${WEBHOOK}`, `https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `hypernova://pair?v=1&u=http%3A%2F%2Fx&c=${PAIR_CODE}&n=box`, `/pair?c=${PAIR_CODE}`, `/v1/terms/abc/ws?ticket=${TICKET}`,
+    `${WEBHOOK}`, `https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `hypernova://pair?v=1&u=http%3A%2F%2Fx&c=${PAIR_CODE}&n=box`, `/pair?c=${PAIR_CODE}`, `/api/ttys/abc/live?ticket=${TICKET}`,
     `ANTHROPIC_API_KEY=${PROVIDER_KEY}`, `MY_TOKEN=${ENV_VALUE}`, `PASSWORD=${SHORT_PASSWORD}`, `x-api-key: ${ENV_VALUE}`, `cookie: hn_preview=${ENV_VALUE}`, `--token ${ENV_VALUE}`, `--password=${ENV_VALUE}`,
     ...WORDS, 'rm -rf /home/ada/secret-project', 'cat /home/ada/secret-project/quarterly-report.pdf',
   ]
@@ -194,10 +194,10 @@ test('secrets and conversations, planted through every door, stay out of the fil
 })
 
 test('routes keep their own words and sessions\' short ids, and nothing else', () => {
-  assert.equal(scrub.routeOf('/v1/sessions/1a2b3c4d-1111-4222-8333-444455556666/prompt?x=1'), '/v1/sessions/1a2b3c4d/prompt')
+  assert.equal(scrub.routeOf('/api/chats/1a2b3c4d-1111-4222-8333-444455556666/say?x=1'), '/api/chats/1a2b3c4d/say')
   assert.equal(scrub.routeOf(`/hooks/${hookSecret}`), '/hooks/:x')
   assert.equal(scrub.routeOf('/p/abcdef0123456789/some/deep/secret-file.html'), '/p/:x')
-  assert.equal(scrub.routeOf(`/v1/terms/t-1/ws?ticket=${TICKET}`), '/v1/terms/:x/ws')
+  assert.equal(scrub.routeOf(`/api/ttys/t-1/live?ticket=${TICKET}`), '/api/ttys/:x/live')
   assert.equal(scrub.routeOf(`/pair?c=${PAIR_CODE}`), '/pair')
   assert.equal(scrub.routeOf('/'), '/')
   assert.equal(scrub.routeOf('/v1/agents/mcp/my-private-server'), '/v1/agents/mcp/:x')
@@ -221,10 +221,10 @@ test('requests, sockets and hooks: their lines, and no body, header or query in 
   assert.equal((await send(LOCAL, 'POST', '/local/settings', { debugLog: true, debugHours: 25 }, { authorization: `Bearer ${adminToken}` })).status, 400)
   assert.equal((await send(LOCAL, 'POST', '/local/settings', { debugLog: true, debugHours: 0 }, { authorization: `Bearer ${adminToken}` })).status, 400)
   // A phone's own request; a wrong token; a hook, its secret in the path, a prompt in its body.
-  await send(API, 'GET', `/v1/snapshot?secret=${ENV_VALUE}`, undefined, { authorization: `Bearer ${DEVICE_TOKEN}` })
-  await send(API, 'GET', '/v1/snapshot', undefined, { authorization: `Bearer ${BEARER}` })
+  await send(API, 'GET', `/api/overview?secret=${ENV_VALUE}`, undefined, { authorization: `Bearer ${DEVICE_TOKEN}` })
+  await send(API, 'GET', '/api/overview', undefined, { authorization: `Bearer ${BEARER}` })
   await send(LOCAL, 'POST', `/hooks/${hookSecret}`, { hook_event_name: 'UserPromptSubmit', session_id: '1a2b3c4d-1111-4222-8333-444455556666', cwd: '/home/ada/secret-project', prompt: 'please deploy the plan', tool_name: 'Bash', tool_input: { command: 'rm -rf /home/ada/secret-project' } })
-  await send(API, 'POST', `/v1/pair`, { code: PAIR_CODE, deviceName: 'Ada’s Pixel' })
+  await send(API, 'POST', `/api/link-phone`, { code: PAIR_CODE, deviceName: 'Ada’s Pixel' })
   await send(API, 'GET', `/p/${ENV_VALUE}/secret-file.html`)
   // The live feed, as a phone: what it hears and what it says.
   const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${DEVICE_TOKEN}` } })
@@ -258,8 +258,8 @@ test('requests, sockets and hooks: their lines, and no body, header or query in 
 
 test('a phone turns it on and off on its own route, and every client hears', async () => {
   const auth = { authorization: `Bearer ${DEVICE_TOKEN}` }
-  assert.equal((await send(API, 'POST', '/v1/mac/debug', {}, auth)).status, 400)
-  assert.equal((await send(API, 'POST', '/v1/mac/debug', { on: true })).status, 401)
+  assert.equal((await send(API, 'POST', '/api/computer/tracing', {}, auth)).status, 400)
+  assert.equal((await send(API, 'POST', '/api/computer/tracing', { on: true })).status, 401)
   const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: auth })
   const heard: any[] = []
   ws.on('message', (d) => heard.push(JSON.parse(String(d))))
@@ -267,15 +267,15 @@ test('a phone turns it on and off on its own route, and every client hears', asy
   await new Promise((r) => setTimeout(r, 100))
   assert.equal(heard[0].t, 'snapshot')
   assert.deepEqual(heard[0].snapshot.mac.debug, { on: false, until: null })
-  const on = await send(API, 'POST', '/v1/mac/debug', { on: true }, auth)
+  const on = await send(API, 'POST', '/api/computer/tracing', { on: true }, auth)
   assert.equal(on.status, 200)
   assert.equal(on.body.debug.on, true)
   assert.ok(Math.abs(on.body.debug.until - (Date.now() + 24 * 3600_000)) < 5000)
-  assert.deepEqual((await send(API, 'GET', '/v1/mac/debug', undefined, auth)).body, on.body)
+  assert.deepEqual((await send(API, 'GET', '/api/computer/tracing', undefined, auth)).body, on.body)
   await new Promise((r) => setTimeout(r, 100))
-  assert.deepEqual(heard.find((m) => m.t === 'debug')?.debug, on.body.debug)
+  assert.deepEqual(heard.find((m) => m.topic === 'tracing.changed')?.debug, on.body.debug)
   assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /debug log on until .* \(devicedev1\)/)
-  const off = await send(API, 'POST', '/v1/mac/debug', { on: false }, auth)
+  const off = await send(API, 'POST', '/api/computer/tracing', { on: false }, auth)
   assert.deepEqual(off.body.debug, { on: false, until: null })
   ws.close()
 })

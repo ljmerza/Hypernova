@@ -3,44 +3,49 @@ import type { Holders, Typed, HolderInfo, RegistryEntry } from '../holders/contr
 
 export type { Holders, Typed, HolderInfo, RegistryEntry }
 
-export type MenuOption = { label: string; detail: string | null; current: boolean; checked?: boolean }
-export type Permission = { tool: string | null; command: string | null; question: string; why: unknown | null }
+// The wire's names (change 7): a menu is what a session carries as its `dialog` (the `Session.menu` rows);
+// a session record holds the wire's `Session` names and words.
+export type MenuOption = { caption: string; subline: string | null; selected: boolean; ticked?: boolean }
+export type Permission = { function: string | null; invocation: string | null; inquiry: string; because: unknown | null }
 /** A menu or dialog read off a screen (the host's readMenu), as the phone receives it on the session. */
 export type Menu = {
-  id: string                    // the same menu keeps its id; a tick on a checklist doesn't change it
-  title: string | null
-  body: string[]
-  options: MenuOption[]
-  cursor: number                // the option Enter picks now
-  more: boolean                 // the list scrolls past what the screen shows
-  cancel: boolean
-  alt: { enter: string; key: string; label: string } | null   // the footer's second way to pick, by key
+  ref: string                   // the same menu keeps its ref; a tick on a checklist doesn't change it
+  heading: string | null
+  mainText: string[]
+  alternatives: MenuOption[]
+  caret: number                 // the option Enter picks now
+  beyondShown: boolean          // the list scrolls past what the screen shows
+  backOut: boolean
+  alternate: { enter: string; key: string; label: string } | null   // the footer's second way to pick, by key
   permission: Permission | null // Claude Code's own permission dialog
-  steps: { labels: string[]; answered: boolean[] } | null      // a question form's tabs
+  pages: { captions: string[]; repliedTo: boolean[] } | null      // a question form's tabs
   submit: number | null         // a checklist's submit item; null on any other menu
-  shownAt?: number              // when this showing came up on the session
+  appearTime?: number           // when this showing came up on the session
 }
 
-/** The server's live record of a session, as far as this module reads it. Fields change under you. */
+/** A session's terminal, under the wire's `Session.term` names. */
+export type SessionTty = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
+
+/** The server's live record of a session, as far as this module reads it (the wire's `Session` names). Fields change under you. */
 export type LiveSession = {
-  id: string
-  cwd: string
-  state: 'starting' | 'idle' | 'working' | 'needs_you' | 'error' | 'ended' | string
-  origin: 'terminal' | 'hypernova'
-  term: { id: string; mac: number; phone: number; unqueue?: true } | null
+  ref: string
+  workFolder: string
+  condition: 'launching' | 'resting' | 'busy' | 'your_turn' | 'error' | 'over' | string
+  startedIn: 'tty' | 'this_app'
+  tty: SessionTty | null
   pid: number | null            // its Claude Code process (registry), when known
-  menu: Menu | null
+  dialog: Menu | null
   loginScreen?: boolean
-  providerId: string
-  permissionMode: string
-  title: string
-  effort?: string | null
-  createdAt: number
+  backendRef: string
+  askMode: string
+  heading: string
+  depth?: string | null
+  madeTime: number
   transcriptPath: string        // its transcript file; missing until Claude Code has written a first message
   [k: string]: unknown
 }
 
-/** A session the server started itself, as it keeps it on disk. */
+/** A session the server started itself, as it keeps it on disk (`sessions.json`): the disk names, kept (change 7). */
 export type Managed = {
   id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number
   title?: string; engine?: 'term' | 'sdk'; effort?: string; context?: string; providerAt?: number; providerFrom?: string
@@ -80,7 +85,7 @@ export type SessionsHost = {
   /** A session's title from its first prompt (null when it has none). */
   promptTitle(prompt: string): string | null
 
-  /** What a look at a terminal found. */
+  /** What a look at a terminal found. readMenu gives a menu in the wire's names (the host turns the screen reader's reading into it). */
   readMenu(lines: string[]): Menu | null
   noteScreenTokens(sessionId: string, tokens: number, seconds: number | null): void
   noteDialogOnScreen(sessionId: string, dialog: { command: string | null } | null): void
@@ -111,7 +116,8 @@ export type SessionsHost = {
   log(...parts: unknown[]): void
 }
 
-export type MenuPick = { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }
+/** A menu pick a phone sends (the `POST /v1/sessions/{id}/menu body` rows; `move` and `step` have none and keep their names). */
+export type MenuPick = { selection?: number; alternate?: boolean; backOut?: boolean; move?: -1 | 1; step?: number }
 
 export type CreateAgentsOptions = {
   cwd: string

@@ -37,11 +37,11 @@ let jobN = 0x1a2b3c00
 const freshJob = () => (++jobN).toString(16).padStart(8, '0')
 const logs = (r: Rig, first: string) => (r.calls.log ?? []).filter(l => l[0] === first)
 
-function jobSession(r: Rig, o: { status?: string; name?: string; state?: string } = {}) {
+function jobSession(r: Rig, o: { status?: string; name?: string; condition?: string } = {}) {
   const s = sid()
   const pid = ++pidN
   const job = freshJob()
-  addSession(r, dirs, s, { pid, state: o.state ?? 'idle', origin: 'terminal' })
+  addSession(r, dirs, s, { pid, condition: o.condition ?? 'resting', startedIn: 'tty' })
   writeRegistry(dirs, pid, { sessionId: s, kind: 'bg', jobId: job, status: o.status ?? 'busy', ...(o.name ? { name: o.name } : {}) })
   r.cfg.jobs.set(s, job)
   return { s, pid, job }
@@ -62,7 +62,7 @@ test('attachAgentsTerm: a box → its id, a claude attach holder of 100 by 34 fo
   assert.equal(info.meta.sessionId, s)
   assert.equal(info.state!.cols, 100)
   assert.equal(info.state!.rows, 34)
-  assert.equal(r.host.getSession(s)!.term!.id, id)
+  assert.equal(r.host.getSession(s)!.tty!.ref, id)
   assert.deepEqual(logs(r, 'attached shared terminal'), [['attached shared terminal', id, 'to claude agents job', job, 'for', s.slice(0, 8)]])
   const o = (r.calls.startHolder as any[]).at(-1)[0]
   assert.deepEqual({ file: o.file, args: o.args, env: o.env, cols: o.cols, rows: o.rows, origin: o.origin, sessionId: o.sessionId, autoTrust: o.autoTrust, cwd: o.cwd },
@@ -135,7 +135,7 @@ test('learned rule 6: a handed-back ask on a job with no terminal gets one claud
   scenario(dirs, `job-${job}`, { screen: 'box', title: 'Ship it' })
   await Promise.all([r.sessionsApi.watchHandedBack(s), r.sessionsApi.watchHandedBack(s), r.sessionsApi.watchHandedBack(s)])
   assert.equal(logs(r, 'attached shared terminal').length, 1)
-  const id = r.host.getSession(s)!.term!.id
+  const id = r.host.getSession(s)!.tty!.ref
   assert.ok(r.holders.has(id))
   // A holder that shows the session: none.
   await r.sessionsApi.watchHandedBack(s)
@@ -146,7 +146,7 @@ test('learned rule 6: a handed-back ask on a job with no terminal gets one claud
   await r.sessionsApi.watchHandedBack(s)
   assert.equal(logs(r, 'attached shared terminal').length, 2)
   assert.equal(r.holders.has(id), false)
-  assert.notEqual(r.host.getSession(s)!.term!.id, id)
+  assert.notEqual(r.host.getSession(s)!.tty!.ref, id)
   assert.equal(rec(dirs, id)!.keys, '')
 })
 
@@ -157,7 +157,7 @@ test('learned rule 6: none with the setting off, for an ended session, for one w
   r.cfg.agentsOn = false
   await r.sessionsApi.watchHandedBack(a.s)
   r.cfg.agentsOn = true
-  const b = jobSession(r, { state: 'ended' })
+  const b = jobSession(r, { condition: 'over' })
   await r.sessionsApi.watchHandedBack(b.s)
   const c = jobSession(r)
   r.cfg.jobs.delete(c.s)
@@ -184,7 +184,7 @@ test('learned rule 6: a job left waiting by a server restart gets the same at st
   const r = rig()
   const a = jobSession(r, { status: 'waiting' })
   const b = jobSession(r, { status: 'waiting' })
-  const c = jobSession(r, { status: 'waiting', state: 'ended' })
+  const c = jobSession(r, { status: 'waiting', condition: 'over' })
   const d = jobSession(r, { status: 'busy' })
   r.cfg.approvals.set(b.s, 1)
   for (const x of [a, b, c, d]) scenario(dirs, `job-${x.job}`, { screen: 'box' })
@@ -193,7 +193,7 @@ test('learned rule 6: a job left waiting by a server restart gets the same at st
   await sleep(500)
   const attached = logs(r, 'attached shared terminal').map(l => l[5])
   assert.deepEqual(attached, [a.s.slice(0, 8)])
-  assert.ok(await until(() => !!r.host.getSession(a.s)!.term))
+  assert.ok(await until(() => !!r.host.getSession(a.s)!.tty))
 })
 
 // ---------------------------------------------------------------------------
@@ -226,16 +226,16 @@ test('createAgentsSession: its arguments in order, the job id from the output, t
   assert.equal(bgCalls().at(-1)!.cwd, fs.realpathSync(dirs.work))
   assert.deepEqual(r.calls.noteAgentJob.at(-1), [S, job])
   const s = r.host.getSession(S)!
-  assert.equal(s.cwd, dirs.work)
-  assert.equal(s.origin, 'terminal')
-  assert.equal(s.state, 'starting')
-  assert.equal(s.activity, null)
-  assert.equal(s.stoppedForAway, false)
-  assert.equal(s.title, prompt.slice(0, 79) + '…')
-  assert.equal(s.model, 'opus')
-  assert.equal(s.permissionMode, 'plan')
-  assert.equal(s.effort, 'high')
-  assert.ok((s.createdAt as number) >= t0 && (s.lastActivityAt as number) >= t0)
+  assert.equal(s.workFolder, dirs.work)
+  assert.equal(s.startedIn, 'tty')
+  assert.equal(s.condition, 'launching')
+  assert.equal(s.busyWith, null)
+  assert.equal(s.pausedAway, false)
+  assert.equal(s.heading, prompt.slice(0, 79) + '…')
+  assert.equal(s.llm, 'opus')
+  assert.equal(s.askMode, 'plan')
+  assert.equal(s.depth, 'high')
+  assert.ok((s.madeTime as number) >= t0 && (s.recentTime as number) >= t0)
   assert.deepEqual(r.calls.ensureParsed.at(-1), [S])
   assert.deepEqual(logs(r, 'started claude agents job'), [['started claude agents job', job, 'for', S.slice(0, 8), 'in', dirs.work]])
   // Nothing typed anywhere, no terminal opened.
@@ -253,10 +253,10 @@ test('createAgentsSession: defaults (no model, no mode, no effort, a prompt of s
   assert.equal(id, S)
   assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg']])
   const s = r.host.getSession(S)!
-  assert.equal(s.title, 'New session')
-  assert.equal(s.model, null)
-  assert.equal(s.permissionMode, 'default')
-  assert.equal('effort' in s, false)
+  assert.equal(s.heading, 'New session')
+  assert.equal(s.llm, null)
+  assert.equal(s.askMode, 'default')
+  assert.equal('depth' in s, false)
 })
 
 test('change 1: createAgentsSession passes a Bypass start mode and extraArgs as given, and adds no Bypass argument of its own', async () => {
@@ -269,7 +269,7 @@ test('change 1: createAgentsSession passes a Bypass start mode and extraArgs as 
   const extra = ['--dangerously-skip-permissions', '--verbose', '--allow-dangerously-skip-permissions', '--permission-mode=bypassPermissions']
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, permissionMode: 'bypassPermissions', prompt: 'go', extraArgs: extra }), S)
   assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--permission-mode', 'bypassPermissions', ...extra, '--', 'go']])
-  assert.equal(r.host.getSession(S)!.permissionMode, 'bypassPermissions')
+  assert.equal(r.host.getSession(S)!.askMode, 'bypassPermissions')
   // With no mode given, no Bypass argument appears.
   const job2 = freshJob()
   const S2 = sid()
@@ -279,27 +279,27 @@ test('change 1: createAgentsSession passes a Bypass start mode and extraArgs as 
   const argv = bgCalls().slice(n2)[0].argv
   assert.deepEqual(argv, ['--bg', '--verbose', '--', 'go'])
   assert.equal(r.holders.bypassAllowed(argv), false)
-  assert.equal(r.host.getSession(S2)!.permissionMode, 'default')
+  assert.equal(r.host.getSession(S2)!.askMode, 'default')
 })
 
 test('createAgentsSession: resumed — --resume and --name; the same id keeps what it had; a copy is a new session', async () => {
   const r = rig()
   const R = sid()
-  addSession(r, dirs, R, { title: 'The old title', model: 'sonnet', pid: 1234, state: 'ended' })
+  addSession(r, dirs, R, { heading: 'The old title', llm: 'sonnet', pid: 1234, condition: 'over' })
   let job = freshJob()
   bg({ stdout: `backgrounded · ${job} ·\n`, registry: { pid: ++pidN, sessionId: R, kind: 'bg', jobId: job } })
   let n = bgCalls().length
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, resume: R, name: 'The old title', permissionMode: 'default' }), R)
   assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--resume', R, '--name', 'The old title', '--permission-mode', 'default']])
   const s = r.host.getSession(R)!
-  assert.equal(s.title, 'The old title')
-  assert.equal(s.model, 'sonnet')
+  assert.equal(s.heading, 'The old title')
+  assert.equal(s.llm, 'sonnet')
   assert.equal(s.pid, null)
-  assert.equal(s.state, 'starting')
-  assert.equal(s.origin, 'terminal')
+  assert.equal(s.condition, 'launching')
+  assert.equal(s.startedIn, 'tty')
   const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
-  assert.deepEqual(Object.keys(patch).sort(), ['activity', 'cwd', 'lastActivityAt', 'origin', 'permissionMode', 'pid', 'state', 'stoppedForAway'])
-  assert.equal(patch.permissionMode, 'default')
+  assert.deepEqual(Object.keys(patch).sort(), ['askMode', 'busyWith', 'condition', 'pausedAway', 'pid', 'recentTime', 'startedIn', 'workFolder'])
+  assert.equal(patch.askMode, 'default')
 
   // Running elsewhere already: Claude Code made a copy under a new id.
   job = freshJob()
@@ -308,8 +308,8 @@ test('createAgentsSession: resumed — --resume and --name; the same id keeps wh
   n = bgCalls().length
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, resume: R, prompt: 'go on' }), C)
   assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--resume', R, '--permission-mode', 'default', '--', 'go on']])
-  assert.equal(r.host.getSession(C)!.title, 'go on')
-  assert.equal(r.host.getSession(C)!.permissionMode, 'default')
+  assert.equal(r.host.getSession(C)!.heading, 'go on')
+  assert.equal(r.host.getSession(C)!.askMode, 'default')
 })
 
 test('createAgentsSession: no Claude Code, no job id in the output (logged, cut to 300) → 409s with their words', async () => {
@@ -350,22 +350,22 @@ test('learned rule 4: a job blocked on a dialog before its first prompt answers 
   assert.ok(Date.now() - t0 < 3000, 'answered at once')
   assert.deepEqual(r.calls.noteAgentJob.at(-1), [B, job])
   assert.deepEqual(logs(r, 'claude agents job'), [['claude agents job', job, 'waits on a dialog before its first prompt: claude attach']])
-  assert.equal(r.host.getSession(B)!.title, prompt)
+  assert.equal(r.host.getSession(B)!.heading, prompt)
   // The attach is on its way: a handed-back ask doesn't start a second.
   await r.sessionsApi.watchHandedBack(B)
   assert.ok(await until(() => logs(r, 'attached shared terminal').length === 1))
   const T = (logs(r, 'attached shared terminal')[0][1]) as string
-  assert.ok(await until(() => r.host.getSession(B)?.term?.id === T))
+  assert.ok(await until(() => r.host.getSession(B)?.tty?.ref === T))
   await r.sessionsApi.watchHandedBack(B)
   assert.equal(logs(r, 'attached shared terminal').length, 1)
   // Watching shows the dialog as a checklist, and logs it without its words.
   assert.ok(await until(async () => {
     await r.sessionsApi.watchMenus()
-    return !!r.host.getSession(B)!.menu
+    return !!r.host.getSession(B)!.dialog
   }))
-  const m = r.host.getSession(B)!.menu!
+  const m = r.host.getSession(B)!.dialog!
   assert.equal(m.submit, 2)
-  assert.deepEqual(logs(r, 'menu before the first prompt in').filter(l => l[1] === B.slice(0, 8)), [['menu before the first prompt in', B.slice(0, 8), '(checklist of 3, claude agents job, starting)']])
+  assert.deepEqual(logs(r, 'menu before the first prompt in').filter(l => l[1] === B.slice(0, 8)), [['menu before the first prompt in', B.slice(0, 8), '(checklist of 3, claude agents job, launching)']])
   await sleep(300)
   assert.equal(rec(dirs, T)!.keys, '')
   assert.deepEqual(rec(dirs, T)!.lines, [])
@@ -404,39 +404,39 @@ test('change 4: createAgentsSession resuming with no mode passed comes back in t
   for (const [mode, want] of CHANGE4_TABLE) {
     // The same id: its patch says the mode.
     const R = sid()
-    addSession(r, dirs, R, { permissionMode: mode, state: 'ended' })
-    if (mode === undefined) delete (r.host.getSession(R) as any).permissionMode
+    addSession(r, dirs, R, { askMode: mode, condition: 'over' })
+    if (mode === undefined) delete (r.host.getSession(R) as any).askMode
     assert.deepEqual(await resumeOnce(R, R), [['--bg', '--resume', R, '--permission-mode', want]], String(mode))
     const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
-    assert.equal(patch.permissionMode, want)
-    assert.equal(r.host.getSession(R)!.permissionMode, want)
+    assert.equal(patch.askMode, want)
+    assert.equal(r.host.getSession(R)!.askMode, want)
   }
   // The managed record's mode when the session record has none; null and '' passed are no mode.
   for (const [mode, want] of CHANGE4_TABLE) {
     const R = sid()
-    addSession(r, dirs, R, { state: 'ended' })
-    delete (r.host.getSession(R) as any).permissionMode
+    addSession(r, dirs, R, { condition: 'over' })
+    delete (r.host.getSession(R) as any).askMode
     r.cfg.managed.set(R, { id: R, cwd: dirs.work, providerId: 'anthropic', model: null, permissionMode: mode, createdAt: 1 })
     assert.deepEqual(await resumeOnce(R, R, mode === 'plan' ? null : ''), [['--bg', '--resume', R, '--permission-mode', want]], `managed ${mode}`)
-    assert.equal(r.host.getSession(R)!.permissionMode, want)
+    assert.equal(r.host.getSession(R)!.askMode, want)
   }
   // The job runs as another session: the new session gets the mode it comes back in.
   for (const [mode, want] of [['plan', 'plan'], ['bypassPermissions', 'default']]) {
     const R = sid()
-    addSession(r, dirs, R, { permissionMode: mode, state: 'idle' })
+    addSession(r, dirs, R, { askMode: mode, condition: 'resting' })
     const C = sid()
     assert.deepEqual(await resumeOnce(R, C), [['--bg', '--resume', R, '--permission-mode', want]])
-    assert.equal(r.host.getSession(C)!.permissionMode, want)
-    assert.equal(r.host.getSession(R)!.permissionMode, mode, 'the source is untouched')
+    assert.equal(r.host.getSession(C)!.askMode, want)
+    assert.equal(r.host.getSession(R)!.askMode, mode, 'the source is untouched')
   }
   // A mode the caller passes is used as it is.
   const G = sid()
-  addSession(r, dirs, G, { permissionMode: 'plan', state: 'ended' })
+  addSession(r, dirs, G, { askMode: 'plan', condition: 'over' })
   assert.deepEqual(await resumeOnce(G, G, 'bypassPermissions'), [['--bg', '--resume', G, '--permission-mode', 'bypassPermissions']])
-  assert.equal(r.host.getSession(G)!.permissionMode, 'bypassPermissions')
+  assert.equal(r.host.getSession(G)!.askMode, 'bypassPermissions')
   const C2 = sid()
   assert.deepEqual(await resumeOnce(G, C2, 'acceptEdits'), [['--bg', '--resume', G, '--permission-mode', 'acceptEdits']])
-  assert.equal(r.host.getSession(C2)!.permissionMode, 'acceptEdits')
+  assert.equal(r.host.getSession(C2)!.askMode, 'acceptEdits')
 })
 
 test('change 4: createAgentsSession for a brand-new job with no mode passed has no --permission-mode (unchanged)', async () => {
@@ -447,5 +447,5 @@ test('change 4: createAgentsSession for a brand-new job with no mode passed has 
   const n = bgCalls().length
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, prompt: 'go', permissionMode: '' }), S)
   assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--', 'go']])
-  assert.equal(r.host.getSession(S)!.permissionMode, 'default')
+  assert.equal(r.host.getSession(S)!.askMode, 'default')
 })

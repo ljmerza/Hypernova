@@ -75,6 +75,9 @@ import { knownSecret } from './debug-scrub.ts'
 import { openServers, wsTiming } from './http/server.ts'
 import { openDoor } from './legacy-door.ts'
 
+/** The debug log's state as the apps read it (the overview's `computer.tracing`, ServerDebug rows). */
+const tracingOf = (v: { on: boolean; until: number | null }) => ({ engaged: v.on, endTime: v.until })
+
 /** The wire's version (GET /api/health's wireVersion, the Protocol header): 2 since the names changed. The legacy door's GET /v1/health still says 1. */
 const WIRE_VERSION = 2
 import { statusRoute } from './claude-status.ts'
@@ -109,7 +112,11 @@ const pairing = openPairing({
   env: (name) => process.env[name],
   randomToken: (bytes) => randomToken(bytes),
   knownSecret: (v) => knownSecret(v),
-  lanInfo: () => lan.lanInfo(),
+  // The pairing piece takes the listener's facts under its own names (the pairing link keeps its words).
+  lanInfo: () => {
+    const l = lan.lanInfo()
+    return l ? { port: l.listenOn, addresses: l.ips, fingerprint: l.certHash } : null
+  },
   serverFingerprint: () => tls.serverIdentity()?.fingerprint ?? null,
   advertised: () => lan.advertised(),
   pickLanAddress: (a) => lan.pickLanAddress(a),
@@ -125,7 +132,8 @@ const pairing = openPairing({
   forgetDevice: (id) => servers.forgetDevice(id),
   certReplaced: (id, fp) => servers.certReplaced(id, fp),
   issueDeviceCert: (id, csr) => tls.issueDeviceCert(id, csr),
-  tlsRefusal: (e) => (e instanceof tls.TlsError ? { code: e.code, message: e.message } : null),
+  // tls.ts names its refusals as the apps read them; the pairing piece asks by the reason itself.
+  tlsRefusal: (e) => (e instanceof tls.TlsError ? { code: e.code === 'cert_request_wrong' ? 'bad_csr' : 'no_tls', message: e.message } : null),
   broadcast: (msg) => hub.broadcast(msg),
   sendFile: (req, res, f, download, name) => files.sendChecked(req, res, as(f), download, name),
   log: (...parts) => log(...parts),
@@ -173,7 +181,7 @@ const settingsPiece = openSettings({
   appInfo: () => pairing.appInfo(),
   filesState: () => files.filesState(),
   updateView: () => updateView(),
-  debugView: () => debugView(),
+  debugView: () => tracingOf(debugView()),
   codexState: () => codex.codexState(),
   claudeStartMode: () => startMode('claude'),
   updateNotice: (agent, version) => updateNotice(agent, version),
@@ -197,7 +205,7 @@ const settingsPiece = openSettings({
   checkReleaseNow: () => checkReleaseNow(),
   setLanAccess: (on) => lan.setLanAccess(on),
   debugHours: DEBUG_HOURS,
-  setDebug: (on, hours, by) => setDebug(on, hours, by),
+  setDebug: (on, hours, by) => tracingOf(setDebug(on, hours, by)),
   onDebugChange: (f) => onDebugChange(f),
   startAgentUpdates: (onChange, daily, notice) => startAgentUpdates(onChange, daily, notice),
   refreshCodexAccount: () => codex.refreshCodexAccount(),
@@ -215,7 +223,7 @@ const settingsPiece = openSettings({
   undoChange: (body) => as(undoChange(body)),
   settingsForm: (agent, models) => settingsForm(agent, as(models)),
   changeFormSetting: (body, models) => as(changeFormSetting(body, as(models))),
-  undoFormChange: (body) => undoFormChange(body),
+  undoFormChange: (body) => as(undoFormChange(body)),
   versionRoute: (path, method, url, res, json, deps) => versionRoute(path, method, url, res, json, deps),
   mcpRoute: (path, method, url, res, json, deps) => mcpRoute(path, method, url, res, json, deps),
   extrasRoute: (path, method, url, res, json, deps) => extrasRoute(path, method, url, res, json, deps),
@@ -245,7 +253,10 @@ const settingsPiece = openSettings({
   maxClientLog: clientLogs.MAX_CLIENT_LOG,
   isClientLogType: (type) => clientLogs.isClientLogType(type),
   takeClientLogSlot: (deviceId) => clientLogs.takeClientLogSlot(deviceId),
-  saveClientLog: (deviceId, body) => clientLogs.saveClientLog(deviceId, body),
+  saveClientLog: async (deviceId, body) => {
+    const l = await clientLogs.saveClientLog(deviceId, body)
+    return { location: l.path, handle: l.name, byteCount: l.size, moment: l.at }
+  },
   listDir: (p) => files.listDir(p),
   listFolders: (p, hidden) => files.listFolders(p, hidden),
   downloadMax: files.DOWNLOAD_MAX,
@@ -264,9 +275,9 @@ const sending = openSending({
   exists: (p) => existsSync(p),
   isDir: (p) => isDir(p),
   getSession: (id) => as(hub.getSession(id)),
-  sessionView: (id) => hub.listSessions().find((s) => s.id === id),
+  sessionView: (id) => hub.listSessions().find((s) => s.ref === id),
   upsertSession: (id, patch) => void hub.upsertSession(id, as(patch)),
-  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.sessionId === id),
+  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.chatRef === id),
   isLiveTerminal: (id) => hub.isLiveTerminal(id),
   isRestarting: (id) => hub.isRestarting(id),
   markRestarting: (id, pid, ms) => hub.markRestarting(id, pid, ms),
@@ -320,7 +331,7 @@ const sending = openSending({
   bypassBlockedByRoot: () => bypassBlockedByRoot(),
   allowedPath: (p) => files.allowedPath(p),
   folderOpens: (p) => files.folderOpens(p),
-  createProject: (name, git) => createProject(name, git),
+  createProject: (name, git) => ({ path: createProject(name, git).location }),
   attachDir: attach.ATTACH_DIR,
   attachmentFile: (p) => !!attach.attachmentFile(p),
   withAttachments: (text, list) => attach.withAttachments(text, list),
@@ -348,11 +359,11 @@ const sessionRoutes = openSessionRoutes({
   broadcast: (msg) => hub.broadcast(msg),
   getSession: (id) => as(hub.getSession(id)),
   listSessions: () => as(hub.listSessions()),
-  sessionView: (id) => hub.listSessions().find((s) => s.id === id),
+  sessionView: (id) => hub.listSessions().find((s) => s.ref === id),
   upsertSession: (id, patch) => void hub.upsertSession(id, as(patch)),
   events: (rec) => as(hub.ensureParsed(as(rec)).events),
   tail: (text, max) => tail(text, max),
-  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.sessionId === id),
+  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.chatRef === id),
   isLiveTerminal: (id) => hub.isLiveTerminal(id),
   isSdk: (id) => store.isSdk(id),
   isCodex: (id) => codex.isCodex(id),
@@ -411,7 +422,10 @@ const sessionRoutes = openSessionRoutes({
   sessionRules: (id) => [...hub.sessionAllowedTools(id), ...hub.sessionAlwaysRules(id)],
   rulesInEffect: (cwd, session) => as(rulesInEffect(cwd, session)),
   maskRule: (rule) => maskedRule(rule).shown,
-  allowSeveral: (id, askIds, by) => hub.allowSeveral(id, askIds, by),
+  allowSeveral: (id, askIds, by) => {
+    const r = hub.allowSeveral(id, askIds, by)
+    return r ? { granted: r.allowed, vanished: r.gone } : null
+  },
   readAlwaysChoice: (body) => readAlwaysChoice(body),
   answerApproval: (id, ans, by) => hub.answerApproval(id, as(ans), by),
   noteDecision: (call) => noteDecision({ deviceId: call.deviceId, local: call.admin }),

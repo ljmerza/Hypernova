@@ -168,8 +168,8 @@ export function listen(addClient: (c: { send(text: string): void }) => () => voi
   return { got, since: (from) => got.slice(from), remove }
 }
 
-export const sessionMsgs = (msgs: any[], id: string): any[] => msgs.filter((m) => m?.t === 'session' && m.session?.id === id)
-export const eventMsgs = (msgs: any[], id: string): any[] => msgs.filter((m) => m?.t === 'event' && m.sessionId === id)
+export const sessionMsgs = (msgs: any[], id: string): any[] => msgs.filter((m) => m?.topic === 'chat.changed' && m.chat?.ref === id)
+export const eventMsgs = (msgs: any[], id: string): any[] => msgs.filter((m) => m?.topic === 'post.added' && m.chatRef === id)
 
 /** Runs [f] with Date.now reading [ms] ahead, and always puts the real one back. */
 export function withClockAhead<T>(ms: number, f: () => T): T {

@@ -302,7 +302,7 @@ export function transcriptPathFor(cwd: string, id: string): string {
   return records.transcriptPathFor(cwd, id)
 }
 export function view(r: Rec): Session {
-  return records.view(raw(r)) as Session
+  return records.view(raw(r)) as unknown as Session
 }
 export function getSession(id: string): Rec | undefined {
   const r = records.getSession(id)
@@ -312,7 +312,7 @@ export function listSessionRecs(): Rec[] {
   return records.listSessionRecs().map(asRec)
 }
 export function listSessions(): Session[] {
-  return records.listSessions() as Session[]
+  return records.listSessions() as unknown as Session[]
 }
 export function upsertSession(id: string, patch: Partial<Rec> & { workFolder?: string }): Rec {
   return asRec(records.upsertSession(id, patch as never))

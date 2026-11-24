@@ -196,12 +196,12 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
     const container = Boolean(m.wsl?.container)
     rows.push({
       name: 'lan', mark: 'warn',
-      text: `Local network route on port ${st.lan.port}, but behind ${container ? 'the container’s' : 'WSL’s NAT'} network no phone can reach it`,
+      text: `Local network route on port ${st.lan.listenOn}, but behind ${container ? 'the container’s' : 'WSL’s NAT'} network no phone can reach it`,
       fix: `hypernova lan off${container ? '' : '   (or mirrored networking, below)'}`,
     })
   } else if (st?.lan) {
     const publicOnes = ownIpv4Addresses().filter((a) => host.isPublicIpv4(a))
-    const text = `Local network route on port ${st.lan.port}${publicOnes.length ? ` (${publicOnes.join(', ')})` : ''}, device certificates required`
+    const text = `Local network route on port ${st.lan.listenOn}${publicOnes.length ? ` (${publicOnes.join(', ')})` : ''}, device certificates required`
     rows.push(publicOnes.length
       ? { name: 'lan', mark: 'warn', text, fix: `This server has a public address (${publicOnes.join(', ')}): turn the local route off unless the phone shares its network:\n  hypernova lan off` }
       : { name: 'lan', mark: 'ok', text })
@@ -212,7 +212,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   // 14. Claude Code.
   const claude = findClaude(m, host)
   const codex: CodexFacts | null | undefined = st?.codex
-  const codexAlone = !claude && Boolean(codex?.available)
+  const codexAlone = !claude && Boolean(codex?.present)
   if (codexAlone) {
     rows.push({ name: 'claude', mark: 'info', text: 'Claude Code isn’t installed: Hypernova works with Codex here.', fix: 'To add it: hypernova setup (Anthropic’s installer)' })
   } else if (!claude) {

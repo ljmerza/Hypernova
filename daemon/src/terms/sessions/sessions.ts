@@ -93,11 +93,11 @@ function activityOf(menu: Menu): string {
   const p = menu.permission
   if (!p) return ''
   let text: string
-  if (typeof p.command === 'string' && p.command !== '') {
-    const line = p.command.split('\n')[0].trim()
-    text = menu.title ? `${menu.title}: ${line}` : line
+  if (typeof p.invocation === 'string' && p.invocation !== '') {
+    const line = p.invocation.split('\n')[0].trim()
+    text = menu.heading ? `${menu.heading}: ${line}` : line
   } else {
-    text = p.question
+    text = p.inquiry
   }
   return cut(text, ACTIVITY_MAX)
 }
@@ -153,7 +153,7 @@ export function openSessions(host: SessionsHost): Sessions {
 
   /** The session a holder shows: the session whose term it is, else what the holders piece says. */
   function sessionOfTerm(termId: string): string | null {
-    for (const s of host.listSessions()) if (s.term?.id === termId) return s.id
+    for (const s of host.listSessions()) if (s.tty?.ref === termId) return s.ref
     return H().sessionOf(termId)
   }
 
@@ -386,14 +386,14 @@ export function openSessions(host: SessionsHost): Sessions {
   function maskMenu(menu: Menu): Menu {
     const out: Menu = {
       ...menu,
-      title: mask(menu.title),
-      body: Array.isArray(menu.body) ? menu.body.map(l => mask(l)) : menu.body,
-      options: Array.isArray(menu.options) ? menu.options.map(o => ({ ...o, label: mask(o.label), detail: mask(o.detail) })) : menu.options,
-      alt: menu.alt ? { ...menu.alt, label: mask(menu.alt.label), enter: mask(menu.alt.enter) } : menu.alt,
-      steps: menu.steps ? { ...menu.steps, labels: Array.isArray(menu.steps.labels) ? menu.steps.labels.map(l => mask(l)) : menu.steps.labels } : menu.steps,
+      heading: mask(menu.heading),
+      mainText: Array.isArray(menu.mainText) ? menu.mainText.map(l => mask(l)) : menu.mainText,
+      alternatives: Array.isArray(menu.alternatives) ? menu.alternatives.map(o => ({ ...o, caption: mask(o.caption), subline: mask(o.subline) })) : menu.alternatives,
+      alternate: menu.alternate ? { ...menu.alternate, label: mask(menu.alternate.label), enter: mask(menu.alternate.enter) } : menu.alternate,
+      pages: menu.pages ? { ...menu.pages, captions: Array.isArray(menu.pages.captions) ? menu.pages.captions.map(l => mask(l)) : menu.pages.captions } : menu.pages,
     }
     if (menu.permission) {
-      out.permission = { ...menu.permission, tool: mask(menu.permission.tool), question: mask(menu.permission.question) }
+      out.permission = { ...menu.permission, function: mask(menu.permission.function), inquiry: mask(menu.permission.inquiry) }
     }
     return out
   }
@@ -403,34 +403,34 @@ export function openSessions(host: SessionsHost): Sessions {
    * while it stays, and its words masked (Change 5), a permission dialog's command excepted.
    */
   function showing(s: LiveSession, menu: Menu, now: number): Menu {
-    const had = s.menu && s.menu.id === menu.id ? s.menu : null
+    const had = s.dialog && s.dialog.ref === menu.ref ? s.dialog : null
     const out: Menu = maskMenu(menu)
     if (menu.permission && out.permission) {
       let why: unknown = null
-      if ((menu.permission.why ?? null) !== null) {
-        why = maskWhy(menu.permission.why)
+      if ((menu.permission.because ?? null) !== null) {
+        why = maskWhy(menu.permission.because)
       } else if (had) {
         // Kept from the same showing: already masked.
-        why = had.permission?.why ?? null
-      } else if (/^bash/i.test(menu.permission.tool ?? '') && nonEmpty(menu.permission.command)) {
+        why = had.permission?.because ?? null
+      } else if (/^bash/i.test(menu.permission.function ?? '') && nonEmpty(menu.permission.invocation)) {
         try {
-          why = maskWhy(host.whyOfCommand(s, menu.permission.command) ?? null)
+          why = maskWhy(host.whyOfCommand(s, menu.permission.invocation) ?? null)
         } catch {
           why = null
         }
       }
-      out.permission = { ...out.permission, why }
+      out.permission = { ...out.permission, because: why }
     }
-    out.shownAt = had && typeof had.shownAt === 'number' ? had.shownAt : now
+    out.appearTime = had && typeof had.appearTime === 'number' ? had.appearTime : now
     return out
   }
 
   function logFirstPrompt(s: LiveSession, menu: Menu): void {
-    if (s.menu && s.menu.id === menu.id) return
+    if (s.dialog && s.dialog.ref === menu.ref) return
     if (fileExists(s.transcriptPath)) return
     const kind = menu.submit !== null && menu.submit !== undefined ? 'checklist' : menu.permission ? 'permission' : 'menu'
-    const terminal = host.agentJobOf(s.id) ? 'claude agents job' : 'shared terminal'
-    host.log('menu before the first prompt in', first8(s.id), `(${kind} of ${menu.options.length}, ${terminal}, ${s.state})`)
+    const terminal = host.agentJobOf(s.ref) ? 'claude agents job' : 'shared terminal'
+    host.log('menu before the first prompt in', first8(s.ref), `(${kind} of ${menu.alternatives.length}, ${terminal}, ${s.condition})`)
   }
 
   // -------------------------------------------------------------------------
@@ -447,15 +447,15 @@ export function openSessions(host: SessionsHost): Sessions {
   }
 
   async function lookAt(s: LiveSession): Promise<void> {
-    const termId = s.term?.id ?? null
+    const termId = s.tty?.ref ?? null
     if (termId && menusQuiet.has(termId)) return
-    if (!termId || s.state === 'ended' || host.isCodex(s)) {
-      lastLook.delete(s.id)
-      if (s.menu || s.loginScreen) host.upsertSession(s.id, { menu: null, loginScreen: false })
+    if (!termId || s.condition === 'over' || host.isCodex(s)) {
+      lastLook.delete(s.ref)
+      if (s.dialog || s.loginScreen) host.upsertSession(s.ref, { dialog: null, loginScreen: false })
       return
     }
     // A `claude attach` that drifted is read as a blank screen (learned rule 3).
-    const drifted = isAttach(termId) && attachDrifted(termId, s.id)
+    const drifted = isAttach(termId) && attachDrifted(termId, s.ref)
     let L: string[]
     if (drifted) {
       L = []
@@ -464,11 +464,11 @@ export function openSessions(host: SessionsHost): Sessions {
       if (got === null) return
       L = got
     }
-    const id = s.id
+    const id = s.ref
     const now = Date.now()
 
     // 1. Tokens.
-    if (!drifted && s.state === 'working') {
+    if (!drifted && s.condition === 'busy') {
       const box = findBox(L)
       const sp = box ? readSpinner(box.above) : null
       if (sp && typeof sp.tokens === 'number') host.noteScreenTokens(id, sp.tokens, sp.seconds)
@@ -476,46 +476,46 @@ export function openSessions(host: SessionsHost): Sessions {
     // 2. The menu.
     const read = drifted ? null : host.readMenu(L)
     // 3. Dialogs on screen.
-    if (!drifted) host.noteDialogOnScreen(id, read?.permission ? { command: read.permission.command } : null)
+    if (!drifted) host.noteDialogOnScreen(id, read?.permission ? { command: read.permission.invocation } : null)
     // 4. Sign-in.
     const login = drifted ? false : signingIn(L)
     if (login !== !!s.loginScreen) host.upsertSession(id, { loginScreen: login })
     // 5. Trial ended.
-    if (read && host.trialEnded(read.title) && host.isSubscription(s.providerId)) host.noteTrialEnded(now, id)
+    if (read && host.trialEnded(read.heading) && host.isSubscription(s.backendRef)) host.noteTrialEnded(now, id)
     const sawPermission = !!read?.permission
     // 6. An open approval wins.
     const menu = read && host.pendingApprovals(s) > 0 ? null : read
 
     if (!menu) {
       // 7. No menu.
-      if (s.menu) {
-        const wasPermission = !!s.menu.permission
-        const patch: Record<string, unknown> = { menu: null }
-        if (wasPermission && s.state === 'needs_you' && host.pendingApprovals(s) === 0) {
-          patch.state = 'working'
-          patch.activity = null
+      if (s.dialog) {
+        const wasPermission = !!s.dialog.permission
+        const patch: Record<string, unknown> = { dialog: null }
+        if (wasPermission && s.condition === 'your_turn' && host.pendingApprovals(s) === 0) {
+          patch.condition = 'busy'
+          patch.busyWith = null
         }
         host.upsertSession(id, patch)
       }
-    } else if (menu.id === lastLook.get(id) || menu.id === s.menu?.id) {
+    } else if (menu.ref === lastLook.get(id) || menu.ref === s.dialog?.ref) {
       // 8. It held still: it goes on.
       const shown = showing(s, menu, now)
       logFirstPrompt(s, menu)
       const patch: Record<string, unknown> = {}
-      if (!sameJson(s.menu, shown)) patch.menu = shown
-      if (menu.permission && s.state !== 'needs_you') {
-        patch.state = 'needs_you'
-        patch.activity = host.maskText(activityOf(shown))
-        patch.lastActivityAt = now
+      if (!sameJson(s.dialog, shown)) patch.dialog = shown
+      if (menu.permission && s.condition !== 'your_turn') {
+        patch.condition = 'your_turn'
+        patch.busyWith = host.maskText(activityOf(shown))
+        patch.recentTime = now
       }
       if (Object.keys(patch).length > 0) host.upsertSession(id, patch)
     }
     // 9. This look's menu, for the next.
-    lastLook.set(id, read ? read.id : null)
+    lastLook.set(id, read ? read.ref : null)
     // 10. The dialog and its card.
     if (!drifted) {
       const after = host.getSession(id) ?? s
-      host.noteTermDialog(id, sawPermission, !!after.menu?.permission)
+      host.noteTermDialog(id, sawPermission, !!after.dialog?.permission)
     }
   }
 
@@ -533,7 +533,7 @@ export function openSessions(host: SessionsHost): Sessions {
     }
     const readNow = async (): Promise<Menu | null> => {
       const m = await readAny()
-      return m && m.id === menuId ? m : null
+      return m && m.ref === menuId ? m : null
     }
     const press = (k: string) => H().pressKeys(termId, k)
     const arrow = async (k: string) => {
@@ -546,12 +546,12 @@ export function openSessions(host: SessionsHost): Sessions {
     const sid = sessionOfTerm(termId)
 
     if (pick.move !== undefined || pick.step !== undefined) {
-      if (!menu.steps) return moved
-      const n = menu.steps.labels.length
+      if (!menu.pages) return moved
+      const n = menu.pages.captions.length
       const step = pick.step
       if (step !== undefined && (!Number.isInteger(step) || step < 0 || step > n)) return moved
       if (pick.move !== undefined && pick.move !== -1 && pick.move !== 1) return moved
-      if (/^type something/i.test(menu.options[menu.cursor]?.label ?? '')) await arrow(KEY.up)
+      if (/^type something/i.test(menu.alternatives[menu.caret]?.caption ?? '')) await arrow(KEY.up)
       if (step === undefined) {
         await arrow(pick.move === -1 ? KEY.left : KEY.right)
       } else {
@@ -562,58 +562,58 @@ export function openSessions(host: SessionsHost): Sessions {
       return { ok: true }
     }
 
-    if (pick.cancel) {
+    if (pick.backOut) {
       press(KEY.esc)
       takeOff(sid)
       return { ok: true }
     }
 
-    if (typeof pick.choice !== 'number' || !Number.isInteger(pick.choice) || !menu.options[pick.choice]) return moved
-    const label = menu.options[pick.choice].label
-    const scrolls = menu.more
-    const title = menu.title
-    let target = pick.choice
+    if (typeof pick.selection !== 'number' || !Number.isInteger(pick.selection) || !menu.alternatives[pick.selection]) return moved
+    const label = menu.alternatives[pick.selection].caption
+    const scrolls = menu.beyondShown
+    const title = menu.heading
+    let target = pick.selection
     let rounds = 0
-    while (menu.cursor !== target) {
+    while (menu.caret !== target) {
       if (rounds++ >= ANSWER_ROUNDS) return moved
       if (termDrifted(termId)) return gone
-      const delta = target - menu.cursor
+      const delta = target - menu.caret
       for (let i = 0; i < Math.abs(delta); i++) await arrow(delta > 0 ? KEY.down : KEY.up)
       await sleep(ROW_MS)
       // A list that scrolls shows other rows, and so reads with another id: the same list is the one
       // with its title still there and the option found by its label. Any other menu: gone.
       const again: Menu | null = scrolls ? await readAny() : await readNow()
-      if (!again || (again.id !== menuId && (!again.more || again.title !== title))) return gone
+      if (!again || (again.ref !== menuId && (!again.beyondShown || again.heading !== title))) return gone
       menu = again
-      if (menu.more) {
-        target = menu.options.findIndex(o => o.label === label)
+      if (menu.beyondShown) {
+        target = menu.alternatives.findIndex(o => o.caption === label)
         if (target < 0) return moved
-      } else if (!menu.options[target]) {
+      } else if (!menu.alternatives[target]) {
         return moved
       }
     }
     if (termDrifted(termId)) return gone
-    press(pick.alt && menu.alt ? menu.alt.key : KEY.enter)
+    press(pick.alternate && menu.alternate ? menu.alternate.key : KEY.enter)
 
     // A checklist's row stays with its tick changed.
-    const row = menu.options[menu.cursor]
-    if (menu.submit !== null && menu.submit !== undefined && row && row.checked !== undefined) {
-      const was = row.checked
-      const at = menu.cursor
-      const shownId = menu.id
+    const row = menu.alternatives[menu.caret]
+    if (menu.submit !== null && menu.submit !== undefined && row && row.ticked !== undefined) {
+      const was = row.ticked
+      const at = menu.caret
+      const shownId = menu.ref
       let last: Menu | null = menu
       for (let i = 0; i < TICK_LOOKS; i++) {
         await sleep(TICK_LOOK_MS)
         const m = await readAny()
-        last = m && m.id === shownId ? m : null
+        last = m && m.ref === shownId ? m : null
         if (!last) break
-        if (last.options[at]?.checked !== was) break
+        if (last.alternatives[at]?.ticked !== was) break
       }
       if (last && sid) {
         const s = host.getSession(sid)
         if (s) {
-          host.upsertSession(sid, { menu: showing(s, last, Date.now()) })
-          lastLook.set(sid, last.id)
+          host.upsertSession(sid, { dialog: showing(s, last, Date.now()) })
+          lastLook.set(sid, last.ref)
         }
         return { ok: true }
       }
@@ -627,7 +627,7 @@ export function openSessions(host: SessionsHost): Sessions {
     if (!sid) return
     lastLook.delete(sid)
     const s = host.getSession(sid)
-    if (s && s.menu) host.upsertSession(sid, { menu: null })
+    if (s && s.dialog) host.upsertSession(sid, { dialog: null })
   }
 
   // -------------------------------------------------------------------------
@@ -688,7 +688,7 @@ export function openSessions(host: SessionsHost): Sessions {
     try {
       if (!host.claudeAgentsOn()) return
       const s = host.getSession(sessionId)
-      if (!s || s.state === 'ended') return
+      if (!s || s.condition === 'over') return
       const job = host.agentJobOf(sessionId)
       if (!job) return
       if (attaching.has(sessionId)) return
@@ -696,7 +696,7 @@ export function openSessions(host: SessionsHost): Sessions {
       if (have && H().has(have) && !attachDrifted(have, sessionId)) return
       attaching.add(sessionId)
       try {
-        const id = await attachAgentsTerm(sessionId, s.cwd, job)
+        const id = await attachAgentsTerm(sessionId, s.workFolder, job)
         if (id === null) host.log('claude attach for a handed-back ask of', first8(sessionId), 'didn’t open')
       } catch (e) {
         host.log('claude attach for a handed-back ask failed', e)
@@ -710,10 +710,10 @@ export function openSessions(host: SessionsHost): Sessions {
 
   function attachWaitingJobs(): void {
     for (const s of host.listSessions()) {
-      if (s.state === 'ended') continue
+      if (s.condition === 'over') continue
       if (host.pendingApprovals(s) > 0) continue
       if (regOfSession(s)?.status !== 'waiting') continue
-      void watchHandedBack(s.id)
+      void watchHandedBack(s.ref)
     }
   }
 
@@ -724,7 +724,7 @@ export function openSessions(host: SessionsHost): Sessions {
    */
   function comebackMode(given: string | null | undefined, source: string): string {
     if (nonEmpty(given)) return given
-    const s = host.getSession(source)?.permissionMode
+    const s = host.getSession(source)?.askMode
     const mode = typeof s === 'string' ? s : host.getManaged(source)?.permissionMode
     return typeof mode === 'string' && COMEBACK_MODES.has(mode) ? mode : 'default'
   }
@@ -773,20 +773,20 @@ export function openSessions(host: SessionsHost): Sessions {
     // 5.
     host.noteAgentJob(sid, job)
     const now = Date.now()
-    const base = { cwd: o.cwd, origin: 'terminal', state: 'starting', activity: null, stoppedForAway: false, lastActivityAt: now }
+    const base = { workFolder: o.cwd, startedIn: 'tty', condition: 'launching', busyWith: null, pausedAway: false, recentTime: now }
     let rec: LiveSession
     if (nonEmpty(o.resume) && sid === o.resume) {
-      rec = host.upsertSession(sid, { ...base, pid: null, permissionMode: resumeMode })
+      rec = host.upsertSession(sid, { ...base, pid: null, askMode: resumeMode })
     } else {
       const fromPrompt = hasWords(o.prompt) ? host.promptTitle(o.prompt) : null
       const patch: Record<string, unknown> = {
         ...base,
-        title: nonEmpty(fromPrompt) ? cut(fromPrompt, TITLE_MAX) : 'New session',
-        model: nonEmpty(o.model) ? o.model : null,
-        permissionMode: resumeMode ?? (nonEmpty(o.permissionMode) ? o.permissionMode : 'default'),
-        createdAt: now,
+        heading: nonEmpty(fromPrompt) ? cut(fromPrompt, TITLE_MAX) : 'New session',
+        llm: nonEmpty(o.model) ? o.model : null,
+        askMode: resumeMode ?? (nonEmpty(o.permissionMode) ? o.permissionMode : 'default'),
+        madeTime: now,
       }
-      if (nonEmpty(o.effort)) patch.effort = o.effort
+      if (nonEmpty(o.effort)) patch.depth = o.effort
       rec = host.upsertSession(sid, patch)
     }
     host.ensureParsed(rec)
@@ -824,10 +824,10 @@ export function openSessions(host: SessionsHost): Sessions {
     const managed = resume ? host.getManaged(resume) : undefined
     // 2. The provider (a deleted one throws).
     const providerId = o.providerId !== undefined ? o.providerId
-      : resume ? (managed?.providerId ?? existing?.providerId ?? undefined) : undefined
+      : resume ? (managed?.providerId ?? existing?.backendRef ?? undefined) : undefined
     const provider = host.useProvider(providerId)
     const id = resume ?? randomUUID()
-    const oldProvider = managed?.providerId ?? existing?.providerId ?? 'anthropic'
+    const oldProvider = managed?.providerId ?? existing?.backendRef ?? 'anthropic'
     // A provider given when resuming is a move, even to the same one (change 1).
     const moving = !!resume && o.providerId !== undefined
     // A session that comes back always gets a mode (change 4); a new one only the one given.
@@ -851,7 +851,7 @@ export function openSessions(host: SessionsHost): Sessions {
     if (nonEmpty(o.effort)) {
       args.push('--effort', o.effort)
     } else if ((o.effort === undefined || o.effort === null) && resume) {
-      const last = existing?.effort ?? managed?.effort
+      const last = existing?.depth ?? managed?.effort
       if (provider.builtIn && host.isClaudeEffort(last)) args.push('--effort', last)
     }
     const context = nonEmpty(o.context) ? o.context : resume && nonEmpty(managed?.context) ? managed.context : null
@@ -879,38 +879,40 @@ export function openSessions(host: SessionsHost): Sessions {
       } else {
         const m: Managed = {
           id, cwd: o.cwd, providerId: provider.id, model: null, permissionMode: 'default',
-          createdAt: typeof existing?.createdAt === 'number' ? existing.createdAt : now,
+          createdAt: typeof existing?.madeTime === 'number' ? existing.madeTime : now,
           engine: 'term', providerAt: now, providerFrom: oldProvider,
         }
-        if (typeof existing?.title === 'string') m.title = existing.title
+        if (typeof existing?.heading === 'string') m.title = existing.heading
         host.saveManaged(m)
       }
     }
 
     // 6. Start it.
-    const origin = existing?.origin === 'terminal' || existing?.origin === 'hypernova' ? existing.origin : 'hypernova'
+    // The session's own word (`startedIn`) on the session; the holders' own word (`origin`) for the holder.
+    const startedIn = existing?.startedIn === 'tty' || existing?.startedIn === 'this_app' ? existing.startedIn : 'this_app'
+    const origin = startedIn === 'tty' ? 'terminal' : 'hypernova'
     const termId = H().startTermSession({ sessionId: id, cwd: o.cwd, args, env: host.providerEnv(provider), origin })
     started.set(id, termId)
 
     // 7. The session.
     const patch: Record<string, unknown> = {
-      cwd: o.cwd, origin, state: 'starting', activity: null, stoppedForAway: false, lastActivityAt: now,
+      workFolder: o.cwd, startedIn, condition: 'launching', busyWith: null, pausedAway: false, recentTime: now,
     }
     if (resume) {
       patch.pid = null
-      patch.permissionMode = permissionMode
+      patch.askMode = permissionMode
       if (moving) {
-        patch.providerId = provider.id
-        patch.model = null
-        patch.blocked = null
+        patch.backendRef = provider.id
+        patch.llm = null
+        patch.heldUp = null
       }
     } else {
-      patch.title = title
-      patch.providerId = provider.id
-      patch.model = nonEmpty(o.model) ? o.model : null
-      patch.permissionMode = permissionMode ?? 'default'
-      patch.createdAt = now
-      if (nonEmpty(o.effort)) patch.effort = o.effort
+      patch.heading = title
+      patch.backendRef = provider.id
+      patch.llm = nonEmpty(o.model) ? o.model : null
+      patch.askMode = permissionMode ?? 'default'
+      patch.madeTime = now
+      if (nonEmpty(o.effort)) patch.depth = o.effort
     }
     const rec = host.upsertSession(id, patch)
     host.ensureParsed(rec)

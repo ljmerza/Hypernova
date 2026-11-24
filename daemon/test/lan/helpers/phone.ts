@@ -1,6 +1,6 @@
 // A test phone for the whole server: its keys and certificate requests (openssl), its calls over the
 // local-network listener (HTTPS with the server's certificate pinned, its device certificate when it has one),
-// its calls on the loopback APIs with headers of the test's choosing, and its WebSockets. No product import.
+// its calls on the loopback APIs with headers of the test's choosing, and its WebSockets. No product import (only host/e2e.ts's protocolHeaders).
 import { execFileSync } from 'node:child_process'
 import { createHash, X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -12,6 +12,7 @@ import { connect as netConnect } from 'node:net'
 import type { TLSSocket } from 'node:tls'
 import { join } from 'node:path'
 import WebSocket from 'ws'
+import { protocolHeaders } from '../../helpers/e2e.ts'
 
 const OPENSSL = '/usr/bin/openssl'
 let made = 0
@@ -90,12 +91,13 @@ export type LanCall = {
   pin?: string
 }
 
-/** One HTTPS request over the local-network listener, as the phone app makes it. */
+/** One HTTPS request over the local-network listener, as the phone app makes it (`Protocol: 2` on `/api/…` paths). */
 export function lanCall(o: LanCall): Promise<Reply> {
   const host = o.host ?? '127.0.0.1'
   const sent = o.body === undefined ? undefined : typeof o.body === 'string' ? o.body : JSON.stringify(o.body)
   const headers: Record<string, string | number> = {
     host: o.hostHeader ?? (host.includes(':') ? `[${host}]:${o.port}` : `${host}:${o.port}`),
+    ...protocolHeaders(o.method ?? 'GET', o.path),
     ...(o.headers ?? {}),
   }
   if (o.token) headers.authorization = `Bearer ${o.token}`
@@ -140,7 +142,7 @@ export function lanCall(o: LanCall): Promise<Reply> {
 /** One plain HTTP request to a loopback API, with headers of the test's choosing (a proxy's, say). */
 export function loopbackCall(o: { port: number; method?: string; path: string; token?: string | null; headers?: Record<string, string>; body?: unknown }): Promise<Reply> {
   const sent = o.body === undefined ? undefined : JSON.stringify(o.body)
-  const headers: Record<string, string | number> = { host: `127.0.0.1:${o.port}`, ...(o.headers ?? {}) }
+  const headers: Record<string, string | number> = { host: `127.0.0.1:${o.port}`, ...protocolHeaders(o.method ?? 'GET', o.path), ...(o.headers ?? {}) }
   if (o.token) headers.authorization = `Bearer ${o.token}`
   if (sent !== undefined) {
     headers['content-type'] = 'application/json'
@@ -183,10 +185,11 @@ export type Socketed = {
   next(match: (m: any) => boolean, ms?: number, from?: number): Promise<any>
 }
 
-/** Opens a WebSocket; resolves once open, fails with the HTTP status when the upgrade is refused. */
+/** Opens a WebSocket (`Protocol: 2` on `/api/…` paths); resolves once open, fails with the HTTP status when the upgrade is refused. */
 export function openSocket(url: string, creds?: Creds | null): Promise<Socketed> {
   return new Promise((done, fail) => {
-    const ws = new WebSocket(url, { rejectUnauthorized: false, key: creds?.key, cert: creds?.cert })
+    const headers = protocolHeaders('GET', new URL(url).pathname)
+    const ws = new WebSocket(url, { rejectUnauthorized: false, key: creds?.key, cert: creds?.cert, headers })
     const messages: any[] = []
     const waiters = new Set<() => void>()
     let serverFp = ''

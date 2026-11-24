@@ -69,8 +69,8 @@ for (const c of cases) {
   test(`title from ${c.name}: the same in History and when opened`, () => {
     const rec = hub.getSession(c.id)
     assert.ok(rec, `discover() lists the transcript of session ${c.id}`)
-    assert.equal(rec.title, c.title, 'History’s title')
+    assert.equal(rec.heading, c.title, 'History’s title')
     hub.ensureParsed(rec)
-    assert.equal(hub.getSession(c.id)!.title, c.title, 'the title once the whole transcript is read')
+    assert.equal(hub.getSession(c.id)!.heading, c.title, 'the title once the whole transcript is read')
   })
 }

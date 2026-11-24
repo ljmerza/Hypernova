@@ -151,7 +151,7 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
   }
   function upsert(id: string, patch: Record<string, unknown>) {
     note('upsert', id, patch)
-    const rec = sessions.get(id) ?? { id, term: null }
+    const rec = sessions.get(id) ?? { ref: id, tty: null }
     Object.assign(rec, patch)
     sessions.set(id, rec)
     return rec
@@ -162,9 +162,9 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
     getSession: (id: string) => sessions.get(id),
     listSessions: () => [...sessions.values()],
     upsertSession: (id: string, patch: Record<string, unknown>) => upsert(id, patch),
-    ensureParsed: (s: any) => note('ensureParsed', s.id),
-    pendingApprovals: (s: any) => cfg.approvals.get(s.id) ?? 0,
-    isCodex: (s: any) => cfg.codex.has(s.id),
+    ensureParsed: (s: any) => note('ensureParsed', s.ref),
+    pendingApprovals: (s: any) => cfg.approvals.get(s.ref) ?? 0,
+    isCodex: (s: any) => cfg.codex.has(s.ref),
     agentJobOf: (sid: string) => cfg.jobs.get(sid) ?? null,
     sessionOfAgentJob: (job: string) => {
       let names: string[] = []
@@ -195,16 +195,17 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
       const t = p.trim().split('\n')[0]
       return t ? t : null
     },
+    // The host turns the screen reader's reading into a menu in the wire's names (change 7).
     readMenu: (lines: string[]) => {
       const c = env.checklist.readChecklist(lines)
-      if (c) return c
+      if (c) return wireMenu(c)
       const m = env.screen.readMenu(lines)
-      return m ? { ...m, submit: null } : null
+      return m ? wireMenu({ ...m, submit: null }) : null
     },
     noteScreenTokens: (sid: string, tokens: number, seconds: number | null) => note('noteScreenTokens', sid, tokens, seconds),
     noteDialogOnScreen: (sid: string, d: any) => note('noteDialogOnScreen', sid, d),
     noteTermDialog: (sid: string, dialog: boolean, card: boolean) => note('noteTermDialog', sid, dialog, card),
-    whyOfCommand: (s: any, command: string) => { note('whyOfCommand', s.id, command); return cfg.why(s, command) },
+    whyOfCommand: (s: any, command: string) => { note('whyOfCommand', s.ref, command); return cfg.why(s, command) },
     maskText: (text: string) => cfg.mask(text),
     trialEnded: (title: string | null) => title === 'Your trial has ended',
     isSubscription: (p: string) => p === 'subscription',
@@ -234,14 +235,48 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
 
 export type Rig = ReturnType<typeof makeHost>
 
-/** A full session record, as the server keeps it. */
+/** A full session record, as the server keeps it (the wire's names, change 7). */
 export function addSession(rig: Rig, dirs: Dirs, id: string, over: Record<string, unknown> = {}) {
   const transcript = path.join(dirs.work, `${id}.jsonl`)
   fs.writeFileSync(transcript, '{}\n')
   return rig.upsert(id, {
-    cwd: dirs.work, state: 'idle', origin: 'hypernova', term: null, pid: null, menu: null, providerId: 'anthropic',
-    permissionMode: 'default', title: 'A session', createdAt: Date.now(), transcriptPath: transcript, ...over,
+    workFolder: dirs.work, condition: 'resting', startedIn: 'this_app', tty: null, pid: null, dialog: null, backendRef: 'anthropic',
+    askMode: 'default', heading: 'A session', madeTime: Date.now(), transcriptPath: transcript, ...over,
   })
+}
+
+/** A terminal under the session's `tty` names. */
+export function ttyOf(termId: string): { ref: string; computerCols: number; handsetCols: number } {
+  return { ref: termId, computerCols: 0, handsetCols: 0 }
+}
+
+/**
+ * A menu as the screen reader (or readChecklist) reads it, in the wire's names (the `Session.menu` rows):
+ * what the server's host does before it gives a menu to this module. `alt`'s inside keeps its names.
+ */
+export function wireMenu(m: any): any {
+  if (!m) return m
+  const out: any = {
+    ref: m.id,
+    heading: m.title,
+    mainText: m.body,
+    alternatives: (m.options ?? []).map((o: any) => {
+      const w: any = { caption: o.label, subline: o.detail, selected: o.current }
+      if (o.checked !== undefined) w.ticked = o.checked
+      return w
+    }),
+    caret: m.cursor,
+    beyondShown: m.more,
+    backOut: m.cancel,
+    alternate: m.alt ?? null,
+    permission: m.permission
+      ? { function: m.permission.tool, invocation: m.permission.command, inquiry: m.permission.question, because: m.permission.why ?? null }
+      : null,
+    pages: m.steps ? { captions: m.steps.labels, repliedTo: m.steps.answered } : null,
+    submit: m.submit ?? null,
+  }
+  if (m.shownAt !== undefined) out.appearTime = m.shownAt
+  return out
 }
 
 let uuidN = 0

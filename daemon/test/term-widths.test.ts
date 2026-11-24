@@ -186,7 +186,7 @@ test('a real holder: its hello says its widths, and its snapshot lines up with t
           return []
         }
       })
-      const snapshot = parsed.find((m) => m.t === 'snapshot')?.data as string | undefined
+      const snapshot = parsed.find((m) => m.topic === 'overview.full')?.data as string | undefined
       if (snapshot?.includes('END')) got = { hello: parsed.find((m) => m.t === 'hello'), snapshot }
       else await sleep(50)
     }

@@ -108,7 +108,7 @@ async function fired(itemId: string): Promise<string> {
 }
 
 test('in a shared terminal: an item that fires once starts one session in the folder with the words and the mode, the approved server only, no question', { skip, timeout: 180_000 }, async () => {
-  const add = await call('POST', '/v2/deferred', { newSession: { folder: proj, agent: 'claude', permissionMode: 'acceptEdits', title: '[Hypernova test] nightly' }, text: 'Say hello [Hypernova test].', when: { kind: 'at', at: Date.now() + 500 } })
+  const add = await call('POST', '/api/later', { newSession: { folder: proj, agent: 'claude', permissionMode: 'acceptEdits', title: '[Hypernova test] nightly' }, text: 'Say hello [Hypernova test].', when: { kind: 'at', at: Date.now() + 500 } })
   assert.equal(add.status, 200, JSON.stringify(add.json))
   const itemId = add.json.item.id
   const sid = await fired(itemId)
@@ -116,13 +116,13 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   assert.equal(r.cwd, proj, 'in the folder')
   assert.ok(transcript(sid).includes('Say hello [Hypernova test].'), 'with the words')
   assert.equal(r.title, '[Hypernova test] nightly')
-  await until('Claude Code to report its mode', () => hub.getSession(sid)?.permissionMode === 'acceptEdits')
+  await until('Claude Code to report its mode', () => hub.getSession(sid)?.askMode === 'acceptEdits')
   await sleep(2000)
   assert.equal(started('good'), true, 'the approved server started')
   assert.equal(started('evil'), false, 'the one nobody approved did not')
   const said = notices(sid)
   assert.ok(said.some((t) => t.includes('evil')), `its chat says so: ${JSON.stringify(said)}`)
-  assert.equal((await call('GET', '/v2/deferred')).json.items.find((i: any) => i.id === itemId).lastSessionId, sid)
+  assert.equal((await call('GET', '/api/later')).json.items.find((i: any) => i.id === itemId).lastSessionId, sid)
   // Fired once: nothing more was started for it.
   await sleep(2000)
   const mine = hub.listSessions().filter((s) => s.cwd === proj)
@@ -140,11 +140,11 @@ test('as a `claude agents` job: the same', { skip, timeout: 180_000 }, async () 
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...set, enabledMcpjsonServers: ['good', 'sdkgood', 'agentgood'] }))
   settings.claudeAgents = true
   try {
-    const add = await call('POST', '/v2/deferred', { newSession: { folder, agent: 'claude', permissionMode: null, title: null }, text: 'Say hello as a job [Hypernova test].', when: { kind: 'at', at: Date.now() } })
+    const add = await call('POST', '/api/later', { newSession: { folder, agent: 'claude', permissionMode: null, title: null }, text: 'Say hello as a job [Hypernova test].', when: { kind: 'at', at: Date.now() } })
     assert.equal(add.status, 200, JSON.stringify(add.json))
     const sid = await fired(add.json.item.id)
     await sleep(2000)
-    assert.equal(hub.getSession(sid)?.cwd, folder)
+    assert.equal(hub.getSession(sid)?.workFolder, folder)
     assert.equal(started('agentgood'), true, 'the approved server started')
     assert.equal(started('agentevil'), false, 'the one nobody approved did not')
   } finally {

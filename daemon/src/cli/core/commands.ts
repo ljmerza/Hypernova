@@ -235,7 +235,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
   const auth = claude ? await readClaudeLogin(m, claude) : null
   const items: string[] = []
   if (auth?.loggedIn === false) items.push(`Sign in to Claude: run \`claude\` once on this ${host.machineNoun(m.os)} and follow its steps.`)
-  if (cx?.available && !cx.enabled) items.push('Use Codex too: hypernova codex on')
+  if (cx?.present && !cx.isOn) items.push('Use Codex too: hypernova codex on')
   if (m.wsl && !m.wsl.container) {
     items.push('Keep WSL running for the phone: instanceIdleTimeout=-1 under [general] in %UserProfile%\\.wslconfig on Windows (docs/INSTALL.md, “Windows (experimental)”).')
   }
@@ -370,6 +370,18 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
 
 // ---------------------------------------------------------------- status
 
+// The account's state arrives under the wire's new words (the `Account.state` rows of the rename); the
+// status line keeps printing the words it always printed.
+const ACCOUNT_STATE_WORDS: Record<string, string> = {
+  fine: 'ok', wrapping_up: 'finishing', capped: 'limited', signed_out: 'logged_out', credit_out: 'no_credit',
+  plan_absent: 'no_subscription', paused_now: 'on_hold', unclear: 'unknown',
+}
+
+function accountStateWord(word: unknown): string {
+  const w = String(word)
+  return Object.hasOwn(ACCOUNT_STATE_WORDS, w) ? ACCOUNT_STATE_WORDS[w] : w
+}
+
 function statusRow(m: Machine, key: string, value: string): void {
   m.tools.print(`  ${key.padEnd(12)} ${value}`)
 }
@@ -412,8 +424,8 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
   statusRow(m, 'Daemon', `running${facts.pid ? ` (pid ${facts.pid})` : ''}${svcText}`)
   statusRow(m, 'Phone API', `127.0.0.1:${m.apiPort}`)
   if (st?.lan) {
-    const addrs: string[] = Array.isArray(st.lan.addresses) ? st.lan.addresses : []
-    statusRow(m, 'Local route', `port ${st.lan.port}${addrs.length ? ` on ${addrs.join(', ')}` : ''}`)
+    const addrs: string[] = Array.isArray(st.lan.ips) ? st.lan.ips : []
+    statusRow(m, 'Local route', `port ${st.lan.listenOn}${addrs.length ? ` on ${addrs.join(', ')}` : ''}`)
   } else {
     statusRow(m, 'Local route', 'off')
   }
@@ -432,13 +444,13 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
     const c: CodexFacts | null | undefined = st.codex
     let codexText: string
     if (!c) codexText = 'not installed (optional: hypernova codex)'
-    else if (!c.available) codexText = `${c.version ?? '?'}, too old: needs ${c.min} (codex update)`
-    else if (!c.enabled) codexText = `${c.version}, off for Hypernova (hypernova codex on)`
+    else if (!c.present) codexText = `${c.release ?? '?'}, too old: needs ${c.lower} (codex update)`
+    else if (!c.isOn) codexText = `${c.release}, off for Hypernova (hypernova codex on)`
     else {
-      codexText = `${c.version}, on`
-      if (c.account?.signedIn === false) codexText += ', not signed in: codex login --device-auth'
-      else if (c.account?.signedIn === true) codexText += ', signed in'
-      if (c.problem) codexText += `; ${c.problem}`
+      codexText = `${c.release}, on`
+      if (c.identity?.loggedIn === false) codexText += ', not signed in: codex login --device-auth'
+      else if (c.identity?.loggedIn === true) codexText += ', signed in'
+      if (c.issue) codexText += `; ${c.issue}`
     }
     statusRow(m, 'Codex', codexText)
     const parts: string[] = []
@@ -450,18 +462,18 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
     statusRow(m, 'Devices', devices.length ? `${devices.length} paired (${devices.map((d) => d?.name).join(', ')})` : 'none yet (hypernova pair)')
     const sessions: any[] = Array.isArray(st.sessions) ? st.sessions : []
     if (sessions.length) {
-      const count = (state: string) => sessions.filter((s) => s?.state === state).length
+      const count = (state: string) => sessions.filter((s) => s?.condition === state).length
       const groups: string[] = []
-      for (const [n, words] of [[count('working'), 'working'], [count('needs_you'), 'need you'], [count('idle'), 'idle']] as [number, string][]) {
+      for (const [n, words] of [[count('busy'), 'working'], [count('your_turn'), 'need you'], [count('resting'), 'idle']] as [number, string][]) {
         if (n > 0) groups.push(`${n} ${words}`)
       }
-      const shared = sessions.filter((s) => s?.term).length
+      const shared = sessions.filter((s) => s?.tty).length
       statusRow(m, 'Sessions', `${groups.length ? groups.join(', ') : `${sessions.length} open`}; ${shared} in shared terminals`)
     } else {
       statusRow(m, 'Sessions', 'none open')
     }
-    if (st.account && st.account.state !== 'ok') {
-      statusRow(m, 'Account', `${st.account.state}${st.account.text ? `: ${st.account.text}` : ''}`)
+    if (st.account && st.account.condition !== 'fine') {
+      statusRow(m, 'Account', `${accountStateWord(st.account.condition)}${st.account.content ? `: ${st.account.content}` : ''}`)
     }
   }
   statusRow(m, 'Log', tildePath(m, logFile))
@@ -601,8 +613,8 @@ export async function cmdLan(m: Machine, host: CliHost, _flags: CommandFlags, wo
     await daemonCall(m, 'POST', '/local/settings', { lanAccess: word === 'on' })
     const st = await daemonCall(m, 'GET', '/local/status')
     if (st?.lan) {
-      const addrs: string[] = Array.isArray(st.lan.addresses) ? st.lan.addresses : []
-      printRow(m, 'ok', `Local route on, port ${st.lan.port}${addrs.length ? ` on ${addrs.join(', ')}` : ''}.`)
+      const addrs: string[] = Array.isArray(st.lan.ips) ? st.lan.ips : []
+      printRow(m, 'ok', `Local route on, port ${st.lan.listenOn}${addrs.length ? ` on ${addrs.join(', ')}` : ''}.`)
       if (m.wsl) {
         const networking = await readWslNetworking(m)
         if (wslBehindNatFor(host, m.wsl, networking)) {
@@ -638,18 +650,18 @@ export async function cmdAutoUpdate(m: Machine, _host: CliHost, _flags: CommandF
       printRow(m, 'fail', 'This daemon is too old to update itself.')
       return 1
     }
-    if (u.auto) printRow(m, 'ok', 'Auto-update is on: newer releases install themselves; sessions keep running through the restart.')
+    if (u.automatic) printRow(m, 'ok', 'Auto-update is on: newer releases install themselves; sessions keep running through the restart.')
     else printRow(m, 'info', 'Auto-update is off.', 'hypernova auto-update on turns it on.')
-    if (!u.available) printRow(m, u.auto ? 'warn' : 'info', `Auto-update isn’t available here: ${u.reason}`)
-    if (u.state === 'installing' && u.target) printRow(m, 'doing', `Installing ${u.target}…`)
+    if (!u.present) printRow(m, u.automatic ? 'warn' : 'info', `Auto-update isn’t available here: ${u.cause}`)
+    if (u.condition === 'setting_up' && u.aim) printRow(m, 'doing', `Installing ${u.aim}…`)
     if (u.failure) {
       const f = u.failure
-      printRow(m, 'warn', `Updating to ${f.tag} failed${f.why ? `: ${f.why}` : ''}.`,
-        f.next === null || f.next === undefined
+      printRow(m, 'warn', `Updating to ${f.marker} failed${f.because ? `: ${f.because}` : ''}.`,
+        f.remedy === null || f.remedy === undefined
           ? 'It won’t try that release again until auto-update is turned off and on.'
-          : `It tries again after ${new Date(f.next).toLocaleString()}.`)
+          : `It tries again after ${new Date(f.remedy).toLocaleString()}.`)
     }
-    if (u.last) printRow(m, 'info', `Last updated itself from ${u.last.from} to ${u.last.to}, ${new Date(u.last.at).toLocaleString()}.`)
+    if (u.previous) printRow(m, 'info', `Last updated itself from ${u.previous.from} to ${u.previous.to}, ${new Date(u.previous.at).toLocaleString()}.`)
     return 0
   } catch (e) {
     daemonFailure(m, e)
@@ -666,14 +678,14 @@ export async function cmdCodex(m: Machine, host: CliHost, _flags: CommandFlags, 
   try {
     let st = await daemonCall(m, 'GET', '/local/status', undefined, 15000)
     const alone = !st?.claude?.path
-    if (word === 'on' && !st?.codex?.available) {
+    if (word === 'on' && !st?.codex?.present) {
       for (const row of codexRows(st?.codex, alone)) printRow(m, 'fail', row.text, row.fix)
       return 1
     }
     if (word !== undefined) {
       await daemonCall(m, 'POST', '/local/settings', { codex: word === 'on' }, 15000)
       if (word === 'on') {
-        try { await daemonCall(m, 'POST', '/v1/codex/refresh', undefined, 20000) } catch { /* ignored */ }
+        try { await daemonCall(m, 'POST', '/api/codex-engine/recheck', undefined, 20000) } catch { /* ignored */ }
       }
       st = await daemonCall(m, 'GET', '/local/status', undefined, 15000)
     }

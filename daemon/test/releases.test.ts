@@ -322,7 +322,7 @@ test('a connected phone hears {t:"app"} when the offer changes, and nothing whil
     for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20))
     assert.ok(f())
   }
-  await waitFor(() => got.some((m) => m.t === 'snapshot'))
+  await waitFor(() => got.some((m) => m.topic === 'overview.full'))
   // The servers' watch reads the offer at start; tests before this one changed it, so settle it.
   announceApp()
   const before = got.length
@@ -330,14 +330,14 @@ test('a connected phone hears {t:"app"} when the offer changes, and nothing whil
   publishRelease('v0.7.0', 700, apk)
   const r = await releaseChecker({ api: GH, offered: () => appInfo()?.versionCode ?? null, published: announceApp, enabled: () => true }).check()
   assert.equal(r.kind, 'published')
-  await waitFor(() => got.slice(before).some((m) => m.t === 'app'))
-  assert.deepEqual(got.slice(before).filter((m) => m.t === 'app'), [{ t: 'app', app: { versionCode: 700, versionName: '0.7.0' } }])
+  await waitFor(() => got.slice(before).some((m) => m.topic === 'latest_apk.changed'))
+  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed'), [{ topic: 'latest_apk.changed', app: { versionCode: 700, versionName: '0.7.0' } }])
   // Said once: the same offer again says nothing.
   announceApp()
   // An admin taking it away: the phones hear null.
   rmSync(DIR, { recursive: true, force: true })
   announceApp()
-  await waitFor(() => got.slice(before).filter((m) => m.t === 'app').length === 2)
-  assert.deepEqual(got.slice(before).filter((m) => m.t === 'app').at(-1), { t: 'app', app: null })
+  await waitFor(() => got.slice(before).filter((m) => m.topic === 'latest_apk.changed').length === 2)
+  assert.deepEqual(got.slice(before).filter((m) => m.topic === 'latest_apk.changed').at(-1), { topic: 'latest_apk.changed', app: null })
   ws.close()
 })

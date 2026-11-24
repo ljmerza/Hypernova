@@ -28,7 +28,7 @@ const rec = recordingHandlers(lan.lanDevice)
 /** Two clients of the hub, each recording the text it is sent. */
 const heard: [string[], string[]] = [[], []]
 const removers = heard.map((list) => addClient({ send: (t: string) => list.push(t) }))
-const lanMessages = (list: string[]): any[] => list.map((t) => JSON.parse(t)).filter((m) => m.t === 'lan')
+const lanMessages = (list: string[]): any[] => list.map((t) => JSON.parse(t)).filter((m) => m.topic === 'local_net.changed')
 
 let firstPort = 0
 let firstFp = ''
@@ -49,10 +49,10 @@ describe('§8 lanEnabled', () => {
     lan.setLanAccess(true)
     assert.equal(settings.lanAccess, true)
     await until('the listener to bind', () => lan.lanInfo() !== null)
-    firstPort = lan.lanInfo()!.port
-    firstFp = lan.lanInfo()!.fingerprint
+    firstPort = lan.lanInfo()!.listenOn
+    firstFp = lan.lanInfo()!.certHash
     assert.ok(firstPort > 0)
-    await until('every client to hear of it', () => heard.every((l) => lanMessages(l).some((m) => m.lan?.port === firstPort)))
+    await until('every client to hear of it', () => heard.every((l) => lanMessages(l).some((m) => m.localNet?.listenOn === firstPort)))
   })
 
   test('lanEnabled() follows settings.lanAccess when it is true or false', () => {
@@ -67,7 +67,7 @@ describe('§8 lanEnabled', () => {
 })
 
 describe('§8 setLanAccess', () => {
-  test('setLanAccess(false) while running: lanInfo null, port refuses, open connections closed, setting false, every client told lan:null', async () => {
+  test('setLanAccess(false) while running: lanInfo null, port refuses, open connections closed, setting false, every client told localNet:null', async () => {
     assert.equal((await tlsCall({ port: firstPort, pin: firstFp })).status, 200, 'running first')
     const kept = await tlsOpen(firstPort)
     const before = heard.map((l) => l.length)
@@ -82,7 +82,7 @@ describe('§8 setLanAccess', () => {
     assert.equal(await connectError(firstPort, '::1'), 'ECONNREFUSED', 'the port refuses new connections (IPv6)')
     for (const [i, list] of heard.entries()) {
       const got = list.slice(before[i])
-      assert.deepEqual(got, ['{"t":"lan","lan":null}'], `client ${i + 1}`)
+      assert.deepEqual(got, ['{"topic":"local_net.changed","localNet":null}'], `client ${i + 1}`)
     }
   })
 
@@ -93,22 +93,22 @@ describe('§8 setLanAccess', () => {
     assert.equal(lan.lanEnabled(), true)
     await until('the listener to bind again', () => lan.lanInfo() !== null)
     const info = lan.lanInfo()!
-    assert.ok(info.port > 0)
-    assert.equal(info.fingerprint, firstFp, 'the certificate is kept')
-    await until('every client to hear of it', () => heard.every((l, i) => lanMessages(l.slice(before[i])).some((m) => m.lan !== null)))
+    assert.ok(info.listenOn > 0)
+    assert.equal(info.certHash, firstFp, 'the certificate is kept')
+    await until('every client to hear of it', () => heard.every((l, i) => lanMessages(l.slice(before[i])).some((m) => m.localNet !== null)))
     for (const [i, list] of heard.entries()) {
       const msgs = lanMessages(list.slice(before[i]))
       assert.ok(msgs.length >= 1, `client ${i + 1}`)
       for (const m of msgs) {
-        assert.deepEqual(Object.keys(m).sort(), ['lan', 't'])
-        assert.deepEqual(Object.keys(m.lan).sort(), ['addresses', 'fingerprint', 'port'], 'no other field (nothing per device)')
-        assert.equal(m.lan.port, info.port, 'the new port')
-        assert.equal(m.lan.fingerprint, firstFp, 'the same fingerprint')
-        assert.deepEqual(m.lan.addresses, info.addresses)
-        assert.deepEqual(m.lan.addresses, lan.advertisedAddresses())
+        assert.deepEqual(Object.keys(m).sort(), ['localNet', 'topic'])
+        assert.deepEqual(Object.keys(m.localNet).sort(), ['certHash', 'ips', 'listenOn'], 'no other field (nothing per device)')
+        assert.equal(m.localNet.listenOn, info.listenOn, 'the new port')
+        assert.equal(m.localNet.certHash, firstFp, 'the same fingerprint')
+        assert.deepEqual(m.localNet.ips, info.ips)
+        assert.deepEqual(m.localNet.ips, lan.advertisedAddresses())
       }
     }
-    const a = await tlsCall({ port: info.port, pin: firstFp })
+    const a = await tlsCall({ port: info.listenOn, pin: firstFp })
     assert.equal(a.status, 200, 'the new port answers with the same certificate')
   })
 
@@ -117,14 +117,14 @@ describe('§8 setLanAccess', () => {
     assert.equal(lan.lanInfo(), null)
     lan.setLanAccess(true)
     await until('bound', () => lan.lanInfo() !== null)
-    assert.equal(lan.lanInfo()!.fingerprint, firstFp)
-    assert.equal((await tlsCall({ port: lan.lanInfo()!.port, pin: firstFp })).status, 200)
+    assert.equal(lan.lanInfo()!.certHash, firstFp)
+    assert.equal((await tlsCall({ port: lan.lanInfo()!.listenOn, pin: firstFp })).status, 200)
   })
 })
 
 describe('§8 stopLan', () => {
   test('stopLan() stops it: lanInfo() is null and the port refuses', async () => {
-    const port = lan.lanInfo()!.port
+    const port = lan.lanInfo()!.listenOn
     await lan.stopLan()
     assert.equal(lan.lanInfo(), null)
     assert.equal(await connectError(port), 'ECONNREFUSED')

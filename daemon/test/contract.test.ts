@@ -134,6 +134,7 @@ const { todoNow } = await import('../src/todos.ts')
 const { hold } = await import('../src/held.ts')
 const agents = await import('../src/agents.ts')
 const { listProjects, createProject } = await import('../src/services.ts')
+const { providerToWire } = await import('../src/http/settings-wire.ts')
 const { sendCodex } = await import('../src/codex-link.ts')
 const { setLanAccess } = await import('../src/lan.ts')
 const { getAccount } = await import('../src/account.ts')
@@ -167,7 +168,7 @@ const heard = (topic: string, f: (m: any) => boolean = () => true) => feed.filte
 const procs: ChildProcess[] = []
 after(async () => {
   // Nothing waits on an answer any more (an ask's 10-minute timer would hold the run open).
-  for (const s of hub.listSessions()) hub.resolveSession(s.id)
+  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
   await closeServers()
   setLanAccess(false)
   for (const p of procs) p.kill('SIGKILL')
@@ -576,7 +577,7 @@ test('{t:"projects"}, {t:"providers"}, {t:"account"}, {t:"codex"}', () => {
   createProject('demo', false)
   contract('ws-projects', heard('workspaces.changed'))
   // As every place that sends them builds them (account.ts, balance.ts, http.ts).
-  contract('ws-providers', { topic: 'backends.changed', providers: store.listProviders() })
+  contract('ws-providers', { topic: 'backends.changed', backends: store.listProviders().map(providerToWire) })
   contract('ws-account', { topic: 'identity.changed', identity: getAccount() })
   sendCodex()
   contract('ws-codex', heard('codex.changed'))
@@ -707,20 +708,20 @@ test('GET /v1/history/search', async () => {
 })
 
 test('POST …/prompt with hold while a question waits: held, and the session with it', async () => {
-  contract('rest-prompt-held', await ok(post('/api/chats/sess-held/say', { text: 'Then commit it', clientId: 'client-held-2', hold: true })))
+  contract('rest-prompt-held', await ok(post('/api/chats/sess-held/say', { text: 'Then commit it', clientId: 'client-held-2', park: true })))
 })
 
 test('POST …/allow: several asks allowed at once', async () => {
   hub.upsertSession('sess-allow', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'busy' })
   const a = ask('sess-allow', 'Bash', { command: 'npm test' })
   const b = ask('sess-allow', 'Bash', { command: 'npm run lint' })
-  contract('rest-allow', await ok(post('/api/chats/sess-allow/grant-all', { ids: [a.id, b.id] })))
+  contract('rest-allow', await ok(post('/api/chats/sess-allow/grant-all', { refs: [a.ref, b.ref] })))
 })
 
 test('POST …/effort on a claude agents job', async () => {
   job('sess-effort', 'eff00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-effort', await ok(post('/api/chats/sess-effort/depth', { effort: 'max' })))
+  contract('rest-session-effort', await ok(post('/api/chats/sess-effort/depth', { depth: 'max' })))
 })
 
 test('GET /v1/models: each provider’s models for the pickers', async () => {
@@ -738,7 +739,7 @@ test('GET /v1/models: each provider’s models for the pickers', async () => {
 test('POST …/model on a claude agents job', async () => {
   job('sess-model', 'eff00002', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-model', await ok(post('/api/chats/sess-model/llm', { model: 'sonnet' })))
+  contract('rest-session-model', await ok(post('/api/chats/sess-model/llm', { llm: 'sonnet' })))
 })
 
 test('POST …/model where Claude Code asks "Switch model?": refused with its words, then switched once confirmed', async () => {
@@ -747,9 +748,9 @@ test('POST …/model where Claude Code asks "Switch model?": refused with its wo
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
   job('sess-model-ask', 'model001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-model-confirm', await refused(post('/api/chats/sess-model-ask/llm', { model: 'sonnet' }), 409))
-  const yes = await ok(post('/api/chats/sess-model-ask/llm', { model: 'sonnet', confirmSwitch: true }))
-  assert.equal(yes.session.model, 'claude-sonnet-5-5')
+  contract('rest-session-model-confirm', await refused(post('/api/chats/sess-model-ask/llm', { llm: 'sonnet' }), 409))
+  const yes = await ok(post('/api/chats/sess-model-ask/llm', { llm: 'sonnet', confirmSwitch: true }))
+  assert.equal(yes.chat.llm, 'claude-sonnet-5-5')
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no sonnet', 'yes sonnet'])
 })
 
@@ -760,32 +761,32 @@ test('POST …/effort where Claude Code asks "Change effort level?": refused wit
   rmSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), { force: true })
   job('sess-effort-ask', 'model002', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-effort-confirm', await refused(post('/api/chats/sess-effort-ask/depth', { effort: 'low' }), 409))
-  const yes = await ok(post('/api/chats/sess-effort-ask/depth', { effort: 'low', confirmSwitch: true }))
-  assert.equal(yes.effort, 'low')
+  contract('rest-session-effort-confirm', await refused(post('/api/chats/sess-effort-ask/depth', { depth: 'low' }), 409))
+  const yes = await ok(post('/api/chats/sess-effort-ask/depth', { depth: 'low', confirmSwitch: true }))
+  assert.equal(yes.depth, 'low')
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no effort:low', 'yes effort:low'])
 })
 
 test('POST …/mode on a claude agents job', async () => {
   job('sess-mode', 'mode0001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-mode', await ok(post('/api/chats/sess-mode/ask-mode', { permissionMode: 'plan' })))
+  contract('rest-session-mode', await ok(post('/api/chats/sess-mode/ask-mode', { askMode: 'plan' })))
 })
 
 test('POST …/rename on a claude agents job', async () => {
   job('sess-rename', 'eff00003', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { name: 'Parser fix' })))
+  contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { handle: 'Parser fix' })))
 })
 
 test('POST and GET …/btw: a side question, asked, then answered', async () => {
   job('sess-btw', 'btw00001', 'busy', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-btw-ask', await ok(post('/api/chats/sess-btw/aside', { question: 'Why does the parser wrap around?' })))
+  contract('rest-btw-ask', await ok(post('/api/chats/sess-btw/aside', { inquiry: 'Why does the parser wrap around?' })))
   let a: any = null
   for (const t0 = Date.now(); Date.now() - t0 < 6000; await new Promise((r) => setTimeout(r, 150))) {
     a = await ok(get('/api/chats/sess-btw/aside'))
-    if (a.aside?.state !== 'asking') break
+    if (a.aside?.condition !== 'thinking_it_over') break
   }
   contract('rest-btw', a)
 })
@@ -797,7 +798,7 @@ test('POST …/stop, …/respawn and /v1/jobs/respawn', async () => {
   hub.pollRegistry()
   contract('rest-session-stop', await ok(post('/api/chats/sess-stop/end')))
   contract('rest-session-respawn', await ok(post('/api/chats/sess-respawn/relaunch')))
-  contract('rest-jobs-respawn', await ok(post('/api/background-jobs/relaunch', { ids: ['sess-all'] })))
+  contract('rest-jobs-respawn', await ok(post('/api/background-jobs/relaunch', { refs: ['sess-all'] })))
 })
 
 test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, which leaves that terminal open', async () => {
@@ -816,7 +817,7 @@ test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, whi
 
 test('POST /v1/pair', async () => {
   const { code } = await startPairing(true)
-  contract('rest-pair', await ok(call('POST', '/api/link-phone', { code, deviceName: 'Pixel', model: 'Google Pixel 9', appVersion: '0.42.0', installId: 'install-0123456789abcdef' }, null)))
+  contract('rest-pair', await ok(call('POST', '/api/link-phone', { passcode: code, phoneName: 'Pixel', llm: 'Google Pixel 9', appRelease: '0.42.0', appCopyRef: 'install-0123456789abcdef' }, null)))
 })
 
 // ── Settings, the account and Statistics ─────────────────────────────────
@@ -837,20 +838,20 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
   useCheckFetch((url) => (url.pathname.endsWith('/v1/models') ? answer(200, { data: [{ id: 'gateway-large' }, { id: 'gateway-small' }] }) : answer(404, {})))
   balance.useFetch(() => answer(200, { data: { label: 'never kept', limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }))
   try {
-    const gw = await ok(post('/api/backends', { name: 'Gateway', kind: 'custom', baseUrl: 'https://gateway.example.com/v1', apiKey: 'gw-key-0123', models: { default: 'gateway-large', haiku: 'gateway-small' } }))
-    const or = await ok(post('/api/backends', { name: 'OpenRouter', kind: 'openrouter', apiKey: 'sk-or-0123', models: { default: 'anthropic/claude-sonnet-5' } }))
-    const ids = { [gw.provider.id]: 'prov-gateway', [or.provider.id]: 'prov-openrouter' }
+    const gw = await ok(post('/api/backends', { handle: 'Gateway', category: 'self_hosted', endpoint: 'https://gateway.example.com/v1', secretKey: 'gw-key-0123', llms: { main: 'gateway-large', haiku: 'gateway-small' } }))
+    const or = await ok(post('/api/backends', { handle: 'OpenRouter', category: 'openrouter', secretKey: 'sk-or-0123', llms: { main: 'anthropic/claude-sonnet-5' } }))
+    const ids = { [gw.backend.ref]: 'prov-gateway', [or.backend.ref]: 'prov-openrouter' }
     contract('rest-provider-save', named(gw, ids))
     contract('rest-provider-save-balance', named(or, ids))
-    contract('rest-provider-check', await ok(post('/api/backends/try', { kind: 'custom', baseUrl: 'https://gateway.example.com', apiKey: 'gw-key-0123' })))
-    contract('rest-provider-balance', named(await ok(post(`/api/backends/${or.provider.id}/try`)), ids))
+    contract('rest-provider-check', await ok(post('/api/backends/try', { category: 'self_hosted', endpoint: 'https://gateway.example.com', secretKey: 'gw-key-0123' })))
+    contract('rest-provider-balance', named(await ok(post(`/api/backends/${or.backend.ref}/try`)), ids))
     // Moved to another host without a new key: the key stays behind.
-    contract('rest-provider-edit', named(await ok(call('PUT', `/api/backends/${gw.provider.id}`, { name: 'Gateway', kind: 'custom', baseUrl: 'https://other.example.com', models: { default: 'gateway-large' } })), ids))
+    contract('rest-provider-edit', named(await ok(call('PUT', `/api/backends/${gw.backend.ref}`, { handle: 'Gateway', category: 'self_hosted', endpoint: 'https://other.example.com', llms: { main: 'gateway-large' } })), ids))
     contract('rest-providers', named(await ok(get('/api/backends')), ids))
-    contract('rest-provider-delete', await ok(call('DELETE', `/api/backends/${gw.provider.id}`)))
-    await ok(call('DELETE', `/api/backends/${or.provider.id}`))
+    contract('rest-provider-delete', await ok(call('DELETE', `/api/backends/${gw.backend.ref}`)))
+    await ok(call('DELETE', `/api/backends/${or.backend.ref}`))
     // A refusal names its field's code (the editor puts it under that field).
-    const refused = await post('/api/backends', { name: 'Plain', kind: 'custom', baseUrl: 'http://gateway.example.com', apiKey: 'k' })
+    const refused = await post('/api/backends', { handle: 'Plain', category: 'self_hosted', endpoint: 'http://gateway.example.com', secretKey: 'k' })
     assert.equal(refused.status, 400)
     contract('rest-provider-refused', refused.json)
   } finally {
@@ -863,7 +864,7 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
 // look at /usage (there's nothing to read while signed out) and answers with the usage at once.
 test('POST /v1/account/check, then GET /v1/usage and POST /v1/usage/refresh', async () => {
   const checked = await ok(post('/api/identity/verify'))
-  assert.equal(checked.account.state, 'logged_out')
+  assert.equal(checked.identity.condition, 'signed_out')
   contract('rest-account-check', checked)
   contract('rest-usage', await ok(get('/api/allowance')))
   contract('rest-usage-refresh', await ok(post('/api/allowance/recheck')))
@@ -871,22 +872,22 @@ test('POST /v1/account/check, then GET /v1/usage and POST /v1/usage/refresh', as
 
 test('signing in from the phone: started, its page, cancelled, started again, its code, then a code with none running', async () => {
   const waiting = (not?: string) => heard('identity.changed', (m) => m.identity.signinFlow?.condition === 'code_awaited' && !!m.identity.signinFlow.link && m.identity.signinFlow.link !== not)
-  contract('rest-account-login', await ok(post('/api/identity/signin', { where: 'phone' })))
+  contract('rest-account-login', await ok(post('/api/identity/signin', { place: 'handset' })))
   await until('the sign-in page', () => !!waiting())
   const first = waiting()
   contract('ws-account-sign-in', first)
   contract('rest-account-login-cancel', await ok(call('DELETE', '/api/identity/signin')))
-  await ok(post('/api/identity/signin', { where: 'phone' }))
-  await until('a new sign-in page', () => !!waiting(first.account.login.url))
-  const state = new URL(waiting(first.account.login.url).account.login.url).searchParams.get('state')
-  contract('rest-account-login-code', await ok(post('/api/identity/signin/passcode', { code: `AuthCode0123456789#${state}` })))
+  await ok(post('/api/identity/signin', { place: 'handset' }))
+  await until('a new sign-in page', () => !!waiting(first.identity.signinFlow.link))
+  const state = new URL(waiting(first.identity.signinFlow.link).identity.signinFlow.link).searchParams.get('state')
+  contract('rest-account-login-code', await ok(post('/api/identity/signin/passcode', { passcode: `AuthCode0123456789#${state}` })))
   // Signed in: the sign-in is over and the plan known (the limit the account was on before comes back with it).
-  await until('signed in', () => getAccount().login === null && getAccount().state !== 'logged_out' && getAccount().plan === 'max')
+  await until('signed in', () => { const a = getAccount() as any; return a.signinFlow === null && a.condition !== 'signed_out' && a.tier === 'max' })
   // The check after it read when the stored sign-in ends (loginExpiresAt, from the fake's `auth status --json`).
   await until('the sign-in’s end', () => !!heard('identity.changed', (m) => typeof m.identity.accessLapseTime === 'number'))
   contract('ws-account-signed-in', heard('identity.changed', (m) => typeof m.identity.accessLapseTime === 'number'))
   // A code with no sign-in running.
-  const noLogin = await post('/api/identity/signin/passcode', { code: 'AuthCode#state' })
+  const noLogin = await post('/api/identity/signin/passcode', { passcode: 'AuthCode#state' })
   assert.equal(noLogin.status, 409)
   contract('rest-account-login-code-refused', noLogin.json)
 })
@@ -900,24 +901,24 @@ test('GET /v2/activity: a week of the transcripts above, one period refused, and
     for (const d of s.trailing30) d.date = date(d.date)
     if (s.peakDay) s.peakDay.date = date(s.peakDay.date)
     if (s.firstWorkDay) s.firstWorkDay = date(s.firstWorkDay)
-    if (s.older) s.older.firstCountedDay = date(s.older.firstCountedDay)
-    for (const k of ['periodStart', 'periodEnd', 'lookedAt', 'localCountsSince']) if (typeof s[k] === 'number') s[k] = T
+    if (s.earlierVersions) s.earlierVersions.firstCountedDay = date(s.earlierVersions.firstCountedDay)
+    for (const k of ['periodStart', 'periodEnd', 'computedTime', 'localCountsSince']) if (typeof s[k] === 'number') s[k] = T
     // How long the work took runs up to now (a turn still open): any time worked is ten minutes here.
     const minutes = (x: any): void => {
       if (Array.isArray(x)) return x.forEach(minutes)
       if (!x || typeof x !== 'object') return
       for (const [k, v] of Object.entries(x)) {
-        if ((k === 'ms' || k.endsWith('Ms')) && typeof v === 'number' && v > 0) x[k] = 600_000
+        if ((k === 'timeSpent' || k.endsWith('TimeSpent') || k.endsWith('Ms')) && typeof v === 'number' && v > 0) x[k] = 600_000
         else minutes(v)
       }
     }
     minutes(s)
     // Tools with the same count come in the order the files were read: by name here.
-    s.toolRuns.top.sort((a: any, b: any) => Number(a.tool === 'Other') - Number(b.tool === 'Other') || b.runs - a.runs || a.tool.localeCompare(b.tool))
+    s.toolRuns.leaders.sort((a: any, b: any) => Number(a.function === 'Other') - Number(b.function === 'Other') || b.tally - a.tally || a.function.localeCompare(b.function))
     return s
   }
-  contract('rest-activity', stable(await ok(get('/api/stats?span=week'))))
-  assert.equal((await ok(get('/api/stats'))).period, 'week', 'no period is a week')
+  contract('rest-activity', stable(await ok(get('/api/stats?span=last7'))))
+  assert.equal((await ok(get('/api/stats'))).span, 'last7', 'no period is a week')
   const bad = await get('/api/stats?span=fortnight')
   assert.equal(bad.status, 400)
   contract('rest-activity-bad-period', bad.json)
@@ -930,7 +931,7 @@ test('GET /v2/activity: a week of the transcripts above, one period refused, and
   }))
   try {
     const all = stable(await ok(get('/api/stats?span=lifetime')))
-    assert.deepEqual([all.older.sessions, all.older.toolRuns], [3, 5])
+    assert.deepEqual([all.earlierVersions.chats, all.earlierVersions.toolRuns], [3, 5])
     contract('rest-activity-older', all)
   } finally {
     rmSync(cache)
@@ -939,82 +940,82 @@ test('GET /v2/activity: a week of the transcripts above, one period refused, and
 
 test('the /v2/deferred routes: a waiting message, every action, the refusals and what clients hear', async () => {
   /** The next time a message could go isn't the same from run to run. */
-  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'dueTime' && typeof x === 'number' ? T : x)))
   const later = Date.now() + 3600_000
-  const added = (await ok(post('/api/later', { sessionId: MAIN, text: 'Now run the tests.', when: { kind: 'at', at: later } }))).item
-  contract('rest-deferred-added', timed({ item: added }))
-  const repeat = (await ok(post('/api/later', { sessionId: MAIN, text: 'Morning check.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))).item
+  const added = (await ok(post('/api/later', { chatRef: MAIN, content: 'Now run the tests.', schedule: { category: 'once', moment: later } }))).planned
+  contract('rest-deferred-added', timed({ planned: added }))
+  const repeat = (await ok(post('/api/later', { chatRef: MAIN, content: 'Morning check.', schedule: { category: 'weekly', weekPattern: [1, 2, 3, 4, 5], clock: '09:00' } }))).planned
   contract('rest-deferred', timed(await ok(get(`/api/later?chat=${MAIN}`))))
-  assert.equal((await ok(get('/api/later?chat=nobody'))).items.length, 0)
-  assert.equal((await ok(get('/api/later'))).items.length, 2, 'no session: all of them')
-  const edited = await ok(call('PUT', `/api/later/${added.id}`, { text: 'Run the whole suite.', when: { kind: 'at', at: later + 60_000 } }))
+  assert.equal((await ok(get('/api/later?chat=nobody'))).scheduled.length, 0)
+  assert.equal((await ok(get('/api/later'))).scheduled.length, 2, 'no session: all of them')
+  const edited = await ok(call('PUT', `/api/later/${added.ref}`, { content: 'Run the whole suite.', schedule: { category: 'once', moment: later + 60_000 } }))
   contract('rest-deferred-edited', timed(edited))
-  assert.equal(edited.item.text, 'Run the whole suite.')
+  assert.equal(edited.planned.content, 'Run the whole suite.')
   contract('ws-deferred', timed(heard('later.changed', (m) => m.scheduled.length === 2 && m.scheduled[0].content === 'Run the whole suite.')))
   // Not started here, so nothing goes: send-now moves its condition to now, and copies a repeating one.
-  const copy = (await ok(post(`/api/later/${repeat.id}/deliver-now`, {}))).item
-  assert.equal(copy.when.kind, 'at')
-  assert.equal(copy.text, 'Morning check.')
-  assert.notEqual(copy.id, repeat.id)
-  assert.equal(((await ok(get('/api/later'))).items as { id: string; status: string }[]).find((i) => i.id === repeat.id)!.status, 'waiting', 'its schedule stays')
-  const now = (await ok(post(`/api/later/${added.id}/deliver-now`, {}))).item
-  assert.equal(now.status, 'ready')
-  contract('rest-deferred-send-now', timed({ item: now }))
-  contract('rest-deferred-retry', timed(await ok(post(`/api/later/${added.id}/again`, {}))))
-  contract('rest-deferred-paused', await ok(post('/api/later/hold-all', { paused: true })))
-  assert.equal((await ok(get('/api/later'))).paused, true)
-  await ok(post('/api/later/hold-all', { paused: false }))
-  const noText = await post('/api/later', { sessionId: MAIN, text: '   ', when: { kind: 'idle' } })
+  const copy = (await ok(post(`/api/later/${repeat.ref}/deliver-now`, {}))).planned
+  assert.equal(copy.schedule.category, 'once')
+  assert.equal(copy.content, 'Morning check.')
+  assert.notEqual(copy.ref, repeat.ref)
+  assert.equal(((await ok(get('/api/later'))).scheduled as { ref: string; progress: string }[]).find((i) => i.ref === repeat.ref)!.progress, 'queued_up', 'its schedule stays')
+  const now = (await ok(post(`/api/later/${added.ref}/deliver-now`, {}))).planned
+  assert.equal(now.progress, 'due')
+  contract('rest-deferred-send-now', timed({ planned: now }))
+  contract('rest-deferred-retry', timed(await ok(post(`/api/later/${added.ref}/again`, {}))))
+  contract('rest-deferred-paused', await ok(post('/api/later/hold-all', { onHold: true })))
+  assert.equal((await ok(get('/api/later'))).onHold, true)
+  await ok(post('/api/later/hold-all', { onHold: false }))
+  const noText = await post('/api/later', { chatRef: MAIN, content: '   ', schedule: { category: 'idle' } })
   assert.equal(noText.status, 400)
   contract('rest-deferred-bad-text', noText.json)
   const missing = await post('/api/later/nope/again', {})
   assert.equal(missing.status, 404)
   contract('rest-deferred-not-found', missing.json)
-  assert.equal((await post('/api/later', { text: 'x', when: { kind: 'idle' } })).status, 400)
-  assert.equal((await post('/api/later/hold-all', { paused: 'yes' })).status, 400)
-  for (const id of [added.id, repeat.id, copy.id]) await ok(call('DELETE', `/api/later/${id}`))
+  assert.equal((await post('/api/later', { content: 'x', schedule: { category: 'idle' } })).status, 400)
+  assert.equal((await post('/api/later/hold-all', { onHold: 'yes' })).status, 400)
+  for (const id of [added.ref, repeat.ref, copy.ref]) await ok(call('DELETE', `/api/later/${id}`))
   assert.equal((await call('DELETE', '/api/later/nope')).status, 404)
-  assert.equal((await ok(get('/api/later'))).items.length, 0)
+  assert.equal((await ok(get('/api/later'))).scheduled.length, 0)
 })
 
 test('the /v2/deferred routes for a new session: in every view, listed with everything, and the refusals', async () => {
-  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'dueTime' && typeof x === 'number' ? T : x)))
   const later = Date.now() + 3600_000
   const folder = join(scratch, 'later-folder')
   mkdirSync(folder, { recursive: true })
-  const ns = { folder, agent: 'claude', permissionMode: 'plan', title: 'Weekly report' }
-  const added = await ok(post('/api/later', { newSession: ns, text: 'Write the report.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))
+  const ns = { directory: folder, engine: 'claude', askMode: 'plan', heading: 'Weekly report' }
+  const added = await ok(post('/api/later', { startChat: ns, content: 'Write the report.', schedule: { category: 'weekly', weekPattern: [1, 2, 3, 4, 5], clock: '09:00' } }))
   contract('rest-deferred-new-session', timed(added))
-  const id = added.item.id
-  assert.equal(added.item.sessionId, null)
-  assert.deepEqual(added.item.newSession, ns)
-  assert.equal(added.item.lastSessionId, null)
-  const listed = (await ok(get('/api/later'))).items as { id: string }[]
-  assert.ok(listed.some((i) => i.id === id), 'no session: new-session items too')
-  assert.equal((await ok(get(`/api/later?chat=${MAIN}`))).items.length, 0, 'a session’s own list leaves them out')
+  const id = added.planned.ref
+  assert.equal(added.planned.chatRef, null)
+  assert.deepEqual(added.planned.startChat, ns)
+  assert.equal(added.planned.lastChatRef, null)
+  const listed = (await ok(get('/api/later'))).scheduled as { ref: string }[]
+  assert.ok(listed.some((i) => i.ref === id), 'no session: new-session items too')
+  assert.equal((await ok(get(`/api/later?chat=${MAIN}`))).scheduled.length, 0, 'a session’s own list leaves them out')
   // PUT may change it; `heard` waits for the store's change to reach the feed.
-  const changed = (await ok(call('PUT', `/api/later/${id}`, { newSession: { ...ns, permissionMode: null, title: null } }))).item
-  assert.equal(changed.newSession.permissionMode, null)
+  const changed = (await ok(call('PUT', `/api/later/${id}`, { startChat: { ...ns, askMode: null, heading: null } }))).planned
+  assert.equal(changed.startChat.askMode, null)
   contract('ws-deferred-new-session', timed(heard('later.changed', (m) => m.scheduled.some((i: { ref: string; startChat: { askMode: unknown } | null }) => i.ref === id && i.startChat?.askMode === null))))
-  const refusal = (r: { status: number; json: any }) => [r.status, r.json.error.code]
-  const when = { kind: 'at', at: later }
+  const refusal = (r: { status: number; json: any }) => [r.status, r.json.refusal.cause]
+  const when = { category: 'once', moment: later }
   const missing = join(scratch, 'no-such-folder')
-  const bypassBody = (extra: Record<string, unknown> = {}) => ({ newSession: { folder, agent: 'claude', permissionMode: 'bypassPermissions', title: null }, text: 'Go.', when, ...extra })
+  const bypassBody = (extra: Record<string, unknown> = {}) => ({ startChat: { directory: folder, engine: 'claude', askMode: 'bypassPermissions', heading: null }, content: 'Go.', schedule: when, ...extra })
   const refused = await post('/api/later', bypassBody())
   contract('rest-deferred-bypass-refused', refused.json)
   assert.deepEqual(refusal(refused), [403, 'confirm_run'], 'Bypass needs its confirmation')
-  assert.deepEqual(refusal(await call('PUT', `/api/later/${id}`, { newSession: { ...ns, permissionMode: 'bypassPermissions' } })), [403, 'confirm_run'], 'changing it to Bypass needs it too')
-  assert.equal((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === id).newSession.permissionMode, null, 'nothing changed')
+  assert.deepEqual(refusal(await call('PUT', `/api/later/${id}`, { startChat: { ...ns, askMode: 'bypassPermissions' } })), [403, 'confirm_run'], 'changing it to Bypass needs it too')
+  assert.equal((await ok(get('/api/later'))).scheduled.find((i: { ref: string }) => i.ref === id).startChat.askMode, null, 'nothing changed')
   const confirmed = await ok(post('/api/later', bypassBody({ confirmRun: true })))
-  assert.equal(confirmed.item.newSession.permissionMode, 'bypassPermissions', 'with it, the owner chose this')
-  await ok(call('DELETE', `/api/later/${confirmed.item.id}`))
-  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, permissionMode: 'dontAsk' }, text: 'Go.', when })), [400, 'bad_mode'])
-  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, agent: 'codex', permissionMode: 'danger-full-access' }, text: 'Go.', when })), [400, 'bad_mode'], 'Codex’s two modes only')
-  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, folder: missing }, text: 'Go.', when })), [400, 'bad_project'], 'a folder New session would refuse')
-  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, folder: 'relative/path' }, text: 'Go.', when })), [400, 'bad_project'])
-  assert.deepEqual(refusal(await post('/api/later', { sessionId: MAIN, newSession: ns, text: 'Go.', when })), [400, 'bad_target'], 'one target, not two')
-  assert.deepEqual(refusal(await post('/api/later', { newSession: ns, text: 'Go.', when: { kind: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
-  assert.deepEqual(refusal(await post('/api/later', { newSession: ns, text: '  ', when })), [400, 'bad_text'])
+  assert.equal(confirmed.planned.startChat.askMode, 'bypassPermissions', 'with it, the owner chose this')
+  await ok(call('DELETE', `/api/later/${confirmed.planned.ref}`))
+  assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, askMode: 'dontAsk' }, content: 'Go.', schedule: when })), [400, 'ask_mode_wrong'])
+  assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, engine: 'codex', askMode: 'danger-full-access' }, content: 'Go.', schedule: when })), [400, 'ask_mode_wrong'], 'Codex’s two modes only')
+  assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, directory: missing }, content: 'Go.', schedule: when })), [400, 'workspace_missing'], 'a folder New session would refuse')
+  assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, directory: 'relative/path' }, content: 'Go.', schedule: when })), [400, 'workspace_missing'])
+  assert.deepEqual(refusal(await post('/api/later', { chatRef: MAIN, startChat: ns, content: 'Go.', schedule: when })), [400, 'bad_target'], 'one target, not two')
+  assert.deepEqual(refusal(await post('/api/later', { startChat: ns, content: 'Go.', schedule: { category: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
+  assert.deepEqual(refusal(await post('/api/later', { startChat: ns, content: '  ', schedule: when })), [400, 'words_wrong'])
   await ok(call('DELETE', `/api/later/${id}`))
 })
 
@@ -1027,68 +1028,68 @@ test('a waiting message that can’t go: {t:"note"} says so, with none of its wo
   for (let i = 0; i < 100 && said().length === before; i++) await new Promise((r) => setTimeout(r, 20))
   const heardNote = said().at(-1)
   assert.ok(heardNote && !JSON.stringify(heardNote).includes('Never on the wire'))
-  contract('ws-note', { ...heardNote, note: { ...heardNote.note, id: 'no_0000000001' } })
+  contract('ws-note', { ...heardNote, notice: { ...heardNote.notice, ref: 'no_0000000001' } })
   deferred().cancel(item.id)
 })
 
 test('the /v2/deferred routes with files: never a mention to a client, kept through an edit, removed, and the refusals', async () => {
-  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
-  const paths = (item: { files: { path: string }[] }) => item.files.map((f) => f.path)
-  const when = { kind: 'at', at: Date.now() + 3600_000 }
-  const one = (await ok(upload('shot.png', Buffer.from('a picture')))).attachment.path as string
-  const two = (await ok(upload('notes.txt', Buffer.from('some notes')))).attachment.path as string
-  const added = await ok(post('/api/later', { sessionId: MAIN, text: 'Read these.', attachments: [one, two], when }))
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'dueTime' && typeof x === 'number' ? T : x)))
+  const paths = (item: { documents: { location: string }[] }) => item.documents.map((f) => f.location)
+  const when = { category: 'once', moment: Date.now() + 3600_000 }
+  const one = (await ok(upload('shot.png', Buffer.from('a picture')))).upload.location as string
+  const two = (await ok(upload('notes.txt', Buffer.from('some notes')))).upload.location as string
+  const added = await ok(post('/api/later', { chatRef: MAIN, content: 'Read these.', uploads: [one, two], schedule: when }))
   contract('rest-deferred-files', timed(added))
-  assert.equal(added.item.text, 'Read these.')
-  assert.deepEqual(paths(added.item), [one, two])
-  const id = added.item.id as string
+  assert.equal(added.planned.content, 'Read these.')
+  assert.deepEqual(paths(added.planned), [one, two])
+  const id = added.planned.ref as string
   // No words, only a file: its item has blank text, and comes back with the files.
-  const alone = await ok(post('/api/later', { sessionId: MAIN, text: '   ', attachments: [one], when }))
+  const alone = await ok(post('/api/later', { chatRef: MAIN, content: '   ', uploads: [one], schedule: when }))
   contract('rest-deferred-files-only', timed(alone))
-  assert.equal(alone.item.text, '')
-  assert.deepEqual(paths(alone.item), [one])
+  assert.equal(alone.planned.content, '')
+  assert.deepEqual(paths(alone.planned), [one])
   const listed = await ok(get(`/api/later?chat=${MAIN}`))
   assert.ok(!JSON.stringify(listed).includes('@"'), 'no mention in the list')
   assert.ok(!JSON.stringify(added).includes('@"') && !JSON.stringify(alone).includes('@"'), 'none in the answers')
-  contract('ws-deferred-files', timed(heard('later.changed', (m) => m.scheduled.some((i: { ref: string }) => i.ref === alone.item.id))))
+  contract('ws-deferred-files', timed(heard('later.changed', (m) => m.scheduled.some((i: { ref: string }) => i.ref === alone.planned.ref))))
   // Words edited: the files stay.
-  const reworded = (await ok(call('PUT', `/api/later/${id}`, { text: 'Read only these.' }))).item
-  assert.equal(reworded.text, 'Read only these.')
+  const reworded = (await ok(call('PUT', `/api/later/${id}`, { content: 'Read only these.' }))).planned
+  assert.equal(reworded.content, 'Read only these.')
   assert.deepEqual(paths(reworded), [one, two])
   // A file removed: the words stay and a list without it is what's kept.
-  const removed = await ok(call('PUT', `/api/later/${id}`, { attachments: [two] }))
+  const removed = await ok(call('PUT', `/api/later/${id}`, { uploads: [two] }))
   contract('rest-deferred-file-removed', timed(removed))
-  assert.equal(removed.item.text, 'Read only these.')
-  assert.deepEqual(paths(removed.item), [two])
-  assert.deepEqual(paths((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === id)), [two], 'read back')
+  assert.equal(removed.planned.content, 'Read only these.')
+  assert.deepEqual(paths(removed.planned), [two])
+  assert.deepEqual(paths((await ok(get('/api/later'))).scheduled.find((i: { ref: string }) => i.ref === id)), [two], 'read back')
   // A file on the message that has gone since doesn't stop the others being removed: it isn't checked again, but a new path is.
   const gone = join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')
-  const old = (await ok(upload('old.txt', Buffer.from('old')))).attachment.path as string
-  await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [one, old] }))
+  const old = (await ok(upload('old.txt', Buffer.from('old')))).upload.location as string
+  await ok(call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [one, old] }))
   rmSync(dirname(old), { recursive: true })
-  assert.deepEqual(paths((await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [old] }))).item), [old], 'the other one removed')
-  assert.equal((await call('PUT', `/api/later/${alone.item.id}`, { attachments: [gone] })).status, 410)
-  await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [one] }))
+  assert.deepEqual(paths((await ok(call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [old] }))).planned), [old], 'the other one removed')
+  assert.equal((await call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [gone] })).status, 410)
+  await ok(call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [one] }))
   // Removing every file from a message of no words: refused, so it's never empty.
-  const nothing = await call('PUT', `/api/later/${alone.item.id}`, { attachments: [] })
+  const nothing = await call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [] })
   assert.equal(nothing.status, 400)
-  assert.equal(nothing.json.error.code, 'bad_text')
-  assert.deepEqual(paths((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === alone.item.id)), [one], 'kept')
+  assert.equal(nothing.json.refusal.cause, 'words_wrong')
+  assert.deepEqual(paths((await ok(get('/api/later'))).scheduled.find((i: { ref: string }) => i.ref === alone.planned.ref)), [one], 'kept')
   // Removing the words from a message with files: allowed, the text goes blank.
-  assert.equal((await ok(call('PUT', `/api/later/${id}`, { text: '' }))).item.text, '')
+  assert.equal((await ok(call('PUT', `/api/later/${id}`, { content: '' }))).planned.content, '')
   // The same refusals as the prompt route's.
-  assert.equal((await post('/api/later', { sessionId: MAIN, text: '  ', when })).status, 400, 'no text and no files')
-  const goneNew = await post('/api/later', { sessionId: MAIN, text: 'x', attachments: [gone], when })
+  assert.equal((await post('/api/later', { chatRef: MAIN, content: '  ', schedule: when })).status, 400, 'no text and no files')
+  const goneNew = await post('/api/later', { chatRef: MAIN, content: 'x', uploads: [gone], schedule: when })
   assert.equal(goneNew.status, 410)
-  assert.equal(goneNew.json.error.code, 'attachment_gone')
-  assert.equal((await post('/api/later', { sessionId: MAIN, text: 'x', attachments: Array(11).fill(one), when })).json.error.code, 'bad_attachments')
-  assert.equal((await post('/api/later', { sessionId: MAIN, text: 'x', attachments: 'no', when })).json.error.code, 'bad_attachments')
+  assert.equal(goneNew.json.refusal.cause, 'upload_missing')
+  assert.equal((await post('/api/later', { chatRef: MAIN, content: 'x', uploads: Array(11).fill(one), schedule: when })).json.refusal.cause, 'upload_list_wrong')
+  assert.equal((await post('/api/later', { chatRef: MAIN, content: 'x', uploads: 'no', schedule: when })).json.refusal.cause, 'upload_list_wrong')
   // Send-now and retry answer with the files as well.
-  const now = await ok(post(`/api/later/${alone.item.id}/deliver-now`, {}))
-  assert.equal(now.item.text, '')
-  assert.deepEqual(paths(now.item), [one])
-  for (const i of [id, alone.item.id]) await ok(call('DELETE', `/api/later/${i}`))
-  assert.equal((await ok(get('/api/later'))).items.length, 0)
+  const now = await ok(post(`/api/later/${alone.planned.ref}/deliver-now`, {}))
+  assert.equal(now.planned.content, '')
+  assert.deepEqual(paths(now.planned), [one])
+  for (const i of [id, alone.planned.ref]) await ok(call('DELETE', `/api/later/${i}`))
+  assert.equal((await ok(get('/api/later'))).scheduled.length, 0)
 })
 
 test('GET /v1/qa: the testing checklist’s page', async () => {
@@ -1098,7 +1099,7 @@ test('GET /v1/qa: the testing checklist’s page', async () => {
 })
 
 // ── Sessions: starting one, its chat, its terminal (docs/FEATURES.md, sections 4 to 9) ──
-/** A refusal as the phone reads it: the status with the daemon's `{error}`. */
+/** A refusal as the phone reads it: the status with the daemon's `{refusal}`. */
 async function refused(p: Promise<{ status: number; json: any }>, status: number): Promise<any> {
   const r = await p
   assert.equal(r.status, status, JSON.stringify(r.json))
@@ -1108,7 +1109,7 @@ async function refused(p: Promise<{ status: number; json: any }>, status: number
 function upload(name: string, bytes: Buffer): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port: API, method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain', 'content-length': bytes.length } },
+      { host: '127.0.0.1', port: API, method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, protocol: '2', 'content-type': 'text/plain', 'content-length': bytes.length } },
       (res) => {
         let s = ''
         res.setEncoding('utf8')
@@ -1129,27 +1130,27 @@ test('POST /v1/sessions: a new session in claude agents with the sheet’s choic
   // Hypernova's hooks in the (scratch) Claude Code settings: sessions start in shared terminals, so in claude agents.
   installIntegration()
   // As LiveHub.start sends it (the prompt trimmed, no providerId for the subscription).
-  const body = { prompt: 'Tidy the README', projectPath: cwd, permissionMode: 'acceptEdits', model: 'sonnet', effort: 'high' }
+  const body = { prompt: 'Tidy the README', workspacePath: cwd, askMode: 'acceptEdits', llm: 'sonnet', depth: 'high' }
   contract('rest-sessions-start', await ok(post('/api/chats', body)))
   const args = readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args-1'), 'utf8').trim()
   assert.equal(args, '--bg --model sonnet --permission-mode acceptEdits --effort high -- Tidy the README')
   // A new project: its folder made under the projects folder (a git repository), the session in it.
-  const made = await ok(post('/api/chats', { prompt: 'Sketch the app', newProject: { name: 'sketchpad', git: true }, permissionMode: 'default' }))
-  assert.equal(made.session.cwd, join(PROJECTS, 'sketchpad'))
+  const made = await ok(post('/api/chats', { prompt: 'Sketch the app', createWorkspace: { name: 'sketchpad', isRepo: true }, askMode: 'default' }))
+  assert.equal(made.chat.workFolder, join(PROJECTS, 'sketchpad'))
   assert.ok(existsSync(join(PROJECTS, 'sketchpad', '.git')))
   // The refusals the sheet says in the daemon's words.
-  contract('rest-sessions-bad-project', await refused(post('/api/chats', { prompt: 'Fix it', projectPath: join(PROJECTS, 'gone'), permissionMode: 'default' }), 400))
-  assert.equal((await refused(post('/api/chats', { prompt: ' ', projectPath: cwd }), 400)).error.code, 'no_prompt')
-  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it' }), 400)).error.code, 'no_project')
-  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', projectPath: cwd, agent: 'gpt' }), 400)).error.code, 'bad_agent')
-  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', projectPath: cwd, effort: 'huge' }), 400)).error.code, 'unknown_effort')
+  contract('rest-sessions-bad-project', await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: join(PROJECTS, 'gone'), askMode: 'default' }), 400))
+  assert.equal((await refused(post('/api/chats', { prompt: ' ', workspacePath: cwd }), 400)).refusal.cause, 'words_missing')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it' }), 400)).refusal.cause, 'workspace_not_given')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, engine: 'gpt' }), 400)).refusal.cause, 'unknown_engine')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, depth: 'huge' }), 400)).refusal.cause, 'depth_unknown')
 })
 
 test('GET and POST /v1/projects, GET /v1/folders', async () => {
   const p = await ok(get('/api/workspaces'))
-  p.projects.sort((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path))
+  p.workspaces.sort((a: { location: string }, b: { location: string }) => a.location.localeCompare(b.location))
   contract('rest-projects', p)
-  contract('rest-project-new', await ok(post('/api/workspaces', { name: 'notebook', git: true })))
+  contract('rest-project-new', await ok(post('/api/workspaces', { handle: 'notebook', isRepo: true })))
   assert.ok(existsSync(join(PROJECTS, 'notebook', '.git')))
   contract('rest-folders', await ok(get(`/api/directories?location=${encodeURIComponent('~/Projects')}`)))
 })
@@ -1158,7 +1159,7 @@ let attached: string
 test('POST /v1/attachments, then a prompt (without hold) that carries it, and one whose file is gone', async () => {
   const a = await ok(upload('notes "draft".txt', Buffer.from('Trim before splitting.\n')))
   contract('rest-attachment', a)
-  attached = a.attachment.path
+  attached = a.upload.location
   assert.equal(readFileSync(attached, 'utf8'), 'Trim before splitting.\n')
   job('sess-prompt', 'prm00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
@@ -1173,7 +1174,7 @@ function sendClientLog(text: string): Promise<{ status: number; json: any }> {
   const bytes = Buffer.from(text)
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port: API, method: 'POST', path: '/api/phone-logs', headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain; charset=utf-8', 'content-length': bytes.length } },
+      { host: '127.0.0.1', port: API, method: 'POST', path: '/api/phone-logs', headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, protocol: '2', 'content-type': 'text/plain; charset=utf-8', 'content-length': bytes.length } },
       (res) => {
         let s = ''
         res.setEncoding('utf8')
@@ -1192,28 +1193,28 @@ test('POST /v1/client-logs: where it was kept, and the refusal past the rate lim
   contract('rest-client-log', await ok(sendClientLog('2026-11-02 10:00:00.000 I app  started\n')))
   for (let i = 1; i < RATE_MAX; i++) await ok(sendClientLog('again\n'))
   const r = await refused(sendClientLog('once more\n'), 429)
-  r.error.retryAfterSeconds = 3600
+  r.refusal.waitSeconds = 3600
   contract('rest-client-log-too-many', r)
   resetClientLogSlots()
 })
 
 test('PUT and DELETE …/held/{id}: a held prompt’s new words, then taken back', async () => {
-  const s = (await ok(get('/api/overview'))).sessions.find((x: { id: string }) => x.id === 'sess-held')
-  const [first, second] = s.held
+  const s = (await ok(get('/api/overview'))).chats.find((x: { ref: string }) => x.ref === 'sess-held')
+  const [first, second] = s.parked
   // Opened to change it: nothing sends it until the owner has finished. Saving ends that.
-  const opened = await ok(call('PUT', `/api/chats/sess-held/parked/${second.id}`, { editing: true }))
-  assert.equal(opened.session.held[1].editing, true)
+  const opened = await ok(call('PUT', `/api/chats/sess-held/parked/${second.ref}`, { openForChange: true }))
+  assert.equal(opened.chat.parked[1].openForChange, true)
   contract('rest-held-editing', opened)
-  contract('rest-held-edit', await ok(call('PUT', `/api/chats/sess-held/parked/${second.id}`, { text: 'Then commit it, with a message' })))
-  contract('rest-held-remove', await ok(call('DELETE', `/api/chats/sess-held/parked/${first.id}`)))
-  assert.equal((await refused(call('DELETE', `/api/chats/sess-held/parked/${first.id}`), 404)).error.code, 'no_held')
+  contract('rest-held-edit', await ok(call('PUT', `/api/chats/sess-held/parked/${second.ref}`, { content: 'Then commit it, with a message' })))
+  contract('rest-held-remove', await ok(call('DELETE', `/api/chats/sess-held/parked/${first.ref}`)))
+  assert.equal((await refused(call('DELETE', `/api/chats/sess-held/parked/${first.ref}`), 404)).refusal.cause, 'parked_missing')
 })
 
 test('POST /v1/approvals/{id}: answered, and answered again', async () => {
   hub.upsertSession('sess-answer', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'your_turn' })
   const a = ask('sess-answer', 'Bash', { command: 'npm run lint' })
-  contract('rest-approval-answer', await ok(post(`/api/permits/${a.id}`, { verdict: 'refuse', message: 'Not now' })))
-  contract('rest-approval-already', await refused(post(`/api/permits/${a.id}`, { verdict: 'allow' }), 409))
+  contract('rest-approval-answer', await ok(post(`/api/permits/${a.ref}`, { verdict: 'refuse', sentence: 'Not now' })))
+  contract('rest-approval-already', await refused(post(`/api/permits/${a.ref}`, { verdict: 'allow' }), 409))
 })
 
 test('POST …/terminal and …/interrupt on a claude agents job: the ticket, then Esc in its terminal', async () => {
@@ -1224,7 +1225,7 @@ test('POST …/terminal and …/interrupt on a claude agents job: the ticket, th
   const keys = () => (existsSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001')) ? readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001'), 'utf8') : '')
   await until('Esc pressed', () => /\b1b\b/.test(keys()))
   // A session with no shared terminal has no ticket to give.
-  assert.equal((await refused(post('/api/chats/sess-plan/tty'), 409)).error.code, 'no_terminal')
+  assert.equal((await refused(post('/api/chats/sess-plan/tty'), 409)).refusal.cause, 'tty_missing')
 })
 
 test('POST …/continue on a claude agents job: “I’m back” typed in', async () => {
@@ -1239,10 +1240,10 @@ test('DELETE …/{id}, POST …/resume: off Home into History, and back', async 
   hub.upsertSession(id, { workFolder: cwd, startedIn: 'tty', condition: 'resting', heading: 'Parked for now', madeTime: 1800000000000, recentTime: 1800000000000 })
   contract('rest-session-remove', await ok(call('DELETE', `/api/chats/${id}`)))
   assert.equal(hub.getSession(id)?.condition, 'over')
-  assert.ok((await ok(get('/api/overview'))).sessions.some((s: { id: string }) => s.id === id), 'still listed, for History')
+  assert.ok((await ok(get('/api/overview'))).chats.some((s: { ref: string }) => s.ref === id), 'still listed, for History')
   contract('rest-session-resume', await ok(post(`/api/chats/${id}/pick-up`, {})))
   assert.notEqual(hub.getSession(id)?.condition, 'over')
-  assert.equal((await refused(post('/api/chats/no-such/pick-up', {}), 404)).error.code, 'no_session')
+  assert.equal((await refused(post('/api/chats/no-such/pick-up', {}), 404)).refusal.cause, 'chat_missing')
 })
 
 test('GET …/usage and …/todos: the chat’s strip and its to-do list', async () => {
@@ -1264,19 +1265,19 @@ test('POST …/rewind: the conversation goes on from before a message, in a new 
     e('11111111-0000-4000-8000-000000000004', '11111111-0000-4000-8000-000000000003', 'assistant', 'Done.'),
   ].map(line).join(''))
   hub.ensureParsed(hub.upsertSession(id, { workFolder: cwd, transcriptPath: path, startedIn: 'tty', heading: 'Lexer', condition: 'resting' }))
-  const users = (await ok(get(`/api/chats/${id}/posts?most=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
+  const users = (await ok(get(`/api/chats/${id}/posts?most=300`))).posts.filter((x: { category: string }) => x.category === 'user')
   assert.equal(users.length, 2)
-  assert.equal((await refused(post(`/api/chats/${id}/go-back`, { eventId: users[0].id }), 409)).error.code, 'first_message')
-  contract('rest-session-rewind', await ok(post(`/api/chats/${id}/go-back`, { eventId: users[1].id })))
+  assert.equal((await refused(post(`/api/chats/${id}/go-back`, { postRef: users[0].ref }), 409)).refusal.cause, 'needs_opening_words')
+  contract('rest-session-rewind', await ok(post(`/api/chats/${id}/go-back`, { postRef: users[1].ref })))
   const rewound = heard('chat.gone', (m) => m.ref === id)
   contract('ws-session-replaced', rewound)
   // What still names the old id is about the session that replaced it; Delete never follows.
-  const now = (await ok(get(`/api/chats/${id}/posts?most=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
+  const now = (await ok(get(`/api/chats/${id}/posts?most=300`))).posts.filter((x: { category: string }) => x.category === 'user')
   assert.equal(now.length, 1)
-  assert.equal(now[0].text, 'Sketch the lexer')
-  assert.equal((await refused(call('DELETE', `/api/chats/${id}`), 404)).error.code, 'no_session')
-  assert.ok(!(await ok(get('/api/overview'))).sessions.some((s: { id: string }) => s.id === id))
-  assert.equal(Object.keys((await ok(get('/api/overview'))).replaced)[0], id)
+  assert.equal(now[0].content, 'Sketch the lexer')
+  assert.equal((await refused(call('DELETE', `/api/chats/${id}`), 404)).refusal.cause, 'chat_missing')
+  assert.ok(!(await ok(get('/api/overview'))).chats.some((s: { ref: string }) => s.ref === id))
+  assert.equal(Object.keys((await ok(get('/api/overview'))).supersededBy)[0], id)
 })
 
 test('GET …/blocked, Allow & retry and Dismiss', async () => {
@@ -1355,7 +1356,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
 
     // A change: its answer, what the other phones hear, and the undo that puts it back.
     const put = (body: unknown) => call('PUT', '/api/engines/preferences', body)
-    const changed = await ok(put({ agent: 'claude', key: 'permissions.defaultMode', value: 'plan', expected: r.claude.hash }))
+    const changed = await ok(put({ engine: 'claude', field: 'permissions.defaultMode', setTo: 'plan', expected: r.claude.digest }))
     contract('rest-agent-settings-put', changed)
     contract('ws-agent-settings', heard('preferences.changed'))
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'plan')
@@ -1364,15 +1365,15 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
     assert.equal((await ok(get('/api/overview'))).claude.startMode, 'plan')
 
     // Refusals, as the phone shows them. None of them writes.
-    const refusedKey = await refused(put({ agent: 'claude', key: 'hooks', value: 'x', expected: changed.hash }), 403)
+    const refusedKey = await refused(put({ engine: 'claude', field: 'hooks', setTo: 'x', expected: changed.digest }), 403)
     contract('rest-agent-settings-refused-key', refusedKey)
-    const refusedValue = await refused(put({ agent: 'claude', key: 'permissions.defaultMode', value: 'bypassPermissions', expected: changed.hash }), 403)
+    const refusedValue = await refused(put({ engine: 'claude', field: 'permissions.defaultMode', setTo: 'bypassPermissions', expected: changed.digest }), 403)
     contract('rest-agent-settings-refused-value', refusedValue)
-    const stale = await refused(put({ agent: 'claude', key: 'permissions.defaultMode', value: 'default', expected: r.claude.hash }), 409)
+    const stale = await refused(put({ engine: 'claude', field: 'permissions.defaultMode', setTo: 'default', expected: r.claude.digest }), 409)
     contract('rest-agent-settings-file-changed', stale)
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'plan')
 
-    contract('rest-agent-settings-undo', await ok(post('/api/engines/preferences/revert', { agent: 'claude', expected: changed.hash })))
+    contract('rest-agent-settings-undo', await ok(post('/api/engines/preferences/revert', { engine: 'claude', expected: changed.digest })))
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'acceptEdits')
     assert.equal(heard('claude.changed').claude.startMode, 'acceptEdits')
     // Codex's file above says workspace-write with a table for approvals, which a thread from here wouldn't follow: Read only.
@@ -1382,9 +1383,9 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       writeFileSync(codexFile, held.replace(/approval_policy = .*\n/, ''))
       assert.equal((await ok(get('/api/overview'))).codex.startMode, 'workspace-write', 'asking not set is on-request')
       const seen = await ok(get('/api/engines/preferences'))
-      const tighter = await ok(put({ agent: 'codex', key: 'sandbox_mode', value: 'read-only', expected: seen.codex.hash }))
+      const tighter = await ok(put({ engine: 'codex', field: 'sandbox_mode', setTo: 'read-only', expected: seen.codex.digest }))
       assert.equal(heard('codex.changed').codex.startMode, 'read-only', 'the row reaches the next form')
-      await ok(post('/api/engines/preferences/revert', { agent: 'codex', expected: tighter.hash }))
+      await ok(post('/api/engines/preferences/revert', { engine: 'codex', expected: tighter.digest }))
       assert.equal(heard('codex.changed').codex.startMode, 'workspace-write')
       writeFileSync(codexFile, held)
     }
@@ -1423,12 +1424,12 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       )
       const list = await ok(get('/api/engines/tool-servers?engine=claude'))
       // A row says a command's base name, as a session's list does; this scratch one happens to be called that.
-      assert.ok(!JSON.stringify(list.servers.map(({ summary: _, ...row }: any) => row)).includes('never-sent'))
+      assert.ok(!JSON.stringify(list.connectors.map(({ gist: _, ...row }: any) => row)).includes('never-sent'))
       // A folder's id comes from its scratch path, and an entry's hash is keyed per run.
       const stable = (v: unknown) => {
         let t = JSON.stringify(v)
-        for (const x of list.folders) if (x.id !== 'home') t = t.replaceAll(x.id, `folder-${x.name}`)
-        return JSON.parse(t.replace(/"hash":"[0-9a-f]{32}"/g, '"hash":"entry-hash"'))
+        for (const x of list.directories) if (x.ref !== 'home') t = t.replaceAll(x.ref, `folder-${x.handle}`)
+        return JSON.parse(t.replace(/"digest":"[0-9a-f]{32}"/g, '"digest":"entry-hash"'))
       }
       contract('rest-mcp-list', stable(list))
       const status = await ok(get('/api/engines/tool-servers/health?engine=claude&folder=home&recheck=1'))
@@ -1444,16 +1445,16 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         const played = playedTerm({ answers: { '/mcp reconnect broken': '  ⎿  Failed to reconnect to broken', '/mcp reconnect many': '  ⎿  Successfully reconnected to many' } })
         useTermOps(played)
         // Each time: the daemon's scan takes a terminal it can't reach off its session.
-        const inTerminal = () => hub.upsertSession('sess-mcp-term', { workFolder: cwd, startedIn: 'tty', heading: 'A terminal', condition: 'resting', tty: { ref: 'term-mcp', mac: 0, phone: 0 } as never })
+        const inTerminal = () => hub.upsertSession('sess-mcp-term', { workFolder: cwd, startedIn: 'tty', heading: 'A terminal', condition: 'resting', tty: { ref: 'term-mcp', computerCols: 0, handsetCols: 0 } as never })
         inTerminal()
         const session = (v: unknown) => JSON.parse(JSON.stringify(stable(v)).replaceAll(folderId(cwd), 'folder-of-the-session'))
         const reply = await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))
         assert.ok(!JSON.stringify(reply).includes('never-sent'))
         contract('rest-session-mcp-live', session(reply))
         inTerminal()
-        contract('rest-session-mcp-acted', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'many' }))))
+        contract('rest-session-mcp-acted', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { intent: 'reconnect', handle: 'many' }))))
         inTerminal()
-        contract('rest-session-mcp-failed', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'broken' }))))
+        contract('rest-session-mcp-failed', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { intent: 'reconnect', handle: 'broken' }))))
         inTerminal()
         contract('rest-session-mcp-tools', await ok(get('/api/chats/sess-mcp-term/tool-servers/connected/tool-list?handle=many')))
         inTerminal()
@@ -1461,7 +1462,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         contract('rest-session-mcp-unread', session(await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))))
         inTerminal()
         played.refuse = 'no_input'
-        contract('rest-session-mcp-refused', await refused(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'many' }), 409))
+        contract('rest-session-mcp-refused', await refused(post('/api/chats/sess-mcp-term/tool-servers/connected', { intent: 'reconnect', handle: 'many' }), 409))
         // 2.1.329: a remote server that refused the connection, with what it said on its page ("Server message"), masked.
         useTermOps(playedTerm({ list: 'v329-list-refused', page: 'v329-page-issue', pages: { 1: 'v329-page-message-narrow' }, box: 'v327-idle' }))
         inTerminal()
@@ -1471,7 +1472,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         useTermOps(null)
         // A session Hypernova can't reach: what a new one in the folder would get, and nothing to do.
         contract('rest-session-mcp-watched', session(await ok(get('/api/chats/sess-plan/tool-servers/connected?recheck=1'))))
-        contract('rest-session-mcp-not-here', await refused(post('/api/chats/sess-plan/tool-servers/connected', { action: 'reconnect', name: 'github' }), 409))
+        contract('rest-session-mcp-not-here', await refused(post('/api/chats/sess-plan/tool-servers/connected', { intent: 'reconnect', handle: 'github' }), 409))
       }
       // A tool's detail comes from the server itself: a tiny one, with a stray secret in a description.
       const talker = join(scratch, 'tiny-mcp.mjs')
@@ -1488,27 +1489,27 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         writeFileSync(claudeJson, JSON.stringify(doc))
         return { code: 0, stdout: '', stderr: '' }
       })
-      const form = { agent: 'claude', scope: 'user', name: 'tiny', transport: 'stdio', command: process.execPath, args: [talker, '--token', 'never-sent'], env: [{ name: 'API_TOKEN', value: 'never-sent' }] }
+      const form = { engine: 'claude', reach: 'user', handle: 'tiny', connectVia: 'stdio', command: process.execPath, arguments: [talker, '--token', 'never-sent'], variables: [{ name: 'API_TOKEN', value: 'never-sent' }] }
       contract('rest-mcp-refused-run', await refused(call('POST', '/api/engines/tool-servers', form), 403))
       const added = await ok(post('/api/engines/tool-servers', { ...form, confirmRun: true }))
       contract('rest-mcp-added', stable(added))
       contract('rest-mcp-file-changed', await refused(call('PUT', '/api/engines/tool-servers', { ...form, expected: 'old', confirmRun: true }), 409))
-      await ok(call('PUT', '/api/engines/tool-servers', { ...form, args: [talker, '--token', '•••', 'more'], env: [{ name: 'API_TOKEN', keep: true }], expected: added.hash, confirmRun: true }))
+      await ok(call('PUT', '/api/engines/tool-servers', { ...form, arguments: [talker, '--token', '•••', 'more'], variables: [{ name: 'API_TOKEN', retain: true }], expected: added.digest, confirmRun: true }))
       const listed = await ok(get('/api/engines/tool-servers?engine=claude'))
       assert.ok(!JSON.stringify(listed.undo).includes('never-sent'))
-      contract('rest-mcp-list-undo', stable({ ...listed, undo: { ...listed.undo, command: 'node tiny-mcp.mjs --token •••' } }))
-      contract('rest-mcp-undone', await ok(post('/api/engines/tool-servers/revert', { agent: 'claude', confirmRun: true })))
+      contract('rest-mcp-list-undo', stable({ ...listed, undo: { ...listed.undo, launcher: 'node tiny-mcp.mjs --token •••' } }))
+      contract('rest-mcp-undone', await ok(post('/api/engines/tool-servers/revert', { engine: 'claude', confirmRun: true })))
       forgetLast('claude')
       useCli(null)
-      contract('rest-mcp-toggled', await ok(post('/api/engines/tool-servers/switch-on-off', { agent: 'claude', name: 'github', folder: 'home', enabled: false })))
-      contract('rest-mcp-reconnected', await ok(post('/api/engines/tool-servers/relink', { agent: 'claude', name: 'github', folder: 'home' })))
-      contract('rest-mcp-not-trusted', await refused(post('/api/engines/tool-servers/trust', { agent: 'claude', name: 'docs', folder: folderId(cwd), approved: true, confirmRun: true }), 409))
+      contract('rest-mcp-toggled', await ok(post('/api/engines/tool-servers/switch-on-off', { engine: 'claude', handle: 'github', directory: 'home', isOn: false })))
+      contract('rest-mcp-reconnected', await ok(post('/api/engines/tool-servers/relink', { engine: 'claude', handle: 'github', directory: 'home' })))
+      contract('rest-mcp-not-trusted', await refused(post('/api/engines/tool-servers/trust', { engine: 'claude', handle: 'docs', directory: folderId(cwd), approved: true, confirmRun: true }), 409))
       // Claude Code says yes and the file never shows it: said, not a success.
       {
         const { useProbe, useSaveWait } = await import('../src/mcp-probe.ts')
         useSaveWait(50)
         useProbe(async (_cwd, _waiting, work) => work({ mcpServerStatus: async () => [], toggleMcpServer: async () => {}, reconnectMcpServer: async () => {} } as never))
-        contract('rest-mcp-not-saved', await refused(post('/api/engines/tool-servers/switch-on-off', { agent: 'claude', name: 'github', folder: 'home', enabled: true }), 502))
+        contract('rest-mcp-not-saved', await refused(post('/api/engines/tool-servers/switch-on-off', { engine: 'claude', handle: 'github', directory: 'home', isOn: true }), 502))
         useSaveWait(8000)
       }
       // Codex's, from a stand-in for its CLI and its app-server.
@@ -1560,9 +1561,9 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       contract('rest-plugins-codex', stable(await ok(get('/api/engines/extensions?engine=codex'))))
       contract('rest-plugins-available', await ok(get('/api/engines/extensions/catalogue?engine=claude&find=hello')))
       contract('rest-plugin-detail', await ok(get('/api/engines/extensions/one?engine=claude&plugin=hello@testmp')))
-      contract('rest-plugin-install-refused', await refused(post('/api/engines/extensions/add', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
-      contract('rest-plugin-installed', await ok(post('/api/engines/extensions/add', { agent: 'claude', plugin: 'hello@testmp', scope: 'user', confirmRun: true })))
-      contract('rest-plugin-update-refused', await refused(post('/api/engines/extensions/upgrade', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
+      contract('rest-plugin-install-refused', await refused(post('/api/engines/extensions/add', { engine: 'claude', extension: 'hello@testmp', reach: 'user' }), 403))
+      contract('rest-plugin-installed', await ok(post('/api/engines/extensions/add', { engine: 'claude', extension: 'hello@testmp', reach: 'user', confirmRun: true })))
+      contract('rest-plugin-update-refused', await refused(post('/api/engines/extensions/upgrade', { engine: 'claude', extension: 'hello@testmp', reach: 'user' }), 403))
       // Skills: the same stand-ins, and the process's own menu.
       useProbe(async (_cwd, _waiting, work) =>
         work({
@@ -1574,8 +1575,8 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         } as never),
       )
       contract('rest-skills', stable(await ok(get('/api/engines/abilities?engine=claude'))))
-      contract('rest-skill-set', await ok(post('/api/engines/abilities', { agent: 'claude', name: 'mine', state: 'name-only' })))
-      contract('rest-skill-refused', await refused(post('/api/engines/abilities', { agent: 'claude', name: 'mine', state: 'bogus' }), 400))
+      contract('rest-skill-set', await ok(post('/api/engines/abilities', { engine: 'claude', handle: 'mine', condition: 'name-only' })))
+      contract('rest-skill-refused', await refused(post('/api/engines/abilities', { engine: 'claude', handle: 'mine', condition: 'bogus' }), 400))
       useCodex({ rpc: async (work) => work(async () => ({ data: [{ cwd: '/', skills: [{ name: 'imagegen', description: 'Makes images.', scope: 'system', enabled: true, path: '/never-sent/SKILL.md', interface: { displayName: 'Image Gen', shortDescription: 'Makes images.' } }] }] })) })
       const codexSkills = await ok(get('/api/engines/abilities?engine=codex'))
       assert.ok(!JSON.stringify(codexSkills).includes('never-sent'))
@@ -1608,15 +1609,15 @@ esac
         process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
         const open = (v: any) => ({ ...v, running: 0 })
         contract('rest-agent-version', open(await ok(get('/api/engines/release?engine=claude'))))
-        contract('rest-agent-version-refused', await refused(post('/api/engines/release/upgrade', { agent: 'claude' }), 403))
-        contract('rest-agent-version-check-first', await refused(post('/api/engines/release/upgrade', { agent: 'claude', confirmRun: true }), 409))
-        contract('rest-agent-version-checked', open(await ok(post('/api/engines/release/look', { agent: 'claude' }))))
+        contract('rest-agent-version-refused', await refused(post('/api/engines/release/upgrade', { engine: 'claude' }), 403))
+        contract('rest-agent-version-check-first', await refused(post('/api/engines/release/upgrade', { engine: 'claude', confirmRun: true }), 409))
+        contract('rest-agent-version-checked', open(await ok(post('/api/engines/release/look', { engine: 'claude' }))))
         // A check that finds a newer one tells every client, in Claude Code's state: the snapshot's `claude.update`.
         contract('ws-claude-update', heard('claude.changed', (m) => m.claude.upgrade))
-        await ok(post('/api/engines/release/upgrade', { agent: 'claude', confirmRun: true }))
+        await ok(post('/api/engines/release/upgrade', { engine: 'claude', confirmRun: true }))
         for (let i = 0; i < 200; i++) {
           const v = await ok(get('/api/engines/release?engine=claude'))
-          if (v.job?.state !== 'running') break
+          if (v.chore?.condition !== 'running') break
           await new Promise((r) => setTimeout(r, 25))
         }
         contract('rest-agent-version-updated', open(await ok(get('/api/engines/release?engine=claude'))))
@@ -1644,13 +1645,13 @@ esac
         contract('rest-agent-status', await ok(get('/api/engines/health-report?engine=claude')))
         stand.set({ status: screen('327-clean.txt') })
         clock.t += 10_000
-        contract('rest-agent-status-none', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
+        contract('rest-agent-status-none', await ok(post('/api/engines/health-report/refresh', { engine: 'claude' })))
         stand.set({ status: screen('326-clean.txt') })
         clock.t += 10_000
-        contract('rest-agent-status-older', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
+        contract('rest-agent-status-older', await ok(post('/api/engines/health-report/refresh', { engine: 'claude' })))
         stand.set({ start: 'nothing yet' })
         clock.t += 10_000
-        contract('rest-agent-status-failed', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
+        contract('rest-agent-status-failed', await ok(post('/api/engines/health-report/refresh', { engine: 'claude' })))
         contract('rest-agent-status-refused', await refused(get('/api/engines/health-report?engine=codex'), 400))
         assert.ok(stand.seen.typed.every((t) => t === '/status'))
         useStatusProbe(null)
@@ -1663,16 +1664,16 @@ esac
         const list = await ok(get('/api/engines/env-vars?agent=claude'))
         sent(list)
         contract('rest-env', stable(list))
-        const hash = list.files.find((x: any) => x.scope === 'user').hash
-        const set = (o: object) => post('/api/engines/env-vars', { agent: 'claude', scope: 'user', ...o })
+        const hash = list.documents.find((x: any) => x.reach === 'user').digest
+        const set = (o: object) => post('/api/engines/env-vars', { engine: 'claude', reach: 'user', ...o })
         const flipped = await ok(set({ name: 'DISABLE_TELEMETRY', flip: true, expected: hash }))
-        contract('rest-env-set', stable({ ...flipped, hash: 'file-hash' }))
+        contract('rest-env-set', stable({ ...flipped, digest: 'file-hash' }))
         contract('rest-env-stale', await refused(set({ name: 'X', value: '1', expected: hash }), 409))
-        contract('rest-env-confirm', await refused(set({ name: 'LD_PRELOAD', value: '/tmp/x.so', expected: flipped.hash }), 403))
-        contract('rest-env-refused', await refused(set({ name: 'IS_SANDBOX', value: '1', expected: flipped.hash, confirmRun: true }), 403))
+        contract('rest-env-confirm', await refused(set({ name: 'LD_PRELOAD', value: '/tmp/x.so', expected: flipped.digest }), 403))
+        contract('rest-env-refused', await refused(set({ name: 'IS_SANDBOX', value: '1', expected: flipped.digest, confirmRun: true }), 403))
         const offered = (await ok(get('/api/engines/env-vars?agent=claude'))).undo
         contract('rest-env-undo-offer', offered)
-        contract('rest-env-undone', stable({ ...(await ok(post('/api/engines/env-vars/revert', { agent: 'claude' }))), hash: 'file-hash' }))
+        contract('rest-env-undone', stable({ ...(await ok(post('/api/engines/env-vars/revert', { engine: 'claude' }))), digest: 'file-hash' }))
         writeFileSync(claudeFile, before)
         const { useCodex: stand } = await import('../src/mcp-codex.ts')
         stand({ rpc: async (work) => work(async () => ({ config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } }, layers: [{ name: { type: 'user' }, version: 'sha256:abc', config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } } }] })) })
@@ -1687,16 +1688,16 @@ esac
         writeFileSync(claudeFile, '{\n  "theme": "dark",\n  "env": { "SECRET": "never-sent" }\n}\n')
         const raw = await ok(get('/api/engines/settings-file?agent=claude&scope=user'))
         assert.ok(!JSON.stringify(raw).includes('never-sent'))
-        contract('rest-raw', stable({ ...raw, hash: 'file-hash' }))
-        const save = (o: object) => post('/api/engines/settings-file', { agent: 'claude', scope: 'user', ...o })
-        contract('rest-raw-bad-json', await refused(save({ text: '{\n  oops\n}', expected: raw.hash }), 400))
-        contract('rest-raw-refused', await refused(save({ text: '{"permissions":{"defaultMode":"bypassPermissions"}}', expected: raw.hash, confirmRun: true }), 403))
-        contract('rest-raw-confirm', await refused(save({ text: raw.text.replace('"dark"', '"dark", "statusLine": { "type": "command", "command": "echo hi" }'), expected: raw.hash }), 403))
+        contract('rest-raw', stable({ ...raw, digest: 'file-hash' }))
+        const save = (o: object) => post('/api/engines/settings-file', { engine: 'claude', reach: 'user', ...o })
+        contract('rest-raw-bad-json', await refused(save({ text: '{\n  oops\n}', expected: raw.digest }), 400))
+        contract('rest-raw-refused', await refused(save({ text: '{"permissions":{"defaultMode":"bypassPermissions"}}', expected: raw.digest, confirmRun: true }), 403))
+        contract('rest-raw-confirm', await refused(save({ text: raw.content.replace('"dark"', '"dark", "statusLine": { "type": "command", "command": "echo hi" }'), expected: raw.digest }), 403))
         contract('rest-raw-stale', await refused(save({ text: '{}', expected: 'old' }), 409))
-        const saved = await ok(save({ text: raw.text.replace('"dark"', '"light"'), expected: raw.hash }))
-        contract('rest-raw-saved', { ...saved, hash: 'file-hash' })
+        const saved = await ok(save({ text: raw.content.replace('"dark"', '"light"'), expected: raw.digest }))
+        contract('rest-raw-saved', { ...saved, digest: 'file-hash' })
         assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).env.SECRET, 'never-sent')
-        contract('rest-raw-undone', { ...(await ok(post('/api/engines/settings-file/revert', { agent: 'claude' }))), hash: 'file-hash' })
+        contract('rest-raw-undone', { ...(await ok(post('/api/engines/settings-file/revert', { engine: 'claude' }))), digest: 'file-hash' })
         writeFileSync(claudeFile, before)
 
         // The form of every setting: docs/PROTOCOL.md, "The settings form".
@@ -1704,15 +1705,15 @@ esac
         const form = await ok(get('/api/engines/preferences/all-fields?agent=claude'))
         assert.ok(!JSON.stringify(form).includes('never-sent'))
         const kept = new Set(['theme', 'verbose', 'cleanupPeriodDays', 'availableModels', 'attribution', 'apiKeyHelper', 'env', 'allowManagedHooksOnly', 'laterKey', 'permissions.defaultMode', 'permissions.allow', 'editorMode'])
-        contract('rest-settings-form', stable({ ...form, hash: 'file-hash', rows: form.rows.filter((r: { key: string }) => kept.has(r.key)) }))
-        const formPut = (o: object) => call('PUT', '/api/engines/preferences/all-fields', { agent: 'claude', expected: form.hash, ...o })
-        contract('rest-settings-form-confirm', await refused(formPut({ key: 'hooks', value: {} }), 403))
-        contract('rest-settings-form-refused', await refused(formPut({ key: 'permissions.defaultMode', value: 'delegate', confirm: true }), 403))
-        contract('rest-settings-form-managed', await refused(formPut({ key: 'allowManagedHooksOnly', value: false, confirm: true }), 403))
-        contract('rest-settings-form-bad-value', await refused(formPut({ key: 'cleanupPeriodDays', value: 0 }), 400))
-        const formSaved = await ok(formPut({ key: 'verbose', value: false }))
-        contract('rest-settings-form-saved', stable({ ...formSaved, hash: 'file-hash' }))
-        contract('rest-settings-form-undone', stable({ ...(await ok(post('/api/engines/preferences/all-fields/revert', { agent: 'claude', expected: formSaved.hash }))), hash: 'file-hash' }))
+        contract('rest-settings-form', stable({ ...form, digest: 'file-hash', fields: form.fields.filter((r: { field: string }) => kept.has(r.field)) }))
+        const formPut = (o: object) => call('PUT', '/api/engines/preferences/all-fields', { engine: 'claude', expected: form.digest, ...o })
+        contract('rest-settings-form-confirm', await refused(formPut({ field: 'hooks', setTo: {} }), 403))
+        contract('rest-settings-form-refused', await refused(formPut({ field: 'permissions.defaultMode', setTo: 'delegate', confirm: true }), 403))
+        contract('rest-settings-form-managed', await refused(formPut({ field: 'allowManagedHooksOnly', setTo: false, confirm: true }), 403))
+        contract('rest-settings-form-bad-value', await refused(formPut({ field: 'cleanupPeriodDays', setTo: 0 }), 400))
+        const formSaved = await ok(formPut({ field: 'verbose', setTo: false }))
+        contract('rest-settings-form-saved', stable({ ...formSaved, digest: 'file-hash' }))
+        contract('rest-settings-form-undone', stable({ ...(await ok(post('/api/engines/preferences/all-fields/revert', { engine: 'claude', expected: formSaved.digest }))), digest: 'file-hash' }))
         writeFileSync(claudeFile, before)
       }
       // Permission rules: the lists, a secret kept back, each answer of a change.
@@ -1721,19 +1722,19 @@ esac
         writeFileSync(claudeFile, JSON.stringify({ permissions: { allow: ['Bash(npm run test:*)', 'Bash', 'Bash(curl -H "Authorization: Bearer never-sent" *)', 'Read', 'Bash('], ask: ['Read'], deny: ['Read(~/.ssh/**)'] } }, null, 2) + '\n')
         const rules = await ok(get('/api/engines/rule-lists?agent=claude'))
         assert.ok(!JSON.stringify(rules).includes('never-sent'))
-        contract('rest-rules', stable({ ...rules, hash: 'file-hash' }))
+        contract('rest-rules', stable({ ...rules, digest: 'file-hash' }))
         contract('rest-rules-codex', await ok(get('/api/engines/rule-lists?agent=codex')))
-        const change = (rule: object, more: object = {}) => put({ agent: 'claude', rule, expected: rules.hash, ...more })
-        contract('rest-rules-confirm', await refused(change({ op: 'add', list: 'allow', text: 'Bash(*)' }), 403))
-        contract('rest-rules-bad', await refused(change({ op: 'add', list: 'deny', text: 'Bash(' }), 400))
-        contract('rest-rules-stale', await refused(put({ agent: 'claude', rule: { op: 'delete', list: 'allow', index: 0 }, expected: 'old' }), 409))
-        contract('rest-rules-placeholder', await refused(change({ op: 'add', list: 'deny', text: 'Bash(x <hidden on the server 1>)' }), 400))
-        const done = await ok(change({ op: 'move', list: 'allow', index: 0, to: 'deny' }))
-        contract('rest-rules-changed', { ...done, hash: 'file-hash' })
+        const change = (rule: object, more: object = {}) => put({ engine: 'claude', policy: rule, expected: rules.digest, ...more })
+        contract('rest-rules-confirm', await refused(change({ operation: 'add', pile: 'allow', content: 'Bash(*)' }), 403))
+        contract('rest-rules-bad', await refused(change({ operation: 'add', pile: 'deny', content: 'Bash(' }), 400))
+        contract('rest-rules-stale', await refused(put({ engine: 'claude', policy: { operation: 'delete', pile: 'allow', position: 0 }, expected: 'old' }), 409))
+        contract('rest-rules-placeholder', await refused(change({ operation: 'add', pile: 'deny', content: 'Bash(x <hidden on the server 1>)' }), 400))
+        const done = await ok(change({ operation: 'move', pile: 'allow', position: 0, toward: 'deny' }))
+        contract('rest-rules-changed', { ...done, digest: 'file-hash' })
         const offered = (await ok(get('/api/engines/rule-lists?agent=claude'))).undo
         contract('rest-rules-undo-offer', offered)
-        contract('rest-rules-undo-confirm', await refused(post('/api/engines/preferences/revert', { agent: 'claude', expected: done.hash }), 403))
-        contract('rest-rules-undone', { ...(await ok(post('/api/engines/preferences/revert', { agent: 'claude', expected: done.hash, confirmed: true }))), hash: 'file-hash' })
+        contract('rest-rules-undo-confirm', await refused(post('/api/engines/preferences/revert', { engine: 'claude', expected: done.digest }), 403))
+        contract('rest-rules-undone', { ...(await ok(post('/api/engines/preferences/revert', { engine: 'claude', expected: done.digest, userSure: true }))), digest: 'file-hash' })
         writeFileSync(claudeFile, before)
       }
       const usual = process.env.HYPERNOVA_CODEX
@@ -1742,7 +1743,7 @@ esac
       process.env.HYPERNOVA_CODEX = usual
       contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&scope=user'), 404))
     }
-    contract('rest-agent-settings-undo-nothing', await refused(post('/api/engines/preferences/revert', { agent: 'claude', expected: r.claude.hash }), 409))
+    contract('rest-agent-settings-undo-nothing', await refused(post('/api/engines/preferences/revert', { engine: 'claude', expected: r.claude.digest }), 409))
   } finally {
     writeFileSync(claudeFile, world)
     rmSync(codexFile, { force: true })
@@ -1760,10 +1761,10 @@ test('POST …/auto-continue and …/provider on a session another provider’s 
   hub.blockSession(id, classifyApiError({ error: 'rate_limit', status: 429, text: 'API Error: 429 Too many requests. Please try again in 5 minutes.', builtIn: false, at: Date.now() }))
   // The provider's id is random: named for both suites.
   const named = (v: unknown) => JSON.parse(JSON.stringify(v).split(p.id).join('openrouter-1'))
-  contract('rest-session-auto-continue', named(await ok(post(`/api/chats/${id}/carry-on`, { on: false }))))
-  assert.equal((await refused(post(`/api/chats/${id}/carry-on`, { on: 'yes' }), 400)).error.code, 'bad_on')
-  assert.equal((await refused(post('/api/chats/sess-plan/carry-on', { on: true }), 409)).error.code, 'not_limited')
-  contract('rest-session-provider', await ok(post(`/api/chats/${id}/backend`, { providerId: 'anthropic' })))
+  contract('rest-session-auto-continue', named(await ok(post(`/api/chats/${id}/carry-on`, { engaged: false }))))
+  assert.equal((await refused(post(`/api/chats/${id}/carry-on`, { engaged: 'yes' }), 400)).refusal.cause, 'switch_value_wrong')
+  assert.equal((await refused(post('/api/chats/sess-plan/carry-on', { engaged: true }), 409)).refusal.cause, 'cap_not_hit')
+  contract('rest-session-provider', await ok(post(`/api/chats/${id}/backend`, { backendRef: 'anthropic' })))
 })
 
 test('GET /v1/commands: Claude Code’s commands and skills in a project', async () => {
@@ -1779,7 +1780,7 @@ test('GET /v1/health, and {t:"ping"} as a phone socket hears it', async () => {
   wsTiming.pingMs = 100
   try {
     const ping = await new Promise<any>((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${TOKEN}` } })
+      const ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
       ws.on('message', (d) => {
         const m = JSON.parse(String(d))
         if (m.topic === 'beat.sent') {
@@ -1801,16 +1802,16 @@ test('POST /v1/device/cert: the phone’s own key signed by the device CA', asyn
   mkdirSync(dir, { recursive: true })
   execFileSync('/usr/bin/openssl', ['ecparam', '-genkey', '-name', 'prime256v1', '-noout', '-out', join(dir, 'key.pem')])
   execFileSync('/usr/bin/openssl', ['req', '-new', '-key', join(dir, 'key.pem'), '-subj', '/CN=phone', '-sha256', '-outform', 'DER', '-out', join(dir, 'csr.der')])
-  contract('rest-device-cert', await ok(post('/api/phones/certificate', { csr: readFileSync(join(dir, 'csr.der')).toString('base64') })))
+  contract('rest-device-cert', await ok(post('/api/phones/certificate', { certRequest: readFileSync(join(dir, 'csr.der')).toString('base64') })))
 })
 
 test('{t:"devices"} on a pairing, and DELETE /v1/devices/me (a phone forgetting this computer)', async () => {
   const { code } = await startPairing(true)
-  const second = await ok(call('POST', '/api/link-phone', { code, deviceName: 'Second phone', model: 'Google Pixel 8', appVersion: '0.42.0', installId: 'install-fedcba9876543210' }, null))
+  const second = await ok(call('POST', '/api/link-phone', { passcode: code, phoneName: 'Second phone', llm: 'Google Pixel 8', appRelease: '0.42.0', appCopyRef: 'install-fedcba9876543210' }, null))
   contract('ws-devices', heard('phones.changed'))
-  contract('rest-devices-me', await ok(call('DELETE', '/api/phones/self', undefined, second.token)))
+  contract('rest-devices-me', await ok(call('DELETE', '/api/phones/self', undefined, second.secret)))
   // Forgotten: its token no longer opens anything; the main phone's still does.
-  assert.equal((await call('GET', '/api/overview', undefined, second.token)).status, 401)
+  assert.equal((await call('GET', '/api/overview', undefined, second.secret)).status, 401)
   assert.equal((await get('/api/overview')).status, 200)
 })
 
@@ -1822,7 +1823,7 @@ test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
     return
   }
   // A session in a shared terminal: the feature is checked before the terminal itself.
-  hub.upsertSession('sess-open', { workFolder: cwd, startedIn: 'tty', heading: 'Open it on the server', condition: 'resting', tty: { ref: 'f0f0f0f0f0', mac: 0, phone: 0 } })
+  hub.upsertSession('sess-open', { workFolder: cwd, startedIn: 'tty', heading: 'Open it on the server', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
   const open = await post('/api/chats/sess-open/show-window')
   assert.equal(open.status, 501)
   contract('rest-session-open-unavailable', open.json)
@@ -1851,49 +1852,49 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
   if (hooked) uninstallIntegration()
   try {
     // Whether its connection is up yet as the answer goes is the moment's: the shape is what counts.
-    const on = await ok(post('/api/codex-engine', { enabled: true }))
-    assert.equal(typeof on.codex.connected, 'boolean')
-    contract('rest-codex', { ...on, codex: { ...on.codex, connected: false } })
+    const on = await ok(post('/api/codex-engine', { isOn: true }))
+    assert.equal(typeof on.codex.linked, 'boolean')
+    contract('rest-codex', { ...on, codex: { ...on.codex, linked: false } })
     // An app from before the agent's own setting was the one (v0.27.0): told where it went, nothing changed.
     const moved = await post('/api/codex-engine', { startMode: 'workspace-write' })
     assert.equal(moved.status, 400)
     contract('rest-codex-start-mode', { status: moved.status, ...moved.json })
     assert.equal((await ok(get('/api/codex-engine'))).codex.startMode, 'read-only')
-    assert.equal((await ok(get('/api/codex-engine'))).codex.enabled, true, 'the refused one changed nothing else')
+    assert.equal((await ok(get('/api/codex-engine'))).codex.isOn, true, 'the refused one changed nothing else')
     contract('rest-codex-models', await ok(get('/api/codex-engine/llms?recheck=1')))
     fake.reply = 'Made notes.txt'
-    const cx = (await ok(post('/api/chats', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] make notes.txt', clientId: 'client-cx' }))).session.id
-    const idle = () => hub.listSessions().find((s) => s.ref === cx)?.state === 'idle' && hub.listSessions().find((s) => s.ref === cx)?.lastText === 'Made notes.txt'
+    const cx = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] make notes.txt', sendRef: 'client-cx' }))).chat.ref
+    const idle = () => hub.listSessions().find((s) => s.ref === cx)?.condition === 'resting' && hub.listSessions().find((s) => s.ref === cx)?.latestWords === 'Made notes.txt'
     for (let i = 0; i < 150 && !idle(); i++) await new Promise((r) => setTimeout(r, 20))
     assert.ok(idle(), 'the Codex turn ended')
-    contract('rest-codex-session-model', await ok(post(`/api/chats/${cx}/llm`, { model: 'gpt-other', effort: 'medium' })))
-    const preview = await ok(post(`/api/chats/${cx}/move-engine/dry-run`, { to: 'claude', context: 'recent' }))
+    contract('rest-codex-session-model', await ok(post(`/api/chats/${cx}/llm`, { llm: 'gpt-other', depth: 'medium' })))
+    const preview = await ok(post(`/api/chats/${cx}/move-engine/dry-run`, { toward: 'claude', windowTokens: 'recent' }))
     contract('rest-switch-preview', preview)
-    const big = await post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: 'x'.repeat(97 * 1024) })
+    const big = await post(`/api/chats/${cx}/move-engine`, { toward: 'claude', content: 'x'.repeat(97 * 1024) })
     assert.equal(big.status, 413)
     contract('rest-switch-too-large', big.json)
-    contract('rest-switch', await ok(post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: preview.text })))
-    const twice = await post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: preview.text })
+    contract('rest-switch', await ok(post(`/api/chats/${cx}/move-engine`, { toward: 'claude', content: preview.content })))
+    const twice = await post(`/api/chats/${cx}/move-engine`, { toward: 'claude', content: preview.content })
     assert.equal(twice.status, 409)
     contract('rest-switch-switched', twice.json)
 
     // One entry of a queue: removed, then taken out to edit (Claude Code's own, with the real binary: queue-edit-e2e.test.ts).
     fake.autoTurn = false
-    const line = (await ok(post('/api/chats', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] the turn', clientId: 'client-cx-2' }))).session.id
+    const line = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] the turn', sendRef: 'client-cx-2' }))).chat.ref
     for (let i = 0; i < 150 && !fake.running.has(line); i++) await new Promise((r) => setTimeout(r, 20))
     for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { text, clientId }))
-    const waiting = hub.listSessions().find((s) => s.ref === line)!.queue
+    const waiting = hub.listSessions().find((s) => s.ref === line)!.upcoming
     assert.equal(waiting.length, 2)
-    assert.equal(hub.listSessions().find((s) => s.ref === line)!.queueEdit, true)
-    contract('rest-queue-remove', await ok(call('DELETE', `/api/chats/${line}/upcoming/${waiting[1]!.id}`)))
-    const edit = await ok(post(`/api/chats/${line}/upcoming/${waiting[0]!.id}/reopen`, {}))
+    assert.equal(hub.listSessions().find((s) => s.ref === line)!.upcomingEdit, true)
+    contract('rest-queue-remove', await ok(call('DELETE', `/api/chats/${line}/upcoming/${waiting[1]!.ref}`)))
+    const edit = await ok(post(`/api/chats/${line}/upcoming/${waiting[0]!.ref}/reopen`, {}))
     contract('rest-queue-edit', edit)
-    contract('rest-queue-gone', asServer(await refused(call('DELETE', `/api/chats/${line}/upcoming/${waiting[0]!.id}`), 404)))
-    assert.equal((await ok(call('DELETE', `/api/chats/${line}/parked/${edit.heldId}`))).session.held, undefined)
+    contract('rest-queue-gone', asServer(await refused(call('DELETE', `/api/chats/${line}/upcoming/${waiting[0]!.ref}`), 404)))
+    assert.equal((await ok(call('DELETE', `/api/chats/${line}/parked/${edit.parkedRef}`))).chat.parked, undefined)
     fake.autoTurn = true
     fake.end(line, 'completed')
   } finally {
-    await post('/api/codex-engine', { enabled: false })
+    await post('/api/codex-engine', { isOn: false })
     delete process.env.HYPERNOVA_CODEX_SOCKET
     await fake.close()
     if (hooked) installIntegration()
@@ -1908,7 +1909,7 @@ test('GET /v1/files: a project folder, its folders first, a key file greyed', as
   writeFileSync(join(dir, '.env'), 'API_KEY=not-a-real-key\n')
   const listing = await ok(get(`/api/listing?location=${encodeURIComponent(dir)}`))
   // A folder's own size is the file system's (40 on tmpfs, 4096 on ext4): the phone never shows it.
-  for (const e of listing.entries) if (e.kind === 'dir') e.size = 0
+  for (const e of listing.listing) if (e.category === 'directory') e.byteCount = 0
   contract('rest-files', listing)
 })
 
@@ -1921,7 +1922,7 @@ test('{t:"session"} in a turn: Session.turn, what its opened status bar says', (
   contract('ws-session-turn', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
   // Stopped for the owner's answer: the clock holds (no call running here, so the step is gone too).
   for (const id of ['toolu_turn_1', 'toolu_turn_2']) {
-    ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as { status: string }).status = 'done'
+    ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as unknown as { progress: string }).progress = 'finished'
     hub.emitEvent(IN_TURN, id)
   }
   hub.setState(IN_TURN, 'your_turn', 'wants to run git push')
@@ -1932,7 +1933,7 @@ test('{t:"session"} in a turn: Session.turn, what its opened status bar says', (
 test('{t:"session"} with Claude Code’s own working word: Session.verb, read off its terminal’s spinner', async () => {
   const link = spinner
   link.useLearnedFile(join(scratch, 'contract-learned.json'))
-  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: { ref: 'term-verb', mac: 0, phone: 0 } as never })
+  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: { ref: 'term-verb', computerCols: 0, handsetCols: 0 } as never })
   link.noteScreen('term-verb', screen('spinner-screens/verb-2.1.327-time-tool.txt').join('\n'), () => false)
   contract('ws-session-verb', heard('chat.changed', (m) => m.chat.ref === IN_TURN && m.chat.verb === 'Ruminating'))
   hub.upsertSession(IN_TURN, { tty: null })
@@ -1945,7 +1946,7 @@ test('{t:"session"} with Claude Code’s own working word: Session.verb, read of
 test('POST …/btw with a dialog in the terminal: refused, naming its question and choices', async () => {
   job('sess-btw-menu', 'btwmenu1', 'waiting', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { question: 'Why does the build take so long?' }), 409))
+  contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { inquiry: 'Why does the build take so long?' }), 409))
 })
 
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {

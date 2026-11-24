@@ -46,14 +46,14 @@ describe('§9.12 behind WSL 2’s NAT', () => {
     )
     await until('the listener to bind', () => lan.lanInfo() !== null)
     const info = lan.lanInfo()!
-    assert.ok(info.port > 0)
-    assert.deepEqual(info.addresses, [])
+    assert.ok(info.listenOn > 0)
+    assert.deepEqual(info.ips, [])
 
     const link = new URL((await startPairing(true)).appLink)
     assert.equal(link.searchParams.has('lan'), true, 'lan= present')
     assert.equal(link.searchParams.get('lan'), '', 'and empty')
-    assert.equal(link.searchParams.get('lp'), String(info.port))
-    assert.equal(link.searchParams.get('fp'), info.fingerprint)
+    assert.equal(link.searchParams.get('lp'), String(info.listenOn))
+    assert.equal(link.searchParams.get('fp'), info.certHash)
 
     store.settings.lanAccess = false
     assert.equal(lan.lanEnabled(), false)

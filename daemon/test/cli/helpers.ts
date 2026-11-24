@@ -244,7 +244,12 @@ export async function startDaemon(t?: TestContext, o: { status?: any; pairAnswer
       if (req.method === 'POST' && req.url === '/local/integration/uninstall') {
         return send(200, { hooks: { installed: false }, statusLine: { installed: false, supported: true }, shell: { installed: false, supported: true } })
       }
-      if (req.method === 'POST' && req.url === '/v1/codex/refresh') return send(200, {})
+      if (req.url?.startsWith('/api/')) {
+        // The apps' routes: without `Protocol: 2` the server refuses with 426; errors come as `refusal`.
+        if (req.headers.protocol !== '2') return send(426, { refusal: { cause: 'app_too_old', sentence: 'Update the app.' } })
+        if (req.method === 'POST' && req.url === '/api/codex-engine/recheck') return send(200, {})
+        return send(404, { refusal: { cause: 'nothing_there', sentence: 'No such route.' } })
+      }
       return send(404, { error: { code: 'not_found', message: 'No such route.' } })
     })
   }

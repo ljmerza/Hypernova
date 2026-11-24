@@ -102,8 +102,8 @@ export type QrLevel = 'L' | 'M' | 'Q' | 'H'
 export type QrCode = { version: number; size: number; level: QrLevel; mask: number; dark: boolean[][] }
 
 export type CodexFacts = {
-  available: boolean; enabled: boolean; connected: boolean; version: string | null; min: string; path: string | null
-  problem: string | null; account: { signedIn: boolean; type: string | null; planType: string | null } | null
+  present: boolean; isOn: boolean; linked: boolean; release: string | null; lower: string; location: string | null
+  issue: string | null; identity: { loggedIn: boolean; variety: string | null; tier: string | null } | null
 }
 
 export type ClaudeLogin = { loggedIn: boolean; plan: string | null }

@@ -106,7 +106,7 @@ after(async () => {
 })
 
 test('a listing over the wire: rows in order, each lock by where it leads, a key file still typed', async () => {
-  const r = await call('GET', `/v1/files?path=${q(APP)}`)
+  const r = await call('GET', `/api/listing?location=${q(APP)}`)
   assert.equal(r.status, 200)
   assert.equal(r.json.path, realpathSync(APP))
   const row = (name: string) => r.json.entries.find((e: any) => e.name === name)
@@ -123,7 +123,7 @@ test('a listing over the wire: rows in order, each lock by where it leads, a key
   assert.equal(r.json.truncated, false)
   assert.equal(r.json.total, r.json.entries.length)
   // No path is the projects folder.
-  assert.equal((await call('GET', '/v1/files')).json.path, realpathSync(CODE))
+  assert.equal((await call('GET', '/api/listing')).json.path, realpathSync(CODE))
 })
 
 test('every way out of the allowed folders is refused over the wire, in the shape a phone reads', async () => {
@@ -152,17 +152,17 @@ test('every way out of the allowed folders is refused over the wire, in the shap
 })
 
 test('a file to view and to download: ranges, names, sizes and limits through the routes', async () => {
-  const whole = await call('GET', `/v1/file?path=${q(join(APP, 'notes.txt'))}`)
+  const whole = await call('GET', `/api/document?location=${q(join(APP, 'notes.txt'))}`)
   assert.equal(whole.status, 200)
   assert.equal(whole.text, '0123456789')
   assert.match(String(whole.headers['content-disposition']), /^inline; filename="notes\.txt"/)
   assert.equal(whole.headers['cache-control'], 'no-store')
-  const part = await call('GET', `/v1/file?path=${q(join(APP, 'notes.txt'))}&download=1`, { range: 'bytes=4-' })
+  const part = await call('GET', `/api/document?location=${q(join(APP, 'notes.txt'))}&download=1`, { range: 'bytes=4-' })
   assert.equal(part.status, 206)
   assert.equal(part.text, '456789')
   assert.equal(part.headers['content-range'], 'bytes 4-9/10')
   assert.match(String(part.headers['content-disposition']), /^attachment;/)
-  assert.equal((await call('GET', `/v1/file?path=${q(join(APP, 'notes.txt'))}`, { range: 'bytes=10-' })).status, 416)
+  assert.equal((await call('GET', `/api/document?location=${q(join(APP, 'notes.txt'))}`, { range: 'bytes=10-' })).status, 416)
   const big = join(APP, 'big.bin')
   const fd = openSync(big, 'w')
   ftruncateSync(fd, files.VIEW_MAX + 1)
@@ -170,7 +170,7 @@ test('a file to view and to download: ranges, names, sizes and limits through th
   const tooBig = await refusal('file', big)
   assert.equal(tooBig.code, 'too_large')
   assert.deepEqual([tooBig.size, tooBig.max], [files.VIEW_MAX + 1, files.VIEW_MAX])
-  const head = await call('HEAD', `/v1/file?path=${q(big)}&download=1`)
+  const head = await call('HEAD', `/api/document?location=${q(big)}&download=1`)
   assert.equal(head.status, 200)
   assert.equal(head.headers['content-length'], String(files.VIEW_MAX + 1))
   assert.equal(head.text, '')
@@ -179,15 +179,15 @@ test('a file to view and to download: ranges, names, sizes and limits through th
 
 test('an agent’s plan reads, view only, and downloads nothing; an attachment of the phone’s own opens', async () => {
   const plan = join(process.env.CLAUDE_CONFIG_DIR!, 'plans', 'next.md')
-  const r = await call('GET', `/v1/file?path=${q(plan)}`)
+  const r = await call('GET', `/api/document?location=${q(plan)}`)
   assert.equal(r.status, 200)
   assert.equal(r.text, '# Next\n')
   assert.equal(r.headers['x-hypernova-view-only'], '1')
   assert.equal((await refusal('file', plan, '&download=1')).code, 'locked_folder')
   assert.equal((await refusal('files', join(process.env.CLAUDE_CONFIG_DIR!, 'plans'))).code, 'locked_folder')
-  const up = await call('POST', `/v1/attachments?name=${q('photo.txt')}`, { 'content-type': 'text/plain' }, 'uploaded words')
+  const up = await call('POST', `/api/uploads?handle=${q('photo.txt')}`, { 'content-type': 'text/plain' }, 'uploaded words')
   assert.equal(up.status, 200)
-  const got = await call('GET', `/v1/file?path=${q(up.json.attachment.path)}`)
+  const got = await call('GET', `/api/document?location=${q(up.json.attachment.path)}`)
   assert.equal(got.status, 200)
   assert.equal(got.text, 'uploaded words')
 })
@@ -199,13 +199,13 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   mkdirSync(join(WORK, 'site'), { recursive: true })
   const id = 'f1e5f1e5-0000-4000-8000-000000000001'
   hub.upsertSession(id, { workFolder: WORK, startedIn: 'tty' })
-  const session = async () => ((await call('GET', '/v1/snapshot')).json.sessions as any[]).find((s) => s.id === id)
+  const session = async () => ((await call('GET', '/api/overview')).json.sessions as any[]).find((s) => s.id === id)
   assert.deepEqual([(await session()).browsable, (await session()).outsideProjects], [false, true])
   assert.equal((await refusal('files', WORK)).setting, 'browseOutsideProjects')
   const picker = await refusal('folders', '~')
   assert.deepEqual([picker.code, picker.setting], ['outside_projects', 'browseOutsideProjects'])
-  assert.equal((await call('POST', '/v1/mac/files', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: 1 }))).json.error.code, 'bad_value')
-  const on = await call('POST', '/v1/mac/files', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: true }))
+  assert.equal((await call('POST', '/api/computer/browsing', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: 1 }))).json.error.code, 'bad_value')
+  const on = await call('POST', '/api/computer/browsing', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: true }))
   try {
     assert.deepEqual(on.json, { files: { browseOutsideProjects: true } })
     assert.equal(store.settings.browseOutsideProjects, true)
@@ -213,15 +213,15 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
     const sessionAt = seen.findIndex((m) => m.topic === 'chat.changed' && m.chat.ref === id && m.chat.canOpenFolder === true)
     assert.ok(filesAt >= 0 && sessionAt > filesAt, 'the setting first, then the session it opened')
     assert.equal((await session()).browsable, true)
-    assert.equal((await call('GET', `/v1/files?path=${q(WORK)}`)).status, 200)
+    assert.equal((await call('GET', `/api/listing?location=${q(WORK)}`)).status, 200)
     assert.equal((await refusal('file', join(home, 'diary.txt'))).code, 'outside_projects', 'only the session’s own folder, not the whole home folder')
-    const folders = await call('GET', `/v1/folders?path=${q('~/work')}`)
+    const folders = await call('GET', `/api/directories?location=${q('~/work')}`)
     assert.deepEqual(folders.json.folders, [{ name: 'site', path: join(realpathSync(WORK), 'site') }])
     assert.equal(folders.json.home, realpathSync(home))
     assert.equal((await refusal('folders', '~/.ssh')).code, 'locked_folder')
-    assert.equal((await call('GET', '/v1/mac/files')).json.files.browseOutsideProjects, true)
+    assert.equal((await call('GET', '/api/computer/browsing')).json.files.browseOutsideProjects, true)
   } finally {
-    await call('POST', '/v1/mac/files', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: false }))
+    await call('POST', '/api/computer/browsing', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: false }))
   }
   assert.equal((await session()).browsable, false)
   // The admin's route changes the same setting.

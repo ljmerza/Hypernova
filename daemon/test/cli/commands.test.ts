@@ -166,7 +166,7 @@ test('lan: usage', async (t) => {
 })
 
 test('lan on and off', async (t) => {
-  const k = await kit(t, { status: { lan: { port: 47323, addresses: ['192.168.1.20'] } } })
+  const k = await kit(t, { status: { lan: { listenOn: 47323, ips: ['192.168.1.20'] } } })
   assert.equal(await cmdLan(k.m, k.host, {}, ['on']), 0)
   assert.deepEqual(k.tools.lines, ['  ✓ Local route on, port 47323 on 192.168.1.20.'])
   assert.deepEqual(k.d!.requests.find((r) => r.method === 'POST')!.body, { lanAccess: true })
@@ -176,26 +176,26 @@ test('lan on and off', async (t) => {
   assert.deepEqual(off.tools.lines, ['  ✓ Local route off.'])
   assert.deepEqual(off.d!.requests.find((r) => r.method === 'POST')!.body, { lanAccess: false })
 
-  const bare = await kit(t, { status: { lan: { port: 5000, addresses: [] } } })
+  const bare = await kit(t, { status: { lan: { listenOn: 5000, ips: [] } } })
   await cmdLan(bare.m, bare.host, {}, ['on'])
   assert.deepEqual(bare.tools.lines, ['  ✓ Local route on, port 5000.'])
 })
 
 test('lan under WSL behind the NAT, and in a container', async (t) => {
   const wsl = { version: 2 as const, systemdRunning: true, container: false, distroName: 'Ubuntu' }
-  const k = await kit(t, { status: { lan: { port: 47323, addresses: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'nat' } })
+  const k = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'nat' } })
   await cmdLan(k.m, k.host, {}, ['on'])
   assert.deepEqual(k.tools.lines.slice(1), [
     '  ! Behind WSL’s NAT network no phone can reach this port, and pairing links leave its addresses out.',
     '      Mirrored networking makes it reachable (docs/INSTALL.md, “Windows (experimental)”); hypernova lan off turns it off again.',
   ])
-  const c = await kit(t, { status: { lan: { port: 47323, addresses: [] } }, given: { wsl: { ...wsl, container: true } } })
+  const c = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl: { ...wsl, container: true } } })
   await cmdLan(c.m, c.host, {}, ['on'])
   assert.deepEqual(c.tools.lines.slice(1), [
     '  ! Behind the container’s network no phone can reach this port, and pairing links leave its addresses out.',
     '      hypernova lan off turns the route off again.',
   ])
-  const mir = await kit(t, { status: { lan: { port: 47323, addresses: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'mirrored' } })
+  const mir = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'mirrored' } })
   await cmdLan(mir.m, mir.host, {}, ['on'])
   assert.equal(mir.tools.lines.length, 1)
 })
@@ -225,7 +225,7 @@ test('auto-update: usage and a daemon too old', async (t) => {
 test('auto-update: on, with everything to say', async (t) => {
   const at = Date.UTC(2026, 10, 1, 12, 0)
   const next = Date.UTC(2026, 10, 9, 18, 30)
-  const update = { auto: true, available: false, reason: 'installed from a checkout', state: 'installing', target: 'v0.29.0', last: { from: 'v0.28.0', to: 'v0.28.99', at }, failure: { tag: 'v0.29.0', why: 'checksum mismatch', next } }
+  const update = { automatic: true, present: false, cause: 'installed from a checkout', condition: 'setting_up', aim: 'v0.29.0', previous: { from: 'v0.28.0', to: 'v0.28.99', at }, failure: { marker: 'v0.29.0', because: 'checksum mismatch', remedy: next } }
   const k = await kit(t, { status: { update } })
   assert.equal(await cmdAutoUpdate(k.m, k.host, {}, ['on']), 0)
   assert.deepEqual(k.d!.requests.find((r) => r.method === 'POST')!.body, { autoUpdate: true })
@@ -240,7 +240,7 @@ test('auto-update: on, with everything to say', async (t) => {
 })
 
 test('auto-update: off, unavailable, a failure it won’t retry', async (t) => {
-  const update = { auto: false, available: false, reason: 'no release channel', state: 'idle', target: null, last: null, failure: { tag: 'v0.29.0', why: '', next: null } }
+  const update = { automatic: false, present: false, cause: 'no release channel', condition: 'resting', aim: null, previous: null, failure: { marker: 'v0.29.0', because: '', remedy: null } }
   const k = await kit(t, { status: { update } })
   assert.equal(await cmdAutoUpdate(k.m, k.host, {}, ['off']), 0)
   assert.deepEqual(k.d!.requests.find((r) => r.method === 'POST')!.body, { autoUpdate: false })
@@ -261,7 +261,7 @@ test('auto-update: the daemon down', async (t) => {
 
 // ------------------------------------------------------------------ codex
 
-const CX = { available: true, enabled: false, connected: false, version: '0.200.0', min: '0.150.0', path: '/x/codex', problem: null, account: { signedIn: true, type: 'chatgpt', planType: 'pro' } }
+const CX = { present: true, isOn: false, linked: false, release: '0.200.0', lower: '0.150.0', location: '/x/codex', issue: null, identity: { loggedIn: true, variety: 'chatgpt', tier: 'pro' } }
 
 test('codex: usage', async (t) => {
   const k = await kit(t)
@@ -281,19 +281,32 @@ test('codex: what’s found', async (t) => {
 
 test('codex on', async (t) => {
   let turnedOn = false
-  const k = await kit(t, { status: () => ({ codex: turnedOn ? { ...CX, enabled: true, connected: true } : CX, claude: { path: '/x/claude' }, shell: { installed: true } }) })
+  const k = await kit(t, { status: () => ({ codex: turnedOn ? { ...CX, isOn: true, linked: true } : CX, claude: { path: '/x/claude' }, shell: { installed: true } }) })
   k.d!.status = () => {
     const last = k.d!.requests.filter((r) => r.url === '/local/settings').at(-1)
     turnedOn = last?.body?.codex === true
-    return { codex: turnedOn ? { ...CX, enabled: true, connected: true } : CX, claude: { path: '/x/claude' }, shell: { installed: true } }
+    return { codex: turnedOn ? { ...CX, isOn: true, linked: true } : CX, claude: { path: '/x/claude' }, shell: { installed: true } }
   }
   assert.equal(await cmdCodex(k.m, k.host, {}, ['on']), 0)
-  assert.deepEqual(k.d!.requests.filter((r) => r.method === 'POST').map((r) => [r.url, r.body]), [['/local/settings', { codex: true }], ['/v1/codex/refresh', undefined]])
+  assert.deepEqual(k.d!.requests.filter((r) => r.method === 'POST').map((r) => [r.url, r.body]), [['/local/settings', { codex: true }], ['/api/codex-engine/recheck', undefined]])
   assert.deepEqual(k.tools.lines, [
     '  ✓ Codex 0.200.0, on for Hypernova (/x/codex)',
     '  ✓ Codex signed in (ChatGPT Pro)',
     '  · `codex` in a new terminal runs in a shared terminal your phone can see (~/.bashrc).',
   ])
+})
+
+test('change 2: turning Codex on asks the server to recheck on /api/codex-engine/recheck with Protocol: 2', async (t) => {
+  const k = await kit(t, { status: { codex: CX, claude: { path: '/x/claude' } } })
+  assert.equal(await cmdCodex(k.m, k.host, {}, ['on']), 0)
+  const recheck = k.d!.requests.filter((r) => r.url === '/api/codex-engine/recheck')
+  assert.equal(recheck.length, 1)
+  assert.equal(recheck[0].method, 'POST')
+  assert.equal(recheck[0].port, 'local')
+  assert.equal(recheck[0].headers.protocol, '2')
+  assert.ok(!k.d!.requests.some((r) => r.url.startsWith('/v1/codex')))
+  // The /local/… calls around it are unchanged.
+  assert.deepEqual(k.d!.requests.filter((r) => r.method === 'POST').map((r) => r.url), ['/local/settings', '/api/codex-engine/recheck'])
 })
 
 test('codex off', async (t) => {
@@ -304,7 +317,7 @@ test('codex off', async (t) => {
 })
 
 test('codex on refused when Codex is too old or missing', async (t) => {
-  const k = await kit(t, { status: { codex: { ...CX, available: false, version: '0.100.0' }, claude: { path: '/x/claude' } } })
+  const k = await kit(t, { status: { codex: { ...CX, present: false, release: '0.100.0' }, claude: { path: '/x/claude' } } })
   assert.equal(await cmdCodex(k.m, k.host, {}, ['on']), 1)
   assert.deepEqual(k.tools.lines, ['  ✗ Codex 0.100.0 is too old: Hypernova needs 0.150.0 or later (/x/codex).', '      codex update'])
   assert.ok(!k.d!.requests.some((r) => r.method === 'POST'))

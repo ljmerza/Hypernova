@@ -49,7 +49,7 @@ test('job rule 4, the log: only the lines of the table, each one call with its f
 })
 
 test('job rule 4, the log: never a menu, a prompt or a screen as a value (only ids, jobs, folders, counts, errors and the --bg output)', () => {
-  const allowed = /^(termId|have|id|job|first8\(.*\)|o\.cwd|e|cut\(out\.trim\(\), BG_OUTPUT_MAX\)|JSON\.stringify\(H\(\)\.title\(have\)\) \+ '\): attaching afresh'|`\(\$\{kind\} of \$\{menu\.options\.length\}, \$\{terminal\}, \$\{s\.state\}\)`)$/
+  const allowed = /^(termId|have|id|job|first8\(.*\)|o\.cwd|e|cut\(out\.trim\(\), BG_OUTPUT_MAX\)|JSON\.stringify\(H\(\)\.title\(have\)\) \+ '\): attaching afresh'|`\(\$\{kind\} of \$\{menu\.alternatives\.length\}, \$\{terminal\}, \$\{s\.condition\}\)`)$/
   for (const c of logCalls()) {
     const inner = c.line.slice(c.line.indexOf('log(') + 4, c.line.lastIndexOf(')'))
     const parts = inner.split(/,(?![^(]*\))(?=(?:[^'`]*['`][^'`]*['`])*[^'`]*$)/).map(p => p.trim())

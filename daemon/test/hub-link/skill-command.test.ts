@@ -22,7 +22,7 @@ test('a command found to be a skill is resent once as a skill, and not again on 
   const cmd = t.custom(`/${name}`, words, { promptSource: 'typed' })
   t.write(cmd)
 
-  const rec = hub.upsertSession(id, { cwd, transcriptPath: t.path, state: 'working', origin: 'terminal', lastActivityAt: Date.now() })
+  const rec = hub.upsertSession(id, { workFolder: cwd, transcriptPath: t.path, condition: 'busy', startedIn: 'tty', recentTime: Date.now() })
   hub.ensureParsed(rec)
 
   const feed = listen(hub.addClient)
@@ -31,12 +31,12 @@ test('a command found to be a skill is resent once as a skill, and not again on 
 
     t.append(t.skillBase(cmd.uuid, join(world.home, '.claude', 'skills', name), '# Tidy hive docs\nKeep pages short.'))
     hub.pollTranscripts()
-    await until('an event message for the command line', () => eventMsgs(feed.got, id).some((m) => m.event?.id === cmd.uuid))
+    await until('an event message for the command line', () => eventMsgs(feed.got, id).some((m) => m.post?.ref === cmd.uuid))
     await settle()
 
-    const resent = eventMsgs(feed.got, id).filter((m) => m.event?.id === cmd.uuid)
+    const resent = eventMsgs(feed.got, id).filter((m) => m.post?.ref === cmd.uuid)
     assert.equal(resent.length, 1, 'the command’s event is sent once')
-    assert.deepEqual(resent[0].event.command, { name: `/${name}`, args: words, kind: 'skill' }, 'the resent event marks the command a skill')
+    assert.deepEqual(resent[0].post.slashCall, { handle: `/${name}`, arguments: words, category: 'ability' }, 'the resent event marks the command a skill')
 
     const before = feed.got.length
     hub.pollTranscripts()

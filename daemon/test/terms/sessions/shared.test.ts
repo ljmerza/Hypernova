@@ -58,10 +58,10 @@ test('a new conversation in a real holder: its arguments in order, the provider\
     engine: 'term', effort: 'high', context: 'Be brief.',
   })
   const s = r.host.getSession(id)!
-  for (const [k, v] of Object.entries({ cwd: dirs.work, origin: 'hypernova', state: 'starting', activity: null, stoppedForAway: false, title: 'Fix the flaky test in the parser', providerId: 'anthropic', model: 'opus', permissionMode: 'default', effort: 'high' })) {
+  for (const [k, v] of Object.entries({ workFolder: dirs.work, startedIn: 'this_app', condition: 'launching', busyWith: null, pausedAway: false, heading: 'Fix the flaky test in the parser', backendRef: 'anthropic', llm: 'opus', askMode: 'default', depth: 'high' })) {
     assert.deepEqual(s[k], v, k)
   }
-  assert.ok((s.createdAt as number) >= t0)
+  assert.ok((s.madeTime as number) >= t0)
   assert.deepEqual(r.calls.ensureParsed.at(-1), [id])
   assert.equal(r.sessionsApi.startedTerm('nobody'), null)
 })
@@ -70,15 +70,15 @@ test('defaults: no model, mode or effort; no prompt; the title "New session"; gi
   const { r, starts } = rig()
   const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, model: '', effort: '', prompt: '  ' })
   assert.deepEqual(starts[0].args, ['--session-id', id])
-  assert.equal(r.host.getSession(id)!.title, 'New session')
-  assert.equal(r.host.getSession(id)!.model, null)
-  assert.equal(r.host.getSession(id)!.permissionMode, 'default')
-  assert.equal('effort' in r.host.getSession(id)!, false)
+  assert.equal(r.host.getSession(id)!.heading, 'New session')
+  assert.equal(r.host.getSession(id)!.llm, null)
+  assert.equal(r.host.getSession(id)!.askMode, 'default')
+  assert.equal('depth' in r.host.getSession(id)!, false)
   assert.equal('effort' in r.cfg.managed.get(id), false)
   assert.equal('context' in r.cfg.managed.get(id), false)
   const long = 'T'.repeat(90)
   const id2 = r.sessionsApi.createSharedSession({ cwd: dirs.work, title: long, prompt: 'words' })
-  assert.equal(r.host.getSession(id2)!.title, 'T'.repeat(79) + '…')
+  assert.equal(r.host.getSession(id2)!.heading, 'T'.repeat(79) + '…')
   const id3 = r.sessionsApi.createSharedSession({ cwd: dirs.work, prompt: 'p'.repeat(100) })
   assert.equal(r.cfg.managed.get(id3).title, 'p'.repeat(79) + '…')
   assert.equal(r.sessionsApi.startedTerm(id3), 'term3')
@@ -91,13 +91,13 @@ test('a fork: --resume <from> --fork-session --session-id <new id>', () => {
   assert.notEqual(id, F)
   assert.deepEqual(starts[0].args, ['--resume', F, '--fork-session', '--session-id', id, '--permission-mode', 'acceptEdits'])
   assert.equal(r.cfg.managed.get(id).engine, 'term')
-  assert.equal(r.host.getSession(id)!.permissionMode, 'acceptEdits')
+  assert.equal(r.host.getSession(id)!.askMode, 'acceptEdits')
 })
 
 test('resuming on the same provider: --resume, the effort it last had (built-in, accepted), the record\'s context, nothing saved, pid null', () => {
   const { r, starts } = rig()
   const R = sid()
-  addSession(r, dirs, R, { effort: 'xhigh', origin: 'terminal', pid: 777, title: 'Kept', providerId: 'anthropic' })
+  addSession(r, dirs, R, { depth: 'xhigh', startedIn: 'tty', pid: 777, heading: 'Kept', backendRef: 'anthropic' })
   r.cfg.managed.set(R, { id: R, cwd: dirs.work, providerId: 'anthropic', model: 'opus', permissionMode: 'default', createdAt: 1, context: 'From before.' })
   const saves = (r.calls.saveManaged ?? []).length
   const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R, permissionMode: 'default' })
@@ -107,14 +107,14 @@ test('resuming on the same provider: --resume, the effort it last had (built-in,
   assert.equal(starts[0].origin, 'terminal')
   assert.equal((r.calls.saveManaged ?? []).length, saves)
   const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
-  assert.deepEqual(Object.keys(patch).sort(), ['activity', 'cwd', 'lastActivityAt', 'origin', 'permissionMode', 'pid', 'state', 'stoppedForAway'])
+  assert.deepEqual(Object.keys(patch).sort(), ['askMode', 'busyWith', 'condition', 'pausedAway', 'pid', 'recentTime', 'startedIn', 'workFolder'])
   assert.equal(patch.pid, null)
-  assert.equal(patch.permissionMode, 'default')
-  assert.equal(r.host.getSession(R)!.title, 'Kept')
+  assert.equal(patch.askMode, 'default')
+  assert.equal(r.host.getSession(R)!.heading, 'Kept')
   // The given effort wins; the managed record's effort when the session has none; none when not accepted or not built in.
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R, effort: 'low' })
   assert.deepEqual(starts[1].args, ['--resume', R, '--permission-mode', 'default', '--effort', 'low', '--append-system-prompt', 'From before.'])
-  r.upsert(R, { effort: null })
+  r.upsert(R, { depth: null })
   r.cfg.managed.set(R, { ...r.cfg.managed.get(R), effort: 'medium', context: undefined })
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R })
   assert.deepEqual(starts[2].args, ['--resume', R, '--permission-mode', 'default', '--effort', 'medium'])
@@ -138,7 +138,7 @@ test('resuming a conversation whose transcript was never written: --session-id <
 test('resuming onto another provider: the record moves (providerAt, providerFrom), model null; with no record a new one', () => {
   const { r, starts } = rig()
   const R = sid()
-  addSession(r, dirs, R, { providerId: 'anthropic', model: 'opus', blocked: { why: 'x' } })
+  addSession(r, dirs, R, { backendRef: 'anthropic', llm: 'opus', heldUp: { content: 'x' } })
   const rec0 = { id: R, cwd: '/old', providerId: 'anthropic', model: 'opus', permissionMode: 'plan', createdAt: 5, title: 'Old', engine: 'sdk' }
   r.cfg.managed.set(R, rec0)
   const t0 = Date.now()
@@ -148,13 +148,13 @@ test('resuming onto another provider: the record moves (providerAt, providerFrom
   assert.deepEqual({ ...m, providerAt: 0 }, { ...rec0, providerId: 'other', model: null, engine: 'term', providerAt: 0, providerFrom: 'anthropic' })
   assert.equal(starts[0].env.PROVIDER_ONLY, 'other')
   const s = r.host.getSession(R)!
-  assert.equal(s.providerId, 'other')
-  assert.equal(s.model, null)
-  assert.equal(s.blocked, null)
+  assert.equal(s.backendRef, 'other')
+  assert.equal(s.llm, null)
+  assert.equal(s.heldUp, null)
   assert.equal(s.pid, null)
 
   const Q = sid()
-  addSession(r, dirs, Q, { providerId: 'subscription', createdAt: 42, title: 'Its title' })
+  addSession(r, dirs, Q, { backendRef: 'subscription', madeTime: 42, heading: 'Its title' })
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: Q, providerId: 'anthropic' })
   const q = r.cfg.managed.get(Q)
   assert.deepEqual({ ...q, providerAt: 0 }, {
@@ -167,7 +167,7 @@ test('a deleted provider throws its error and starts nothing; never the default 
   r.cfg.deleted.add('other')
   assert.throws(() => r.sessionsApi.createSharedSession({ cwd: dirs.work, providerId: 'other' }), (e: any) => e.status === 404)
   const R = sid()
-  addSession(r, dirs, R, { providerId: 'other' })
+  addSession(r, dirs, R, { backendRef: 'other' })
   assert.throws(() => r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R }), (e: any) => e.status === 404)
   assert.equal(starts.length, 0)
   assert.equal((r.calls.saveManaged ?? []).length, 0)
@@ -181,13 +181,13 @@ test('change 1: a Bypass start mode reaches the arguments, the session and the r
   const extra = ['--dangerously-skip-permissions', '--verbose', '--allow-dangerously-skip-permissions', '--permission-mode', 'bypassPermissions', '--permission-mode=bypassPermissions']
   const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, permissionMode: 'bypassPermissions', extraArgs: extra })
   assert.deepEqual(starts[0].args, ['--session-id', id, '--permission-mode', 'bypassPermissions', ...extra])
-  assert.equal(r.host.getSession(id)!.permissionMode, 'bypassPermissions')
+  assert.equal(r.host.getSession(id)!.askMode, 'bypassPermissions')
   assert.equal(r.cfg.managed.get(id).permissionMode, 'bypassPermissions')
   // No mode given: this module adds no argument that allows Bypass.
   const id2 = r.sessionsApi.createSharedSession({ cwd: dirs.work, prompt: 'hello', extraArgs: ['--verbose'] })
   assert.deepEqual(starts[1].args, ['--session-id', id2, '--verbose', '--', 'hello'])
   assert.equal(r.holders.bypassAllowed(starts[1].args), false)
-  assert.equal(r.host.getSession(id2)!.permissionMode, 'default')
+  assert.equal(r.host.getSession(id2)!.askMode, 'default')
   assert.equal(r.cfg.managed.get(id2).permissionMode, 'default')
 })
 
@@ -220,7 +220,7 @@ test('change 1: resuming a session whose transcript isn\'t known starts it under
 test('change 1: a provider given when resuming is a move, the same one included; without one nothing about the provider is saved or set', () => {
   const { r, starts } = rig()
   const R = sid()
-  addSession(r, dirs, R, { providerId: 'anthropic', model: 'opus', blocked: { why: 'x' } })
+  addSession(r, dirs, R, { backendRef: 'anthropic', llm: 'opus', heldUp: { content: 'x' } })
   const rec0 = { id: R, cwd: '/old', providerId: 'anthropic', model: 'opus', permissionMode: 'plan', createdAt: 5, title: 'Old', engine: 'sdk' }
   r.cfg.managed.set(R, rec0)
   const t0 = Date.now()
@@ -230,26 +230,26 @@ test('change 1: a provider given when resuming is a move, the same one included;
   assert.deepEqual({ ...m, providerAt: 0 }, { ...rec0, providerId: 'anthropic', model: null, engine: 'term', providerAt: 0, providerFrom: 'anthropic' })
   assert.equal(starts[0].env.PROVIDER_ONLY, 'anthropic')
   const s = r.host.getSession(R)!
-  assert.equal(s.providerId, 'anthropic')
-  assert.equal(s.model, null)
-  assert.equal(s.blocked, null)
+  assert.equal(s.backendRef, 'anthropic')
+  assert.equal(s.llm, null)
+  assert.equal(s.heldUp, null)
   assert.equal(s.pid, null)
   // No record: a new one, from the session.
   const Q = sid()
-  addSession(r, dirs, Q, { providerId: 'subscription', createdAt: 42, title: 'Its title' })
+  addSession(r, dirs, Q, { backendRef: 'subscription', madeTime: 42, heading: 'Its title' })
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: Q, providerId: 'subscription' })
   assert.deepEqual({ ...r.cfg.managed.get(Q), providerAt: 0 }, {
     id: Q, cwd: dirs.work, providerId: 'subscription', model: null, permissionMode: 'default', createdAt: 42, title: 'Its title', engine: 'term', providerAt: 0, providerFrom: 'subscription',
   })
   // No providerId: nothing saved, nothing about the provider set.
   const P = sid()
-  addSession(r, dirs, P, { providerId: 'anthropic', model: 'opus', blocked: { why: 'y' } })
+  addSession(r, dirs, P, { backendRef: 'anthropic', llm: 'opus', heldUp: { content: 'y' } })
   const saves = (r.calls.saveManaged ?? []).length
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: P })
   assert.equal((r.calls.saveManaged ?? []).length, saves)
   const patch = (r.calls.upsert as any[]).filter(u => u[0] === P).at(-1)[1]
-  assert.equal('providerId' in patch || 'model' in patch || 'blocked' in patch, false)
-  assert.equal(r.host.getSession(P)!.model, 'opus')
+  assert.equal('backendRef' in patch || 'llm' in patch || 'heldUp' in patch, false)
+  assert.equal(r.host.getSession(P)!.llm, 'opus')
 })
 
 // ---------------------------------------------------------------------------
@@ -261,8 +261,8 @@ const CHANGE4_TABLE: [string | undefined, string][] = [
   ['bypassPermissions', 'default'], [undefined, 'default'], ['', 'default'], ['sometimesAsk', 'default'],
 ]
 function withMode(r: Rig, id: string, mode: string | undefined) {
-  addSession(r, dirs, id, { permissionMode: mode })
-  if (mode === undefined) delete (r.host.getSession(id) as any).permissionMode
+  addSession(r, dirs, id, { askMode: mode })
+  if (mode === undefined) delete (r.host.getSession(id) as any).askMode
 }
 
 test('change 4: resuming with no mode passed comes back in the session\'s own mode when it is one of the six, else default', () => {
@@ -275,8 +275,8 @@ test('change 4: resuming with no mode passed comes back in the session\'s own mo
       r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R, permissionMode: given as any })
       assert.deepEqual(starts[i].args, ['--resume', R, '--permission-mode', want], `${mode} (given ${JSON.stringify(given)})`)
       const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
-      assert.equal(patch.permissionMode, want)
-      assert.equal(r.host.getSession(R)!.permissionMode, want)
+      assert.equal(patch.askMode, want)
+      assert.equal(r.host.getSession(R)!.askMode, want)
     }
   }
   // The managed record's mode when the session record has none (not a string).
@@ -287,7 +287,7 @@ test('change 4: resuming with no mode passed comes back in the session\'s own mo
     const i = starts.length
     r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R })
     assert.deepEqual(starts[i].args, ['--resume', R, '--permission-mode', want], `managed ${mode}`)
-    assert.equal(r.host.getSession(R)!.permissionMode, want)
+    assert.equal(r.host.getSession(R)!.askMode, want)
   }
   // The session record's string wins over the managed record's.
   const B = sid()
@@ -299,7 +299,7 @@ test('change 4: resuming with no mode passed comes back in the session\'s own mo
   const U = sid()
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: U })
   assert.deepEqual(starts.at(-1).args, ['--session-id', U, '--permission-mode', 'default'])
-  assert.equal(r.host.getSession(U)!.permissionMode, 'default')
+  assert.equal(r.host.getSession(U)!.askMode, 'default')
   // Moving provider: the record keeps its own permissionMode; the session gets the mode it comes back in.
   const P = sid()
   withMode(r, P, 'plan')
@@ -307,7 +307,7 @@ test('change 4: resuming with no mode passed comes back in the session\'s own mo
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: P, providerId: 'subscription' })
   assert.deepEqual(starts.at(-1).args, ['--resume', P, '--permission-mode', 'plan'])
   assert.equal(r.cfg.managed.get(P).permissionMode, 'dontAsk')
-  assert.equal(r.host.getSession(P)!.permissionMode, 'plan')
+  assert.equal(r.host.getSession(P)!.askMode, 'plan')
 })
 
 test('change 4: a fork with no mode passed comes back in its source\'s mode: the arguments, the new session and the managed record', () => {
@@ -320,9 +320,9 @@ test('change 4: a fork with no mode passed comes back in its source\'s mode: the
       const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, forkFrom: F, permissionMode: given as any })
       assert.notEqual(id, F)
       assert.deepEqual(starts[i].args, ['--resume', F, '--fork-session', '--session-id', id, '--permission-mode', want], `${mode} (given ${JSON.stringify(given)})`)
-      assert.equal(r.host.getSession(id)!.permissionMode, want)
+      assert.equal(r.host.getSession(id)!.askMode, want)
       assert.equal(r.cfg.managed.get(id).permissionMode, want)
-      assert.equal(r.host.getSession(F)!.permissionMode, mode, 'the source is untouched')
+      assert.equal(r.host.getSession(F)!.askMode, mode, 'the source is untouched')
     }
   }
   // The managed record's mode when the source's session record has none.
@@ -332,7 +332,7 @@ test('change 4: a fork with no mode passed comes back in its source\'s mode: the
     r.cfg.managed.set(F, { id: F, cwd: dirs.work, providerId: 'anthropic', model: null, permissionMode: mode, createdAt: 1 })
     const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, forkFrom: F })
     assert.deepEqual(starts.at(-1).args, ['--resume', F, '--fork-session', '--session-id', id, '--permission-mode', want], `managed ${mode}`)
-    assert.equal(r.host.getSession(id)!.permissionMode, want)
+    assert.equal(r.host.getSession(id)!.askMode, want)
     assert.equal(r.cfg.managed.get(id).permissionMode, want)
   }
 })
@@ -344,10 +344,10 @@ test('change 4: a mode the caller passes is used as it is, resuming and forking'
     withMode(r, R, 'plan')
     r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R, permissionMode: given })
     assert.deepEqual(starts.at(-1).args, ['--resume', R, '--permission-mode', given])
-    assert.equal(r.host.getSession(R)!.permissionMode, given)
+    assert.equal(r.host.getSession(R)!.askMode, given)
     const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, forkFrom: R, permissionMode: given })
     assert.deepEqual(starts.at(-1).args, ['--resume', R, '--fork-session', '--session-id', id, '--permission-mode', given])
-    assert.equal(r.host.getSession(id)!.permissionMode, given)
+    assert.equal(r.host.getSession(id)!.askMode, given)
     assert.equal(r.cfg.managed.get(id).permissionMode, given)
   }
 })
@@ -357,7 +357,7 @@ test('change 4: a brand-new conversation with no mode passed has no --permission
   for (const given of [undefined, null, '']) {
     const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, prompt: 'hi', permissionMode: given as any })
     assert.deepEqual(starts.at(-1).args, ['--session-id', id, '--', 'hi'])
-    assert.equal(r.host.getSession(id)!.permissionMode, 'default')
+    assert.equal(r.host.getSession(id)!.askMode, 'default')
     assert.equal(r.cfg.managed.get(id).permissionMode, 'default')
   }
 })

@@ -48,7 +48,7 @@ function upload(name: string, body: Buffer | Buffer[], token: string | null = TO
     if (token) headers.authorization = `Bearer ${token}`
     if (!Array.isArray(body)) headers['content-length'] = body.length
     // A connection of its own each time: one whose refused body wasn't read isn't used again.
-    const req = request({ host: '127.0.0.1', port: API, method: 'POST', path: `/v1/attachments?name=${encodeURIComponent(name)}`, headers, agent: false }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, headers, agent: false }, (res) => {
       let s = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (s += c))
@@ -101,12 +101,12 @@ test('a refused upload closes its connection, so the next request on a kept-aliv
   const agent = new Agent({ keepAlive: true, maxSockets: 1 })
   try {
     const chunk = Buffer.alloc(1024 * 1024, 7)
-    const refused = await over(agent, 'POST', '/v1/attachments?name=s.bin', Array.from({ length: 31 }, () => chunk))
+    const refused = await over(agent, 'POST', '/api/uploads?handle=s.bin', Array.from({ length: 31 }, () => chunk))
     assert.equal(refused.status, 413)
     assert.equal(refused.conn, 'close')
     // The next request on the same agent answers (before the fix it waited behind the unread body).
     const next = await Promise.race([
-      over(agent, 'GET', '/v1/snapshot'),
+      over(agent, 'GET', '/api/overview'),
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('the next request hung')), 5_000)),
     ])
     assert.equal(next.status, 200)

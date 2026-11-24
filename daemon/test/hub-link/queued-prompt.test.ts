@@ -23,12 +23,12 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
   t.write(t.prompt('draw the coastline tiles at double resolution', { promptSource: 'typed' }))
 
   const rec = hub.upsertSession(id, {
-    cwd,
+    workFolder: cwd,
     transcriptPath: t.path,
-    state: 'working',
-    origin: 'terminal',
-    term: { id: termId, mac: 1, phone: 1 },
-    lastActivityAt: Date.now(),
+    condition: 'busy',
+    startedIn: 'tty',
+    tty: { ref: termId, computerCols: 1, handsetCols: 1 },
+    recentTime: Date.now(),
   })
   hub.ensureParsed(rec)
 
@@ -42,17 +42,17 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     hub.pollTranscripts()
 
     await until('a session message for this session with a one-entry queue', () =>
-      sessionMsgs(feed.got, id).some((m) => Array.isArray(m.session.queue) && m.session.queue.length === 1),
+      sessionMsgs(feed.got, id).some((m) => Array.isArray(m.chat.upcoming) && m.chat.upcoming.length === 1),
     )
     const queued = hub.getSession(id)!
-    assert.equal(queued.queue.length, 1, 'one prompt is queued')
-    assert.equal(queued.queue[0]!.text, words, 'the queue entry holds the words the phone sent')
-    assert.equal(queued.queue[0]!.clientId, clientId, 'the queue entry is named as the sending phone’s')
-    assert.equal(queued.queued, 1, 'queued counts the one prompt')
-    const shown = sessionMsgs(feed.got, id).filter((m) => m.session.queue.length === 1).at(-1)!
-    assert.equal(shown.session.queue[0].text, words, 'clients see the queued words')
-    assert.equal(shown.session.queue[0].clientId, clientId, 'clients see whose prompt is queued')
-    assert.equal(shown.session.queued, 1, 'clients see a count of 1')
+    assert.equal(queued.upcoming.length, 1, 'one prompt is queued')
+    assert.equal(queued.upcoming[0]!.content, words, 'the queue entry holds the words the phone sent')
+    assert.equal(queued.upcoming[0]!.sendRef, clientId, 'the queue entry is named as the sending phone’s')
+    assert.equal(queued.waitingCount, 1, 'queued counts the one prompt')
+    const shown = sessionMsgs(feed.got, id).filter((m) => m.chat.upcoming.length === 1).at(-1)!
+    assert.equal(shown.chat.upcoming[0].content, words, 'clients see the queued words')
+    assert.equal(shown.chat.upcoming[0].sendRef, clientId, 'clients see whose prompt is queued')
+    assert.equal(shown.chat.waitingCount, 1, 'clients see a count of 1')
 
     // Step 2: Claude takes the prompt mid-turn; its own line is not written yet.
     const beforeRemove = feed.got.length
@@ -60,12 +60,12 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     hub.pollTranscripts()
     await settle()
 
-    assert.equal(hub.getSession(id)!.queued, 1, 'queued stays 1 while the absorbed prompt’s own line is not in the transcript')
+    assert.equal(hub.getSession(id)!.waitingCount, 1, 'queued stays 1 while the absorbed prompt’s own line is not in the transcript')
     for (const m of sessionMsgs(feed.since(beforeRemove), id)) {
-      assert.equal(m.session.queued, 1, 'no session message after the remove line shows the queue empty yet')
+      assert.equal(m.chat.waitingCount, 1, 'no session message after the remove line shows the queue empty yet')
     }
     assert.equal(
-      eventMsgs(feed.got, id).filter((m) => m.event?.id === commandUuid).length,
+      eventMsgs(feed.got, id).filter((m) => m.post?.ref === commandUuid).length,
       0,
       'no event for the absorbed prompt goes out while its line may still be written',
     )
@@ -75,18 +75,18 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     withClockAhead(4000, () => hub.pollTranscripts())
 
     await until('an event message with the commandUuid as its id', () =>
-      eventMsgs(feed.got, id).some((m) => m.event?.id === commandUuid),
+      eventMsgs(feed.got, id).some((m) => m.post?.ref === commandUuid),
     )
-    await until('a session message for this session whose queued is 0', () => sessionMsgs(feed.got, id).some((m) => m.session.queued === 0))
+    await until('a session message for this session whose queued is 0', () => sessionMsgs(feed.got, id).some((m) => m.chat.waitingCount === 0))
 
     const late = feed.since(beforeLate)
-    const event = eventMsgs(late, id).find((m) => m.event?.id === commandUuid)
+    const event = eventMsgs(late, id).find((m) => m.post?.ref === commandUuid)
     assert.ok(event, 'the event for the absorbed prompt is sent by the late poll')
-    assert.equal(event.event.clientId, clientId, 'the prompt’s event is named as the sending phone’s')
-    assert.equal(hub.getSession(id)!.queued, 0, 'the queue is empty once the prompt is given out')
+    assert.equal(event.post.sendRef, clientId, 'the prompt’s event is named as the sending phone’s')
+    assert.equal(hub.getSession(id)!.waitingCount, 0, 'the queue is empty once the prompt is given out')
 
-    const eventAt = feed.got.findIndex((m) => m?.t === 'event' && m.sessionId === id && m.event?.id === commandUuid)
-    const emptyAt = feed.got.findIndex((m) => m?.t === 'session' && m.session?.id === id && m.session.queued === 0)
+    const eventAt = feed.got.findIndex((m) => m?.topic === 'post.added' && m.chatRef === id && m.post?.ref === commandUuid)
+    const emptyAt = feed.got.findIndex((m) => m?.topic === 'chat.changed' && m.chat?.ref === id && m.chat.waitingCount === 0)
     assert.ok(
       eventAt < emptyAt,
       `the prompt's event (message ${eventAt}) comes before the first session message with an empty queue (message ${emptyAt}), so the phone never shows the prompt gone`,

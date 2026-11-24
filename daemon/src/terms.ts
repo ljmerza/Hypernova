@@ -137,8 +137,8 @@ const sessions = openSessions({
   noteTermDialog: (id, dialog, card) => hub.noteTermDialog(id, dialog, card),
   whyOfCommand: (s, command) => {
     try {
-      const allow = [...new Set([...hub.sessionAllowedTools(s.id), ...hub.sessionAlwaysRules(s.id)])]
-      return whyFromRules('Bash', { command }, s.permissionMode ?? null, s.cwd, rulesInEffect(s.cwd, { allow }), HOME)
+      const allow = [...new Set([...hub.sessionAllowedTools(s.ref), ...hub.sessionAlwaysRules(s.ref)])]
+      return whyFromRules('Bash', { command }, s.askMode ?? null, s.workFolder, rulesInEffect(s.workFolder, { allow }), HOME)
     } catch {
       return null
     }

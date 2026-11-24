@@ -72,7 +72,7 @@ test('parseAdvertise takes a private address with an optional port, and ignores 
 
 test('the snapshot and the pairing link name the advertised address and port, not this machine’s', async () => {
   assert.deepEqual({ ...lanInfo(), fingerprint: undefined }, { port: 47333, addresses: ['192.168.1.76'], fingerprint: undefined })
-  const snap = await get(API, '/v1/snapshot', false, { authorization: `Bearer ${TOKEN}` })
+  const snap = await get(API, '/api/overview', false, { authorization: `Bearer ${TOKEN}` })
   const lan = JSON.parse(snap.body).lan
   assert.equal(lan.port, 47333)
   assert.deepEqual(lan.addresses, ['192.168.1.76'])

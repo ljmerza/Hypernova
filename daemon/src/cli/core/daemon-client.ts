@@ -28,11 +28,28 @@ function parseJson(text: string): any {
   try { return JSON.parse(text) } catch { return null }
 }
 
+// The `Protocol` header every `/api/…` call carries; the server refuses one without it (426).
+const WIRE_PROTOCOL = '2'
+
+// An error answer: `{"refusal": {"cause", "sentence"}}` on `/api/…` paths, `{"error": {"code", "message"}}`
+// on `/local/…` and the other kept paths. Either becomes the same code and message.
+function refusalOf(json: any): { code: string; message: string } {
+  const pick = (v: unknown) => (typeof v === 'string' && v ? v : '')
+  if (!json || typeof json !== 'object') return { code: '', message: '' }
+  const r = json.refusal && typeof json.refusal === 'object' ? json.refusal : null
+  const e = json.error && typeof json.error === 'object' ? json.error : null
+  return {
+    code: pick(r?.cause) || pick(e?.code),
+    message: pick(r?.sentence) || pick(e?.message),
+  }
+}
+
 export async function daemonCall(m: Machine, method: string, urlPath: string, body?: unknown, timeoutMs = 10000): Promise<any> {
   const headers: Record<string, string> = {}
   const token = adminToken(m)
   if (token) headers.authorization = `Bearer ${token}`
   if (body !== undefined) headers['content-type'] = 'application/json'
+  if (urlPath.startsWith('/api/')) headers.protocol = WIRE_PROTOCOL
   let status: number
   let text: string
   try {
@@ -49,9 +66,9 @@ export async function daemonCall(m: Machine, method: string, urlPath: string, bo
   }
   const json = parseJson(text)
   if (status < 200 || status > 299) {
-    const err = json && typeof json === 'object' ? json.error : undefined
-    const code = err && typeof err.code === 'string' && err.code ? err.code : 'error'
-    const message = err && typeof err.message === 'string' && err.message ? err.message : `The daemon answered ${status}.`
+    const { code: c, message: msg } = refusalOf(json)
+    const code = c || 'error'
+    const message = msg || `The daemon answered ${status}.`
     throw new DaemonCallError(status, code, message)
   }
   return json

@@ -77,11 +77,11 @@ test('a phone socket hears {t:"ping"} every 25 s after its snapshot, takes the p
   wsTiming.pingMs = 150
   try {
     const p = await phone()
-    const pings = () => p.heard.filter((h) => h.m.t === 'ping')
+    const pings = () => p.heard.filter((h) => h.m.topic === 'beat.sent')
     await until('three pings', () => pings().length >= 3)
     // The snapshot first, always; then the pings, on their interval and not before it.
     assert.equal(p.heard[0]!.m.t, 'snapshot')
-    assert.deepEqual(pings()[0]!.m, { t: 'ping' }, 'exactly {t:"ping"}, nothing more')
+    assert.deepEqual(pings()[0]!.m, { topic: 'beat.sent' }, 'exactly {t:"ping"}, nothing more')
     assert.ok(pings()[0]!.at - p.openedAt >= 140, `the first ping waits its interval (${pings()[0]!.at - p.openedAt} ms)`)
     for (let i = 1; i < 3; i++) {
       const gap = pings()[i]!.at - pings()[i - 1]!.at
@@ -116,8 +116,8 @@ test('each socket keeps its own ping: a second phone feed starts its interval at
     const a = await phone()
     await new Promise((r) => setTimeout(r, 120))
     const b = await phone()
-    await until('a ping on each', () => a.heard.some((h) => h.m.t === 'ping') && b.heard.some((h) => h.m.t === 'ping'))
-    const first = (p: typeof a) => p.heard.find((h) => h.m.t === 'ping')!.at - p.openedAt
+    await until('a ping on each', () => a.heard.some((h) => h.m.topic === 'beat.sent') && b.heard.some((h) => h.m.topic === 'ping'))
+    const first = (p: typeof a) => p.heard.find((h) => h.m.topic === 'beat.sent')!.at - p.openedAt
     assert.ok(first(a) >= 190 && first(b) >= 190, `${first(a)} ms, ${first(b)} ms`)
     a.ws.close()
     b.ws.close()

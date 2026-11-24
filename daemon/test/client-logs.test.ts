@@ -59,7 +59,7 @@ function send(body: Buffer | Buffer[], o: { path?: string; token?: string | null
     const token = o.token === undefined ? TOKEN : o.token
     if (token) headers.authorization = `Bearer ${token}`
     if (Buffer.isBuffer(body)) headers['content-length'] = body.length
-    const req = request({ host: '127.0.0.1', port: API, method: o.method ?? 'POST', path: o.path ?? '/v1/client-logs', headers }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method: o.method ?? 'POST', path: o.path ?? '/api/phone-logs', headers }, (res) => {
       let s = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (s += c))
@@ -152,7 +152,7 @@ test('the rate limit is per device, says how long to wait, and keeps nothing', a
 test('the client chooses no part of the path, whatever it says, and its text is only ever bytes', async () => {
   const hostile = Buffer.from('../../../../etc/passwd\n$(touch /tmp/hn-pwned)\n<script>\u0000\n')
   const r = await send(hostile, {
-    path: '/v1/client-logs?name=../../../evil.sh&path=/tmp/evil&device=phone2',
+    path: '/api/phone-logs?name=../../../evil.sh&path=/tmp/evil&device=phone2',
     headers: { 'x-file-name': '../../evil.sh', 'content-disposition': 'attachment; filename="../../evil.sh"' },
   })
   assert.equal(r.status, 200, JSON.stringify(r.json))
