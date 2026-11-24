@@ -1,4 +1,4 @@
 {
   "ttyRef": "term-id",
-  "link": "/v1/terms/term-id/ws?ticket=ticket"
+  "link": "/api/ttys/term-id/live?pass=ticket"
 }
