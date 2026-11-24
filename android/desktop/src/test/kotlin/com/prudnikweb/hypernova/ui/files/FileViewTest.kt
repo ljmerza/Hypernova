@@ -315,7 +315,7 @@ class FileViewTest {
 
     @Test
     fun tooBigWithDownloadIt() {
-        show("/p/huge.txt", { Result.failure(refused("too_large", 413, size = 50L shl 20, max = 10L shl 20)) })
+        show("/p/huge.txt", { Result.failure(refused("oversized", 413, size = 50L shl 20, max = 10L shl 20)) })
         rule.onNodeWithText("This file is too big to open here").assertExists()
         rule.onNodeWithText("It's 50.0 MB. Files up to 10.0 MB open here.").assertExists()
         // No bar while there's a problem and nothing is downloading.
@@ -330,14 +330,14 @@ class FileViewTest {
 
     @Test
     fun tooBigWithoutDownloadItWhenViewOnly() {
-        show("/p/huge.txt", { Result.failure(refused("too_large", 413, size = 50L shl 20, max = 10L shl 20, viewOnly = true)) })
+        show("/p/huge.txt", { Result.failure(refused("oversized", 413, size = 50L shl 20, max = 10L shl 20, viewOnly = true)) })
         rule.onNodeWithText("This file is too big to open here").assertExists()
         rule.onNodeWithText("Download it").assertDoesNotExist()
     }
 
     @Test
     fun tooBigForDownloadsToo() {
-        show("/p/huge.txt", { Result.failure(refused("too_large", 413, size = 3L shl 30, max = 2L shl 30)) })
+        show("/p/huge.txt", { Result.failure(refused("oversized", 413, size = 3L shl 30, max = 2L shl 30)) })
         rule.onNodeWithText("This file can't be downloaded").assertExists()
         rule.onNodeWithText("It's 3.0 GB, and downloads stop at 2.0 GB.").assertExists()
         rule.onNodeWithText("Download it").assertDoesNotExist()
@@ -345,7 +345,7 @@ class FileViewTest {
 
     @Test
     fun tooBigWithoutNumbers() {
-        show("/p/huge.txt", { Result.failure(refused("too_large", 413)) })
+        show("/p/huge.txt", { Result.failure(refused("oversized", 413)) })
         rule.onNodeWithText("This file is too big to open here").assertExists()
         rule.onNodeWithText("It's more than this app can open.").assertExists()
         rule.onNodeWithText("Download it").assertExists()
@@ -367,7 +367,7 @@ class FileViewTest {
 
     @Test
     fun goneFileHasNoBackUp() {
-        show("/p/a.txt", { Result.failure(refused("not_found", 404)) })
+        show("/p/a.txt", { Result.failure(refused("nothing_there", 404)) })
         rule.onNodeWithText("This file is no longer there").assertExists()
         rule.onNodeWithText("Back up one level").assertDoesNotExist()
         rule.onNodeWithText("Retry").assertDoesNotExist()

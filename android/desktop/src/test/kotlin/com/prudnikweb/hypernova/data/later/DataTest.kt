@@ -33,18 +33,18 @@ fun item(
 
 class ParseTest {
     private fun el(status: String, why: String?, whenJson: String, extra: String = "") = """
-        {"id":"a-$status-$why","sessionId":"s","text":"hi","when":$whenJson,"status":"$status",
-         "why":${why?.let { "\"$it\"" } ?: "null"},"createdAt":10,"updatedAt":20,"nextAt":null,
-         "lastSentAt":null,"timesSent":0,"failuresInARow":0$extra}
+        {"ref":"a-$status-$why","chatRef":"s","content":"hi","schedule":$whenJson,"progress":"$status",
+         "because":${why?.let { "\"$it\"" } ?: "null"},"madeTime":10,"revisedTime":20,"dueTime":null,
+         "deliveredTime":null,"timesSent":0,"failuresInARow":0$extra}
     """.trimIndent()
 
     @Test
     fun parsesEveryKindOfWhen() {
         val json = "[" + listOf(
-            el("waiting", null, """{"kind":"idle"}"""),
-            el("waiting", null, """{"kind":"limit"}"""),
-            el("waiting", null, """{"kind":"at","at":1762164000000}"""),
-            el("waiting", null, """{"kind":"repeat","days":[1,2,3,4,5],"time":"09:30"}"""),
+            el("queued_up", null, """{"category":"idle"}"""),
+            el("queued_up", null, """{"category":"limit"}"""),
+            el("queued_up", null, """{"category":"once","moment":1762164000000}"""),
+            el("queued_up", null, """{"category":"weekly","weekPattern":[1,2,3,4,5],"clock":"09:30"}"""),
         ).joinToString(",") + "]"
         val items = parseWaitingItems(json)
         assertEquals(
@@ -61,12 +61,12 @@ class ParseTest {
     @Test
     fun parsesEveryStatusAndReason() {
         val cases = listOf(
-            "waiting" to null, "ready" to null, "sent" to null,
+            "queued_up" to null, "due" to null, "sent" to null,
             "held" to "needs_person", "held" to "limited", "held" to "missed",
             "held" to "repeat_stopped", "held" to "unknown_delivery",
             "failed" to "session_gone", "failed" to "delivery_failed",
         )
-        val json = cases.joinToString(",", "[", "]") { (s, w) -> el(s, w, """{"kind":"idle"}""") }
+        val json = cases.joinToString(",", "[", "]") { (s, w) -> el(s, w, """{"category":"idle"}""") }
         val items = parseWaitingItems(json)
         assertEquals(cases.size, items.size)
         cases.zip(items).forEach { (case, it) ->
@@ -77,9 +77,9 @@ class ParseTest {
 
     @Test
     fun readsEveryField() {
-        val json = """[{"id":"x","sessionId":"s9","text":"Hello\nthere","when":{"kind":"at","at":5},
-            "status":"held","why":"repeat_stopped","createdAt":1,"updatedAt":2,"nextAt":3,
-            "lastSentAt":4,"timesSent":6,"failuresInARow":3}]"""
+        val json = """[{"ref":"x","chatRef":"s9","content":"Hello\nthere","schedule":{"category":"once","moment":5},
+            "progress":"held","because":"repeat_stopped","madeTime":1,"revisedTime":2,"dueTime":3,
+            "deliveredTime":4,"timesSent":6,"failuresInARow":3}]"""
         val it = parseWaitingItems(json).single()
         assertEquals(
             WaitingItem("x", "s9", "Hello\nthere", SendWhen.At(5), LaterStatus.Held, LaterWhy.RepeatStopped, 1, 2, 3, 4, 6, 3),
@@ -89,20 +89,20 @@ class ParseTest {
 
     @Test
     fun skipsBadElements() {
-        val good = el("waiting", null, """{"kind":"idle"}""")
+        val good = el("queued_up", null, """{"category":"idle"}""")
         val json = "[" + listOf(
             "42",
             "null",
-            """{"id":"no-when","sessionId":"s","text":"t","status":"waiting"}""",
-            el("bogus", null, """{"kind":"idle"}"""),
-            el("waiting", null, """{"kind":"soon"}"""),
-            el("waiting", null, """{"kind":"at"}"""),
-            el("waiting", null, """{"kind":"at","at":"tomorrow"}"""),
-            el("waiting", null, """{"kind":"repeat","days":[7],"time":"09:00"}"""),
-            el("waiting", null, """{"kind":"repeat","days":[],"time":"09:00"}"""),
-            el("waiting", null, """{"kind":"repeat","days":[1],"time":"25:00"}"""),
-            el("waiting", null, """{"kind":"repeat","days":[1],"time":"9am"}"""),
-            """{"id":5,"sessionId":"s","text":"t","when":{"kind":"idle"},"status":"waiting"}""",
+            """{"ref":"no-when","chatRef":"s","content":"t","progress":"queued_up"}""",
+            el("bogus", null, """{"category":"idle"}"""),
+            el("queued_up", null, """{"category":"soon"}"""),
+            el("queued_up", null, """{"category":"once"}"""),
+            el("queued_up", null, """{"category":"once","moment":"tomorrow"}"""),
+            el("queued_up", null, """{"category":"weekly","weekPattern":[7],"clock":"09:00"}"""),
+            el("queued_up", null, """{"category":"weekly","weekPattern":[],"clock":"09:00"}"""),
+            el("queued_up", null, """{"category":"weekly","weekPattern":[1],"clock":"25:00"}"""),
+            el("queued_up", null, """{"category":"weekly","weekPattern":[1],"clock":"9am"}"""),
+            """{"ref":5,"chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"queued_up"}""",
             good,
         ).joinToString(",") + "]"
         val items = parseWaitingItems(json)
@@ -112,7 +112,7 @@ class ParseTest {
 
     @Test
     fun unknownReasonIsKeptAsNull() {
-        val items = parseWaitingItems("[" + el("held", "something_new", """{"kind":"idle"}""") + "]")
+        val items = parseWaitingItems("[" + el("held", "something_new", """{"category":"idle"}""") + "]")
         assertNull(items.single().why)
     }
 
@@ -121,7 +121,7 @@ class ParseTest {
 
     @Test
     fun nonArrayThrows() {
-        assertFailsWith<IllegalArgumentException> { parseWaitingItems("""{"id":"x"}""") }
+        assertFailsWith<IllegalArgumentException> { parseWaitingItems("""{"ref":"x"}""") }
         assertFailsWith<IllegalArgumentException> { parseWaitingItems("not json") }
         assertFailsWith<IllegalArgumentException> { parseWaitingItems("") }
     }
@@ -133,33 +133,33 @@ class ToJsonTest {
     @Test
     fun idle() {
         val o = obj(SendWhen.WhenFinished)
-        assertEquals("idle", o.getString("kind")); assertEquals(1, o.length())
+        assertEquals("idle", o.getString("category")); assertEquals(1, o.length())
     }
 
     @Test
     fun limit() {
         val o = obj(SendWhen.WhenLimitResets)
-        assertEquals("limit", o.getString("kind")); assertEquals(1, o.length())
+        assertEquals("limit", o.getString("category")); assertEquals(1, o.length())
     }
 
     @Test
     fun at() {
         val o = obj(SendWhen.At(1762164000000))
-        assertEquals("at", o.getString("kind")); assertEquals(1762164000000, o.getLong("at"))
+        assertEquals("once", o.getString("category")); assertEquals(1762164000000, o.getLong("moment"))
     }
 
     @Test
     fun repeat() {
         val o = obj(SendWhen.Repeat(setOf(5, 1, 3), 7, 5))
-        assertEquals("repeat", o.getString("kind"))
-        assertEquals(listOf<Any>(1, 3, 5), o.getJSONArray("days").toList())
-        assertEquals("07:05", o.getString("time"))
+        assertEquals("weekly", o.getString("category"))
+        assertEquals(listOf<Any>(1, 3, 5), o.getJSONArray("weekPattern").toList())
+        assertEquals("07:05", o.getString("clock"))
     }
 
     @Test
     fun roundTrips() {
         listOf(SendWhen.WhenFinished, SendWhen.WhenLimitResets, SendWhen.At(9), SendWhen.Repeat(setOf(0, 6), 23, 55)).forEach { w ->
-            val json = """[{"id":"x","sessionId":"s","text":"t","when":${w.toJson()},"status":"waiting"}]"""
+            val json = """[{"ref":"x","chatRef":"s","content":"t","schedule":${w.toJson()},"progress":"queued_up"}]"""
             assertEquals(w, parseWaitingItems(json).single().whenToSend)
         }
     }

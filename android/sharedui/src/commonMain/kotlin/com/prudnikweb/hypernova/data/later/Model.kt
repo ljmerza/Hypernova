@@ -12,7 +12,7 @@ sealed interface SendWhen {
 }
 
 enum class LaterStatus(val wire: String) {
-    Waiting("waiting"), Ready("ready"), Held("held"), Sent("sent"), Failed("failed");
+    Waiting("queued_up"), Ready("due"), Held("held"), Sent("sent"), Failed("failed");
 
     companion object {
         fun fromWire(s: String): LaterStatus? = entries.firstOrNull { it.wire == s }
@@ -78,7 +78,7 @@ data class NewSession(
         get() = folder.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { folder }
 }
 
-/** The colour a status line takes; the UI maps it onto [nebrio.later.ui.LaterLook]. */
+/** The colour a status line takes; the UI maps it onto its look's colours. */
 enum class LaterTone { Muted, Accent, Warning, Danger, Faint }
 
 /** How times are read on this device: its zone and its 12/24-hour preference. */

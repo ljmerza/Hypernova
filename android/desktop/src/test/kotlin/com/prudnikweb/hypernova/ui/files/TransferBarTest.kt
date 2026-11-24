@@ -128,7 +128,7 @@ class TransferBarTest {
 
     @Test
     fun failedTooBig() = checkFailure(
-        refused("too_large", 413, size = 3L shl 30, max = 2L shl 30),
+        refused("oversized", 413, size = 3L shl 30, max = 2L shl 30),
         "Too big to download: it's 3.0 GB, and downloads stop at 2.0 GB.", retry = false,
     )
 
@@ -145,7 +145,7 @@ class TransferBarTest {
     fun failedRetryableWithoutMessage() = checkFailure(refused(null, 503, message = " "), "Couldn't finish downloading this.", retry = true)
 
     @Test
-    fun failedForGood() = checkFailure(refused("not_found", 404), "Couldn't finish downloading this.", retry = false)
+    fun failedForGood() = checkFailure(refused("nothing_there", 404), "Couldn't finish downloading this.", retry = false)
 
     @Test
     fun retryPicksUp() {

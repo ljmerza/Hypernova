@@ -97,14 +97,21 @@ class RulesTest {
 
     @Test
     fun editorParts() {
-        assertEquals(EditorPart.Name, editorPartFor("bad_name"))
-        assertEquals(EditorPart.Address, editorPartFor("bad_url"))
-        assertEquals(EditorPart.Address, editorPartFor("insecure_url"))
+        assertEquals(EditorPart.Name, editorPartFor("handle_wrong"))
+        assertEquals(EditorPart.Address, editorPartFor("address_wrong"))
+        assertEquals(EditorPart.Address, editorPartFor("address_not_safe"))
         assertEquals(EditorPart.Address, editorPartFor("missing_url"))
         assertEquals(EditorPart.Key, editorPartFor("bad_key_format"))
         assertEquals(EditorPart.Elsewhere, editorPartFor("something_else"))
         assertEquals(EditorPart.Elsewhere, editorPartFor(""))
         assertEquals(EditorPart.Elsewhere, editorPartFor(null))
+    }
+
+    @Test
+    fun oldRefusalCodesAreNowUnknown() {
+        assertEquals(EditorPart.Elsewhere, editorPartFor("bad_name"))
+        assertEquals(EditorPart.Elsewhere, editorPartFor("bad_url"))
+        assertEquals(EditorPart.Elsewhere, editorPartFor("insecure_url"))
     }
 
     private fun backend(id: String = "b", kind: BackendKind = BackendKind.OpenRouter) =

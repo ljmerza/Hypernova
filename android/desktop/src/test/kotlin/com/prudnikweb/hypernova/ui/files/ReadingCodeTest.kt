@@ -414,7 +414,7 @@ class ReadingCodeTest {
 
     @Test
     fun noSwitchForAProblem() {
-        show("/p/a.txt", Result.failure(refused("not_found", 404)))
+        show("/p/a.txt", Result.failure(refused("nothing_there", 404)))
         rule.onNodeWithText("This file is no longer there").assertExists()
         rule.onNodeWithText("Wrap lines: on").assertDoesNotExist()
     }

@@ -30,30 +30,30 @@ internal val rowOrder: Comparator<FolderRow> =
         .thenBy { it.name }
 
 fun parseFolderPage(answer: JSONObject, askedPath: String): FolderPage {
-    val path = stringOrNull(answer, "path")?.takeIf { it.isNotEmpty() } ?: askedPath
-    val entries: JSONArray = answer.optJSONArray("entries") ?: JSONArray()
+    val path = stringOrNull(answer, "location")?.takeIf { it.isNotEmpty() } ?: askedPath
+    val entries: JSONArray = answer.optJSONArray("listing") ?: JSONArray()
     val rows = ArrayList<FolderRow>(entries.length())
     for (i in 0 until entries.length()) {
         val e = entries.optJSONObject(i) ?: continue
-        val entryPath = stringOrNull(e, "path")?.takeIf { it.isNotEmpty() } ?: continue
-        val name = stringOrNull(e, "name")?.takeIf { it.isNotEmpty() } ?: lastPart(entryPath)
-        val isFolder = stringOrNull(e, "kind") == "dir"
-        val size = e.optLong("size", 0L).coerceAtLeast(0L)
-        val mtime = e.optLong("mtime", 0L).let { if (it > 0) it else 0L }
-        val mime = stringOrNull(e, "mime")?.takeIf { it.isNotBlank() }
+        val entryPath = stringOrNull(e, "location")?.takeIf { it.isNotEmpty() } ?: continue
+        val name = stringOrNull(e, "handle")?.takeIf { it.isNotEmpty() } ?: lastPart(entryPath)
+        val isFolder = stringOrNull(e, "category") == "directory"
+        val size = e.optLong("byteCount", 0L).coerceAtLeast(0L)
+        val mtime = e.optLong("modifiedTime", 0L).let { if (it > 0) it else 0L }
+        val mime = stringOrNull(e, "mediaType")?.takeIf { it.isNotBlank() }
         rows += FolderRow(name, entryPath, isFolder, size, mtime, mime, lockOf(e))
     }
     rows.sortWith(rowOrder)
-    val cutShort = answer.optBoolean("truncated", false)
-    val total = if (answer.has("total") && !answer.isNull("total")) answer.optInt("total", rows.size) else rows.size
+    val cutShort = answer.optBoolean("cutShort", false)
+    val total = if (answer.has("count") && !answer.isNull("count")) answer.optInt("count", rows.size) else rows.size
     return FolderPage(path, rows, cutShort, maxOf(total, rows.size))
 }
 
 private fun lockOf(e: JSONObject): RowLock? {
-    if (!e.has("locked") || e.isNull("locked")) return null
-    return when (e.opt("locked")) {
-        "outside" -> RowLock.LeadsOutside
-        "folder" -> RowLock.KeyFolder
+    if (!e.has("guardedBy") || e.isNull("guardedBy")) return null
+    return when (e.opt("guardedBy")) {
+        "beyond" -> RowLock.LeadsOutside
+        "directory" -> RowLock.KeyFolder
         else -> RowLock.Secret
     }
 }

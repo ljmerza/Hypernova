@@ -5,7 +5,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Parses the server's JSON array of deferred items.
+ * Parses the server's JSON array of waiting items (the `scheduled` array of a list answer or live message).
  * Throws [IllegalArgumentException] only when [json] is not a JSON array; any element that
  * cannot be understood is skipped.
  */
@@ -33,10 +33,10 @@ private class Bad : RuntimeException()
 private fun bad(): Nothing = throw Bad()
 
 private fun parseItem(o: JSONObject): WaitingItem {
-    val status = LaterStatus.fromWire(o.reqString("status")) ?: bad()
-    val whyRaw = o.optString2("why")
-    val sessionId = o.optString2("sessionId")
-    val newSession = when (val ns = o.opt("newSession")) {
+    val status = LaterStatus.fromWire(o.reqString("progress")) ?: bad()
+    val whyRaw = o.optString2("because")
+    val sessionId = o.optString2("chatRef")
+    val newSession = when (val ns = o.opt("startChat")) {
         null, JSONObject.NULL -> null
         is JSONObject -> parseNewSession(ns)
         else -> bad()
@@ -44,45 +44,45 @@ private fun parseItem(o: JSONObject): WaitingItem {
     // An item has to go somewhere: an existing session or a new one.
     if (sessionId.isNullOrEmpty() && newSession == null) bad()
     return WaitingItem(
-        id = o.reqString("id").ifEmpty { bad() },
+        id = o.reqString("ref").ifEmpty { bad() },
         sessionId = sessionId,
-        text = o.reqString("text"),
-        whenToSend = parseWhen(o.opt("when") as? JSONObject ?: bad()),
+        text = o.reqString("content"),
+        whenToSend = parseWhen(o.opt("schedule") as? JSONObject ?: bad()),
         status = status,
         why = whyRaw?.let { LaterWhy.fromWire(it) },
-        createdAt = o.optLong2("createdAt") ?: 0L,
-        updatedAt = o.optLong2("updatedAt") ?: 0L,
-        nextAt = o.optLong2("nextAt"),
-        lastSentAt = o.optLong2("lastSentAt"),
+        createdAt = o.optLong2("madeTime") ?: 0L,
+        updatedAt = o.optLong2("revisedTime") ?: 0L,
+        nextAt = o.optLong2("dueTime"),
+        lastSentAt = o.optLong2("deliveredTime"),
         timesSent = (o.optLong2("timesSent") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         failuresInARow = (o.optLong2("failuresInARow") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         newSession = newSession,
-        lastSessionId = o.optString2("lastSessionId"),
+        lastSessionId = o.optString2("lastChatRef"),
     )
 }
 
 private fun parseNewSession(o: JSONObject): NewSession = NewSession(
-    folder = o.reqString("folder").ifBlank { bad() },
-    agent = LaterAgent.fromWire(o.reqString("agent")) ?: bad(),
-    permissionMode = o.optString2("permissionMode"),
-    title = o.optString2("title"),
+    folder = o.reqString("directory").ifBlank { bad() },
+    agent = LaterAgent.fromWire(o.reqString("engine")) ?: bad(),
+    permissionMode = o.optString2("askMode"),
+    title = o.optString2("heading"),
 )
 
 private val TIME = Regex("""^(\d{1,2}):(\d{2})$""")
 
-private fun parseWhen(o: JSONObject): SendWhen = when (o.reqString("kind")) {
+private fun parseWhen(o: JSONObject): SendWhen = when (o.reqString("category")) {
     "idle" -> SendWhen.WhenFinished
     "limit" -> SendWhen.WhenLimitResets
-    "at" -> SendWhen.At(o.optLong2("at") ?: bad())
-    "repeat" -> {
-        val daysArr = o.opt("days") as? JSONArray ?: bad()
+    "once" -> SendWhen.At(o.optLong2("moment") ?: bad())
+    "weekly" -> {
+        val daysArr = o.opt("weekPattern") as? JSONArray ?: bad()
         val days = (0 until daysArr.length()).map { i ->
             val d = daysArr.opt(i) as? Number ?: bad()
             if (d.toDouble() != d.toInt().toDouble() || d.toInt() !in 0..6) bad()
             d.toInt()
         }.toSet()
         if (days.isEmpty()) bad()
-        val m = TIME.matchEntire(o.reqString("time")) ?: bad()
+        val m = TIME.matchEntire(o.reqString("clock")) ?: bad()
         val hour = m.groupValues[1].toInt()
         val minute = m.groupValues[2].toInt()
         if (hour !in 0..23 || minute !in 0..59) bad()
@@ -113,15 +113,15 @@ private fun JSONObject.optLong2(key: String): Long? = when (val v = opt(key)) {
 fun SendWhen.toJson(): String = toJsonObject().toString()
 
 fun SendWhen.toJsonObject(): JSONObject = when (this) {
-    SendWhen.WhenFinished -> JSONObject().put("kind", "idle")
-    SendWhen.WhenLimitResets -> JSONObject().put("kind", "limit")
-    is SendWhen.At -> JSONObject().put("kind", "at").put("at", epochMs)
+    SendWhen.WhenFinished -> JSONObject().put("category", "idle")
+    SendWhen.WhenLimitResets -> JSONObject().put("category", "limit")
+    is SendWhen.At -> JSONObject().put("category", "once").put("moment", epochMs)
     is SendWhen.Repeat -> {
         require(days.isNotEmpty() && days.all { it in 0..6 }) { "Repeat days must be 0..6 and not empty" }
         require(hour in 0..23 && minute in 0..59) { "Repeat time out of range" }
         JSONObject()
-            .put("kind", "repeat")
-            .put("days", JSONArray(days.sorted()))
-            .put("time", hour.toString().padStart(2, '0') + ":" + minute.toString().padStart(2, '0'))
+            .put("category", "weekly")
+            .put("weekPattern", JSONArray(days.sorted()))
+            .put("clock", hour.toString().padStart(2, '0') + ":" + minute.toString().padStart(2, '0'))
     }
 }
