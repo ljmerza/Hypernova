@@ -13,10 +13,10 @@ import kotlin.test.assertTrue
 class StoryTest {
     private val zone = ZoneId.systemDefault()
 
-    private fun story(o: JSONObject, period: Period = ReportParser.periodOf(o.getString("period"))!!, combined: Boolean = false) =
+    private fun story(o: JSONObject, period: Period = ReportParser.periodOf(o.getString("span"))!!, combined: Boolean = false) =
         StoryWriter.write(Samples.parse(o), period, combined, "k1", zone, Samples.today)
 
-    private fun full(p: String = "week") = Samples.full(p)
+    private fun full(p: String = "last7") = Samples.full(p)
 
     private fun limits(s: Long, w: Long, m: Long) = JSONObject().put("shortWindow", s).put("weeklyWindow", w).put("modelWindow", m)
 
@@ -32,34 +32,34 @@ class StoryTest {
     }
 
     @Test fun headlineWithBothAgents() {
-        val both = full().put("perAgent", JSONObject().put("claude", Samples.agent(5 * H + 10 * M)).put("codex", Samples.agent(H + 20 * M)))
+        val both = full().put("perEngine", JSONObject().put("claude", Samples.agent(5 * H + 10 * M)).put("codex", Samples.agent(H + 20 * M)))
         val h = story(both).headline
         assertEquals("Claude 5h 10m and Codex 1h 20m.", h.split)
         assertTrue(h.spoken.endsWith("Claude 5 hours 10 minutes and Codex 1 hour 20 minutes."))
-        val codexOnly = full().put("perAgent", JSONObject().put("claude", Samples.agent(0)).put("codex", Samples.agent(H)))
+        val codexOnly = full().put("perEngine", JSONObject().put("claude", Samples.agent(0)).put("codex", Samples.agent(H)))
         assertNull(story(codexOnly).headline.split)
     }
 
     @Test fun headlineSingularsAndMissingFigures() {
-        val one = full().put("newSessions", 1)
-            .put("usage", JSONObject().put("fresh", 1).put("written", 0).put("cacheRead", 0).put("cacheStored", 0))
+        val one = full().put("newChats", 1)
+            .put("unitTotals", JSONObject().put("newUnits", 1).put("outUnits", 0).put("reusedUnits", 0).put("cacheStored", 0))
         assertEquals(listOf("1 session", "1 token"), story(one).headline.figures)
-        val noSessions = full().put("newSessions", 0)
+        val noSessions = full().put("newChats", 0)
         assertEquals(listOf("2M tokens"), story(noSessions).headline.figures)
-        val neither = noSessions.put("usage", JSONObject().put("fresh", 0).put("written", 0).put("cacheRead", 0).put("cacheStored", 0))
+        val neither = noSessions.put("unitTotals", JSONObject().put("newUnits", 0).put("outUnits", 0).put("reusedUnits", 0).put("cacheStored", 0))
         assertEquals(emptyList(), story(neither).headline.figures)
         assertEquals("12 hours 3 minutes worked.", story(neither).headline.spoken)
     }
 
     @Test fun nothingRanLeavesOnlyTheSentenceAndTheFirstChart() {
         val expected = mapOf(
-            "day" to "Nothing ran today.", "week" to "Nothing ran this week.", "month" to "Nothing ran in the last 30 days.",
-            "year" to "Nothing ran this year.", "lifetime" to "Nothing ran yet.",
+            "today" to "Nothing ran today.", "last7" to "Nothing ran this week.", "last30" to "Nothing ran in the last 30 days.",
+            "sinceJanuary" to "Nothing ran this year.", "lifetime" to "Nothing ran yet.",
         )
         for ((p, words) in expected) {
             // Even with work earlier in the 30 days and leftovers elsewhere, nothing else is shown.
             val o = Samples.empty(p).put("trailing30", Samples.days(mapOf(5 to H)))
-                .put("projects", JSONArray().put(Samples.project("x", 0)))
+                .put("workspaces", JSONArray().put(Samples.project("x", 0)))
             val s = story(o)
             assertEquals(words, s.headline.nothing)
             assertEquals(words, s.headline.spoken)
@@ -91,7 +91,7 @@ class StoryTest {
     }
 
     @Test fun tokensChart() {
-        val t30 = Samples.days(mapOf(0 to H, 1 to H)).apply { getJSONObject(28).put("tokens", 4_000_000) }
+        val t30 = Samples.days(mapOf(0 to H, 1 to H)).apply { getJSONObject(28).put("units", 4_000_000) }
         val d = story(full().put("trailing30", t30)).days
         val t = d.tokens!!
         assertEquals("Tokens, last 30 days", t.title)
@@ -122,9 +122,9 @@ class StoryTest {
     @Test fun busiestLine() {
         assertEquals("Busiest: Sat 24 Oct, 5h 26m", story(full()).peak?.text)
         assertEquals("Busiest day: Saturday 24 October, 5 hours 26 minutes.", story(full()).peak?.spoken)
-        assertNull(story(full("day")).peak)
+        assertNull(story(full("today")).peak)
         assertNull(story(full().put("peakDay", JSONObject.NULL)).peak)
-        val lastYear = full().put("peakDay", JSONObject().put("date", "2025-10-10").put("ms", 11 * H).put("tokens", 0))
+        val lastYear = full().put("peakDay", JSONObject().put("date", "2025-10-10").put("timeSpent", 11 * H).put("units", 0))
         assertEquals("Busiest: Fri 10 Oct 2025, 11h", story(lastYear, Period.Lifetime).peak?.text)
     }
 
@@ -140,14 +140,14 @@ class StoryTest {
         assertEquals(listOf(true, false, false), p.rows.map { it.emphasised })
         assertEquals("nebrio, 5 hours 26 minutes, 6 sessions and 2.9 million tokens", p.rows[0].spoken)
 
-        val one = story(full().put("projects", JSONArray().put(Samples.project("solo", 2 * H, tokens = 1, sessions = 1)))).projects!!
+        val one = story(full().put("workspaces", JSONArray().put(Samples.project("solo", 2 * H, tokens = 1, sessions = 1)))).projects!!
         assertEquals(1, one.rows.size)
         assertEquals("1 session and 1 token", one.rows[0].detail)
         assertEquals(1f, one.rows[0].fraction)
-        assertNull(story(full().put("projects", JSONArray())).projects)
+        assertNull(story(full().put("workspaces", JSONArray())).projects)
 
         val nine = JSONArray().apply { for (i in 1..9) put(Samples.project("p$i", i * H, sessions = 0, tokens = 0)) }
-        val many = story(full().put("projects", nine)).projects!!
+        val many = story(full().put("workspaces", nine)).projects!!
         assertEquals((9 downTo 2).map { "p$it" }, many.rows.map { it.label })
         assertNull(many.rows[0].detail)
         assertEquals(2f / 9, many.rows.last().fraction, 0.0001f)
@@ -165,18 +165,18 @@ class StoryTest {
             m.split.spoken,
         )
         assertNull(m.cacheNote) // 85% cache
-        val cachey = full().put("usage", JSONObject().put("fresh", 5).put("written", 4).put("cacheRead", 90).put("cacheStored", 1))
+        val cachey = full().put("unitTotals", JSONObject().put("newUnits", 5).put("outUnits", 4).put("reusedUnits", 90).put("cacheStored", 1))
         assertEquals("Almost all of this is cache.", story(cachey).tokenMix?.cacheNote)
-        val exactly90 = full().put("usage", JSONObject().put("fresh", 5).put("written", 5).put("cacheRead", 90).put("cacheStored", 0))
+        val exactly90 = full().put("unitTotals", JSONObject().put("newUnits", 5).put("outUnits", 5).put("reusedUnits", 90).put("cacheStored", 0))
         assertNull(story(exactly90).tokenMix?.cacheNote)
-        val none = full().put("usage", JSONObject().put("fresh", 0).put("written", 0).put("cacheRead", 0).put("cacheStored", 0))
+        val none = full().put("unitTotals", JSONObject().put("newUnits", 0).put("outUnits", 0).put("reusedUnits", 0).put("cacheStored", 0))
         assertNull(story(none).tokenMix)
     }
 
     // 7. Tools
 
     private fun tools(all: Long, vararg top: Pair<String, Long>) =
-        story(full().put("toolRuns", JSONObject().put("all", all).put("top", JSONArray().apply { for ((t, n) in top) put(Samples.tool(t, n)) }))).tools
+        story(full().put("toolRuns", JSONObject().put("overall", all).put("leaders", JSONArray().apply { for ((t, n) in top) put(Samples.tool(t, n)) }))).tools
 
     @Test fun tools() {
         val t = story(full()).tools!!
@@ -213,7 +213,7 @@ class StoryTest {
         assertEquals("4 helper agents started", t.helpersNote)
 
         // Scaled to the largest, whichever it is; helpers left out at zero.
-        val clock = story(full().put("effort", JSONObject().put("summedMs", H).put("elapsedMs", 4 * H).put("helperMs", 0)).put("helpersStarted", 1)).time!!
+        val clock = story(full().put("timeUse", JSONObject().put("summedMs", H).put("elapsedMs", 4 * H).put("helperMs", 0)).put("helpersStarted", 1)).time!!
         assertEquals(listOf("Worked", "On the clock"), clock.bars.rows.map { it.label })
         assertEquals(listOf(0.25f, 1f), clock.bars.rows.map { it.fraction })
         assertEquals("1 helper agent started", clock.helpersNote)
@@ -224,11 +224,11 @@ class StoryTest {
 
     @Test fun agents() {
         assertNull(story(full()).agents)
-        val both = full().put("perAgent", JSONObject().put("claude", Samples.agent(5 * H + 10 * M)).put("codex", Samples.agent(H + 20 * M)))
+        val both = full().put("perEngine", JSONObject().put("claude", Samples.agent(5 * H + 10 * M)).put("codex", Samples.agent(H + 20 * M)))
         val a = story(both).agents!!
         assertEquals(listOf("Claude" to "5h 10m", "Codex" to "1h 20m"), a.segments.map { it.label to it.value })
         assertEquals("Agents: Claude 5 hours 10 minutes, Codex 1 hour 20 minutes.", a.spoken)
-        val codexOnly = full().put("perAgent", JSONObject().put("claude", Samples.agent(0)).put("codex", Samples.agent(H)))
+        val codexOnly = full().put("perEngine", JSONObject().put("claude", Samples.agent(0)).put("codex", Samples.agent(H)))
         assertNull(story(codexOnly).agents)
     }
 
@@ -236,8 +236,8 @@ class StoryTest {
 
     private fun you(asked: Triple<Long, Long, Long>, decisions: Triple<Long, Long, Long>, files: Long) = story(
         full()
-            .put("asked", JSONObject().put("all", asked.first).put("viaApp", asked.second).put("dictated", asked.third))
-            .put("decisions", JSONObject().put("all", decisions.first).put("onPhone", decisions.second).put("onServer", decisions.third))
+            .put("prompted", JSONObject().put("overall", asked.first).put("viaApp", asked.second).put("spoken", asked.third))
+            .put("decisions", JSONObject().put("overall", decisions.first).put("onPhone", decisions.second).put("onServer", decisions.third))
             .put("distinctFilesChanged", files),
     ).you
 
@@ -273,7 +273,7 @@ class StoryTest {
 
     @Test fun longestSession() {
         assertEquals("The longest session was Fix the login, 3 hours in nebrio.", story(full()).sentences[0].text)
-        val noTitle = full().put("longestRun", JSONObject().put("id", "x").put("title", "").put("project", "").put("ms", 40 * M).put("startedAt", 0))
+        val noTitle = full().put("longestRun", JSONObject().put("ref", "x").put("heading", "").put("workspace", "").put("timeSpent", 40 * M).put("launchTime", 0))
         assertEquals("The longest session was 40 minutes.", story(noTitle).sentences[0].text)
         val none = story(full().apply { remove("longestRun") }).sentences.map { it.text }
         assertEquals(listOf("You're on a 4-day run and hit limits 3 times: 2 five-hour, 1 weekly."), none)
@@ -310,19 +310,19 @@ class StoryTest {
         assertEquals("Prompts and approvals from the app are counted from 24 October.", story(late).notes.first().text)
 
         val older = full("lifetime")
-            .put("older", JSONObject().put("from", "2024-01-05").put("firstCountedDay", "2025-03-01").put("sessions", 1).put("toolRuns", 1))
+            .put("earlierVersions", JSONObject().put("startDay", "2024-01-05").put("firstCountedDay", "2025-03-01").put("chats", 1).put("toolRuns", 1))
         val notes = story(older).notes.map { it.text }
         assertEquals("Before 1 March 2025, only totals survive: 1 session and 1 tool run, back to 5 January 2024.", notes[0])
         val olderMany = full("lifetime")
-            .put("older", JSONObject().put("from", "2024-01-05").put("firstCountedDay", "2026-03-01").put("sessions", 1200).put("toolRuns", 30))
+            .put("earlierVersions", JSONObject().put("startDay", "2024-01-05").put("firstCountedDay", "2026-03-01").put("chats", 1200).put("toolRuns", 30))
         assertEquals("Before 1 March, only totals survive: 1,200 sessions and 30 tool runs, back to 5 January 2024.", story(olderMany).notes[0].text)
         // Only on All time; never added to the figures above.
-        assertEquals(1, story(older.put("period", "week")).notes.size)
+        assertEquals(1, story(older.put("span", "last7")).notes.size)
         assertEquals(listOf("3 sessions", "2M tokens"), story(olderMany).headline.figures)
     }
 
     @Test fun noSeparatorsAnywhere() {
-        val s = story(full().put("perAgent", JSONObject().put("claude", Samples.agent(H)).put("codex", Samples.agent(H))))
+        val s = story(full().put("perEngine", JSONObject().put("claude", Samples.agent(H)).put("codex", Samples.agent(H))))
         val words = listOfNotNull(s.headline.split, s.peak?.text) + s.headline.figures + s.sentences.map { it.text } +
             s.notes.map { it.text } + s.days.days.map { it.line }
         assertTrue(words.none { "·" in it })

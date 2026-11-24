@@ -21,7 +21,7 @@ class FakeServer(val name: String, var answer: suspend (Period) -> Fetched) {
 
     companion object {
         fun reporting(name: String, json: () -> String = { Samples.full().toString() }) =
-            FakeServer(name) { p -> Fetched.Report(json().replace("\"period\":\"week\"", "\"period\":\"${ReportParser.wireName(p)}\"")) }
+            FakeServer(name) { p -> Fetched.Report(json().replace("\"span\":\"last7\"", "\"span\":\"${ReportParser.wireName(p)}\"")) }
     }
 }
 
@@ -48,7 +48,7 @@ class StateTest {
 
     @Test fun reusesTheAnswerFor30SecondsThenRefreshesWhileShowingTheOld() = runTest {
         var hours = 1L
-        val k1 = FakeServer("k1") { Fetched.Report(Samples.full().put("effort", org.json.JSONObject().put("summedMs", hours * Samples.H).put("elapsedMs", 0).put("helperMs", 0)).toString()) }
+        val k1 = FakeServer("k1") { Fetched.Report(Samples.full().put("timeUse", org.json.JSONObject().put("summedMs", hours * Samples.H).put("elapsedMs", 0).put("helperMs", 0)).toString()) }
         val s = state(k1)
         s.show(); advanceUntilIdle()
         assertEquals(1, k1.asked.size)
@@ -111,9 +111,33 @@ class StateTest {
         val s = state(k1)
         s.show(); advanceUntilIdle()
         assertEquals(ActivityView.Failed("socket closed"), s.view)
-        k1.answer = { Fetched.Report("{\"period\":\"week\"}") }
+        k1.answer = { Fetched.Report("{\"span\":\"last7\"}") }
         s.retry(); advanceUntilIdle()
         assertEquals(ActivityView.Failed(Words.unreadable), s.view)
+    }
+
+    @Test fun anAnswerWithAnOldPeriodWordOrOldNamesIsAFailure() = runTest {
+        // A server still answering with the old period word: an unknown word, so not a report.
+        val k1 = FakeServer("k1") { Fetched.Report(Samples.full("week").toString()) }
+        val s = state(k1)
+        s.show(); advanceUntilIdle()
+        assertEquals(ActivityView.Failed(Words.unreadable), s.view)
+        // Old key names with the new word are not a report either.
+        k1.answer = { Fetched.Report(Samples.full().apply { put("effort", remove("timeUse")) }.toString()) }
+        s.retry(); advanceUntilIdle()
+        assertEquals(ActivityView.Failed(Words.unreadable), s.view)
+        // The same answer under the new names is read.
+        k1.answer = { Fetched.Report(Samples.full().toString()) }
+        s.retry(); advanceUntilIdle()
+        assertIs<ActivityView.Ready>(s.view)
+    }
+
+    @Test fun eachPeriodIsAskedForUnderItsNewWord() = runTest {
+        val k1 = FakeServer.reporting("k1")
+        val s = state(k1)
+        s.show(); advanceUntilIdle()
+        for (p in Period.entries) { s.choose(p); advanceUntilIdle(); assertIs<ActivityView.Ready>(s.view, p.name) }
+        assertEquals(listOf("last7", "today", "last30", "sinceJanuary", "lifetime"), k1.asked.map(ReportParser::wireName))
     }
 
     @Test fun failureAfterAnAnswerKeepsShowingIt() = runTest {

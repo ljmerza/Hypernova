@@ -13,17 +13,17 @@ class CombineTest {
     private val a = Samples.parse(Samples.full())
     private val b = Samples.parse(
         Samples.full()
-            .put("lookedAt", Samples.now + 5000)
+            .put("computedTime", Samples.now + 5000)
             .put("firstWorkDay", "2024-12-01")
             .put("localCountsSince", Samples.noon(Samples.today.minusDays(500)))
             .put("runOfDays", 1)
             .put("trailing30", Samples.days(mapOf(0 to H)))
-            .put("toolRuns", JSONObject().put("all", 100).put("top", JSONArray().put(Samples.tool("Read", 60)).put(Samples.tool("Bash", 40))))
-            .put("peakDay", JSONObject().put("date", "2026-10-25").put("ms", 4 * H).put("tokens", 1))
-            .put("longestRun", JSONObject().put("id", "r2").put("title", "Big").put("project", "site").put("ms", 4 * H).put("startedAt", 0))
-            .put("projects", JSONArray().put(Samples.project("site", 4 * H, tokens = 100, sessions = 1)).put(Samples.project("site", H, path = "/other/site")))
-            .put("perAgent", JSONObject().put("claude", Samples.agent(H, 1, 1, 1, 1)).put("codex", Samples.agent(2 * H, 2, 2, 2, 2)))
-            .put("older", JSONObject().put("from", "2024-02-01").put("firstCountedDay", "2025-01-01").put("sessions", 5).put("toolRuns", 50)),
+            .put("toolRuns", JSONObject().put("overall", 100).put("leaders", JSONArray().put(Samples.tool("Read", 60)).put(Samples.tool("Bash", 40))))
+            .put("peakDay", JSONObject().put("date", "2026-10-25").put("timeSpent", 4 * H).put("units", 1))
+            .put("longestRun", JSONObject().put("ref", "r2").put("heading", "Big").put("workspace", "site").put("timeSpent", 4 * H).put("launchTime", 0))
+            .put("workspaces", JSONArray().put(Samples.project("site", 4 * H, tokens = 100, sessions = 1)).put(Samples.project("site", H, path = "/other/site")))
+            .put("perEngine", JSONObject().put("claude", Samples.agent(H, 1, 1, 1, 1)).put("codex", Samples.agent(2 * H, 2, 2, 2, 2)))
+            .put("earlierVersions", JSONObject().put("startDay", "2024-02-01").put("firstCountedDay", "2025-01-01").put("chats", 5).put("toolRuns", 50)),
     )
 
     @Test fun oneReportIsItself() = assertSame(a, Combiner.combine(listOf(a)))

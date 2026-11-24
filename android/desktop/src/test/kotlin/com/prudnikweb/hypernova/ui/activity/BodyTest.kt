@@ -212,7 +212,7 @@ class BodyTest {
     @Test fun bothAgents() = page(
         servers = report(
             Samples.full().put(
-                "perAgent",
+                "perEngine",
                 JSONObject().put("claude", Samples.agent(5 * Samples.H + 10 * Samples.M)).put("codex", Samples.agent(Samples.H + 20 * Samples.M)),
             ),
         ),
@@ -348,9 +348,9 @@ class BodyTest {
 
     @Test fun oneAndManyRows() {
         val one = Samples.full()
-            .put("projects", JSONArray().put(Samples.project("solo", Samples.H)))
-            .put("toolRuns", JSONObject().put("all", 1).put("top", JSONArray().put(Samples.tool("Bash", 1))))
-            .put("effort", JSONObject().put("summedMs", Samples.H).put("elapsedMs", Samples.H).put("helperMs", 0))
+            .put("workspaces", JSONArray().put(Samples.project("solo", Samples.H)))
+            .put("toolRuns", JSONObject().put("overall", 1).put("leaders", JSONArray().put(Samples.tool("Bash", 1))))
+            .put("timeUse", JSONObject().put("summedMs", Samples.H).put("elapsedMs", Samples.H).put("helperMs", 0))
             .put("helpersStarted", 0)
         page(servers = report(one)) {
             onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects)).assertCountEquals(1)
@@ -363,14 +363,14 @@ class BodyTest {
         }
         val nine = JSONArray().apply { for (i in 1..9) put(Samples.project("p$i", i * Samples.H)) }
         val tools = JSONArray().apply { for (i in 1..8) put(Samples.tool("t$i", 10L * i)) }.put(Samples.tool("Other", 5))
-        page(servers = report(Samples.full().put("projects", nine).put("toolRuns", JSONObject().put("all", 365).put("top", tools)))) {
+        page(servers = report(Samples.full().put("workspaces", nine).put("toolRuns", JSONObject().put("overall", 365).put("leaders", tools)))) {
             onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects)).assertCountEquals(8)
             val rows = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Tools))
             rows.assertCountEquals(9)
             rows[8].assert(hasText("Other"))
             onNodeWithText("Tools, 365 runs").assertExists()
         }
-        page(servers = report(Samples.full().put("projects", JSONArray()).put("toolRuns", JSONObject().put("all", 0).put("top", JSONArray())))) {
+        page(servers = report(Samples.full().put("workspaces", JSONArray()).put("toolRuns", JSONObject().put("overall", 0).put("leaders", JSONArray())))) {
             onNodeWithTag(ActivityTags.Projects).assertDoesNotExist()
             onNodeWithTag(ActivityTags.Tools).assertDoesNotExist()
         }
@@ -385,7 +385,7 @@ class BodyTest {
     }
 
     @Test fun cacheNote() = page(
-        servers = report(Samples.full().put("usage", JSONObject().put("fresh", 5).put("written", 4).put("cacheRead", 90).put("cacheStored", 1))),
+        servers = report(Samples.full().put("unitTotals", JSONObject().put("newUnits", 5).put("outUnits", 4).put("reusedUnits", 90).put("cacheStored", 1))),
     ) {
         onNode(hasText("Almost all of this is cache.") and inPart(ActivityTags.TokenMix)).assertExists()
     }
@@ -401,8 +401,8 @@ class BodyTest {
 
     @Test fun youLeavesOutZeros() {
         val zero = Samples.full()
-            .put("asked", JSONObject().put("all", 0).put("viaApp", 0).put("dictated", 0))
-            .put("decisions", JSONObject().put("all", 1).put("onPhone", 1).put("onServer", 0))
+            .put("prompted", JSONObject().put("overall", 0).put("viaApp", 0).put("spoken", 0))
+            .put("decisions", JSONObject().put("overall", 1).put("onPhone", 1).put("onServer", 0))
         page(servers = report(zero)) {
             onAllNodesWithText("Asked").assertCountEquals(0)
             val approved = onNode(hasText("Approved") and inPart(ActivityTags.You))
@@ -410,7 +410,7 @@ class BodyTest {
             assertEquals("Approved 1: On your phone 1.", approved.description())
             onAllNodesWithText("On the server").assertCountEquals(0)
         }
-        page(servers = report(zero.put("decisions", JSONObject().put("all", 0).put("onPhone", 0).put("onServer", 0)).put("distinctFilesChanged", 0))) {
+        page(servers = report(zero.put("decisions", JSONObject().put("overall", 0).put("onPhone", 0).put("onServer", 0)).put("distinctFilesChanged", 0))) {
             onNodeWithTag(ActivityTags.You).assertDoesNotExist()
         }
     }
