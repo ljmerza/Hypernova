@@ -63,8 +63,8 @@ class DebugLogHubTest {
     }
 
     /** A session whose every word of content is planted. */
-    private fun planted(id: String) = session(id, state = "working", title = "PLANTEDTITLE") {
-        put("cwd", "/home/me/PLANTEDFOLDER").put("projectName", "PLANTEDPROJECT").put("activity", "Bash: PLANTEDACTIVITY").put("name", "PLANTEDNAME")
+    private fun planted(id: String) = session(id, state = "busy", title = "PLANTEDTITLE") {
+        put("workFolder", "/home/me/PLANTEDFOLDER").put("workspaceName", "PLANTEDPROJECT").put("busyWith", "Bash: PLANTEDACTIVITY").put("handle", "PLANTEDNAME")
     }
 
     @Test fun whatASessionSaysStaysOutOfTheFile() {
@@ -72,19 +72,19 @@ class DebugLogHubTest {
         daemon.snapshot = snapshot(sessions = listOf(planted("s1")), approvals = listOf(approval("a1", "s1", summary = "Bash: PLANTEDCOMMAND")))
         rig.connect()
         // The live feed: a reply, a tool's arguments, a new session, an approval, a broken message.
-        rig.push(msg("event") { put("sessionId", "s1").put("event", JSONObject().put("id", "e1").put("kind", "assistant").put("text", "PLANTEDREPLY")) }) { true }
-        rig.push(msg("event") { put("sessionId", "s1").put("event", JSONObject().put("id", "e2").put("kind", "tool").put("tool", "Bash").put("input", JSONObject().put("command", "PLANTEDARGS")).put("output", "PLANTEDOUTPUT")) }) { true }
-        rig.push(msg("session") { put("session", planted("s2")) }) { rig.hub.session("s2") != null }
+        rig.push(msg("post.added") { put("chatRef", "s1").put("post", JSONObject().put("ref", "e1").put("category", "assistant").put("content", "PLANTEDREPLY")) }) { true }
+        rig.push(msg("post.added") { put("chatRef", "s1").put("post", JSONObject().put("ref", "e2").put("category", "call").put("function", "Bash").put("toolArgs", JSONObject().put("command", "PLANTEDARGS")).put("printout", "PLANTEDOUTPUT")) }) { true }
+        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.session("s2") != null }
         daemon.socket!!.send("{\"t\":\"event\" PLANTEDBROKEN")
         // Requests with content going out and a refusal with the server's words coming back.
-        daemon.on("POST", "/v1/sessions/s1/prompt") { refusal(409, "busy", "PLANTEDSERVERWORDS") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "busy", "PLANTEDSERVERWORDS") }
         rig.call { rig.hub.send("s1", "PLANTEDPROMPT") }
-        daemon.on("POST", "/v1/sessions/s1/rename") { refusal(400, "bad_name", "PLANTEDSERVERWORDS") }
+        daemon.on("POST", "/api/chats/s1/retitle") { refusal(400, "bad_name", "PLANTEDSERVERWORDS") }
         rig.call { rig.hub.renameSession("s1", "PLANTEDNEWNAME") }
-        daemon.on("POST", "/v1/attachments") { FakeDaemon.json(200, JSONObject().put("attachment", JSONObject().put("path", "/x/PLANTEDATTACHED").put("name", "PLANTEDATTACHED").put("size", 1))) }
+        daemon.on("POST", "/api/uploads") { FakeDaemon.json(200, JSONObject().put("attachment", JSONObject().put("path", "/x/PLANTEDATTACHED").put("handle", "PLANTEDATTACHED").put("size", 1))) }
         rig.call { rig.hub.upload(Upload("PLANTEDFILE.txt", "text/plain", 1) { it.write(65) }) }
         daemon.closeSocket(1001, "going away PLANTEDREASON")
-        waitFor("the requests' lines") { text().contains("/v1/sessions/s1/rename") }
+        waitFor("the requests' lines") { text().contains("/api/chats/s1/retitle") }
 
         val text = text()
         // It is logging: the things that should be there are.
@@ -106,7 +106,7 @@ class DebugLogHubTest {
     @Test fun offNothingIsWrittenHoweverBusyItIs() {
         daemon.snapshot = snapshot(sessions = listOf(planted("s1")))
         rig.connect()
-        rig.push(msg("session") { put("session", planted("s2")) }) { rig.hub.session("s2") != null }
+        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.session("s2") != null }
         ConnLog.clear()
         assertTrue(logger.flush())
         assertFalse(logger.folder.exists())
@@ -124,23 +124,23 @@ class DebugLogHubTest {
         s !is DebugSendState.Sending && s !is DebugSendState.Idle && s !is DebugSendState.Choosing
     }
 
-    private val saved = JSONObject().put("log", JSONObject().put("path", "/srv/support/client-logs/dev-1/2027-x.log").put("name", "2027-x.log").put("size", 10).put("at", 1_800_000_000_000L))
+    private val saved = JSONObject().put("log", JSONObject().put("path", "/srv/support/client-logs/dev-1/2027-x.log").put("handle", "2027-x.log").put("size", 10).put("moment", 1_800_000_000_000L))
 
     @Test fun sendGoesToTheOneServerAsPlainTextAndSaysWhereItLanded() {
         rig.connect()
         turnOn()
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "a line to send", null)
         logger.crashed(Thread.currentThread(), IllegalStateException("x"))
-        daemon.ok("POST", "/v1/client-logs", saved)
+        daemon.ok("POST", "/api/phone-logs", saved)
         val f = flow("z2" to rig.hub)
         f.send()
         untilSettled(f)
         val sent = f.state as DebugSendState.Sent
         assertEquals("z2", sent.server)
         assertEquals("/srv/support/client-logs/dev-1/2027-x.log", sent.saved.path)
-        val req = daemon.calls("POST", "/v1/client-logs").single()
+        val req = daemon.calls("POST", "/api/phone-logs").single()
         // The client chooses nothing about where it goes.
-        assertEquals("/v1/client-logs", req.path)
+        assertEquals("/api/phone-logs", req.path)
         assertTrue(req.headers["content-type"].orEmpty(), req.headers["content-type"].orEmpty().startsWith("text/plain"))
         assertEquals("Bearer ${rig.pairing.token}", req.auth)
         assertTrue(req.body, req.body.contains("a line to send"))
@@ -157,18 +157,18 @@ class DebugLogHubTest {
             rig2.connect()
             turnOn()
             logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
-            daemon.ok("POST", "/v1/client-logs", saved)
-            other.ok("POST", "/v1/client-logs", saved)
+            daemon.ok("POST", "/api/phone-logs", saved)
+            other.ok("POST", "/api/phone-logs", saved)
             val f = flow("z2" to rig.hub, "shed" to rig2.hub)
             f.send()
             val choosing = f.state as DebugSendState.Choosing
             assertEquals(listOf("z2", "shed"), choosing.servers.map { it.name })
-            assertEquals("nothing's sent before a server is picked", 0, daemon.count("POST", "/v1/client-logs") + other.count("POST", "/v1/client-logs"))
+            assertEquals("nothing's sent before a server is picked", 0, daemon.count("POST", "/api/phone-logs") + other.count("POST", "/api/phone-logs"))
             f.sendTo("shed")
             untilSettled(f)
             assertEquals("shed", (f.state as DebugSendState.Sent).server)
-            assertEquals(1, other.count("POST", "/v1/client-logs"))
-            assertEquals(0, daemon.count("POST", "/v1/client-logs"))
+            assertEquals(1, other.count("POST", "/api/phone-logs"))
+            assertEquals(0, daemon.count("POST", "/api/phone-logs"))
         } finally {
             rig2.close()
             other.close()
@@ -191,7 +191,7 @@ class DebugLogHubTest {
         rig.connect()
         turnOn()
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
-        daemon.on("POST", "/v1/client-logs") { refusal(429, "too_many_logs", "That's a lot of logs in an hour.") }
+        daemon.on("POST", "/api/phone-logs") { refusal(429, "too_many_logs", "That's a lot of logs in an hour.") }
         val f = flow("z2" to rig.hub)
         f.send()
         untilSettled(f)
@@ -199,7 +199,7 @@ class DebugLogHubTest {
         f.dismiss()
         assertEquals(DebugSendState.Idle, f.state)
 
-        daemon.on("POST", "/v1/client-logs") { refusal(500, "error", null) }
+        daemon.on("POST", "/api/phone-logs") { refusal(500, "error", null) }
         f.send()
         untilSettled(f)
         assertEquals(DebugSendState.Failed("z2", rig.res.getString(Str.debuglog_send_failed)), f.state)
@@ -211,7 +211,7 @@ class DebugLogHubTest {
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
         logger.flush()
         rig.pump()
-        assertEquals(0, daemon.count("POST", "/v1/client-logs"))
+        assertEquals(0, daemon.count("POST", "/api/phone-logs"))
     }
 
     private fun waitFor(what: String, ms: Long = 10_000, cond: () -> Boolean) {

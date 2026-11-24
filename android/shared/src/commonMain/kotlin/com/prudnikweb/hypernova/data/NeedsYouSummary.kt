@@ -82,10 +82,10 @@ data class NeedsYouSummary(
             return NeedsYouSummary(sessionName(s, untitled), kind, null, line, null)
         }
 
-        /** An approval's kind as the wire says it: `question`, `plan`, anything else a tool's. */
+        /** An approval's kind as the wire says it: `inquiry`, `proposal`, anything else a tool's (`call`). */
         fun kindOf(kind: String): Kind = when (kind) {
-            "question" -> Kind.Question
-            "plan" -> Kind.Plan
+            "inquiry" -> Kind.Question
+            "proposal" -> Kind.Plan
             else -> Kind.Tool
         }
 

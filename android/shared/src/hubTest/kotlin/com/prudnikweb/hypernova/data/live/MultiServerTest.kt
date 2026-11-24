@@ -35,8 +35,8 @@ class MultiServerTest {
     }
 
     private fun connectBoth() {
-        z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "working")))
-        gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "working"), session("g-2")))
+        z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "busy")))
+        gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "busy"), session("g-2")))
         active.connect()
         watched.connect()
     }
@@ -52,13 +52,13 @@ class MultiServerTest {
         assertEquals(setOf("g-1", "g-2"), watched.hub.sessions.map { it.id }.toSet())
         assertEquals("z2", active.hub.mac.name)
         assertEquals("gym", watched.hub.mac.name)
-        assertTrue(z2.requests.filter { it.bare != "/v1/health" }.all { it.auth == "Bearer tok-z2" })
-        assertTrue(gym.requests.filter { it.bare != "/v1/health" }.all { it.auth == "Bearer tok-gym" })
+        assertTrue(z2.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-z2" })
+        assertTrue(gym.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-gym" })
     }
 
     @Test fun theWatchedHubsApprovalIsANotificationNotABanner() {
         connectBoth()
-        watched.push(msg("approval") { put("approval", approval("g-a1", "g-1")) }) { watched.notified.isNotEmpty() }
+        watched.push(msg("permit.opened") { put("permit", approval("g-a1", "g-1")) }) { watched.notified.isNotEmpty() }
         assertEquals("g-a1", watched.notified.single().first.id)
         assertTrue(watched.banners.isEmpty())
         assertTrue(active.hub.pendingApprovals.isEmpty())
@@ -66,17 +66,17 @@ class MultiServerTest {
 
     @Test fun anAnswerFromTheWidgetGoesToTheServerTheApprovalWaitsOn() {
         connectBoth()
-        watched.push(msg("approval") { put("approval", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
-        active.push(msg("approval") { put("approval", approval("z-a1", "z-1")) }) { active.hub.pendingApprovals.isNotEmpty() }
-        gym.ok("POST", "/v1/approvals/g-a1")
-        z2.ok("POST", "/v1/approvals/z-a1")
+        watched.push(msg("permit.opened") { put("permit", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
+        active.push(msg("permit.opened") { put("permit", approval("z-a1", "z-1")) }) { active.hub.pendingApprovals.isNotEmpty() }
+        gym.ok("POST", "/api/permits/g-a1")
+        z2.ok("POST", "/api/permits/z-a1")
 
         // The widget names no computer: the one whose list has the approval.
         val h = hubFor(null, "g-a1")
         assertTrue(h === watched.hub)
         assertTrue(watched.call { h!!.answerApproval("g-a1", Answer.Allow) })
-        assertEquals(1, gym.count("POST", "/v1/approvals/g-a1"))
-        assertEquals(0, z2.requests.count { it.bare.startsWith("/v1/approvals/") })
+        assertEquals(1, gym.count("POST", "/api/permits/g-a1"))
+        assertEquals(0, z2.requests.count { it.bare.startsWith("/api/permits/") })
 
         assertTrue(hubFor(null, "z-a1") === active.hub)
         // One nobody has: the active computer.
@@ -92,7 +92,7 @@ class MultiServerTest {
 
     @Test fun theChipCountsTheOtherServersNeedsYouWhileTheyAreFresh() {
         connectBoth()
-        watched.push(msg("approval") { put("approval", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
+        watched.push(msg("permit.opened") { put("permit", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
         fun statuses() = listOf(
             ServerStatus(Servers.LEGACY_ID, active.hub.mac.name, active.hub.link.state, Servers.needsYou(active.hub.sessions), active = true),
             ServerStatus("gym", watched.hub.mac.name, watched.hub.link.state, Servers.needsYou(watched.hub.sessions), active = false),

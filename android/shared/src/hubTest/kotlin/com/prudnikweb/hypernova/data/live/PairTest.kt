@@ -29,7 +29,7 @@ class PairTest {
         JSONObject(javaClass.classLoader!!.getResource("fixtures/rest-pair.json")!!.readText())
     }
 
-    private fun FakeDaemon.pairs() = ok("POST", "/v1/pair", answer)
+    private fun FakeDaemon.pairs() = ok("POST", "/api/link-phone", answer)
 
     /** The link as `hypernova pair` gives it, through the app's own parser. */
     private fun link(d: FakeDaemon, base: String = d.base, fp: String? = d.fingerprint, code: String = "c0de-1234"): PairLink {
@@ -51,21 +51,21 @@ class PairTest {
         FakeDaemon("z2").use { d ->
             d.pairs()
             val p = pair(link(d, fp = null))
-            val req = d.calls("POST", "/v1/pair").single()
+            val req = d.calls("POST", "/api/link-phone").single()
             // No token yet: the code is the authority.
             assertEquals(null, req.auth)
             val body = req.json
-            assertEquals("c0de-1234", body.getString("code"))
-            assertEquals(platform.device.name, body.getString("deviceName"))
-            assertTrue(body.getString("deviceName").isNotBlank())
-            assertTrue(body.getString("model").isNotBlank())
-            assertEquals(platform.appInfo.versionName, body.getString("appVersion"))
+            assertEquals("c0de-1234", body.getString("passcode"))
+            assertEquals(platform.device.name, body.getString("phoneName"))
+            assertTrue(body.getString("phoneName").isNotBlank())
+            assertTrue(body.getString("llm").isNotBlank())
+            assertEquals(platform.appInfo.versionName, body.getString("appRelease"))
             // This install's own id, the same every time (pairing again replaces its old device).
-            assertEquals(Pairer.installId(platform.storage), body.getString("installId"))
+            assertEquals(Pairer.installId(platform.storage), body.getString("appCopyRef"))
             assertEquals(Pairing(d.base, "device-token", "server", "mac-id", "device-id"), p)
 
             pair(link(d, fp = null))
-            assertEquals(body.getString("installId"), d.calls("POST", "/v1/pair")[1].json.getString("installId"))
+            assertEquals(body.getString("appCopyRef"), d.calls("POST", "/api/link-phone")[1].json.getString("appCopyRef"))
         }
     }
 
@@ -74,7 +74,7 @@ class PairTest {
             d.pairs()
             // An emulator-era plain-http `u`: the listener that answered is the base kept.
             val p = pair(link(d))
-            val req = d.calls("POST", "/v1/pair").single()
+            val req = d.calls("POST", "/api/link-phone").single()
             assertTrue("over the pinned listener", req.overLan)
             // No device certificate yet: pairing is open on the listener.
             assertEquals(null, req.clientCert)
@@ -92,7 +92,7 @@ class PairTest {
             d.pairs()
             val base = "https://127.0.0.1:${d.lanPort}"
             assertEquals(base, pair(link(d, base = base)).baseUrl)
-            assertTrue(d.calls("POST", "/v1/pair").single().overLan)
+            assertTrue(d.calls("POST", "/api/link-phone").single().overLan)
         }
     }
 
@@ -114,7 +114,7 @@ class PairTest {
 
     @Test fun aNameInTheAnswerIsCleanedAsTheLinksIs() {
         FakeDaemon("z2").use { d ->
-            d.ok("POST", "/v1/pair", JSONObject(answer.toString()).put("mac", JSONObject().put("id", "m").put("name", "z2\n\u202Eknab")))
+            d.ok("POST", "/api/link-phone", JSONObject(answer.toString()).put("computer", JSONObject().put("ref", "m").put("handle", "z2\n\u202Eknab")))
             assertEquals("z2 knab", pair(link(d, fp = null)).macName)
         }
     }
@@ -122,7 +122,7 @@ class PairTest {
     @Test fun aCodeTheServerRefusesIsExpiredAndNotTriedElsewhere() {
         for (status in listOf(400, 401, 403, 404, 410)) {
             FakeDaemon("z2").use { d ->
-                d.on("POST", "/v1/pair") { refusal(status, "bad_code", "That code is no good") }
+                d.on("POST", "/api/link-phone") { refusal(status, "passcode_wrong", "That code is no good") }
                 val e = refused(link(d, fp = null))
                 assertEquals("HTTP $status", Problem.CodeExpired, e.problem)
                 assertEquals(status, e.status)
@@ -130,22 +130,22 @@ class PairTest {
         }
         // Over the listener: its refusal is final, the base URL isn't asked.
         FakeDaemon("z2", lan = true).use { d ->
-            d.on("POST", "/v1/pair") { refusal(403, "pairing_closed", "No code is being shown") }
+            d.on("POST", "/api/link-phone") { refusal(403, "linking_off", "No code is being shown") }
             val e = refused(link(d))
             assertEquals(Problem.CodeExpired, e.problem)
-            assertEquals("pairing_closed", e.code)
-            assertTrue(d.calls("POST", "/v1/pair").all { it.overLan })
+            assertEquals("linking_off", e.code)
+            assertTrue(d.calls("POST", "/api/link-phone").all { it.overLan })
         }
     }
 
     @Test fun tooManyWrongCodesFromHereIsSaidWithItsWait() {
         FakeDaemon("z2", lan = true).use { d ->
-            d.on("POST", "/v1/pair") { refusal(429, "too_many_tries", "Too many wrong codes") { put("retryAfterSeconds", 420) } }
+            d.on("POST", "/api/link-phone") { refusal(429, "attempts_used_up", "Too many wrong codes") { put("waitSeconds", 420) } }
             val e = refused(link(d))
-            assertEquals("too_many_tries", e.code)
+            assertEquals("attempts_used_up", e.code)
             assertEquals(429, e.status)
-            assertEquals(420, e.error?.optInt("retryAfterSeconds"))
-            assertTrue("the base URL isn't asked", d.calls("POST", "/v1/pair").all { it.overLan })
+            assertEquals(420, e.error?.optInt("waitSeconds"))
+            assertTrue("the base URL isn't asked", d.calls("POST", "/api/link-phone").all { it.overLan })
         }
     }
 
@@ -153,7 +153,7 @@ class PairTest {
         FakeDaemon("z2", lan = true).use { d ->
             d.pairs()
             val p = pair(link(d, fp = "ab".repeat(32)))
-            val req = d.calls("POST", "/v1/pair").single()
+            val req = d.calls("POST", "/api/link-phone").single()
             assertTrue("the base URL", !req.overLan)
             // Nobody answered on the listener: the base stays the link's.
             assertEquals(d.base, p.baseUrl)
@@ -171,13 +171,13 @@ class PairTest {
             d.pairs()
             val e = refused(link(d, base = "https://127.0.0.1:${d.lanPort}", fp = "ab".repeat(32)))
             assertEquals(Problem.Unreachable, e.problem)
-            assertEquals(0, d.count("POST", "/v1/pair"))
+            assertEquals(0, d.count("POST", "/api/link-phone"))
         }
     }
 
     @Test fun anAnswerWithoutATokenIsTheServersFault() {
         FakeDaemon("z2").use { d ->
-            d.ok("POST", "/v1/pair", JSONObject().put("deviceId", "d"))
+            d.ok("POST", "/api/link-phone", JSONObject().put("phoneRef", "d"))
             val e = refused(link(d, fp = null))
             assertEquals(Problem.Server, e.problem)
             assertEquals("no_token", e.code)

@@ -27,7 +27,7 @@ class ChatTimesTest {
 
     @Test fun anEventTheMacSentNoTimeForKeepsThePhonesClockForOrderButShowsNone() {
         val before = System.currentTimeMillis()
-        val e = Wire.event(JSONObject().put("id", "u").put("kind", "user").put("text", "hi"))
+        val e = Wire.event(JSONObject().put("ref", "u").put("category", "user").put("content", "hi"))
         assertTrue("still ordered by the phone's clock", e.ts >= before)
         assertTrue(e.tsGuessed)
         val t = ChatTimes.of(listOf(e))
@@ -36,10 +36,10 @@ class ChatTimesTest {
     }
 
     @Test fun everyKindOfEventSaysWhenItsTimeWasGuessedAndNotOtherwise() {
-        for (kind in listOf("user", "assistant", "thinking", "tool", "approval", "result", "notice", "something-new")) {
-            val o = JSONObject().put("id", "e").put("kind", kind)
+        for (kind in listOf("user", "assistant", "reasoning", "call", "permit", "outcome_text", "heads_up", "something-new")) {
+            val o = JSONObject().put("ref", "e").put("category", kind)
             assertTrue(kind, Wire.event(o).tsGuessed)
-            assertFalse(kind, Wire.event(o.put("ts", 5_000L)).tsGuessed)
+            assertFalse(kind, Wire.event(o.put("stamp", 5_000L)).tsGuessed)
             assertEquals(kind, 5_000L, ChatTimes.of(listOf(Wire.event(o))).at("e"))
         }
     }

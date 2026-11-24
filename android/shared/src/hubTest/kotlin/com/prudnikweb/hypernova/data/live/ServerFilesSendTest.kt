@@ -57,14 +57,14 @@ class ServerFilesSendTest {
 
     @Test fun theDaemonGetsMentionsBeforeTheWordsAndOnlyUploadsAsAttachments() {
         connect()
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1")))
         assertEquals(emptyList<String>(), send("what do these do", box()))
-        val body = JSONObject(daemon.calls("POST", "/v1/sessions/s1/prompt").single().body)
+        val body = JSONObject(daemon.calls("POST", "/api/chats/s1/say").single().body)
         assertEquals(
             "@\"/home/owner/projects/app/src/a.kt\" @\"/home/owner/projects/app/notes with space.txt\"\n\nwhat do these do",
-            body.getString("text"),
+            body.getString("content"),
         )
-        val sent = body.getJSONArray("attachments")
+        val sent = body.getJSONArray("uploads")
         assertEquals(1, sent.length())
         assertEquals(upload.path, sent.getString(0))
     }
@@ -72,17 +72,17 @@ class ServerFilesSendTest {
     /** The hub trims what it sends (and the daemon trims what it gets), so the mentions' space goes: the holder adds one for a prompt ending in a mention. */
     @Test fun withNoWordsOnlyTheMentionsGo() {
         connect()
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1")))
         ServerFiles.add("s1", listOf("/home/owner/projects/app/a.kt" to 1L))
         send("", AttachDrafts.take("s1"))
-        val body = JSONObject(daemon.calls("POST", "/v1/sessions/s1/prompt").single().body)
-        assertEquals("@\"/home/owner/projects/app/a.kt\"", body.getString("text"))
-        assertFalse("no attachments at all", body.has("attachments") && body.getJSONArray("attachments").length() > 0)
+        val body = JSONObject(daemon.calls("POST", "/api/chats/s1/say").single().body)
+        assertEquals("@\"/home/owner/projects/app/a.kt\"", body.getString("content"))
+        assertFalse("no attachments at all", body.has("uploads") && body.getJSONArray("uploads").length() > 0)
     }
 
     @Test fun aSendThatFailsGivesBackTheWordsAndTheChipsNotTheMentions() {
         connect()
-        daemon.on("POST", "/v1/sessions/s1/prompt") { refusal(409, "typing", "There's text in the terminal") { put("pending", "half") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "typing", "There's text in the terminal") { put("pending", "half") } }
         val said = send("what do these do", box())
         assertTrue(said.toString(), said.isNotEmpty())
         assertEquals("what do these do", AttachDrafts.takeBack("s1"))

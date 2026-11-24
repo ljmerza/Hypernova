@@ -52,8 +52,8 @@ object NotifyButtons {
 
     /** A question's or a plan's buttons; null for a tool's ask, which has its own. */
     fun forApproval(a: WApproval): List<Button>? = when (a.kind) {
-        "plan" -> listOf(Button(Press.Plan(approve = false), Word.KeepPlanning), Button(Press.Plan(approve = true), Word.ApprovePlan))
-        "question" -> picks(a.questions) ?: OPEN
+        "proposal" -> listOf(Button(Press.Plan(approve = false), Word.KeepPlanning), Button(Press.Plan(approve = true), Word.ApprovePlan))
+        "inquiry" -> picks(a.questions) ?: OPEN
         else -> null
     }
 

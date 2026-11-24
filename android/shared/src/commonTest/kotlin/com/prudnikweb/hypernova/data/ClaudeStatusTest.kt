@@ -74,9 +74,9 @@ class ClaudeStatusTest {
         val gym = StatusHub("gym")
         assertTrue(ClaudeStatusBook.due(z2, 0L))
         ClaudeStatusBook.look(z2, fresh = false, now = 1_000L) { "x" }
-        assertEquals(listOf("GET /v1/agents/status?agent=claude"), z2.asked)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), z2.asked)
         ClaudeStatusBook.look(z2, fresh = true, now = 2_000L) { "x" }
-        assertEquals("POST /v1/agents/status/read {\"agent\":\"claude\"}", z2.asked.last())
+        assertEquals("POST /api/engines/health-report/refresh {\"engine\":\"claude\"}", z2.asked.last())
         assertEquals(1, ClaudeStatusBook.of(z2)!!.status!!.problems.size)
         assertNull(ClaudeStatusBook.of(gym))
         // Home's own asks: not again within half an hour of the last.

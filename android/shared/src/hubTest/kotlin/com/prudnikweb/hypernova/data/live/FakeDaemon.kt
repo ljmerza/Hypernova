@@ -113,23 +113,28 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
                 )
                 if (!fromTheApp(request)) {
                     strangers += r
-                    return refusal(404, "not_found", "No such route")
+                    return refusal(404, "nothing_there", "No such route")
                 }
                 requests += r
+                tap(r)
                 if (down) return drop()
-                if (r.bare == "/v1/health") return json(200, JSONObject().put("ok", true))
+                // The version check, open to anyone (door-spec 1.1), and the legacy door's health, which every server keeps.
+                if (r.bare == "/api/health") return json(200, JSONObject().put("success", true).put("wireVersion", 2).put("handle", name))
+                if (r.bare == "/v1/health") return json(200, JSONObject().put("ok", true).put("protocol", 1).put("name", name))
+                // Protocol 2 only: every other request says which protocol it speaks.
+                if (r.bare.startsWith("/api/") && r.headers["protocol"] != "2") return refusal(426, "app_too_old", "This server speaks a newer protocol than this app. Update the app to use it.")
                 // The listener: a certified device, or one of the routes open to anyone there (http.ts, openOnLan).
                 if (r.overLan && !certified(r.clientCert) && !openOnLan(r)) {
-                    return if (r.bare == "/v1/ws") MockResponse().setResponseCode(401)
-                    else refusal(401, "device_cert_required", "This route needs your device certificate on the local network.")
+                    return if (r.bare == "/api/live") MockResponse().setResponseCode(401)
+                    else refusal(401, "certificate_needed", "This route needs your device certificate on the local network.")
                 }
-                if (unauthorized) return refusal(401, "unauthorized", "Unknown device")
+                if (unauthorized) return refusal(401, "not_signed", "Unknown device")
                 routes["${r.method} ${r.bare}"]?.let { return it(r) }
-                if (lan && r.method == "POST" && r.bare == "/v1/device/cert") return issue(r)
+                if (lan && r.method == "POST" && r.bare == "/api/phones/certificate") return issue(r)
                 return when (r.bare) {
-                    "/v1/snapshot" -> json(200, withLan(snapshot))
-                    "/v1/ws" -> socketStatus?.let { refusal(it, "nope", null) } ?: MockResponse().withWebSocketUpgrade(listener)
-                    else -> refusal(404, "not_found", "No such route")
+                    "/api/overview" -> json(200, withLan(snapshot))
+                    "/api/live" -> socketStatus?.let { refusal(it, "nope", null) } ?: MockResponse().withWebSocketUpgrade(listener)
+                    else -> refusal(404, "nothing_there", "No such route")
                 }
             }
         }
@@ -145,7 +150,7 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     }
 
     private fun openOnLan(r: Req): Boolean =
-        (r.method == "GET" && r.bare == "/v1/health") || (r.method == "POST" && (r.bare == "/v1/pair" || r.bare == "/v1/device/cert"))
+        (r.method == "GET" && (r.bare == "/api/health" || r.bare == "/v1/health")) || (r.method == "POST" && (r.bare == "/api/link-phone" || r.bare == "/api/phones/certificate"))
 
     /** Signed by the device CA, and the latest one issued (lan.ts, lanDevice). */
     private fun certified(c: X509Certificate?): Boolean {
@@ -156,10 +161,10 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     }
 
     private fun withLan(snap: JSONObject): JSONObject {
-        if (!lan || snap.has("lan")) return snap
+        if (!lan || snap.has("localNet")) return snap
         return JSONObject(snap.toString()).put(
-            "lan",
-            JSONObject().put("port", lanPort).put("addresses", JSONArray(listOf("127.0.0.1"))).put("fingerprint", fingerprint).put("deviceCert", issued.isNotEmpty()),
+            "localNet",
+            JSONObject().put("listenOn", lanPort).put("ips", JSONArray(listOf("127.0.0.1"))).put("certHash", fingerprint).put("hasDeviceCertificate", issued.isNotEmpty()),
         )
     }
 
@@ -170,15 +175,15 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
      */
     private fun issue(r: Req): MockResponse {
         certRefusal?.let { (status, code) -> return refusal(status, code, "No certificate for you") }
-        val csr = runCatching { Csr.read(Base64.getDecoder().decode(r.json.getString("csr"))) }.getOrNull()
-            ?: return refusal(400, "bad_csr", "That isn't a certificate request.")
+        val csr = runCatching { Csr.read(Base64.getDecoder().decode(r.json.getString("certRequest"))) }.getOrNull()
+            ?: return refusal(400, "cert_request_wrong", "That isn't a certificate request.")
         // HeldCertificate keeps a private key with the certificate; the phone's never leaves the phone, so any stands in.
         val stand = KeyPairGenerator.getInstance("EC").generateKeyPair().private
         val cert = HeldCertificate.Builder().keyPair(csr.publicKey, stand).commonName(csr.cn).signedBy(deviceCa!!).build().certificate
         issued += cert
         return json(
             200,
-            JSONObject().put("cert", b64(cert.encoded)).put("ca", b64(deviceCa.certificate.encoded)).put("fingerprint", fingerprint),
+            JSONObject().put("certificate", b64(cert.encoded)).put("authority", b64(deviceCa.certificate.encoded)).put("certHash", fingerprint),
         )
     }
 
@@ -288,36 +293,36 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
         /** The daemon's `{error: {code, message}}` with [status]. */
         fun refusal(status: Int, code: String, message: String?, extra: JSONObject.() -> Unit = {}) = json(
             status,
-            JSONObject().put("error", JSONObject().put("code", code).apply { if (message != null) put("message", message) }.apply(extra)),
+            JSONObject().put("refusal", JSONObject().put("cause", code).apply { if (message != null) put("sentence", message) }.apply(extra)),
         )
 
         fun session(
             id: String,
-            state: String = "idle",
+            state: String = "resting",
             title: String = "Session $id",
             lastActivityAt: Long = 1_000L,
             more: JSONObject.() -> Unit = {},
         ): JSONObject = JSONObject()
-            .put("id", id).put("title", title).put("cwd", "/home/me/proj-$id").put("projectName", "proj-$id")
-            .put("origin", "hypernova").put("state", state).put("permissionMode", "default")
-            .put("createdAt", 500L).put("lastActivityAt", lastActivityAt)
+            .put("ref", id).put("heading", title).put("workFolder", "/home/me/proj-$id").put("workspaceName", "proj-$id")
+            .put("startedIn", "this_app").put("condition", state).put("askMode", "default")
+            .put("madeTime", 500L).put("recentTime", lastActivityAt)
             .apply(more)
 
         fun approval(
             id: String,
             sessionId: String,
             summary: String = "Bash: ls",
-            kind: String = "tool",
+            kind: String = "call",
             more: JSONObject.() -> Unit = {},
         ): JSONObject = JSONObject()
-            .put("id", id).put("sessionId", sessionId).put("kind", kind).put("toolName", "Bash")
-            .put("summary", summary).put("createdAt", 900L).put("input", JSONObject().put("command", "ls"))
+            .put("ref", id).put("chatRef", sessionId).put("category", kind).put("function", "Bash")
+            .put("gist", summary).put("madeTime", 900L).put("toolArgs", JSONObject().put("command", "ls"))
             .apply(more)
 
         fun usage(fivePct: Double, sevenPct: Double, fiveReset: Long, sevenReset: Long): JSONObject = JSONObject()
-            .put("source", "official")
-            .put("fiveHour", JSONObject().put("pct", fivePct).put("resetsAt", fiveReset))
-            .put("sevenDay", JSONObject().put("pct", sevenPct).put("resetsAt", sevenReset))
+            .put("comesFrom", "from_anthropic")
+            .put("shortWindow", JSONObject().put("percentUsed", fivePct).put("refillTime", fiveReset))
+            .put("weeklyWindow", JSONObject().put("percentUsed", sevenPct).put("refillTime", sevenReset))
 
         fun snapshot(
             name: String = "z2",
@@ -327,18 +332,32 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
             platform: String = "linux",
             more: JSONObject.() -> Unit = {},
         ): JSONObject = JSONObject()
-            .put("mac", JSONObject().put("id", "m-$name").put("name", name).put("daemonVersion", "1.0.0").put("platform", platform))
-            .put("sessions", JSONArray(sessions))
-            .put("approvals", JSONArray(approvals))
-            .put("projects", JSONArray())
-            .put("providers", JSONArray())
-            .apply { if (usage != null) put("usage", usage) }
+            .put("computer", JSONObject().put("ref", "m-$name").put("handle", name).put("release", "1.0.0").put("os", platform))
+            .put("chats", JSONArray(sessions))
+            .put("permits", JSONArray(approvals))
+            .put("workspaces", JSONArray())
+            .put("backends", JSONArray())
+            .apply { if (usage != null) put("allowance", usage) }
             .apply(more)
 
         fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
         fun b64(b: ByteArray): String = Base64.getEncoder().encodeToString(b)
 
-        fun msg(t: String, build: JSONObject.() -> Unit = {}): JSONObject = JSONObject().put("t", t).apply(build)
+        /**
+         * With `WIRE_TAP` set to a file, every request the app makes is appended to it as JSON Lines: its method and
+         * path as one JSON string, then its body when that is JSON. The old-name check reads the file (wire rename).
+         */
+        private fun tap(r: Req) {
+            val file = System.getenv("WIRE_TAP")?.takeIf { it.isNotBlank() } ?: return
+            val lines = buildString {
+                append(JSONObject.quote("${r.method} ${r.path}")).append('\n')
+                val body = r.body.trim()
+                if (body.startsWith("{") || body.startsWith("[")) runCatching { append(JSONObject(body).toString()).append('\n') }
+            }
+            synchronized(FakeDaemon::class.java) { java.io.File(file).appendText(lines) }
+        }
+
+        fun msg(t: String, build: JSONObject.() -> Unit = {}): JSONObject = JSONObject().put("topic", t).apply(build)
     }
 }

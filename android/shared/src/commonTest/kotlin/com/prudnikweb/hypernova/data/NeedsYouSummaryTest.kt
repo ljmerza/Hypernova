@@ -15,7 +15,7 @@ class NeedsYouSummaryTest {
     private val untitled = "Untitled session"
 
     private fun bash(command: String, summary: String = "Bash: $command") = WApproval(
-        id = "a1", sessionId = "s1", createdAt = 0L, expiresAt = null, kind = "tool", toolName = "Bash", summary = summary,
+        id = "a1", sessionId = "s1", createdAt = 0L, expiresAt = null, kind = "call", toolName = "Bash", summary = summary,
         input = mapOf("command" to command), reason = "Runs the tests", canAlways = false, questions = emptyList(), plan = null,
     )
 
@@ -72,7 +72,7 @@ class NeedsYouSummaryTest {
 
     @Test fun aQuestionSaysItsFirstQuestionAndHasNoTool() {
         val a = bash("x").copy(
-            kind = "question", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme?",
+            kind = "inquiry", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme?",
             questions = listOf(Question("Which version scheme?", "Version", false, listOf(Question.Option("Semver", null)))),
         )
         val s = NeedsYouSummary.of(a, session("Nebrio"), untitled)
@@ -83,7 +83,7 @@ class NeedsYouSummaryTest {
     }
 
     @Test fun aPlanSaysItsFirstLineAndHasNoTool() {
-        val a = bash("x").copy(kind = "plan", toolName = "ExitPlanMode", summary = "ExitPlanMode", plan = "## Move the banner\n\nThen the rest.")
+        val a = bash("x").copy(kind = "proposal", toolName = "ExitPlanMode", summary = "ExitPlanMode", plan = "## Move the banner\n\nThen the rest.")
         val s = NeedsYouSummary.of(a, session("Nebrio"), untitled)
         assertEquals(Kind.Plan, s.kind)
         assertNull(s.tool)

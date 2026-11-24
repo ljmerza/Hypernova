@@ -50,7 +50,7 @@ object DebugScrub {
     private val email = Regex("""\b[\w.+-]+@[\w-]+\.[\w.-]+""")
     private val hexPairs = Regex("""\b(?:[0-9A-Fa-f]{2}[:-]){7,}[0-9A-Fa-f]{2}\b""")
     private val windowsPath = Regex("""\b[A-Za-z]:\\\S*""")
-    private val absolutePath = Regex("""(?<![\w./:-])~?/(?!v1(?:/|\b)|download/|p/…)[\w.@%+~-]+(?:/[\w.@%+~-]*)+""")
+    private val absolutePath = Regex("""(?<![\w./:-])~?/(?!v1(?:/|\b)|api(?:/|\b)|download/|p/…)[\w.@%+~-]+(?:/[\w.@%+~-]*)+""")
     private val relativePath = Regex("""(?<![\w./:…-])[\w.@%+~-]+(?:/[\w.@%+~-]+)+/?""")
     private val longRun = Regex("""[A-Za-z0-9_+=-]{20,}""")
     private val uuid = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")

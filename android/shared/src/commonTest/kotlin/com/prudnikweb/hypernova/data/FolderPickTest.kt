@@ -59,13 +59,13 @@ class FolderPickTest {
 
     @Test fun theDaemonsAnswerIsRead() {
         val o = JSONObject(
-            """{"path":"/media/cubxi/docker","parent":"/media/cubxi","home":"/home/cubxi","folders":[{"name":"bin","path":"/media/cubxi/docker/bin"},{"name":"broken"}],"truncated":false,"total":1}""",
+            """{"location":"/media/cubxi/docker","spawnedBy":"/media/cubxi","userDir":"/home/cubxi","directories":[{"handle":"bin","location":"/media/cubxi/docker/bin"},{"handle":"broken"}],"cutShort":false,"count":1}""",
         )
         val got = FolderPick.wire(o)
         assertEquals("/media/cubxi/docker", got.path)
         assertEquals("/media/cubxi", got.parent)
         assertEquals("/home/cubxi", got.home)
         assertEquals(listOf(Folder("bin", "/media/cubxi/docker/bin")), got.folders)
-        assertNull(FolderPick.wire(JSONObject("""{"path":"/","parent":null,"home":"/root","folders":[]}""")).parent)
+        assertNull(FolderPick.wire(JSONObject("""{"location":"/","spawnedBy":null,"userDir":"/root","directories":[]}""")).parent)
     }
 }

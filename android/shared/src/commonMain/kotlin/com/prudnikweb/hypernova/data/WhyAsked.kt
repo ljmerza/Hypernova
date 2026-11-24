@@ -58,7 +58,7 @@ data class WhyAsk(val tool: String, val text: String, val why: Why)
  * more tool asks wait: "Asks waiting" lists those, each with its why (AllowSeveral.kt).
  */
 fun whyAsksOf(waiting: List<WApproval>, dialog: TermMenu.Permission?): List<WhyAsk> {
-    val tools = waiting.filter { it.kind == "tool" }.sortedBy { it.createdAt }
+    val tools = waiting.filter { it.kind == "call" }.sortedBy { it.createdAt }
     if (tools.size >= 2) return emptyList()
     val asks = tools.mapNotNull { a ->
         a.why?.let { WhyAsk(a.toolName, a.input["command"]?.takeIf { it.isNotBlank() } ?: a.summary.removePrefix("${a.toolName}: ").ifBlank { a.toolName }, it) }

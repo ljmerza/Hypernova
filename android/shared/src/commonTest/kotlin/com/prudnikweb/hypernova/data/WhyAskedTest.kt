@@ -60,8 +60,8 @@ class WhyAskedTest {
         assertEquals(askRule, m.permission!!.why)
     }
 
-    private fun ask(id: String, at: Long, command: String, why: Why?, kind: String = "tool") = WApproval(
-        id = id, sessionId = "s", createdAt = at, expiresAt = null, kind = kind, toolName = if (kind == "tool") "Bash" else "AskUserQuestion",
+    private fun ask(id: String, at: Long, command: String, why: Why?, kind: String = "call") = WApproval(
+        id = id, sessionId = "s", createdAt = at, expiresAt = null, kind = kind, toolName = if (kind == "call") "Bash" else "AskUserQuestion",
         summary = "Bash: $command", input = mapOf("command" to command), reason = null, canAlways = true, questions = emptyList(), plan = null, why = why,
     )
     private val none = Why("no_rule", "No allow rule matches this command.", null, "hypernova")
@@ -69,7 +69,7 @@ class WhyAskedTest {
     @Test fun thePermissionsTabSaysWhyForTheOneAskAndTheTerminalsDialog() {
         assertEquals(listOf(WhyAsk("Bash", "python x.py", askRule)), whyAsksOf(listOf(ask("a", 1, "python x.py", askRule)), null))
         // An ask that says nothing, and a question, aren't listed.
-        assertEquals(emptyList<WhyAsk>(), whyAsksOf(listOf(ask("a", 1, "ls", null), ask("q", 2, "", none, kind = "question")), null))
+        assertEquals(emptyList<WhyAsk>(), whyAsksOf(listOf(ask("a", 1, "ls", null), ask("q", 2, "", none, kind = "inquiry")), null))
         // Claude Code's own dialog in the terminal, after the ask (a Bash title reads with "$ ").
         val dialog = TermMenu.Permission("Bash command · from the Explore agent", "make deploy", "Do you want to proceed?", none)
         assertEquals(listOf(WhyAsk("Bash", "make deploy", none)), whyAsksOf(emptyList(), dialog))
