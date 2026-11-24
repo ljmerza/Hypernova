@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * The server updating itself (docs/PROTOCOL.md, "The server's own update"; owner, 2026-10-31): the
- * snapshot's `mac.update`, `{t:"update"}` and `POST /v1/mac/update`'s answer. Settings shows it as
+ * overview's `computer.upgrade`, `{topic:"upgrade.changed"}` and `POST /api/computer/upgrade`'s answer. Settings shows it as
  * one switch in the server's section: **Update this server automatically**, off unless turned on.
  */
 @Immutable
@@ -33,29 +33,29 @@ data class ServerUpdate(
     }
 
     companion object {
-        const val IDLE = "idle"
+        const val IDLE = "resting"
         /** From a daemon before 2026-11-01 only: downloaded, waiting for a quiet moment. Today's installs at once. */
-        const val WAITING = "waiting"
-        const val INSTALLING = "installing"
+        const val WAITING = "queued_up"
+        const val INSTALLING = "setting_up"
 
         /** Null for a server too old to update itself (Settings shows no switch then). */
         fun parse(o: JSONObject?): ServerUpdate? {
-            if (o == null || !o.has("auto")) return null
-            val last = o.obj("last")?.let { l ->
-                val from = l.str("from")
-                val to = l.str("to")
-                if (from.isNullOrBlank() || to.isNullOrBlank()) null else Last(from, to, l.long("at") ?: 0L)
+            if (o == null || !o.has("automatic")) return null
+            val last = o.obj("previous")?.let { l ->
+                val from = l.str("startPoint")
+                val to = l.str("toward")
+                if (from.isNullOrBlank() || to.isNullOrBlank()) null else Last(from, to, l.long("moment") ?: 0L)
             }
-            val state = when (val s = o.str("state")) { WAITING, INSTALLING -> s; else -> IDLE }
+            val state = when (val s = o.str("condition")) { WAITING, INSTALLING -> s; else -> IDLE }
             return ServerUpdate(
-                auto = o.bool("auto"),
-                available = o.bool("available"),
-                reason = o.str("reason")?.takeIf { it.isNotBlank() },
+                auto = o.bool("automatic"),
+                available = o.bool("present"),
+                reason = o.str("cause")?.takeIf { it.isNotBlank() },
                 state = state,
-                target = if (state == IDLE) null else o.str("target")?.takeIf { it.isNotBlank() },
+                target = if (state == IDLE) null else o.str("aim")?.takeIf { it.isNotBlank() },
                 last = last,
                 failure = o.obj("failure")?.let { f ->
-                    f.str("tag")?.takeIf { it.isNotBlank() }?.let { Failure(it, f.str("why")?.takeIf { w -> w.isNotBlank() }, f.long("at"), f.long("next")) }
+                    f.str("marker")?.takeIf { it.isNotBlank() }?.let { Failure(it, f.str("because")?.takeIf { w -> w.isNotBlank() }, f.long("moment"), f.long("remedy")) }
                 },
             )
         }

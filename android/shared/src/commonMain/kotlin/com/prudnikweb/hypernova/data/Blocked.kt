@@ -22,24 +22,24 @@ data class BlockedCall(
 ) {
     companion object {
         const val AUTO_MODE = "auto_mode"
-        const val AWAY = "away"
+        const val AWAY = "owner_gone"
     }
 }
 
 object BlockedWire {
     /** `{blocked: BlockedCall[]}`, newest first; an older Mac sends none. */
-    fun list(o: JSONObject): List<BlockedCall> = o.arr("blocked").mapObjects(::call).sortedByDescending { it.at }
+    fun list(o: JSONObject): List<BlockedCall> = o.arr("stoppedCalls").mapObjects(::call).sortedByDescending { it.at }
 
     fun call(o: JSONObject): BlockedCall? {
-        val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.str("ref")?.takeIf { it.isNotBlank() } ?: return null
         return BlockedCall(
             id = id,
-            sessionId = o.str("sessionId").orEmpty(),
-            tool = o.str("tool")?.takeIf { it.isNotBlank() } ?: "Tool",
-            target = o.str("target").orEmpty(),
-            reason = o.str("reason") ?: BlockedCall.AUTO_MODE,
-            why = o.str("why")?.takeIf { it.isNotBlank() },
-            at = o.long("at") ?: 0L,
+            sessionId = o.str("chatRef").orEmpty(),
+            tool = o.str("function")?.takeIf { it.isNotBlank() } ?: "Tool",
+            target = o.str("aim").orEmpty(),
+            reason = o.str("cause") ?: BlockedCall.AUTO_MODE,
+            why = o.str("because")?.takeIf { it.isNotBlank() },
+            at = o.long("moment") ?: 0L,
         )
     }
 }

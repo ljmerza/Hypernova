@@ -395,8 +395,8 @@ object DebugLog {
     /** A message on the live feed: its type and size, and the session's id if it names one. Never what's in it. */
     fun feed(text: String, o: JSONObject?) {
         d("feed") {
-            val type = DebugScrub.word(o?.optString("t")) ?: "unreadable"
-            val session = DebugScrub.id(o?.optString("sessionId")?.takeIf { it.isNotEmpty() })
+            val type = DebugScrub.word(o?.optString("topic")) ?: "unreadable"
+            val session = DebugScrub.id(o?.optString("chatRef")?.takeIf { it.isNotEmpty() })
             "\"$type\", ${size(text.length.toLong())}" + (session?.let { ", session $it" } ?: "")
         }
     }

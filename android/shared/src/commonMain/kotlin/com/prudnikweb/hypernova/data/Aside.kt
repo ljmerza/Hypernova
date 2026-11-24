@@ -23,9 +23,9 @@ data class Aside(
     val asking: Boolean get() = state == ASKING
 
     companion object {
-        const val ASKING = "asking"
-        const val ANSWERED = "answered"
-        const val FAILED = "failed"
+        const val ASKING = "thinking_it_over"
+        const val ANSWERED = "replied"
+        const val FAILED = "broke"
         const val UNSEEN = "unseen"
     }
 }
@@ -35,15 +35,15 @@ object AsideWire {
     fun of(o: JSONObject): Aside? = o.obj("aside")?.let(::aside)
 
     fun aside(o: JSONObject): Aside? {
-        val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.str("ref")?.takeIf { it.isNotBlank() } ?: return null
         return Aside(
             id = id,
-            question = o.str("question").orEmpty(),
-            state = o.str("state") ?: Aside.UNSEEN,
-            answer = o.str("answer")?.takeIf { it.isNotBlank() },
-            error = o.str("error")?.takeIf { it.isNotBlank() },
+            question = o.str("inquiry").orEmpty(),
+            state = o.str("condition") ?: Aside.UNSEEN,
+            answer = o.str("explanation")?.takeIf { it.isNotBlank() },
+            error = o.str("trouble")?.takeIf { it.isNotBlank() },
             clipped = o.bool("clipped"),
-            askedAt = o.long("askedAt") ?: 0L,
+            askedAt = o.long("posedTime") ?: 0L,
         )
     }
 }

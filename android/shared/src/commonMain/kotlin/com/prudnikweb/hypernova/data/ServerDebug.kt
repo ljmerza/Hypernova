@@ -17,9 +17,9 @@ data class ServerDebug(
     companion object {
         /** Null for a server too old to have one (Settings shows no switch then). */
         fun parse(o: JSONObject?): ServerDebug? {
-            if (o == null || !o.has("on")) return null
-            val on = o.bool("on")
-            return ServerDebug(on, if (on) o.long("until") else null)
+            if (o == null || !o.has("engaged")) return null
+            val on = o.bool("engaged")
+            return ServerDebug(on, if (on) o.long("endTime") else null)
         }
     }
 }

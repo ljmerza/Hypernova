@@ -30,11 +30,11 @@ object OutdatedJobs {
 
     /** The route's answer: each job it restarted or Claude Code refused. */
     fun results(o: JSONObject): List<JobRestart> {
-        val a = o.arr("results") ?: return emptyList()
+        val a = o.arr("hits") ?: return emptyList()
         return (0 until a.length()).mapNotNull { i ->
             val r = a.optJSONObject(i) ?: return@mapNotNull null
-            val id = r.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            JobRestart(id, r.bool("ok"), r.str("said").orEmpty())
+            val id = r.str("ref")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            JobRestart(id, r.bool("success"), r.str("spokenText").orEmpty())
         }
     }
 }

@@ -17,8 +17,8 @@ data class JobDied(val sessionId: String, val reason: String?, val at: Long) {
 
     companion object {
         fun parse(o: JSONObject): JobDied? {
-            val sid = o.str("sessionId")?.takeIf { it.isNotBlank() } ?: return null
-            return JobDied(sid, o.str("reason")?.trim()?.takeIf { it.isNotEmpty() }, o.long("at") ?: 0L)
+            val sid = o.str("chatRef")?.takeIf { it.isNotBlank() } ?: return null
+            return JobDied(sid, o.str("cause")?.trim()?.takeIf { it.isNotEmpty() }, o.long("moment") ?: 0L)
         }
     }
 }

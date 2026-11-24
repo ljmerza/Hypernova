@@ -10,23 +10,23 @@ import org.json.JSONObject
 @Immutable
 data class RawFile(val scope: String, val folder: String?, val folders: List<McpFolder>, val where: String, val state: String, val hash: String?, val text: String?, val placeholder: String, val hidden: Int, val line: Int?, val column: Int?, val undo: RawUndo?) {
     companion object {
-        const val OK = "ok"
-        const val MISSING = "missing"
+        const val OK = "fine"
+        const val MISSING = "absent"
         const val MALFORMED = "malformed"
 
         fun wire(o: JSONObject) = RawFile(
-            scope = o.str("scope") ?: Mcp.USER,
-            folder = o.str("folder"),
+            scope = o.str("reach") ?: Mcp.USER,
+            folder = o.str("directory"),
             folders = PluginsReply.folders(o),
-            where = o.str("where").orEmpty(),
-            state = o.str("state") ?: "unreadable",
-            hash = o.str("hash"),
-            text = o.str("text"),
-            placeholder = o.str("placeholder").orEmpty(),
-            hidden = o.int("hidden") ?: 0,
-            line = o.int("line"),
+            where = o.str("place").orEmpty(),
+            state = o.str("condition") ?: "cannot_read",
+            hash = o.str("digest"),
+            text = o.str("content"),
+            placeholder = o.str("maskText").orEmpty(),
+            hidden = o.int("notShown") ?: 0,
+            line = o.int("rowNumber"),
             column = o.int("column"),
-            undo = o.obj("undo")?.let { u -> RawUndo(u.str("scope") ?: Mcp.USER, u.str("folder"), u.bool("needsCheck")) },
+            undo = o.obj("undo")?.let { u -> RawUndo(u.str("reach") ?: Mcp.USER, u.str("directory"), u.bool("needsCheck")) },
         )
     }
 }
@@ -39,16 +39,16 @@ data class RawUndo(val scope: String, val folder: String?, val needsCheck: Boole
 @Immutable
 data class RawSaved(val changed: Boolean, val hash: String?) {
     companion object {
-        fun wire(o: JSONObject) = RawSaved(o.bool("changed"), o.str("hash"))
+        fun wire(o: JSONObject) = RawSaved(o.bool("altered"), o.str("digest"))
     }
 }
 
 suspend fun Hub.rawFile(agent: String, scope: String, folder: String?): Result<RawFile> =
-    agentExt("GET", "/v1/agents/raw" + McpWire.query("agent" to agent, "scope" to scope, "folder" to folder), slow = true).map(RawFile::wire)
+    agentExt("GET", "/api/engines/settings-file" + McpWire.query("engine" to agent, "reach" to scope, "directory" to folder), slow = true).map(RawFile::wire)
 suspend fun Hub.rawSave(agent: String, scope: String, folder: String?, text: String, expected: String?, confirmRun: Boolean = false): Result<RawSaved> =
-    agentExt("POST", "/v1/agents/raw", JSONObject().put("agent", agent).put("scope", scope).put("text", text).put("expected", expected ?: JSONObject.NULL).also { o ->
-        folder?.let { o.put("folder", it) }
+    agentExt("POST", "/api/engines/settings-file", JSONObject().put("engine", agent).put("reach", scope).put("content", text).put("expected", expected ?: JSONObject.NULL).also { o ->
+        folder?.let { o.put("directory", it) }
         if (confirmRun) o.put("confirmRun", true)
     }, slow = true).map(RawSaved::wire)
 suspend fun Hub.rawUndo(agent: String, confirmRun: Boolean = false): Result<JSONObject> =
-    agentExt("POST", "/v1/agents/raw/undo", JSONObject().put("agent", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)
+    agentExt("POST", "/api/engines/settings-file/revert", JSONObject().put("engine", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)

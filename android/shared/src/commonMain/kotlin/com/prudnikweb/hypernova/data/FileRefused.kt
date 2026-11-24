@@ -9,8 +9,8 @@ class FileRefused(override val refusal: Refusal) : HubException(refusal.message)
         fun of(e: ApiException, message: String?): FileRefused = FileRefused(
             Refusal(
                 message ?: e.message.orEmpty(), e.status, e.code, reached = e.problem == Problem.Server || e.problem == Problem.Unauthorized,
-                size = e.error?.long("size"), max = e.error?.long("max"), projectsRoot = e.error?.str("projectsRoot"),
-                setting = e.error?.str("setting"), viewOnly = e.error?.optBoolean("viewOnly") == true,
+                size = e.error?.long("byteCount"), max = e.error?.long("upper"), projectsRoot = e.error?.str("workspacesBase"),
+                setting = e.error?.str("preference"), viewOnly = e.error?.optBoolean("viewOnly") == true,
             ),
         )
     }
