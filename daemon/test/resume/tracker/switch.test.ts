@@ -32,7 +32,7 @@ test('the words are exact', () => {
 test('switch: no session is 404', async (t) => {
   const h = makeHost(t)
   const tr = open(h)
-  await rejects(tr.setAutoContinue('nobody', true), 404, 'no_session', 'That session no longer exists.')
+  await rejects(tr.setAutoContinue('nobody', true), 404, 'chat_missing', 'That session no longer exists.')
 })
 
 test('switch: no record, no view, or ready: not limited', async (t) => {
@@ -44,7 +44,7 @@ test('switch: no record, no view, or ready: not limited', async (t) => {
     entry({ sid: 's1', state: 'ready', at: T0 }),
   ]) {
     const { tr } = one(t, e)
-    for (const on of [true, false]) await rejects(tr.setAutoContinue('s1', on), 409, 'not_limited', 'This session isn’t waiting on a limit.')
+    for (const on of [true, false]) await rejects(tr.setAutoContinue('s1', on), 409, 'cap_not_hit', 'This session isn’t waiting on a limit.')
   }
 })
 
@@ -93,7 +93,7 @@ test('switch: the daemon’s own: off, then on resetting rearms', async (t) => {
   assert.equal(r.rearms, 2)
   assert.deepEqual(h.publishes, ['s1'])
   assert.ok(h.logs.some((l) => l.includes('off') && l.includes('by') && l.includes('hypernova') && l.includes('off')))
-  assert.deepEqual(tr.resumeFor('s1')!.canArm, true)
+  assert.deepEqual(tr.resumeFor('s1')!.canSchedule, true)
   h.time = T0 + MIN
   await tr.setAutoContinue('s1', true)
   r = rec(h, 's1')!
@@ -205,7 +205,7 @@ test('switch: a notice at the same moment as the one it had does not confirm', a
   const term = fakeTerm()
   term.deaf = true
   term.onChoose = () => tr.onNotice('s1', { kind: 'armed', autoResumeAt: T0 + 2 * HOUR, text: 'x' }, T0)
-  await rejects(tr.setAutoContinue('s1', true, term), 409, 'not_confirmed', 'Didn’t go through. Open the terminal to check.')
+  await rejects(tr.setAutoContinue('s1', true, term), 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.')
 })
 
 test('switch: Claude Code’s, the record replaced while switching is left alone', async (t) => {
@@ -224,23 +224,23 @@ test('switch: Claude Code’s refusals before any key is pressed', async (t) => 
     const s = addSession(h, { id: 's1' })
     Object.defineProperty(s, 'term', { get: () => (reads++ < 1 ? { id: 'tty1' } : null) })
     const tr = open(h)
-    await rejects(tr.setAutoContinue('s1', true), 409, 'no_terminal', 'This session isn’t running in a shared terminal.')
+    await rejects(tr.setAutoContinue('s1', true), 409, 'tty_missing', 'This session isn’t running in a shared terminal.')
   }
   {
     const { tr } = claude(t, {}, { state: 'working' })
     const term = fakeTerm()
-    await rejects(tr.setAutoContinue('s1', true, term), 409, 'not_limited', 'Claude is working again: the limit is over.')
+    await rejects(tr.setAutoContinue('s1', true, term), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
     assert.deepEqual(term.typed, [])
   }
   {
     const { tr } = claude(t, { state: 'armed' }, { state: 'starting' })
-    await rejects(tr.setAutoContinue('s1', false, fakeTerm()), 409, 'not_limited', 'Claude is working again: the limit is over.')
+    await rejects(tr.setAutoContinue('s1', false, fakeTerm()), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
   }
   {
     const { h, tr } = claude(t)
     h.approvals.add('s1')
     const term = fakeTerm()
-    await rejects(tr.setAutoContinue('s1', true, term), 409, 'needs_answer', 'Claude is waiting for your answer above. Answer it first.')
+    await rejects(tr.setAutoContinue('s1', true, term), 409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
     assert.deepEqual(term.typed, [])
   }
 })
@@ -258,7 +258,7 @@ test('switch: one at a time per session', async (t) => {
   }
   const first = tr.setAutoContinue('s1', true, term)
   const second = fakeTerm()
-  await rejects(tr.setAutoContinue('s1', true, second), 409, 'waiting', 'The terminal is still being changed. Try again in a moment.')
+  await rejects(tr.setAutoContinue('s1', true, second), 409, 'dialog_open', 'The terminal is still being changed. Try again in a moment.')
   assert.deepEqual(second.typed, [])
   release()
   await first
@@ -270,15 +270,15 @@ test('switch: one at a time per session', async (t) => {
 
 test('switch: each failure code with its words, and the switch freed after it', async (t) => {
   const cases: [string, (ft: ReturnType<typeof fakeTerm>) => void, number, string, string, unknown][] = [
-    ['working', (ft) => { ft.busy = true }, 409, 'not_limited', 'Claude is working again: the limit is over.', undefined],
-    ['waiting (another menu)', (ft) => { ft.menu = { title: 'Allow this?', options: ['Yes'] } }, 409, 'waiting', 'Claude is showing something in the terminal. Open it to answer.', undefined],
-    ['typing', (ft) => { ft.box = `half a thought ${SECRET}` }, 409, 'typing', 'There’s unsent text in the terminal. Open it to finish.', { pending: `half a thought ${SECRET}` }],
-    ['typing, busy input with no text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: '' } }, 409, 'typing', 'There’s unsent text in the terminal. Open it to finish.', undefined],
-    ['typing, busy input with text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: 'abc' } }, 409, 'typing', 'There’s unsent text in the terminal. Open it to finish.', { pending: 'abc' }],
+    ['working', (ft) => { ft.busy = true }, 409, 'cap_not_hit', 'Claude is working again: the limit is over.', undefined],
+    ['waiting (another menu)', (ft) => { ft.menu = { title: 'Allow this?', options: ['Yes'] } }, 409, 'dialog_open', 'Claude is showing something in the terminal. Open it to answer.', undefined],
+    ['typing', (ft) => { ft.box = `half a thought ${SECRET}` }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: `half a thought ${SECRET}` }],
+    ['typing, busy input with no text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: '' } }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', undefined],
+    ['typing, busy input with text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: 'abc' } }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: 'abc' }],
     ['not_available', (ft) => { ft.offerArm = false; ft.offerCancel = false }, 409, 'not_available', 'Claude Code doesn’t offer that for this limit.', undefined],
-    ['terminal_busy', (ft) => { ft.silent = true }, 409, 'terminal_busy', 'The terminal didn’t answer. Try again in a moment.', undefined],
-    ['not_confirmed', (ft) => { ft.deaf = true }, 409, 'not_confirmed', 'Didn’t go through. Open the terminal to check.', undefined],
-    ['a terminal that throws', (ft) => { ft.screen = () => Promise.reject(new Error('gone')) }, 409, 'not_confirmed', 'Didn’t go through. Open the terminal to check.', undefined],
+    ['terminal_busy', (ft) => { ft.silent = true }, 409, 'tty_occupied', 'The terminal didn’t answer. Try again in a moment.', undefined],
+    ['not_confirmed', (ft) => { ft.deaf = true }, 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.', undefined],
+    ['a terminal that throws', (ft) => { ft.screen = () => Promise.reject(new Error('gone')) }, 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.', undefined],
   ]
   for (const [name, setup, status, code, words, extra] of cases) {
     const { h, tr } = claude(t)
@@ -296,5 +296,5 @@ test('switch: each failure code with its words, and the switch freed after it', 
 
 test('switch: the host’s terminal throwing is not confirmed', async (t) => {
   const { tr } = claude(t)
-  await rejects(tr.setAutoContinue('s1', true), 409, 'not_confirmed', 'Didn’t go through. Open the terminal to check.')
+  await rejects(tr.setAutoContinue('s1', true), 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.')
 })

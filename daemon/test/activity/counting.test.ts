@@ -13,7 +13,7 @@ async function dayReport(lines: object[], extra: Record<string, object[]> = {}) 
   const t = tmp()
   writeLines(sessionPath(t.home, '-work-proj', 's1'), lines)
   for (const [sid, l] of Object.entries(extra)) writeLines(sessionPath(t.home, '-work-proj', sid), l)
-  return ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
+  return ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
 }
 
 test('tokens: one message written as several lines counts once; all four kinds', async () => {
@@ -25,12 +25,12 @@ test('tokens: one message written as several lines counts once; all four kinds',
     assistant(S + MIN, 'msg-1', { usage: u, tools: [{ name: 'Read', id: 'r1' }] }),
     assistant(S + 2 * MIN, 'msg-2', { usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } }),
   ])
-  assert.deepEqual(r.usage, { fresh: 11, written: 22, cacheRead: 303, cacheStored: 44 })
-  assert.equal(r.perAgent.claude.tokens, 11 + 22 + 303 + 44)
-  assert.equal(r.projects[0].tokens, 380)
-  assert.equal(r.toolRuns.all, 2)
-  assert.equal(r.trailing30[29].tokens, 380)
-  assert.equal(r.perAgent.codex, undefined)
+  assert.deepEqual(r.unitTotals, { newUnits: 11, outUnits: 22, reusedUnits: 303, cacheStored: 44 })
+  assert.equal(r.perEngine.claude.units, 11 + 22 + 303 + 44)
+  assert.equal(r.workspaces[0].units, 380)
+  assert.equal(r.toolRuns.overall, 2)
+  assert.equal(r.trailing30[29].units, 380)
+  assert.equal(r.perEngine.codex, undefined)
 })
 
 test('forks: copied lines count once, in the older file; the fork counts as a session from its own first line', async () => {
@@ -47,12 +47,12 @@ test('forks: copied lines count once, in the older file; the fork counts as a se
     assistant(S + 3 * HOUR + MIN, 'm2', { usage: { output: 5 } }),
   ])
   const c = { now: () => NOW }
-  const r = await ledger({ home: t.home, store: t.store, ...c }).report('day')
-  assert.equal(r.usage.written, 105)
-  assert.equal(r.toolRuns.all, 1)
-  assert.equal(r.newSessions, 2)
-  assert.equal(r.asked.all, 2)
-  assert.equal(r.effort.summedMs, 2 * MIN, 'copied lines add no busy time')
+  const r = await ledger({ home: t.home, store: t.store, ...c }).report('today')
+  assert.equal(r.unitTotals.outUnits, 105)
+  assert.equal(r.toolRuns.overall, 1)
+  assert.equal(r.newChats, 2)
+  assert.equal(r.prompted.overall, 2)
+  assert.equal(r.timeUse.summedMs, 2 * MIN, 'copied lines add no busy time')
   assert.equal(r.distinctFilesChanged, 1)
 })
 
@@ -61,8 +61,8 @@ test('forks: when two forks hold a copy and the original is gone, the older fork
   const copied = { ...assistant(S, 'm1', { usage: { output: 100 } }), forkedFrom: { sessionId: 'gone' } }
   writeLines(sessionPath(t.home, 'p', 'f1'), [copied, prompt(S + HOUR, 'a'), assistant(S + HOUR + MIN, 'x1', { usage: { output: 1 } })])
   writeLines(sessionPath(t.home, 'p', 'f2'), [copied, prompt(S + 2 * HOUR, 'b'), assistant(S + 2 * HOUR + MIN, 'x2', { usage: { output: 1 } })])
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.usage.written, 102)
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.unitTotals.outUnits, 102)
 })
 
 test('every non-prompt form is not counted as asked', async () => {
@@ -85,7 +85,7 @@ test('every non-prompt form is not counted as asked', async () => {
   lines.push(user(S + 24 * MIN, [{ type: 'text', text: 'a real one in an array' }], { promptSource: 'typed' }))
   lines.push(user(S + 25 * MIN, 'plain string without promptSource'))
   const r = await dayReport(lines)
-  assert.equal(r.asked.all, 2)
+  assert.equal(r.prompted.overall, 2)
 })
 
 test('classifyUserText recognises each beginning', () => {
@@ -110,8 +110,8 @@ test('slash commands: asked only with args and not built in; every command start
     user(S + 20 * MIN, cmd('fix-issue', '123')),
     assistant(S + 22 * MIN, 'a2'),
   ])
-  assert.equal(r.asked.all, 2)
-  assert.equal(r.effort.summedMs, 7 * MIN)
+  assert.equal(r.prompted.overall, 2)
+  assert.equal(r.timeUse.summedMs, 7 * MIN)
   assert.equal(classifyUserText(cmd('effort', 'high')).kind, 'command')
 })
 
@@ -127,7 +127,7 @@ test('queued messages count once, whether or not they are delivered as a user en
     assistant(S + 6 * MIN, 'a3'),
     prompt(S + 7 * MIN, 'also do this'), // typed again later: a new prompt
   ])
-  assert.equal(r.asked.all, 4)
+  assert.equal(r.prompted.overall, 4)
 })
 
 test('tool runs: MCP grouped, top 8 by count, then Other', async () => {
@@ -138,14 +138,14 @@ test('tool runs: MCP grouped, top 8 by count, then Other', async () => {
   const lines: object[] = [prompt(S, 'go')]
   tools.forEach((tl, i) => lines.push(assistant(S + MIN, `m${i}`, { tools: [tl] })))
   const r = await dayReport(lines)
-  assert.equal(r.toolRuns.all, 74)
-  assert.deepEqual(r.toolRuns.top, [
-    { tool: 'Bash', runs: 12 }, { tool: 'Read', runs: 11 }, { tool: 'Edit', runs: 10 }, { tool: 'Grep', runs: 9 },
-    { tool: 'Glob', runs: 8 }, { tool: 'Write', runs: 7 }, { tool: 'Task', runs: 6 }, { tool: 'WebFetch', runs: 5 },
-    { tool: 'Other', runs: 6 },
+  assert.equal(r.toolRuns.overall, 74)
+  assert.deepEqual(r.toolRuns.leaders, [
+    { function: 'Bash', tally: 12 }, { function: 'Read', tally: 11 }, { function: 'Edit', tally: 10 }, { function: 'Grep', tally: 9 },
+    { function: 'Glob', tally: 8 }, { function: 'Write', tally: 7 }, { function: 'Task', tally: 6 }, { function: 'WebFetch', tally: 5 },
+    { function: 'Other', tally: 6 },
   ])
   const r2 = await dayReport([prompt(S, 'go'), assistant(S + MIN, 'z', { tools: [{ name: 'mcp__a__b' }, { name: 'Bash' }, { name: 'mcp__c__d' }] })])
-  assert.deepEqual(r2.toolRuns.top, [{ tool: 'MCP', runs: 2 }, { tool: 'Bash', runs: 1 }])
+  assert.deepEqual(r2.toolRuns.leaders, [{ function: 'MCP', tally: 2 }, { function: 'Bash', tally: 1 }])
 })
 
 test('distinct files changed by Edit, Write, MultiEdit and NotebookEdit', async () => {
@@ -196,9 +196,9 @@ test('limits from transcripts are de-duplicated by kind, reset words and span, c
     apiError(L(2026, 3, 10, 9, 2), 'Claude AI usage limit reached|1773158400'),
   ])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
-  const day = await l.report('day')
+  const day = await l.report('today')
   assert.deepEqual(day.limitsReached, { shortWindow: 3, weeklyWindow: 1, modelWindow: 1 })
-  const week = await l.report('week')
+  const week = await l.report('last7')
   assert.deepEqual(week.limitsReached, { shortWindow: 4, weeklyWindow: 1, modelWindow: 1 })
 })
 
@@ -210,12 +210,12 @@ test('lines that are not valid JSON are skipped; unknown types ignored', async (
   appendFileSync(f, '{"type":"assistant", broken\n')
   appendFileSync(f, JSON.stringify({ type: 'weird-new-type', timestamp: iso(S + MIN), foo: 1 }) + '\n')
   writeLines(f, [assistant(S + 2 * MIN, 'a', { usage: { output: 7 } })], true)
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.usage.written, 7)
-  assert.equal(r.effort.summedMs, 2 * MIN)
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.unitTotals.outUnits, 7)
+  assert.equal(r.timeUse.summedMs, 2 * MIN)
 })
 
 test('tool results inside a sub-agent and its tokens count; tool result line ends a turn', async () => {
   const r = await dayReport([prompt(S, 'go'), assistant(S + MIN, 'a'), toolResult(S + 3 * MIN)])
-  assert.equal(r.effort.summedMs, 3 * MIN)
+  assert.equal(r.timeUse.summedMs, 3 * MIN)
 })

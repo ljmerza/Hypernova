@@ -38,12 +38,12 @@ test('change 1.1: a timer that fired has its handle cancelled when the timer is 
 
 test('change 1.2: a login record carries again through its firedAt, whatever its state', async (t) => {
   const h = makeHost(t)
-  h.acct = { state: 'logged_out', since: T0 - MIN, limit: null }
+  h.acct = { condition: 'signed_out', beganTime: T0 - MIN, cap: null }
   addSession(h, { id: 's1', blocked: block('logged_out') })
   const tr = open(h)
   tr.onBlockChange('s1', block('logged_out'), T0)
   // back: armed, then carried on
-  h.acct = { state: 'ok', since: null, limit: null }
+  h.acct = { condition: 'fine', beganTime: null, cap: null }
   h.time = T0 + MIN
   await tr.check()
   h.time = T0 + MIN + 5 * SEC
@@ -54,11 +54,11 @@ test('change 1.2: a login record carries again through its firedAt, whatever its
 
   // lost again soon after: repeated, and back: ready
   h.time = firedAt + MIN
-  h.acct = { state: 'logged_out', since: firedAt + 30 * SEC, limit: null }
+  h.acct = { condition: 'signed_out', beganTime: firedAt + 30 * SEC, cap: null }
   tr.onBlockChange('s1', block('logged_out'), firedAt + 30 * SEC)
   assert.equal(rec(h, 's1')!.why, 'repeated')
   assert.equal(rec(h, 's1')!.firedAt, firedAt)
-  h.acct = { state: 'ok', since: null, limit: null }
+  h.acct = { condition: 'fine', beganTime: null, cap: null }
   h.time = firedAt + 2 * MIN
   await tr.check()
   assert.equal(rec(h, 's1')!.state, 'ready')
@@ -66,14 +66,14 @@ test('change 1.2: a login record carries again through its firedAt, whatever its
 
   // lost a third time soon after: the ready login record still carries its firedAt
   h.time = firedAt + 3 * MIN
-  h.acct = { state: 'logged_out', since: firedAt + 3 * MIN, limit: null }
+  h.acct = { condition: 'signed_out', beganTime: firedAt + 3 * MIN, cap: null }
   tr.onBlockChange('s1', block('logged_out'), firedAt + 3 * MIN)
   let r = rec(h, 's1')!
   assert.equal(r.state, 'hidden')
   assert.equal(r.why, 'repeated')
   assert.equal(r.firedAt, firedAt, 'carried over once more')
   // back: still not carried on, still ready
-  h.acct = { state: 'ok', since: null, limit: null }
+  h.acct = { condition: 'fine', beganTime: null, cap: null }
   h.time = firedAt + 4 * MIN
   await tr.check()
   h.time = firedAt + 5 * MIN
@@ -85,7 +85,7 @@ test('change 1.2: a login record carries again through its firedAt, whatever its
 
   // long after the firedAt it counts again from scratch
   h.time = firedAt + 20 * MIN
-  h.acct = { state: 'logged_out', since: firedAt + 20 * MIN, limit: null }
+  h.acct = { condition: 'signed_out', beganTime: firedAt + 20 * MIN, cap: null }
   tr.onBlockChange('s1', block('logged_out'), firedAt + 20 * MIN)
   r = rec(h, 's1')!
   assert.equal(r.why, null)
@@ -96,7 +96,7 @@ test('change 1.2: a ready login record with a firedAt from before the block by m
   for (const [blockAt, repeated] of [[T0 - SEC, true], [T0 - SEC - 1, false]] as const) {
     const h = makeHost(t, { stored: [entry({ sid: 's1', kind: 'logged_out', login: true, state: 'ready', why: 'repeated', at: T0, firedAt: T0, since: T0 - 2 * MIN })] })
     h.time = T0 + MIN
-    h.acct = { state: 'logged_out', since: null, limit: null }
+    h.acct = { condition: 'signed_out', beganTime: null, cap: null }
     addSession(h, { id: 's1', blocked: block('logged_out') })
     const tr = open(h)
     tr.onBlockChange('s1', block('logged_out'), blockAt)

@@ -9,7 +9,8 @@ export type Typed = { ok: true } | { ok: false; reason: string }
 export type SdkLook =
   | { ok: true; fiveHour: PlanWindow | null; sevenDay: PlanWindow | null; noFive: boolean; models: ModelWeek[]; at: number }
   | { ok: false; why: string }
-export type AccountNow = { state: string; limit?: { window?: string | null; resetsAt?: number | null } | null; since?: number | null }
+/** The account in the protocol's names (Change 2): `condition` (`capped` = at a limit), `cap.bucket` (`short_window`, `weekly_window`, …), `cap.refillTime`, `beganTime`. */
+export type AccountNow = { condition: string; cap?: { bucket?: string | null; refillTime?: number | null } | null; beganTime?: number | null }
 
 export type ProbeHost = {
   /** The probe's own folder (`<state>/usage-probe`). */

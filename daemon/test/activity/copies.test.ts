@@ -27,13 +27,13 @@ function original(): object[] {
 const comparable = (r: ActivityReport) => ({ ...r, lookedAt: 0, periodEnd: 0, localCountsSince: 0 })
 
 function checkCounts(r: ActivityReport): void {
-  assert.equal(r.newSessions, 2)
-  assert.equal(r.asked.all, 2)
-  assert.equal(r.usage.written, 115)
-  assert.equal(r.toolRuns.all, 1)
+  assert.equal(r.newChats, 2)
+  assert.equal(r.prompted.overall, 2)
+  assert.equal(r.unitTotals.outUnits, 115)
+  assert.equal(r.toolRuns.overall, 1)
   assert.equal(r.distinctFilesChanged, 1)
-  assert.equal(r.effort.summedMs, 4 * MIN, 'the copied turn counts only in the older file')
-  assert.equal(r.effort.elapsedMs, 4 * MIN)
+  assert.equal(r.timeUse.summedMs, 4 * MIN, 'the copied turn counts only in the older file')
+  assert.equal(r.timeUse.elapsedMs, 4 * MIN)
 }
 
 test('unmarked copies count once, in the older file, whichever file is read first', async () => {
@@ -49,7 +49,7 @@ test('unmarked copies count once, in the older file, whichever file is read firs
     const early = new Date(NOW - 5 * HOUR), late = new Date(NOW - HOUR)
     utimesSync(oPath, newerFirst ? late : early, newerFirst ? late : early)
     utimesSync(nPath, newerFirst ? early : late, newerFirst ? early : late)
-    const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
+    const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
     checkCounts(r)
     results.push(r)
   }
@@ -66,32 +66,32 @@ test('unmarked copies across increments: the newer file seen first, the older on
 
   // the newer file alone, first in part
   writeLines(nPath, copy(o.slice(0, 2), 'b'))
-  let r = await l.report('day', { fresh: true })
-  assert.equal(r.newSessions, 1, 'with nothing older seen, the copies are its own')
-  assert.equal(r.usage.written, 100)
+  let r = await l.report('today', { fresh: true })
+  assert.equal(r.newChats, 1, 'with nothing older seen, the copies are its own')
+  assert.equal(r.unitTotals.outUnits, 100)
 
   // the older file appears (its first part), and the newer one grows
   writeLines(oPath, o.slice(0, 2))
   writeLines(nPath, [...copy(o.slice(2), 'b')], true)
   now += 1000
-  r = await l.report('day', { fresh: true })
+  r = await l.report('today', { fresh: true })
   // its first two lines are copies now; the other two are its own until the older file has them too
-  assert.equal(r.newSessions, 2)
-  assert.equal(r.asked.all, 1)
-  assert.equal(r.usage.written, 110)
+  assert.equal(r.newChats, 2)
+  assert.equal(r.prompted.overall, 1)
+  assert.equal(r.unitTotals.outUnits, 110)
 
   // the older file catches up, and the newer one adds work of its own
   writeLines(oPath, o.slice(2), true)
   writeLines(nPath, [prompt(S + 2 * HOUR, 'more', { sid: 'b' }), assistant(S + 2 * HOUR + MIN, 'm3', { sid: 'b', usage: { output: 5 } })], true)
   now += 1000
-  r = await l.report('day', { fresh: true })
+  r = await l.report('today', { fresh: true })
   checkCounts(r)
 
   // the same files read in one go by a fresh ledger give the same report
   const t2 = tmp()
   writeLines(sessionPath(t2.home, 'p', 'a'), readFileSync(oPath, 'utf8').trim().split('\n').map((x) => JSON.parse(x)))
   writeLines(sessionPath(t2.home, 'p', 'b'), readFileSync(nPath, 'utf8').trim().split('\n').map((x) => JSON.parse(x)))
-  const r2 = await ledger({ home: t2.home, store: t2.store, now: () => now }).report('day')
+  const r2 = await ledger({ home: t2.home, store: t2.store, now: () => now }).report('today')
   assert.deepEqual(comparable(r2), comparable(r))
 })
 
@@ -100,14 +100,14 @@ test('a newer file of only copies adds nothing and is not a session', async () =
   const o = original()
   writeLines(sessionPath(t.home, 'p', 'a'), o)
   writeLines(sessionPath(t.home, 'p', 'b'), copy(o, 'b'))
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.newSessions, 1)
-  assert.equal(r.asked.all, 1)
-  assert.equal(r.usage.written, 110)
-  assert.equal(r.toolRuns.all, 1)
-  assert.equal(r.effort.summedMs, 3 * MIN)
-  assert.equal(r.projects[0].sessions, 1)
-  assert.equal(r.longestRun?.id, 'a')
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.newChats, 1)
+  assert.equal(r.prompted.overall, 1)
+  assert.equal(r.unitTotals.outUnits, 110)
+  assert.equal(r.toolRuns.overall, 1)
+  assert.equal(r.timeUse.summedMs, 3 * MIN)
+  assert.equal(r.workspaces[0].chats, 1)
+  assert.equal(r.longestRun?.ref, 'a')
 })
 
 test('a turn with copied and new lines: only the new part counts in the newer file', async () => {
@@ -119,12 +119,12 @@ test('a turn with copied and new lines: only the new part counts in the newer fi
     assistant(S + 8 * MIN, 'a2', { sid: 'b', usage: { output: 3 } }), // the same turn, carried on
     toolResult(S + 10 * MIN, { sid: 'b' }),
   ])
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.effort.summedMs, 10 * MIN, '5 min in the older file, then 5 min of new lines in the newer one')
-  assert.equal(r.effort.elapsedMs, 10 * MIN)
-  assert.equal(r.usage.written, 10)
-  assert.equal(r.asked.all, 1)
-  assert.equal(r.newSessions, 2, 'the newer file has lines of its own')
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.timeUse.summedMs, 10 * MIN, '5 min in the older file, then 5 min of new lines in the newer one')
+  assert.equal(r.timeUse.elapsedMs, 10 * MIN)
+  assert.equal(r.unitTotals.outUnits, 10)
+  assert.equal(r.prompted.overall, 1)
+  assert.equal(r.newChats, 2, 'the newer file has lines of its own')
 })
 
 test('a session counts on the day of its first line that is not a copy', async () => {
@@ -133,21 +133,21 @@ test('a session counts on the day of its first line that is not a copy', async (
   const o = [prompt(y, 'yesterday', { sid: 'a' }), assistant(y + MIN, 'y1', { sid: 'a', usage: { output: 1 } })]
   writeLines(sessionPath(t.home, 'p', 'a'), o)
   writeLines(sessionPath(t.home, 'p', 'b'), [...copy(o, 'b'), prompt(S, 'today', { sid: 'b' }), assistant(S + MIN, 't1', { sid: 'b' })])
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('week')
-  assert.equal(r.trailing30[28].sessions, 1)
-  assert.equal(r.trailing30[29].sessions, 1)
-  assert.equal(r.trailing30[28].asked, 1)
-  assert.equal(r.trailing30[29].asked, 1)
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('last7')
+  assert.equal(r.trailing30[28].chats, 1)
+  assert.equal(r.trailing30[29].chats, 1)
+  assert.equal(r.trailing30[28].prompted, 1)
+  assert.equal(r.trailing30[29].prompted, 1)
 })
 
 test('assistant messages de-duplicate by message id across files, even under new uuids', async () => {
   const t = tmp()
   writeLines(sessionPath(t.home, 'p', 'a'), [prompt(S, 'a', { sid: 'a' }), assistant(S + MIN, 'same', { sid: 'a', usage: { output: 50 }, tools: [{ name: 'Bash', id: 'b1' }] })])
   writeLines(sessionPath(t.home, 'p', 'b'), [prompt(S + HOUR, 'b', { sid: 'b' }), assistant(S + HOUR + MIN, 'same', { sid: 'b', usage: { output: 50 }, tools: [{ name: 'Bash', id: 'b1' }] })])
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.usage.written, 50)
-  assert.equal(r.toolRuns.all, 1)
-  assert.equal(r.asked.all, 2)
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.unitTotals.outUnits, 50)
+  assert.equal(r.toolRuns.overall, 1)
+  assert.equal(r.prompted.overall, 2)
 })
 
 test('marked forks still work when the fork is read first', async () => {
@@ -158,7 +158,7 @@ test('marked forks still work when the fork is read first', async () => {
   writeLines(oPath, o)
   writeLines(fPath, [...o.map((l) => ({ ...l, sessionId: 'fork', forkedFrom: { sessionId: 'o' } })), prompt(S + 2 * HOUR, 'more', { sid: 'fork' }), assistant(S + 2 * HOUR + MIN, 'm3', { sid: 'fork', usage: { output: 5 } })])
   utimesSync(fPath, new Date(NOW - 5 * HOUR), new Date(NOW - 5 * HOUR))
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
   checkCounts(r)
 })
 
@@ -170,21 +170,21 @@ test('kept days stay put when the older file vanishes, also after a restart', as
   writeLines(sessionPath(t.home, 'p', 'a'), [...early, ...later])
   // the newer file copied only the later part
   writeLines(sessionPath(t.home, 'p', 'b'), [...copy(later, 'b'), prompt(d1, 'new', { sid: 'b' }), assistant(d1 + 4 * MIN, 'e3', { sid: 'b', usage: { output: 4 } })])
-  const before = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('week')
-  const days = (r: ActivityReport) => r.trailing30.slice(25, 29).map((d) => [d.date, d.sessions, d.asked, d.ms, d.tokens])
+  const before = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('last7')
+  const days = (r: ActivityReport) => r.trailing30.slice(25, 29).map((d) => [d.date, d.chats, d.prompted, d.timeSpent, d.units])
   assert.deepEqual(days(before).map((d) => d[1]), [0, 1, 0, 1])
-  assert.equal(before.newSessions, 2)
+  assert.equal(before.newChats, 2)
 
   rmSync(sessionPath(t.home, 'p', 'a'))
   const same = ledger({ home: t.home, store: t.store, now: () => NOW })
-  assert.deepEqual(days(await same.report('week')), days(before), 'a new ledger instance')
+  assert.deepEqual(days(await same.report('last7')), days(before), 'a new ledger instance')
 
   const stored = readFileSync(t.store, 'utf8')
   assert.ok(!stored.includes('carry on') && !/u-\d+/.test(stored), 'only hashes are kept, never text or ids')
   const restarted = ledger({ home: t.home, store: t.store, now: () => NOW + 1000 })
-  const after = await restarted.report('week')
+  const after = await restarted.report('last7')
   assert.deepEqual(days(after), days(before))
-  assert.equal(after.newSessions, 2)
+  assert.equal(after.newChats, 2)
 })
 
 test('equal first-line timestamps: the file name decides which file is older', async () => {
@@ -192,10 +192,10 @@ test('equal first-line timestamps: the file name decides which file is older', a
   const o = original()
   writeLines(sessionPath(t.home, 'p', 'z-original'), o.map((l) => ({ ...l, sessionId: 'z-original' })))
   writeLines(sessionPath(t.home, 'p', 'b'), [...copy(o, 'b'), prompt(S + 2 * HOUR, 'more', { sid: 'b' }), assistant(S + 2 * HOUR + MIN, 'm3', { sid: 'b', usage: { output: 5 } })])
-  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('day')
-  assert.equal(r.newSessions, 1, '"b" is older by name, so "z-original" holds only copies')
-  assert.equal(r.asked.all, 2)
-  assert.equal(r.usage.written, 115)
-  assert.equal(r.effort.summedMs, 4 * MIN)
-  assert.equal(r.longestRun?.id, 'b')
+  const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
+  assert.equal(r.newChats, 1, '"b" is older by name, so "z-original" holds only copies')
+  assert.equal(r.prompted.overall, 2)
+  assert.equal(r.unitTotals.outUnits, 115)
+  assert.equal(r.timeUse.summedMs, 4 * MIN)
+  assert.equal(r.longestRun?.ref, 'b')
 })

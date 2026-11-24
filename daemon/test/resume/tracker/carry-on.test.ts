@@ -64,7 +64,7 @@ test('carrying on: too late keeps an earlier liftedAt', async (t) => {
 
 test('carrying on: the subscription still limited moves at to its reset plus the spread', async (t) => {
   const { h, tr } = armed(t)
-  h.acct = { state: 'limited', since: null, limit: { resetsAt: T0 + 5 * SEC + 1, usingCredits: false } }
+  h.acct = { condition: 'capped', beganTime: null, cap: { refillTime: T0 + 5 * SEC + 1, onCredits: false } }
   await tr.check()
   const r = rec(h, 's1')!
   assert.equal(r.state, 'armed')
@@ -74,12 +74,12 @@ test('carrying on: the subscription still limited moves at to its reset plus the
 
 test('carrying on: the subscription limit within 5 s, on credits, or with no reset: delivers', async (t) => {
   for (const limit of [
-    { resetsAt: T0 + 5 * SEC, usingCredits: false },
-    { resetsAt: T0 + HOUR, usingCredits: true },
-    { resetsAt: null, usingCredits: false },
+    { refillTime: T0 + 5 * SEC, onCredits: false },
+    { refillTime: T0 + HOUR, onCredits: true },
+    { refillTime: null, onCredits: false },
   ]) {
     const { h, tr } = armed(t)
-    h.acct = { state: 'limited', since: null, limit }
+    h.acct = { condition: 'capped', beganTime: null, cap: limit }
     await tr.check()
     assert.equal(h.delivered.length, 1)
   }

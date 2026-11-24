@@ -12,13 +12,14 @@ import {
 import { Ownership } from './copies.ts'
 import { addTally, groupTool, readAppended, tallySum, TranscriptFile, zeroTally, type Tally as TokenTally } from './transcript.ts'
 
-export type Period = 'day' | 'week' | 'month' | 'year' | 'lifetime'
-const PERIODS: readonly Period[] = ['day', 'week', 'month', 'year', 'lifetime']
+// The words clients use (Change 3). The old words (day, week, month, year) are no longer accepted.
+export type Period = 'today' | 'last7' | 'last30' | 'sinceJanuary' | 'lifetime'
+const PERIODS: readonly Period[] = ['today', 'last7', 'last30', 'sinceJanuary', 'lifetime']
 
 export function periodFrom(text: string | null): Period | null {
-  if (text === null) return 'week'
+  if (text === null) return 'last7'
   const t = text.trim().toLowerCase()
-  return (PERIODS as readonly string[]).includes(t) ? (t as Period) : null
+  return PERIODS.find((p) => p.toLowerCase() === t) ?? null
 }
 
 export type LedgerOptions = {
@@ -39,29 +40,36 @@ export type CodexUsage = {
   threadTotal: { input: number; cached: number; output: number }
 }
 
-export type Tally = TokenTally
+// The report's wire names (Change 3). Internally, and in every file, the old names stay (see TokenTally).
+export type Tally = { newUnits: number; outUnits: number; reusedUnits: number; cacheStored: number }   // tokens
 type AgentTotals = { ms: number; tokens: number; sessions: number; asked: number; toolRuns: number }
+type EngineTotals = { timeSpent: number; units: number; chats: number; prompted: number; toolRuns: number }
 export type ActivityReport = {
-  period: Period
-  periodStart: number; periodEnd: number; lookedAt: number
+  span: Period
+  periodStart: number; periodEnd: number; computedTime: number
   firstWorkDay: string | null
   localCountsSince: number
-  effort: { summedMs: number; elapsedMs: number; helperMs: number }
-  usage: Tally
-  newSessions: number; helpersStarted: number
-  asked: { all: number; viaApp: number; dictated: number }
-  toolRuns: { all: number; top: { tool: string; runs: number }[] }
+  timeUse: { summedMs: number; elapsedMs: number; helperMs: number }
+  unitTotals: Tally
+  newChats: number; helpersStarted: number
+  prompted: { overall: number; viaApp: number; spoken: number }
+  toolRuns: { overall: number; leaders: { function: string; tally: number }[] }
   distinctFilesChanged: number
-  decisions: { all: number; onPhone: number; onServer: number }
+  decisions: { overall: number; onPhone: number; onServer: number }
   limitsReached: { shortWindow: number; weeklyWindow: number; modelWindow: number }
-  peakDay: { date: string; ms: number; tokens: number } | null
-  longestRun: { id: string; title: string; project: string; ms: number; startedAt: number } | null
+  peakDay: { date: string; timeSpent: number; units: number } | null
+  longestRun: { ref: string; heading: string; workspace: string; timeSpent: number; launchTime: number } | null
   runOfDays: number
-  projects: { name: string; path: string; ms: number; tokens: number; sessions: number }[]
-  trailing30: { date: string; ms: number; codexMs: number; elapsedMs: number; tokens: number; sessions: number; asked: number }[]
-  perAgent: { claude: AgentTotals; codex?: AgentTotals }
-  older?: { from: string; firstCountedDay: string; sessions: number; toolRuns: number }
+  workspaces: { handle: string; location: string; timeSpent: number; units: number; chats: number }[]
+  trailing30: { date: string; timeSpent: number; codexTimeSpent: number; elapsedMs: number; units: number; chats: number; prompted: number }[]
+  perEngine: { claude: EngineTotals; codex?: EngineTotals }
+  earlierVersions?: { startDay: string; firstCountedDay: string; chats: number; toolRuns: number }
 }
+
+const toWireTally = (t: TokenTally): Tally =>
+  ({ newUnits: t.fresh, outUnits: t.written, reusedUnits: t.cacheRead, cacheStored: t.cacheStored })
+const toEngine = (a: AgentTotals): EngineTotals =>
+  ({ timeSpent: a.ms, units: a.tokens, chats: a.sessions, prompted: a.asked, toolRuns: a.toolRuns })
 
 export type Ledger = {
   start(firstLookMs?: number, everyMs?: number): void
@@ -381,10 +389,10 @@ export function openLedger(options: LedgerOptions): Ledger {
     const d0 = new Date(nowMs)
     let periodStart: number
     switch (period) {
-      case 'day': periodStart = midnightOf(nowMs); break
-      case 'week': periodStart = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 6).getTime(); break
-      case 'month': periodStart = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 29).getTime(); break
-      case 'year': periodStart = new Date(d0.getFullYear(), 0, 1).getTime(); break
+      case 'today': periodStart = midnightOf(nowMs); break
+      case 'last7': periodStart = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 6).getTime(); break
+      case 'last30': periodStart = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 29).getTime(); break
+      case 'sinceJanuary': periodStart = new Date(d0.getFullYear(), 0, 1).getTime(); break
       default: periodStart = firstWorkDay ? keyStart(firstWorkDay) : midnightOf(nowMs)
     }
     const startKey = period === 'lifetime' ? '' : dayKey(periodStart)
@@ -479,9 +487,9 @@ export function openLedger(options: LedgerOptions): Ledger {
     const other = tools.get('Other') ?? 0
     tools.delete('Other')
     const ranked = [...tools].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    const top = ranked.slice(0, 8).map(([tool, runs]) => ({ tool, runs }))
+    const leaders = ranked.slice(0, 8).map(([name, runs]) => ({ function: name, tally: runs }))
     const rest = ranked.slice(8).reduce((s, [, k]) => s + k, 0) + other
-    if (rest > 0) top.push({ tool: 'Other', runs: rest })
+    if (rest > 0) leaders.push({ function: 'Other', tally: rest })
 
     // projects: name-only entries (imported) join a path entry with the same name
     for (const [k, p] of [...projects]) {
@@ -497,7 +505,7 @@ export function openLedger(options: LedgerOptions): Ledger {
       .filter((p) => p.ms > 0 || p.tokens > 0 || p.sessions > 0)
       .sort((a, b) => b.ms - a.ms || b.tokens - a.tokens || b.sessions - a.sessions)
       .slice(0, 8)
-      .map((p) => ({ name: p.name, path: p.path, ms: p.ms, tokens: p.tokens, sessions: p.sessions }))
+      .map((p) => ({ handle: p.name, location: p.path, timeSpent: p.ms, units: p.tokens, chats: p.sessions }))
 
     // per-day numbers for trailing30 and the run of days
     const dayTotals = (k: string) => {
@@ -505,12 +513,12 @@ export function openLedger(options: LedgerOptions): Ledger {
       const x = store.codex[k]
       return {
         date: k,
-        ms: (c?.ms ?? 0) + (x?.ms ?? 0),
-        codexMs: x?.ms ?? 0,
+        timeSpent: (c?.ms ?? 0) + (x?.ms ?? 0),
+        codexTimeSpent: x?.ms ?? 0,
         elapsedMs: (c?.elapsedMs ?? 0) + (x?.ms ?? 0),
-        tokens: (c ? tallySum(c.tokens) : 0) + (x ? tallySum(x.tokens) : 0),
-        sessions: (c?.sessions ?? 0) + (x?.sessions ?? 0),
-        asked: (c?.asked ?? 0) + (x?.asked ?? 0),
+        units: (c ? tallySum(c.tokens) : 0) + (x ? tallySum(x.tokens) : 0),
+        chats: (c?.sessions ?? 0) + (x?.sessions ?? 0),
+        prompted: (c?.asked ?? 0) + (x?.asked ?? 0),
       }
     }
     const trailing30 = []
@@ -518,49 +526,52 @@ export function openLedger(options: LedgerOptions): Ledger {
 
     let runOfDays = 0
     let k = today
-    if (dayTotals(k).ms < MINUTE) k = addDays(k, -1)
+    if (dayTotals(k).timeSpent < MINUTE) k = addDays(k, -1)
     const earliest = sortedKeys[0] ?? today
-    while (k >= earliest && dayTotals(k).ms >= MINUTE) {
+    while (k >= earliest && dayTotals(k).timeSpent >= MINUTE) {
       runOfDays++
       k = addDays(k, -1)
     }
 
     // older days: kept from Claude Code's summary, before the first day the ledger counted
     const counted = firstCountedDay ?? today
-    let older: ActivityReport['older']
+    let older: ActivityReport['earlierVersions']
     const olderKeys = Object.keys(store.older).filter((d) => d < counted && d <= today && (period === 'lifetime' || d >= startKey)).sort()
     if (olderKeys.length > 0) {
-      older = { from: olderKeys[0], firstCountedDay: counted, sessions: 0, toolRuns: 0 }
-      for (const d of olderKeys) { older.sessions += store.older[d].sessions; older.toolRuns += store.older[d].toolRuns }
+      older = { startDay: olderKeys[0], firstCountedDay: counted, chats: 0, toolRuns: 0 }
+      for (const d of olderKeys) { older.chats += store.older[d].sessions; older.toolRuns += store.older[d].toolRuns }
     }
 
     const codexEver = Object.keys(store.codex).length > 0 || Object.keys(store.codexThreads).length > 0 ||
       Object.values(store.codexUsage).some((u) => !u.baselineOnly)
 
+    // Keys in exactly the order of wire-fixtures/rest-activity.json.
     const report: ActivityReport = {
-      period,
+      span: period,
       periodStart,
       periodEnd: nowMs,
-      lookedAt: nowMs,
+      computedTime: nowMs,
       firstWorkDay,
       localCountsSince: store.localCountsSince,
-      effort: { summedMs: claude.ms + codex.ms, elapsedMs, helperMs },
-      usage,
-      newSessions: claude.sessions + codex.sessions,
+      timeUse: { summedMs: claude.ms + codex.ms, elapsedMs, helperMs },
+      unitTotals: toWireTally(usage),
+      newChats: claude.sessions + codex.sessions,
       helpersStarted: helpers,
-      asked: { all: claude.asked + codex.asked, viaApp, dictated },
-      toolRuns: { all: claude.toolRuns + codex.toolRuns, top },
+      prompted: { overall: claude.asked + codex.asked, viaApp, spoken: dictated },
+      toolRuns: { overall: claude.toolRuns + codex.toolRuns, leaders },
       distinctFilesChanged: fileSet.size + filesCounted,
-      decisions: { all: onPhone + onServer, onPhone, onServer },
+      decisions: { overall: onPhone + onServer, onPhone, onServer },
       limitsReached: limits,
-      peakDay: peak,
-      longestRun: longest ? { id: longest.id, title: longest.title, project: longest.project, ms: longest.ms, startedAt: longest.startedAt } : null,
+      peakDay: peak ? { date: peak.date, timeSpent: peak.ms, units: peak.tokens } : null,
+      longestRun: longest
+        ? { ref: longest.id, heading: longest.title, workspace: longest.project, timeSpent: longest.ms, launchTime: longest.startedAt }
+        : null,
       runOfDays,
-      projects: projectList,
+      workspaces: projectList,
       trailing30,
-      perAgent: codexEver ? { claude, codex } : { claude },
+      perEngine: codexEver ? { claude: toEngine(claude), codex: toEngine(codex) } : { claude: toEngine(claude) },
     }
-    if (older) report.older = older
+    if (older) report.earlierVersions = older
     return report
   }
 
@@ -611,7 +622,7 @@ export function openLedger(options: LedgerOptions): Ledger {
 
     async report(period, opts) {
       const cached = cache.get(period)
-      if (cached && !opts?.fresh && now() - cached.lookedAt < REUSE_MS && now() >= cached.lookedAt) return cached
+      if (cached && !opts?.fresh && now() - cached.computedTime < REUSE_MS && now() >= cached.computedTime) return cached
       const live = await look()
       const r = buildReport(period, live)
       cache.set(period, r)

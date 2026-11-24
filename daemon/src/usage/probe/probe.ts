@@ -347,8 +347,8 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
     if (look || terminal) return null
     if (host.usageStale()) return null
     const account = host.account()
-    const window = account?.limit?.window
-    const atLimit = account?.state === 'limited' && (window === 'five_hour' || window === 'seven_day')
+    const bucket = account?.cap?.bucket
+    const atLimit = account?.condition === 'capped' && (bucket === 'short_window' || bucket === 'weekly_window')
     const working = host.anythingWorking() && !atLimit
     const watched = host.phoneCount() > 0
     if (lastLookStart !== null && now - lastLookStart < waitMs(working, watched)) return null
@@ -392,14 +392,14 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
 
   function onAccount(msg: unknown): void {
     if (!msg || typeof msg !== 'object') return
-    const m = msg as { t?: unknown; account?: unknown }
-    if (m.t !== 'account' || !m.account || typeof m.account !== 'object') return
-    const account = m.account as { state?: unknown; limit?: { window?: unknown; resetsAt?: unknown } | null; since?: unknown }
-    if (account.state !== 'limited') {
+    const m = msg as { topic?: unknown; identity?: unknown }
+    if (m.topic !== 'identity.changed' || !m.identity || typeof m.identity !== 'object') return
+    const account = m.identity as { condition?: unknown; cap?: { bucket?: unknown; refillTime?: unknown } | null; beganTime?: unknown }
+    if (account.condition !== 'capped') {
       lastEpisode = null
       return
     }
-    const episode = JSON.stringify([account.limit?.window ?? null, account.limit?.resetsAt ?? null, account.since ?? null])
+    const episode = JSON.stringify([account.cap?.bucket ?? null, account.cap?.refillTime ?? null, account.beganTime ?? null])
     if (episode === lastEpisode) return
     lastEpisode = episode
     clock.after(LIMIT_LOOK_DELAY_MS, () => { void probeUsage('a limit was hit') })

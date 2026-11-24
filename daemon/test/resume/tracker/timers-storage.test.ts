@@ -151,8 +151,8 @@ test('storage: only objects with a string sid become records, field for field', 
   addSession(h, { id: 'o' })
   addSession(h, { id: 'n' })
   const tr = open(h)
-  assert.equal(tr.resumeFor('k')!.state, 'armed')
-  assert.equal(tr.resumeFor('o')!.state, 'off')
+  assert.equal(tr.resumeFor('k')!.condition, 'scheduled')
+  assert.equal(tr.resumeFor('o')!.condition, 'inactive')
   // a change elsewhere saves the stored ones as they were
   tr.onBlockChange('n', block('on_hold'), T0)
   assert.equal(h.saves.length, 0)
@@ -184,7 +184,7 @@ test('storage: a record written by an earlier version, missing newer fields, loa
   addSession(h, { id: old.sid })
   const tr = open(h)
   assert.equal(tr.continueWords(old.sid), h.words.manual)
-  assert.equal(tr.resumeFor(old.sid)!.state, 'armed')
+  assert.equal(tr.resumeFor(old.sid)!.condition, 'scheduled')
   tr.onNotice(old.sid, { kind: 'armed', autoResumeAt: null, text: 'x' }, T0 - HOUR)
   assert.equal(rec(h, old.sid)!.noticeAt, T0 - HOUR)
   assert.equal(rec(h, old.sid)!.by, 'claude')
@@ -207,7 +207,7 @@ test('storage: two records of one session: the later one is kept', (t) => {
   const h = makeHost(t, { stored: [entry({ sid: 's1', state: 'off' }), entry({ sid: 's1', state: 'armed', at: T0 + HOUR })] })
   addSession(h, { id: 's1' })
   const tr = open(h)
-  assert.equal(tr.resumeFor('s1')!.state, 'armed')
+  assert.equal(tr.resumeFor('s1')!.condition, 'scheduled')
 })
 
 test('storage: every shape survives a restart and behaves the same', async (t) => {
@@ -225,9 +225,9 @@ test('storage: every shape survives a restart and behaves the same', async (t) =
   tr.onBlockChange('sdk', block('limit', { resetsAt: T0 + HOUR }), T0)
   tr.onBlockChange('cc', block('limit', { resetsAt: T0 + HOUR, autoResumeAt: T0 + HOUR }), T0)
   tr.onBlockChange('pv', block('provider'), T0)
-  h.acct = { state: 'logged_out', since: T0, limit: null }
+  h.acct = { condition: 'signed_out', beganTime: T0, cap: null }
   tr.onBlockChange('lo', block('logged_out'), T0)
-  h.acct = { state: 'ok', since: null, limit: null }
+  h.acct = { condition: 'fine', beganTime: null, cap: null }
   tr.onNotice('rd', { kind: 'ready', why: 'dropped', text: 'x' }, T0)
   const ids = ['sdk', 'cc', 'pv', 'lo', 'rd']
   const views = ids.map((id) => tr.resumeFor(id))
@@ -278,7 +278,7 @@ test('storage: a failing save does not break the tracker', (t) => {
   h.saveStored = () => { throw new Error('disk full') }
   const tr = open(h)
   tr.onBlockChange('s1', block('limit', { resetsAt: T0 + HOUR }), T0)
-  assert.equal(tr.resumeFor('s1')!.state, 'armed')
+  assert.equal(tr.resumeFor('s1')!.condition, 'scheduled')
   assert.deepEqual(h.publishes, ['s1'])
 })
 

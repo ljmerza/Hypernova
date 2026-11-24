@@ -119,16 +119,16 @@ describe('timedLookDue', () => {
     await probe.probeUsage('x')
     host.working = true
     const later = clock.t + 3 * MIN
-    for (const window of ['five_hour', 'seven_day']) {
-      host.accountNow = { state: 'limited', limit: { window, resetsAt: later + HOUR }, since: clock.t }
+    for (const bucket of ['short_window', 'weekly_window']) {
+      host.accountNow = { condition: 'capped', cap: { bucket, refillTime: later + HOUR }, beganTime: clock.t }
       assert.equal(probe.timedLookDue(later), null)
       assert.equal(probe.timedLookDue(clock.t + 15 * MIN), 'every 15 minutes')
     }
-    host.accountNow = { state: 'limited', limit: { window: 'overage' }, since: clock.t }
+    host.accountNow = { condition: 'capped', cap: { bucket: 'model' }, beganTime: clock.t }
     assert.equal(probe.timedLookDue(later), 'while working')
-    host.accountNow = { state: 'limited', limit: null }
+    host.accountNow = { condition: 'capped', cap: null }
     assert.equal(probe.timedLookDue(later), 'while working')
-    host.accountNow = { state: 'ok', limit: { window: 'five_hour' } }
+    host.accountNow = { condition: 'fine', cap: { bucket: 'short_window' } }
     assert.equal(probe.timedLookDue(later), 'while working')
   })
 
@@ -280,7 +280,7 @@ describe('start', () => {
     assert.equal(clock.timers.length, n)
   })
 
-  const limited = (window: string, resetsAt: number, since: number) => ({ t: 'account', account: { state: 'limited', limit: { window, resetsAt }, since } })
+  const limited = (bucket: string, refillTime: number, beganTime: number) => ({ topic: 'identity.changed', identity: { condition: 'capped', cap: { bucket, refillTime }, beganTime } })
 
   test('a new limit episode looks 5 s later; the same one twice does not; a different one does', async () => {
     const { clock, host, probe } = setup()
@@ -288,23 +288,23 @@ describe('start', () => {
     host.sdk = { ok: true, fiveHour: null, sevenDay: null, noFive: false, models: [], at: clock.t }
     probe.start()
     const send = host.broadcast!
-    send(limited('five_hour', 1000, 1))
+    send(limited('short_window', 1000, 1))
     await clock.advance(4_999)
     assert.deepEqual(looks(host), [])
     await clock.advance(1)
     assert.deepEqual(looks(host), ['a limit was hit'])
 
-    send(limited('five_hour', 1000, 1))
+    send(limited('short_window', 1000, 1))
     await clock.advance(60_000)
     assert.deepEqual(looks(host), ['a limit was hit'])
 
-    send(limited('seven_day', 1000, 1))
+    send(limited('weekly_window', 1000, 1))
     await clock.advance(5_000)
     assert.equal(looks(host).length, 2)
-    send(limited('seven_day', 2000, 1))
+    send(limited('weekly_window', 2000, 1))
     await clock.advance(5_000)
     assert.equal(looks(host).length, 3)
-    send(limited('seven_day', 2000, 2))
+    send(limited('weekly_window', 2000, 2))
     await clock.advance(5_000)
     assert.equal(looks(host).length, 4)
   })
@@ -315,17 +315,17 @@ describe('start', () => {
     host.sdk = { ok: true, fiveHour: null, sevenDay: null, noFive: false, models: [], at: clock.t }
     probe.start()
     const send = host.broadcast!
-    send(limited('five_hour', 1000, 1))
+    send(limited('short_window', 1000, 1))
     await clock.advance(5_000)
-    send({ t: 'session', account: { state: 'ok' } })
+    send({ topic: 'session.changed', identity: { condition: 'fine' } })
     send(null)
-    send('account')
-    send({ t: 'account' })
-    send(limited('five_hour', 1000, 1))
+    send('identity.changed')
+    send({ topic: 'identity.changed' })
+    send(limited('short_window', 1000, 1))
     await clock.advance(5_000)
     assert.equal(looks(host).length, 1)
-    send({ t: 'account', account: { state: 'ok', limit: null, since: null } })
-    send(limited('five_hour', 1000, 1))
+    send({ topic: 'identity.changed', identity: { condition: 'fine', cap: null, beganTime: null } })
+    send(limited('short_window', 1000, 1))
     await clock.advance(5_000)
     assert.equal(looks(host).length, 2)
   })
@@ -343,7 +343,7 @@ describe('start', () => {
     try {
       const probe = openUsageProbe(host) // the real clock
       probe.start()
-      host.broadcast!({ t: 'account', account: { state: 'limited', limit: { window: 'five_hour', resetsAt: 1 }, since: 1 } })
+      host.broadcast!({ topic: 'identity.changed', identity: { condition: 'capped', cap: { bucket: 'short_window', refillTime: 1 }, beganTime: 1 } })
     } finally {
       globalThis.setInterval = realInterval
       globalThis.setTimeout = realTimeout
@@ -353,5 +353,63 @@ describe('start', () => {
       assert.equal(t.hasRef(), false)
       clearTimeout(t)
     }
+  })
+})
+
+describe('Change 2: the account in the protocol\'s new names', () => {
+  const identity = (bucket: string, refillTime: number, beganTime: number) =>
+    ({ topic: 'identity.changed', identity: { condition: 'capped', cap: { bucket, refillTime }, beganTime } })
+
+  test('a short-window limit sent as identity.changed starts the delayed look; the same episode twice starts it once', async () => {
+    const { clock, host, probe } = setup()
+    host.clients = 0
+    host.sdk = { ok: true, fiveHour: null, sevenDay: null, noFive: false, models: [], at: clock.t }
+    probe.start()
+    const send = host.broadcast!
+    const episode = identity('short_window', clock.t + 2 * HOUR, clock.t)
+    send(episode)
+    send(structuredClone(episode))
+    await clock.advance(4_999)
+    assert.deepEqual(looks(host), [])
+    await clock.advance(1)
+    assert.deepEqual(looks(host), ['a limit was hit'])
+    send(structuredClone(episode))
+    await clock.advance(60_000)
+    assert.deepEqual(looks(host), ['a limit was hit'])
+  })
+
+  test('a message in the old { t: \'account\' } shape starts nothing', async () => {
+    const { clock, host, probe } = setup()
+    host.clients = 0
+    host.sdk = { ok: true, fiveHour: null, sevenDay: null, noFive: false, models: [], at: clock.t }
+    probe.start()
+    const send = host.broadcast!
+    send({ t: 'account', account: { state: 'limited', limit: { window: 'five_hour', resetsAt: clock.t + HOUR }, since: clock.t } })
+    // Old words inside the new message are not a limit either.
+    send({ topic: 'identity.changed', identity: { state: 'limited', limit: { window: 'five_hour', resetsAt: 1 }, since: 1 } })
+    send({ topic: 'identity.changed', account: { condition: 'capped', cap: { bucket: 'short_window', refillTime: 1 }, beganTime: 1 } })
+    await clock.advance(60_000)
+    assert.deepEqual(looks(host), [])
+    assert.equal(host.called('startTerminal').length, 0)
+  })
+
+  test('capped on the short window: the probe counts as at the limit', async () => {
+    const { clock, host, probe } = setup()
+    host.sdk = { ok: true, fiveHour: null, sevenDay: null, noFive: false, models: [], at: clock.t }
+    await probe.probeUsage('x')
+    host.working = true
+    const later = clock.t + 3 * MIN
+    host.accountNow = { condition: 'capped', cap: { bucket: 'short_window', refillTime: later + HOUR }, beganTime: clock.t }
+    assert.equal(probe.timedLookDue(later), null)
+    assert.equal(probe.timedLookDue(clock.t + 15 * MIN), 'every 15 minutes')
+    // The old words no longer count as a limit: working counts again.
+    host.accountNow = { state: 'limited', limit: { window: 'five_hour' } } as never
+    assert.equal(probe.timedLookDue(later), 'while working')
+    for (const condition of ['fine', 'credit_out', 'signed_out', 'plan_absent', 'paused_now', 'unclear']) {
+      host.accountNow = { condition, cap: { bucket: 'short_window', refillTime: later + HOUR }, beganTime: clock.t }
+      assert.equal(probe.timedLookDue(later), 'while working')
+    }
+    host.accountNow = { condition: 'capped', cap: { bucket: 'prepaid' }, beganTime: clock.t }
+    assert.equal(probe.timedLookDue(later), 'while working')
   })
 })

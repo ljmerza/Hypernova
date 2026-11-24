@@ -28,33 +28,33 @@ describe('steady climb and block shape', () => {
   test('fractional steady climb gives its pace, rounded to 0.01, in a block of exactly three ordered fields', () => {
     series('five', R5, range(-8, 0, 0.5), (m) => 31.2 + 0.137 * (m + 8))
     near(paceOf('five', NOW), 0.137, 1e-9)
-    const block = rateFor(true, { pct: 31.2 + 0.137 * 8, resetsAt: R5 }, null, NOW)
-    assert.deepEqual(block, { fiveHour: 0.14, sevenDay: null, working: true })
-    assert.deepEqual(Object.keys(block!), ['fiveHour', 'sevenDay', 'working'])
+    const block = rateFor(true, { percentUsed: 31.2 + 0.137 * 8, refillTime: R5 }, null, NOW)
+    assert.deepEqual(block, { shortWindow: 0.14, weeklyWindow: null, isBusy: true })
+    assert.deepEqual(Object.keys(block!), ['shortWindow', 'weeklyWindow', 'isBusy'])
   })
 
   test('a week-only climb leaves the 5-hour field null when not given', () => {
     series('seven', R7, range(-20, 0, 1), (m) => 52 + 0.0423 * (m + 20))
-    assert.deepEqual(rateFor(true, null, { pct: 52.8, resetsAt: R7 }, NOW), {
-      fiveHour: null,
-      sevenDay: 0.04,
-      working: true,
+    assert.deepEqual(rateFor(true, null, { percentUsed: 52.8, refillTime: R7 }, NOW), {
+      shortWindow: null,
+      weeklyWindow: 0.04,
+      isBusy: true,
     })
   })
 
   test('rounding goes to the nearest 0.01 (0.2649 → 0.26, 0.2651 → 0.27)', () => {
     series('five', R5, range(-6, 0, 1), (m) => 10 + 0.2649 * (m + 6))
-    assert.equal(rateFor(true, { pct: 12, resetsAt: R5 }, null, NOW)!.fiveHour, 0.26)
+    assert.equal(rateFor(true, { percentUsed: 12, refillTime: R5 }, null, NOW)!.shortWindow, 0.26)
     resetRateHistory()
     series('five', R5, range(-6, 0, 1), (m) => 10 + 0.2651 * (m + 6))
-    assert.equal(rateFor(true, { pct: 12, resetsAt: R5 }, null, NOW)!.fiveHour, 0.27)
+    assert.equal(rateFor(true, { percentUsed: 12, refillTime: R5 }, null, NOW)!.shortWindow, 0.27)
   })
 
   test('now defaults to Date.now()', () => {
     const real = Date.now()
     for (const m of range(-6, 0, 1)) recordReading('five', 40 + 0.3 * (m + 6), real + 5 * 60 * MIN, real + m * MIN)
-    const block = rateFor(true, { pct: 41.8, resetsAt: real + 5 * 60 * MIN }, null)
-    assert.equal(block!.fiveHour, 0.3)
+    const block = rateFor(true, { percentUsed: 41.8, refillTime: real + 5 * 60 * MIN }, null)
+    assert.equal(block!.shortWindow, 0.3)
   })
 })
 
@@ -62,7 +62,7 @@ describe('whole-percent steps', () => {
   test('one point every 2 minutes, read every 15 s, gives about 0.5 %/min', () => {
     series('five', R5, range(-10, 0, 0.25), (m) => Math.floor(17 + 0.5 * (m + 10)))
     near(paceOf('five', NOW), 0.5, 0.05)
-    near(rateFor(true, { pct: 22, resetsAt: R5 }, null, NOW)!.fiveHour, 0.5, 0.05)
+    near(rateFor(true, { percentUsed: 22, refillTime: R5 }, null, NOW)!.shortWindow, 0.5, 0.05)
   })
 
   test('week: one point every 6 minutes, read every 30 s, gives about 1/6 %/min', () => {
@@ -75,24 +75,24 @@ describe('standing still and falling', () => {
   test('flat readings give 0', () => {
     series('five', R5, range(-9, 0, 1), () => 44)
     assert.equal(paceOf('five', NOW), 0)
-    assert.equal(rateFor(true, { pct: 44, resetsAt: R5 }, null, NOW)!.fiveHour, 0)
+    assert.equal(rateFor(true, { percentUsed: 44, refillTime: R5 }, null, NOW)!.shortWindow, 0)
   })
 
   test('a falling series gives 0, never negative', () => {
     series('five', R5, range(-9, 0, 1), (m) => 60 - 0.8 * (m + 9))
     assert.equal(paceOf('five', NOW), 0)
-    assert.equal(rateFor(true, { pct: 52.8, resetsAt: R5 }, null, NOW)!.fiveHour, 0)
+    assert.equal(rateFor(true, { percentUsed: 52.8, refillTime: R5 }, null, NOW)!.shortWindow, 0)
   })
 
   test('a pace under 0.005 gives 0 in the block', () => {
     series('five', R5, range(-8, 0, 1), (m) => 70 + 0.0049 * (m + 8))
     near(paceOf('five', NOW), 0.0049, 1e-9)
-    assert.equal(rateFor(true, { pct: 70, resetsAt: R5 }, null, NOW)!.fiveHour, 0)
+    assert.equal(rateFor(true, { percentUsed: 70, refillTime: R5 }, null, NOW)!.shortWindow, 0)
   })
 
   test('a pace of 0.006 is not standing still and rounds to 0.01', () => {
     series('five', R5, range(-8, 0, 1), (m) => 70 + 0.006 * (m + 8))
-    assert.equal(rateFor(true, { pct: 70, resetsAt: R5 }, null, NOW)!.fiveHour, 0.01)
+    assert.equal(rateFor(true, { percentUsed: 70, refillTime: R5 }, null, NOW)!.shortWindow, 0.01)
   })
 })
 
@@ -100,7 +100,7 @@ describe('not working', () => {
   test('not working gives null even with a good pace', () => {
     series('five', R5, range(-8, 0, 1), (m) => 5 + m + 8)
     series('seven', R7, range(-20, 0, 1), (m) => 5 + m + 20)
-    assert.equal(rateFor(false, { pct: 13, resetsAt: R5 }, { pct: 25, resetsAt: R7 }, NOW), null)
+    assert.equal(rateFor(false, { percentUsed: 13, refillTime: R5 }, { percentUsed: 25, refillTime: R7 }, NOW), null)
   })
 })
 
@@ -108,7 +108,7 @@ describe('enough readings and enough span', () => {
   test('two readings give null', () => {
     series('five', R5, [-8, 0], (m) => 20 + m)
     assert.equal(paceOf('five', NOW), null)
-    assert.equal(rateFor(true, { pct: 28, resetsAt: R5 }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 28, refillTime: R5 }, null, NOW)!.shortWindow, null)
   })
 
   test('many readings spanning just under 4 minutes give null', () => {
@@ -124,7 +124,7 @@ describe('enough readings and enough span', () => {
   test('three readings spanning exactly 4 minutes give a pace', () => {
     series('five', R5, [-4, -2, 0], (m) => 33 + 0.75 * (m + 4))
     near(paceOf('five', NOW), 0.75, 1e-9)
-    assert.equal(rateFor(true, { pct: 36, resetsAt: R5 }, null, NOW)!.fiveHour, 0.75)
+    assert.equal(rateFor(true, { percentUsed: 36, refillTime: R5 }, null, NOW)!.shortWindow, 0.75)
   })
 
   test('week: exactly 12 minutes is enough, 12 minutes less 1 ms is not', () => {
@@ -143,7 +143,7 @@ describe('only the stretch counts', () => {
     // 0.1 %/min from -19 to -10, then 1.2 %/min from -10 to 0
     series('five', R5, range(-19, 0, 1), (m) => (m <= -10 ? 30 + 0.1 * (m + 19) : 30.9 + 1.2 * (m + 10)))
     near(paceOf('five', NOW), 1.2, 1e-9)
-    assert.equal(rateFor(true, { pct: 42.9, resetsAt: R5 }, null, NOW)!.fiveHour, 1.2)
+    assert.equal(rateFor(true, { percentUsed: 42.9, refillTime: R5 }, null, NOW)!.shortWindow, 1.2)
   })
 
   test('a reading exactly one stretch old counts, one a millisecond older does not', () => {
@@ -222,7 +222,7 @@ describe('reset time', () => {
     recordReading('five', 2, next, NOW - 2 * MIN)
     recordReading('five', 3, next, NOW)
     assert.equal(paceOf('five', NOW), null) // two readings of the new window
-    assert.equal(rateFor(true, { pct: 70, resetsAt: R5 }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 70, refillTime: R5 }, null, NOW)!.shortWindow, null)
   })
 
   test('a reset time earlier by over 2 minutes is also a new window', () => {
@@ -237,8 +237,8 @@ describe('reset time', () => {
     recordReading('five', 14, R5 - 120_000, NOW) // within 2 min of R5 (4 min from R5+120000)
     near(paceOf('five', NOW), 0.5, 1e-9)
     // The block compares with the kept R5: R5+120000 still matches, R5+120001 does not.
-    assert.equal(rateFor(true, { pct: 14, resetsAt: R5 + 120_000 }, null, NOW)!.fiveHour, 0.5)
-    assert.equal(rateFor(true, { pct: 14, resetsAt: R5 + 120_001 }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 14, refillTime: R5 + 120_000 }, null, NOW)!.shortWindow, 0.5)
+    assert.equal(rateFor(true, { percentUsed: 14, refillTime: R5 + 120_001 }, null, NOW)!.shortWindow, null)
   })
 
   test('drifting reset times are measured against the first one, not the latest', () => {
@@ -246,7 +246,7 @@ describe('reset time', () => {
     recordReading('five', 12, R5 + 100_000, NOW - 4 * MIN) // same window as R5
     recordReading('five', 14, R5 + 200_000, NOW) // 200 s from R5: a new window
     assert.equal(paceOf('five', NOW), null)
-    assert.equal(rateFor(true, { pct: 14, resetsAt: R5 + 200_000 }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 14, refillTime: R5 + 200_000 }, null, NOW)!.shortWindow, null)
   })
 })
 
@@ -306,31 +306,31 @@ describe("the block's window value", () => {
 
   test('null when its pct is 100 or more', () => {
     climb()
-    assert.equal(rateFor(true, { pct: 99.9, resetsAt: R5 }, null, NOW)!.fiveHour, 0.4)
-    assert.equal(rateFor(true, { pct: 100, resetsAt: R5 }, null, NOW)!.fiveHour, null)
-    assert.equal(rateFor(true, { pct: 104, resetsAt: R5 }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 99.9, refillTime: R5 }, null, NOW)!.shortWindow, 0.4)
+    assert.equal(rateFor(true, { percentUsed: 100, refillTime: R5 }, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, { percentUsed: 104, refillTime: R5 }, null, NOW)!.shortWindow, null)
   })
 
   test('null when now has reached its reset', () => {
     // a window about to reset: its readings carry a reset time 30 s after NOW
     series('five', NOW + 30_000, range(-8, 0, 1), (m) => 50 + 0.4 * (m + 8))
-    assert.equal(rateFor(true, { pct: 53, resetsAt: NOW + 1 }, null, NOW)!.fiveHour, 0.4)
-    assert.equal(rateFor(true, { pct: 53, resetsAt: NOW }, null, NOW)!.fiveHour, null)
-    assert.equal(rateFor(true, { pct: 53, resetsAt: NOW - MIN }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: NOW + 1 }, null, NOW)!.shortWindow, 0.4)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: NOW }, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: NOW - MIN }, null, NOW)!.shortWindow, null)
   })
 
   test("null when its reset belongs to another window than the readings'", () => {
     climb()
-    assert.equal(rateFor(true, { pct: 53, resetsAt: R5 - 120_000 }, null, NOW)!.fiveHour, 0.4)
-    assert.equal(rateFor(true, { pct: 53, resetsAt: R5 - 120_001 }, null, NOW)!.fiveHour, null)
-    assert.equal(rateFor(true, { pct: 53, resetsAt: R5 + 5 * 60 * MIN }, null, NOW)!.fiveHour, null)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: R5 - 120_000 }, null, NOW)!.shortWindow, 0.4)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: R5 - 120_001 }, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, { percentUsed: 53, refillTime: R5 + 5 * 60 * MIN }, null, NOW)!.shortWindow, null)
   })
 
   test('null when no readings were ever recorded for it', () => {
-    assert.deepEqual(rateFor(true, { pct: 53, resetsAt: R5 }, { pct: 20, resetsAt: R7 }, NOW), {
-      fiveHour: null,
-      sevenDay: null,
-      working: true,
+    assert.deepEqual(rateFor(true, { percentUsed: 53, refillTime: R5 }, { percentUsed: 20, refillTime: R7 }, NOW), {
+      shortWindow: null,
+      weeklyWindow: null,
+      isBusy: true,
     })
   })
 })
@@ -344,10 +344,10 @@ describe('the week uses its own stretch and shortest span', () => {
     assert.equal(paceOf('five', NOW), 0)
     const week = paceOf('seven', NOW)!
     assert.ok(week > 0.15, `week pace ${week}`)
-    assert.deepEqual(rateFor(true, { pct: 24.5, resetsAt: R5 }, { pct: 24.5, resetsAt: R7 }, NOW), {
-      fiveHour: 0,
-      sevenDay: Math.round(week * 100) / 100,
-      working: true,
+    assert.deepEqual(rateFor(true, { percentUsed: 24.5, refillTime: R5 }, { percentUsed: 24.5, refillTime: R7 }, NOW), {
+      shortWindow: 0,
+      weeklyWindow: Math.round(week * 100) / 100,
+      isBusy: true,
     })
   })
 
@@ -370,7 +370,7 @@ describe('independence and forgetting', () => {
   test('readings of one window give no pace to the other', () => {
     series('five', R5, range(-8, 0, 1), (m) => 30 + 0.2 * (m + 8))
     assert.equal(paceOf('seven', NOW), null)
-    assert.equal(rateFor(true, { pct: 31.6, resetsAt: R5 }, { pct: 31.6, resetsAt: R5 }, NOW)!.sevenDay, null)
+    assert.equal(rateFor(true, { percentUsed: 31.6, refillTime: R5 }, { percentUsed: 31.6, refillTime: R5 }, NOW)!.weeklyWindow, null)
   })
 
   test("a new reset time for one window doesn't forget the other's readings", () => {
@@ -386,10 +386,10 @@ describe('independence and forgetting', () => {
   test('both windows give their own values in one block', () => {
     series('five', R5, range(-9, 0, 1), (m) => 30 + 0.62 * (m + 9))
     series('seven', R7, range(-29, 0, 1), (m) => 60 + 0.033 * (m + 29))
-    assert.deepEqual(rateFor(true, { pct: 35.58, resetsAt: R5 }, { pct: 60.96, resetsAt: R7 }, NOW), {
-      fiveHour: 0.62,
-      sevenDay: 0.03,
-      working: true,
+    assert.deepEqual(rateFor(true, { percentUsed: 35.58, refillTime: R5 }, { percentUsed: 60.96, refillTime: R7 }, NOW), {
+      shortWindow: 0.62,
+      weeklyWindow: 0.03,
+      isBusy: true,
     })
   })
 
@@ -399,13 +399,62 @@ describe('independence and forgetting', () => {
     resetRateHistory()
     assert.equal(paceOf('five', NOW), null)
     assert.equal(paceOf('seven', NOW), null)
-    assert.deepEqual(rateFor(true, { pct: 31.6, resetsAt: R5 }, { pct: 61, resetsAt: R7 }, NOW), {
-      fiveHour: null,
-      sevenDay: null,
-      working: true,
+    assert.deepEqual(rateFor(true, { percentUsed: 31.6, refillTime: R5 }, { percentUsed: 61, refillTime: R7 }, NOW), {
+      shortWindow: null,
+      weeklyWindow: null,
+      isBusy: true,
     })
     // With no kept reset time, a fresh series in any window starts cleanly.
     series('five', R5 + 60 * MIN, [-4, -2, 0], (m) => 1 + 0.5 * (m + 4))
     near(paceOf('five', NOW), 0.5, 1e-9)
+  })
+})
+
+describe('Change 1: protocol names', () => {
+  test('a block has exactly the keys shortWindow, weeklyWindow, isBusy, in that order', () => {
+    series('five', R5, range(-8, 0, 1), (m) => 30 + 0.5 * (m + 8))
+    series('seven', R7, range(-20, 0, 1), (m) => 60 + 0.05 * (m + 20))
+    const block = rateFor(true, { percentUsed: 34, refillTime: R5 }, { percentUsed: 61, refillTime: R7 }, NOW)
+    assert.deepEqual(Object.keys(block!), ['shortWindow', 'weeklyWindow', 'isBusy'])
+    assert.equal(block!.isBusy, true)
+    assert.deepEqual(block, { shortWindow: 0.5, weeklyWindow: 0.05, isBusy: true })
+    // With no windows at all the keys are still all there, in order.
+    const empty = rateFor(true, null, null, NOW)
+    assert.deepEqual(Object.keys(empty!), ['shortWindow', 'weeklyWindow', 'isBusy'])
+    assert.deepEqual(empty, { shortWindow: null, weeklyWindow: null, isBusy: true })
+    for (const old of ['fiveHour', 'sevenDay', 'working']) assert.equal(old in block!, false)
+  })
+
+  test('rateFor reads percentUsed and refillTime', () => {
+    series('five', R5, range(-8, 0, 1), (m) => 30 + 0.5 * (m + 8))
+    // percentUsed is the one checked against 100, refillTime the one checked against now and the kept reset.
+    assert.equal(rateFor(true, { percentUsed: 34, refillTime: R5 }, null, NOW)!.shortWindow, 0.5)
+    assert.equal(rateFor(true, { percentUsed: 100, refillTime: R5 }, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, { percentUsed: 34, refillTime: NOW }, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, { percentUsed: 34, refillTime: R5 + 120_001 }, null, NOW)!.shortWindow, null)
+  })
+
+  test('a window given with the old names (pct, resetsAt) counts as no reading', () => {
+    series('five', R5, range(-8, 0, 1), (m) => 30 + 0.5 * (m + 8))
+    series('seven', R7, range(-20, 0, 1), (m) => 60 + 0.05 * (m + 20))
+    const oldFive = { pct: 34, resetsAt: R5 } as unknown as { percentUsed: number; refillTime: number }
+    const oldSeven = { pct: 61, resetsAt: R7 } as unknown as { percentUsed: number; refillTime: number }
+    assert.deepEqual(rateFor(true, oldFive, oldSeven, NOW), { shortWindow: null, weeklyWindow: null, isBusy: true })
+    // Half-renamed windows are no reading either.
+    const onlyPct = { percentUsed: 34, resetsAt: R5 } as unknown as { percentUsed: number; refillTime: number }
+    const onlyReset = { pct: 34, refillTime: R5 } as unknown as { percentUsed: number; refillTime: number }
+    assert.equal(rateFor(true, onlyPct, null, NOW)!.shortWindow, null)
+    assert.equal(rateFor(true, onlyReset, null, NOW)!.shortWindow, null)
+    // The same readings with the new names do give a pace.
+    assert.deepEqual(rateFor(true, { percentUsed: 34, refillTime: R5 }, { percentUsed: 61, refillTime: R7 }, NOW), {
+      shortWindow: 0.5,
+      weeklyWindow: 0.05,
+      isBusy: true,
+    })
+  })
+
+  test('not busy still gives null', () => {
+    series('five', R5, range(-8, 0, 1), (m) => 30 + 0.5 * (m + 8))
+    assert.equal(rateFor(false, { percentUsed: 34, refillTime: R5 }, null, NOW), null)
   })
 })
