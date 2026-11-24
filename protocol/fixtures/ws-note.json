@@ -1,13 +1,13 @@
 {
-  "t": "note",
-  "note": {
-    "id": "no_0000000001",
-    "automationId": null,
-    "runId": null,
-    "name": "Waiting message",
-    "text": "A waiting message couldn’t be sent. Open it to see why.",
-    "to": "phone",
-    "at": 1800000000000,
-    "ask": null
+  "topic": "notice.raised",
+  "notice": {
+    "ref": "no_0000000001",
+    "routineRef": null,
+    "executionRef": null,
+    "handle": "Waiting message",
+    "content": "A waiting message couldn’t be sent. Open it to see why.",
+    "toward": "handset",
+    "moment": 1800000000000,
+    "checkFirst": null
   }
 }

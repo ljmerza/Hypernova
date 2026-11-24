@@ -1,7 +1,7 @@
 {
-  "t": "debug",
-  "debug": {
-    "on": false,
-    "until": null
+  "topic": "tracing.changed",
+  "tracing": {
+    "engaged": false,
+    "endTime": null
   }
 }

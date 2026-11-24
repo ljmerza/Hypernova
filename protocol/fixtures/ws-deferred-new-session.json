@@ -1,37 +1,37 @@
 {
-  "t": "deferred",
-  "items": [
+  "topic": "later.changed",
+  "scheduled": [
     {
-      "id": "00000000-0000-4000-8000-000000000001",
-      "sessionId": null,
-      "newSession": {
-        "folder": "/tmp/hn/later-folder",
-        "agent": "claude",
-        "permissionMode": null,
-        "title": null
+      "ref": "00000000-0000-4000-8000-000000000001",
+      "chatRef": null,
+      "startChat": {
+        "directory": "/tmp/hn/later-folder",
+        "engine": "claude",
+        "askMode": null,
+        "heading": null
       },
-      "lastSessionId": null,
-      "text": "Write the report.",
-      "when": {
-        "kind": "repeat",
-        "days": [
+      "lastChatRef": null,
+      "content": "Write the report.",
+      "schedule": {
+        "category": "weekly",
+        "weekPattern": [
           1,
           2,
           3,
           4,
           5
         ],
-        "time": "09:00"
+        "clock": "09:00"
       },
-      "status": "waiting",
-      "why": null,
-      "createdAt": 1800000000000,
-      "updatedAt": 1800000000000,
-      "nextAt": 1800000000000,
-      "lastSentAt": null,
+      "progress": "queued_up",
+      "because": null,
+      "madeTime": 1800000000000,
+      "revisedTime": 1800000000000,
+      "dueTime": 1800000000000,
+      "deliveredTime": null,
       "timesSent": 0,
       "failuresInARow": 0,
-      "files": []
+      "documents": []
     }
   ]
 }

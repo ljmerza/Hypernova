@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "confirm_run",
-    "message": "LD_PRELOAD: (not set) → /tmp/x.so changes what runs or where data goes. Confirm it first."
+  "refusal": {
+    "cause": "confirm_run",
+    "sentence": "LD_PRELOAD: (not set) → /tmp/x.so changes what runs or where data goes. Confirm it first."
   }
 }

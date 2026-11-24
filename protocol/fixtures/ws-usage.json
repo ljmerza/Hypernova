@@ -1,30 +1,30 @@
 {
-  "t": "usage",
-  "usage": {
-    "fiveHour": null,
-    "sevenDay": {
-      "pct": 62,
-      "resetsAt": 1800000000000
+  "topic": "allowance.changed",
+  "allowance": {
+    "shortWindow": null,
+    "weeklyWindow": {
+      "percentUsed": 62,
+      "refillTime": 1800000000000
     },
-    "models": [
+    "perLlm": [
       {
-        "label": "Sonnet",
-        "pct": 12,
-        "resetsAt": 1800000000000
+        "caption": "Sonnet",
+        "percentUsed": 12,
+        "refillTime": 1800000000000
       }
     ],
-    "modelsObservedAt": 1800000000000,
-    "modelsStale": false,
-    "probe": {
-      "ok": true,
-      "since": null
+    "perModelSeenTime": 1800000000000,
+    "perModelOld": false,
+    "sampler": {
+      "success": true,
+      "beganTime": null
     },
-    "source": "official",
-    "observedAt": 1800000000000,
-    "rate": {
-      "fiveHour": null,
-      "sevenDay": null,
-      "working": true
+    "comesFrom": "from_anthropic",
+    "seenTime": 1800000000000,
+    "pace": {
+      "shortWindow": null,
+      "weeklyWindow": null,
+      "isBusy": true
     }
   }
 }

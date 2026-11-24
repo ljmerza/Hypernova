@@ -1,18 +1,18 @@
 {
-  "agent": "codex",
-  "name": "web",
-  "scope": "user",
-  "where": "~/.codex/config.toml",
-  "transport": "http",
+  "engine": "codex",
+  "handle": "web",
+  "reach": "user",
+  "place": "~/.codex/config.toml",
+  "connectVia": "http",
   "envNames": [],
   "headerNames": [
     "X-Key"
   ],
-  "hidden": 0,
-  "url": "https://mcp.example.com/m?key=•••",
+  "notShown": 0,
+  "link": "https://mcp.example.com/m?key=•••",
   "bearerEnv": "MY_TOKEN",
-  "enabled": true,
+  "isOn": true,
   "authStatus": "bearer_token",
-  "hash": "entry-hash",
+  "digest": "entry-hash",
   "editable": true
 }

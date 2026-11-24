@@ -1,17 +1,17 @@
 {
-  "t": "update",
-  "update": {
-    "auto": true,
-    "available": true,
-    "reason": null,
-    "state": "idle",
-    "target": null,
-    "last": null,
+  "topic": "upgrade.changed",
+  "upgrade": {
+    "automatic": true,
+    "present": true,
+    "cause": null,
+    "condition": "resting",
+    "aim": null,
+    "previous": null,
     "failure": {
-      "tag": "v0.9.0",
-      "why": "the new daemon didn’t answer, so the old one is back; still 0.5.0",
-      "at": 1800000000000,
-      "next": 1800003600000
+      "marker": "v0.9.0",
+      "because": "the new daemon didn’t answer, so the old one is back; still 0.5.0",
+      "moment": 1800000000000,
+      "remedy": 1800003600000
     }
   }
 }

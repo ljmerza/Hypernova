@@ -1,9 +1,9 @@
 {
-  "ok": true,
-  "name": "DISABLE_TELEMETRY",
-  "scope": "user",
-  "hash": "file-hash",
-  "masked": false,
-  "value": "0",
-  "flag": false
+  "success": true,
+  "handle": "DISABLE_TELEMETRY",
+  "reach": "user",
+  "digest": "file-hash",
+  "isHidden": false,
+  "setTo": "0",
+  "isToggle": false
 }

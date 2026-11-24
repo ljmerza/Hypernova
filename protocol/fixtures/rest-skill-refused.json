@@ -1,7 +1,7 @@
 {
   "status": 400,
-  "error": {
-    "code": "bad_state",
-    "message": "That isn’t a state for a skill."
+  "refusal": {
+    "cause": "bad_state",
+    "sentence": "That isn’t a state for a skill."
   }
 }

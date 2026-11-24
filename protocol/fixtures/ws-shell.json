@@ -1,15 +1,15 @@
 {
-  "t": "shell",
-  "shell": {
-    "id": "bwatch004",
-    "sessionId": "sess-shells",
-    "toolUseId": "toolu_shell4",
-    "kind": "shell",
-    "command": "tail -f app.log",
-    "description": "Watch the log",
-    "status": "running",
-    "startedAt": 1800000000000,
-    "endedAt": null,
-    "exitCode": null
+  "topic": "process.changed",
+  "process": {
+    "ref": "bwatch004",
+    "chatRef": "sess-shells",
+    "callRef": "toolu_shell4",
+    "category": "process",
+    "invocation": "tail -f app.log",
+    "about": "Watch the log",
+    "progress": "in_flight",
+    "launchTime": 1800000000000,
+    "closeTime": null,
+    "exitStatus": null
   }
 }

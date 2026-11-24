@@ -1,7 +1,7 @@
 {
   "status": 400,
-  "error": {
-    "code": "start_mode_moved",
-    "message": "New sessions now start in Starting permission mode, in this agent’s settings. Update the app."
+  "refusal": {
+    "cause": "start_mode_moved",
+    "sentence": "New sessions now start in Starting permission mode, in this agent’s settings. Update the app."
   }
 }

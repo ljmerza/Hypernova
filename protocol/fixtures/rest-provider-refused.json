@@ -1,6 +1,6 @@
 {
-  "error": {
-    "code": "insecure_url",
-    "message": "The key would travel unencrypted. Use the https:// address."
+  "refusal": {
+    "cause": "address_not_safe",
+    "sentence": "The key would travel unencrypted. Use the https:// address."
   }
 }

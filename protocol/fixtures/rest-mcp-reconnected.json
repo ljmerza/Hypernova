@@ -1,19 +1,19 @@
 {
-  "ok": true,
-  "server": {
-    "name": "github",
-    "status": "connected",
-    "source": "user",
+  "success": true,
+  "connector": {
+    "handle": "github",
+    "standing": "linked",
+    "comesFrom": "user",
     "serverName": "github-mcp",
-    "version": "2.1.0",
-    "tools": [
+    "release": "2.1.0",
+    "functions": [
       {
-        "name": "create_issue",
+        "handle": "create_issue",
         "destructive": true
       },
       {
-        "name": "list_issues",
-        "readOnly": true,
+        "handle": "list_issues",
+        "sideEffectFree": true,
         "openWorld": true
       }
     ]

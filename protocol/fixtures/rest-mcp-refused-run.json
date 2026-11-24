@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "confirm_run",
-    "message": "Adding this runs a program on the server. Confirm it first."
+  "refusal": {
+    "cause": "confirm_run",
+    "sentence": "Adding this runs a program on the server. Confirm it first."
   }
 }

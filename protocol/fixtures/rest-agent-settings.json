@@ -1,168 +1,168 @@
 {
-  "scope": "user",
+  "reach": "user",
   "claude": {
-    "state": "ok",
-    "values": [
+    "condition": "fine",
+    "readings": [
       {
-        "key": "effortLevel",
-        "state": "set",
-        "value": "high"
+        "field": "effortLevel",
+        "condition": "applied",
+        "setTo": "high"
       },
       {
-        "key": "permissions.defaultMode",
-        "state": "set",
-        "value": "acceptEdits"
+        "field": "permissions.defaultMode",
+        "condition": "applied",
+        "setTo": "acceptEdits"
       },
       {
-        "key": "showThinkingSummaries",
-        "state": "set",
-        "value": true
+        "field": "showThinkingSummaries",
+        "condition": "applied",
+        "setTo": true
       },
       {
-        "key": "autoDreamEnabled",
-        "state": "unset"
+        "field": "autoDreamEnabled",
+        "condition": "unset"
       },
       {
-        "key": "includeCoAuthoredBy",
-        "state": "set",
-        "value": false
+        "field": "includeCoAuthoredBy",
+        "condition": "applied",
+        "setTo": false
       },
       {
-        "key": "autoUpdatesChannel",
-        "state": "unrecognised"
+        "field": "autoUpdatesChannel",
+        "condition": "unrecognised"
       },
       {
-        "key": "inputNeededNotifEnabled",
-        "state": "unset"
+        "field": "inputNeededNotifEnabled",
+        "condition": "unset"
       },
       {
-        "key": "agentPushNotifEnabled",
-        "state": "unset"
+        "field": "agentPushNotifEnabled",
+        "condition": "unset"
       },
       {
-        "key": "model",
-        "state": "unset"
+        "field": "model",
+        "condition": "unset"
       }
     ],
-    "summary": {
-      "rules": {
-        "allow": 2,
-        "ask": 1,
-        "deny": 0
+    "gist": {
+      "policies": {
+        "permitList": 2,
+        "checkFirst": 1,
+        "refuseList": 0
       },
-      "plugins": [
+      "extensions": [
         {
-          "name": "formatter",
-          "on": true
+          "handle": "formatter",
+          "engaged": true
         },
         {
-          "name": "linter",
-          "on": false
+          "handle": "linter",
+          "engaged": false
         }
       ],
       "mcpServers": [
         "home-assistant"
       ],
-      "hookEvents": [
+      "hookTriggers": [
         "Stop",
         "PreToolUse"
       ],
-      "hidden": 0,
+      "notShown": 0,
       "hiddenHooks": 0
     },
     "mcp": {
-      "state": "ok",
-      "servers": [
+      "condition": "fine",
+      "connectors": [
         {
-          "name": "home-assistant",
-          "scope": "user"
+          "handle": "home-assistant",
+          "reach": "user"
         },
         {
-          "name": "github",
-          "scope": "user"
+          "handle": "github",
+          "reach": "user"
         },
         {
-          "name": "db-tools",
-          "scope": "local",
-          "project": "app-parser-fix"
+          "handle": "db-tools",
+          "reach": "local",
+          "workspace": "app-parser-fix"
         },
         {
-          "name": "docs",
-          "scope": "project",
-          "project": "app-parser-fix"
+          "handle": "docs",
+          "reach": "project",
+          "workspace": "app-parser-fix"
         }
       ],
-      "hidden": 0,
+      "notShown": 0,
       "foldersNotRead": 0
     },
-    "hash": "96f1ec4b235608ec213eab2d011efa93c6b465bacca6a593500c598f1d9d2cda",
+    "digest": "96f1ec4b235608ec213eab2d011efa93c6b465bacca6a593500c598f1d9d2cda",
     "editable": [
       {
-        "key": "model",
+        "field": "model",
         "choices": [
           {
-            "value": null,
+            "setTo": null,
             "loosens": false
           },
           {
-            "value": "sonnet",
-            "label": "Sonnet",
+            "setTo": "sonnet",
+            "caption": "Sonnet",
             "loosens": false
           },
           {
-            "value": "sonnet[1m]",
-            "label": "Sonnet (1M context)",
+            "setTo": "sonnet[1m]",
+            "caption": "Sonnet (1M context)",
             "loosens": false
           }
         ]
       },
       {
-        "key": "permissions.defaultMode",
+        "field": "permissions.defaultMode",
         "choices": [
           {
-            "value": "plan",
+            "setTo": "plan",
             "loosens": false
           },
           {
-            "value": "default",
+            "setTo": "default",
             "loosens": false
           },
           {
-            "value": "dontAsk",
+            "setTo": "dontAsk",
             "loosens": false
           },
           {
-            "value": "acceptEdits",
+            "setTo": "acceptEdits",
             "loosens": false
           },
           {
-            "value": "auto",
+            "setTo": "auto",
             "loosens": true
           }
         ]
       },
       {
-        "key": "showThinkingSummaries",
+        "field": "showThinkingSummaries",
         "choices": [
           {
-            "value": true,
+            "setTo": true,
             "loosens": false
           },
           {
-            "value": false,
+            "setTo": false,
             "loosens": false
           }
         ]
       },
       {
-        "key": "autoUpdatesChannel",
+        "field": "autoUpdatesChannel",
         "choices": [
           {
-            "value": "latest",
+            "setTo": "latest",
             "loosens": false
           },
           {
-            "value": "stable",
+            "setTo": "stable",
             "loosens": false
           }
         ]
@@ -170,156 +170,156 @@
     ],
     "undo": null,
     "whyNot": null,
-    "effort": {
-      "rows": [
+    "depthPerModel": {
+      "fields": [
         {
-          "key": "modelSettings.claude-sonnet-5-5.effortLevel",
-          "state": "unset",
-          "model": "claude-sonnet-5-5",
-          "name": "Sonnet",
+          "field": "modelSettings.claude-sonnet-5-5.effortLevel",
+          "condition": "unset",
+          "llm": "claude-sonnet-5-5",
+          "handle": "Sonnet",
           "editable": true
         },
         {
-          "key": "modelSettings.claude-opus-5-5.effortLevel",
-          "state": "set",
-          "value": "low",
-          "model": "claude-opus-5-5",
-          "name": "Default",
+          "field": "modelSettings.claude-opus-5-5.effortLevel",
+          "condition": "applied",
+          "setTo": "low",
+          "llm": "claude-opus-5-5",
+          "handle": "Default",
           "editable": true
         }
       ],
       "choices": [
         {
-          "value": "low",
+          "setTo": "low",
           "loosens": false
         },
         {
-          "value": "medium",
+          "setTo": "medium",
           "loosens": false
         },
         {
-          "value": "high",
+          "setTo": "high",
           "loosens": false
         },
         {
-          "value": "xhigh",
+          "setTo": "xhigh",
           "loosens": false
         },
         {
-          "value": null,
+          "setTo": null,
           "loosens": false
         }
       ]
     }
   },
   "codex": {
-    "state": "ok",
-    "values": [
+    "condition": "fine",
+    "readings": [
       {
-        "key": "model",
-        "state": "set",
-        "value": "gpt-6.1-sol"
+        "field": "model",
+        "condition": "applied",
+        "setTo": "gpt-6.1-sol"
       },
       {
-        "key": "model_reasoning_effort",
-        "state": "set",
-        "value": "high"
+        "field": "model_reasoning_effort",
+        "condition": "applied",
+        "setTo": "high"
       },
       {
-        "key": "approval_policy",
-        "state": "unrecognised"
+        "field": "approval_policy",
+        "condition": "unrecognised"
       },
       {
-        "key": "sandbox_mode",
-        "state": "set",
-        "value": "workspace-write"
+        "field": "sandbox_mode",
+        "condition": "applied",
+        "setTo": "workspace-write"
       },
       {
-        "key": "web_search",
-        "state": "set",
-        "value": "cached"
+        "field": "web_search",
+        "condition": "applied",
+        "setTo": "cached"
       },
       {
-        "key": "personality",
-        "state": "unset"
+        "field": "personality",
+        "condition": "unset"
       }
     ],
-    "summary": {
-      "projects": 2,
+    "gist": {
+      "workspaces": 2,
       "mcpServers": [
         "fetch"
       ],
-      "hidden": 0
+      "notShown": 0
     },
-    "hash": "dab080c419d3f4f7dc60b6c08ef9a5be842ee85a8cb149d99effcd5a2fb2e50b",
+    "digest": "dab080c419d3f4f7dc60b6c08ef9a5be842ee85a8cb149d99effcd5a2fb2e50b",
     "editable": [
       {
-        "key": "model_reasoning_effort",
+        "field": "model_reasoning_effort",
         "choices": [
           {
-            "value": "none",
+            "setTo": "none",
             "loosens": false
           },
           {
-            "value": "minimal",
+            "setTo": "minimal",
             "loosens": false
           },
           {
-            "value": "low",
+            "setTo": "low",
             "loosens": false
           },
           {
-            "value": "medium",
+            "setTo": "medium",
             "loosens": false
           },
           {
-            "value": "high",
+            "setTo": "high",
             "loosens": false
           },
           {
-            "value": "xhigh",
+            "setTo": "xhigh",
             "loosens": false
           },
           {
-            "value": "max",
+            "setTo": "max",
             "loosens": false
           },
           {
-            "value": "ultra",
+            "setTo": "ultra",
             "loosens": false
           }
         ]
       },
       {
-        "key": "sandbox_mode",
+        "field": "sandbox_mode",
         "choices": [
           {
-            "value": "read-only",
+            "setTo": "read-only",
             "loosens": false
           },
           {
-            "value": "workspace-write",
+            "setTo": "workspace-write",
             "loosens": false
           }
         ]
       },
       {
-        "key": "web_search",
+        "field": "web_search",
         "choices": [
           {
-            "value": "disabled",
+            "setTo": "disabled",
             "loosens": false
           },
           {
-            "value": "cached",
+            "setTo": "cached",
             "loosens": false
           },
           {
-            "value": "indexed",
+            "setTo": "indexed",
             "loosens": false
           },
           {
-            "value": "live",
+            "setTo": "live",
             "loosens": false
           }
         ]

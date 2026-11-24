@@ -1,22 +1,22 @@
 {
-  "provider": {
-    "id": "prov-openrouter",
-    "name": "OpenRouter",
-    "kind": "openrouter",
-    "baseUrl": "https://openrouter.ai/api",
-    "models": {
-      "default": "anthropic/claude-sonnet-5"
+  "backend": {
+    "ref": "prov-openrouter",
+    "handle": "OpenRouter",
+    "category": "openrouter",
+    "endpoint": "https://openrouter.ai/api",
+    "llms": {
+      "main": "anthropic/claude-sonnet-5"
     },
-    "builtIn": false,
-    "hasKey": true,
-    "status": null,
-    "balance": {
-      "remaining": 4.2,
-      "usedToday": 0.31,
-      "freeLeft": 37,
-      "freeLimit": 50,
-      "checkedAt": 1800000000000,
-      "error": null
+    "shipped": false,
+    "secretStored": true,
+    "standing": null,
+    "credit": {
+      "leftOver": 4.2,
+      "spentToday": 0.31,
+      "freeRemaining": 37,
+      "freeCap": 50,
+      "verifiedTime": 1800000000000,
+      "trouble": null
     }
   }
 }

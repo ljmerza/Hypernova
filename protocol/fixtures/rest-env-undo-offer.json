@@ -1,7 +1,7 @@
 {
-  "name": "DISABLE_TELEMETRY",
-  "scope": "user",
-  "folder": null,
+  "handle": "DISABLE_TELEMETRY",
+  "reach": "user",
+  "directory": null,
   "needsCheck": false,
-  "change": "DISABLE_TELEMETRY: 0 → 1"
+  "edit": "DISABLE_TELEMETRY: 0 → 1"
 }

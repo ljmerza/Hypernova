@@ -1,27 +1,27 @@
 {
-  "provider": {
-    "id": "prov-gateway",
-    "name": "Gateway",
-    "kind": "custom",
-    "baseUrl": "https://gateway.example.com",
-    "models": {
-      "default": "gateway-large",
+  "backend": {
+    "ref": "prov-gateway",
+    "handle": "Gateway",
+    "category": "self_hosted",
+    "endpoint": "https://gateway.example.com",
+    "llms": {
+      "main": "gateway-large",
       "haiku": "gateway-small"
     },
-    "builtIn": false,
-    "hasKey": true,
-    "status": null,
-    "balance": null
+    "shipped": false,
+    "secretStored": true,
+    "standing": null,
+    "credit": null
   },
-  "check": {
-    "state": "ok",
-    "text": "Key works. 2 models.",
-    "models": [
+  "trial": {
+    "condition": "fine",
+    "content": "Key works. 2 models.",
+    "llms": [
       "gateway-large",
       "gateway-small"
     ],
-    "balance": null,
-    "checkedAt": 1800000000000
+    "credit": null,
+    "verifiedTime": 1800000000000
   },
-  "keyDropped": false
+  "keyLost": false
 }

@@ -1,16 +1,16 @@
 {
-  "t": "codex",
+  "topic": "codex.changed",
   "codex": {
-    "available": true,
-    "enabled": false,
-    "connected": false,
-    "version": "0.163.0",
-    "min": "0.163.0",
-    "path": "/tmp/hn/codex",
-    "problem": null,
-    "account": null,
-    "usage": null,
+    "present": true,
+    "isOn": false,
+    "linked": false,
+    "release": "0.163.0",
+    "lower": "0.163.0",
+    "location": "/tmp/hn/codex",
+    "issue": null,
+    "identity": null,
+    "allowance": null,
     "startMode": "read-only",
-    "update": null
+    "upgrade": null
   }
 }

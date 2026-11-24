@@ -1,16 +1,16 @@
 {
-  "t": "providers",
-  "providers": [
+  "topic": "backends.changed",
+  "backends": [
     {
-      "id": "anthropic",
-      "name": "Claude (your subscription)",
-      "kind": "anthropic",
-      "baseUrl": null,
-      "models": {},
-      "builtIn": true,
-      "hasKey": false,
-      "status": null,
-      "balance": null
+      "ref": "anthropic",
+      "handle": "Claude (your subscription)",
+      "category": "anthropic",
+      "endpoint": null,
+      "llms": {},
+      "shipped": true,
+      "secretStored": false,
+      "standing": null,
+      "credit": null
     }
   ]
 }

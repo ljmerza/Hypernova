@@ -1,6 +1,6 @@
 {
-  "error": {
-    "code": "bad_text",
-    "message": "Write the message: 1 to 100,000 characters."
+  "refusal": {
+    "cause": "words_wrong",
+    "sentence": "Write the message: 1 to 100,000 characters."
   }
 }

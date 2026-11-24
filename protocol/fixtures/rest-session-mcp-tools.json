@@ -1,98 +1,98 @@
 {
-  "name": "many",
-  "live": true,
-  "tools": [
+  "handle": "many",
+  "fromRunning": true,
+  "functions": [
     {
-      "name": "tool_00",
-      "readOnly": true
+      "handle": "tool_00",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_01",
+      "handle": "tool_01",
       "destructive": true
     },
     {
-      "name": "tool_02"
+      "handle": "tool_02"
     },
     {
-      "name": "tool_03",
-      "readOnly": true
+      "handle": "tool_03",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_04",
+      "handle": "tool_04",
       "destructive": true
     },
     {
-      "name": "tool_05"
+      "handle": "tool_05"
     },
     {
-      "name": "tool_06",
-      "readOnly": true
+      "handle": "tool_06",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_07",
+      "handle": "tool_07",
       "destructive": true
     },
     {
-      "name": "tool_08"
+      "handle": "tool_08"
     },
     {
-      "name": "tool_09",
-      "readOnly": true
+      "handle": "tool_09",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_10",
+      "handle": "tool_10",
       "destructive": true
     },
     {
-      "name": "tool_11"
+      "handle": "tool_11"
     },
     {
-      "name": "tool_12",
-      "readOnly": true
+      "handle": "tool_12",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_13",
+      "handle": "tool_13",
       "destructive": true
     },
     {
-      "name": "tool_14"
+      "handle": "tool_14"
     },
     {
-      "name": "tool_15",
-      "readOnly": true
+      "handle": "tool_15",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_16",
+      "handle": "tool_16",
       "destructive": true
     },
     {
-      "name": "tool_17"
+      "handle": "tool_17"
     },
     {
-      "name": "tool_18",
-      "readOnly": true
+      "handle": "tool_18",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_19",
+      "handle": "tool_19",
       "destructive": true
     },
     {
-      "name": "tool_20"
+      "handle": "tool_20"
     },
     {
-      "name": "tool_21",
-      "readOnly": true
+      "handle": "tool_21",
+      "sideEffectFree": true
     },
     {
-      "name": "tool_22",
+      "handle": "tool_22",
       "destructive": true
     },
     {
-      "name": "tool_23"
+      "handle": "tool_23"
     },
     {
-      "name": "tool_24",
-      "readOnly": true
+      "handle": "tool_24",
+      "sideEffectFree": true
     }
   ]
 }

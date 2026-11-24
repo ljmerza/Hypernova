@@ -1,8 +1,8 @@
 {
-  "project": {
-    "path": "/home/me/Projects/notebook",
-    "name": "notebook",
-    "lastActivityAt": 1800000000000,
-    "sessionCount": 0
+  "workspace": {
+    "location": "/home/me/Projects/notebook",
+    "handle": "notebook",
+    "recentTime": 1800000000000,
+    "chatCount": 0
   }
 }

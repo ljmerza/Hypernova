@@ -1,5 +1,5 @@
 {
-  "ok": true,
-  "id": "hello@testmp",
-  "message": "Successfully installed plugin: hello@testmp"
+  "success": true,
+  "ref": "hello@testmp",
+  "sentence": "Successfully installed plugin: hello@testmp"
 }

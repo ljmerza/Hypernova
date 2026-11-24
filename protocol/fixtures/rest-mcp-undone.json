@@ -1,6 +1,6 @@
 {
-  "ok": true,
-  "name": "tiny",
-  "scope": "user",
-  "op": "edit"
+  "success": true,
+  "handle": "tiny",
+  "reach": "user",
+  "operation": "reword"
 }

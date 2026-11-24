@@ -1,6 +1,6 @@
 {
-  "debug": {
-    "on": false,
-    "until": null
+  "tracing": {
+    "engaged": false,
+    "endTime": null
   }
 }

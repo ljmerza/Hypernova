@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "confirm_run",
-    "message": "Updating Claude Code runs its updater on the server. Confirm it first."
+  "refusal": {
+    "cause": "confirm_run",
+    "sentence": "Updating Claude Code runs its updater on the server. Confirm it first."
   }
 }

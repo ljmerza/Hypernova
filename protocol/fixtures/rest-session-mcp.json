@@ -1,20 +1,20 @@
 {
-  "state": "ok",
-  "servers": [
+  "condition": "fine",
+  "connectors": [
     {
-      "name": "db-tools",
-      "scope": "local",
-      "transport": "stdio",
-      "command": "uvx"
+      "handle": "db-tools",
+      "reach": "local",
+      "connectVia": "stdio",
+      "launcher": "uvx"
     },
     {
-      "name": "docs",
-      "scope": "project",
-      "transport": "http",
-      "host": "docs.example.com"
+      "handle": "docs",
+      "reach": "project",
+      "connectVia": "http",
+      "hostname": "docs.example.com"
     }
   ],
-  "forAllProjects": 2,
-  "hidden": 0,
+  "everyWorkspace": 2,
+  "notShown": 0,
   "foldersNotRead": 0
 }

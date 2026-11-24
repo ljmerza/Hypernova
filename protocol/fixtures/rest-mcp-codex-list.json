@@ -1,29 +1,29 @@
 {
-  "agent": "codex",
-  "state": "ok",
-  "servers": [
+  "engine": "codex",
+  "condition": "fine",
+  "connectors": [
     {
-      "name": "fetch",
-      "scope": "user",
-      "transport": "stdio",
-      "summary": "fetch-mcp",
-      "enabled": false
+      "handle": "fetch",
+      "reach": "user",
+      "connectVia": "stdio",
+      "gist": "fetch-mcp",
+      "isOn": false
     },
     {
-      "name": "web",
-      "scope": "user",
-      "transport": "http",
-      "summary": "mcp.example.com",
-      "enabled": true
+      "handle": "web",
+      "reach": "user",
+      "connectVia": "http",
+      "gist": "mcp.example.com",
+      "isOn": true
     }
   ],
-  "folders": [
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     }
   ],
-  "hidden": 0,
+  "notShown": 0,
   "foldersNotRead": 0,
   "scopes": [
     "user"

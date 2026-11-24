@@ -1,4 +1,4 @@
 {
-  "t": "session.removed",
-  "id": "sess-gone"
+  "topic": "chat.gone",
+  "ref": "sess-gone"
 }

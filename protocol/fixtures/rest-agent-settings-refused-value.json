@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "value_not_allowed",
-    "message": "That value can’t be chosen from a phone."
+  "refusal": {
+    "cause": "value_not_allowed",
+    "sentence": "That value can’t be chosen from a phone."
   }
 }

@@ -1,5 +1,5 @@
 {
-  "agent": "codex",
-  "supported": false,
+  "engine": "codex",
+  "canEdit": false,
   "rulesFiles": 0
 }

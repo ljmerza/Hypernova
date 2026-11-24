@@ -1,36 +1,36 @@
 {
-  "agent": "claude",
-  "folder": "home",
-  "servers": [
+  "engine": "claude",
+  "directory": "home",
+  "connectors": [
     {
-      "name": "github",
-      "status": "connected",
-      "source": "user",
+      "handle": "github",
+      "standing": "linked",
+      "comesFrom": "user",
       "serverName": "github-mcp",
-      "version": "2.1.0",
-      "tools": [
+      "release": "2.1.0",
+      "functions": [
         {
-          "name": "create_issue",
+          "handle": "create_issue",
           "destructive": true
         },
         {
-          "name": "list_issues",
-          "readOnly": true,
+          "handle": "list_issues",
+          "sideEffectFree": true,
           "openWorld": true
         }
       ]
     },
     {
-      "name": "plugin:context7:context7",
-      "status": "needs-auth",
-      "source": "plugin",
-      "tools": [],
-      "setup": {
-        "transport": "http",
+      "handle": "plugin:context7:context7",
+      "standing": "needs-auth",
+      "comesFrom": "plugin",
+      "functions": [],
+      "connectInfo": {
+        "connectVia": "http",
         "envNames": [],
         "headerNames": [],
-        "hidden": 0,
-        "url": "https://mcp.example.com/mcp?key=•••"
+        "notShown": 0,
+        "link": "https://mcp.example.com/mcp?key=•••"
       }
     }
   ]

@@ -1,110 +1,110 @@
 {
-  "ok": true,
-  "action": "reconnect",
-  "name": "broken",
-  "outcome": "failed",
-  "said": "Failed to reconnect to broken",
-  "server": {
-    "name": "broken",
-    "status": "failed",
-    "source": "local",
+  "success": true,
+  "intent": "reconnect",
+  "handle": "broken",
+  "ending": "broke",
+  "spokenText": "Failed to reconnect to broken",
+  "connector": {
+    "handle": "broken",
+    "standing": "broke",
+    "comesFrom": "local",
     "toolCount": null,
     "actions": [
       "reconnect",
-      "disable"
+      "switch_off"
     ],
     "signIn": false
   },
-  "reply": {
-    "agent": "claude",
-    "kind": "terminal",
-    "live": true,
-    "folder": "folder-app-parser-fix",
-    "servers": [
+  "response": {
+    "engine": "claude",
+    "category": "tty",
+    "fromRunning": true,
+    "directory": "folder-app-parser-fix",
+    "connections": [
       {
-        "name": "projsrv",
-        "status": "connected",
-        "source": "project",
+        "handle": "projsrv",
+        "standing": "linked",
+        "comesFrom": "project",
         "toolCount": 1,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "broken",
-        "status": "failed",
-        "source": "local",
+        "handle": "broken",
+        "standing": "broke",
+        "comesFrom": "local",
         "toolCount": null,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "many",
-        "status": "connected",
-        "source": "local",
+        "handle": "many",
+        "standing": "linked",
+        "comesFrom": "local",
         "toolCount": 30,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "slowstart",
-        "status": "connected",
-        "source": "local",
+        "handle": "slowstart",
+        "standing": "linked",
+        "comesFrom": "local",
         "toolCount": 2,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "two words",
-        "status": "connected",
-        "source": "local",
+        "handle": "two words",
+        "standing": "linked",
+        "comesFrom": "local",
         "toolCount": 1,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "webauth",
-        "status": "connected",
-        "source": "local",
+        "handle": "webauth",
+        "standing": "linked",
+        "comesFrom": "local",
         "toolCount": 1,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "usertiny",
-        "status": "connected",
-        "source": "user",
+        "handle": "usertiny",
+        "standing": "linked",
+        "comesFrom": "user",
         "toolCount": 1,
         "actions": [
           "reconnect",
-          "disable"
+          "switch_off"
         ],
         "signIn": false
       },
       {
-        "name": "docs",
-        "status": "waiting",
-        "source": "project",
+        "handle": "docs",
+        "standing": "queued_up",
+        "comesFrom": "project",
         "toolCount": null,
-        "transport": "http",
-        "host": "docs.example.com",
+        "connectVia": "http",
+        "hostname": "docs.example.com",
         "actions": [],
         "signIn": false
       }

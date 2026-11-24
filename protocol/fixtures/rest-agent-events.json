@@ -1,36 +1,36 @@
 {
-  "events": [
+  "posts": [
     {
-      "id": "s1",
-      "kind": "user",
-      "ts": 1800000000000,
-      "text": "Read parser.ts and review it."
+      "ref": "s1",
+      "category": "user",
+      "stamp": 1800000000000,
+      "content": "Read parser.ts and review it."
     },
     {
-      "id": "t:msg-s2",
-      "kind": "assistant",
-      "ts": 1800000000000,
-      "text": "Reading the parser.",
-      "streaming": false
+      "ref": "t:msg-s2",
+      "category": "assistant",
+      "stamp": 1800000000000,
+      "content": "Reading the parser.",
+      "stillComing": false
     },
     {
-      "id": "tu-read",
-      "kind": "tool",
-      "ts": 1800000000000,
-      "toolUseId": "tu-read",
-      "name": "Read",
-      "summary": "app-parser-fix/parser.ts",
-      "input": {
+      "ref": "tu-read",
+      "category": "call",
+      "stamp": 1800000000000,
+      "callRef": "tu-read",
+      "handle": "Read",
+      "gist": "app-parser-fix/parser.ts",
+      "toolArgs": {
         "file_path": "/home/me/Projects/app-parser-fix/parser.ts"
       },
-      "status": "running",
-      "output": null,
-      "exitCode": null,
-      "durationMs": null,
-      "diff": null,
-      "path": "/home/me/Projects/app-parser-fix/parser.ts"
+      "progress": "in_flight",
+      "printout": null,
+      "exitStatus": null,
+      "tookMs": null,
+      "patch": null,
+      "location": "/home/me/Projects/app-parser-fix/parser.ts"
     }
   ],
-  "cursor": "cursor",
-  "full": true
+  "pageMark": "cursor",
+  "whole": true
 }

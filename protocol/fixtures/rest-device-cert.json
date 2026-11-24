@@ -1,5 +1,5 @@
 {
-  "cert": "MIIdevice-certificate",
-  "ca": "MIIdevice-ca",
-  "fingerprint": "abababababababababababababababababababababababababababababababab"
+  "certificate": "MIIdevice-certificate",
+  "authority": "MIIdevice-ca",
+  "certHash": "abababababababababababababababababababababababababababababababab"
 }

@@ -1,7 +1,7 @@
 {
-  "ok": true,
-  "agent": "claude",
-  "key": "permissions.defaultMode",
-  "hash": "96f1ec4b235608ec213eab2d011efa93c6b465bacca6a593500c598f1d9d2cda",
+  "success": true,
+  "engine": "claude",
+  "field": "permissions.defaultMode",
+  "digest": "96f1ec4b235608ec213eab2d011efa93c6b465bacca6a593500c598f1d9d2cda",
   "loosened": true
 }

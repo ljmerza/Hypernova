@@ -1,91 +1,91 @@
 {
-  "agent": "claude",
-  "installed": true,
-  "reading": false,
-  "error": null,
-  "version": "2.1.327",
+  "engine": "claude",
+  "present": true,
+  "busyChecking": false,
+  "trouble": null,
+  "release": "2.1.327",
   "signIn": {
-    "kind": "auth_token",
-    "label": "Auth token",
-    "value": "ANTHROPIC_AUTH_TOKEN"
+    "category": "auth_token",
+    "caption": "Auth token",
+    "setTo": "ANTHROPIC_AUTH_TOKEN"
   },
-  "model": "sonnet (claude-sonnet-5-5)",
+  "llm": "sonnet (claude-sonnet-5-5)",
   "settingSources": [
     "User settings",
     "Command line arguments"
   ],
   "mcp": null,
-  "memory": null,
+  "instructionFiles": null,
   "problemsShown": true,
   "problems": [
     {
-      "file": "/tmp/hn/status-probe/cfg/settings.json",
-      "subject": "User settings",
-      "message": "permissions.bogusKey isn't a permissions setting, so it's ignored"
+      "document": "/tmp/hn/status-probe/cfg/settings.json",
+      "about": "User settings",
+      "sentence": "permissions.bogusKey isn't a permissions setting, so it's ignored"
     },
     {
-      "file": "/tmp/hn-status-rec-xxxxxx/claude/agents/no-description.md",
-      "subject": "/tmp/hn-status-rec-xxxxxx/claude/agents/no-description.md",
-      "message": "not loaded: Missing required \"description\" field in frontmatter"
+      "document": "/tmp/hn-status-rec-xxxxxx/claude/agents/no-description.md",
+      "about": "/tmp/hn-status-rec-xxxxxx/claude/agents/no-description.md",
+      "sentence": "not loaded: Missing required \"description\" field in frontmatter"
     },
     {
-      "file": "/tmp/hn-status-rec-xxxxxx/claude/agents/a-list.md",
-      "subject": "/tmp/hn-status-rec-xxxxxx/claude/agents/a-list.md",
-      "message": "frontmatter: is a list or a single value, not a table"
+      "document": "/tmp/hn-status-rec-xxxxxx/claude/agents/a-list.md",
+      "about": "/tmp/hn-status-rec-xxxxxx/claude/agents/a-list.md",
+      "sentence": "frontmatter: is a list or a single value, not a table"
     },
     {
-      "file": "/tmp/hn-status-rec-xxxxxx/claude/output-styles/list-style.md",
-      "subject": "/tmp/hn-status-rec-xxxxxx/claude/output-styles/list-style.md",
-      "message": "frontmatter: is a list or a single value, not a table"
+      "document": "/tmp/hn-status-rec-xxxxxx/claude/output-styles/list-style.md",
+      "about": "/tmp/hn-status-rec-xxxxxx/claude/output-styles/list-style.md",
+      "sentence": "frontmatter: is a list or a single value, not a table"
     },
     {
-      "file": null,
-      "subject": "/list-skill",
-      "message": "frontmatter: is a list or a single value, not a table"
+      "document": null,
+      "about": "/list-skill",
+      "sentence": "frontmatter: is a list or a single value, not a table"
     },
     {
-      "file": null,
-      "subject": "/broken-command",
-      "message": "frontmatter: did not parse as YAML (YAML Parse error: Unexpected character)"
+      "document": null,
+      "about": "/broken-command",
+      "sentence": "frontmatter: did not parse as YAML (YAML Parse error: Unexpected character)"
     },
     {
-      "file": null,
-      "subject": "/proj-command",
-      "message": "frontmatter: is a list or a single value, not a table"
+      "document": null,
+      "about": "/proj-command",
+      "sentence": "frontmatter: is a list or a single value, not a table"
     },
     {
-      "file": "/tmp/hn/status-probe/cfg/keybindings.json",
-      "subject": "Keybindings",
-      "message": "Unknown action \"nonexistent:action\" for \"ctrl+shift+q\" in Chat — this binding is ignored · Valid action namespaces: app:, strip:, history:, chat:, autocomplete:, confirm:, tabs:, transcript:, historySearch:, task:, theme:, help:, proactivityMenu:, attachments:, footer:, abovePrompt:,…"
+      "document": "/tmp/hn/status-probe/cfg/keybindings.json",
+      "about": "Keybindings",
+      "sentence": "Unknown action \"nonexistent:action\" for \"ctrl+shift+q\" in Chat — this binding is ignored · Valid action namespaces: app:, strip:, history:, chat:, autocomplete:, confirm:, tabs:, transcript:, historySearch:, task:, theme:, help:, proactivityMenu:, attachments:, footer:, abovePrompt:,…"
     },
     {
-      "file": "/tmp/hn/status-probe/cfg/keybindings.json",
-      "subject": "Keybindings",
-      "message": "\"notakey\" is not a modifier, so the binding \"notakey+x\" in Chat is ignored · Use ctrl, alt, shift, meta, or cmd before \"+\"; for keys pressed one after another, put a space between them, as in \"ctrl+x ctrl+s\""
+      "document": "/tmp/hn/status-probe/cfg/keybindings.json",
+      "about": "Keybindings",
+      "sentence": "\"notakey\" is not a modifier, so the binding \"notakey+x\" in Chat is ignored · Use ctrl, alt, shift, meta, or cmd before \"+\"; for keys pressed one after another, put a space between them, as in \"ctrl+x ctrl+s\""
     }
   ],
   "moreProblems": 0,
-  "rows": [
+  "fields": [
     {
-      "label": "Anthropic base URL",
-      "value": "http://127.0.0.1:48279"
+      "caption": "Anthropic base URL",
+      "setTo": "http://127.0.0.1:48279"
     },
     {
-      "label": "Managed settings (remote)",
-      "value": "not fetched — not available with a custom ANTHROPIC_BASE_URL"
+      "caption": "Managed settings (remote)",
+      "setTo": "not fetched — not available with a custom ANTHROPIC_BASE_URL"
     },
     {
-      "label": "Organization policy",
-      "value": "not fetched with a custom ANTHROPIC_BASE_URL"
+      "caption": "Organization policy",
+      "setTo": "not fetched with a custom ANTHROPIC_BASE_URL"
     },
     {
-      "label": "Auto mode server",
-      "value": "Enabled"
+      "caption": "Auto mode server",
+      "setTo": "Enabled"
     },
     {
-      "label": "Features",
-      "value": "some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, /artifact-diagramming, /design, /design-login, /design-sync, /import, /skill-doctor: https://code.claude.com/docs/en/env-vars"
+      "caption": "Features",
+      "setTo": "some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, /artifact-diagramming, /design, /design-login, /design-sync, /import, /skill-doctor: https://code.claude.com/docs/en/env-vars"
     }
   ],
-  "at": 1800000000000
+  "moment": 1800000000000
 }

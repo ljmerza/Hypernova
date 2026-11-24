@@ -1,9 +1,9 @@
 {
-  "ok": true,
-  "agent": "claude",
-  "key": "permissions.rules",
-  "value": null,
-  "changed": true,
-  "hash": "file-hash",
+  "success": true,
+  "engine": "claude",
+  "field": "permissions.rules",
+  "setTo": null,
+  "altered": true,
+  "digest": "file-hash",
   "loosened": false
 }

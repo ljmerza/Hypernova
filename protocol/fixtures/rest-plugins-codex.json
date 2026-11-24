@@ -1,32 +1,32 @@
 {
-  "agent": "codex",
-  "plugins": [
+  "engine": "codex",
+  "extensions": [
     {
-      "id": "hello@testmp",
-      "name": "hello",
+      "ref": "hello@testmp",
+      "handle": "hello",
       "marketplace": "testmp",
-      "version": "1.0.0",
-      "scope": "user",
-      "enabled": true,
+      "release": "1.0.0",
+      "reach": "user",
+      "isOn": true,
       "hasConfig": false,
       "mcpServers": [],
-      "source": "local · /srv/mp/hello"
+      "comesFrom": "local · /srv/mp/hello"
     }
   ],
   "marketplaces": [
     {
-      "name": "testmp",
-      "type": "local",
-      "where": "/srv/mp"
+      "handle": "testmp",
+      "variety": "local",
+      "place": "/srv/mp"
     }
   ],
   "scopes": [
     "user"
   ],
-  "folders": [
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     }
   ]
 }

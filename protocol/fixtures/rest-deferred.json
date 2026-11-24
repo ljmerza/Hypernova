@@ -1,52 +1,52 @@
 {
-  "items": [
+  "scheduled": [
     {
-      "id": "00000000-0000-4000-8000-000000000001",
-      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-      "newSession": null,
-      "lastSessionId": null,
-      "text": "Now run the tests.",
-      "when": {
-        "kind": "at",
-        "at": 1800000000000
+      "ref": "00000000-0000-4000-8000-000000000001",
+      "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "startChat": null,
+      "lastChatRef": null,
+      "content": "Now run the tests.",
+      "schedule": {
+        "category": "once",
+        "moment": 1800000000000
       },
-      "status": "waiting",
-      "why": null,
-      "createdAt": 1800000000000,
-      "updatedAt": 1800000000000,
-      "nextAt": 1800000000000,
-      "lastSentAt": null,
+      "progress": "queued_up",
+      "because": null,
+      "madeTime": 1800000000000,
+      "revisedTime": 1800000000000,
+      "dueTime": 1800000000000,
+      "deliveredTime": null,
       "timesSent": 0,
       "failuresInARow": 0,
-      "files": []
+      "documents": []
     },
     {
-      "id": "00000000-0000-4000-8000-000000000002",
-      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-      "newSession": null,
-      "lastSessionId": null,
-      "text": "Morning check.",
-      "when": {
-        "kind": "repeat",
-        "days": [
+      "ref": "00000000-0000-4000-8000-000000000002",
+      "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "startChat": null,
+      "lastChatRef": null,
+      "content": "Morning check.",
+      "schedule": {
+        "category": "weekly",
+        "weekPattern": [
           1,
           2,
           3,
           4,
           5
         ],
-        "time": "09:00"
+        "clock": "09:00"
       },
-      "status": "waiting",
-      "why": null,
-      "createdAt": 1800000000000,
-      "updatedAt": 1800000000000,
-      "nextAt": 1800000000000,
-      "lastSentAt": null,
+      "progress": "queued_up",
+      "because": null,
+      "madeTime": 1800000000000,
+      "revisedTime": 1800000000000,
+      "dueTime": 1800000000000,
+      "deliveredTime": null,
       "timesSent": 0,
       "failuresInARow": 0,
-      "files": []
+      "documents": []
     }
   ],
-  "paused": false
+  "onHold": false
 }

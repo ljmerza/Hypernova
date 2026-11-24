@@ -1,25 +1,25 @@
 {
-  "models": [
+  "llms": [
     {
-      "value": "gpt-test",
-      "name": "GPT-Test",
-      "description": "The default",
-      "efforts": [
+      "setTo": "gpt-test",
+      "handle": "GPT-Test",
+      "about": "The default",
+      "thinkingLevels": [
         "low",
         "high"
       ],
-      "defaultEffort": "low",
-      "isDefault": true
+      "usualEffort": "low",
+      "isUsual": true
     },
     {
-      "value": "gpt-other",
-      "name": "GPT-Other",
-      "description": null,
-      "efforts": [
+      "setTo": "gpt-other",
+      "handle": "GPT-Other",
+      "about": null,
+      "thinkingLevels": [
         "medium"
       ],
-      "defaultEffort": "medium",
-      "isDefault": false
+      "usualEffort": "medium",
+      "isUsual": false
     }
   ]
 }

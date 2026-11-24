@@ -1,23 +1,23 @@
 {
-  "agent": "codex",
-  "folder": "home",
-  "states": [
-    "on",
-    "off"
+  "engine": "codex",
+  "directory": "home",
+  "conditions": [
+    "enabled",
+    "inactive"
   ],
-  "folders": [
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     }
   ],
-  "skills": [
+  "abilities": [
     {
-      "name": "imagegen",
-      "displayName": "Image Gen",
-      "description": "Makes images.",
-      "source": "built-in",
-      "state": "on"
+      "handle": "imagegen",
+      "shownName": "Image Gen",
+      "about": "Makes images.",
+      "comesFrom": "built-in",
+      "condition": "enabled"
     }
   ]
 }

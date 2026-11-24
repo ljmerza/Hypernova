@@ -1,73 +1,73 @@
 {
-  "agents": [
+  "workers": [
     {
-      "id": "a2222222222222222",
-      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-      "toolUseId": null,
-      "parentAgentId": null,
-      "workflowId": "wf_0a1b2c3d-4e5",
-      "phase": "Survey",
-      "label": "survey:parser",
-      "type": "workflow-subagent",
-      "model": null,
-      "background": true,
-      "status": "done",
-      "activity": null,
-      "startedAt": 1800000000000,
-      "endedAt": 1800000000000,
-      "lastActivityAt": 1800000000000,
-      "tokens": null,
-      "toolUses": null,
-      "result": "The parser never trims"
+      "ref": "a2222222222222222",
+      "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "callRef": null,
+      "parentWorkerRef": null,
+      "pipelineRef": "wf_0a1b2c3d-4e5",
+      "stage": "Survey",
+      "caption": "survey:parser",
+      "variety": "workflow-subagent",
+      "llm": null,
+      "detached": true,
+      "progress": "finished",
+      "busyWith": null,
+      "launchTime": 1800000000000,
+      "closeTime": 1800000000000,
+      "recentTime": 1800000000000,
+      "units": null,
+      "callCount": null,
+      "finalWords": "The parser never trims"
     },
     {
-      "id": "a0123456789abcdef",
-      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-      "toolUseId": "toolu_agent",
-      "parentAgentId": null,
-      "workflowId": null,
-      "phase": null,
-      "label": "Review the parser",
-      "type": "Explore",
-      "model": "claude-sonnet-5-5",
-      "background": true,
-      "status": "running",
-      "activity": "Read: app-parser-fix/parser.ts",
-      "startedAt": 1800000000000,
-      "endedAt": null,
-      "lastActivityAt": 1800000000000,
-      "tokens": 20100,
-      "toolUses": 1,
-      "result": null
+      "ref": "a0123456789abcdef",
+      "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "callRef": "toolu_agent",
+      "parentWorkerRef": null,
+      "pipelineRef": null,
+      "stage": null,
+      "caption": "Review the parser",
+      "variety": "Explore",
+      "llm": "claude-sonnet-5-5",
+      "detached": true,
+      "progress": "in_flight",
+      "busyWith": "Read: app-parser-fix/parser.ts",
+      "launchTime": 1800000000000,
+      "closeTime": null,
+      "recentTime": 1800000000000,
+      "units": 20100,
+      "callCount": 1,
+      "finalWords": null
     }
   ],
-  "workflows": [
+  "pipelines": [
     {
-      "id": "wf_0a1b2c3d-4e5",
-      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-      "toolUseId": "toolu_wf",
-      "taskId": "w1a2b3c4d",
-      "name": "parser-survey",
-      "summary": "Survey the parser, then fix it",
-      "status": "running",
-      "phases": [
+      "ref": "wf_0a1b2c3d-4e5",
+      "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "callRef": "toolu_wf",
+      "backgroundRef": "w1a2b3c4d",
+      "handle": "parser-survey",
+      "gist": "Survey the parser, then fix it",
+      "progress": "in_flight",
+      "stages": [
         {
-          "title": "Survey",
-          "detail": "Read the code"
+          "heading": "Survey",
+          "subline": "Read the code"
         },
         {
-          "title": "Implement",
-          "detail": null
+          "heading": "Implement",
+          "subline": null
         }
       ],
-      "agentCount": 1,
-      "done": 1,
-      "failed": 0,
-      "startedAt": 1800000000000,
-      "endedAt": null,
-      "tokens": null,
-      "toolUses": null
+      "workerCount": 1,
+      "finishedCount": 1,
+      "brokeCount": 0,
+      "launchTime": 1800000000000,
+      "closeTime": null,
+      "units": null,
+      "callCount": null
     }
   ],
-  "shells": []
+  "processes": []
 }

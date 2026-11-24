@@ -1,6 +1,6 @@
 {
-  "error": {
-    "code": "not_found",
-    "message": "That message isn’t waiting any more."
+  "refusal": {
+    "cause": "nothing_there",
+    "sentence": "That message isn’t waiting any more."
   }
 }

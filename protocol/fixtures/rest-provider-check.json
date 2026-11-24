@@ -1,12 +1,12 @@
 {
-  "check": {
-    "state": "ok",
-    "text": "Key works. 2 models.",
-    "models": [
+  "trial": {
+    "condition": "fine",
+    "content": "Key works. 2 models.",
+    "llms": [
       "gateway-large",
       "gateway-small"
     ],
-    "balance": null,
-    "checkedAt": 1800000000000
+    "credit": null,
+    "verifiedTime": 1800000000000
   }
 }

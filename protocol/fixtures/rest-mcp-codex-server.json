@@ -1,17 +1,17 @@
 {
-  "agent": "codex",
-  "name": "fetch",
-  "scope": "user",
-  "where": "~/.codex/config.toml",
-  "transport": "stdio",
+  "engine": "codex",
+  "handle": "fetch",
+  "reach": "user",
+  "place": "~/.codex/config.toml",
+  "connectVia": "stdio",
   "envNames": [
     "API_KEY",
     "INHERITED"
   ],
   "headerNames": [],
-  "hidden": 0,
-  "command": "/usr/bin/fetch-mcp",
-  "args": [
+  "notShown": 0,
+  "launcher": "/usr/bin/fetch-mcp",
+  "arguments": [
     "--token",
     "•••"
   ],
@@ -19,8 +19,8 @@
     "wipe"
   ],
   "startupTimeout": 20,
-  "enabled": false,
+  "isOn": false,
   "authStatus": "unsupported",
-  "hash": "entry-hash",
+  "digest": "entry-hash",
   "editable": true
 }

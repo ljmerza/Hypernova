@@ -1,5 +1,5 @@
 {
-  "ok": true,
-  "name": "github",
-  "enabled": false
+  "success": true,
+  "handle": "github",
+  "isOn": false
 }

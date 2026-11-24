@@ -1,5 +1,5 @@
 {
-  "ok": true,
-  "scope": "user",
-  "hash": "file-hash"
+  "success": true,
+  "reach": "user",
+  "digest": "file-hash"
 }

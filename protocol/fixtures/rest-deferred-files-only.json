@@ -1,28 +1,28 @@
 {
-  "item": {
-    "id": "00000000-0000-4000-8000-000000000001",
-    "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-    "newSession": null,
-    "lastSessionId": null,
-    "text": "",
-    "when": {
-      "kind": "at",
-      "at": 1800000000000
+  "planned": {
+    "ref": "00000000-0000-4000-8000-000000000001",
+    "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+    "startChat": null,
+    "lastChatRef": null,
+    "content": "",
+    "schedule": {
+      "category": "once",
+      "moment": 1800000000000
     },
-    "status": "waiting",
-    "why": null,
-    "createdAt": 1800000000000,
-    "updatedAt": 1800000000000,
-    "nextAt": 1800000000000,
-    "lastSentAt": null,
+    "progress": "queued_up",
+    "because": null,
+    "madeTime": 1800000000000,
+    "revisedTime": 1800000000000,
+    "dueTime": 1800000000000,
+    "deliveredTime": null,
     "timesSent": 0,
     "failuresInARow": 0,
-    "files": [
+    "documents": [
       {
-        "path": "/tmp/hn/support/attachments/0123456789ab/shot.png",
-        "name": "shot.png",
-        "mime": "image/png",
-        "size": 9
+        "location": "/tmp/hn/support/attachments/0123456789ab/shot.png",
+        "handle": "shot.png",
+        "mediaType": "image/png",
+        "byteCount": 9
       }
     ]
   }

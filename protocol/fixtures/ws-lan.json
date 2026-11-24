@@ -1,10 +1,10 @@
 {
-  "t": "lan",
-  "lan": {
-    "port": 47323,
-    "addresses": [
+  "topic": "local_net.changed",
+  "localNet": {
+    "listenOn": 47323,
+    "ips": [
       "192.168.1.20"
     ],
-    "fingerprint": "abababababababababababababababababababababababababababababababab"
+    "certHash": "abababababababababababababababababababababababababababababababab"
   }
 }

@@ -1,12 +1,12 @@
 {
   "aside": {
-    "id": "00000000-0000-4000-8000-000000000001",
-    "question": "Why does the parser wrap around?",
-    "state": "asking",
-    "answer": null,
-    "error": null,
+    "ref": "00000000-0000-4000-8000-000000000001",
+    "inquiry": "Why does the parser wrap around?",
+    "condition": "thinking_it_over",
+    "explanation": null,
+    "trouble": null,
     "clipped": false,
-    "askedAt": 1800000000000,
-    "at": 1800000000000
+    "posedTime": 1800000000000,
+    "moment": 1800000000000
   }
 }

@@ -1,11 +1,11 @@
 {
-  "ok": true,
-  "changed": true,
-  "hash": "file-hash",
-  "changes": [
+  "success": true,
+  "altered": true,
+  "digest": "file-hash",
+  "gitStatus": [
     {
-      "path": "theme",
-      "take": "plain"
+      "location": "theme",
+      "accept": "plain"
     }
   ]
 }

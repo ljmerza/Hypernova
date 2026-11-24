@@ -1,35 +1,35 @@
 {
-  "agent": "claude",
-  "name": "github",
+  "engine": "claude",
+  "handle": "github",
   "serverName": "tiny",
-  "version": "1.2.3",
-  "instructions": "A tiny server.",
-  "tools": [
+  "release": "1.2.3",
+  "guidance": "A tiny server.",
+  "functions": [
     {
-      "name": "echo",
-      "description": "Says back what it is sent. Docs: https://x.example/d?key=•••",
+      "handle": "echo",
+      "about": "Says back what it is sent. Docs: https://x.example/d?key=•••",
       "annotations": {
-        "title": "Echo",
-        "readOnly": true,
+        "heading": "Echo",
+        "sideEffectFree": true,
         "openWorld": false
       },
-      "params": [
+      "inputs": [
         {
-          "name": "text",
-          "type": "string",
-          "required": true,
-          "description": "What to say back"
+          "handle": "text",
+          "variety": "string",
+          "mandatory": true,
+          "about": "What to say back"
         },
         {
-          "name": "times",
-          "type": "integer",
-          "required": false,
-          "default": "1"
+          "handle": "times",
+          "variety": "integer",
+          "mandatory": false,
+          "fallback": "1"
         },
         {
-          "name": "mode",
-          "type": "one of",
-          "required": false,
+          "handle": "mode",
+          "variety": "one of",
+          "mandatory": false,
           "choices": [
             "plain",
             "loud"
@@ -39,29 +39,29 @@
       "schema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"text\": {\n      \"type\": \"string\",\n      \"description\": \"What to say back\"\n    },\n    \"times\": {\n      \"type\": \"integer\",\n      \"default\": 1\n    },\n    \"mode\": {\n      \"enum\": [\n        \"plain\",\n        \"loud\"\n      ]\n    }\n  },\n  \"required\": [\n    \"text\"\n  ]\n}"
     },
     {
-      "name": "wipe",
-      "description": "Pretends to wipe something.",
+      "handle": "wipe",
+      "about": "Pretends to wipe something.",
       "annotations": {
         "destructive": true,
         "idempotent": true
       },
-      "params": [],
+      "inputs": [],
       "schema": "{\n  \"type\": \"object\",\n  \"properties\": {}\n}"
     }
   ],
-  "prompts": [
+  "drafts": [
     {
-      "name": "hello",
-      "description": "Greets.",
-      "args": [
+      "handle": "hello",
+      "about": "Greets.",
+      "arguments": [
         "who"
       ]
     }
   ],
   "resources": [
     {
-      "name": "notes",
-      "description": "Some notes.",
+      "handle": "notes",
+      "about": "Some notes.",
       "uri": "tiny://notes"
     }
   ],

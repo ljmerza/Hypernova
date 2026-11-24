@@ -1,5 +1,5 @@
 {
-  "ok": true,
-  "name": "mine",
-  "state": "name-only"
+  "success": true,
+  "handle": "mine",
+  "condition": "name-only"
 }

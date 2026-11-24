@@ -1,10 +1,10 @@
 {
   "status": 409,
-  "error": {
-    "code": "confirm_switch",
-    "message": "Claude Code asked before changing the effort, and the effort stays as it was: Change effort level? Your next response will be slower and use more tokens. This conversation is cached for the current effort level. Switching to low means the full history gets re-read.",
-    "title": "Change effort level?",
-    "warning": [
+  "refusal": {
+    "cause": "confirm_switch",
+    "sentence": "Claude Code asked before changing the effort, and the effort stays as it was: Change effort level? Your next response will be slower and use more tokens. This conversation is cached for the current effort level. Switching to low means the full history gets re-read.",
+    "heading": "Change effort level?",
+    "caution": [
       "Your next response will be slower and use more tokens",
       "This conversation is cached for the current effort level. Switching to low means the full history gets re-read."
     ]

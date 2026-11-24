@@ -1,10 +1,10 @@
 {
-  "permissions": {
-    "sources": [
+  "rulesInForce": {
+    "settingFiles": [
       {
-        "source": "local",
-        "path": "/home/me/Projects/app-parser-fix/.claude/settings.local.json",
-        "state": "missing",
+        "layer": "local",
+        "settingsAt": "/home/me/Projects/app-parser-fix/.claude/settings.local.json",
+        "condition": "absent",
         "allow": [],
         "ask": [],
         "deny": [],
@@ -13,9 +13,9 @@
         "clipped": false
       },
       {
-        "source": "project",
-        "path": "/home/me/Projects/app-parser-fix/.claude/settings.json",
-        "state": "ok",
+        "layer": "project",
+        "settingsAt": "/home/me/Projects/app-parser-fix/.claude/settings.json",
+        "condition": "fine",
         "allow": [
           "Bash(npm test *)"
         ],
@@ -28,9 +28,9 @@
         "clipped": false
       },
       {
-        "source": "user",
-        "path": "/tmp/hn/claude/settings.json",
-        "state": "ok",
+        "layer": "user",
+        "settingsAt": "/tmp/hn/claude/settings.json",
+        "condition": "fine",
         "allow": [],
         "ask": [
           "Bash(git push *)"

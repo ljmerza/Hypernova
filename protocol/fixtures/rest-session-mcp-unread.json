@@ -1,11 +1,11 @@
 {
-  "agent": "claude",
-  "kind": "terminal",
-  "folder": "folder-app-parser-fix",
-  "live": true,
-  "servers": [],
-  "unread": {
-    "code": "typing",
-    "words": "There’s unsent text in this session’s terminal on the server. Send or clear it there first."
+  "engine": "claude",
+  "category": "tty",
+  "directory": "folder-app-parser-fix",
+  "fromRunning": true,
+  "connections": [],
+  "missedNote": {
+    "cause": "unsent_text",
+    "phrase": "There’s unsent text in this session’s terminal on the server. Send or clear it there first."
   }
 }

@@ -1,6 +1,6 @@
 {
-  "ok": true,
-  "agent": "claude",
-  "key": "verbose",
-  "hash": "file-hash"
+  "success": true,
+  "engine": "claude",
+  "field": "verbose",
+  "digest": "file-hash"
 }

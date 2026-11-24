@@ -1,26 +1,26 @@
 {
-  "agent": "codex",
-  "name": "web",
+  "engine": "codex",
+  "handle": "web",
   "serverName": "web",
-  "version": "1",
-  "tools": [
+  "release": "1",
+  "functions": [
     {
-      "name": "lookup",
-      "description": "Looks it up.",
+      "handle": "lookup",
+      "about": "Looks it up.",
       "annotations": {
-        "readOnly": true
+        "sideEffectFree": true
       },
-      "params": [
+      "inputs": [
         {
-          "name": "q",
-          "type": "string",
-          "required": true
+          "handle": "q",
+          "variety": "string",
+          "mandatory": true
         }
       ],
       "schema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"q\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"q\"\n  ]\n}"
     }
   ],
-  "prompts": [],
+  "drafts": [],
   "resources": [],
   "moreTools": 0
 }

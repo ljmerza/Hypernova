@@ -1,29 +1,29 @@
 {
-  "projects": [
+  "workspaces": [
     {
-      "path": "/home/me/Projects/app",
-      "name": "app",
-      "lastActivityAt": 1800000000000,
-      "sessionCount": 1
+      "location": "/home/me/Projects/app",
+      "handle": "app",
+      "recentTime": 1800000000000,
+      "chatCount": 1
     },
     {
-      "path": "/home/me/Projects/app-parser-fix",
-      "name": "app-parser-fix",
-      "lastActivityAt": 1800000000000,
-      "sessionCount": 23
+      "location": "/home/me/Projects/app-parser-fix",
+      "handle": "app-parser-fix",
+      "recentTime": 1800000000000,
+      "chatCount": 23
     },
     {
-      "path": "/home/me/Projects/demo",
-      "name": "demo",
-      "lastActivityAt": 1800000000000,
-      "sessionCount": 0
+      "location": "/home/me/Projects/demo",
+      "handle": "demo",
+      "recentTime": 1800000000000,
+      "chatCount": 0
     },
     {
-      "path": "/home/me/Projects/sketchpad",
-      "name": "sketchpad",
-      "lastActivityAt": 1800000000000,
-      "sessionCount": 1
+      "location": "/home/me/Projects/sketchpad",
+      "handle": "sketchpad",
+      "recentTime": 1800000000000,
+      "chatCount": 1
     }
   ],
-  "root": "/home/me/Projects"
+  "topFolder": "/home/me/Projects"
 }

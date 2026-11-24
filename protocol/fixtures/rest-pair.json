@@ -1,8 +1,8 @@
 {
-  "token": "device-token",
-  "deviceId": "device-id",
-  "mac": {
-    "id": "mac-id",
-    "name": "server"
+  "secret": "device-token",
+  "phoneRef": "device-id",
+  "computer": {
+    "ref": "mac-id",
+    "handle": "server"
   }
 }

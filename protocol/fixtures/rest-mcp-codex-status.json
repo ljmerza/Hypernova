@@ -1,33 +1,33 @@
 {
-  "agent": "codex",
-  "folder": "home",
-  "servers": [
+  "engine": "codex",
+  "directory": "home",
+  "connectors": [
     {
-      "name": "web",
-      "status": "connected",
-      "source": "user",
+      "handle": "web",
+      "standing": "linked",
+      "comesFrom": "user",
       "serverName": "web",
-      "version": "1",
-      "tools": [
+      "release": "1",
+      "functions": [
         {
-          "name": "lookup",
-          "readOnly": true
+          "handle": "lookup",
+          "sideEffectFree": true
         }
       ]
     },
     {
-      "name": "bundled",
-      "status": "connected",
-      "source": "plugin",
+      "handle": "bundled",
+      "standing": "linked",
+      "comesFrom": "plugin",
       "serverName": "b",
-      "version": "1",
-      "tools": []
+      "release": "1",
+      "functions": []
     },
     {
-      "name": "fetch",
-      "status": "disabled",
-      "source": "user",
-      "tools": []
+      "handle": "fetch",
+      "standing": "disabled",
+      "comesFrom": "user",
+      "functions": []
     }
   ]
 }

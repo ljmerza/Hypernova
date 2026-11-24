@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "key_not_editable",
-    "message": "That setting can’t be changed from a phone."
+  "refusal": {
+    "cause": "key_not_editable",
+    "sentence": "That setting can’t be changed from a phone."
   }
 }

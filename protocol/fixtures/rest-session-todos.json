@@ -1,23 +1,23 @@
 {
-  "todos": [
+  "checklist": [
     {
-      "id": "1",
-      "text": "Trim the input",
-      "active": "Trimming the input",
-      "status": "completed"
+      "ref": "1",
+      "content": "Trim the input",
+      "ongoing": "Trimming the input",
+      "standing": "completed"
     },
     {
-      "id": "2",
-      "text": "Run the tests",
-      "active": "Running the tests",
-      "status": "in_progress"
+      "ref": "2",
+      "content": "Run the tests",
+      "ongoing": "Running the tests",
+      "standing": "in_progress"
     },
     {
-      "id": "3",
-      "text": "Update the docs",
-      "active": "Updating the docs",
-      "status": "pending"
+      "ref": "3",
+      "content": "Update the docs",
+      "ongoing": "Updating the docs",
+      "standing": "pending"
     }
   ],
-  "updatedAt": 1800000000000
+  "revisedTime": 1800000000000
 }

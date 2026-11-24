@@ -1,22 +1,22 @@
 {
-  "agent": "claude",
-  "kind": "watched",
-  "folder": "folder-app-parser-fix",
-  "live": false,
-  "servers": [
+  "engine": "claude",
+  "category": "watched",
+  "directory": "folder-app-parser-fix",
+  "fromRunning": false,
+  "connections": [
     {
-      "name": "github",
-      "status": "connected",
-      "source": "user",
+      "handle": "github",
+      "standing": "linked",
+      "comesFrom": "user",
       "toolCount": 2,
-      "tools": [
+      "functions": [
         {
-          "name": "create_issue",
+          "handle": "create_issue",
           "destructive": true
         },
         {
-          "name": "list_issues",
-          "readOnly": true,
+          "handle": "list_issues",
+          "sideEffectFree": true,
           "openWorld": true
         }
       ],
@@ -24,22 +24,22 @@
       "signIn": false
     },
     {
-      "name": "plugin:context7:context7",
-      "status": "needs-auth",
-      "source": "plugin",
+      "handle": "plugin:context7:context7",
+      "standing": "needs-auth",
+      "comesFrom": "plugin",
       "toolCount": 0,
-      "tools": [],
+      "functions": [],
       "actions": [],
       "signIn": false
     },
     {
-      "name": "docs",
-      "status": "waiting",
-      "source": "project",
+      "handle": "docs",
+      "standing": "queued_up",
+      "comesFrom": "project",
       "toolCount": 0,
-      "tools": [],
-      "transport": "http",
-      "host": "docs.example.com",
+      "functions": [],
+      "connectVia": "http",
+      "hostname": "docs.example.com",
       "actions": [],
       "signIn": false
     }

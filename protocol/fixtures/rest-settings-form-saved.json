@@ -1,11 +1,11 @@
 {
-  "ok": true,
-  "agent": "claude",
-  "key": "verbose",
-  "changed": true,
-  "hash": "file-hash",
+  "success": true,
+  "engine": "claude",
+  "field": "verbose",
+  "altered": true,
+  "digest": "file-hash",
   "undo": {
-    "key": "verbose",
-    "asks": false
+    "field": "verbose",
+    "wantsConfirm": false
   }
 }

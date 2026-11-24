@@ -1,4 +1,4 @@
 {
-  "termId": "term-id",
-  "url": "/v1/terms/term-id/ws?ticket=ticket"
+  "ttyRef": "term-id",
+  "link": "/v1/terms/term-id/ws?ticket=ticket"
 }

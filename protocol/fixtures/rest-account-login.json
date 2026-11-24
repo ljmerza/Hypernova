@@ -1,21 +1,21 @@
 {
-  "account": {
-    "state": "logged_out",
-    "providerId": "anthropic",
-    "plan": null,
-    "limit": null,
-    "reason": "not_logged_in",
-    "text": null,
-    "since": 1800000000000,
-    "sessionId": null,
-    "checkedAt": 1800000000000,
-    "loginExpiresAt": null,
-    "login": {
-      "state": "starting",
-      "url": null,
-      "where": "phone",
-      "method": "subscription",
-      "error": null
+  "identity": {
+    "condition": "signed_out",
+    "backendRef": "anthropic",
+    "tier": null,
+    "cap": null,
+    "cause": "signed_out",
+    "content": null,
+    "beganTime": 1800000000000,
+    "chatRef": null,
+    "verifiedTime": 1800000000000,
+    "accessLapseTime": null,
+    "signinFlow": {
+      "condition": "launching",
+      "link": null,
+      "place": "handset",
+      "signinWay": "plan_signin",
+      "trouble": null
     }
   }
 }

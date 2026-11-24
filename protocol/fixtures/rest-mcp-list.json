@@ -1,64 +1,64 @@
 {
-  "agent": "claude",
-  "state": "ok",
-  "servers": [
+  "engine": "claude",
+  "condition": "fine",
+  "connectors": [
     {
-      "name": "github",
-      "scope": "user",
-      "transport": "stdio",
-      "summary": "never-sent"
+      "handle": "github",
+      "reach": "user",
+      "connectVia": "stdio",
+      "gist": "never-sent"
     },
     {
-      "name": "home-assistant",
-      "scope": "settings",
-      "transport": "stdio",
-      "summary": "never-sent"
+      "handle": "home-assistant",
+      "reach": "config_file",
+      "connectVia": "stdio",
+      "gist": "never-sent"
     },
     {
-      "name": "db-tools",
-      "scope": "local",
-      "folder": "folder-app-parser-fix",
-      "project": "app-parser-fix",
-      "transport": "stdio",
-      "summary": "uvx"
+      "handle": "db-tools",
+      "reach": "local",
+      "directory": "folder-app-parser-fix",
+      "workspace": "app-parser-fix",
+      "connectVia": "stdio",
+      "gist": "uvx"
     },
     {
-      "name": "docs",
-      "scope": "project",
-      "folder": "folder-app-parser-fix",
-      "project": "app-parser-fix",
-      "transport": "http",
-      "approval": "pending",
-      "summary": "docs.example.com"
+      "handle": "docs",
+      "reach": "project",
+      "directory": "folder-app-parser-fix",
+      "workspace": "app-parser-fix",
+      "connectVia": "http",
+      "permit": "awaiting",
+      "gist": "docs.example.com"
     }
   ],
-  "folders": [
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     },
     {
-      "id": "folder-app-parser-fix",
-      "name": "app-parser-fix"
+      "ref": "folder-app-parser-fix",
+      "handle": "app-parser-fix"
     },
     {
-      "id": "folder-notebook",
-      "name": "notebook"
+      "ref": "folder-notebook",
+      "handle": "notebook"
     },
     {
-      "id": "folder-sketchpad",
-      "name": "sketchpad"
+      "ref": "folder-sketchpad",
+      "handle": "sketchpad"
     },
     {
-      "id": "folder-demo",
-      "name": "demo"
+      "ref": "folder-demo",
+      "handle": "demo"
     },
     {
-      "id": "folder-app",
-      "name": "app"
+      "ref": "folder-app",
+      "handle": "app"
     }
   ],
-  "hidden": 0,
+  "notShown": 0,
   "foldersNotRead": 0,
   "scopes": [
     "user",

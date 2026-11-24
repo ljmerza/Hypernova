@@ -1,6 +1,6 @@
 {
-  "t": "files",
-  "files": {
-    "browseOutsideProjects": true
+  "topic": "browsing.changed",
+  "browsing": {
+    "openBeyondWorkspaces": true
   }
 }

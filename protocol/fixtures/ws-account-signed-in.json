@@ -1,16 +1,16 @@
 {
-  "t": "account",
-  "account": {
-    "state": "ok",
-    "providerId": "anthropic",
-    "plan": "max",
-    "limit": null,
-    "reason": null,
-    "text": null,
-    "since": null,
-    "sessionId": null,
-    "checkedAt": 1800000000000,
-    "loginExpiresAt": 1800000000000,
-    "login": null
+  "topic": "identity.changed",
+  "identity": {
+    "condition": "fine",
+    "backendRef": "anthropic",
+    "tier": "max",
+    "cap": null,
+    "cause": null,
+    "content": null,
+    "beganTime": null,
+    "chatRef": null,
+    "verifiedTime": 1800000000000,
+    "accessLapseTime": 1800000000000,
+    "signinFlow": null
   }
 }

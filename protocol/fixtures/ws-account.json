@@ -1,22 +1,22 @@
 {
-  "t": "account",
-  "account": {
-    "state": "limited",
-    "providerId": "anthropic",
-    "plan": null,
-    "limit": {
-      "window": "five_hour",
-      "label": "session limit",
-      "resetsAt": 1800000000000,
-      "autoResumeAt": null,
-      "usingCredits": false
+  "topic": "identity.changed",
+  "identity": {
+    "condition": "capped",
+    "backendRef": "anthropic",
+    "tier": null,
+    "cap": {
+      "bucket": "short_window",
+      "caption": "session limit",
+      "refillTime": 1800000000000,
+      "wakeTime": null,
+      "onCredits": false
     },
-    "reason": null,
-    "text": "You've hit your session limit · resets 2am",
-    "since": 1800000000000,
-    "sessionId": "c0ffee00-0000-4000-8000-00000000beef",
-    "checkedAt": null,
-    "loginExpiresAt": null,
-    "login": null
+    "cause": null,
+    "content": "You've hit your session limit · resets 2am",
+    "beganTime": 1800000000000,
+    "chatRef": "c0ffee00-0000-4000-8000-00000000beef",
+    "verifiedTime": null,
+    "accessLapseTime": null,
+    "signinFlow": null
   }
 }

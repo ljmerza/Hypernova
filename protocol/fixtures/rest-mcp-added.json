@@ -1,6 +1,6 @@
 {
-  "ok": true,
-  "name": "tiny",
-  "scope": "user",
-  "hash": "entry-hash"
+  "success": true,
+  "handle": "tiny",
+  "reach": "user",
+  "digest": "entry-hash"
 }

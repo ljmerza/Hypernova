@@ -1,10 +1,10 @@
 {
-  "results": [
+  "hits": [
     {
-      "id": "sess-all",
-      "job": "all00001",
-      "ok": true,
-      "said": "Done all00001"
+      "ref": "sess-all",
+      "chore": "all00001",
+      "success": true,
+      "spokenText": "Done all00001"
     }
   ]
 }

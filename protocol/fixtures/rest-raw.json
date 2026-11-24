@@ -1,38 +1,38 @@
 {
-  "agent": "claude",
-  "scope": "user",
-  "where": "~/.claude/settings.json",
-  "placeholder": "<hidden on the server>",
+  "engine": "claude",
+  "reach": "user",
+  "place": "~/.claude/settings.json",
+  "maskText": "<hidden on the server>",
   "undo": null,
-  "state": "ok",
-  "hash": "file-hash",
-  "text": "{\n  \"theme\": \"dark\",\n  \"env\": { \"SECRET\": \"<hidden on the server>\" }\n}\n",
-  "hidden": 1,
-  "folder": "home",
-  "folders": [
+  "condition": "fine",
+  "digest": "file-hash",
+  "content": "{\n  \"theme\": \"dark\",\n  \"env\": { \"SECRET\": \"<hidden on the server>\" }\n}\n",
+  "notShown": 1,
+  "directory": "home",
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     },
     {
-      "id": "folder-app-parser-fix",
-      "name": "app-parser-fix"
+      "ref": "folder-app-parser-fix",
+      "handle": "app-parser-fix"
     },
     {
-      "id": "folder-notebook",
-      "name": "notebook"
+      "ref": "folder-notebook",
+      "handle": "notebook"
     },
     {
-      "id": "folder-sketchpad",
-      "name": "sketchpad"
+      "ref": "folder-sketchpad",
+      "handle": "sketchpad"
     },
     {
-      "id": "folder-demo",
-      "name": "demo"
+      "ref": "folder-demo",
+      "handle": "demo"
     },
     {
-      "id": "folder-app",
-      "name": "app"
+      "ref": "folder-app",
+      "handle": "app"
     }
   ]
 }

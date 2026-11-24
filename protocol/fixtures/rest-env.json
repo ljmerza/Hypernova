@@ -1,89 +1,89 @@
 {
-  "agent": "claude",
-  "files": [
+  "engine": "claude",
+  "documents": [
     {
-      "scope": "user",
-      "where": "~/.claude/settings.json",
-      "state": "ok",
-      "hash": "6b48b24fe6257b9d4f757355050e0f896b7ec7aa6d123050d4fbd98a0dd391db"
+      "reach": "user",
+      "place": "~/.claude/settings.json",
+      "condition": "fine",
+      "digest": "6b48b24fe6257b9d4f757355050e0f896b7ec7aa6d123050d4fbd98a0dd391db"
     },
     {
-      "scope": "project",
-      "where": "~/.claude/settings.json",
-      "state": "missing",
-      "hash": null
+      "reach": "project",
+      "place": "~/.claude/settings.json",
+      "condition": "absent",
+      "digest": null
     },
     {
-      "scope": "local",
-      "where": "~/.claude/settings.local.json",
-      "state": "missing",
-      "hash": null
+      "reach": "local",
+      "place": "~/.claude/settings.local.json",
+      "condition": "absent",
+      "digest": null
     }
   ],
   "vars": [
     {
-      "name": "SECRET",
-      "scope": "user",
-      "masked": true,
+      "handle": "SECRET",
+      "reach": "user",
+      "isHidden": true,
       "effective": true,
       "guarded": false,
-      "refused": false
+      "blockedName": false
     },
     {
-      "name": "DISABLE_TELEMETRY",
-      "scope": "user",
-      "masked": false,
-      "value": "1",
-      "flag": true,
+      "handle": "DISABLE_TELEMETRY",
+      "reach": "user",
+      "isHidden": false,
+      "setTo": "1",
+      "isToggle": true,
       "effective": true,
       "guarded": false,
-      "refused": false
+      "blockedName": false
     },
     {
-      "name": "BASH_MAX_OUTPUT_LENGTH",
-      "scope": "user",
-      "masked": false,
-      "value": "30000",
+      "handle": "BASH_MAX_OUTPUT_LENGTH",
+      "reach": "user",
+      "isHidden": false,
+      "setTo": "30000",
       "effective": true,
       "guarded": false,
-      "refused": false
+      "blockedName": false
     },
     {
-      "name": "PATH",
-      "scope": "user",
-      "masked": false,
-      "value": "/opt/bin:/usr/bin",
+      "handle": "PATH",
+      "reach": "user",
+      "isHidden": false,
+      "setTo": "/opt/bin:/usr/bin",
       "effective": true,
       "guarded": true,
-      "refused": false
+      "blockedName": false
     }
   ],
-  "hidden": 0,
-  "folder": "home",
-  "folders": [
+  "notShown": 0,
+  "directory": "home",
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     },
     {
-      "id": "folder-app-parser-fix",
-      "name": "app-parser-fix"
+      "ref": "folder-app-parser-fix",
+      "handle": "app-parser-fix"
     },
     {
-      "id": "folder-notebook",
-      "name": "notebook"
+      "ref": "folder-notebook",
+      "handle": "notebook"
     },
     {
-      "id": "folder-sketchpad",
-      "name": "sketchpad"
+      "ref": "folder-sketchpad",
+      "handle": "sketchpad"
     },
     {
-      "id": "folder-demo",
-      "name": "demo"
+      "ref": "folder-demo",
+      "handle": "demo"
     },
     {
-      "id": "folder-app",
-      "name": "app"
+      "ref": "folder-app",
+      "handle": "app"
     }
   ],
   "undo": null

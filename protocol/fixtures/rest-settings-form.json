@@ -1,244 +1,244 @@
 {
-  "agent": "claude",
-  "scope": "user",
-  "source": {
-    "from": "SchemaStore (https://github.com/SchemaStore/schemastore)",
+  "engine": "claude",
+  "reach": "user",
+  "comesFrom": {
+    "startPoint": "SchemaStore (https://github.com/SchemaStore/schemastore)",
     "licence": "Apache-2.0",
     "fetched": "2026-11-04",
     "checkedAgainst": "Claude Code 2.1.318"
   },
-  "placeholder": "<hidden on the server>",
-  "state": "ok",
-  "hash": "file-hash",
+  "maskText": "<hidden on the server>",
+  "condition": "fine",
+  "digest": "file-hash",
   "whyNot": null,
   "undo": null,
-  "rows": [
+  "fields": [
     {
-      "key": "permissions.allow",
+      "field": "permissions.allow",
       "group": "perms",
       "groupTitle": "Permissions and safety",
-      "title": "Allow",
-      "description": "List of permission rules for allowed operations",
-      "asks": null,
-      "control": "link",
-      "state": "opaque",
+      "heading": "Allow",
+      "about": "List of permission rules for allowed operations",
+      "wantsConfirm": null,
+      "widget": "jump",
+      "condition": "opaque",
       "removable": false,
-      "screen": "rules"
+      "page": "policy_lists"
     },
     {
-      "key": "permissions.defaultMode",
+      "field": "permissions.defaultMode",
       "group": "perms",
       "groupTitle": "Permissions and safety",
-      "title": "Default mode",
-      "description": "Default permission mode.\n\"default\": prompts on first use.\nUNDOCUMENTED. \"manual\": accepted alias for \"default\" (the CLI/VS Code/JetBrains UI now labels this mode \"Manual\" as of v2.1.200; permission-modes.md has not yet been updated to mention it).\n\"acceptEdits\": auto-accepts file edits.\n\"plan\": read-only, no modifications.\nUNDOCUMENTED. \"delegate\": coordination-only for agent team leads (agent teams are experimental; enable via CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS).\n\"dontAsk\": auto-denies unless pre-approved via permissions.\n\"bypassPermissions\": skips all prompts (use only in isolated environ…",
-      "asks": null,
-      "applies": "new_sessions",
-      "control": "pick",
-      "state": "set",
+      "heading": "Default mode",
+      "about": "Default permission mode.\n\"default\": prompts on first use.\nUNDOCUMENTED. \"manual\": accepted alias for \"default\" (the CLI/VS Code/JetBrains UI now labels this mode \"Manual\" as of v2.1.200; permission-modes.md has not yet been updated to mention it).\n\"acceptEdits\": auto-accepts file edits.\n\"plan\": read-only, no modifications.\nUNDOCUMENTED. \"delegate\": coordination-only for agent team leads (agent teams are experimental; enable via CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS).\n\"dontAsk\": auto-denies unless pre-approved via permissions.\n\"bypassPermissions\": skips all prompts (use only in isolated environ…",
+      "wantsConfirm": null,
+      "takesEffect": "new_chats",
+      "widget": "choose_one",
+      "condition": "applied",
       "removable": true,
-      "of": [
+      "choicesList": [
         {
-          "value": "plan",
-          "asks": null
+          "setTo": "plan",
+          "wantsConfirm": null
         },
         {
-          "value": "default",
-          "asks": null
+          "setTo": "default",
+          "wantsConfirm": null
         },
         {
-          "value": "dontAsk",
-          "asks": null
+          "setTo": "dontAsk",
+          "wantsConfirm": null
         },
         {
-          "value": "acceptEdits",
-          "asks": null
+          "setTo": "acceptEdits",
+          "wantsConfirm": null
         },
         {
-          "value": "auto",
-          "asks": null
+          "setTo": "auto",
+          "wantsConfirm": null
         }
       ],
-      "value": "bypassPermissions"
+      "setTo": "bypassPermissions"
     },
     {
-      "key": "env",
+      "field": "env",
       "group": "commands",
       "groupTitle": "Commands that run",
-      "title": "Env",
-      "description": "Environment variables to set for Claude Code sessions. Many environment variables provide settings dimensions not available as dedicated settings.json properties (e.g., thinking tokens, prompt caching, bash timeouts, shell configuration).",
-      "asks": null,
-      "control": "link",
-      "state": "opaque",
+      "heading": "Env",
+      "about": "Environment variables to set for Claude Code sessions. Many environment variables provide settings dimensions not available as dedicated settings.json properties (e.g., thinking tokens, prompt caching, bash timeouts, shell configuration).",
+      "wantsConfirm": null,
+      "widget": "jump",
+      "condition": "opaque",
       "removable": false,
-      "screen": "env"
+      "page": "variables"
     },
     {
-      "key": "apiKeyHelper",
+      "field": "apiKeyHelper",
       "group": "auth",
       "groupTitle": "Sign-in and credentials",
-      "title": "Api key helper",
-      "description": "Path to a script that outputs authentication values.",
-      "asks": "runs",
-      "control": "text",
-      "state": "set",
+      "heading": "Api key helper",
+      "about": "Path to a script that outputs authentication values.",
+      "wantsConfirm": "executes",
+      "widget": "typed",
+      "condition": "applied",
       "removable": true,
-      "rules": {
+      "policies": {
         "minLength": 1
       },
-      "value": "<hidden on the server>",
-      "hidden": 1
+      "setTo": "<hidden on the server>",
+      "notShown": 1
     },
     {
-      "key": "availableModels",
+      "field": "availableModels",
       "group": "models",
       "groupTitle": "Models",
-      "title": "Available models",
-      "description": "Restrict which models users can select. When defined at multiple settings levels (user, project, etc.), arrays are merged and deduplicated.",
-      "asks": null,
-      "control": "list",
-      "state": "set",
+      "heading": "Available models",
+      "about": "Restrict which models users can select. When defined at multiple settings levels (user, project, etc.), arrays are merged and deduplicated.",
+      "wantsConfirm": null,
+      "widget": "multi",
+      "condition": "applied",
       "removable": true,
-      "value": [
+      "setTo": [
         "opus"
       ]
     },
     {
-      "key": "cleanupPeriodDays",
+      "field": "cleanupPeriodDays",
       "group": "sessions",
       "groupTitle": "Sessions and context",
-      "title": "Cleanup period days",
-      "description": "Number of days to retain sessions, orphaned subagent worktrees, tasks, shell snapshots, and backups. Minimum is 1; setting 0 is rejected with a validation error.",
-      "asks": null,
-      "control": "number",
-      "state": "set",
+      "heading": "Cleanup period days",
+      "about": "Number of days to retain sessions, orphaned subagent worktrees, tasks, shell snapshots, and backups. Minimum is 1; setting 0 is rejected with a validation error.",
+      "wantsConfirm": null,
+      "widget": "number",
+      "condition": "applied",
       "removable": true,
-      "default": 30,
-      "rules": {
+      "fallback": 30,
+      "policies": {
         "integer": true,
-        "min": 1
+        "lower": 1
       },
-      "value": 30
+      "setTo": 30
     },
     {
-      "key": "attribution",
+      "field": "attribution",
       "group": "git",
       "groupTitle": "Git and attribution",
-      "title": "Attribution",
-      "description": "Customize attribution for git commits and pull requests.",
-      "asks": null,
-      "control": "json",
-      "state": "set",
+      "heading": "Attribution",
+      "about": "Customize attribution for git commits and pull requests.",
+      "wantsConfirm": null,
+      "widget": "freeform",
+      "condition": "applied",
       "removable": true,
-      "value": {
+      "setTo": {
         "commit": "a"
       },
-      "text": "{\n  \"commit\": \"a\"\n}"
+      "content": "{\n  \"commit\": \"a\"\n}"
     },
     {
-      "key": "editorMode",
+      "field": "editorMode",
       "group": "look",
       "groupTitle": "Look and feel",
-      "title": "Editor mode",
-      "description": "Key binding mode for the input prompt: \"normal\" or \"vim\". Appears in /config as Editor mode.",
-      "asks": null,
-      "control": "pick",
-      "state": "unset",
+      "heading": "Editor mode",
+      "about": "Key binding mode for the input prompt: \"normal\" or \"vim\". Appears in /config as Editor mode.",
+      "wantsConfirm": null,
+      "widget": "choose_one",
+      "condition": "unset",
       "removable": false,
-      "default": "normal",
-      "of": [
+      "fallback": "normal",
+      "choicesList": [
         {
-          "value": "normal",
-          "asks": null
+          "setTo": "normal",
+          "wantsConfirm": null
         },
         {
-          "value": "vim",
-          "asks": null
+          "setTo": "vim",
+          "wantsConfirm": null
         }
       ]
     },
     {
-      "key": "theme",
+      "field": "theme",
       "group": "look",
       "groupTitle": "Look and feel",
-      "title": "Theme",
-      "description": "Color theme for the interface: auto, dark, light, the daltonized variants (deuteranopia-friendly), the ansi variants (16-color terminals), or a custom theme reference such as custom:<slug> or custom:<plugin-name>:<slug>.",
-      "asks": null,
-      "control": "pick",
-      "state": "set",
+      "heading": "Theme",
+      "about": "Color theme for the interface: auto, dark, light, the daltonized variants (deuteranopia-friendly), the ansi variants (16-color terminals), or a custom theme reference such as custom:<slug> or custom:<plugin-name>:<slug>.",
+      "wantsConfirm": null,
+      "widget": "choose_one",
+      "condition": "applied",
       "removable": true,
-      "default": "dark",
-      "of": [
+      "fallback": "dark",
+      "choicesList": [
         {
-          "value": "auto",
-          "asks": null
+          "setTo": "auto",
+          "wantsConfirm": null
         },
         {
-          "value": "dark",
-          "asks": null
+          "setTo": "dark",
+          "wantsConfirm": null
         },
         {
-          "value": "light",
-          "asks": null
+          "setTo": "light",
+          "wantsConfirm": null
         },
         {
-          "value": "dark-daltonized",
-          "asks": null
+          "setTo": "dark-daltonized",
+          "wantsConfirm": null
         },
         {
-          "value": "light-daltonized",
-          "asks": null
+          "setTo": "light-daltonized",
+          "wantsConfirm": null
         },
         {
-          "value": "dark-ansi",
-          "asks": null
+          "setTo": "dark-ansi",
+          "wantsConfirm": null
         },
         {
-          "value": "light-ansi",
-          "asks": null
+          "setTo": "light-ansi",
+          "wantsConfirm": null
         }
       ],
-      "value": "dark"
+      "setTo": "dark"
     },
     {
-      "key": "verbose",
+      "field": "verbose",
       "group": "look",
       "groupTitle": "Look and feel",
-      "title": "Verbose",
-      "description": "Show full tool output instead of truncated summaries. The --verbose flag overrides this for a single session. Requires Claude Code v2.1.119 or later.",
-      "asks": null,
-      "control": "switch",
-      "state": "set",
+      "heading": "Verbose",
+      "about": "Show full tool output instead of truncated summaries. The --verbose flag overrides this for a single session. Requires Claude Code v2.1.119 or later.",
+      "wantsConfirm": null,
+      "widget": "toggle",
+      "condition": "applied",
       "removable": true,
-      "default": false,
-      "value": true
+      "fallback": false,
+      "setTo": true
     },
     {
-      "key": "allowManagedHooksOnly",
+      "field": "allowManagedHooksOnly",
       "group": "managed",
       "groupTitle": "For managed installs",
-      "title": "Allow managed hooks only",
-      "description": "(Managed settings only) Prevent loading of user, project, and plugin hooks. Only allows managed hooks and SDK hooks.",
-      "asks": "unknown",
-      "control": "readonly",
-      "state": "set",
+      "heading": "Allow managed hooks only",
+      "about": "(Managed settings only) Prevent loading of user, project, and plugin hooks. Only allows managed hooks and SDK hooks.",
+      "wantsConfirm": "unclear",
+      "widget": "readonly",
+      "condition": "applied",
       "removable": false,
-      "value": true,
-      "readOnly": "managed",
-      "text": "true"
+      "setTo": true,
+      "fixed": "org_policy",
+      "content": "true"
     },
     {
-      "key": "laterKey",
+      "field": "laterKey",
       "group": "other",
       "groupTitle": "Other",
-      "title": "Later key",
-      "description": "",
-      "asks": "unknown",
-      "control": "json",
-      "state": "set",
+      "heading": "Later key",
+      "about": "",
+      "wantsConfirm": "unclear",
+      "widget": "freeform",
+      "condition": "applied",
       "removable": true,
       "notInSchema": true,
-      "value": 1,
-      "text": "1"
+      "setTo": 1,
+      "content": "1"
     }
   ],
   "hiddenKeys": 0

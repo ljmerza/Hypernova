@@ -1,18 +1,18 @@
 {
-  "agent": "claude",
-  "name": "docs",
-  "scope": "project",
-  "folder": "folder-app-parser-fix",
-  "project": "app-parser-fix",
-  "where": "app-parser-fix/.mcp.json",
-  "transport": "http",
+  "engine": "claude",
+  "handle": "docs",
+  "reach": "project",
+  "directory": "folder-app-parser-fix",
+  "workspace": "app-parser-fix",
+  "place": "app-parser-fix/.mcp.json",
+  "connectVia": "http",
   "envNames": [],
   "headerNames": [
     "Authorization"
   ],
-  "hidden": 0,
-  "url": "https://•••@docs.example.com/mcp?key=•••",
-  "approval": "pending",
-  "hash": "entry-hash",
+  "notShown": 0,
+  "link": "https://•••@docs.example.com/mcp?key=•••",
+  "permit": "awaiting",
+  "digest": "entry-hash",
   "editable": true
 }

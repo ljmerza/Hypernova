@@ -1,7 +1,7 @@
 {
   "status": 403,
-  "error": {
-    "code": "confirm_run",
-    "message": "Updating a plugin runs someone else’s code on the server. Confirm it first."
+  "refusal": {
+    "cause": "confirm_run",
+    "sentence": "Updating a plugin runs someone else’s code on the server. Confirm it first."
   }
 }

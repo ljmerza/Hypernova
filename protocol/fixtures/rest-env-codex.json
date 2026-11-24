@@ -1,40 +1,40 @@
 {
-  "agent": "codex",
-  "files": [
+  "engine": "codex",
+  "documents": [
     {
-      "scope": "user",
-      "where": "~/.codex/config.toml",
-      "state": "ok",
-      "hash": "sha256:abc"
+      "reach": "user",
+      "place": "~/.codex/config.toml",
+      "condition": "fine",
+      "digest": "sha256:abc"
     }
   ],
   "vars": [
     {
-      "name": "HN_FLAG",
-      "scope": "user",
-      "masked": false,
-      "value": "true",
-      "flag": true,
+      "handle": "HN_FLAG",
+      "reach": "user",
+      "isHidden": false,
+      "setTo": "true",
+      "isToggle": true,
       "effective": true,
       "guarded": false,
-      "refused": false
+      "blockedName": false
     },
     {
-      "name": "API_KEY",
-      "scope": "user",
-      "masked": true,
+      "handle": "API_KEY",
+      "reach": "user",
+      "isHidden": true,
       "effective": true,
       "guarded": false,
-      "refused": false
+      "blockedName": false
     }
   ],
-  "hidden": 0,
+  "notShown": 0,
   "undo": null,
-  "folder": "home",
-  "folders": [
+  "directory": "home",
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     }
   ]
 }

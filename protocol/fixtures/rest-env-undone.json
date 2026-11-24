@@ -1,6 +1,6 @@
 {
-  "ok": true,
-  "name": "DISABLE_TELEMETRY",
-  "scope": "user",
-  "hash": "file-hash"
+  "success": true,
+  "handle": "DISABLE_TELEMETRY",
+  "reach": "user",
+  "digest": "file-hash"
 }

@@ -1,30 +1,30 @@
 {
-  "blocked": [
+  "stoppedCalls": [
     {
-      "id": "00000000-0000-4000-8000-000000000001",
-      "sessionId": "sess-blocked",
-      "tool": "Bash",
-      "target": "git push origin main",
-      "input": {
+      "ref": "00000000-0000-4000-8000-000000000001",
+      "chatRef": "sess-blocked",
+      "function": "Bash",
+      "aim": "git push origin main",
+      "toolArgs": {
         "command": "git push origin main"
       },
-      "reason": "auto_mode",
-      "why": "Pushes to the default branch",
-      "at": 1800000000000,
-      "toolUseId": "toolu_blk1"
+      "cause": "auto_mode",
+      "because": "Pushes to the default branch",
+      "moment": 1800000000000,
+      "callRef": "toolu_blk1"
     },
     {
-      "id": "00000000-0000-4000-8000-000000000002",
-      "sessionId": "sess-blocked",
-      "tool": "WebFetch",
-      "target": "https://example.com/spec",
-      "input": {
+      "ref": "00000000-0000-4000-8000-000000000002",
+      "chatRef": "sess-blocked",
+      "function": "WebFetch",
+      "aim": "https://example.com/spec",
+      "toolArgs": {
         "url": "https://example.com/spec"
       },
-      "reason": "auto_mode",
-      "why": null,
-      "at": 1800000000000,
-      "toolUseId": "toolu_blk2"
+      "cause": "auto_mode",
+      "because": null,
+      "moment": 1800000000000,
+      "callRef": "toolu_blk2"
     }
   ]
 }

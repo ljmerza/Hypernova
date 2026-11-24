@@ -1,29 +1,29 @@
 {
-  "t": "workflow",
-  "workflow": {
-    "id": "wf_0a1b2c3d-4e5",
-    "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-    "toolUseId": "toolu_wf",
-    "taskId": "w1a2b3c4d",
-    "name": "parser-survey",
-    "summary": "Survey the parser, then fix it",
-    "status": "running",
-    "phases": [
+  "topic": "pipeline.changed",
+  "pipeline": {
+    "ref": "wf_0a1b2c3d-4e5",
+    "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+    "callRef": "toolu_wf",
+    "backgroundRef": "w1a2b3c4d",
+    "handle": "parser-survey",
+    "gist": "Survey the parser, then fix it",
+    "progress": "in_flight",
+    "stages": [
       {
-        "title": "Survey",
-        "detail": "Read the code"
+        "heading": "Survey",
+        "subline": "Read the code"
       },
       {
-        "title": "Implement",
-        "detail": null
+        "heading": "Implement",
+        "subline": null
       }
     ],
-    "agentCount": 1,
-    "done": 1,
-    "failed": 0,
-    "startedAt": 1800000000000,
-    "endedAt": null,
-    "tokens": null,
-    "toolUses": null
+    "workerCount": 1,
+    "finishedCount": 1,
+    "brokeCount": 0,
+    "launchTime": 1800000000000,
+    "closeTime": null,
+    "units": null,
+    "callCount": null
   }
 }

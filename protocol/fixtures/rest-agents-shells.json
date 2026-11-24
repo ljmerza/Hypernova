@@ -1,42 +1,42 @@
 {
-  "agents": [],
-  "workflows": [],
-  "shells": [
+  "workers": [],
+  "pipelines": [],
+  "processes": [
     {
-      "id": "bgone0003",
-      "sessionId": "sess-shells",
-      "toolUseId": "toolu_shell3",
-      "kind": "shell",
-      "command": "sleep 600",
-      "description": "Sleep",
-      "status": "unknown",
-      "startedAt": 1800000000000,
-      "endedAt": null,
-      "exitCode": null
+      "ref": "bgone0003",
+      "chatRef": "sess-shells",
+      "callRef": "toolu_shell3",
+      "category": "process",
+      "invocation": "sleep 600",
+      "about": "Sleep",
+      "progress": "unclear",
+      "launchTime": 1800000000000,
+      "closeTime": null,
+      "exitStatus": null
     },
     {
-      "id": "bbuild002",
-      "sessionId": "sess-shells",
-      "toolUseId": "toolu_shell2",
-      "kind": "shell",
-      "command": "./gradlew assembleDebug",
-      "description": "Build the app",
-      "status": "error",
-      "startedAt": 1800000000000,
-      "endedAt": 1800000000000,
-      "exitCode": 3
+      "ref": "bbuild002",
+      "chatRef": "sess-shells",
+      "callRef": "toolu_shell2",
+      "category": "process",
+      "invocation": "./gradlew assembleDebug",
+      "about": "Build the app",
+      "progress": "broke",
+      "launchTime": 1800000000000,
+      "closeTime": 1800000000000,
+      "exitStatus": 3
     },
     {
-      "id": "bserver01",
-      "sessionId": "sess-shells",
-      "toolUseId": "toolu_shell1",
-      "kind": "shell",
-      "command": "API_TOKEN=••• npm run dev",
-      "description": "Dev server",
-      "status": "running",
-      "startedAt": 1800000000000,
-      "endedAt": null,
-      "exitCode": null
+      "ref": "bserver01",
+      "chatRef": "sess-shells",
+      "callRef": "toolu_shell1",
+      "category": "process",
+      "invocation": "API_TOKEN=••• npm run dev",
+      "about": "Dev server",
+      "progress": "in_flight",
+      "launchTime": 1800000000000,
+      "closeTime": null,
+      "exitStatus": null
     }
   ]
 }

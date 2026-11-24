@@ -1,36 +1,36 @@
 {
-  "agent": "claude",
-  "id": "hello@testmp",
-  "skills": [
+  "engine": "claude",
+  "ref": "hello@testmp",
+  "abilities": [
     "greet",
     "hi"
   ],
-  "agents": [
+  "workers": [
     "helper"
   ],
-  "hooks": [
+  "scriptCount": [
     "SessionStart"
   ],
   "mcpServers": [
     "hellomcp"
   ],
   "lspServers": [],
-  "commands": [],
+  "shortcuts": [],
   "alwaysOnTokens": 17,
-  "description": "A test plugin",
-  "options": [
+  "about": "A test plugin",
+  "alternatives": [
     {
-      "key": "api_token",
+      "field": "api_token",
       "sensitive": true,
-      "set": true,
-      "title": "API token"
+      "applied": true,
+      "heading": "API token"
     },
     {
-      "key": "region",
+      "field": "region",
       "sensitive": false,
-      "set": true,
-      "title": "Region",
-      "value": "eu"
+      "applied": true,
+      "heading": "Region",
+      "setTo": "eu"
     }
   ]
 }

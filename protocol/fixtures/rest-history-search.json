@@ -1,21 +1,21 @@
 {
-  "results": [
+  "hits": [
     {
-      "id": "c0ffee00-0000-4000-8000-00000000c0de",
+      "ref": "c0ffee00-0000-4000-8000-00000000c0de",
       "snippet": "Fix the parser so it trims its input",
-      "marks": [
+      "highlights": [
         {
-          "start": 8,
-          "end": 14
+          "begin": 8,
+          "finish": 14
         },
         {
-          "start": 21,
-          "end": 26
+          "begin": 21,
+          "finish": 26
         }
       ],
-      "role": "user",
-      "matches": 3
+      "speaker": "user",
+      "hitCount": 3
     }
   ],
-  "partial": false
+  "incomplete": false
 }

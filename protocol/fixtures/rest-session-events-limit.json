@@ -1,18 +1,18 @@
 {
-  "events": [
+  "posts": [
     {
-      "id": "l1",
-      "kind": "user",
-      "ts": 1800000000000,
-      "text": "Port the plugin"
+      "ref": "l1",
+      "category": "user",
+      "stamp": 1800000000000,
+      "content": "Port the plugin"
     },
     {
-      "id": "l2",
-      "kind": "notice",
-      "ts": 1800000000000,
-      "text": "You've hit your session limit · resets 2am",
-      "tone": "warn",
-      "blocker": "limit"
+      "ref": "l2",
+      "category": "heads_up",
+      "stamp": 1800000000000,
+      "content": "You've hit your session limit · resets 2am",
+      "mood": "alert",
+      "holdup": "cap_hit"
     }
   ]
 }

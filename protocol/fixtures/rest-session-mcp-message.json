@@ -1,61 +1,61 @@
 {
-  "agent": "claude",
-  "kind": "terminal",
-  "folder": "folder-app-parser-fix",
-  "live": true,
-  "servers": [
+  "engine": "claude",
+  "category": "tty",
+  "directory": "folder-app-parser-fix",
+  "fromRunning": true,
+  "connections": [
     {
-      "name": "gate",
-      "status": "failed",
-      "source": "local",
+      "handle": "gate",
+      "standing": "broke",
+      "comesFrom": "local",
       "toolCount": null,
       "actions": [
         "reconnect",
-        "disable"
+        "switch_off"
       ],
       "signIn": false
     },
     {
-      "name": "gate403",
-      "status": "needs-auth",
-      "source": "local",
+      "handle": "gate403",
+      "standing": "needs-auth",
+      "comesFrom": "local",
       "toolCount": null,
       "serverMessage": "This server only accepts connections from approved clients. Your client was refused because its token expired on 2026-11-01; sign in again at https://auth.example.test/login?api_key [redacted] and then reconnect. Token presented: --token •••",
       "actions": [
         "reconnect",
-        "disable"
+        "switch_off"
       ],
       "signIn": true
     },
     {
-      "name": "gatelong",
-      "status": "failed",
-      "source": "local",
+      "handle": "gatelong",
+      "standing": "broke",
+      "comesFrom": "local",
       "toolCount": null,
       "actions": [
         "reconnect",
-        "disable"
+        "switch_off"
       ],
       "signIn": false
     },
     {
-      "name": "tiny",
-      "status": "connected",
-      "source": "local",
+      "handle": "tiny",
+      "standing": "linked",
+      "comesFrom": "local",
       "toolCount": 1,
       "actions": [
         "reconnect",
-        "disable"
+        "switch_off"
       ],
       "signIn": false
     },
     {
-      "name": "docs",
-      "status": "waiting",
-      "source": "project",
+      "handle": "docs",
+      "standing": "queued_up",
+      "comesFrom": "project",
       "toolCount": null,
-      "transport": "http",
-      "host": "docs.example.com",
+      "connectVia": "http",
+      "hostname": "docs.example.com",
       "actions": [],
       "signIn": false
     }

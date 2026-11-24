@@ -1,13 +1,13 @@
 {
-  "agent": "claude",
-  "total": 1,
-  "plugins": [
+  "engine": "claude",
+  "count": 1,
+  "extensions": [
     {
-      "id": "hello@testmp",
-      "description": "A test plugin",
+      "ref": "hello@testmp",
+      "about": "A test plugin",
       "marketplace": "testmp",
-      "version": "1.0.0",
-      "source": "./plugins/hello"
+      "release": "1.0.0",
+      "comesFrom": "./plugins/hello"
     }
   ]
 }

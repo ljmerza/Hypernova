@@ -1,29 +1,29 @@
 {
-  "path": "/home/me/Projects",
-  "parent": "/home/me",
-  "home": "/home/me",
-  "folders": [
+  "location": "/home/me/Projects",
+  "spawnedBy": "/home/me",
+  "userDir": "/home/me",
+  "directories": [
     {
-      "name": "app",
-      "path": "/home/me/Projects/app"
+      "handle": "app",
+      "location": "/home/me/Projects/app"
     },
     {
-      "name": "app-parser-fix",
-      "path": "/home/me/Projects/app-parser-fix"
+      "handle": "app-parser-fix",
+      "location": "/home/me/Projects/app-parser-fix"
     },
     {
-      "name": "demo",
-      "path": "/home/me/Projects/demo"
+      "handle": "demo",
+      "location": "/home/me/Projects/demo"
     },
     {
-      "name": "notebook",
-      "path": "/home/me/Projects/notebook"
+      "handle": "notebook",
+      "location": "/home/me/Projects/notebook"
     },
     {
-      "name": "sketchpad",
-      "path": "/home/me/Projects/sketchpad"
+      "handle": "sketchpad",
+      "location": "/home/me/Projects/sketchpad"
     }
   ],
-  "truncated": false,
-  "total": 5
+  "cutShort": false,
+  "count": 5
 }

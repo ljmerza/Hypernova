@@ -1,7 +1,7 @@
 {
   "status": 400,
-  "error": {
-    "code": "bad_json",
-    "message": "Line 2, column 3: that isn’t valid JSON. Nothing was written."
+  "refusal": {
+    "cause": "unparsable_text",
+    "sentence": "Line 2, column 3: that isn’t valid JSON. Nothing was written."
   }
 }

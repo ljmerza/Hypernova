@@ -1,5 +1,9 @@
 {
-  "ok": true,
-  "protocol": 1,
-  "name": "server"
+  "success": true,
+  "wireVersion": 2,
+  "handle": "server",
+  "latestApk": {
+    "build": 4200,
+    "release": "0.42.0"
+  }
 }

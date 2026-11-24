@@ -1,45 +1,45 @@
 {
-  "agent": "claude",
-  "installed": true,
-  "reading": false,
-  "error": null,
-  "version": "2.1.326",
+  "engine": "claude",
+  "present": true,
+  "busyChecking": false,
+  "trouble": null,
+  "release": "2.1.326",
   "signIn": {
-    "kind": "auth_token",
-    "label": "Auth token",
-    "value": "ANTHROPIC_AUTH_TOKEN"
+    "category": "auth_token",
+    "caption": "Auth token",
+    "setTo": "ANTHROPIC_AUTH_TOKEN"
   },
-  "model": "sonnet (claude-sonnet-5-5)",
+  "llm": "sonnet (claude-sonnet-5-5)",
   "settingSources": [
     "User settings",
     "Command line arguments"
   ],
   "mcp": null,
-  "memory": null,
+  "instructionFiles": null,
   "problemsShown": false,
   "problems": [],
   "moreProblems": 0,
-  "rows": [
+  "fields": [
     {
-      "label": "Anthropic base URL",
-      "value": "http://127.0.0.1:48279"
+      "caption": "Anthropic base URL",
+      "setTo": "http://127.0.0.1:48279"
     },
     {
-      "label": "Managed settings (remote)",
-      "value": "not fetched — not available with a custom ANTHROPIC_BASE_URL"
+      "caption": "Managed settings (remote)",
+      "setTo": "not fetched — not available with a custom ANTHROPIC_BASE_URL"
     },
     {
-      "label": "Organization policy",
-      "value": "not fetched with a custom ANTHROPIC_BASE_URL"
+      "caption": "Organization policy",
+      "setTo": "not fetched with a custom ANTHROPIC_BASE_URL"
     },
     {
-      "label": "Auto mode server",
-      "value": "Enabled"
+      "caption": "Auto mode server",
+      "setTo": "Enabled"
     },
     {
-      "label": "Features",
-      "value": "some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, /artifact-diagramming, /design, /design-login, /design-sync, /import, /skill-doctor: https://code.claude.com/docs/en/env-vars"
+      "caption": "Features",
+      "setTo": "some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, /artifact-diagramming, /design, /design-login, /design-sync, /import, /skill-doctor: https://code.claude.com/docs/en/env-vars"
     }
   ],
-  "at": 1800000000000
+  "moment": 1800000000000
 }

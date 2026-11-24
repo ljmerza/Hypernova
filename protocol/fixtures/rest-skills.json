@@ -1,62 +1,62 @@
 {
-  "agent": "claude",
-  "folder": "home",
-  "states": [
-    "on",
+  "engine": "claude",
+  "directory": "home",
+  "conditions": [
+    "enabled",
     "name-only",
     "user-invocable-only",
-    "off"
+    "inactive"
   ],
-  "folders": [
+  "directories": [
     {
-      "id": "home",
-      "name": "~"
+      "ref": "home",
+      "handle": "~"
     },
     {
-      "id": "folder-app-parser-fix",
-      "name": "app-parser-fix"
+      "ref": "folder-app-parser-fix",
+      "handle": "app-parser-fix"
     },
     {
-      "id": "folder-notebook",
-      "name": "notebook"
+      "ref": "folder-notebook",
+      "handle": "notebook"
     },
     {
-      "id": "folder-sketchpad",
-      "name": "sketchpad"
+      "ref": "folder-sketchpad",
+      "handle": "sketchpad"
     },
     {
-      "id": "folder-demo",
-      "name": "demo"
+      "ref": "folder-demo",
+      "handle": "demo"
     },
     {
-      "id": "folder-app",
-      "name": "app"
+      "ref": "folder-app",
+      "handle": "app"
     }
   ],
-  "skills": [
+  "abilities": [
     {
-      "name": "mine",
-      "displayName": "mine",
-      "description": "One of mine.",
-      "source": "user",
-      "state": "on",
-      "tokens": 5
+      "handle": "mine",
+      "shownName": "mine",
+      "about": "One of mine.",
+      "comesFrom": "user",
+      "condition": "enabled",
+      "units": 5
     },
     {
-      "name": "own",
-      "displayName": "own",
-      "description": "Of this folder.",
-      "source": "project",
-      "state": "off",
-      "tokens": 8
+      "handle": "own",
+      "shownName": "own",
+      "about": "Of this folder.",
+      "comesFrom": "project",
+      "condition": "inactive",
+      "units": 8
     },
     {
-      "name": "hello:greet",
-      "displayName": "greet",
-      "description": "Says hello.",
-      "source": "plugin",
-      "state": "on",
-      "tokens": 4,
+      "handle": "hello:greet",
+      "shownName": "greet",
+      "about": "Says hello.",
+      "comesFrom": "plugin",
+      "condition": "enabled",
+      "units": 4,
       "lockedBy": "plugin"
     }
   ]

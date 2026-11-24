@@ -1,23 +1,23 @@
 {
-  "t": "agent",
-  "agent": {
-    "id": "a0123456789abcdef",
-    "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
-    "toolUseId": "toolu_agent",
-    "parentAgentId": null,
-    "workflowId": null,
-    "phase": null,
-    "label": "Review the parser",
-    "type": "Explore",
-    "model": "claude-sonnet-5-5",
-    "background": true,
-    "status": "running",
-    "activity": null,
-    "startedAt": 1800000000000,
-    "endedAt": null,
-    "lastActivityAt": 1800000000000,
-    "tokens": null,
-    "toolUses": null,
-    "result": null
+  "topic": "worker.changed",
+  "worker": {
+    "ref": "a0123456789abcdef",
+    "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+    "callRef": "toolu_agent",
+    "parentWorkerRef": null,
+    "pipelineRef": null,
+    "stage": null,
+    "caption": "Review the parser",
+    "variety": "Explore",
+    "llm": "claude-sonnet-5-5",
+    "detached": true,
+    "progress": "in_flight",
+    "busyWith": null,
+    "launchTime": 1800000000000,
+    "closeTime": null,
+    "recentTime": 1800000000000,
+    "units": null,
+    "callCount": null,
+    "finalWords": null
   }
 }

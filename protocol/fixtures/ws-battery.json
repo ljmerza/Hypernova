@@ -1,9 +1,9 @@
 {
-  "t": "battery",
-  "battery": {
-    "percent": 84,
-    "charging": false,
-    "onAC": false,
-    "minutesLeft": 312
+  "topic": "power.changed",
+  "power": {
+    "charge": 84,
+    "plugged": false,
+    "onMains": false,
+    "runtimeLeft": 312
   }
 }

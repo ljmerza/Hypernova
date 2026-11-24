@@ -1,7 +1,7 @@
 {
   "status": 409,
-  "error": {
-    "code": "resolved",
-    "message": "This was already answered."
+  "refusal": {
+    "cause": "settled_already",
+    "sentence": "This was already answered."
   }
 }

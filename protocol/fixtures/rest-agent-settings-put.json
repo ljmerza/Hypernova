@@ -1,14 +1,14 @@
 {
-  "ok": true,
-  "agent": "claude",
-  "key": "permissions.defaultMode",
-  "value": "plan",
-  "changed": true,
-  "hash": "cad0a681fef5b58cf5a65125816d27af9c4ba65fc16928c345236b35a20be460",
+  "success": true,
+  "engine": "claude",
+  "field": "permissions.defaultMode",
+  "setTo": "plan",
+  "altered": true,
+  "digest": "cad0a681fef5b58cf5a65125816d27af9c4ba65fc16928c345236b35a20be460",
   "loosened": false,
   "undo": {
-    "key": "permissions.defaultMode",
-    "to": "acceptEdits",
+    "field": "permissions.defaultMode",
+    "toward": "acceptEdits",
     "loosens": true
   }
 }
