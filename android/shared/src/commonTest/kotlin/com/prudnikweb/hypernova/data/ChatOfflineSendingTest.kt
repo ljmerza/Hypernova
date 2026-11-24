@@ -13,7 +13,7 @@ class ChatOfflineSendingTest {
 
     @After fun close() = rig.close()
 
-    private fun path(id: String) = "/v1/sessions/$id/prompt"
+    private fun path(id: String) = "/api/chats/$id/say"
     private fun tries(id: String) = rig.requestsTo("POST", path(id)).size
     private fun wait(id: String, text: String, files: List<Attachment> = emptyList()) =
         rig.offline.add(id, text, files, cwd = "/p/$id", mode = "default", id = "$id-$text").also { rig.now += 1 }
@@ -32,9 +32,9 @@ class ChatOfflineSendingTest {
         chat.connected()
         rig.pump { rig.offline.all.isEmpty() }
         val bodies = rig.requests.filter { it.method == "POST" }.map { rig.bodyOf(it) }
-        assertEquals(listOf("one", "two", "three"), bodies.map { it.getString("text") })
-        assertEquals(listOf("s1-one", "s2-two", "s1-three"), bodies.map { it.getString("clientId") })
-        assertTrue(bodies.all { it.getBoolean("hold") })
+        assertEquals(listOf("one", "two", "three"), bodies.map { it.getString("content") })
+        assertEquals(listOf("s1-one", "s2-two", "s1-three"), bodies.map { it.getString("sendRef") })
+        assertTrue(bodies.all { it.getBoolean("park") })
         assertEquals(listOf("local-1", "local-3"), chat.transcript("s1").map { it.key })
     }
 
@@ -68,7 +68,7 @@ class ChatOfflineSendingTest {
         rig.snapshot(ChatSession("s1"), ChatSession("s2"))
         wait("s1", "one")
         wait("s2", "two")
-        rig.refuse("POST", path("s1"), 409, "switched", "Went on") { put("to", "s9") }
+        rig.refuse("POST", path("s1"), 409, "moved_on", "Went on") { put("nowIn", "s9") }
         rig.answerPrompt("s2")
         chat.connected()
         rig.pump { rig.offline.of("s2").isEmpty() && tries("s2") == 1 }
@@ -84,7 +84,7 @@ class ChatOfflineSendingTest {
         rig.snapshot(ChatSession("s1"))
         wait("s1", "one")
         wait("s1", "two")
-        repeat(5) { rig.refuse("POST", path("s1"), 409, "typing", "Busy") { put("pending", "x") } }
+        repeat(5) { rig.refuse("POST", path("s1"), 409, "unsent_text", "Busy") { put("unsentText", "x") } }
         chat.connected()
         rig.pump { tries("s1") == 1 && settled() }
         rig.drain()
@@ -108,7 +108,7 @@ class ChatOfflineSendingTest {
     @Test fun aGoneSessionEndsThePrompt() {
         rig.snapshot(ChatSession("s1"))
         wait("s1", "one")
-        rig.refuse("POST", path("s1"), 404, "no_session", "No such session")
+        rig.refuse("POST", path("s1"), 404, "chat_missing", "No such session")
         chat.connected()
         rig.pump { rig.offline.orphans().isNotEmpty() }
         assertEquals("s1-one", rig.offline.orphans().single().id)
@@ -122,14 +122,14 @@ class ChatOfflineSendingTest {
     @Test fun goneFilesAreDroppedAndTheWordsGoWithoutThem() {
         rig.snapshot(ChatSession("s1"))
         wait("s1", "look", listOf(Attachment("/up/x.png", "x.png", "image/png", 1)))
-        rig.refuse("POST", path("s1"), 410, "attachment_gone", "Gone")
+        rig.refuse("POST", path("s1"), 410, "upload_missing", "Gone")
         rig.answerPrompt("s1")
         chat.connected()
         rig.pump { rig.offline.all.isEmpty() }
         assertEquals(listOf("waiting_files_gone"), rig.toasts)
         val second = rig.bodyOf(rig.requestsTo("POST", path("s1")).last())
-        assertEquals("look", second.getString("text"))
-        assertTrue(!second.has("attachments"))
+        assertEquals("look", second.getString("content"))
+        assertTrue(!second.has("uploads"))
     }
 
     @Test fun whenNothingAnswersSendingStops() {
@@ -183,7 +183,7 @@ class ChatOfflineSendingTest {
         assertEquals(0, tries("s1"))
         assertTrue(rig.call { chat.saveWaitingEdit(edit, " one, edited ") }.isSuccess)
         rig.pump { rig.offline.all.isEmpty() }
-        assertEquals("one, edited", rig.bodyOf(rig.requestsTo("POST", path("s1")).single()).getString("text"))
+        assertEquals("one, edited", rig.bodyOf(rig.requestsTo("POST", path("s1")).single()).getString("content"))
     }
 
     @Test fun cancellingAnEditSendsIt() {

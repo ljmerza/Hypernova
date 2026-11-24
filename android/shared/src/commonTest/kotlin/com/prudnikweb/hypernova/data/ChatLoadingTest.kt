@@ -19,19 +19,36 @@ class ChatLoadingTest {
     @Test fun loadAsksForTheEventsWithTheLimitAndTheBoard() {
         rig.snapshot(ChatSession("s1"))
         rig.openWith("s1", ChatEvents("e1", "e2"))
-        val r = rig.requestsTo("GET", "/v1/sessions/s1/events").single()
-        assertEquals("/v1/sessions/s1/events?limit=200&output=8192", r.path)
-        rig.pump { rig.requestsTo("GET", "/v1/sessions/s1/agents").isNotEmpty() }
+        val r = rig.requestsTo("GET", "/api/chats/s1/posts").single()
+        assertEquals("/api/chats/s1/posts?most=200&tail=8192", r.path)
+        rig.pump { rig.requestsTo("GET", "/api/chats/s1/workers").isNotEmpty() }
         assertEquals(listOf("e1", "e2"), chat.transcript("s1").map { it.key })
         assertFalse(chat.loadingTranscript("s1"))
+    }
+
+    @Test fun answersInTheOldWireNamesAreNoLongerRead() {
+        rig.snapshot(ChatSession("s1"))
+        val old = (0 until 200).map { JSONObject().put("id", "e$it").put("kind", "assistant").put("ts", ChatT0 + it).put("text", "old") }
+        rig.respond("GET", "/api/chats/s1/posts", JSONObject().put("events", JSONArray(old)))
+        rig.respond(
+            "GET", "/api/chats/s1/workers",
+            JSONObject().put("agents", JSONArray(listOf(JSONObject().put("id", "ag1").put("sessionId", "s1").put("status", "running")))),
+        )
+        chat.opened("s1")
+        rig.pump { !chat.loadingTranscript("s1") && rig.requestsTo("GET", "/api/chats/s1/workers").isNotEmpty() }
+        rig.drain()
+        assertNull(chat.transcriptError("s1"))
+        assertTrue(chat.transcript("s1").isEmpty())
+        assertFalse(chat.hasEarlier("s1"))
+        assertTrue(chat.agents("s1").agents.isEmpty())
     }
 
     @Test fun liveEventsAndWithdrawalsDuringALoadAreAppliedOnTop() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        val latch = rig.gate("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray(ChatEvents("a1", "a2", "a3"))))
+        val latch = rig.gate("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray(ChatEvents("a1", "a2", "a3"))))
         chat.opened("s1")
-        rig.pump { rig.requestsTo("GET", "/v1/sessions/s1/events").isNotEmpty() }
+        rig.pump { rig.requestsTo("GET", "/api/chats/s1/posts").isNotEmpty() }
         assertTrue(chat.loadingTranscript("s1"))
         rig.live("s1", ChatSaid("a2", ChatT0 + 5000, "changed"))
         rig.live("s1", ChatSaid("a4", ChatT0 + 6000))
@@ -54,7 +71,7 @@ class ChatLoadingTest {
     @Test fun aFailedLoadSaysWhyWithoutAToastWhenNothingIsShown() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        rig.refuse("GET", "/v1/sessions/s1/events", 500, "boom", "The server broke")
+        rig.refuse("GET", "/api/chats/s1/posts", 500, "boom", "The server broke")
         chat.opened("s1")
         rig.pump { !chat.loadingTranscript("s1") }
         assertEquals("The server broke", chat.transcriptError("s1"))
@@ -64,7 +81,7 @@ class ChatLoadingTest {
     @Test fun aFailedLoadWithoutServerWordsUsesTheFallback() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        rig.refuse("GET", "/v1/sessions/s1/events", 500, null, null)
+        rig.refuse("GET", "/api/chats/s1/posts", 500, null, null)
         chat.opened("s1")
         rig.pump { !chat.loadingTranscript("s1") }
         assertEquals("err_history", chat.transcriptError("s1"))
@@ -73,7 +90,7 @@ class ChatLoadingTest {
     @Test fun aFailedReloadToastsWhenSomethingIsShownAndReloadClearsTheError() {
         rig.snapshot(ChatSession("s1"))
         rig.openWith("s1", ChatEvents("e1"))
-        rig.refuse("GET", "/v1/sessions/s1/events", 503, "down", "Try later")
+        rig.refuse("GET", "/api/chats/s1/posts", 503, "down", "Try later")
         chat.reloadTranscript("s1")
         rig.pump { !chat.loadingTranscript("s1") }
         assertEquals("Try later", chat.transcriptError("s1"))
@@ -90,7 +107,7 @@ class ChatLoadingTest {
     @Test fun a401UnpairsAndSetsNoError() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        rig.refuse("GET", "/v1/sessions/s1/events", 401, "unauthorized", "Who are you")
+        rig.refuse("GET", "/api/chats/s1/posts", 401, "not_signed", "Who are you")
         chat.opened("s1")
         rig.pump { !chat.loadingTranscript("s1") }
         assertNull(chat.transcriptError("s1"))
@@ -104,7 +121,7 @@ class ChatLoadingTest {
         rig.history("s2", ChatEvents("b"), sticky = true)
         rig.noBoard("s1")
         rig.noBoard("s2")
-        fun loads(id: String) = rig.requestsTo("GET", "/v1/sessions/$id/events").size
+        fun loads(id: String) = rig.requestsTo("GET", "/api/chats/$id/posts").size
         chat.opened("s1"); rig.pump { !chat.loadingTranscript("s1") }
         chat.opened("s2"); rig.pump { !chat.loadingTranscript("s2") }
         chat.opened("s1"); rig.drain()
@@ -124,13 +141,13 @@ class ChatLoadingTest {
     @Test fun neverTwoLoadsAtOnce() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        val latch = rig.gate("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray(ChatEvents("a"))))
+        val latch = rig.gate("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray(ChatEvents("a"))))
         chat.opened("s1")
-        rig.pump { rig.requestsTo("GET", "/v1/sessions/s1/events").isNotEmpty() }
+        rig.pump { rig.requestsTo("GET", "/api/chats/s1/posts").isNotEmpty() }
         chat.reloadTranscript("s1")
         chat.opened("s1")
         rig.drain()
-        assertEquals(1, rig.requestsTo("GET", "/v1/sessions/s1/events").size)
+        assertEquals(1, rig.requestsTo("GET", "/api/chats/s1/posts").size)
         latch.countDown()
         rig.pump { !chat.loadingTranscript("s1") }
     }

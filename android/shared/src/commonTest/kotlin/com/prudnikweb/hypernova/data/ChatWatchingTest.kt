@@ -26,11 +26,11 @@ class ChatWatchingTest {
     private fun send(text: String, answer: JSONObject, id: String = "s1", files: List<Attachment> = emptyList()): String {
         rig.answerPrompt(id, answer)
         rig.call { chat.send(id, text, files) }.getOrThrow()
-        return rig.bodyOf(rig.requestsTo("POST", "/v1/sessions/$id/prompt").last()).getString("clientId")
+        return rig.bodyOf(rig.requestsTo("POST", "/api/chats/$id/say").last()).getString("sendRef")
     }
 
-    private fun sess(id: String = "s1", state: String = "working", term: Boolean = true, menu: Boolean = false, vararg q: JSONObject): JSONObject {
-        var s = ChatSession(id, state = state).put("queue", JSONArray(q.toList())).put("queued", q.size)
+    private fun sess(id: String = "s1", state: String = "busy", term: Boolean = true, menu: Boolean = false, vararg q: JSONObject): JSONObject {
+        var s = ChatSession(id, state = state).put("upcoming", JSONArray(q.toList())).put("waitingCount", q.size)
         if (term) s = ChatTerm(s)
         if (menu) s = ChatMenu(s)
         return s
@@ -39,7 +39,7 @@ class ChatWatchingTest {
     @Test fun aPostedCopyTheQueueShowsBecomesQueuedAndSeen() {
         rig.snapshot(sess())
         rig.openWith("s1", ChatEvents("a0"))
-        val id = send("next", JSONObject().put("queued", false))
+        val id = send("next", JSONObject().put("addedToUpcoming", false))
         assertEquals(SendStatus.Sending, copy()?.status)
         rig.session(sess(q = arrayOf(ChatQueued("q1", "next", clientId = id))))
         assertEquals(SendStatus.QueuedStep, copy()?.status)
@@ -58,7 +58,7 @@ class ChatWatchingTest {
 
     @Test fun showingItAgainCancelsTheWait() {
         rig.snapshot(sess())
-        val id = send("next", JSONObject().put("queued", true))
+        val id = send("next", JSONObject().put("addedToUpcoming", true))
         rig.session(sess(q = arrayOf(ChatQueued("q1", "next", clientId = id))))
         rig.session(sess())
         rig.advance(10_000)
@@ -71,7 +71,7 @@ class ChatWatchingTest {
 
     @Test fun backInTheQueueWhenTheWaitEndsKeepsItQueued() {
         rig.snapshot(sess(term = false))
-        val id = send("next", JSONObject().put("queued", true))
+        val id = send("next", JSONObject().put("addedToUpcoming", true))
         rig.session(sess(term = false, q = arrayOf(ChatQueued("q1", "next", clientId = id))))
         rig.session(sess(term = false))
         rig.advance(15_000)
@@ -80,10 +80,10 @@ class ChatWatchingTest {
 
     @Test fun anUnseenCopyWaitsThreeSecondsOnlyWhileTheSessionIsntBusy() {
         rig.snapshot(sess(term = false))
-        send("next", JSONObject().put("queued", true))
+        send("next", JSONObject().put("addedToUpcoming", true))
         rig.advance(60_000)
         assertEquals("busy: Claude Code that doesn't show its queue", SendStatus.QueuedReply, copy()?.status)
-        rig.session(sess(state = "idle", term = false))
+        rig.session(sess(state = "resting", term = false))
         rig.advance(2_999)
         assertEquals(SendStatus.QueuedReply, copy()?.status)
         rig.advance(1)
@@ -91,16 +91,16 @@ class ChatWatchingTest {
     }
 
     @Test fun anUnseenCopyWhoseSessionTurnsBusyAgainStaysQueued() {
-        rig.snapshot(sess(state = "idle", term = false))
-        send("next", JSONObject().put("queued", true))
-        rig.session(sess(state = "working", term = false))
+        rig.snapshot(sess(state = "resting", term = false))
+        send("next", JSONObject().put("addedToUpcoming", true))
+        rig.session(sess(state = "busy", term = false))
         rig.advance(3_000)
         assertEquals(SendStatus.QueuedReply, copy()?.status)
     }
 
     @Test fun aGoneSessionSettlesItsQueuedCopies() {
         rig.snapshot(sess())
-        val id = send("next", JSONObject().put("queued", true))
+        val id = send("next", JSONObject().put("addedToUpcoming", true))
         rig.session(sess(q = arrayOf(ChatQueued("q1", "next", clientId = id))))
         rig.state.message(HubMessage.SessionRemoved("s1", null))
         rig.advance(15_000)
@@ -108,14 +108,14 @@ class ChatWatchingTest {
     }
 
     @Test fun aMenuSettlesLandingCopies() {
-        rig.snapshot(sess(state = "idle"))
+        rig.snapshot(sess(state = "resting"))
         rig.openWith("s1", ChatEvents("a0"))
-        send("/config", JSONObject().put("queued", false))
-        send("/model", JSONObject().put("queued", true))
-        val seenId = send("plain words", JSONObject().put("queued", true))
-        rig.session(sess(state = "idle", q = arrayOf(ChatQueued("q3", "plain words", clientId = seenId))))
+        send("/config", JSONObject().put("addedToUpcoming", false))
+        send("/model", JSONObject().put("addedToUpcoming", true))
+        val seenId = send("plain words", JSONObject().put("addedToUpcoming", true))
+        rig.session(sess(state = "resting", q = arrayOf(ChatQueued("q3", "plain words", clientId = seenId))))
         rig.live("s1", ChatSaid("a1", ChatT0 + 5_000))
-        rig.session(sess(state = "idle", menu = true, q = arrayOf(ChatQueued("q3", "plain words", clientId = seenId))))
+        rig.session(sess(state = "resting", menu = true, q = arrayOf(ChatQueued("q3", "plain words", clientId = seenId))))
         assertNull("posted and typed", copy("local-1")!!.status)
         assertNull("queued, unseen, a command", copy("local-2")!!.status)
         assertEquals("seen", SendStatus.QueuedStep, copy("local-3")?.status)
@@ -123,27 +123,27 @@ class ChatWatchingTest {
     }
 
     @Test fun aMenuDoesNothingToCopiesSentToARun() {
-        rig.snapshot(sess(state = "idle", term = false))
-        send("/config", JSONObject().put("queued", false))
-        rig.session(sess(state = "idle", term = false, menu = true))
+        rig.snapshot(sess(state = "resting", term = false))
+        send("/config", JSONObject().put("addedToUpcoming", false))
+        rig.session(sess(state = "resting", term = false, menu = true))
         assertEquals(SendStatus.Sending, copy()?.status)
     }
 
     @Test fun menuAnsweredSettlesLandingCopiesWithoutAMenu() {
-        rig.snapshot(sess(state = "idle"))
-        send("/config", JSONObject().put("queued", false))
+        rig.snapshot(sess(state = "resting"))
+        send("/config", JSONObject().put("addedToUpcoming", false))
         chat.menuAnswered("s1")
         assertNull(copy()!!.status)
         assertFalse(chat.sending("s1"))
     }
 
     @Test fun aWarningSettlesTypedCopiesLoggedBeforeIt() {
-        rig.snapshot(sess(state = "idle"))
+        rig.snapshot(sess(state = "resting"))
         rig.openWith("s1", ChatEvents("a0"))
-        send("/effot", JSONObject().put("queued", false))
-        rig.live("s1", ChatNotice("w1", ChatT0 + 5_000, "Unknown command: /effot", tone = "warn"))
+        send("/effot", JSONObject().put("addedToUpcoming", false))
+        rig.live("s1", ChatNotice("w1", ChatT0 + 5_000, "Unknown command: /effot", tone = "alert"))
         assertNull(copy()!!.status)
-        send("/effort", JSONObject().put("queued", false))
+        send("/effort", JSONObject().put("addedToUpcoming", false))
         assertEquals(SendStatus.Sending, copy("local-2")?.status)
         // Anything logged later still confirms its copy.
         rig.live("s1", ChatUser("u1", ChatT0 + 6_000, "/effot"))
@@ -151,18 +151,18 @@ class ChatWatchingTest {
     }
 
     @Test fun aWarningLeavesCopiesToARunAndSeenQueuedOnes() {
-        rig.snapshot(sess(state = "idle", term = false))
+        rig.snapshot(sess(state = "resting", term = false))
         rig.openWith("s1", ChatEvents("a0"))
-        send("hello", JSONObject().put("queued", false))
-        rig.live("s1", ChatNotice("w1", ChatT0 + 5_000, "Careful", tone = "error"))
+        send("hello", JSONObject().put("addedToUpcoming", false))
+        rig.live("s1", ChatNotice("w1", ChatT0 + 5_000, "Careful", tone = "broke"))
         assertEquals(SendStatus.Sending, copy()?.status)
     }
 
     @Test fun aHistoryWithAWarningSettlesTheCopiesItOvertook() {
-        rig.snapshot(sess(state = "idle"))
+        rig.snapshot(sess(state = "resting"))
         rig.openWith("s1", ChatEvents("a0"))
-        send("/effot", JSONObject().put("queued", false))
-        rig.history("s1", listOf(ChatSaid("a0", ChatT0), ChatNotice("w1", ChatT0 + 5_000, "Unknown command", tone = "warn")))
+        send("/effot", JSONObject().put("addedToUpcoming", false))
+        rig.history("s1", listOf(ChatSaid("a0", ChatT0), ChatNotice("w1", ChatT0 + 5_000, "Unknown command", tone = "alert")))
         chat.reloadTranscript("s1")
         rig.pump { !chat.loadingTranscript("s1") }
         assertNull(copy()!!.status)
@@ -172,7 +172,7 @@ class ChatWatchingTest {
         rig.snapshot(sess("un1"))
         rig.openWith("un1", ChatEvents("a0"))
         val file = Attachment("/up/pic.png", "pic.png", "image/png", 9)
-        val id = send("first", JSONObject().put("queued", true), "un1", listOf(file))
+        val id = send("first", JSONObject().put("addedToUpcoming", true), "un1", listOf(file))
         rig.live("un1", ChatUnsent("n1", ChatT0 + 5_000, true, "first" to id))
         assertNull(copy(id = "un1"))
         assertEquals("first", AttachDrafts.givenBack("un1"))
@@ -187,9 +187,9 @@ class ChatWatchingTest {
     @Test fun anUnsentNoticeWithoutNamesTakesTheFirstQueuedCopyWithTheText() {
         rig.snapshot(sess("un2"))
         rig.openWith("un2", ChatEvents("a0"))
-        send("same  text", JSONObject().put("queued", false), "un2")
-        send("same text", JSONObject().put("queued", true), "un2")
-        send("same text", JSONObject().put("queued", true), "un2")
+        send("same  text", JSONObject().put("addedToUpcoming", false), "un2")
+        send("same text", JSONObject().put("addedToUpcoming", true), "un2")
+        send("same text", JSONObject().put("addedToUpcoming", true), "un2")
         rig.live("un2", ChatUnsent("n1", ChatT0 + 5_000, false, "same text" to null))
         assertEquals(listOf("a0", "local-1", "n1", "local-3"), keys("un2"))
         assertEquals("same text", AttachDrafts.givenBack("un2"))
@@ -198,7 +198,7 @@ class ChatWatchingTest {
 
     @Test fun anUnsentNoticeAboutOtherPromptsSaysNothing() {
         rig.snapshot(sess("un3"))
-        send("mine", JSONObject().put("queued", true), "un3")
+        send("mine", JSONObject().put("addedToUpcoming", true), "un3")
         rig.live("un3", ChatUnsent("n1", ChatT0 + 5_000, true, "theirs" to null, "also" to "not-mine"))
         assertTrue(rig.toasts.isEmpty())
         assertNull(AttachDrafts.givenBack("un3"))
@@ -207,7 +207,7 @@ class ChatWatchingTest {
 
     // ── Held prompts leaving ──
 
-    private fun held(vararg h: JSONObject) = ChatSession("s1", state = "needs_you", at = ChatT0 + 50).put("held", JSONArray(h.toList()))
+    private fun held(vararg h: JSONObject) = ChatSession("s1", state = "your_turn", at = ChatT0 + 50).put("parked", JSONArray(h.toList()))
 
     @Test fun aHeldPromptTheServerTypedInBecomesACopy() {
         rig.snapshot(held(ChatQueued("h1", "lint it", clientId = "c1"), ChatQueued("h2", "then commit", clientId = "c2")))
@@ -247,17 +247,17 @@ class ChatWatchingTest {
 
     @Test fun aHeldPromptTheQueueShowsIsQueued() {
         rig.snapshot(held(ChatQueued("h1", "lint it", clientId = "c1")))
-        rig.session(ChatTerm(ChatSession("s1", state = "working")).put("queue", JSONArray(listOf(ChatQueued("q1", "lint it", clientId = "c1")))))
+        rig.session(ChatTerm(ChatSession("s1", state = "busy")).put("upcoming", JSONArray(listOf(ChatQueued("q1", "lint it", clientId = "c1")))))
         assertEquals(SendStatus.QueuedStep, copy()?.status)
         assertEquals(listOf("local-1"), keys())
     }
 
     @Test fun removeHeldTakesItBackBeforeTheRequest() {
         rig.snapshot(held(ChatQueued("h1", "lint it", clientId = "c1"), ChatQueued("h2", "x", clientId = "c2")))
-        val latch = rig.gate("DELETE", "/v1/sessions/s1/held/h1", JSONObject().put("session", held(ChatQueued("h2", "x", clientId = "c2"))))
+        val latch = rig.gate("DELETE", "/api/chats/s1/parked/h1", JSONObject().put("chat", held(ChatQueued("h2", "x", clientId = "c2"))))
         val done = CompletableDeferred<Result<Unit>>()
         rig.scope.launch { done.complete(chat.removeHeld("s1", "h1")) }
-        rig.pump { rig.requestsTo("DELETE", "/v1/sessions/s1/held/h1").isNotEmpty() }
+        rig.pump { rig.requestsTo("DELETE", "/api/chats/s1/parked/h1").isNotEmpty() }
         rig.session(held(ChatQueued("h2", "x", clientId = "c2")))
         latch.countDown()
         rig.pump { done.isCompleted }
@@ -267,7 +267,7 @@ class ChatWatchingTest {
 
     @Test fun aFailedRemoveHeldNoLongerCountsAsTakenBack() {
         rig.snapshot(held(ChatQueued("h1", "lint it", clientId = "c1")))
-        rig.refuse("DELETE", "/v1/sessions/s1/held/h1", 500, "x", "Could not")
+        rig.refuse("DELETE", "/api/chats/s1/parked/h1", 500, "x", "Could not")
         val r = rig.call { chat.removeHeld("s1", "h1") }
         assertEquals("Could not", r.exceptionOrNull()?.message)
         rig.session(held())

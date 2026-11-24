@@ -16,16 +16,16 @@ class ChatTranscriptTest {
 
     @After fun close() = rig.close()
 
-    private fun withQueue(o: JSONObject, vararg q: JSONObject) = o.put("queue", JSONArray(q.toList())).put("queued", q.size)
-    private fun withHeld(o: JSONObject, vararg h: JSONObject) = o.put("held", JSONArray(h.toList()))
+    private fun withQueue(o: JSONObject, vararg q: JSONObject) = o.put("upcoming", JSONArray(q.toList())).put("waitingCount", q.size)
+    private fun withHeld(o: JSONObject, vararg h: JSONObject) = o.put("parked", JSONArray(h.toList()))
 
     @Test fun eventsThenCopiesThenTheQueueThenHeldThenWaiting() {
-        val s = ChatTerm(ChatSession("s1")).put("queueEdit", true)
+        val s = ChatTerm(ChatSession("s1")).put("upcomingEdit", true)
         withQueue(s, ChatQueued("q1", "someone else's"))
         withHeld(s, ChatQueued("h1", "held one", clientId = "held-client"))
         rig.snapshot(s)
         rig.openWith("s1", listOf(ChatUser("u1", ChatT0, "hello"), ChatSaid("a1", ChatT0 + 1000)))
-        rig.answerPrompt("s1", JSONObject().put("queued", false))
+        rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", false))
         assertTrue(rig.call { chat.send("s1", "mine") }.isSuccess)
         rig.offline.add("s1", "typed while away", emptyList(), id = "w1")
         rig.live("s1", ChatSaid("a2", ChatT0 + 2000))
@@ -41,12 +41,12 @@ class ChatTranscriptTest {
     @Test fun sideQuestionsArePlacedInTime() {
         rig.snapshot(ChatSession("aside-s"))
         rig.openWith("aside-s", listOf(ChatSaid("a1", 100), ChatSaid("a2", 300)))
-        Asides.note("aside-s", Aside("x", "why?", "done", null, null, false, 200))
+        Asides.note("aside-s", Aside("x", "why?", "finished", null, null, false, 200))
         assertEquals(listOf("a1", "aside:x", "a2"), chat.transcript("aside-s").map { it.key })
     }
 
     @Test fun theSameListWhileNothingChangedAndANewOneAfterEachKindOfChange() {
-        val base = ChatSession("same1", state = "working")
+        val base = ChatSession("same1", state = "busy")
         rig.snapshot(base)
         rig.openWith("same1", ChatEvents("a1"))
         var last = chat.transcript("same1")
@@ -61,19 +61,19 @@ class ChatTranscriptTest {
             assertSame("$why, asked again", now, chat.transcript("same1"))
         }
         same("asked again")
-        rig.session(ChatSession("same1", state = "working", at = ChatT0 + 5))
+        rig.session(ChatSession("same1", state = "busy", at = ChatT0 + 5))
         same("only the activity time changed")
 
         rig.live("same1", ChatSaid("a2", ChatT0 + 10))
         changed("an event")
 
-        rig.answerPrompt("same1", JSONObject().put("queued", false))
+        rig.answerPrompt("same1", JSONObject().put("addedToUpcoming", false))
         rig.call { chat.send("same1", "hi") }
         changed("a copy")
 
         rig.state.message(
             HubMessage.ApprovalAsked(
-                Wire.approval(JSONObject().put("id", "ap1").put("sessionId", "same1").put("toolName", "Bash").put("summary", "ls")),
+                Wire.approval(JSONObject().put("ref", "ap1").put("chatRef", "same1").put("function", "Bash").put("gist", "ls")),
             ),
         )
         changed("an approval")
@@ -84,25 +84,25 @@ class ChatTranscriptTest {
         rig.state.markAnswered(listOf("ap2"), Resolution.Allowed)
         changed("answered")
 
-        rig.session(ChatSession("same1", state = "idle", at = ChatT0 + 6))
+        rig.session(ChatSession("same1", state = "resting", at = ChatT0 + 6))
         changed("active")
 
-        rig.session(ChatTerm(ChatSession("same1", state = "idle", at = ChatT0 + 6)))
+        rig.session(ChatTerm(ChatSession("same1", state = "resting", at = ChatT0 + 6)))
         changed("a terminal")
 
-        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "idle")), ChatQueued("q1", "x")))
+        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "resting")), ChatQueued("q1", "x")))
         changed("the queue")
-        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "idle", at = ChatT0 + 99)), ChatQueued("q1", "x")))
+        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "resting", at = ChatT0 + 99)), ChatQueued("q1", "x")))
         same("the same queue anew")
 
-        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "idle")), ChatQueued("q1", "x")).put("queueEdit", true))
+        rig.session(withQueue(ChatTerm(ChatSession("same1", state = "resting")), ChatQueued("q1", "x")).put("upcomingEdit", true))
         changed("queueEdit")
 
-        rig.session(withHeld(withQueue(ChatTerm(ChatSession("same1", state = "idle")), ChatQueued("q1", "x")).put("queueEdit", true), ChatQueued("h1", "y")))
+        rig.session(withHeld(withQueue(ChatTerm(ChatSession("same1", state = "resting")), ChatQueued("q1", "x")).put("upcomingEdit", true), ChatQueued("h1", "y")))
         changed("held")
 
         chat.agentChanged(
-            Wire.agent(JSONObject().put("id", "ag1").put("sessionId", "same1").put("status", "running"))!!,
+            Wire.agent(JSONObject().put("ref", "ag1").put("chatRef", "same1").put("progress", "in_flight"))!!,
             superseded = false,
         )
         changed("the board")
@@ -110,7 +110,7 @@ class ChatTranscriptTest {
         rig.offline.add("other", "elsewhere", emptyList())
         changed("the offline queue")
 
-        Asides.note("same1", Aside("as1", "q", "asking", null, null, false, ChatT0 + 3))
+        Asides.note("same1", Aside("as1", "q", "thinking_it_over", null, null, false, ChatT0 + 3))
         changed("a side question")
     }
 
@@ -122,12 +122,12 @@ class ChatTranscriptTest {
     }
 
     @Test fun anApprovalWithoutItsEventIsARowAndCopiesGoBeforeIt() {
-        rig.snapshot(ChatTerm(ChatSession("s1", state = "needs_you")))
+        rig.snapshot(ChatTerm(ChatSession("s1", state = "your_turn")))
         rig.openWith("s1", ChatEvents("a1"))
-        rig.answerPrompt("s1", JSONObject().put("queued", false))
+        rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", false))
         rig.call { chat.send("s1", "hi") }
         rig.state.message(
-            HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("id", "ap1").put("sessionId", "s1").put("toolName", "Bash"))),
+            HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "ap1").put("chatRef", "s1").put("function", "Bash"))),
         )
         assertEquals(listOf("a1", "local-1", "approval-ap1"), chat.transcript("s1").map { it.key })
     }
@@ -142,7 +142,7 @@ class ChatTranscriptTest {
         val t2 = chat.chatTimes("times-s")
         assertNotSame(t, t2)
         assertEquals(200L, t2.lastMessage)
-        Asides.note("times-s", Aside("y", "q", "done", null, null, false, 300))
+        Asides.note("times-s", Aside("y", "q", "finished", null, null, false, 300))
         val t3 = chat.chatTimes("times-s")
         assertNotSame(t2, t3)
         assertEquals(300L, t3.at("aside:y"))

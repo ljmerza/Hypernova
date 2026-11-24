@@ -29,7 +29,7 @@ class ChatEarlierAndLiveTest {
         rig.openWith("s1", listOf(ChatSaid("e3", 3), ChatSaid("e4", 4), ChatSaid("e5", 5)))
         earlier(listOf(ChatSaid("e1", 1), ChatSaid("e2", 2), ChatSaid("e3", 3), ChatSaid("e4", 4)))
         assertEquals(listOf("e1", "e2", "e3", "e4", "e5"), keys())
-        assertEquals("/v1/sessions/s1/events?limit=400&output=8192", rig.requestsTo("GET", "/v1/sessions/s1/events").last().path)
+        assertEquals("/api/chats/s1/posts?most=400&tail=8192", rig.requestsTo("GET", "/api/chats/s1/posts").last().path)
         assertFalse(chat.hasEarlier("s1"))
     }
 
@@ -63,18 +63,18 @@ class ChatEarlierAndLiveTest {
         assertEquals(400, keys().size)
         earlier((0 until 450).map { ChatSaid("e$it", it.toLong()) })
         assertFalse(chat.hasEarlier("s1"))
-        assertEquals("/v1/sessions/s1/events?limit=600&output=8192", rig.requestsTo("GET", "/v1/sessions/s1/events").last().path)
+        assertEquals("/api/chats/s1/posts?most=600&tail=8192", rig.requestsTo("GET", "/api/chats/s1/posts").last().path)
         // A reload asks with the grown limit.
         rig.history("s1", ChatEvents("z"))
         chat.reloadTranscript("s1")
         rig.pump { !chat.loadingTranscript("s1") }
-        assertEquals("/v1/sessions/s1/events?limit=600&output=8192", rig.requestsTo("GET", "/v1/sessions/s1/events").last().path)
+        assertEquals("/api/chats/s1/posts?most=600&tail=8192", rig.requestsTo("GET", "/api/chats/s1/posts").last().path)
     }
 
     @Test fun aFailedEarlierToastsAndChangesNothing() {
         rig.snapshot(ChatSession("s1"))
         rig.openWith("s1", listOf(ChatSaid("e3", 3)))
-        rig.refuse("GET", "/v1/sessions/s1/events", 500, "x", "No earlier for you")
+        rig.refuse("GET", "/api/chats/s1/posts", 500, "x", "No earlier for you")
         chat.loadEarlier("s1")
         rig.pump { !chat.loadingEarlier("s1") }
         assertEquals(listOf("No earlier for you"), rig.toasts)
@@ -82,20 +82,20 @@ class ChatEarlierAndLiveTest {
         assertTrue(chat.transcriptError("s1") == null)
         // The limit didn't grow.
         earlier(listOf(ChatSaid("e2", 2), ChatSaid("e3", 3)))
-        assertEquals("/v1/sessions/s1/events?limit=400&output=8192", rig.requestsTo("GET", "/v1/sessions/s1/events").last().path)
+        assertEquals("/api/chats/s1/posts?most=400&tail=8192", rig.requestsTo("GET", "/api/chats/s1/posts").last().path)
     }
 
     @Test fun earlierDoesNothingWhileAHistoryLoadRuns() {
         rig.snapshot(ChatSession("s1"))
         rig.noBoard("s1")
-        val latch = rig.gate("GET", "/v1/sessions/s1/events", org.json.JSONObject().put("events", org.json.JSONArray()))
+        val latch = rig.gate("GET", "/api/chats/s1/posts", org.json.JSONObject().put("posts", org.json.JSONArray()))
         chat.opened("s1")
-        rig.pump { rig.requestsTo("GET", "/v1/sessions/s1/events").size == 1 }
+        rig.pump { rig.requestsTo("GET", "/api/chats/s1/posts").size == 1 }
         chat.loadEarlier("s1")
         assertFalse(chat.loadingEarlier("s1"))
         latch.countDown()
         rig.pump { !chat.loadingTranscript("s1") }
-        assertEquals(1, rig.requestsTo("GET", "/v1/sessions/s1/events").size)
+        assertEquals(1, rig.requestsTo("GET", "/api/chats/s1/posts").size)
     }
 
     @Test fun liveEventsNeverUndoShowEarlier() {

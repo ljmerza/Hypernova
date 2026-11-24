@@ -155,7 +155,7 @@ class ChatRig : AutoCloseable {
                         return r.response()
                     }
                 }
-                return MockResponse().setResponseCode(404).setBody("""{"error":{"code":"not_found","message":"no route"}}""")
+                return MockResponse().setResponseCode(404).setBody("""{"refusal":{"cause":"nothing_there","sentence":"no route"}}""")
             }
         }
         server.start(InetAddress.getByName("127.0.0.1"), 0)
@@ -203,10 +203,10 @@ class ChatRig : AutoCloseable {
 
     fun refuse(method: String, path: String, code: Int, errorCode: String?, message: String? = null, extra: JSONObject.() -> Unit = {}) {
         val err = JSONObject()
-        if (errorCode != null) err.put("code", errorCode)
-        if (message != null) err.put("message", message)
+        if (errorCode != null) err.put("cause", errorCode)
+        if (message != null) err.put("sentence", message)
         err.extra()
-        respond(method, path, JSONObject().put("error", err), code)
+        respond(method, path, JSONObject().put("refusal", err), code)
     }
 
     /** Nothing answers: the connection drops before any reply (every time, retries included, until [undrop]). */
@@ -229,11 +229,11 @@ class ChatRig : AutoCloseable {
     }
 
     fun history(sessionId: String, events: List<JSONObject>, sticky: Boolean = false) =
-        respond("GET", "/v1/sessions/$sessionId/events", JSONObject().put("events", JSONArray(events)), sticky = sticky)
+        respond("GET", "/api/chats/$sessionId/posts", JSONObject().put("posts", JSONArray(events)), sticky = sticky)
 
-    fun noBoard(sessionId: String) = respond("GET", "/v1/sessions/$sessionId/agents", JSONObject(), sticky = true)
+    fun noBoard(sessionId: String) = respond("GET", "/api/chats/$sessionId/workers", JSONObject(), sticky = true)
 
-    fun answerPrompt(sessionId: String, body: JSONObject = JSONObject()) = respond("POST", "/v1/sessions/$sessionId/prompt", body)
+    fun answerPrompt(sessionId: String, body: JSONObject = JSONObject()) = respond("POST", "/api/chats/$sessionId/say", body)
 
     fun requestsTo(method: String, path: String): List<RecordedRequest> =
         requests.filter { it.method == method && it.path.orEmpty().substringBefore('?') == path }
@@ -302,45 +302,45 @@ class ChatRig : AutoCloseable {
 
 // ── JSON builders ──
 
-fun ChatSession(id: String, state: String = "idle", at: Long = ChatT0, more: JSONObject.() -> Unit = {}): JSONObject =
-    JSONObject().put("id", id).put("title", "Session $id").put("cwd", "/p/$id").put("state", state)
-        .put("lastActivityAt", at).put("permissionMode", "acceptEdits").put("origin", "hypernova").apply(more)
+fun ChatSession(id: String, state: String = "resting", at: Long = ChatT0, more: JSONObject.() -> Unit = {}): JSONObject =
+    JSONObject().put("ref", id).put("heading", "Session $id").put("workFolder", "/p/$id").put("condition", state)
+        .put("recentTime", at).put("askMode", "acceptEdits").put("startedIn", "this_app").apply(more)
 
-fun ChatTerm(o: JSONObject): JSONObject = o.put("term", JSONObject().put("id", "term-1").put("mac", 1).put("phone", 0))
+fun ChatTerm(o: JSONObject): JSONObject = o.put("tty", JSONObject().put("ref", "term-1").put("computerCols", 1).put("handsetCols", 0))
 
 fun ChatMenu(o: JSONObject): JSONObject = o.put(
-    "menu",
-    JSONObject().put("id", "menu-1").put("title", "Pick").put(
-        "options",
-        JSONArray().put(JSONObject().put("label", "One")).put(JSONObject().put("label", "Two")),
+    "dialog",
+    JSONObject().put("ref", "menu-1").put("heading", "Pick").put(
+        "alternatives",
+        JSONArray().put(JSONObject().put("caption", "One")).put(JSONObject().put("caption", "Two")),
     ),
 )
 
 fun ChatQueued(id: String, text: String, clientId: String? = null, at: Long = ChatT0, files: List<String> = emptyList()): JSONObject =
-    JSONObject().put("id", id).put("text", text).put("at", at).apply {
-        if (clientId != null) put("clientId", clientId)
-        if (files.isNotEmpty()) put("files", JSONArray(files.map { JSONObject().put("path", it).put("name", it.substringAfterLast('/')) }))
+    JSONObject().put("ref", id).put("content", text).put("moment", at).apply {
+        if (clientId != null) put("sendRef", clientId)
+        if (files.isNotEmpty()) put("documents", JSONArray(files.map { JSONObject().put("location", it).put("handle", it.substringAfterLast('/')) }))
     }
 
 fun ChatUser(id: String, ts: Long, text: String, clientId: String? = null, files: List<String> = emptyList()): JSONObject =
-    JSONObject().put("id", id).put("kind", "user").put("ts", ts).put("text", text).apply {
-        if (clientId != null) put("clientId", clientId)
-        if (files.isNotEmpty()) put("files", JSONArray(files.map { JSONObject().put("path", it).put("name", it.substringAfterLast('/')) }))
+    JSONObject().put("ref", id).put("category", "user").put("stamp", ts).put("content", text).apply {
+        if (clientId != null) put("sendRef", clientId)
+        if (files.isNotEmpty()) put("documents", JSONArray(files.map { JSONObject().put("location", it).put("handle", it.substringAfterLast('/')) }))
     }
 
 fun ChatSaid(id: String, ts: Long, text: String = "reply $id"): JSONObject =
-    JSONObject().put("id", id).put("kind", "assistant").put("ts", ts).put("text", text)
+    JSONObject().put("ref", id).put("category", "assistant").put("stamp", ts).put("content", text)
 
-fun ChatNotice(id: String, ts: Long, text: String, tone: String = "info", more: JSONObject.() -> Unit = {}): JSONObject =
-    JSONObject().put("id", id).put("kind", "notice").put("ts", ts).put("text", text).put("tone", tone).apply(more)
+fun ChatNotice(id: String, ts: Long, text: String, tone: String = "plain", more: JSONObject.() -> Unit = {}): JSONObject =
+    JSONObject().put("ref", id).put("category", "heads_up").put("stamp", ts).put("content", text).put("mood", tone).apply(more)
 
 fun ChatUnsent(id: String, ts: Long, returned: Boolean, vararg prompts: Pair<String, String?>): JSONObject =
     ChatNotice(id, ts, "unsent") {
         put(
-            "unsent",
-            JSONObject().put("reason", if (returned) "returned" else "dropped").put(
-                "prompts",
-                JSONArray(prompts.map { (t, c) -> JSONObject().put("text", t).apply { if (c != null) put("clientId", c) } }),
+            "notDelivered",
+            JSONObject().put("cause", if (returned) "handed_back" else "discarded").put(
+                "drafts",
+                JSONArray(prompts.map { (t, c) -> JSONObject().put("content", t).apply { if (c != null) put("sendRef", c) } }),
             ),
         )
     }

@@ -11,21 +11,21 @@ import org.junit.Test
 class ChatServerCopyTest {
     private val rig = ChatRig()
     private val chat get() = rig.chat
-    private val promptPath = "/v1/sessions/s1/prompt"
+    private val promptPath = "/api/chats/s1/say"
 
     @After fun close() = rig.close()
 
     private fun keys() = chat.transcript("s1").map { it.key }
     private fun copies() = chat.transcript("s1").filterIsInstance<Item.User>().filter { it.key.startsWith("local-") }
 
-    private fun send(text: String, files: List<Attachment> = emptyList(), answer: JSONObject = JSONObject().put("queued", false)): String {
+    private fun send(text: String, files: List<Attachment> = emptyList(), answer: JSONObject = JSONObject().put("addedToUpcoming", false)): String {
         rig.answerPrompt("s1", answer)
         rig.call { chat.send("s1", text, files) }.getOrThrow()
-        return rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("clientId")
+        return rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("sendRef")
     }
 
     private fun begin(term: Boolean = true, cwd: String = "/p/s1") {
-        val s = ChatSession("s1").put("cwd", cwd)
+        val s = ChatSession("s1").put("workFolder", cwd)
         rig.snapshot(if (term) ChatTerm(s) else s)
         rig.openWith("s1", listOf(ChatSaid("a0", ChatT0)))
     }

@@ -15,7 +15,7 @@ import org.junit.Test
 class ChatCopyStagesTest {
     private val rig = ChatRig()
     private val chat get() = rig.chat
-    private val promptPath = "/v1/sessions/s1/prompt"
+    private val promptPath = "/api/chats/s1/say"
 
     @After fun close() = rig.close()
 
@@ -29,7 +29,7 @@ class ChatCopyStagesTest {
     @Test fun postedIsSendingThenSettledAfter8Seconds() {
         rig.snapshot(ChatSession("s1"))
         rig.openWith("s1", ChatEvents("a1"))
-        sendWith(JSONObject().put("queued", false))
+        sendWith(JSONObject().put("addedToUpcoming", false))
         assertEquals(SendStatus.Sending, copy()?.status)
         assertTrue(chat.sending("s1"))
         rig.advance(7_999)
@@ -41,9 +41,9 @@ class ChatCopyStagesTest {
     }
 
     @Test fun queuedToARunIsQueuedReplyDrawnLast() {
-        rig.snapshot(ChatSession("s1", state = "working"))
+        rig.snapshot(ChatSession("s1", state = "busy"))
         rig.openWith("s1", ChatEvents("a1"))
-        sendWith(JSONObject().put("queued", true))
+        sendWith(JSONObject().put("addedToUpcoming", true))
         rig.live("s1", ChatSaid("a2", ChatT0 + 9000))
         assertEquals(SendStatus.QueuedReply, copy()?.status)
         assertEquals(listOf("a1", "a2", "local-1"), chat.transcript("s1").map { it.key })
@@ -51,19 +51,19 @@ class ChatCopyStagesTest {
     }
 
     @Test fun queuedInATerminalIsQueuedStep() {
-        rig.snapshot(ChatTerm(ChatSession("s1", state = "working")))
-        sendWith(JSONObject().put("queued", true))
+        rig.snapshot(ChatTerm(ChatSession("s1", state = "busy")))
+        sendWith(JSONObject().put("addedToUpcoming", true))
         assertEquals(SendStatus.QueuedStep, copy()?.status)
     }
 
     @Test fun withoutTheQueuedFieldARunWithAQueueCountsAsQueued() {
-        rig.snapshot(ChatSession("s1", state = "working").put("queued", 1))
+        rig.snapshot(ChatSession("s1", state = "busy").put("waitingCount", 1))
         sendWith(JSONObject())
         assertEquals(SendStatus.QueuedReply, copy()?.status)
     }
 
     @Test fun withoutTheQueuedFieldATypedPromptIsPosted() {
-        rig.snapshot(ChatTerm(ChatSession("s1", state = "working").put("queued", 1)))
+        rig.snapshot(ChatTerm(ChatSession("s1", state = "busy").put("waitingCount", 1)))
         sendWith(JSONObject())
         assertEquals(SendStatus.Sending, copy()?.status)
         rig.advance(8_000)
@@ -77,9 +77,9 @@ class ChatCopyStagesTest {
     }
 
     @Test fun aHeldAnswerTakesTheCopyAway() {
-        rig.snapshot(ChatSession("s1", state = "needs_you"))
-        val held = ChatSession("s1", state = "needs_you").put("held", JSONArray(listOf(ChatQueued("h1", "hello", clientId = "c1"))))
-        assertEquals("s1", sendWith(JSONObject().put("held", true).put("queued", true).put("session", held)).getOrThrow())
+        rig.snapshot(ChatSession("s1", state = "your_turn"))
+        val held = ChatSession("s1", state = "your_turn").put("parked", JSONArray(listOf(ChatQueued("h1", "hello", clientId = "c1"))))
+        assertEquals("s1", sendWith(JSONObject().put("wasParked", true).put("addedToUpcoming", true).put("chat", held)).getOrThrow())
         assertNull(copy())
         assertEquals(listOf("held:h1"), chat.transcript("s1").map { it.key })
         assertEquals(1, chat.heldCount("s1"))
@@ -88,24 +88,24 @@ class ChatCopyStagesTest {
 
     @Test fun aMenuShownNowSettlesATypedCopyAtOnce() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
-        sendWith(JSONObject().put("queued", false).put("session", ChatMenu(ChatTerm(ChatSession("s1")))), "/model")
+        sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatTerm(ChatSession("s1")))), "/model")
         assertNull(copy()!!.status)
     }
 
     @Test fun aMenuShownNowLeavesAPromptToARunPosted() {
         rig.snapshot(ChatSession("s1"))
-        sendWith(JSONObject().put("queued", false).put("session", ChatMenu(ChatSession("s1"))))
+        sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatSession("s1"))))
         assertEquals(SendStatus.Sending, copy()?.status)
     }
 
     @Test fun aTerminalOnlyNowStillMakesItTyped() {
         rig.snapshot(ChatSession("s1"))
-        sendWith(JSONObject().put("queued", false).put("session", ChatMenu(ChatTerm(ChatSession("s1")))))
+        sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatTerm(ChatSession("s1")))))
         assertNull(copy()!!.status)
     }
 
     private fun duringTheRequest(meanwhile: () -> Unit) {
-        val latch = rig.gate("POST", promptPath, JSONObject().put("queued", false))
+        val latch = rig.gate("POST", promptPath, JSONObject().put("addedToUpcoming", false))
         val done = CompletableDeferred<Result<String>>()
         rig.scope.launch { done.complete(chat.send("s1", "/config")) }
         rig.pump { rig.requestsTo("POST", promptPath).isNotEmpty() }
@@ -134,7 +134,7 @@ class ChatCopyStagesTest {
     @Test fun aWarningLoggedAfterItWentSettlesItAtOnce() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
         rig.openWith("s1", ChatEvents("a1"))
-        duringTheRequest { rig.live("s1", ChatNotice("w1", ChatT0 + 5000, "Unknown command: /config", tone = "warn")) }
+        duringTheRequest { rig.live("s1", ChatNotice("w1", ChatT0 + 5000, "Unknown command: /config", tone = "alert")) }
         assertNull(copy()!!.status)
     }
 
@@ -143,14 +143,14 @@ class ChatCopyStagesTest {
         rig.openWith("s1", ChatEvents("a1"))
         duringTheRequest {
             rig.live("s1", ChatNotice("n1", ChatT0 + 5000, "fyi"))
-            rig.live("s1", ChatNotice("n2", ChatT0 + 5001, "output", tone = "error") { put("command", "u0") })
+            rig.live("s1", ChatNotice("n2", ChatT0 + 5001, "output", tone = "broke") { put("slashCall", "u0") })
         }
         assertEquals(SendStatus.Sending, copy()?.status)
     }
 
     @Test fun aWarningBeforeItWentDoesNotSettleIt() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
-        rig.openWith("s1", listOf(ChatNotice("w0", ChatT0, "old warning", tone = "warn")))
+        rig.openWith("s1", listOf(ChatNotice("w0", ChatT0, "old warning", tone = "alert")))
         duringTheRequest {}
         assertEquals(SendStatus.Sending, copy()?.status)
     }
