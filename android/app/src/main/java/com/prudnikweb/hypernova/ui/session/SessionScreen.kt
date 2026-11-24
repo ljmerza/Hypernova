@@ -407,6 +407,10 @@ private fun SsnChat(
         )
 
         // ─── The bottom bar ─────────────────────────────────────────────────
+        // The navigation bar's height is read as a plain value, never as an inset padding: the bar's outer
+        // keyboard padding consumes insets, so an inner navigation-bar inset padding would shrink to nothing
+        // with the keyboard up and drop the box under it (CHANGE-1).
+        val navFoot = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
         BlurredBottom(
             LocalHaze.current, sourceKey,
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -414,9 +418,7 @@ private fun SsnChat(
                 .onSizeChanged { barPx.intValue = it.height },
         ) {
             Column(
-                Modifier.fillMaxWidth().screenSides().padding(top = BAR_TOP)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                    .padding(bottom = CARD_ROOM),
+                Modifier.fillMaxWidth().screenSides().padding(top = BAR_TOP, bottom = navFoot + CARD_ROOM),
             ) {
                 val hasTerm = session.term != null
                 val noCard = items.none { it is Item.Approval && it.resolved == null }

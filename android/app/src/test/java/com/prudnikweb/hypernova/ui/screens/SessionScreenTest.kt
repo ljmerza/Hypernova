@@ -655,12 +655,19 @@ class SessionScreenTest {
         assertTrue("Jump to latest ($jump) above the panel ($panel)", jump.bottom <= panel.top)
     }
 
-    /** The keyboard, [height] of it, as the system would report it to the window. */
-    private fun keyboard(height: Dp) {
+    /**
+     * The keyboard, [height] of it from the window's bottom, as the system would report it to the window; with a
+     * navigation bar of [navBar] under it, as a real phone has (the keyboard's inset then covers the bar's).
+     */
+    private fun keyboard(height: Dp, navBar: Dp = 0.dp) {
         rule.runOnUiThread {
-            val px = (height.value * rootView.resources.displayMetrics.density).toInt()
+            val d = rootView.resources.displayMetrics.density
+            val px = (height.value * d).toInt()
+            val navPx = (navBar.value * d).toInt()
             val ime = WindowInsetsCompat.Type.ime()
-            val insets = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, px)).setVisible(ime, true).build()
+            val nav = WindowInsetsCompat.Type.navigationBars()
+            val insets = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, px)).setVisible(ime, true)
+                .setInsets(nav, Insets.of(0, 0, 0, navPx)).setVisible(nav, navPx > 0).build()
             rootView.dispatchApplyWindowInsets(insets.toWindowInsets())
         }
         rule.waitForIdle()
@@ -718,6 +725,16 @@ class SessionScreenTest {
         assertTrue("the last to-do ends at ${last.bottom}, in the list", last.bottom <= panelList().getUnclippedBoundsInRoot().bottom)
         assertListClearsTheLine()
         snapPanel("chat_status_panel_end")
+    }
+
+    /** On a phone with a navigation bar the box still sits above the keyboard (owner, 2026-11-23: "can't see input when keyboard is up"). */
+    @Test fun theKeyboardOverANavigationBarStillLeavesTheBoxAboveIt() {
+        openedPanel()
+        keyboard(320.dp, navBar = 48.dp)
+        assertBoxHasRoom(320.dp)
+        assertListClearsTheLine()
+        keyboard(0.dp, navBar = 48.dp)
+        assertBoxHasRoom(48.dp)
     }
 
     @Test fun theKeyboardLeavesTheBoxAndSomeOfTheChat() {
