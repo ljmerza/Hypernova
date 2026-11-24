@@ -5753,9 +5753,12 @@ Batch B2c finishes B2b (same branch). Every name comes from `mapping.tsv`.
    `scope` -> `reach`, `plugin` -> `extension`, `agent` -> `engine`), the env, raw and form
    bodies, the settings form's rules and Undo, MCP's form, sign-in and status words, the agent update's
    job states, Claude Code's sign-in kinds, a session's MCP categories and endings, Why's `other`, and
-   kept words: the rule change's `op` and `list` words, and an Always's `session` reach (Claude
-   Code's own words, as the apps send them). One row is set by hand: an MCP form's `command` is
-   `launcher`, the word the server page and Undo answer with.
+   an Always's `session` reach, kept (Claude Code's own word, as `project` is). Rows set by hand, which
+   win over a word list's default: an MCP form's `command` is `launcher` (the server page's and Undo's
+   word), and the main session's decisions of the same day (the rule change's lists `grant`,
+   `confirm_each`, `refuse` and operations `insert`, `reword`, `delete`, `shift`; a model's price
+   `promptRate`/`replyRate`; whyNot's `jump`; the provider bodies; the menu body's `page` and `shift`;
+   and a few more for the other batches).
 5. **Left for later runs**: the switch's bodies and answers in `codex/switchover.ts` and a model
    row's price and list source in `providers/` (sealed jobs codex-server and providers-models), and
    the e2e jobs probe-tests and routes-tests, which go through B2a's test helper and routes.
