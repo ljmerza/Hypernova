@@ -421,7 +421,7 @@ class SettingsCallsTest {
     }
 
     private val gateway = ProviderInput(
-        name = " Gateway ", kind = "custom", baseUrl = " https://gateway.example.com/v1 ", apiKey = " gw-key-0123 ",
+        name = " Gateway ", kind = "self_hosted", baseUrl = " https://gateway.example.com/v1 ", apiKey = " gw-key-0123 ",
         models = ProviderModels(default = "gateway-large", haiku = "gateway-small"),
     )
 
@@ -434,7 +434,7 @@ class SettingsCallsTest {
         // What went: trimmed, the models by slot; never an id.
         val b = last("POST", "/api/backends").json
         assertEquals("Gateway", b.getString("handle"))
-        assertEquals("custom", b.getString("category"))
+        assertEquals("self_hosted", b.getString("category"))
         assertEquals("https://gateway.example.com/v1", b.getString("endpoint"))
         assertEquals("gw-key-0123", b.getString("secretKey"))
         assertEquals(JSONObject().put("main", "gateway-large").put("haiku", "gateway-small").toString(), b.getJSONObject("llms").toString())
@@ -472,9 +472,9 @@ class SettingsCallsTest {
     @Test fun checkWithoutSavingSendsWhatWasTypedAndReadsTheVerdict() {
         connect()
         answer("POST", "/api/backends/try", "rest-provider-check")
-        val c = rig.call { rig.hub.checkNewProvider("custom", " https://gateway.example.com ", "  ", "prov-gateway") }.getOrThrow()
+        val c = rig.call { rig.hub.checkNewProvider("self_hosted", " https://gateway.example.com ", "  ", "prov-gateway") }.getOrThrow()
         val b = last("POST", "/api/backends/try").json
-        assertEquals("custom", b.getString("category"))
+        assertEquals("self_hosted", b.getString("category"))
         assertEquals("https://gateway.example.com", b.getString("endpoint"))
         // A blank key isn't sent: the server uses the saved one, at its own host only.
         assertFalse(b.has("secretKey"))
@@ -483,7 +483,7 @@ class SettingsCallsTest {
         assertEquals(listOf("gateway-large", "gateway-small"), c.models)
         // Refused: its code goes under the field.
         daemon.on("POST", "/api/backends/try") { refusal(400, "missing_url", "A custom provider needs a base URL.") }
-        val e = rig.call { rig.hub.checkNewProvider("custom", null, "k", null) }.exceptionOrNull() as ProviderRefused
+        val e = rig.call { rig.hub.checkNewProvider("self_hosted", null, "k", null) }.exceptionOrNull() as ProviderRefused
         assertEquals("missing_url", e.code)
         assertFalse(last("POST", "/api/backends/try").json.has("endpoint"))
     }
