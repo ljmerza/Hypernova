@@ -157,7 +157,11 @@ const transcripts = openTranscripts({
   },
   flushAbsorbed: (st, before) => flushAbsorbed(st as ParseState, before),
   queueNow: (st) => queueNow(st as ParseState),
-  queueView: (entries) => queueView(entries),
+  // A session's upcoming prompts are on the wire (Session.queue rows); the reader's queue keeps its own names.
+  queueView: (entries) => queueView(entries).map((q) => {
+    const { id, text, files, at, clientId, ...rest } = q as unknown as { id: string; text: string; files?: unknown[]; at: number; clientId: string | null }
+    return { ...rest, ref: id, content: text, ...(files ? { documents: files } : {}), moment: at, sendRef: clientId } as never
+  }),
   squash: (text) => squash(text),
   fallbackTitle: (st) => fallbackTitle(st as ParseState),
   newToolEvent: (id, name, input, ts) => newToolEvent(id, name, input, ts),

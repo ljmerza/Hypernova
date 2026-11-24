@@ -14,6 +14,7 @@ const KEYS: Record<string, string> = {
   files: 'documents', id: 'ref', input: 'toolArgs', kind: 'category', name: 'handle', output: 'printout',
   path: 'location', resolution: 'settledAs', status: 'progress', streaming: 'stillComing', summary: 'gist',
   text: 'content', tone: 'mood', toolUseId: 'callRef', ts: 'stamp', unsent: 'notDelivered',
+  ok: 'success', costUsd: 'dollars', turns: 'rounds',
 }
 /** Event values, by the (reader's) key that holds them. */
 const VALUES: Record<string, Record<string, string>> = {
