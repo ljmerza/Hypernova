@@ -201,38 +201,38 @@ class StateHarness(
     }
 }
 
-/** Inline JSON in the server's shapes (copied from fixtures/). */
+/** Inline JSON in the server's shapes, in the wire's protocol-2 names (as in wire2/fixtures-new/). */
 object StateKit {
     const val BASE = 1_800_000_000_000L
 
     fun obj(vararg pairs: Pair<String, Any?>): JSONObject = JSONObject().also { o -> pairs.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
     fun arr(vararg items: Any?): JSONArray = JSONArray().also { a -> items.forEach { a.put(it) } }
 
-    fun session(id: String, state: String = "idle", vararg extra: Pair<String, Any?>): JSONObject = obj(
-        "id" to id, "title" to "Title $id", "cwd" to "/home/me/Projects/app", "projectName" to "app", "origin" to "terminal",
-        "state" to state, "providerId" to "anthropic", "model" to null, "permissionMode" to "default",
-        "createdAt" to BASE - 60_000, "lastActivityAt" to BASE - 1000, "lastText" to null, "activity" to null,
-        "pendingApprovalIds" to arr(), "stoppedForAway" to false, "queued" to 0, "agentsRunning" to 0, "blocked" to null,
+    fun session(id: String, state: String = "resting", vararg extra: Pair<String, Any?>): JSONObject = obj(
+        "ref" to id, "heading" to "Title $id", "workFolder" to "/home/me/Projects/app", "workspaceName" to "app", "startedIn" to "tty",
+        "condition" to state, "backendRef" to "anthropic", "llm" to null, "askMode" to "default",
+        "madeTime" to BASE - 60_000, "recentTime" to BASE - 1000, "latestWords" to null, "busyWith" to null,
+        "openPermitRefs" to arr(), "pausedAway" to false, "waitingCount" to 0, "busyWorkerCount" to 0, "heldUp" to null,
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
-    fun wsession(id: String, state: String = "idle", vararg extra: Pair<String, Any?>): WSession = Wire.session(session(id, state, *extra))
+    fun wsession(id: String, state: String = "resting", vararg extra: Pair<String, Any?>): WSession = Wire.session(session(id, state, *extra))
 
     fun approval(id: String, sessionId: String, vararg extra: Pair<String, Any?>): JSONObject = obj(
-        "id" to id, "sessionId" to sessionId, "kind" to "tool", "toolName" to "Bash", "summary" to "Bash: npm test $id",
-        "input" to obj("command" to "npm test"), "canAlways" to true, "agentId" to null, "agentLabel" to null,
-        "createdAt" to BASE, "expiresAt" to BASE + 600_000,
+        "ref" to id, "chatRef" to sessionId, "category" to "call", "function" to "Bash", "gist" to "Bash: npm test $id",
+        "toolArgs" to obj("command" to "npm test"), "canRemember" to true, "workerRef" to null, "workerCaption" to null,
+        "madeTime" to BASE, "lapseTime" to BASE + 600_000,
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
-    fun provider(id: String, name: String = id, kind: String = "custom", builtIn: Boolean = false, default: String? = null, status: JSONObject? = null): JSONObject = obj(
-        "id" to id, "name" to name, "kind" to kind, "baseUrl" to null, "models" to obj("default" to default),
-        "builtIn" to builtIn, "hasKey" to false, "status" to status, "balance" to null,
+    fun provider(id: String, name: String = id, kind: String = "self_hosted", builtIn: Boolean = false, default: String? = null, status: JSONObject? = null): JSONObject = obj(
+        "ref" to id, "handle" to name, "category" to kind, "endpoint" to null, "llms" to obj("main" to default),
+        "shipped" to builtIn, "secretStored" to false, "standing" to status, "credit" to null,
     )
 
     fun anthropic(): JSONObject = provider("anthropic", "Claude (your subscription)", "anthropic", builtIn = true)
 
     fun mac(vararg extra: Pair<String, Any?>): JSONObject = obj(
-        "id" to "mac-id", "name" to "server", "daemonVersion" to "0.1.0", "claudeVersion" to "2.1.314",
-        "projectsRoot" to "/home/me/Projects", "battery" to null, "platform" to "darwin",
+        "ref" to "mac-id", "handle" to "server", "release" to "0.1.0", "claudeRelease" to "2.1.314",
+        "workspacesBase" to "/home/me/Projects", "power" to null, "os" to "darwin",
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
     fun snapshot(
@@ -241,9 +241,9 @@ object StateKit {
         mac: JSONObject = mac(),
         vararg extra: Pair<String, Any?>,
     ): JSONObject = obj(
-        "mac" to mac, "usage" to null, "sessions" to JSONArray(sessions), "approvals" to JSONArray(approvals),
-        "projects" to arr(), "providers" to arr(anthropic()), "replaced" to obj(),
-        "account" to obj("state" to "ok", "providerId" to "anthropic"),
+        "computer" to mac, "allowance" to null, "chats" to JSONArray(sessions), "permits" to JSONArray(approvals),
+        "workspaces" to arr(), "backends" to arr(anthropic()), "supersededBy" to obj(),
+        "identity" to obj("condition" to "fine", "backendRef" to "anthropic"),
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
     fun snapshotOf(o: JSONObject): Snapshot = Wire.snapshot(o)

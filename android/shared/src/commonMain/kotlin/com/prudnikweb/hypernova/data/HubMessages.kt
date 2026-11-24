@@ -34,8 +34,8 @@ sealed interface HubMessage {
 
     companion object {
         /**
-         * Reads one message by its `t`. Never throws: anything that would gives null, as does a message this
-         * app doesn't know (`ping` included) or one missing what it needs.
+         * Reads one message by its `topic`. Never throws: anything that would gives null, as does a message this
+         * app doesn't know (`beat.sent`, the heartbeat, included) or one missing what it needs.
          */
         fun read(o: JSONObject): HubMessage? = try {
             Reader.read(o)
@@ -50,53 +50,56 @@ sealed interface HubMessage {
             /** Text that is a JSON string and not blank. */
             fun JSONObject.text(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotBlank() }
 
-            fun read(o: JSONObject): HubMessage? = when (o.opt("t") as? String) {
-                "snapshot" -> o.obj("snapshot")?.let { Resync(Wire.snapshot(it)) }
-                "session" -> o.obj("session")?.let { SessionChanged(Wire.session(it)) }
-                "session.removed" -> o.text("id")?.let { SessionRemoved(it, o.text("replacedBy")) }
+            /** The decision when the server names none (the wire's word for "deny"). */
+            const val DENY = "refuse"
+
+            fun read(o: JSONObject): HubMessage? = when (o.opt("topic") as? String) {
+                "overview.full" -> o.obj("overview")?.let { Resync(Wire.snapshot(it)) }
+                "chat.changed" -> o.obj("chat")?.let { SessionChanged(Wire.session(it)) }
+                "chat.gone" -> o.text("ref")?.let { SessionRemoved(it, o.text("replacedBy")) }
                 "job.died" -> JobDied.parse(o)?.let { JobEnded(it) }
-                "event" -> {
-                    val sessionId = o.text("sessionId")
-                    val event = o.obj("event")
+                "post.added" -> {
+                    val sessionId = o.text("chatRef")
+                    val event = o.obj("post")
                     if (sessionId == null || event == null) null else EventArrived(sessionId, Wire.event(event))
                 }
-                "event.removed" -> removedEvent(o)?.let { (sessionId, id) -> EventWithdrawn(sessionId, id) }
-                "approval" -> o.obj("approval")?.let { ApprovalAsked(Wire.approval(it)) }
-                "approval.resolved" -> o.text("id")?.let { id ->
+                "post.gone" -> removedEvent(o)?.let { (sessionId, id) -> EventWithdrawn(sessionId, id) }
+                "permit.opened" -> o.obj("permit")?.let { ApprovalAsked(Wire.approval(it)) }
+                "permit.settled" -> o.text("ref")?.let { id ->
                     ApprovalResolved(
                         id = id,
-                        sessionId = o.str("sessionId")?.takeIf { it.isNotBlank() },
-                        decision = o.str("decision")?.takeIf { it.isNotBlank() } ?: "deny",
-                        by = o.str("by")?.takeIf { it.isNotBlank() },
+                        sessionId = o.str("chatRef")?.takeIf { it.isNotBlank() },
+                        decision = o.str("verdict")?.takeIf { it.isNotBlank() } ?: DENY,
+                        by = o.str("actor")?.takeIf { it.isNotBlank() },
                     )
                 }
-                "usage" -> UsageChanged(Wire.usage(o.obj("usage")))
-                "agent" -> o.obj("agent")?.let { a -> Wire.agent(a)?.let { AgentChanged(it, a.bool("superseded")) } }
-                "workflow" -> o.obj("workflow")?.let { Wire.workflow(it) }?.let { WorkflowChanged(it) }
-                "shell" -> o.obj("shell")?.let { Wire.shell(it) }?.let { ShellChanged(it) }
-                "projects" -> ProjectsChanged(o.arr("projects").mapObjects { Wire.project(it) })
-                "providers" -> ProvidersChanged(o.arr("providers").mapObjects { Wire.provider(it) })
-                "account" -> o.obj("account")?.let { AccountChanged(Wire.account(it)) }
-                "codex" -> CodexChanged(try { CodexWire.state(o.obj("codex")) } catch (e: Exception) { null })
-                "claude" -> ClaudeState.parse(o.obj("claude"))?.let { ClaudeChanged(it) }
-                "battery" -> BatteryChanged(Wire.battery(o.obj("battery")))
-                "files" -> BrowseChanged(o.obj("files")?.bool("browseOutsideProjects") ?: false)
-                "update" -> ServerUpdate.parse(o.obj("update"))?.let { UpdateChanged(it) }
-                "debug" -> ServerDebug.parse(o.obj("debug"))?.let { DebugChanged(it) }
-                "agent_settings" -> AgentSettingsChanged
-                "note" -> ServerNote.of(o.obj("note"))?.let { NoteArrived(it) }
-                "lan" -> LanChanged(LanInfo.parse(o.obj("lan")))
-                "app" -> AppChanged(o.obj("app"))
-                "deferred" -> o.arr("items")?.let { DeferredChanged(it) }
+                "allowance.changed" -> UsageChanged(Wire.usage(o.obj("allowance")))
+                "worker.changed" -> o.obj("worker")?.let { a -> Wire.agent(a)?.let { AgentChanged(it, a.bool("outdated")) } }
+                "pipeline.changed" -> o.obj("pipeline")?.let { Wire.workflow(it) }?.let { WorkflowChanged(it) }
+                "process.changed" -> o.obj("process")?.let { Wire.shell(it) }?.let { ShellChanged(it) }
+                "workspaces.changed" -> ProjectsChanged(o.arr("workspaces").mapObjects { Wire.project(it) })
+                "backends.changed" -> ProvidersChanged(o.arr("backends").mapObjects { Wire.provider(it) })
+                "identity.changed" -> o.obj("identity")?.let { AccountChanged(Wire.account(it)) }
+                "codex.changed" -> CodexChanged(try { CodexWire.state(o.obj("codex")) } catch (e: Exception) { null })
+                "claude.changed" -> ClaudeState.parse(o.obj("claude"))?.let { ClaudeChanged(it) }
+                "power.changed" -> BatteryChanged(Wire.battery(o.obj("power")))
+                "browsing.changed" -> BrowseChanged(o.obj("browsing")?.bool("openBeyondWorkspaces") ?: false)
+                "upgrade.changed" -> ServerUpdate.parse(o.obj("upgrade"))?.let { UpdateChanged(it) }
+                "tracing.changed" -> ServerDebug.parse(o.obj("tracing"))?.let { DebugChanged(it) }
+                "preferences.changed" -> AgentSettingsChanged
+                "notice.raised" -> ServerNote.of(o.obj("notice"))?.let { NoteArrived(it) }
+                "local_net.changed" -> LanChanged(LanInfo.parse(o.obj("localNet")))
+                "latest_apk.changed" -> AppChanged(o.obj("latestApk"))
+                "later.changed" -> o.arr("scheduled")?.let { DeferredChanged(it) }
                 else -> null
             }
         }
     }
 }
 
-/** `{t:"event.removed", sessionId, id}` as (sessionId, id) when both are non-blank text; else null. */
+/** `{topic:"post.gone", chatRef, ref}` as (sessionId, id) when both are non-blank text; else null. */
 fun removedEvent(o: JSONObject): Pair<String, String>? {
-    val sessionId = (o.opt("sessionId") as? String)?.takeIf { it.isNotBlank() } ?: return null
-    val id = (o.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return null
+    val sessionId = (o.opt("chatRef") as? String)?.takeIf { it.isNotBlank() } ?: return null
+    val id = (o.opt("ref") as? String)?.takeIf { it.isNotBlank() } ?: return null
     return sessionId to id
 }

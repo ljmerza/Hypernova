@@ -10,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StateAccountTest {
-    private val loggedOut = obj("state" to "logged_out", "reason" to "not_logged_in", "since" to BASE)
-    private fun limited(since: Long = BASE) = obj("state" to "limited", "since" to since, "limit" to obj("window" to "five_hour", "resetsAt" to BASE + 3_600_000))
-    private val ok = obj("state" to "ok", "plan" to "max")
+    private val loggedOut = obj("condition" to "signed_out", "cause" to "signed_out", "beganTime" to BASE)
+    private fun limited(since: Long = BASE) = obj("condition" to "capped", "beganTime" to since, "cap" to obj("bucket" to "short_window", "refillTime" to BASE + 3_600_000))
+    private val ok = obj("condition" to "fine", "tier" to "max")
 
     /** What the host's [AccountWords.notice] says of [a] on the computer named [name], as the state must ask it. */
     private fun StateHarness.expected(a: JSONObject, name: String = "server", claude: JSONObject? = null, codex: JSONObject? = null): Notice? =
@@ -21,9 +21,9 @@ class StateAccountTest {
     /** Off screen, only a notice of kind Account is notified (a plain limit's notification is the background one). */
     private fun StateHarness.offScreen(n: Notice?): List<Notice> = listOfNotNull(n?.takeIf { it.kind == Notice.Kind.Account })
 
-    private fun StateHarness.account(a: JSONObject) = msg(JSONObject().put("t", "account").put("account", a).toString())
+    private fun StateHarness.account(a: JSONObject) = msg(JSONObject().put("topic", "identity.changed").put("identity", a).toString())
     private fun StateHarness.snapWith(a: JSONObject?, claude: JSONObject? = null, sessions: List<JSONObject> = emptyList()) =
-        snap(snapshot(sessions, extra = arrayOf("account" to a, "claude" to claude)))
+        snap(snapshot(sessions, extra = arrayOf("identity" to a, "claude" to claude)))
 
     // 1. accountFine
 
@@ -50,7 +50,7 @@ class StateAccountTest {
 
     @Test fun theSameAccountDoesNothingMore() {
         val h = StateHarness()
-        h.snapWith(ok, sessions = listOf(session("s", "idle", "blocked" to obj("kind" to "provider", "text" to "t"))))
+        h.snapWith(ok, sessions = listOf(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t"))))
         val published = h.events.published
         val usage = h.state.usage
         val account = h.state.account
@@ -62,7 +62,7 @@ class StateAccountTest {
 
     @Test fun aLiveChangeRebuildsWhenASessionIsBlockedAndWorksOutTheUsage() {
         val h = StateHarness()
-        h.snapWith(ok, sessions = listOf(session("s", "idle", "blocked" to obj("kind" to "provider", "text" to "t"))))
+        h.snapWith(ok, sessions = listOf(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t"))))
         val published = h.events.published
         h.account(limited())
         assertEquals(Account.LIMITED, h.state.account.state)
@@ -88,16 +88,16 @@ class StateAccountTest {
 
     @Test fun theNoticeKnowsWhenCodexIsInUseToo() {
         val h = StateHarness(visible = false)
-        val codex = obj("available" to true, "enabled" to true, "connected" to true)
-        val claude = obj("available" to true, "version" to "2.1.314")
-        h.snap(snapshot(extra = arrayOf("account" to ok, "claude" to claude, "codex" to codex)))
+        val codex = obj("present" to true, "isOn" to true, "linked" to true)
+        val claude = obj("present" to true, "release" to "2.1.314")
+        h.snap(snapshot(extra = arrayOf("identity" to ok, "claude" to claude, "codex" to codex)))
         h.account(loggedOut)
         assertEquals(h.offScreen(h.expected(loggedOut, claude = claude, codex = codex)), h.events.notices)
     }
 
     @Test fun theNoticeNamesTheComputer() {
         val h = StateHarness(visible = false)
-        h.snap(snapshot(mac = StateKit.mac("name" to "build-box"), extra = arrayOf("account" to ok)))
+        h.snap(snapshot(mac = StateKit.mac("handle" to "build-box"), extra = arrayOf("identity" to ok)))
         h.account(loggedOut)
         assertEquals(h.offScreen(h.expected(loggedOut, name = "build-box")), h.events.notices)
     }
@@ -123,7 +123,7 @@ class StateAccountTest {
         h.snapWith(loggedOut)
         assertTrue(h.banners().isEmpty())
         // But the episode is used up: said live later, it isn't said again.
-        h.account(loggedOut.put("checkedAt", 5))
+        h.account(loggedOut.put("verifiedTime", 5))
         assertTrue(h.banners().isEmpty())
     }
 
@@ -137,10 +137,10 @@ class StateAccountTest {
         val h = StateHarness(visible = false)
         h.snapWith(ok)
         h.account(loggedOut)
-        h.account(JSONObject(loggedOut.toString()).put("checkedAt", 77))
+        h.account(JSONObject(loggedOut.toString()).put("verifiedTime", 77))
         assertEquals(1, h.events.notices.size)
         // A new stretch is said.
-        h.account(JSONObject(loggedOut.toString()).put("since", BASE + 1))
+        h.account(JSONObject(loggedOut.toString()).put("beganTime", BASE + 1))
         assertEquals(2, h.events.notices.size)
     }
 
@@ -156,13 +156,13 @@ class StateAccountTest {
 
     @Test fun withoutClaudeCodeNothingIsSaid() {
         val h = StateHarness(visible = false)
-        h.snapWith(ok, claude = obj("available" to false))
+        h.snapWith(ok, claude = obj("present" to false))
         h.account(loggedOut)
         assertTrue(h.events.notices.isEmpty())
         assertEquals("the account is still taken", Account.LOGGED_OUT, h.state.account.state)
         // With it back, a new episode is said.
-        h.msg("""{"t":"claude","claude":{"available":true}}""")
-        h.account(JSONObject(loggedOut.toString()).put("since", BASE + 9))
+        h.msg("""{"topic":"claude.changed","claude":{"present":true}}""")
+        h.account(JSONObject(loggedOut.toString()).put("beganTime", BASE + 9))
         assertEquals(1, h.events.notices.size)
     }
 

@@ -15,7 +15,7 @@ import org.junit.Test
 
 class StateTellingTest {
     private fun StateHarness.battery(percent: Int, draining: Boolean = true) =
-        msg("""{"t":"battery","battery":{"percent":$percent,"charging":${!draining},"onAC":${!draining}}}""")
+        msg("""{"topic":"power.changed","power":{"charge":$percent,"plugged":${!draining},"onMains":${!draining}}}""")
 
     private fun StateHarness.warned(): Boolean = platform.storage.prefs("hypernova").getBoolean(Servers.scoped("macBatteryWarned", serverId), false)
 
@@ -49,7 +49,7 @@ class StateTellingTest {
         first.battery(15)
         assertEquals(1, first.events.notices.size)
         val again = StateHarness(visible = false, platform = first.platform, serverId = "box", resetGlobals = false)
-        again.snap(snapshot(mac = mac("battery" to obj("percent" to 14, "charging" to false, "onAC" to false))))
+        again.snap(snapshot(mac = mac("power" to obj("charge" to 14, "plugged" to false, "onMains" to false))))
         assertTrue(again.events.notices.isEmpty())
         // Another server has its own flag.
         val other = StateHarness(visible = false, platform = first.platform, serverId = "other", resetGlobals = false)
@@ -60,7 +60,7 @@ class StateTellingTest {
 
     @Test fun batteryOnScreenIsABannerAndLinuxWordsAreTheServers() {
         val h = StateHarness(visible = true)
-        h.snap(snapshot(mac = mac("platform" to "linux", "name" to "box")))
+        h.snap(snapshot(mac = mac("os" to "linux", "handle" to "box")))
         h.battery(5)
         // The words are the host's for a Linux computer.
         assertEquals(listOf(Notice("battery", Notice.Kind.Power, null, "box", h.words(Mac.LINUX).getString(Str.notice_mac_battery, 5))), h.banners())
@@ -70,7 +70,7 @@ class StateTellingTest {
         val h = StateHarness(visible = false)
         h.snap(snapshot())
         h.battery(15)
-        h.msg("""{"t":"battery","battery":null}""")
+        h.msg("""{"topic":"power.changed","power":null}""")
         assertNull(h.state.mac(true, "local", null).battery)
         assertTrue("the flag stays", h.warned())
         assertEquals(1, h.events.notices.size)
@@ -82,18 +82,18 @@ class StateTellingTest {
         val h = StateHarness(visible = false)
         h.snap(snapshot())
         val fine = h.events.serverUpdateFine
-        val failed = """{"t":"update","update":{"auto":true,"available":true,"state":"idle","failure":{"tag":"v0.9.0","why":"the new daemon didn't answer","next":1800003600000}}}"""
+        val failed = """{"topic":"upgrade.changed","upgrade":{"automatic":true,"present":true,"condition":"resting","failure":{"marker":"v0.9.0","because":"the new daemon didn't answer","remedy":1800003600000}}}"""
         h.msg(failed)
         h.msg(failed)
-        val failure = ServerUpdate.parse(JSONObject(failed).getJSONObject("update"))!!.failure!!
+        val failure = ServerUpdate.parse(JSONObject(failed).getJSONObject("upgrade"))!!.failure!!
         assertEquals(listOf(serverUpdateFailedNotice(h.words(), "server", failure)), h.events.notices)
         assertEquals(fine, h.events.serverUpdateFine)
-        // Without a failure: fine when the host reads its state as idle.
+        // Without a failure: fine when the host reads its state as resting (ServerUpdate.IDLE).
         var expectFine = fine
-        for (u in listOf("""{"auto":true,"available":false,"state":"idle"}""", """{"auto":true,"available":false,"state":"installing"}""")) {
+        for (u in listOf("""{"automatic":true,"present":false,"condition":"resting"}""", """{"automatic":true,"present":false,"condition":"setting_up"}""")) {
             val read = ServerUpdate.parse(JSONObject(u))!!
             if (read.failure == null && read.state == ServerUpdate.IDLE) expectFine++
-            h.msg("""{"t":"update","update":$u}""")
+            h.msg("""{"topic":"upgrade.changed","upgrade":$u}""")
             assertEquals(u, expectFine, h.events.serverUpdateFine)
         }
         h.state.updateChanged(null)
@@ -105,8 +105,8 @@ class StateTellingTest {
 
     @Test fun aFailedServerUpdateOnScreenIsABanner() {
         val h = StateHarness(visible = true)
-        val update = obj("auto" to true, "available" to true, "state" to "idle", "failure" to obj("tag" to "v1"))
-        h.snap(snapshot(mac = mac("name" to "box", "update" to update)))
+        val update = obj("automatic" to true, "present" to true, "condition" to "resting", "failure" to obj("marker" to "v1"))
+        h.snap(snapshot(mac = mac("handle" to "box", "upgrade" to update)))
         assertEquals(listOf(serverUpdateFailedNotice(h.words(), "box", ServerUpdate.parse(update)!!.failure!!)), h.banners())
         assertTrue(h.events.notices.isEmpty())
     }
@@ -115,10 +115,10 @@ class StateTellingTest {
 
     @Test fun theAppUpdateIsOfferedOnce() {
         val h = StateHarness(visible = false)
-        val snap = snapshot(mac = mac("app" to obj("versionCode" to 200, "versionName" to "2.0")))
+        val snap = snapshot(mac = mac("latestApk" to obj("build" to 200, "release" to "2.0")))
         h.snap(snap)
         h.snap(snap)
-        h.msg("""{"t":"app","app":{"versionCode":200,"versionName":"2.0"}}""")
+        h.msg("""{"topic":"latest_apk.changed","latestApk":{"build":200,"release":"2.0"}}""")
         val update = AppUpdate("2.0", 200, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
         assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)
@@ -126,16 +126,16 @@ class StateTellingTest {
 
     @Test fun theAppUpdateIsNotOfferedOnScreenNorWithItsNotificationsOff() {
         val h = StateHarness(visible = true)
-        h.snap(snapshot(mac = mac("app" to obj("versionCode" to 200))))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
         assertTrue(h.events.notices.isEmpty())
         assertTrue(h.banners().isEmpty())
         h.visible = false
         NotificationPrefsStore.set(h.platform.storage, NotificationPrefs(off = setOf(NotifyGroup.Updates)))
-        h.snap(snapshot(mac = mac("app" to obj("versionCode" to 200))))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
         assertTrue(h.events.notices.isEmpty())
         // Neither used the version up.
         NotificationPrefsStore.set(h.platform.storage, NotificationPrefs())
-        h.snap(snapshot(mac = mac("app" to obj("versionCode" to 200))))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
         val update = AppUpdate("", 200, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
         assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)
@@ -146,8 +146,8 @@ class StateTellingTest {
     @Test fun providersNewsIsSaid() {
         val h = StateHarness(visible = false)
         val ex = provider("x", "Ex")
-        h.snap(snapshot(listOf(session("s", "idle", "providerId" to "x", "blocked" to obj("kind" to "provider", "text" to "t"))),
-            extra = arrayOf("providers" to JSONArray().put(StateKit.anthropic()).put(ex))))
+        h.snap(snapshot(listOf(session("s", "resting", "backendRef" to "x", "heldUp" to obj("cause" to "backend", "content" to "t"))),
+            extra = arrayOf("backends" to JSONArray().put(StateKit.anthropic()).put(ex))))
         // One stored session on x is blocked: x's paused count is 1, the others' 0.
         val paused = mapOf("x" to 1)
         var before: List<Provider> = listOf(Wire.provider(StateKit.anthropic()), Wire.provider(ex))
@@ -160,14 +160,14 @@ class StateTellingTest {
             val news = after.mapNotNull { a -> ProviderWords.notice(h.platform.strings, storage, before.firstOrNull { it.id == a.id }, a, paused[a.id] ?: 0, h.now()) }
             (if (h.visible) bannered else notified) += news
             before = after
-            h.msg(JSONObject().put("t", "providers").put("providers", JSONArray(p.toList())).toString())
+            h.msg(JSONObject().put("topic", "backends.changed").put("backends", JSONArray(p.toList())).toString())
             assertEquals(notified, h.events.notices)
             assertEquals(bannered, h.banners())
         }
         send(StateKit.anthropic(), ex)
-        send(StateKit.anthropic(), provider("x", "Ex", status = obj("state" to "no_credit", "text" to "Out of credit")))
+        send(StateKit.anthropic(), provider("x", "Ex", status = obj("condition" to "credit_out", "content" to "Out of credit")))
         h.visible = true
         send(StateKit.anthropic(), provider("y", "Why"))
-        send(StateKit.anthropic(), provider("y", "Why", status = obj("state" to "down", "text" to "Down")))
+        send(StateKit.anthropic(), provider("y", "Why", status = obj("condition" to "unreachable_now", "content" to "Down")))
     }
 }

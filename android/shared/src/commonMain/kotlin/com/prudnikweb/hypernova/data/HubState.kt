@@ -303,7 +303,7 @@ class HubState(
         val bySession = LinkedHashMap<String, JSONArray>()
         for (i in 0 until items.length()) {
             val item = items.opt(i) as? JSONObject ?: continue
-            val sid = (item.opt("sessionId") as? String)?.takeIf { it.isNotBlank() } ?: continue
+            val sid = (item.opt("chatRef") as? String)?.takeIf { it.isNotBlank() } ?: continue
             bySession.getOrPut(sid) { JSONArray() }.put(item)
         }
         val next = bySession.mapValues { it.value.toString() }
@@ -313,7 +313,7 @@ class HubState(
     // ── Requests' answers and local changes ─────────────────────────────────────────────────────
 
     fun sessionFrom(answer: JSONObject): WSession? {
-        val o = answer.obj("session") ?: return null
+        val o = answer.obj("chat") ?: return null
         val w = try { Wire.session(o) } catch (e: Exception) { return null }
         val old = stored[w.id]
         stored = stored + (w.id to w)
@@ -360,7 +360,7 @@ class HubState(
     }
 
     fun accountFrom(answer: JSONObject) {
-        val o = answer.obj("account") ?: return
+        val o = answer.obj("identity") ?: return
         val a = try { Wire.account(o) } catch (e: Exception) { return }
         applyAccount(a, live = true)
     }
@@ -446,12 +446,12 @@ class HubState(
         val words = words
         val ask = askOf(w)
         val phase = when (w.state) {
-            "starting" -> Phase.Starting
-            "working" -> Phase.Working
-            "needs_you" -> Phase.NeedsYou
-            "idle" -> Phase.Idle
-            "error" -> Phase.Error
-            "ended" -> Phase.Ended
+            "launching" -> Phase.Starting
+            "busy" -> Phase.Working
+            "your_turn" -> Phase.NeedsYou
+            "resting" -> Phase.Idle
+            "broke" -> Phase.Error
+            "over" -> Phase.Ended
             else -> Phase.Unknown
         }
         val state = when {
@@ -602,13 +602,13 @@ class HubState(
             if (stored.values.any { it.blocked != null }) rebuild()
         }
         val w = wusage
-        val official = w?.takeIf { it.source == "official" }
+        val official = w?.takeIf { it.source == "from_anthropic" }
         val fh = official?.fiveHour
         val sd = official?.sevenDay
         fun passed(win: Window) = win.resetsAt in 1..now
         val resting = acct.resting(now)?.takeIf { !it.usingCredits && it.resetsAt != null }
-        val hit5 = resting?.takeIf { it.window == "five_hour" }
-        val hit7 = resting?.takeIf { it.window == "seven_day" }
+        val hit5 = resting?.takeIf { it.window == "short_window" }
+        val hit7 = resting?.takeIf { it.window == "weekly_window" }
         fun meter(hit: Account.Limit?, win: Window?): Float = when {
             hit != null -> 1f
             win == null || passed(win) -> 0f
@@ -636,7 +636,7 @@ class HubState(
             limitedAt = limitedAt,
             weekLimitedAt = weekLimitedAt,
             known = known,
-            stale = w?.source == "stale",
+            stale = w?.source == "outdated",
             models = models,
             rate = official?.rate,
             weekReported = UsageWindow.weekReported(sd, now, hit7 != null),
@@ -705,8 +705,8 @@ class HubState(
         if (!seen.add(a.id)) return
         if (isVisible()) {
             val kind = when (a.kind) {
-                "question" -> Notice.Kind.Question
-                "plan" -> Notice.Kind.Plan
+                "inquiry" -> Notice.Kind.Question
+                "proposal" -> Notice.Kind.Plan
                 else -> Notice.Kind.Approval
             }
             val title = session(a.sessionId)?.name ?: a.summary
@@ -723,19 +723,19 @@ class HubState(
         val id = new.id
         moves.remove(id)?.cancel()
         when {
-            new.state == "idle" && old.state == "working" -> later(id) {
+            new.state == "resting" && old.state == "busy" -> later(id) {
                 val cur = stored[id] ?: return@later
-                if (cur.state != "idle" || cur.agentsRunning > 0 || cur.monitorsRunning > 0 || cur.blocked != null) return@later
+                if (cur.state != "resting" || cur.agentsRunning > 0 || cur.monitorsRunning > 0 || cur.blocked != null) return@later
                 val text = cur.lastText?.let(::readableLine) ?: words.getString(Str.notice_finished)
                 val n = Notice("Finished:$id:${cur.lastActivityAt}", Notice.Kind.Finished, id, nameOf(id, cur.title), text)
                 if (said.add(n.id)) say(n)
             }
-            new.state == "needs_you" -> later(id) {
+            new.state == "your_turn" -> later(id) {
                 val cur = stored[id] ?: return@later
-                if (cur.state != "needs_you" || askOf(cur) != null) return@later
+                if (cur.state != "your_turn" || askOf(cur) != null) return@later
                 sayWaiting(cur)
             }
-            new.state == "error" -> if (new.blocked == null) {
+            new.state == "broke" -> if (new.blocked == null) {
                 val text = new.lastText?.takeIf { it.isNotBlank() } ?: words.getString(Str.activity_error)
                 say(Notice("error:$id:${new.lastActivityAt}", Notice.Kind.Error, id, nameOf(id, new.title), text))
             }
@@ -759,11 +759,11 @@ class HubState(
         if (said.add(n.id)) say(n)
     }
 
-    /** After a snapshot: a session whose ask the snapshot dropped, now `needs_you` with none pending, is said waiting. */
+    /** After a snapshot: a session whose ask the snapshot dropped, now `your_turn` with none pending, is said waiting. */
     private fun askedAgain(gone: List<WApproval>) {
         for (sid in gone.map { it.sessionId }.distinct()) {
             val w = stored[sid] ?: continue
-            if (w.state == "needs_you" && askOf(w) == null) sayWaiting(w)
+            if (w.state == "your_turn" && askOf(w) == null) sayWaiting(w)
         }
     }
 
