@@ -5,8 +5,6 @@ import { rig, until, pause } from './helpers.ts'
 
 const HOUR = 3_600_000
 
-/** A window as clients see it, back in today's names (what the usage strip carries). */
-const back = (w: any) => (w ? { pct: w.percentUsed, resetsAt: w.refillTime } : null)
 
 test('describe: account and usage after connecting, and never the email', async () => {
   const r = await rig()
@@ -33,8 +31,11 @@ test('describe: account and usage after connecting, and never the email', async 
     const strip: any = r.codex.usageStrip({ id: 'none', model: 'gpt-test' })
     const now = r.codex.describe()!
     assert.deepEqual(strip, {
-      model: 'gpt-test', modelName: null, context: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      agentTokens: 0, costUsd: null, costExact: false, fiveHour: back(now.allowance!.shortWindow), sevenDay: back(now.allowance!.weeklyWindow), usageSource: 'official', updatedAt: 0,
+      llm: 'gpt-test', modelCaption: null, windowTokens: null,
+      units: { promptUnits: 0, replyUnits: 0, reusedUnits: 0, storedUnits: 0 },
+      workerUnits: 0, dollars: null, preciseCost: false,
+      shortWindow: now.allowance!.shortWindow, weeklyWindow: now.allowance!.weeklyWindow,
+      allowanceFrom: 'from_anthropic', revisedTime: 0,
     })
   } finally { await r.done() }
 })
@@ -163,7 +164,7 @@ test('models: the owner’s own model and effort, hidden ones gone, an hour’s 
     assert.equal(r.fake.count('turn/start'), 0)
     await r.codex.listModels()
     assert.equal(r.fake.count('model/list'), 1)
-    assert.equal((r.codex.usageStrip({ id: 'x', model: 'gpt-mini' }) as any).modelName, 'GPT Mini')
+    assert.equal((r.codex.usageStrip({ id: 'x', model: 'gpt-mini' })).modelCaption, 'GPT Mini')
 
     r.fake.handlers['config/read'] = () => ({ config: { model: 'gpt-test', model_reasoning_effort: 'high' } })
     const fresh = await r.codex.listModels(true)

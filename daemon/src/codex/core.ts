@@ -10,7 +10,7 @@ import { cardOf, replyTo } from './asks.ts'
 import { windowsOf, rolled } from './windows.ts'
 import { cutHeld, QUIET_MS } from './liveoutput.ts'
 import { CodexRefused, NO_CODEX_WORDS, messageOf, openConnection, type ConnectionTiming } from './connection.ts'
-import { openTokenBook } from './tokens.ts'
+import { openTokenBook, type UsageStrip } from './tokens.ts'
 import type {
   Account, ChatEvent, CodexHost, ModelRow, QueueItem, SessionState, StartOpts, State, ThreadRecord,
   StateWindow, TimelineHelpers, Usage, Window,
@@ -1058,7 +1058,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     return rows
   }
 
-  function usageStrip(rec: { id: string; model: string | null }): object {
+  function usageStrip(rec: { id: string; model: string | null }): UsageStrip {
     return tokenBook.strip(rec)
   }
 

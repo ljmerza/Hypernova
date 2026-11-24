@@ -1,21 +1,23 @@
 /** Shapes shared with the host and with phones. Types only. */
 
-export type SessionTokens = { input: number; output: number; cacheRead: number; cacheWrite: number }
-export type Window = { pct: number; resetsAt: number }
+/** A session's tokens, as a phone sees them (keys in this order). */
+export type SessionTokens = { promptUnits: number; replyUnits: number; reusedUnits: number; storedUnits: number }
+/** One of the subscription's spending windows (keys in this order). */
+export type Window = { percentUsed: number; refillTime: number }
 
-/** What a phone sees. Exactly these fields. */
+/** What a phone sees. Exactly these fields, in this order. */
 export type SessionUsage = {
-  model: string | null
-  modelName: string | null
-  context: { used: number; window: number; pct: number; exact: boolean } | null
-  tokens: SessionTokens
-  agentTokens: number
-  costUsd: number | null
-  costExact: boolean
-  fiveHour: Window | null
-  sevenDay: Window | null
-  usageSource: 'official' | 'none' | 'stale'
-  updatedAt: number
+  llm: string | null
+  modelCaption: string | null
+  windowTokens: { consumed: number; bucket: number; percentUsed: number; precise: boolean } | null
+  units: SessionTokens
+  workerUnits: number
+  dollars: number | null
+  preciseCost: boolean
+  shortWindow: Window | null
+  weeklyWindow: Window | null
+  allowanceFrom: 'from_anthropic' | 'nothing' | 'outdated'
+  revisedTime: number
 }
 
 /** The session asked about. */
@@ -30,7 +32,7 @@ export type UsageHost = {
   /** The folder of status line files: `<folder>/<session id>.json`. */
   statusLineFolder: string
   /** The subscription's windows now. */
-  usage(): { fiveHour: Window | null; sevenDay: Window | null; source: 'official' | 'none' | 'stale' }
+  usage(): { shortWindow: Window | null; weeklyWindow: Window | null; comesFrom: 'from_anthropic' | 'nothing' | 'outdated' }
   /** True for the subscription (Claude's own plan); false for any other provider. */
   isSubscription(providerId: string): boolean
   /** The file the module keeps its learned windows in. The only file it ever writes. */

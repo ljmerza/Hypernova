@@ -23,8 +23,9 @@ function session(l: ReturnType<typeof layout>, id: string, model: string, used: 
   return { id, transcriptPath: transcript, providerId: 'anthropic', model: asked }
 }
 
-function ctx(c: { window: number; pct: number; exact: boolean } | null | undefined) {
-  return c ? { window: c.window, pct: c.pct, exact: c.exact } : null
+/** A strip's `windowTokens` as a `contextOf` figure, to compare the two. */
+function ctx(c: { bucket: number; percentUsed: number; precise: boolean } | null | undefined) {
+  return c ? { window: c.bucket, pct: c.percentUsed, exact: c.precise } : null
 }
 
 // 1. The table.
@@ -44,11 +45,11 @@ test('change 2, table: a Fable 5.2 session on the subscription, nothing priced',
   const l = layout(t)
   append(l.transcript, prompt() + assistant('m1', 'claude-fable-5-2', { input_tokens: 150_000, output_tokens: 10 }))
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
-  assert.equal(r.model, 'claude-fable-5-2')
-  assert.equal(r.modelName, 'Fable 5.2')
-  assert.equal(r.costUsd, null)
-  assert.equal(r.costExact, false)
-  assert.deepEqual(r.context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.equal(r.llm, 'claude-fable-5-2')
+  assert.equal(r.modelCaption, 'Fable 5.2')
+  assert.equal(r.dollars, null)
+  assert.equal(r.preciseCost, false)
+  assert.deepEqual(r.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
 })
 
 // 2, 3. Learning.
@@ -58,7 +59,7 @@ test('change 2, learning: another session\'s status line, never asked about, giv
   status(l.statusFolder, 'OTHER', 'claude-x-1', 1_000_000)
   const s = session(l, 'S', 'claude-x-1', 150_000)
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(s)
-  assert.deepEqual(r.context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(r.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
 })
 
 test('change 2, learning: session A\'s own status line serves session B of the same model', (t) => {
@@ -66,12 +67,12 @@ test('change 2, learning: session A\'s own status line serves session B of the s
   const u = openSessionUsage(fakeHost(l.statusFolder))
   const b = session(l, 'B', 'claude-x-1', 150_000)
   // First call: the folder pass happens, nothing to learn yet.
-  assert.equal(u.sessionUsage(b).context?.window, 200_000)
+  assert.equal(u.sessionUsage(b).windowTokens?.bucket, 200_000)
   // A's status line appears; no folder pass is due, but asking about A learns from it at once.
   const a = session(l, 'A', 'claude-x-1', 100_000)
   status(l.statusFolder, 'A', 'claude-x-1', 1_000_000)
-  assert.deepEqual(ctx(u.sessionUsage(a).context), { window: 1_000_000, pct: 10, exact: true })
-  assert.deepEqual(ctx(u.sessionUsage(b).context), { window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(ctx(u.sessionUsage(a).windowTokens), { window: 1_000_000, pct: 10, exact: true })
+  assert.deepEqual(ctx(u.sessionUsage(b).windowTokens), { window: 1_000_000, pct: 15, exact: false })
 })
 
 // 4. The window rule table.
@@ -98,7 +99,7 @@ test('change 2, the window rule: every row of the table', (t) => {
     const u = openSessionUsage(fakeHost(l.statusFolder))
     const r = u.sessionUsage(s)
     const [window, pct, exact] = row.want
-    assert.deepEqual(r.context, { used: row.used, window, pct, exact }, `row ${i + 1}`)
+    assert.deepEqual(r.windowTokens, { consumed: row.used, bucket: window, percentUsed: pct, precise: exact }, `row ${i + 1}`)
     assert.deepEqual(u.contextOf({ id: 'S', model: row.model, used: row.used, asked: row.asked }), { window, pct, exact }, `row ${i + 1}, contextOf`)
   })
 })
@@ -110,7 +111,7 @@ test('change 2, persistence: a second module with the same windows file uses wha
   const windowsFile = path.join(l.root, 'state', 'windows.json')
   status(l.statusFolder, 'OTHER', 'claude-x-1', 1_000_000)
   const s = session(l, 'S', 'claude-x-1', 150_000)
-  assert.equal(openSessionUsage(fakeHost(l.statusFolder, true, windowsFile)).sessionUsage(s).context?.window, 1_000_000)
+  assert.equal(openSessionUsage(fakeHost(l.statusFolder, true, windowsFile)).sessionUsage(s).windowTokens?.bucket, 1_000_000)
   const st = fs.statSync(windowsFile)
   assert.equal(st.mode & 0o777, 0o600)
   assert.equal(fs.statSync(path.dirname(windowsFile)).mode & 0o777, 0o700)
@@ -119,7 +120,7 @@ test('change 2, persistence: a second module with the same windows file uses wha
   const empty = path.join(l.root, 'empty-status')
   fs.mkdirSync(empty)
   const r = openSessionUsage(fakeHost(empty, true, windowsFile)).sessionUsage(s)
-  assert.deepEqual(r.context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(r.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
 })
 
 // 6. A broken windows file.
@@ -156,7 +157,7 @@ test('change 2, a broken windows file is treated as empty, and its good entries 
     const u = openSessionUsage(fakeHost(l.statusFolder, true, windowsFile))
     let r!: ReturnType<typeof u.sessionUsage>
     assert.doesNotThrow(() => { r = u.sessionUsage(s) }, name)
-    assert.equal(r.context?.window, want, name)
+    assert.equal(r.windowTokens?.bucket, want, name)
   }
 })
 
@@ -168,8 +169,8 @@ test('change 2, a windows file that cannot be written: no throw, what was learne
   status(l.statusFolder, 'OTHER', 'claude-x-1', 1_000_000)
   const s = session(l, 'S', 'claude-x-1', 150_000)
   const u = openSessionUsage(fakeHost(l.statusFolder, true, windowsFile))
-  assert.equal(u.sessionUsage(s).context?.window, 1_000_000)
-  assert.equal(u.sessionUsage(s).context?.window, 1_000_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 1_000_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 1_000_000)
   assert.equal(fs.readFileSync(blocker, 'utf8'), 'a file, not a folder')
 })
 
@@ -181,7 +182,7 @@ test('change 2, bounds: 70 models learned leaves 64, those learned from the olde
   for (let i = 0; i < 70; i++) status(l.statusFolder, `L${i}`, `claude-m-${i}`, 300_000 + i * 1000, now - (70 - i) * 60_000)
   const windowsFile = path.join(l.root, 'windows.json')
   const u = openSessionUsage(fakeHost(l.statusFolder, true, windowsFile))
-  const r = (i: number) => u.sessionUsage(session(l, `S${i}`, `claude-m-${i}`, 150_000)).context?.window
+  const r = (i: number) => u.sessionUsage(session(l, `S${i}`, `claude-m-${i}`, 150_000)).windowTokens?.bucket
   assert.equal(r(0), 200_000, 'the oldest is dropped')
   assert.equal(r(5), 200_000, 'the sixth oldest is dropped')
   assert.equal(r(6), 306_000)
@@ -201,16 +202,16 @@ test('change 2, disagreement: the more recently modified file wins, whatever the
   status(l.statusFolder, 'm-oldest', 'claude-x-1', 400_000, now - 180_000)
   const s = session(l, 'S', 'claude-x-1', 150_000)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  assert.equal(u.sessionUsage(s).context?.window, 600_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 600_000)
 
   // Asking about the older session (its own file is read on every call) doesn't change it.
   u.sessionUsage(session(l, 'z-older', 'claude-x-1', 1))
-  assert.equal(u.sessionUsage(s).context?.window, 600_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 600_000)
 
   // A file modified later than the one it was learned from: its window wins.
   status(l.statusFolder, 'z-older', 'claude-x-1', 800_000)
   u.sessionUsage(session(l, 'z-older', 'claude-x-1', 1))
-  assert.equal(u.sessionUsage(s).context?.window, 800_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 800_000)
 })
 
 // 9. No write when nothing changed.
@@ -225,7 +226,7 @@ test('change 2, no write when nothing new was learned', (t) => {
   const s = session(l, 'S', 'claude-x-1', 150_000)
   status(l.statusFolder, 'S', 'claude-x-1', 1_000_000, realNow - 30_000)
   const u = openSessionUsage(fakeHost(l.statusFolder, true, windowsFile))
-  assert.equal(u.sessionUsage(s).context?.window, 1_000_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 1_000_000)
   const before = fs.statSync(windowsFile)
   setMtime(windowsFile, 1_600_000_000_000)
 
@@ -258,27 +259,27 @@ test('change 2, a folder pass at most once a minute; the asked session\'s own fi
   t.mock.method(Date, 'now', () => clock)
   const s = session(l, 'S', 'claude-y-1', 150_000)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  assert.equal(u.sessionUsage(s).context?.window, 200_000)
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 200_000)
 
   status(l.statusFolder, 'OTHER', 'claude-y-1', 500_000)
   clock += 30_000
-  assert.equal(u.sessionUsage(s).context?.window, 200_000, 'no pass yet')
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 200_000, 'no pass yet')
   assert.equal(u.contextOf({ id: 'S', model: 'claude-y-1', used: 150_000, asked: null }).window, 200_000)
 
   // The asked session's own file is learned at once.
   const s2 = session(l, 'S2', 'claude-z-1', 100_000)
   status(l.statusFolder, 'S2', 'claude-z-1', 400_000)
   u.sessionUsage(s2)
-  assert.deepEqual(ctx(u.sessionUsage(session(l, 'S3', 'claude-z-1', 100_000)).context), { window: 400_000, pct: 25, exact: false })
+  assert.deepEqual(ctx(u.sessionUsage(session(l, 'S3', 'claude-z-1', 100_000)).windowTokens), { window: 400_000, pct: 25, exact: false })
   // contextOf learns from its asked session's own file too.
   status(l.statusFolder, 'S4', 'claude-v-1', 800_000)
   assert.deepEqual(u.contextOf({ id: 'S4', model: 'claude-v-1', used: 80_000, asked: null }), { window: 800_000, pct: 10, exact: true })
   assert.deepEqual(u.contextOf({ id: 'S5', model: 'claude-v-1', used: 80_000, asked: null }), { window: 800_000, pct: 10, exact: false })
 
   clock += 29_000
-  assert.equal(u.sessionUsage(s).context?.window, 200_000, '59 s: still no pass')
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 200_000, '59 s: still no pass')
   clock += 2_000
-  assert.equal(u.sessionUsage(s).context?.window, 500_000, '61 s: the pass learned it')
+  assert.equal(u.sessionUsage(s).windowTokens?.bucket, 500_000, '61 s: the pass learned it')
 })
 
 // 11. contextOf equals sessionUsage's context.
@@ -300,7 +301,7 @@ test('change 2, contextOf gives exactly sessionUsage\'s window, pct and exact', 
   for (const [id, model, used, asked, [window, exact]] of cases) {
     const r = u.sessionUsage(session(l, id, model, used, asked))
     const c = u.contextOf({ id, model, used, asked })
-    assert.deepEqual(ctx(r.context), c, id)
+    assert.deepEqual(ctx(r.windowTokens), c, id)
     assert.equal(c.window, window, id)
     assert.equal(c.exact, exact, id)
   }
@@ -338,11 +339,11 @@ test('change 2, first look: the context and model are those of the last reply in
   longTranscript(l)
   const u = openSessionUsage(fakeHost(l.statusFolder))
   const r = u.sessionUsage(l.rec)
-  assert.equal(r.model, 'claude-opus-5-5')
-  assert.equal(r.modelName, 'Opus 5.5')
-  assert.deepEqual(r.context, { used: 123_456, window: 1_000_000, pct: 12, exact: false })
+  assert.equal(r.llm, 'claude-opus-5-5')
+  assert.equal(r.modelCaption, 'Opus 5.5')
+  assert.deepEqual(r.windowTokens, { consumed: 123_456, bucket: 1_000_000, percentUsed: 12, precise: false })
   // The counts are still only the front's.
-  assert.deepEqual(r.tokens, { input: 1000, output: 10, cacheRead: 0, cacheWrite: 0 })
+  assert.deepEqual(r.units, { promptUnits: 1000, replyUnits: 10, reusedUnits: 0, storedUnits: 0 })
 })
 
 test('change 2, first look: a compaction after the last reply empties the context', (t) => {
@@ -350,16 +351,16 @@ test('change 2, first look: a compaction after the last reply empties the contex
   longTranscript(l)
   append(l.transcript, compaction())
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
-  assert.equal(r.context, null)
-  assert.equal(r.model, 'claude-opus-5-5')
+  assert.equal(r.windowTokens, null)
+  assert.equal(r.llm, 'claude-opus-5-5')
 })
 
 test('change 2, first look: no reply in the end: no context, the model read so far', (t) => {
   const l = layout(t)
   fs.writeFileSync(l.transcript, prompt() + assistant('msg_early', 'claude-sonnet-4-5', { input_tokens: 1000 }) + filler(200))
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
-  assert.equal(r.context, null)
-  assert.equal(r.model, 'claude-sonnet-4-5')
+  assert.equal(r.windowTokens, null)
+  assert.equal(r.llm, 'claude-sonnet-4-5')
 })
 
 test('change 2, first look: a reply appended while catching up shows; once caught up nothing is counted twice', (t) => {
@@ -369,22 +370,22 @@ test('change 2, first look: a reply appended while catching up shows; once caugh
   append(agent, assistant('msg_g', 'claude-haiku-4-5-20251001', { input_tokens: 1000, output_tokens: 1000 }, { isSidechain: true }))
   const u = openSessionUsage(fakeHost(l.statusFolder))
   let r = u.sessionUsage(l.rec)
-  assert.equal(r.context?.used, 123_456)
+  assert.equal(r.windowTokens?.consumed, 123_456)
 
   append(l.transcript, assistant('msg_new', 'claude-haiku-4-5-20251001', { input_tokens: 7, cache_read_input_tokens: 50_000 }))
   r = u.sessionUsage(l.rec)
-  assert.equal(r.model, 'claude-haiku-4-5-20251001')
-  assert.deepEqual(r.context, { used: 50_007, window: 200_000, pct: 25, exact: false })
+  assert.equal(r.llm, 'claude-haiku-4-5-20251001')
+  assert.deepEqual(r.windowTokens, { consumed: 50_007, bucket: 200_000, percentUsed: 25, precise: false })
 
   for (let i = 0; i < 4; i++) r = u.sessionUsage(l.rec)
   const fresh = openSessionUsage(fakeHost(l.statusFolder))
   let f = fresh.sessionUsage(l.rec)
   for (let i = 0; i < 5; i++) f = fresh.sessionUsage(l.rec)
-  assert.deepEqual(r.tokens, { input: 1000 + 2000 + 3 + 7 + 1000, output: 10 + 20 + 30 + 1000, cacheRead: 173_000, cacheWrite: 453 })
-  assert.deepEqual(r.tokens, f.tokens)
-  assert.equal(r.agentTokens, 2000)
-  assert.equal(r.agentTokens, f.agentTokens)
-  assert.equal(r.costUsd, f.costUsd)
-  assert.deepEqual(r.context, f.context)
-  assert.equal(r.model, f.model)
+  assert.deepEqual(r.units, { promptUnits: 1000 + 2000 + 3 + 7 + 1000, replyUnits: 10 + 20 + 30 + 1000, reusedUnits: 173_000, storedUnits: 453 })
+  assert.deepEqual(r.units, f.units)
+  assert.equal(r.workerUnits, 2000)
+  assert.equal(r.workerUnits, f.workerUnits)
+  assert.equal(r.dollars, f.dollars)
+  assert.deepEqual(r.windowTokens, f.windowTokens)
+  assert.equal(r.llm, f.llm)
 })

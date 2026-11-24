@@ -6,7 +6,8 @@
 import * as fs from 'node:fs'
 import { callCost, count } from './prices.ts'
 import { factsFromText, LineScanner, type LineFacts } from './scanner.ts'
-import type { SessionTokens } from './contract.ts'
+/** Token counts as the transcript names them (the wire names are mapped in `session.ts`). */
+export type TokenCounts = { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 /** New bytes read from one file in one call. */
 export const MAX_READ = 8 * 1024 * 1024
@@ -41,7 +42,7 @@ function applyMain(st: MainState, f: LineFacts | null): void {
 
 type Seen = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: boolean; model: string | null }
 
-function zero(): SessionTokens {
+function zero(): TokenCounts {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 }
 
@@ -60,7 +61,7 @@ export class TranscriptFile {
   private messages = new Map<string, Seen>()
 
   // What has been counted.
-  tokens: SessionTokens = zero()
+  tokens: TokenCounts = zero()
   cost = 0
   /** Messages whose model has no known price. */
   unpriced = 0

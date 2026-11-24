@@ -28,18 +28,22 @@ export type TokenHost = {
   modelName(model: string | null): string | null
 }
 
+/** A usage window as the strip shows it (the host's `Window`, under the wire's names). */
+export type StripWindow = { percentUsed: number; refillTime: number }
+
+/** The usage strip, under the wire's names (Change 1). */
 export type UsageStrip = {
-  model: string | null
-  modelName: string | null
-  context: { used: number; window: number; pct: number; exact: true } | null
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
-  agentTokens: 0
-  costUsd: null
-  costExact: false
-  fiveHour: Window | null
-  sevenDay: Window | null
-  usageSource: 'official' | 'none'
-  updatedAt: number
+  llm: string | null
+  modelCaption: string | null
+  windowTokens: { consumed: number; bucket: number; percentUsed: number; precise: true } | null
+  units: { promptUnits: number; replyUnits: number; reusedUnits: number; storedUnits: number }
+  workerUnits: 0
+  dollars: null
+  preciseCost: false
+  shortWindow: StripWindow | null
+  weeklyWindow: StripWindow | null
+  allowanceFrom: 'from_anthropic' | 'nothing'
+  revisedTime: number
 }
 
 export type TokenBook = {
@@ -112,9 +116,10 @@ function readTotal(v: unknown): KeptTotal | undefined {
   }
 }
 
-function copyWindow(w: Window | null | undefined): Window | null {
+/** The host's window under the strip's names, keys always in the same order. */
+function stripWindow(w: Window | null | undefined): StripWindow | null {
   if (w === null || w === undefined) return null
-  return { pct: w.pct, resetsAt: w.resetsAt }
+  return { percentUsed: w.pct, refillTime: w.resetsAt }
 }
 
 export function openTokenBook(host: TokenHost): TokenBook {
@@ -175,25 +180,25 @@ export function openTokenBook(host: TokenHost): TokenBook {
     const cached = t?.cachedInputTokens ?? 0
     const limits = host.limits() ?? null
     return {
-      model: session.model,
-      modelName: host.modelName(session.model),
-      context:
+      llm: session.model,
+      modelCaption: host.modelName(session.model),
+      windowTokens:
         k !== undefined && k.used !== undefined && k.window !== undefined
-          ? { used: k.used, window: k.window, pct: contextPct(k.used, k.window), exact: true }
+          ? { consumed: k.used, bucket: k.window, percentUsed: contextPct(k.used, k.window), precise: true }
           : null,
-      tokens: {
-        input: Math.max(0, input - cached),
-        output: t?.outputTokens ?? 0,
-        cacheRead: cached,
-        cacheWrite: t?.cacheWriteInputTokens ?? 0,
+      units: {
+        promptUnits: Math.max(0, input - cached),
+        replyUnits: t?.outputTokens ?? 0,
+        reusedUnits: cached,
+        storedUnits: t?.cacheWriteInputTokens ?? 0,
       },
-      agentTokens: 0,
-      costUsd: null,
-      costExact: false,
-      fiveHour: limits === null ? null : copyWindow(limits.fiveHour),
-      sevenDay: limits === null ? null : copyWindow(limits.sevenDay),
-      usageSource: limits === null ? 'none' : 'official',
-      updatedAt: k?.at ?? 0,
+      workerUnits: 0,
+      dollars: null,
+      preciseCost: false,
+      shortWindow: limits === null ? null : stripWindow(limits.fiveHour),
+      weeklyWindow: limits === null ? null : stripWindow(limits.sevenDay),
+      allowanceFrom: limits === null ? 'nothing' : 'from_anthropic',
+      revisedTime: k?.at ?? 0,
     }
   }
 

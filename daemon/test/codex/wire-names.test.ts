@@ -74,7 +74,7 @@ test('a model row: exactly the new keys, in order; the effort words stay', async
     for (const row of rows) assert.deepEqual(Object.keys(row), MODEL_KEYS)
     assert.deepEqual(rows[0], { setTo: 'gpt-test', handle: 'GPT Test', about: 'The test model', thinkingLevels: ['low', 'high'], usualEffort: 'low', isUsual: true })
     // the token book still finds a model's display name
-    assert.equal((r.codex.usageStrip({ id: 'x', model: 'gpt-test' }) as any).modelName, 'GPT Test')
+    assert.equal((r.codex.usageStrip({ id: 'x', model: 'gpt-test' })).modelCaption, 'GPT Test')
   } finally { await r.done() }
 })
 
@@ -84,17 +84,20 @@ test('the token book still gets today’s window names', async () => {
     await r.codex.needLink()
     await until(() => r.codex.describe()?.allowance !== null)
     const d: any = r.codex.describe()
-    const strip: any = r.codex.usageStrip({ id: 'none', model: 'gpt-test' })
-    assert.deepEqual(Object.keys(strip.fiveHour), ['pct', 'resetsAt'])
-    assert.deepEqual(Object.keys(strip.sevenDay), ['pct', 'resetsAt'])
-    assert.deepEqual(strip.fiveHour, { pct: d.allowance.shortWindow.percentUsed, resetsAt: d.allowance.shortWindow.refillTime })
-    assert.deepEqual(strip.sevenDay, { pct: d.allowance.weeklyWindow.percentUsed, resetsAt: d.allowance.weeklyWindow.refillTime })
-    assert.equal(strip.usageSource, 'official')
+    // tokens.ts reads `pct`/`resetsAt` under `fiveHour`/`sevenDay` from limits(); the strip
+    // shows those numbers under its own names, so they come through only if limits() used today's names
+    const strip = r.codex.usageStrip({ id: 'none', model: 'gpt-test' })
+    assert.equal(typeof d.allowance.shortWindow.percentUsed, 'number')
+    assert.equal(typeof d.allowance.weeklyWindow.refillTime, 'number')
+    assert.deepEqual(strip.shortWindow, { percentUsed: d.allowance.shortWindow.percentUsed, refillTime: d.allowance.shortWindow.refillTime })
+    assert.deepEqual(strip.weeklyWindow, { percentUsed: d.allowance.weeklyWindow.percentUsed, refillTime: d.allowance.weeklyWindow.refillTime })
+    assert.equal(strip.allowanceFrom, 'from_anthropic')
     // off: no windows for the strip either
     r.codex.setEnabled(false)
-    const off: any = r.codex.usageStrip({ id: 'none', model: 'gpt-test' })
-    assert.equal(off.fiveHour, null)
-    assert.equal(off.usageSource, 'none')
+    const off = r.codex.usageStrip({ id: 'none', model: 'gpt-test' })
+    assert.equal(off.shortWindow, null)
+    assert.equal(off.weeklyWindow, null)
+    assert.equal(off.allowanceFrom, 'nothing')
   } finally { await r.done() }
 })
 

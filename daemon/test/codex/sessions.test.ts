@@ -458,9 +458,9 @@ test('tokens: usage in a turn and just after it, a baseline when only opening; c
     await until(() => r.host.outputTokens.length === 4)
     assert.ok(Number.isNaN(r.host.outputTokens.at(-1)!.total))
 
-    const strip: any = r.codex.usageStrip({ id, model: 'gpt-test' })
-    assert.equal(strip.context, null)
-    assert.equal(strip.usageSource, 'official')
+    const strip = r.codex.usageStrip({ id, model: 'gpt-test' })
+    assert.equal(strip.windowTokens, null)
+    assert.equal(strip.allowanceFrom, 'from_anthropic')
   } finally { await r.done() }
 })
 
