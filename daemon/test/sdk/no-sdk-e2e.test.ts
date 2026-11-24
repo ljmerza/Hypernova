@@ -36,6 +36,8 @@ const OPTS = { skip: SKIP, timeout: 60_000 }
 
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const SDK_MISSING_WORDS = 'Claude Code’s SDK isn’t installed'
+/** The protocol version every request to a route under /api/ carries (header `Protocol`). */
+const PROTOCOL = '2'
 
 type World = {
   scratch: string
@@ -187,6 +189,7 @@ async function waitReady(w: World): Promise<void> {
 async function call(w: World, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
   const headers: Record<string, string> = { authorization: `Bearer ${w.token}` }
   if (body !== undefined) headers['content-type'] = 'application/json'
+  if (path.startsWith('/api/')) headers['protocol'] = PROTOCOL
   const response = await fetch(`http://127.0.0.1:${w.localPort}${path}`, {
     method,
     headers,
@@ -211,18 +214,19 @@ function mentions(value: unknown, needle: string): boolean {
   return false
 }
 
-function sessionsOf(snapshot: any): any[] {
-  const sessions = snapshot?.sessions
-  if (Array.isArray(sessions)) return sessions
-  if (typeof sessions === 'object' && sessions !== null) return Object.values(sessions)
+/** The overview's chats (`chats`), as a list. */
+function chatsOf(overview: any): any[] {
+  const chats = overview?.chats
+  if (Array.isArray(chats)) return chats
+  if (typeof chats === 'object' && chats !== null) return Object.values(chats)
   return []
 }
 
 function assertSdkMissing(w: World, what: string, answer: { status: number; json: any }): void {
   const detail = `${what}: ${JSON.stringify(answer.json)}${shown(w)}`
   assert.equal(answer.status, 409, detail)
-  assert.equal(answer.json?.error?.code, 'sdk_missing', detail)
-  assert.ok(String(answer.json?.error?.message).includes(SDK_MISSING_WORDS), detail)
+  assert.equal(answer.json?.refusal?.cause, 'agent_kit_absent', detail)
+  assert.ok(String(answer.json?.refusal?.sentence).includes(SDK_MISSING_WORDS), detail)
 }
 
 function need(): World {
@@ -325,42 +329,42 @@ test('it says the SDK isn’t there', OPTS, async () => {
   assert.deepEqual(status.json?.claude?.sdk, { installed: false, version: null, wanted: w.pinned }, shown(w))
   assert.equal(status.json?.claude?.path, w.standin, shown(w))
 
-  const snapshot = await call(w, 'GET', '/v1/snapshot')
-  assert.equal(snapshot.status, 200, shown(w))
-  assert.equal(snapshot.json?.claude?.available, true, shown(w))
-  assert.equal(snapshot.json?.claude?.sdk, false, shown(w))
+  const overview = await call(w, 'GET', '/api/overview')
+  assert.equal(overview.status, 200, shown(w))
+  assert.equal(overview.json?.claude?.present, true, shown(w))
+  assert.equal(overview.json?.claude?.hasAgentKit, false, shown(w))
 })
 
-test('what runs through the SDK is refused with 409 sdk_missing, and nothing is made', OPTS, async () => {
+test('what runs through the SDK is refused with 409 agent_kit_absent, and nothing is made', OPTS, async () => {
   const w = need()
 
   // The conversation found at start (the daemon may still be reading transcripts: wait a little).
   let original: any
   for (let i = 0; i < 50 && original === undefined; i++) {
-    const snapshot = await call(w, 'GET', '/v1/snapshot')
-    original = sessionsOf(snapshot.json).find((s) => mentions(s, w.sessionId))
+    const overview = await call(w, 'GET', '/api/overview')
+    original = chatsOf(overview.json).find((s) => mentions(s, w.sessionId))
     if (original === undefined) await pause(200)
   }
   assert.ok(original, `the conversation was found at start${shown(w)}`)
-  const sessionKey: string = typeof original.id === 'string' ? original.id : w.sessionId
+  const chatRef: string = typeof original.ref === 'string' ? original.ref : w.sessionId
 
-  const commands = await call(w, 'GET', `/v1/commands?project=${encodeURIComponent(w.project)}`)
-  assertSdkMissing(w, 'the "/" list', commands)
+  const shortcuts = await call(w, 'GET', `/api/shortcuts?workspace=${encodeURIComponent(w.project)}`)
+  assertSdkMissing(w, 'the "/" list', shortcuts)
 
-  const session = await call(w, 'POST', '/v1/sessions', {
-    projectPath: w.project,
+  const chat = await call(w, 'POST', '/api/chats', {
+    workspacePath: w.project,
     prompt: '[Hypernova test] this must be refused before anything starts',
   })
-  assertSdkMissing(w, 'a new session', session)
+  assertSdkMissing(w, 'a new session', chat)
 
-  const rewind = await call(w, 'POST', `/v1/sessions/${encodeURIComponent(sessionKey)}/rewind`, {
-    eventId: w.laterMessageId,
+  const rewind = await call(w, 'POST', `/api/chats/${encodeURIComponent(chatRef)}/go-back`, {
+    postRef: w.laterMessageId,
   })
   assertSdkMissing(w, 'Rewind', rewind)
 
   // Nothing was made: the only session in the folder is the conversation that was there.
-  const after = await call(w, 'GET', '/v1/snapshot')
-  const inFolder = sessionsOf(after.json).filter((s) => mentions(s, w.project))
+  const after = await call(w, 'GET', '/api/overview')
+  const inFolder = chatsOf(after.json).filter((s) => mentions(s, w.project))
   assert.equal(inFolder.length, 1, `${JSON.stringify(inFolder)}${shown(w)}`)
   assert.ok(mentions(inFolder[0], w.sessionId), shown(w))
 
@@ -404,6 +408,6 @@ test('once the SDK appears it is picked up within 8 s, with no restart', OPTS, a
   assert.equal(exited(w.daemon), false, 'no restart')
   assert.equal(w.daemon.pid, pid)
 
-  const snapshot = await call(w, 'GET', '/v1/snapshot')
-  assert.equal(snapshot.json?.claude?.sdk, true, shown(w))
+  const overview = await call(w, 'GET', '/api/overview')
+  assert.equal(overview.json?.claude?.hasAgentKit, true, shown(w))
 })

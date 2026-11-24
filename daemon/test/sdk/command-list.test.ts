@@ -60,7 +60,7 @@ const cmd = (name: string, more: Partial<SlashCommand> = {}): SlashCommand => ({
   ...more,
 })
 
-const names = (list: Command[]) => list.map((c) => c.name)
+const names = (list: Command[]) => list.map((c) => c.handle)
 
 async function rejection(promise: Promise<unknown>): Promise<Error & { status?: number; code?: string }> {
   return promise.then(
@@ -99,7 +99,7 @@ describe('rules 1 and 2: refusals before anything starts', () => {
     const error = await rejection(list.refreshCommands(FOLDER))
     assert.equal(error, missing)
     assert.equal(error.status, 409)
-    assert.equal(error.code, 'sdk_missing')
+    assert.equal(error.code, 'agent_kit_absent')
     assert.equal(fake.started.length, 0)
     assert.deepEqual(record.log, [])
     // Also through listCommands, with nothing cached.
@@ -190,8 +190,8 @@ describe('rules 4 to 8: the list', () => {
     })
     const result = await list.refreshCommands(FOLDER)
     assert.deepEqual(names(result), ['zeta', 'alpha', 'mid', 'mcp__tracker__open-issue', 'tracker:triage'])
-    assert.equal(result[1]!.description, 'What alpha does', 'the first one is kept')
-    assert.equal(result[4]!.description, 'What tracker:triage does')
+    assert.equal(result[1]!.about, 'What alpha does', 'the first one is kept')
+    assert.equal(result[4]!.about, 'What tracker:triage does')
     assert.equal(record.serversSettled.length, 1)
     assert.equal(record.serversSettled[0]!.ms, 3000)
     assert.equal(record.serversSettled[0]!.q, fake.started[0]!.q)
@@ -233,16 +233,34 @@ describe('rules 4 to 8: the list', () => {
         ]),
       },
     })
-    assert.deepEqual(await list.refreshCommands(FOLDER), [
-      { name: 'review', description: 'Review a pull request', argumentHint: '<pr number>', aliases: ['rv', 'pr'], builtin: false, terminal: false },
-      { name: 'plain', description: '', argumentHint: '', aliases: [], builtin: false, terminal: false },
-      { name: 'model', description: 'Set the model', argumentHint: '[model]', aliases: [], builtin: true, terminal: false },
-      { name: 'mcp', description: 'Manage MCP servers', argumentHint: '', aliases: [], builtin: true, terminal: true },
-      { name: 'skills', description: 'A skill of a plugin', argumentHint: '', aliases: [], builtin: false, terminal: false },
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result, [
+      { handle: 'review', about: 'Review a pull request', argHint: '<pr number>', otherNames: ['rv', 'pr'], stock: false, inTty: false },
+      { handle: 'plain', about: '', argHint: '', otherNames: [], stock: false, inTty: false },
+      { handle: 'model', about: 'Set the model', argHint: '[model]', otherNames: [], stock: true, inTty: false },
+      { handle: 'mcp', about: 'Manage MCP servers', argHint: '', otherNames: [], stock: true, inTty: true },
+      { handle: 'skills', about: 'A skill of a plugin', argHint: '', otherNames: [], stock: false, inTty: false },
     ])
   })
 
-  test('terminal only for built-in commands in the terminal set', LIMIT, async () => {
+  test('a command has exactly the keys handle, about, argHint, otherNames, stock, inTty, in that order', LIMIT, async () => {
+    const { list } = fakeHost({
+      script: {
+        init: emptyInit([
+          { name: 'review', description: 'Review', argumentHint: '<pr>', aliases: ['rv'], builtin: false },
+          { name: 'plain' } as SlashCommand,
+          { name: 'mcp', description: 'Manage MCP servers', argumentHint: '', builtin: true },
+        ]),
+      },
+    })
+    const result = await list.refreshCommands(FOLDER)
+    assert.equal(result.length, 3)
+    for (const command of result) {
+      assert.deepEqual(Object.keys(command), ['handle', 'about', 'argHint', 'otherNames', 'stock', 'inTty'])
+    }
+  })
+
+  test('inTty only for built-in commands in the terminal set', LIMIT, async () => {
     const terminalNames = ['config', 'resume', 'theme', 'usage', 'workflows']
     const { list } = fakeHost({
       script: {
@@ -255,7 +273,7 @@ describe('rules 4 to 8: the list', () => {
     })
     const result = await list.refreshCommands(FOLDER)
     for (const command of result) {
-      assert.equal(command.terminal, terminalNames.includes(command.name), command.name)
+      assert.equal(command.inTty, terminalNames.includes(command.handle), command.handle)
     }
   })
 
@@ -285,7 +303,7 @@ describe('rules 4 to 8: the list', () => {
     })
     const result = await list.refreshCommands(FOLDER)
     assert.deepEqual(names(result), ['_single-underscore', ...hidden, 'kept1', 'kept2', 'kept3', 'kept4'])
-    assert.ok(result.slice(1, 1 + hidden.length).every((c) => !c.builtin))
+    assert.ok(result.slice(1, 1 + hidden.length).every((c) => !c.stock))
   })
 })
 

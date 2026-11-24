@@ -45,11 +45,11 @@ const evaluations = (key: string): number => ((globalThis as Record<string, unkn
 const markerOf = (mod: unknown): unknown => (mod as { marker?: unknown }).marker
 
 describe('SdkMissingError', () => {
-  test('is a 409 sdk_missing refusal whose default message suits this machine', () => {
+  test('is a 409 agent_kit_absent refusal whose default message suits this machine', () => {
     const error = new SdkMissingError()
     assert.ok(error instanceof Error)
     assert.equal(error.status, 409)
-    assert.equal(error.code, 'sdk_missing')
+    assert.equal(error.code, 'agent_kit_absent')
     assert.equal(error.message, ON_MAC ? SDK_MISSING_MAC : SDK_MISSING_LINUX)
     assert.equal(error.cause, undefined)
   })
@@ -60,7 +60,7 @@ describe('SdkMissingError', () => {
     assert.equal(error.message, 'custom words')
     assert.equal(error.cause, cause)
     assert.equal(error.status, 409)
-    assert.equal(error.code, 'sdk_missing')
+    assert.equal(error.code, 'agent_kit_absent')
   })
 
   test('both messages are exact, use the typographic apostrophe and name hypernova setup', () => {
@@ -94,7 +94,7 @@ describe('sdkLoader: load()', () => {
     )
     assert.ok(error instanceof SdkMissingError)
     assert.equal(error.status, 409)
-    assert.equal(error.code, 'sdk_missing')
+    assert.equal(error.code, 'agent_kit_absent')
     assert.ok([SDK_MISSING_MAC, SDK_MISSING_LINUX].includes(error.message))
     assert.match(error.message, /hypernova setup/)
     assert.deepEqual(loader.state(0), { installed: false, version: null, wanted: null })
@@ -145,7 +145,7 @@ describe('sdkLoader: load()', () => {
     )
     assert.ok(error instanceof SdkMissingError)
     assert.equal(error.status, 409)
-    assert.equal(error.code, 'sdk_missing')
+    assert.equal(error.code, 'agent_kit_absent')
     assert.equal(error.message, ON_MAC ? SDK_MISSING_MAC : SDK_MISSING_LINUX)
     assert.ok(error.cause instanceof Error)
     assert.equal(error.cause.message, `half-fetched build ${key}`)

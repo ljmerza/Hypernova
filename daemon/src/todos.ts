@@ -2,11 +2,13 @@
 // Claude's to-do list, worked out from a session's events. Pure: no host, no files, no clock.
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed'
-/** One item, as phones receive it; fields in this order. text: what it is ("Write the report");
- *  active: how it reads while under way ("Writing the report"), or null. */
-export type Todo = { id: string; text: string; active: string | null; status: TodoStatus }
-/** The list in short for a session's card. */
-export type TodoNow = { active: string | null; done: number; total: number }
+/** One item, as clients receive it (Change 1's names); fields in this order. ref: its id;
+ *  content: what it is ("Write the report"); ongoing: how it reads while under way
+ *  ("Writing the report"), or null; standing: its status. */
+export type Todo = { ref: string; content: string; ongoing: string | null; standing: TodoStatus }
+/** The list in short for a session's card (`Session.todo`): the words of the item under way,
+ *  how many are completed, and how many there are. */
+export type TodoNow = { ongoing: string | null; finishedCount: number; count: number }
 /** The event fields this module reads. The daemon passes its own, much wider event list: every
  *  other field, and every other kind of event, must be accepted by the types and ignored. */
 export type TodoEvent = { kind: string; ts: number; name?: string; status?: string; input?: Record<string, unknown>; output?: string | null }
@@ -32,8 +34,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-function item(id: string, text: string, active: string | null, status: TodoStatus): Todo {
-  return { id, text, active, status }
+function item(ref: string, content: string, ongoing: string | null, standing: TodoStatus): Todo {
+  return { ref, content, ongoing, standing }
 }
 
 function fromTodoWrite(todos: unknown[]): Todo[] {
@@ -50,7 +52,7 @@ function fromTodoWrite(todos: unknown[]): Todo[] {
 
 const CREATED = /Task #(\S+) created successfully/
 
-export function todosOf(events: readonly TodoEvent[]): { todos: Todo[]; updatedAt: number } | null {
+export function todosOf(events: readonly TodoEvent[]): { checklist: Todo[]; revisedTime: number } | null {
   let list: Todo[] | null = null
   let updatedAt = 0
   for (const ev of events) {
@@ -69,7 +71,7 @@ export function todosOf(events: readonly TodoEvent[]): { todos: Todo[]; updatedA
         const text = textOf(input.subject)
         if (id === null || text === null) break
         const prev: Todo[] = list ?? []
-        list = prev.filter((t) => t.id !== id)
+        list = prev.filter((t) => t.ref !== id)
         list.push(item(id, text, textOf(input.activeForm), 'pending'))
         updatedAt = ev.ts
         break
@@ -79,12 +81,12 @@ export function todosOf(events: readonly TodoEvent[]): { todos: Todo[]; updatedA
         const id = textOf(input.taskId)
         if (id === null) break
         if (input.status === 'deleted') {
-          list = list.filter((t) => t.id !== id)
+          list = list.filter((t) => t.ref !== id)
         } else {
           list = list.map((t) =>
-            t.id !== id
+            t.ref !== id
               ? t
-              : item(t.id, textOf(input.subject) ?? t.text, textOf(input.activeForm) ?? t.active, statusOf(input.status) ?? t.status),
+              : item(t.ref, textOf(input.subject) ?? t.content, textOf(input.activeForm) ?? t.ongoing, statusOf(input.status) ?? t.standing),
           )
         }
         updatedAt = ev.ts
@@ -93,7 +95,7 @@ export function todosOf(events: readonly TodoEvent[]): { todos: Todo[]; updatedA
     }
   }
   if (list === null || list.length === 0) return null
-  return { todos: list, updatedAt }
+  return { checklist: list, revisedTime: updatedAt }
 }
 
 function cut(s: string): string {
@@ -104,10 +106,10 @@ function cut(s: string): string {
 export function todoNow(events: readonly TodoEvent[]): TodoNow | null {
   const got = todosOf(events)
   if (got === null) return null
-  const under = got.todos.find((t) => t.status === 'in_progress')
+  const under = got.checklist.find((t) => t.standing === 'in_progress')
   return {
-    active: under ? cut(under.active ?? under.text) : null,
-    done: got.todos.filter((t) => t.status === 'completed').length,
-    total: got.todos.length,
+    ongoing: under ? cut(under.ongoing ?? under.content) : null,
+    finishedCount: got.checklist.filter((t) => t.standing === 'completed').length,
+    count: got.checklist.length,
   }
 }

@@ -16,8 +16,11 @@ export type RewindSession = {
   state: string              // 'starting' | 'working' | 'needs_you' | 'idle' | 'ended' | …
 }
 
-/** An attached file of a message (passed back untouched). */
+/** An attached file of a message, as the server's events hold it (today's names). */
 export type RewindFile = { path: string; name: string; mime: string | null; size: number }
+
+/** An attached file as clients see it (`Attachment`, Change 1's names), in this order. */
+export type RewindDocument = { location: string; handle: string; mediaType: string | null; byteCount: number }
 
 /** A person's message among the session's events. */
 export type RewindEvent = { id: string; kind: string; text?: string; files?: RewindFile[] }
@@ -65,7 +68,7 @@ export type RewindHost = {
   saveManaged(record: ManagedRecord): void
   /** Adds the new session to the daemon's list and reads its transcript. */
   addSession(id: string, fields: NewSessionFields): void
-  /** The session [id] as clients see it (the answer's `session`). */
+  /** The session [id] as clients see it (the answer's `chat`). */
   viewOf(id: string): unknown
   // ── what runs the original
   /** The id of the shared terminal the daemon holds for it, or null. */
@@ -103,7 +106,8 @@ export type RewindHost = {
   stopLimitMs?: number
 }
 
-export type RewindResult = { session: unknown; text: string; files: RewindFile[]; originalStays: string | null }
+/** What rewind answers, in the protocol's names (Change 1), in this order. */
+export type RewindResult = { chat: unknown; content: string; documents: RewindDocument[]; originalStays: string | null }
 
 export type Rewinder = {
   /** Rewind [s] to just before its message [eventId]. [shared]: this server runs a phone's sessions in

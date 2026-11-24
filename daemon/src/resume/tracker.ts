@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { ResumeRefusal } from './contract.ts'
 import type {
+  AccountFacts,
   Block,
   BlockKind,
   Entry,
@@ -65,12 +66,8 @@ export type ClientBlock = {
   pickUp: PickUp | null
 }
 
-/** The account as the host now gives it (only the fields the tracker reads). */
-export type WireAccount = {
-  condition: string
-  beganTime?: number | null
-  cap?: { refillTime?: number | null; onCredits?: boolean } | null
-}
+/** The account as the host now gives it. Kept as a name for `AccountFacts` (Change 4: the contract types it). */
+export type WireAccount = AccountFacts
 
 export const WIRE = {
   state: { armed: 'scheduled', off: 'inactive', ready: 'due' },
@@ -162,14 +159,15 @@ function refuse(status: number, code: keyof typeof WIRE.code, words: string, ext
 type Account = { state: string; since: number | null; limit: { resetsAt: number | null; usingCredits: boolean } | null }
 
 function readAccount(host: ResumeHost): Account {
-  let a: WireAccount | null
+  // Typed as AccountFacts, but a host may still hand over anything at run time: every field is checked.
+  let a: AccountFacts | null | undefined
   try {
-    a = host.account() as unknown as WireAccount | null
+    a = host.account()
   } catch {
     a = null
   }
   if (!a || typeof a !== 'object') return { state: 'unknown', since: null, limit: null }
-  const cap = a.cap && typeof a.cap === 'object' ? a.cap : null
+  const cap: Partial<NonNullable<AccountFacts['cap']>> | null = a.cap && typeof a.cap === 'object' ? a.cap : null
   return {
     state: typeof a.condition === 'string' ? pick(WIRE.account, a.condition) : 'unknown',
     since: typeof a.beganTime === 'number' ? a.beganTime : null,

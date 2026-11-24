@@ -16,36 +16,36 @@ describe('TodoWrite', () => {
   test('the spec example: trimmed text, left-out items still count for positions, unknown status pending', () => {
     const ev = write([{ content: ' Draft the plan ', activeForm: 'Drafting the plan', status: 'in_progress' }, 42, { subject: 'Ship', status: 'later' }])
     assert.deepEqual(todosOf([ev]), {
-      todos: [
-        { id: '1', text: 'Draft the plan', active: 'Drafting the plan', status: 'in_progress' },
-        { id: '3', text: 'Ship', active: null, status: 'pending' },
+      checklist: [
+        { ref: '1', content: 'Draft the plan', ongoing: 'Drafting the plan', standing: 'in_progress' },
+        { ref: '3', content: 'Ship', ongoing: null, standing: 'pending' },
       ],
-      updatedAt: ev.ts,
+      revisedTime: ev.ts,
     })
   })
 
-  test('fields come out in the order id, text, active, status', () => {
+  test('fields come out in the order ref, content, ongoing, standing', () => {
     const got = todosOf([write([{ content: 'Paint the fence', status: 'completed', activeForm: 'Painting', id: 'f' }])])
-    assert.deepEqual(Object.keys(got!.todos[0]), ['id', 'text', 'active', 'status'])
+    assert.deepEqual(Object.keys(got!.checklist[0]), ['ref', 'content', 'ongoing', 'standing'])
   })
 
   test('a running TodoWrite counts', () => {
     const ev = write([{ content: 'Water plants' }], { status: 'running' })
-    assert.deepEqual(todosOf([ev])?.todos, [{ id: '1', text: 'Water plants', active: null, status: 'pending' }])
+    assert.deepEqual(todosOf([ev])?.checklist, [{ ref: '1', content: 'Water plants', ongoing: null, standing: 'pending' }])
   })
 
   test('an error TodoWrite is ignored entirely', () => {
     const first = write([{ content: 'Feed the cat' }])
     const bad = write([{ content: 'Never' }], { status: 'error' })
-    assert.deepEqual(todosOf([first, bad]), { todos: [{ id: '1', text: 'Feed the cat', active: null, status: 'pending' }], updatedAt: first.ts })
+    assert.deepEqual(todosOf([first, bad]), { checklist: [{ ref: '1', content: 'Feed the cat', ongoing: null, standing: 'pending' }], revisedTime: first.ts })
     assert.equal(todosOf([bad]), null)
   })
 
   test('a todos that is not an array changes nothing', () => {
     const first = write([{ content: 'Sweep' }])
     assert.deepEqual(todosOf([first, write('[truncated…]'), tool('TodoWrite', {})]), {
-      todos: [{ id: '1', text: 'Sweep', active: null, status: 'pending' }],
-      updatedAt: first.ts,
+      checklist: [{ ref: '1', content: 'Sweep', ongoing: null, standing: 'pending' }],
+      revisedTime: first.ts,
     })
     assert.equal(todosOf([write({ 0: { content: 'x' } })]), null)
   })
@@ -53,22 +53,22 @@ describe('TodoWrite', () => {
   test('the new list replaces the old one', () => {
     const a = write([{ content: 'One' }, { content: 'Two' }])
     const b = write([{ content: 'Three' }])
-    assert.deepEqual(todosOf([a, b]), { todos: [{ id: '1', text: 'Three', active: null, status: 'pending' }], updatedAt: b.ts })
+    assert.deepEqual(todosOf([a, b]), { checklist: [{ ref: '1', content: 'Three', ongoing: null, standing: 'pending' }], revisedTime: b.ts })
   })
 
   test('items without content or subject text, and non-objects, are left out', () => {
     const got = todosOf([write([null, 'string', ['arr'], { content: '   ' }, { subject: 7 }, {}, { content: 'Kept' }])])
-    assert.deepEqual(got?.todos, [{ id: '7', text: 'Kept', active: null, status: 'pending' }])
+    assert.deepEqual(got?.checklist, [{ ref: '7', content: 'Kept', ongoing: null, standing: 'pending' }])
   })
 
   test('content wins over subject; subject used when content is not text', () => {
     const got = todosOf([write([{ content: 'From content', subject: 'From subject' }, { content: '  ', subject: ' Fallback ' }])])
-    assert.deepEqual(got?.todos.map((t) => t.text), ['From content', 'Fallback'])
+    assert.deepEqual(got?.checklist.map((t) => t.content), ['From content', 'Fallback'])
   })
 
   test('a text id is used (trimmed); a non-text id falls back to the position', () => {
     const got = todosOf([write([{ content: 'A', id: ' alpha ' }, { content: 'B', id: 5 }, { content: 'C', id: '  ' }])])
-    assert.deepEqual(got?.todos.map((t) => t.id), ['alpha', '2', '3'])
+    assert.deepEqual(got?.checklist.map((t) => t.ref), ['alpha', '2', '3'])
   })
 
   test('activeForm text or null; each valid status kept', () => {
@@ -80,7 +80,7 @@ describe('TodoWrite', () => {
         { content: 'D', status: 'deleted' },
       ]),
     ])
-    assert.deepEqual(got?.todos.map((t) => [t.active, t.status]), [
+    assert.deepEqual(got?.checklist.map((t) => [t.ongoing, t.standing]), [
       [null, 'pending'],
       ['Doing B', 'in_progress'],
       [null, 'completed'],
@@ -96,12 +96,12 @@ describe('TodoWrite', () => {
 describe('TaskCreate', () => {
   test('the id comes from the result; activeForm kept', () => {
     const ev = create('12', 'Tidy the desk', { activeForm: 'Tidying the desk' })
-    assert.deepEqual(todosOf([ev]), { todos: [{ id: '12', text: 'Tidy the desk', active: 'Tidying the desk', status: 'pending' }], updatedAt: ev.ts })
+    assert.deepEqual(todosOf([ev]), { checklist: [{ ref: '12', content: 'Tidy the desk', ongoing: 'Tidying the desk', standing: 'pending' }], revisedTime: ev.ts })
   })
 
   test('an id that is not a number is the run of non-whitespace after #', () => {
     const ev = tool('TaskCreate', { subject: 'Odd' }, { output: 'Task #ab-9 created successfully' })
-    assert.equal(todosOf([ev])?.todos[0].id, 'ab-9')
+    assert.equal(todosOf([ev])?.checklist[0].ref, 'ab-9')
   })
 
   test('no id in the result, or no output, changes nothing', () => {
@@ -116,7 +116,7 @@ describe('TaskCreate', () => {
 
   test('a running one without a result adds nothing; a running one with a result counts', () => {
     assert.equal(todosOf([tool('TaskCreate', { subject: 'Wait' }, { status: 'running', output: null })]), null)
-    assert.equal(todosOf([create('5', 'Early', {}, { status: 'running' })])?.todos[0].id, '5')
+    assert.equal(todosOf([create('5', 'Early', {}, { status: 'running' })])?.checklist[0].ref, '5')
   })
 
   test('an error one adds nothing', () => {
@@ -125,7 +125,7 @@ describe('TaskCreate', () => {
 
   test('a re-created id replaces the old item, at the end', () => {
     const got = todosOf([create('1', 'First'), create('2', 'Second'), create('1', 'First again')])
-    assert.deepEqual(got?.todos.map((t) => [t.id, t.text]), [['2', 'Second'], ['1', 'First again']])
+    assert.deepEqual(got?.checklist.map((t) => [t.ref, t.content]), [['2', 'Second'], ['1', 'First again']])
   })
 
   test('the spec example: create then complete', () => {
@@ -133,7 +133,7 @@ describe('TaskCreate', () => {
       tool('TaskCreate', { subject: 'Tidy' }, { output: 'Task #7 created successfully: Tidy' }),
       update({ taskId: '7', status: 'completed' }),
     ])
-    assert.deepEqual(got?.todos, [{ id: '7', text: 'Tidy', active: null, status: 'completed' }])
+    assert.deepEqual(got?.checklist, [{ ref: '7', content: 'Tidy', ongoing: null, standing: 'completed' }])
   })
 })
 
@@ -141,27 +141,27 @@ describe('TaskUpdate', () => {
   test('only done ones count', () => {
     const c = create('1', 'Job')
     const got = todosOf([c, update({ taskId: '1', status: 'completed' }, { status: 'running' }), update({ taskId: '1', status: 'completed' }, { status: 'error' })])
-    assert.deepEqual(got, { todos: [{ id: '1', text: 'Job', active: null, status: 'pending' }], updatedAt: c.ts })
+    assert.deepEqual(got, { checklist: [{ ref: '1', content: 'Job', ongoing: null, standing: 'pending' }], revisedTime: c.ts })
   })
 
   test('deleted removes the item', () => {
     const del = update({ taskId: '1', status: 'deleted' })
     const got = todosOf([create('1', 'Gone'), create('2', 'Stays'), del])
-    assert.deepEqual(got, { todos: [{ id: '2', text: 'Stays', active: null, status: 'pending' }], updatedAt: del.ts })
+    assert.deepEqual(got, { checklist: [{ ref: '2', content: 'Stays', ongoing: null, standing: 'pending' }], revisedTime: del.ts })
     assert.equal(todosOf([create('1', 'Gone'), update({ taskId: '1', status: 'deleted' })]), null)
   })
 
   test('each field is kept when not given', () => {
     const base = [create('1', 'Write', { activeForm: 'Writing' })]
-    assert.deepEqual(todosOf([...base, update({ taskId: '1', subject: 'Rewrite' })])?.todos[0], { id: '1', text: 'Rewrite', active: 'Writing', status: 'pending' })
-    assert.deepEqual(todosOf([...base, update({ taskId: '1', activeForm: 'Rewriting' })])?.todos[0], { id: '1', text: 'Write', active: 'Rewriting', status: 'pending' })
-    assert.deepEqual(todosOf([...base, update({ taskId: '1', status: 'in_progress' })])?.todos[0], { id: '1', text: 'Write', active: 'Writing', status: 'in_progress' })
-    assert.deepEqual(todosOf([...base, update({ taskId: '1', subject: '  ', activeForm: '' })])?.todos[0], { id: '1', text: 'Write', active: 'Writing', status: 'pending' })
+    assert.deepEqual(todosOf([...base, update({ taskId: '1', subject: 'Rewrite' })])?.checklist[0], { ref: '1', content: 'Rewrite', ongoing: 'Writing', standing: 'pending' })
+    assert.deepEqual(todosOf([...base, update({ taskId: '1', activeForm: 'Rewriting' })])?.checklist[0], { ref: '1', content: 'Write', ongoing: 'Rewriting', standing: 'pending' })
+    assert.deepEqual(todosOf([...base, update({ taskId: '1', status: 'in_progress' })])?.checklist[0], { ref: '1', content: 'Write', ongoing: 'Writing', standing: 'in_progress' })
+    assert.deepEqual(todosOf([...base, update({ taskId: '1', subject: '  ', activeForm: '' })])?.checklist[0], { ref: '1', content: 'Write', ongoing: 'Writing', standing: 'pending' })
   })
 
   test('an unknown status keeps the old one', () => {
     const got = todosOf([create('1', 'Thing'), update({ taskId: '1', status: 'in_progress' }), update({ taskId: '1', status: 'blocked' })])
-    assert.equal(got?.todos[0].status, 'in_progress')
+    assert.equal(got?.checklist[0].standing, 'in_progress')
   })
 
   test('no list yet: nothing changes', () => {
@@ -171,41 +171,41 @@ describe('TaskUpdate', () => {
   test('no taskId text: nothing changes, time stays', () => {
     const c = create('1', 'Thing')
     const got = todosOf([c, update({ taskId: 1, status: 'completed' }), update({ status: 'completed' })])
-    assert.deepEqual(got, { todos: [{ id: '1', text: 'Thing', active: null, status: 'pending' }], updatedAt: c.ts })
+    assert.deepEqual(got, { checklist: [{ ref: '1', content: 'Thing', ongoing: null, standing: 'pending' }], revisedTime: c.ts })
   })
 
   test('an unknown id still moves the time', () => {
     const u = update({ taskId: '99', status: 'completed' })
     const got = todosOf([create('1', 'Thing'), u])
-    assert.deepEqual(got, { todos: [{ id: '1', text: 'Thing', active: null, status: 'pending' }], updatedAt: u.ts })
+    assert.deepEqual(got, { checklist: [{ ref: '1', content: 'Thing', ongoing: null, standing: 'pending' }], revisedTime: u.ts })
   })
 
   test('updates items written by TodoWrite by their id', () => {
     const got = todosOf([write([{ content: 'A' }, { content: 'B' }]), update({ taskId: '2', status: 'completed' })])
-    assert.deepEqual(got?.todos.map((t) => t.status), ['pending', 'completed'])
+    assert.deepEqual(got?.checklist.map((t) => t.standing), ['pending', 'completed'])
   })
 })
 
 describe('the list as a whole', () => {
-  test('the two ways mixed, updatedAt the last change', () => {
+  test('the two ways mixed, revisedTime the last change', () => {
     const w = write([{ content: 'Plan', status: 'completed' }])
     const c = create('8', 'Build')
     const other = { kind: 'assistant', ts: clock + 500, text: 'chatter' }
     const got = todosOf([w, c, other])
     assert.deepEqual(got, {
-      todos: [
-        { id: '1', text: 'Plan', active: null, status: 'completed' },
-        { id: '8', text: 'Build', active: null, status: 'pending' },
+      checklist: [
+        { ref: '1', content: 'Plan', ongoing: null, standing: 'completed' },
+        { ref: '8', content: 'Build', ongoing: null, standing: 'pending' },
       ],
-      updatedAt: c.ts,
+      revisedTime: c.ts,
     })
     const w2 = write([{ content: 'Restart' }])
-    assert.deepEqual(todosOf([w, c, w2])?.todos.map((t) => t.text), ['Restart'])
+    assert.deepEqual(todosOf([w, c, w2])?.checklist.map((t) => t.content), ['Restart'])
   })
 
   test('an all-completed list is still returned', () => {
     const got = todosOf([write([{ content: 'A', status: 'completed' }, { content: 'B', status: 'completed' }])])
-    assert.equal(got?.todos.length, 2)
+    assert.equal(got?.checklist.length, 2)
   })
 
   test('no events, or no list events: null', () => {
@@ -220,7 +220,7 @@ describe('the list as a whole', () => {
     }
     const notTool = { kind: 'user', ts: 80, name: 'TodoWrite', input: { todos: [{ content: 'Nope' }] }, text: 'hi' }
     const events: TodoEvent[] = [wide, notTool]
-    assert.deepEqual(todosOf(events), { todos: [{ id: '1', text: 'Wide', active: null, status: 'pending' }], updatedAt: 77 })
+    assert.deepEqual(todosOf(events), { checklist: [{ ref: '1', content: 'Wide', ongoing: null, standing: 'pending' }], revisedTime: 77 })
   })
 
   test('a tool event without an input object is ignored safely', () => {
@@ -244,34 +244,81 @@ describe('todoNow', () => {
         { content: 'D' },
       ]),
     ])
-    assert.deepEqual(got, { active: 'Doing B', done: 1, total: 4 })
+    assert.deepEqual(got, { ongoing: 'Doing B', finishedCount: 1, count: 4 })
   })
 
   test('the text when the item under way has no active form', () => {
-    assert.deepEqual(todoNow([write([{ content: 'Bake bread', status: 'in_progress' }])]), { active: 'Bake bread', done: 0, total: 1 })
+    assert.deepEqual(todoNow([write([{ content: 'Bake bread', status: 'in_progress' }])]), { ongoing: 'Bake bread', finishedCount: 0, count: 1 })
   })
 
-  test('none under way: active null', () => {
-    assert.deepEqual(todoNow([write([{ content: 'A', status: 'completed' }, { content: 'B' }])]), { active: null, done: 1, total: 2 })
+  test('none under way: ongoing null', () => {
+    assert.deepEqual(todoNow([write([{ content: 'A', status: 'completed' }, { content: 'B' }])]), { ongoing: null, finishedCount: 1, count: 2 })
   })
 
   test('over 120 characters is cut to 119 plus an ellipsis', () => {
     const long = 'x'.repeat(130)
     const got = todoNow([write([{ content: 'A', activeForm: long, status: 'in_progress' }])])
-    assert.equal(got?.active, 'x'.repeat(119) + '…')
-    assert.equal(got?.active?.length, 120)
-    assert.ok(got?.active?.endsWith('…'))
+    assert.equal(got?.ongoing, 'x'.repeat(119) + '…')
+    assert.equal(got?.ongoing?.length, 120)
+    assert.ok(got?.ongoing?.endsWith('…'))
   })
 
   test('121 characters is cut; exactly 120 is left whole', () => {
     const at121 = todoNow([write([{ content: 'y'.repeat(121), status: 'in_progress' }])])
-    assert.equal(at121?.active, 'y'.repeat(119) + '…')
+    assert.equal(at121?.ongoing, 'y'.repeat(119) + '…')
     const exact = 'z'.repeat(120)
-    assert.equal(todoNow([write([{ content: exact, status: 'in_progress' }])])?.active, exact)
+    assert.equal(todoNow([write([{ content: exact, status: 'in_progress' }])])?.ongoing, exact)
   })
 })
 
 test('TODO_TOOLS holds exactly the three names', () => {
   assert.deepEqual([...TODO_TOOLS].sort(), ['TaskCreate', 'TaskUpdate', 'TodoWrite'])
   assert.equal(TODO_TOOLS.size, 3)
+})
+
+describe('Change 1: the names clients see', () => {
+  test('an item has exactly ref, content, ongoing, standing, in that order', () => {
+    const got = todosOf([write([{ id: 'k', content: 'Trim', activeForm: 'Trimming', status: 'in_progress' }])])
+    assert.deepEqual(Object.keys(got!.checklist[0]), ['ref', 'content', 'ongoing', 'standing'])
+    assert.deepEqual(got!.checklist[0], { ref: 'k', content: 'Trim', ongoing: 'Trimming', standing: 'in_progress' })
+    const created = todosOf([create('3', 'Made')])
+    assert.deepEqual(Object.keys(created!.checklist[0]), ['ref', 'content', 'ongoing', 'standing'])
+    const updated = todosOf([create('3', 'Made'), update({ taskId: '3', status: 'completed' })])
+    assert.deepEqual(Object.keys(updated!.checklist[0]), ['ref', 'content', 'ongoing', 'standing'])
+  })
+
+  test('the list has exactly checklist and revisedTime, in that order', () => {
+    const got = todosOf([write([{ content: 'A' }])])
+    assert.deepEqual(Object.keys(got!), ['checklist', 'revisedTime'])
+  })
+
+  test('the summary has exactly ongoing, finishedCount, count, in that order', () => {
+    const got = todoNow([write([{ content: 'A', status: 'completed' }, { content: 'B', activeForm: 'Doing B', status: 'in_progress' }])])
+    assert.deepEqual(Object.keys(got!), ['ongoing', 'finishedCount', 'count'])
+    assert.deepEqual(got, { ongoing: 'Doing B', finishedCount: 1, count: 2 })
+  })
+
+  test('the status words stay Claude Code’s own', () => {
+    const got = todosOf([write([{ content: 'A', status: 'completed' }, { content: 'B', status: 'in_progress' }, { content: 'C' }])])
+    assert.deepEqual(got!.checklist.map((t) => t.standing), ['completed', 'in_progress', 'pending'])
+  })
+
+  test('the protocol’s own example list comes out as it shows it', () => {
+    const w = tool('TodoWrite', {
+      todos: [
+        { content: 'Trim the input', activeForm: 'Trimming the input', status: 'completed' },
+        { content: 'Run the tests', activeForm: 'Running the tests', status: 'in_progress' },
+        { content: 'Update the docs', activeForm: 'Updating the docs', status: 'pending' },
+      ],
+    }, { ts: 1_800_000_000_000 })
+    // Written here as JSON text so key order counts as well as values.
+    assert.equal(JSON.stringify(todosOf([w])), JSON.stringify({
+      checklist: [
+        { ref: '1', content: 'Trim the input', ongoing: 'Trimming the input', standing: 'completed' },
+        { ref: '2', content: 'Run the tests', ongoing: 'Running the tests', standing: 'in_progress' },
+        { ref: '3', content: 'Update the docs', ongoing: 'Updating the docs', standing: 'pending' },
+      ],
+      revisedTime: 1_800_000_000_000,
+    }))
+  })
 })
