@@ -110,7 +110,7 @@ export function setup() {
   const recs: Records = openRecords(hostOf(s))
   const sent: any[] = []
   recs.addClient({ send: (m) => sent.push(JSON.parse(m)) })
-  return { s, recs, sent, sessionMsgs: () => sent.filter((m) => m.t === 'session') }
+  return { s, recs, sent, sessionMsgs: () => sent.filter((m) => m.topic === 'chat.changed') }
 }
 
 /** Date.now, moved by the test. */
@@ -124,12 +124,21 @@ export function parseOf(p: Partial<Parse> = {}): Parse {
   return { events: [], turnAt: 0, modelAt: 0, account: [], blocker: null, ...p }
 }
 
-/** Every key a phone may receive: the fields of Session. */
+/** Every key a phone may receive: the fields of Session, under the wire's names (Change 3). */
 export const SESSION_KEYS = new Set([
-  'id', 'title', 'cwd', 'projectName', 'origin', 'state', 'providerId', 'model', 'effort', 'permissionMode',
-  'bypassAvailable', 'createdAt', 'lastActivityAt', 'turnStartedAt', 'turn', 'lastText', 'activity', 'todo',
-  'pendingApprovalIds', 'questionText', 'stoppedForAway', 'contextPct', 'costUsd', 'queue', 'queued', 'term',
-  'menu', 'loginScreen', 'agentsRunning', 'shellsRunning', 'monitorsRunning', 'blocked', 'endedBy', 'browsable',
-  'outsideProjects', 'agent', 'switchedFrom', 'switchedTo', 'agentJob', 'agentRunning', 'agentOutdated', 'died',
-  'blockedCalls', 'question', 'held', 'queueEdit', 'removeLeavesOpen',
+  'ref', 'heading', 'workFolder', 'workspaceName', 'startedIn', 'condition', 'backendRef', 'llm', 'depth', 'askMode',
+  'canSkipAsking', 'madeTime', 'recentTime', 'roundLaunchTime', 'round', 'latestWords', 'busyWith', 'todo',
+  'openPermitRefs', 'inquiryWords', 'pausedAway', 'contextUsedPercent', 'dollars', 'upcoming', 'waitingCount', 'tty',
+  'dialog', 'loginScreen', 'busyWorkerCount', 'shellsRunning', 'monitorsRunning', 'heldUp', 'closedBy', 'canOpenFolder',
+  'beyondWorkspaces', 'engine', 'movedFrom', 'movedTo', 'runsAsJob', 'engineBusy', 'engineOutdated', 'died',
+  'blockedCalls', 'inquiry', 'parked', 'upcomingEdit', 'removeLeavesOpen', 'verb',
 ])
+
+/** The keys of Session before Change 3: none may reach a phone now (those the table kept are left out). */
+export const OLD_SESSION_KEYS = [
+  'id', 'title', 'cwd', 'projectName', 'origin', 'state', 'providerId', 'model', 'effort', 'permissionMode',
+  'bypassAvailable', 'createdAt', 'lastActivityAt', 'turnStartedAt', 'turn', 'lastText', 'activity',
+  'pendingApprovalIds', 'questionText', 'stoppedForAway', 'contextPct', 'costUsd', 'queue', 'queued', 'term',
+  'menu', 'agentsRunning', 'blocked', 'endedBy', 'browsable', 'outsideProjects', 'agent', 'switchedFrom', 'switchedTo',
+  'agentJob', 'agentRunning', 'agentOutdated', 'question', 'held', 'queueEdit',
+]

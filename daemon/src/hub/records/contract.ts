@@ -1,23 +1,24 @@
 // The contract of the records piece: types only. Phones parse the wire shapes by these names.
 
-export type SessionState = 'starting' | 'working' | 'needs_you' | 'idle' | 'error' | 'ended'
+export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
 /** The tool call a turn is on. */
-export type TurnStep = { tool: string; command: string | null; startedAt: number; running: number }
+export type TurnStep = { function: string; invocation: string | null; launchTime: number; inFlight: number }
 /** What a phone's working panel says of the turn under way. */
-export type TurnNow = { waitedMs: number; waitingSince: number | null; tokens: number | null; step: TurnStep | null }
+export type TurnNow = { waitedMs: number; waitingSince: number | null; units: number | null; currentTool: TurnStep | null }
 /** The shared terminal a session runs in, and how many have it open on the server and on phones. */
-export type TermView = { id: string; mac: number; phone: number; unqueue?: true }
-export type Permission = { tool: string | null; command: string | null; question: string; why: unknown }
+export type TermView = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
+export type Permission = { function: string | null; invocation: string | null; inquiry: string; because: unknown }
 /** A menu or dialog a session's terminal shows (read elsewhere). This module reads only `permission`. */
-export type Menu = { id: string; permission: Permission | null; [k: string]: unknown }
-export type Blocked = { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null; resume?: unknown }
-/** An API error read into what it does (owned by the host). This module reads kind, text and resetsAt. */
+export type Menu = { ref: string; permission: Permission | null; [k: string]: unknown }
+/** Why Claude can't reply, as a session carries it (`heldUp`). */
+export type Blocked = { cause: string; content: string; refillTime: number | null; wakeTime: number | null; pickUp?: unknown }
+/** An API error read into what it does (owned by the host; not sent as it is, so it keeps its names). This module reads kind, text and resetsAt. */
 export type Blocker = { kind: string | null; text: string; resetsAt: number | null; [k: string]: unknown }
 export type LimitNotice = { kind: string; [k: string]: unknown }
-export type QueuedPrompt = { id: string; text: string; files?: unknown[]; at: number; clientId: string | null }
-export type TodoNow = { active: string | null; done: number; total: number }
-/** One of the session's events (owned by the transcript reader). */
-export type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
+export type QueuedPrompt = { ref: string; content: string; documents?: unknown[]; moment: number; sendRef: string | null }
+export type TodoNow = { ongoing: string | null; finishedCount: number; count: number }
+/** One of the session's events (owned by the transcript reader), under the apps' `Event` names. */
+export type Ev = { ref: string; category: string; stamp: number; [k: string]: unknown }
 /** What the transcript reader tells the account, in the order it read them. */
 export type AccountNote =
   | { kind: 'blocker'; at: number; blocker: Blocker }
@@ -34,54 +35,54 @@ export type Parse = {
   [k: string]: unknown
 }
 
-/** A session as phones receive it. */
+/** A session as phones receive it (the wire's `chat`). */
 export type Session = {
-  id: string
-  title: string
-  cwd: string
-  projectName: string
-  origin: 'hypernova' | 'terminal'
-  state: SessionState
-  providerId: string
-  model: string | null
-  effort: string | null
-  permissionMode: string
-  bypassAvailable: boolean
-  createdAt: number
-  lastActivityAt: number
-  turnStartedAt: number | null
-  turn?: TurnNow
-  lastText: string | null
-  activity: string | null
+  ref: string
+  heading: string
+  workFolder: string
+  workspaceName: string
+  startedIn: 'this_app' | 'tty'
+  condition: SessionState
+  backendRef: string
+  llm: string | null
+  depth: string | null
+  askMode: string
+  canSkipAsking: boolean
+  madeTime: number
+  recentTime: number
+  roundLaunchTime: number | null
+  round?: TurnNow
+  latestWords: string | null
+  busyWith: string | null
   todo: TodoNow | null
-  pendingApprovalIds: string[]
-  questionText?: string
-  stoppedForAway: boolean
-  contextPct: number | null
-  costUsd: number | null
-  queue: QueuedPrompt[]
-  queued: number
-  term: TermView | null
-  menu: Menu | null
+  openPermitRefs: string[]
+  inquiryWords?: string
+  pausedAway: boolean
+  contextUsedPercent: number | null
+  dollars: number | null
+  upcoming: QueuedPrompt[]
+  waitingCount: number
+  tty: TermView | null
+  dialog: Menu | null
   loginScreen?: boolean
-  agentsRunning: number
+  busyWorkerCount: number
   shellsRunning?: number
   monitorsRunning?: number
-  blocked: Blocked | null
-  endedBy: 'mac_restart' | null
-  browsable: boolean
-  outsideProjects: boolean
-  agent?: 'codex'
-  switchedFrom?: string
-  switchedTo?: string
-  agentJob?: string
-  agentRunning?: boolean
-  agentOutdated?: { runs: string; installed: string }
-  died?: { reason: string | null }
+  heldUp: Blocked | null
+  closedBy: 'computer_restart' | null
+  canOpenFolder: boolean
+  beyondWorkspaces: boolean
+  engine?: 'codex'
+  movedFrom?: string
+  movedTo?: string
+  runsAsJob?: string
+  engineBusy?: boolean
+  engineOutdated?: { tally: string; present: string }
+  died?: { cause: string | null }
   blockedCalls: number
-  question?: string | null
-  held?: unknown[]
-  queueEdit?: true
+  inquiry?: string | null
+  parked?: unknown[]
+  upcomingEdit?: true
   removeLeavesOpen?: true
   /** The agent's own working word for the turn under way, without a trailing ellipsis (Change 2). */
   verb?: string
@@ -93,9 +94,10 @@ export type Session = {
  * below. Other pieces read and change any of these through upsertSession, and read them on the
  * record object directly; the record object for a session stays the same object for as long as it
  * is held. You may keep more private state inside the record or beside it.
+ * Change 3: the session fields carry the wire's names; the private ones keep theirs.
  */
-export type Rec = Omit<Session, 'endedBy' | 'browsable' | 'outsideProjects' | 'switchedFrom' | 'switchedTo' | 'agentJob' | 'agentRunning' | 'died' | 'blockedCalls' | 'turnStartedAt' | 'verb'> & {
-  turnStartedAt?: number | null
+export type Rec = Omit<Session, 'closedBy' | 'canOpenFolder' | 'beyondWorkspaces' | 'movedFrom' | 'movedTo' | 'runsAsJob' | 'engineBusy' | 'died' | 'blockedCalls' | 'roundLaunchTime' | 'verb'> & {
+  roundLaunchTime?: number | null
   verb?: string | null        // the working word; a patch's null takes it off (Change 2)
   transcriptPath: string      // private: where its transcript is
   parse: Parse | null         // private: its transcript as read so far (null until it is read)
@@ -104,6 +106,7 @@ export type Rec = Omit<Session, 'endedBy' | 'browsable' | 'outsideProjects' | 's
 
 /** A connected client's feed. phone: a paired phone's (not the server's own admin feed). resync: sends it a whole fresh picture. */
 export type Client = { send(s: string): void; phone?: boolean; resync?(): void }
+/** The server's own saved record of a session it started (sessions.json on disk): it keeps its names (Change 3). */
 export type Managed = { id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number; title?: string; engine?: 'term' | 'sdk'; effort?: string; [k: string]: unknown }
 
 /** What carrying on after a limit (another piece) hears, and what it adds to a session's `blocked`. */

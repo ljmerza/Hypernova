@@ -34,7 +34,13 @@ function freshPriv(): Priv {
   }
 }
 
-const inTurn = (s: SessionState | undefined): boolean => s === 'starting' || s === 'working' || s === 'needs_you'
+const inTurn = (s: SessionState | undefined): boolean => s === 'launching' || s === 'busy' || s === 'your_turn'
+
+/** A Blocker's kind as a session's `heldUp.cause` says it (the table's Session.blocked.kind and Session.kind rows). */
+const CAUSE_WORDS: Record<string, string> = {
+  limit: 'cap_hit', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now',
+}
+const causeOf = (kind: string): string => Object.hasOwn(CAUSE_WORDS, kind) ? CAUSE_WORDS[kind]! : kind
 
 /** How far back a tool event may be before the turn's start and still be this turn's (ms). */
 const STEP_SLACK_MS = 5000
@@ -62,7 +68,7 @@ export function openRecords(host: RecordsHost): Records {
     blocked() {},
     replied() {},
     noticed() {},
-    view: (s) => s.blocked,
+    view: (s) => s.heldUp,
   }
   let hooks: ResumeHooks = defaultHooks
 
@@ -91,8 +97,8 @@ export function openRecords(host: RecordsHost): Records {
   }
 
   function inForeignTerminal(r: Rec): boolean {
-    return r.origin === 'terminal' && r.state !== 'ended' && r.pid != null && r.term == null &&
-      host.agentJobOf(r.id) == null && r.agent !== 'codex' && !host.isSdk(r.id)
+    return r.startedIn === 'tty' && r.condition !== 'over' && r.pid != null && r.tty == null &&
+      host.agentJobOf(r.ref) == null && r.engine !== 'codex' && !host.isSdk(r.ref)
   }
 
   function newRec(id: string, patch: Partial<Rec>): Rec {
@@ -101,36 +107,37 @@ export function openRecords(host: RecordsHost): Records {
     let title = m?.title
     if (title == null) {
       const from = host.clearedFrom(id)
-      title = from != null ? recs.get(from)?.title : undefined
+      title = from != null ? recs.get(from)?.heading : undefined
     }
-    const cwd = patch.cwd ?? host.home()
+    const cwd = patch.workFolder ?? host.home()
+    // Managed keeps its disk names (title, providerId, model…); the record takes the wire's.
     return {
-      id,
-      title: title ?? 'New session',
-      cwd,
-      projectName: host.projectNameOf(cwd),
-      origin: m ? 'hypernova' : 'terminal',
-      state: 'idle',
-      providerId: m?.providerId ?? 'anthropic',
-      model: m?.model ?? null,
-      effort: m?.effort ?? null,
-      permissionMode: m?.permissionMode ?? 'default',
-      bypassAvailable: !!m && m.engine !== 'term' && !host.bypassBlockedByRoot(),
-      createdAt: m?.createdAt ?? now,
-      lastActivityAt: now,
-      lastText: null,
-      activity: null,
+      ref: id,
+      heading: title ?? 'New session',
+      workFolder: cwd,
+      workspaceName: host.projectNameOf(cwd),
+      startedIn: m ? 'this_app' : 'tty',
+      condition: 'resting',
+      backendRef: m?.providerId ?? 'anthropic',
+      llm: m?.model ?? null,
+      depth: m?.effort ?? null,
+      askMode: m?.permissionMode ?? 'default',
+      canSkipAsking: !!m && m.engine !== 'term' && !host.bypassBlockedByRoot(),
+      madeTime: m?.createdAt ?? now,
+      recentTime: now,
+      latestWords: null,
+      busyWith: null,
       todo: null,
-      pendingApprovalIds: [],
-      stoppedForAway: false,
-      contextPct: null,
-      costUsd: null,
-      queue: [],
-      queued: 0,
-      term: null,
-      menu: null,
-      agentsRunning: 0,
-      blocked: null,
+      openPermitRefs: [],
+      pausedAway: false,
+      contextUsedPercent: null,
+      dollars: null,
+      upcoming: [],
+      waitingCount: 0,
+      tty: null,
+      dialog: null,
+      busyWorkerCount: 0,
+      heldUp: null,
       transcriptPath: transcriptPathFor(cwd, id),
       parse: null,
       pid: null,
@@ -143,88 +150,89 @@ export function openRecords(host: RecordsHost): Records {
     if (!evs) return null
     for (let i = evs.length - 1; i >= 0; i--) {
       const e = evs[i]!
-      if (e.kind === 'user') return null
-      if (e.kind === 'assistant' && !e.streaming && isStr(e.text) && e.text.trim() !== '') return e.text
+      if (e.category === 'user') return null
+      if (e.category === 'assistant' && !e.stillComing && isStr(e.content) && e.content.trim() !== '') return e.content
     }
     return null
   }
 
   function questionText(r: Rec, approvals: string[]): string | undefined {
-    if (approvals.length > 0 || r.menu?.permission) return undefined
-    const q = r.question
+    if (approvals.length > 0 || r.dialog?.permission) return undefined
+    const q = r.inquiry
     if (!isStr(q) || q === '' || /^login required\b/i.test(q)) return undefined
     const words = lastWords(r)
     const a = words != null ? host.questionWords(words) : null
     if (a != null) return a
-    if (r.lastText != null && !r.lastText.endsWith('…')) {
-      const b = host.questionWords(r.lastText)
+    if (r.latestWords != null && !r.latestWords.endsWith('…')) {
+      const b = host.questionWords(r.latestWords)
       if (b != null) return b
     }
     return q
   }
 
   function view(r: Rec): Session {
-    const id = r.id
+    const id = r.ref
     const approvals = host.pendingApprovalIds(id)
-    const folder = host.folderView(r.cwd)
+    const folder = host.folderView(r.workFolder)
     const link = host.switchLink(id)
     const job = host.agentJobOf(id)
     const died = host.jobDied(id)
     const held = host.heldView(id)
+    // The host's answers keep their shapes; they take the wire's names here, as the view is made.
     const s: Session = {
-      id,
-      title: r.title,
-      cwd: r.cwd,
-      projectName: r.projectName,
-      origin: r.origin,
-      state: r.state,
-      providerId: r.providerId,
-      model: r.model,
-      effort: r.effort,
-      permissionMode: r.permissionMode,
-      bypassAvailable: r.bypassAvailable || r.permissionMode === 'bypassPermissions',
-      createdAt: r.createdAt,
-      lastActivityAt: r.lastActivityAt,
-      turnStartedAt: r.turnStartedAt ?? null,
-      turn: r.turn,
-      lastText: r.lastText,
-      activity: r.activity,
+      ref: id,
+      heading: r.heading,
+      workFolder: r.workFolder,
+      workspaceName: r.workspaceName,
+      startedIn: r.startedIn,
+      condition: r.condition,
+      backendRef: r.backendRef,
+      llm: r.llm,
+      depth: r.depth,
+      askMode: r.askMode,
+      canSkipAsking: r.canSkipAsking || r.askMode === 'bypassPermissions',
+      madeTime: r.madeTime,
+      recentTime: r.recentTime,
+      roundLaunchTime: r.roundLaunchTime ?? null,
+      round: r.round,
+      latestWords: r.latestWords,
+      busyWith: r.busyWith,
       todo: r.todo ?? null,
-      pendingApprovalIds: approvals,
-      questionText: questionText(r, approvals),
-      stoppedForAway: r.stoppedForAway,
-      contextPct: r.contextPct,
-      costUsd: r.costUsd,
-      queue: r.queue,
-      queued: r.queued,
-      term: r.term,
-      menu: r.menu,
+      openPermitRefs: approvals,
+      inquiryWords: questionText(r, approvals),
+      pausedAway: r.pausedAway,
+      contextUsedPercent: r.contextUsedPercent,
+      dollars: r.dollars,
+      upcoming: r.upcoming,
+      waitingCount: r.waitingCount,
+      tty: r.tty,
+      dialog: r.dialog,
       loginScreen: r.loginScreen,
-      agentsRunning: r.agentsRunning,
+      busyWorkerCount: r.busyWorkerCount,
       shellsRunning: r.shellsRunning,
       monitorsRunning: r.monitorsRunning,
-      blocked: r.blocked,
-      endedBy: r.state === 'ended' && !host.isDeleted(id) && host.cutByRestart(id) ? 'mac_restart' : null,
-      browsable: folder.browsable,
-      outsideProjects: folder.outsideProjects,
-      agent: r.agent,
-      switchedFrom: link.from,
-      switchedTo: link.to,
-      agentJob: job ?? undefined,
-      agentRunning: job != null ? r.pid != null : undefined,
-      agentOutdated: r.agentOutdated,
-      died: died ? { reason: died.reason } : undefined,
+      heldUp: r.heldUp,
+      closedBy: r.condition === 'over' && !host.isDeleted(id) && host.cutByRestart(id) ? 'computer_restart' : null,
+      canOpenFolder: folder.browsable,
+      beyondWorkspaces: folder.outsideProjects,
+      engine: r.engine,
+      movedFrom: link.from,
+      movedTo: link.to,
+      runsAsJob: job ?? undefined,
+      engineBusy: job != null ? r.pid != null : undefined,
+      engineOutdated: r.engineOutdated,
+      died: died ? { cause: died.reason } : undefined,
       blockedCalls: host.blockedCount(id),
-      question: r.question,
-      held: held.held,
-      queueEdit: r.term?.unqueue === true || job != null || host.isSdk(id) || r.agent === 'codex' ? true : undefined,
+      inquiry: r.inquiry,
+      parked: held.held,
+      upcomingEdit: r.tty?.unqueue === true || job != null || host.isSdk(id) || r.engine === 'codex' ? true : undefined,
       removeLeavesOpen: inForeignTerminal(r) ? true : undefined,
       verb: isStr(r.verb) && r.verb.trim() !== '' ? r.verb : undefined,
     }
     // Optional fields the record doesn't have are absent, not undefined keys.
     const o = s as Record<string, unknown>
     for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]
-    s.blocked = hooks.view(s)
+    s.heldUp = hooks.view(s)
     return s
   }
 
@@ -236,19 +244,19 @@ export function openRecords(host: RecordsHost): Records {
 
   function stepOf(r: Rec, p: Priv): TurnStep | null {
     const evs = r.parse?.events ?? []
-    const since = (r.turnStartedAt ?? 0) - STEP_SLACK_MS
+    const since = (r.roundLaunchTime ?? 0) - STEP_SLACK_MS
     const noted = p.toolStarts.size > 0
     let best: { ev: Ev; began: number } | null = null
     let running = 0
     const stop = Math.max(0, evs.length - STEP_EVENTS)
     for (let i = evs.length - 1; i >= stop; i--) {
       const e = evs[i]!
-      if (e.kind !== 'tool' || e.status !== 'running' || !(e.ts >= since)) continue
+      if (e.category !== 'call' || e.progress !== 'in_flight' || !(e.stamp >= since)) continue
       const name = toolName(e)
-      const useId = isStr(e.toolUseId) ? e.toolUseId : e.id
-      if (host.isLauncher(name) && host.launchedInBackground(r.id, useId)) continue
+      const useId = isStr(e.callRef) ? e.callRef : e.ref
+      if (host.isLauncher(name) && host.launchedInBackground(r.ref, useId)) continue
       let began: number
-      if (!noted) began = e.ts
+      if (!noted) began = e.stamp
       else {
         const at = p.toolStarts.get(useId)
         if (at == null) continue
@@ -260,23 +268,23 @@ export function openRecords(host: RecordsHost): Records {
     if (!best) return null
     const cmd = commandOf(best.ev)
     return {
-      tool: toolName(best.ev),
-      command: isStr(cmd) && cmd.trim() !== '' ? host.maskSecrets(cmd) : null,
-      startedAt: best.began,
-      running,
+      function: toolName(best.ev),
+      invocation: isStr(cmd) && cmd.trim() !== '' ? host.maskSecrets(cmd) : null,
+      launchTime: best.began,
+      inFlight: running,
     }
   }
 
   function turnNow(r: Rec, p: Priv): TurnNow {
-    const start = r.turnStartedAt ?? 0
+    const start = r.roundLaunchTime ?? 0
     const parse = r.parse
     const fromTranscript = parse && parse.turnAt >= start - TURN_AT_SLACK_MS ? host.turnOutput(parse) : 0
     const tokens = Math.max(fromTranscript || 0, p.live || 0)
     return {
       waitedMs: p.waitedMs,
       waitingSince: p.waitingSince,
-      tokens: tokens === 0 ? null : tokens,
-      step: stepOf(r, p),
+      units: tokens === 0 ? null : tokens,
+      currentTool: stepOf(r, p),
     }
   }
 
@@ -292,38 +300,38 @@ export function openRecords(host: RecordsHost): Records {
   function clock(r: Rec, p: Priv, was: SessionState, patch: Partial<Rec>): void {
     const now = Date.now()
     const wasIn = inTurn(was)
-    if (!inTurn(r.state)) {
+    if (!inTurn(r.condition)) {
       if (wasIn) {
         p.lastOutAt = now
         // Change 2: the working word belongs to the turn, unless this very patch names it.
         if (!('verb' in patch)) delete r.verb
       }
-      r.turnStartedAt = null
+      r.roundLaunchTime = null
       resetTurnCounts(p)
-      delete r.turn
+      delete r.round
       p.toolStarts.clear()
       return
     }
-    if (patch.turnStartedAt != null) {
+    if (patch.roundLaunchTime != null) {
       // Change 1: coming into a turn, a stamp no later than when the last turn ended is that turn's start, not this one's.
-      const stale = !wasIn && p.lastOutAt != null && patch.turnStartedAt <= p.lastOutAt
-      r.turnStartedAt = stale ? now : patch.turnStartedAt
+      const stale = !wasIn && p.lastOutAt != null && patch.roundLaunchTime <= p.lastOutAt
+      r.roundLaunchTime = stale ? now : patch.roundLaunchTime
     }
-    else if (!(wasIn && r.turnStartedAt != null)) r.turnStartedAt = now
+    else if (!(wasIn && r.roundLaunchTime != null)) r.roundLaunchTime = now
     if (!wasIn) resetTurnCounts(p)
-    if (r.state === 'needs_you') {
+    if (r.condition === 'your_turn') {
       if (p.waitingSince == null) p.waitingSince = now
     } else if (p.waitingSince != null) {
       p.waitedMs += now - p.waitingSince
       p.waitingSince = null
     }
-    r.turn = turnNow(r, p)
+    r.round = turnNow(r, p)
   }
 
   function refreshTurn(r: Rec): void {
-    if (heldRec(r.id) !== r || !inTurn(r.state)) return
-    const t = turnNow(r, priv(r.id))
-    if (!same(t, r.turn)) upsertSession(r.id, { turn: t })
+    if (heldRec(r.ref) !== r || !inTurn(r.condition)) return
+    const t = turnNow(r, priv(r.ref))
+    if (!same(t, r.round)) upsertSession(r.ref, { round: t })
   }
 
   // ── upsertSession ───────────────────────────────────────────────────────────────────────────
@@ -350,36 +358,36 @@ export function openRecords(host: RecordsHost): Records {
     }
     // 1. Taken off Home: whatever comes in late, it stays ended.
     let patch = patchIn
-    if (host.isDeleted(id) && patch.state !== 'ended') patch = { ...patch, state: 'ended', activity: null }
-    const was = r.state
+    if (host.isDeleted(id) && patch.condition !== 'over') patch = { ...patch, condition: 'over', busyWith: null }
+    const was = r.condition
     // 2. The patch, as given (undefined included).
     const o = r as unknown as Record<string, unknown>
     for (const k of Object.keys(patch)) {
-      if (k === 'id') continue
+      if (k === 'ref') continue
       o[k] = (patch as Record<string, unknown>)[k]
     }
     // 3. Debug.
     if (held && quiet === 0) {
-      if (isNew) host.dbg('session', 'new', { session: id, origin: r.origin, state: r.state })
-      else if (was !== r.state) host.dbg('session', 'state', { session: id, from: was, to: r.state })
+      if (isNew) host.dbg('session', 'new', { session: id, origin: r.startedIn, state: r.condition })
+      else if (was !== r.condition) host.dbg('session', 'state', { session: id, from: was, to: r.condition })
     }
     // 4. The turn clock, and who hears of it.
-    if (patch.state !== undefined) {
+    if (patch.condition !== undefined) {
       clock(r, p, was, patch)
       if (held) {
-        if (r.state !== 'ended') host.runsAgain(id)
+        if (r.condition !== 'over') host.runsAgain(id)
         else host.sessionEnded(id)
       }
     }
     // 5. A new cwd.
-    if (patch.cwd !== undefined) {
-      r.projectName = host.projectNameOf(r.cwd)
-      if (patch.transcriptPath === undefined) r.transcriptPath = transcriptPathFor(r.cwd, id)
+    if (patch.workFolder !== undefined) {
+      r.workspaceName = host.projectNameOf(r.workFolder)
+      if (patch.transcriptPath === undefined) r.transcriptPath = transcriptPathFor(r.workFolder, id)
     }
     // 6. The view, when it changed.
     if (held && quiet === 0) {
       const v = view(r)
-      if (isNew || JSON.stringify(v) !== before) broadcast({ t: 'session', session: v })
+      if (isNew || JSON.stringify(v) !== before) broadcast({ topic: 'chat.changed', chat: v })
     }
     return r
   }
@@ -394,7 +402,7 @@ export function openRecords(host: RecordsHost): Records {
     recs.delete(id)
     privs.delete(id)
     host.dbg('session', 'removed', { session: id, replacedBy: replacedBy ?? null })
-    broadcast(replacedBy !== undefined ? { t: 'session.removed', id, replacedBy } : { t: 'session.removed', id })
+    broadcast(replacedBy !== undefined ? { topic: 'chat.gone', ref: id, replacedBy } : { topic: 'chat.gone', ref: id })
     return true
   }
 
@@ -402,10 +410,10 @@ export function openRecords(host: RecordsHost): Records {
     const r = recs.get(id)
     if (!r) return
     // A permission dialog on screen keeps "needs you": another call doesn't hide it.
-    if (r.state === 'needs_you' && r.menu?.permission && state === 'working') return
-    const patch: Partial<Rec> = { state, lastActivityAt: Date.now() }
-    if (activity !== undefined) patch.activity = activity
-    if (state === 'idle' || state === 'ended') patch.activity = null
+    if (r.condition === 'your_turn' && r.dialog?.permission && state === 'busy') return
+    const patch: Partial<Rec> = { condition: state, recentTime: Date.now() }
+    if (activity !== undefined) patch.busyWith = activity
+    if (state === 'resting' || state === 'over') patch.busyWith = null
     upsertSession(id, patch)
   }
 
@@ -415,18 +423,18 @@ export function openRecords(host: RecordsHost): Records {
     const r = recs.get(id)
     if (!r) return
     const p = priv(id)
-    const show = b != null && host.stillBlocks(b, r.providerId, at) ? b : null
+    const show = b != null && host.stillBlocks(b, r.backendRef, at) ? b : null
     p.blockedAt = show ? at : null
     const patch: Partial<Rec> = {}
-    if (!same(show, r.blocked)) {
-      patch.blocked = show
+    if (!same(show, r.heldUp)) {
+      patch.heldUp = show
       hooks.blocked(id, show, at)
     }
     const now = Date.now()
-    if (show && r.state === 'working' && now - at < STOPPED_JUST_NOW_MS) {
-      patch.state = 'idle'
-      patch.activity = null
-      patch.lastActivityAt = now
+    if (show && r.condition === 'busy' && now - at < STOPPED_JUST_NOW_MS) {
+      patch.condition = 'resting'
+      patch.busyWith = null
+      patch.recentTime = now
     }
     if (Object.keys(patch).length > 0) upsertSession(id, patch)
   }
@@ -434,27 +442,27 @@ export function openRecords(host: RecordsHost): Records {
   function sessionHealthy(id: string, at: number, model: string): void {
     const r = recs.get(id)
     if (!r) return
-    host.noteHealthy(r.providerId, at, model)
+    host.noteHealthy(r.backendRef, at, model)
     hooks.replied(id, at)
-    if (r.blocked) setBlocked(id, null)
+    if (r.heldUp) setBlocked(id, null)
   }
 
   function applyAccount(r: Rec): void {
     const parse = r.parse
     if (!parse) return
-    const id = r.id
+    const id = r.ref
     const notes = parse.account.splice(0, parse.account.length)
     const kept: Array<{ notice: LimitNotice; at: number }> = []
     for (const n of notes) {
       switch (n.kind) {
         case 'blocker':
-          host.noteBlocker(n.blocker, { at: n.at, sessionId: id, providerId: r.providerId })
+          host.noteBlocker(n.blocker, { at: n.at, sessionId: id, providerId: r.backendRef })
           break
         case 'healthy': {
-          host.noteHealthy(r.providerId, n.at, n.model)
+          host.noteHealthy(r.backendRef, n.at, n.model)
           hooks.replied(id, n.at)
           const began = privs.get(id)?.blockedAt ?? 0
-          if (r.blocked && began < n.at) setBlocked(id, null)
+          if (r.heldUp && began < n.at) setBlocked(id, null)
           break
         }
         case 'login':
@@ -502,34 +510,34 @@ export function openRecords(host: RecordsHost): Records {
     transcriptPathFor,
     getSession: (id) => recs.get(id),
     listSessionRecs: () => [...recs.values()],
-    listSessions: () => [...recs.values()].map(view).sort((a, b) => b.lastActivityAt - a.lastActivityAt),
+    listSessions: () => [...recs.values()].map(view).sort((a, b) => b.recentTime - a.recentTime),
     view,
     upsertSession,
     quietly,
     resend(id) {
       const r = recs.get(id)
-      if (r) broadcast({ t: 'session', session: view(r) })
+      if (r) broadcast({ topic: 'chat.changed', chat: view(r) })
     },
     removeRecord,
     setState,
     isLiveTerminal(id) {
       const r = recs.get(id)
-      return !!r && r.origin === 'terminal' && r.state !== 'ended' && r.pid != null
+      return !!r && r.startedIn === 'tty' && r.condition !== 'over' && r.pid != null
     },
     inForeignTerminal,
     projectsFromSessions() {
       const out = new Map<string, { lastActivityAt: number; count: number }>()
       for (const r of recs.values()) {
-        const e = out.get(r.cwd)
-        if (e) { e.count++; e.lastActivityAt = Math.max(e.lastActivityAt, r.lastActivityAt) }
-        else out.set(r.cwd, { lastActivityAt: r.lastActivityAt, count: 1 })
+        const e = out.get(r.workFolder)
+        if (e) { e.count++; e.lastActivityAt = Math.max(e.lastActivityAt, r.recentTime) }
+        else out.set(r.workFolder, { lastActivityAt: r.recentTime, count: 1 })
       }
       return out
     },
     anythingWorking() {
       for (const r of recs.values()) {
-        if (!host.isSubscription(r.providerId)) continue
-        if (r.state === 'working' || host.backgroundRunning(r.id)) return true
+        if (!host.isSubscription(r.backendRef)) continue
+        if (r.condition === 'busy' || host.backgroundRunning(r.ref)) return true
       }
       return false
     },
@@ -541,15 +549,15 @@ export function openRecords(host: RecordsHost): Records {
     refreshTodo(r) {
       if (!r.parse) return
       const todo = host.todoNow(r.parse.events)
-      if (!same(todo, r.todo)) upsertSession(r.id, { todo })
+      if (!same(todo, r.todo)) upsertSession(r.ref, { todo })
     },
     noteScreenTokens(id, tokens, seconds = null) {
       const r = recs.get(id)
-      if (!r || !inTurn(r.state)) return
+      if (!r || !inTurn(r.condition)) return
       const p = priv(id)
       const now = Date.now()
       if (seconds != null) {
-        const own = (now - (r.turnStartedAt ?? now) - p.waitedMs) / 1000
+        const own = (now - (r.roundLaunchTime ?? now) - p.waitedMs) / 1000
         if (seconds > own + SCREEN_SECONDS_SLACK) return
       }
       if (p.lastScreenAt != null && now - p.lastScreenAt < SCREEN_EVERY_MS) return
@@ -559,7 +567,7 @@ export function openRecords(host: RecordsHost): Records {
     },
     noteThreadOutput(id, total, last) {
       const r = recs.get(id)
-      if (!r || !inTurn(r.state) || !(total >= 0)) return
+      if (!r || !inTurn(r.condition) || !(total >= 0)) return
       const p = priv(id)
       if (p.threadStart == null) p.threadStart = last < 0 ? total : total - last
       p.live = total - p.threadStart
@@ -569,10 +577,10 @@ export function openRecords(host: RecordsHost): Records {
     sameModel,
     modelFromTranscript(r, model) {
       if (model == null) return null
-      const p = priv(r.id)
-      if (model === p.transcriptModel && r.model) return null
+      const p = priv(r.ref)
+      if (model === p.transcriptModel && r.llm) return null
       p.transcriptModel = model
-      return sameModel(model, r.model) ? null : model
+      return sameModel(model, r.llm) ? null : model
     },
     noteStatusModel(id, model, at) {
       if (!isStr(model) || model.trim() === '') return
@@ -582,7 +590,7 @@ export function openRecords(host: RecordsHost): Records {
       const prev = p.statusModel
       p.statusModel = model
       if (prev === model || at < (r.parse?.modelAt ?? 0)) return
-      if (model !== r.model && (!sameModel(model, r.model) || /\[1m\]$/i.test(model))) upsertSession(id, { model })
+      if (model !== r.llm && (!sameModel(model, r.llm) || /\[1m\]$/i.test(model))) upsertSession(id, { llm: model })
     },
     noteEffortSet(id, at = Date.now()) {
       priv(id).effortSetAt = at
@@ -590,25 +598,26 @@ export function openRecords(host: RecordsHost): Records {
     noteStatusEffort(id, level, at) {
       if (!isStr(level) || !/^[a-z]{2,16}$/.test(level)) return
       const r = recs.get(id)
-      if (!r || r.agent === 'codex' || r.effort === level) return
+      if (!r || r.engine === 'codex' || r.depth === level) return
       const setAt = privs.get(id)?.effortSetAt
       if (setAt != null && at < setAt) return
-      upsertSession(id, { effort: level })
+      upsertSession(id, { depth: level })
     },
 
     applyAccount,
     setBlocked,
     reviewBlocked() {
       for (const r of [...recs.values()]) {
-        if (!r.blocked) continue
-        if (!host.stillBlocks(r.blocked, r.providerId, privs.get(r.id)?.blockedAt ?? 0)) setBlocked(r.id, null)
+        if (!r.heldUp) continue
+        if (!host.stillBlocks(r.heldUp, r.backendRef, privs.get(r.ref)?.blockedAt ?? 0)) setBlocked(r.ref, null)
       }
     },
     blockSession(id, b: Blocker, at = Date.now()) {
       const r = recs.get(id)
       if (!r) return
-      host.noteBlocker(b, { at, sessionId: id, providerId: r.providerId })
-      if (b.kind != null) setBlocked(id, { kind: b.kind, text: b.text, resetsAt: b.resetsAt, autoResumeAt: null }, at)
+      host.noteBlocker(b, { at, sessionId: id, providerId: r.backendRef })
+      // The Blocker keeps its names; as the session's heldUp it takes the session's names and words.
+      if (b.kind != null) setBlocked(id, { cause: causeOf(b.kind), content: b.text, refillTime: b.resetsAt, wakeTime: null }, at)
     },
     sessionHealthy,
     resumeWith(h) { hooks = h },
@@ -616,12 +625,12 @@ export function openRecords(host: RecordsHost): Records {
 }
 
 function toolName(e: Ev): string {
-  if (isStr(e.name)) return e.name
-  if (isStr(e.tool)) return e.tool
+  if (isStr(e.handle)) return e.handle
+  if (isStr(e.tool)) return e.tool   // no Event row for `tool`: the old name is kept (NOTES, "Not in the table")
   return ''
 }
 
 function commandOf(e: Ev): unknown {
-  const input = e.input
+  const input = e.toolArgs
   return input != null && typeof input === 'object' ? (input as Record<string, unknown>).command : undefined
 }
