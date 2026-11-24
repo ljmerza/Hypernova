@@ -33,14 +33,14 @@ class DataApiNoCauseTest {
 
     @Test fun htmlAnswerIsBadJsonWithNoCause() = server { s, base ->
         s.enqueue(MockResponse().setResponseCode(200).setBody("<html>not json</html>"))
-        val e = runBlocking { fails { Api(base, null).get("/v1/a") } }
+        val e = runBlocking { fails { Api(base, null).get("/api/a") } }
         assertFixed(e, Problem.Server, 200, "bad_json")
         assertEquals("GET", s.takeRequest().method)
     }
 
     @Test fun emptyBodyHasNoCause() = server { s, base ->
         s.enqueue(MockResponse().setBody(""))
-        val e = runBlocking { fails { Api(base, null).get("/v1/a") } }
+        val e = runBlocking { fails { Api(base, null).get("/api/a") } }
         assertFixed(e, Problem.Server, 200, "empty_body")
     }
 
@@ -48,8 +48,8 @@ class DataApiNoCauseTest {
         s.enqueue(MockResponse().setBody("{\"a\":\"" + "x".repeat(100) + "\"}"))
         s.enqueue(MockResponse().setChunkedBody("{\"a\":\"" + "x".repeat(100) + "\"}", 7))
         runBlocking {
-            assertFixed(fails { Api(base, null).get("/v1/a", max = 50) }, Problem.Server, 413, "too_large")
-            assertFixed(fails { Api(base, null).get("/v1/b", max = 50) }, Problem.Server, 413, "too_large")
+            assertFixed(fails { Api(base, null).get("/api/a", max = 50) }, Problem.Server, 413, "too_large")
+            assertFixed(fails { Api(base, null).get("/api/b", max = 50) }, Problem.Server, 413, "too_large")
         }
     }
 
@@ -61,10 +61,10 @@ class DataApiNoCauseTest {
             val target = File(dir, "part.bin")
             runBlocking {
                 target.writeBytes(ByteArray(10))
-                val range = fails { Api(base, null).download("/v1/files/x", target, ResumePoint(10, "e1"), onStart = {}, onProgress = { _, _ -> }) }
+                val range = fails { Api(base, null).download("/api/files/x", target, ResumePoint(10, "e1"), onStart = {}, onProgress = { _, _ -> }) }
                 assertFixed(range, Problem.Unreachable, 416, "range")
                 target.writeBytes(ByteArray(10))
-                val bad = fails { Api(base, null).download("/v1/files/x", target, ResumePoint(10, "e1"), onStart = {}, onProgress = { _, _ -> }) }
+                val bad = fails { Api(base, null).download("/api/files/x", target, ResumePoint(10, "e1"), onStart = {}, onProgress = { _, _ -> }) }
                 assertFixed(bad, Problem.Unreachable, 206, "bad_range")
             }
         } finally {

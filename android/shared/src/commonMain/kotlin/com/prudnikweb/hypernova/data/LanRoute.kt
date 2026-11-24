@@ -339,6 +339,18 @@ class LanRouter(
     /** One probe's verdict. */
     private class Answer(val result: ConnResult, val detail: String?, val ms: Long)
 
+    /** Where one probe asks: the current version check, then (on 401 or 404 only) the legacy one. */
+    private class Doors(val current: HttpUrl, val legacy: HttpUrl) {
+        companion object {
+            /** Both checks under [u] at [path] (no trailing `/`), without a query, fragment or user info. */
+            fun under(u: HttpUrl, path: String): Doors {
+                fun at(p: String) = u.newBuilder().encodedPath(path + p)
+                    .query(null).fragment(null).username("").password("").build()
+                return Doors(at(CURRENT_HEALTH), at(LEGACY_HEALTH))
+            }
+        }
+    }
+
     private enum class Phase { Idle, Running, Closed }
 
     /** The scope's own dispatcher: the router's state is touched only there. */
@@ -850,11 +862,17 @@ class LanRouter(
         return RouteTry(RouteKind.Remote, a.result, target, a.ms, a.detail)
     }
 
-    /** One `GET …/v1/health` with nothing else on it (rule 7): its verdict, detail and ms. */
-    private suspend fun health(client: OkHttpClient, url: HttpUrl?): Answer {
+    /**
+     * One probe: `GET …/api/health`, and only when that answers 401 or 404 (an older server), `GET …/v1/health`
+     * once at the same address, whose answer is then the verdict. Each request carries `Protocol: 2` and nothing
+     * else (rule 7). Its verdict, detail and ms (from the first request's start).
+     */
+    private suspend fun health(client: OkHttpClient, doors: Doors?): Answer {
         val from = ticks.elapsed()
         val (result, detail) = try {
-            val code = statusOf(client, url ?: throw IllegalArgumentException("not a usable address"))
+            val d = doors ?: throw IllegalArgumentException("not a usable address")
+            var code = statusOf(client, d.current)
+            if (code == 401 || code == 404) code = statusOf(client, d.legacy)
             if (code in 200..299) ConnResult.Ok to null else ConnResult.Http to "HTTP $code"
         } catch (e: CancellationException) {
             throw e
@@ -867,7 +885,7 @@ class LanRouter(
 
     /** The status of one call, enqueued (no thread blocks); cancelling cancels the call and closes its socket. */
     private suspend fun statusOf(client: OkHttpClient, url: HttpUrl): Int = suspendCancellableCoroutine { cont ->
-        val call = client.newCall(Request.Builder().url(url).get().build())
+        val call = client.newCall(Request.Builder().url(url).header(PROTOCOL_HEADER, PROTOCOL_VERSION).get().build())
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -899,21 +917,26 @@ class LanRouter(
             return p.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
         }
 
-        /** `https://<address>:<port>/v1/health`, only when the address really is just a host (rule 10). */
-        private fun listenerHealth(address: String, port: Int): HttpUrl? {
+        /** The server's open version check (protocol 2), and the one every older server has. */
+        private const val CURRENT_HEALTH = "/api/health"
+        private const val LEGACY_HEALTH = "/v1/health"
+
+        /** Sent with every probe request: the app's protocol number. */
+        private const val PROTOCOL_HEADER = "Protocol"
+        private const val PROTOCOL_VERSION = "2"
+
+        /** `https://<address>:<port>`'s health checks, only when the address really is just a host (rule 10). */
+        private fun listenerHealth(address: String, port: Int): Doors? {
             val u = RoutePolicy.baseOf(address, port).toHttpUrlOrNull() ?: return null
             val plain = u.scheme == "https" && u.port == port && u.encodedPath == "/" && u.query == null &&
                 u.fragment == null && u.username.isEmpty() && u.password.isEmpty()
-            return if (plain) u.newBuilder().encodedPath("/v1/health").build() else null
+            return if (plain) Doors.under(u, "") else null
         }
 
-        /** `<base>/v1/health`: the base's own path, without its query, fragment or user info (rule 7). */
-        private fun baseHealth(base: String): HttpUrl? {
+        /** `<base>`'s health checks: the base's own path, without its query, fragment or user info (rule 7). */
+        private fun baseHealth(base: String): Doors? {
             val u = base.toHttpUrlOrNull() ?: return null
-            return u.newBuilder()
-                .encodedPath(u.encodedPath.trimEnd('/') + "/v1/health")
-                .query(null).fragment(null).username("").password("")
-                .build()
+            return Doors.under(u, u.encodedPath.trimEnd('/'))
         }
 
         /** Rule 15: a verdict's detail on one line, with no URL beyond `host:port` and no key-like run. */

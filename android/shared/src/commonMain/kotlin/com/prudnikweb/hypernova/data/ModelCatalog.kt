@@ -28,7 +28,7 @@ data class ModelOption(
     val slot: String? = null,
 )
 
-/** One provider's models as the server lists them (`GET /v1/models`). */
+/** One provider's models as the server lists them (`GET /api/llms`). */
 @Immutable
 data class ModelList(
     val providerId: String,
@@ -47,13 +47,13 @@ object ModelCatalog {
     // ── Reading the server ──
 
     fun wire(o: JSONObject): List<ModelList> = try {
-        o.arr("providers").mapObjects { p ->
-            val id = p.str("providerId")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
+        o.arr("backends").mapObjects { p ->
+            val id = p.str("backendRef")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
             ModelList(
                 providerId = id,
-                source = p.str("source") ?: "",
-                models = p.arr("models").mapObjects { option(it) },
-                error = p.str("error"),
+                source = p.str("comesFrom") ?: "",
+                models = p.arr("llms").mapObjects { option(it) },
+                error = p.str("trouble"),
                 setDefault = p.obj("setDefault")?.let { setDefault(it) },
             )
         }
@@ -62,25 +62,25 @@ object ModelCatalog {
     }
 
     fun setDefault(o: JSONObject): SetDefault? {
-        val value = o.text("value") ?: return null
-        return SetDefault(value, o.text("model"), o.text("name") ?: value)
+        val value = o.text("setTo") ?: return null
+        return SetDefault(value, o.text("llm"), o.text("handle") ?: value)
     }
 
     fun option(o: JSONObject): ModelOption? {
-        val name = o.text("name") ?: return null
+        val name = o.text("handle") ?: return null
         return ModelOption(
-            value = o.text("value"),
+            value = o.text("setTo"),
             name = name,
-            model = o.text("model"),
-            description = o.text("description"),
-            context = o.long("context")?.takeIf { it > 0 },
-            price = o.obj("price")?.let { p ->
-                val input = p.dbl("input")
-                val output = p.dbl("output")
+            model = o.text("llm"),
+            description = o.text("about"),
+            context = o.long("windowTokens")?.takeIf { it > 0 },
+            price = o.obj("cost")?.let { p ->
+                val input = p.dbl("toolArgs")
+                val output = p.dbl("printout")
                 if (input != null && output != null && input >= 0 && output >= 0) ModelPrice(input, output) else null
             },
-            older = o.bool("older"),
-            slot = o.str("slot"),
+            older = o.bool("earlierVersions"),
+            slot = o.str("seat"),
         )
     }
 
@@ -127,7 +127,7 @@ object ModelCatalog {
     fun defaultName(lists: List<ModelList>?, codex: List<CodexModel>?, isCodex: Boolean): String? {
         if (isCodex) return codex?.firstOrNull { it.isDefault }?.name?.takeIf { it.isNotBlank() }
         val list = lists?.firstOrNull { it.providerId == SUBSCRIPTION } ?: return null
-        if (list.setDefault == null && list.source == "builtin") return null
+        if (list.setDefault == null && list.source == "stock") return null
         val row = startingOn(list.models, list.setDefault).firstOrNull { it.value == null }
         row?.model?.let { return ModelNames.chip(it) }
         return list.setDefault?.name

@@ -40,7 +40,7 @@ data class CodexState(
 
 @Immutable
 data class CodexAccount(val signedIn: Boolean, val type: String?, val planType: String?) {
-    val paid: Boolean get() = type == "apiKey"
+    val paid: Boolean get() = type == "secretKey"
 }
 
 @Immutable data class CodexUsage(val fiveHour: Window?, val sevenDay: Window?, val limited: Boolean, val observedAt: Long?)
@@ -71,19 +71,19 @@ object CodexWire {
         if (o == null) return null
         return try {
             CodexState(
-                available = o.bool("available"),
-                enabled = o.bool("enabled"),
-                connected = o.bool("connected"),
-                version = o.str("version"),
-                problem = o.text("problem"),
-                account = o.obj("account")?.let { a -> CodexAccount(a.bool("signedIn"), a.text("type"), a.text("planType")) },
-                usage = o.obj("usage")?.let { u ->
-                    CodexUsage(window(u.obj("fiveHour")), window(u.obj("sevenDay")), u.bool("limited"), u.long("observedAt"))
+                available = o.bool("present"),
+                enabled = o.bool("isOn"),
+                connected = o.bool("linked"),
+                version = o.str("release"),
+                problem = o.text("issue"),
+                account = o.obj("identity")?.let { a -> CodexAccount(a.bool("loggedIn"), a.text("variety"), a.text("tier")) },
+                usage = o.obj("allowance")?.let { u ->
+                    CodexUsage(window(u.obj("shortWindow")), window(u.obj("weeklyWindow")), u.bool("capped"), u.long("seenTime"))
                 },
-                min = o.text("min"),
-                path = o.text("path"),
+                min = o.text("lower"),
+                path = o.text("location"),
                 startMode = o.str("startMode"),
-                update = AgentUpdateNotice.wire(o.obj("update")),
+                update = AgentUpdateNotice.wire(o.obj("upgrade")),
             )
         } catch (e: Exception) {
             null
@@ -91,15 +91,15 @@ object CodexWire {
     }
 
     fun models(o: JSONObject): List<CodexModel> = try {
-        o.arr("models").mapObjects { m ->
-            val value = m.text("value") ?: return@mapObjects null
+        o.arr("llms").mapObjects { m ->
+            val value = m.text("setTo") ?: return@mapObjects null
             CodexModel(
                 value = value,
-                name = m.text("name") ?: value,
-                description = m.text("description"),
-                efforts = m.arr("efforts").strings().filter { it.isNotBlank() },
-                defaultEffort = m.text("defaultEffort"),
-                isDefault = m.bool("isDefault"),
+                name = m.text("handle") ?: value,
+                description = m.text("about"),
+                efforts = m.arr("thinkingLevels").strings().filter { it.isNotBlank() },
+                defaultEffort = m.text("usualEffort"),
+                isDefault = m.bool("isUsual"),
             )
         }
     } catch (e: Exception) {
@@ -107,15 +107,15 @@ object CodexWire {
     }
 
     fun preview(o: JSONObject): SwitchPreview = SwitchPreview(
-        text = o.str("text") ?: "",
-        messages = o.int("messages") ?: 0,
-        bytes = o.int("bytes") ?: 0,
-        maxBytes = o.int("maxBytes")?.takeIf { it > 0 } ?: SWITCH_MAX_BYTES,
+        text = o.str("content") ?: "",
+        messages = o.int("turnCount") ?: 0,
+        bytes = o.int("length") ?: 0,
+        maxBytes = o.int("byteCap")?.takeIf { it > 0 } ?: SWITCH_MAX_BYTES,
     )
 
     private fun window(w: JSONObject?): Window? {
-        val pct = w?.dbl("pct") ?: return null
-        return Window(pct, w.long("resetsAt") ?: 0L)
+        val pct = w?.dbl("percentUsed") ?: return null
+        return Window(pct, w.long("refillTime") ?: 0L)
     }
 
     private fun JSONObject.text(key: String): String? = str(key)?.takeIf { it.isNotBlank() }

@@ -10,29 +10,29 @@ class DataApiProtocolTest {
     @Test fun snapshotReadsThroughTheseReaders() {
         val o = JSONObject(
             """{
-              "mac": {"id": "m1", "name": "Studio"},
-              "sessions": [
-                {"id": "s1", "cwd": "/w/p", "providerId": "or",
-                 "blocked": {"kind": "provider", "text": "Out of credit", "resume": {"state": "armed", "at": 5000, "by": "claude", "canCancel": true}}},
-                {"id": "s2", "blocked": {"kind": "limit", "resume": {"state": ""}}}
+              "computer": {"ref": "m1", "handle": "Studio"},
+              "chats": [
+                {"ref": "s1", "workFolder": "/w/p", "backendRef": "or",
+                 "heldUp": {"cause": "backend", "content": "Out of credit", "pickUp": {"condition": "scheduled", "moment": 5000, "actor": "claude", "canAbort": true}}},
+                {"ref": "s2", "heldUp": {"cause": "cap_hit", "pickUp": {"condition": ""}}}
               ],
-              "providers": [
-                {"id": "or", "name": "OpenRouter", "kind": "openrouter", "hasKey": true,
-                 "status": {"state": "no_credit", "text": "No credit", "since": 10, "budget": true},
-                 "balance": {"remaining": 1.5, "usedToday": 0.25, "checkedAt": 11}},
-                {"id": "anthropic", "name": "Claude", "builtIn": true, "status": {"text": "no state"}}
+              "backends": [
+                {"ref": "or", "handle": "OpenRouter", "category": "openrouter", "secretStored": true,
+                 "standing": {"condition": "credit_out", "content": "No credit", "beganTime": 10, "spendCap": true},
+                 "credit": {"leftOver": 1.5, "spentToday": 0.25, "verifiedTime": 11}},
+                {"ref": "anthropic", "handle": "Claude", "shipped": true, "standing": {"content": "no state"}}
               ],
-              "codex": {"available": true, "enabled": true, "connected": false, "version": "0.50.0",
-                        "account": {"signedIn": true, "type": "chatgpt", "planType": "plus"},
-                        "usage": {"fiveHour": {"pct": 3}, "limited": false}}
+              "codex": {"present": true, "isOn": true, "linked": false, "release": "0.50.0",
+                        "identity": {"loggedIn": true, "variety": "chatgpt", "tier": "plus"},
+                        "allowance": {"shortWindow": {"percentUsed": 3}, "capped": false}}
             }""",
         )
         val snap = Wire.snapshot(o)
         val s1 = snap.sessions[0]
-        assertEquals(Resume("armed", 5000L, true, true, false, null), s1.blocked!!.resume)
+        assertEquals(Resume("scheduled", 5000L, true, true, false, null), s1.blocked!!.resume)
         assertNull(snap.sessions[1].blocked!!.resume)
         val p = snap.providers[0]
-        assertEquals(ProviderStatus("no_credit", "No credit", 10L, null, true), p.status)
+        assertEquals(ProviderStatus("credit_out", "No credit", 10L, null, true), p.status)
         assertEquals(Balance(1.5, 0.25, null, null, 11L, null), p.balance)
         assertNull(snap.providers[1].status)
         assertNull(snap.providers[1].balance)

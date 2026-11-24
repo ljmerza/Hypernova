@@ -19,9 +19,9 @@ data class Resume(val state: String, val at: Long?, val byClaude: Boolean, val c
     val ready: Boolean get() = state == READY
 
     companion object {
-        const val ARMED = "armed"
-        const val OFF = "off"
-        const val READY = "ready"
+        const val ARMED = "scheduled"
+        const val OFF = "inactive"
+        const val READY = "due"
     }
 }
 
@@ -35,12 +35,12 @@ data class ProviderCheck(val state: String, val text: String, val models: List<S
     val ok: Boolean get() = state == OK
 
     companion object {
-        const val OK = "ok"
-        const val BAD_KEY = "bad_key"
-        const val NO_CREDIT = "no_credit"
-        const val LIMITED = "limited"
-        const val NOT_FOUND = "not_found"
-        const val UNREACHABLE = "unreachable"
+        const val OK = "fine"
+        const val BAD_KEY = "key_refused"
+        const val NO_CREDIT = "credit_out"
+        const val LIMITED = "capped"
+        const val NOT_FOUND = "nothing_there"
+        const val UNREACHABLE = "no_route"
     }
 }
 
@@ -54,26 +54,26 @@ class ProviderRefused(val code: String?, message: String) : HubException(message
 object ProviderWire {
     fun check(o: JSONObject?): ProviderCheck? = lenient {
         if (o == null) return@lenient null
-        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
-        val models = o.arr("models")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
-        ProviderCheck(state, o.str("text") ?: "", models, balance(o.obj("balance")), o.long("checkedAt") ?: 0L)
+        val state = o.str("condition")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        val models = o.arr("llms")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
+        ProviderCheck(state, o.str("content") ?: "", models, balance(o.obj("credit")), o.long("verifiedTime") ?: 0L)
     }
 
     fun resume(o: JSONObject?): Resume? = lenient {
         if (o == null) return@lenient null
-        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
-        Resume(state, o.long("at")?.takeIf { it > 0 }, o.str("by") == "claude", o.bool("canCancel"), o.bool("canArm"), o.str("why"))
+        val state = o.str("condition")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        Resume(state, o.long("moment")?.takeIf { it > 0 }, o.str("actor") == "claude", o.bool("canAbort"), o.bool("canSchedule"), o.str("because"))
     }
 
     fun balance(o: JSONObject?): Balance? = lenient {
         if (o == null) return@lenient null
-        Balance(o.dbl("remaining"), o.dbl("usedToday"), o.int("freeLeft"), o.int("freeLimit"), o.long("checkedAt") ?: 0L, o.str("error"))
+        Balance(o.dbl("leftOver"), o.dbl("spentToday"), o.int("freeRemaining"), o.int("freeCap"), o.long("verifiedTime") ?: 0L, o.str("trouble"))
     }
 
     fun status(o: JSONObject?): ProviderStatus? = lenient {
         if (o == null) return@lenient null
-        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
-        ProviderStatus(state, o.str("text") ?: "", o.long("since"), o.long("resetsAt")?.takeIf { it > 0 }, o.bool("budget"))
+        val state = o.str("condition")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        ProviderStatus(state, o.str("content") ?: "", o.long("beganTime"), o.long("refillTime")?.takeIf { it > 0 }, o.bool("spendCap"))
     }
 
     private inline fun <T> lenient(read: () -> T?): T? = try {
@@ -190,7 +190,7 @@ object ProviderWords {
         val since = st.since
         if (since != null && now - since > OLD_NEWS_MS) return null
         if (!worthNotice(st, now)) return null
-        if (!firstTime(storage, "${after.id}:${st.state}:${st.since}")) return null
+        if (!firstTime(storage, "${after.id}:${storedState(st.state)}:${st.since}")) return null
         return when (st.state) {
             ProviderStatus.NO_CREDIT -> Notice(
                 id, Notice.Kind.Account, null,
@@ -210,6 +210,17 @@ object ProviderWords {
             )
             else -> null
         }
+    }
+
+    /**
+     * The word an episode is remembered under on the device. Episodes saved before the server's protocol 2
+     * hold its old state words; they are kept, so an episode already said isn't said again.
+     */
+    private fun storedState(state: String): String = when (state) {
+        ProviderStatus.NO_CREDIT -> "no_credit"
+        ProviderStatus.BAD_KEY -> "bad_key"
+        ProviderStatus.DOWN -> "down"
+        else -> state
     }
 
     /** True the first time [episode] comes up on this device, which then remembers it (the last [KEEP] kept). */
