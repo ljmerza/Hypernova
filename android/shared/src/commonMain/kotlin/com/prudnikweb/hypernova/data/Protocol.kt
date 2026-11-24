@@ -303,7 +303,7 @@ data class Provider(
 /** A provider's health ([state] is one of the constants below, or kept as sent). */
 @Immutable
 data class ProviderStatus(val state: String, val text: String, val since: Long?, val resetsAt: Long? = null, val budget: Boolean = false) {
-    companion object { const val NO_CREDIT = "credit_out"; const val BAD_KEY = "key_refused"; const val LIMITED = "limited"; const val DOWN = "unreachable_now" }
+    companion object { const val NO_CREDIT = "credit_out"; const val BAD_KEY = "key_refused"; const val LIMITED = "capped"; const val DOWN = "unreachable_now" }
 }
 
 /** A provider as the person edits it, to be sent to the server. */

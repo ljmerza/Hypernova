@@ -45,6 +45,21 @@ class WireCatalogSnapshotTest {
         assertEquals(ProviderModels(opus = "o"), Wire.provider(j("""{"ref":"p","llms":{"opus":"o"}}""")).models)
     }
 
+    @Test fun providerStatusWords() {
+        // Provider.state rows: no_credit→credit_out, bad_key→key_refused, limited→capped, down→unreachable_now.
+        assertEquals("credit_out", ProviderStatus.NO_CREDIT)
+        assertEquals("key_refused", ProviderStatus.BAD_KEY)
+        assertEquals("capped", ProviderStatus.LIMITED)
+        assertEquals("unreachable_now", ProviderStatus.DOWN)
+        // The old word no longer matches the constant.
+        assertEquals(false, "limited" == ProviderStatus.LIMITED)
+        // A provider's standing in the new word reaches the host reader unchanged.
+        assertEquals(
+            ProviderWire.status(j("""{"condition":"capped"}""")),
+            Wire.provider(j("""{"ref":"p","standing":{"condition":"capped"}}""")).status,
+        )
+    }
+
     // ── commands ──
 
     @Test fun commands() {
