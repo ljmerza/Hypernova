@@ -325,13 +325,13 @@ class CallsSessionsTest {
     fun menuStepSendsAStepOrAMoveOfOne() = callsTest { rig ->
         repeat(4) { rig.answer("{}") }
         rig.calls.menuStep("s1", "m1", step = 3).getOrThrow()
-        callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","currentTool":3}""")
+        callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","page":3}""")
         rig.calls.menuStep("s1", "m1").getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","shift":1}""")
         rig.calls.menuStep("s1", "m1", move = 7).getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","shift":1}""")
         rig.calls.menuStep("s1", "m1", move = 0, step = 1).getOrThrow()
-        callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","currentTool":1}""")
+        callsAssertRequest(rig.take(), "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","page":1}""")
         assertTrue(rig.menus.isEmpty())
     }
 
@@ -432,10 +432,12 @@ class CallsSessionsTest {
 
     @Test
     fun openOnMacGivesTheAppAndWhetherItWasOpen() = callsTest { rig ->
-        rig.answer("""{"latestApk":"iTerm","beforehand":"true"}""")
+        rig.answer("""{"program":"iTerm","beforehand":"true"}""")
         assertEquals("iTerm" to true, rig.calls.openOnMac("s1").getOrThrow())
         rig.answer("{}")
         assertEquals("Terminal" to false, rig.calls.openOnMac("s1").getOrThrow())
+        rig.answer("""{"latestApk":"iTerm","beforehand":"true"}""")
+        assertEquals("Terminal" to true, rig.calls.openOnMac("s1").getOrThrow())
     }
 
     // ── provider, blocked, auto-continue, mcp ──

@@ -290,7 +290,7 @@ class HubCalls(
 
     suspend fun menuStep(sessionId: String, menuId: String, move: Int? = null, step: Int? = null): Result<Unit> = act(Str.err_generic) {
         val b = JSONObject().put("dialogRef", menuId)
-        if (step != null) b.put("currentTool", step) else b.put("shift", if ((move ?: 1) < 0) -1 else 1)
+        if (step != null) b.put("page", step) else b.put("shift", if ((move ?: 1) < 0) -1 else 1)
         api.post(sessionPath(sessionId, "/dialog"), b)
         Unit
     }
@@ -348,7 +348,7 @@ class HubCalls(
 
     suspend fun openOnMac(sessionId: String): Result<Pair<String, Boolean>> = act(Str.err_open_on_mac) {
         val answer = api.post(sessionPath(sessionId, "/show-window"))
-        (answer.textOrNull("latestApk") ?: "Terminal") to answer.bool("beforehand")
+        (answer.textOrNull("program") ?: "Terminal") to answer.bool("beforehand")
     }
 
     suspend fun switchProvider(sessionId: String, providerId: String): Result<String> = act(Str.err_switch_provider) {

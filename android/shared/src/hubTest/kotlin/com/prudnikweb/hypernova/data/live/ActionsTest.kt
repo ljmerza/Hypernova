@@ -486,7 +486,7 @@ class ActionsTest {
         assertEquals(-1, last("POST", "/api/chats/s1/dialog").json.getInt("shift"))
         rig.call { rig.hub.menuStep("s1", "m1", move = null, step = 2) }
         val b = last("POST", "/api/chats/s1/dialog").json
-        assertEquals(2, b.getInt("currentTool"))
+        assertEquals(2, b.getInt("page"))
         assertFalse(b.has("shift"))
     }
 

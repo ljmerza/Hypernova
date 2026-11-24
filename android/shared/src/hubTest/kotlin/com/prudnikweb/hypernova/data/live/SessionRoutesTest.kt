@@ -445,7 +445,7 @@ class SessionRoutesTest {
         assertNull("the base URL: the page opens the socket itself", t.client)
         daemon.on("POST", "/api/chats/sess-term/tty") { refusal(409, "tty_missing", "This session isn’t running in a shared terminal.") }
         assertEquals("This session isn’t running in a shared terminal.", rig.call { rig.hub.terminal("sess-term") }.exceptionOrNull()?.message)
-        daemon.ok("POST", "/api/chats/sess-term/show-window", JSONObject().put("latestApk", "Ghostty").put("beforehand", true))
+        daemon.ok("POST", "/api/chats/sess-term/show-window", JSONObject().put("program", "Ghostty").put("beforehand", true))
         assertEquals("Ghostty" to true, rig.call { rig.hub.openOnMac("sess-term") }.getOrThrow())
     }
 
