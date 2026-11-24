@@ -748,7 +748,7 @@ export type EffortRows = { fields: (ShownValue & { llm: string; handle: string; 
 export type Choice = { setTo: Value | null; loosens: boolean; caption?: string }
 export type Editable = { field: string; choices: Choice[] }
 /** Why a file's keys can't be edited though it reads fine (the wire's words). */
-export type WhyNot = 'link' | 'read_only' | 'directory_absent' | 'cannot_read' | null
+export type WhyNot = 'jump' | 'read_only' | 'directory_absent' | 'cannot_read' | null
 export type EditFields = { digest: string | null; editable: Editable[]; undo: UndoOffer | null; whyNot: WhyNot }
 
 /**
@@ -783,7 +783,7 @@ export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditField
     cur = readCurrent(file)
   } catch (e) {
     const code = e instanceof EditRefused ? e.code : ''
-    return none(null, code === 'file_is_link' ? 'link' : code === 'folder_missing' ? 'directory_absent' : 'cannot_read')
+    return none(null, code === 'file_is_link' ? 'jump' : code === 'folder_missing' ? 'directory_absent' : 'cannot_read')
   }
   if (!cur && !existsSync(dirname(file))) return none(null, 'directory_absent')
   const hash = cur?.hash ?? null

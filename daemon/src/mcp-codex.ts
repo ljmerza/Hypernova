@@ -182,7 +182,7 @@ function formShape(table: RawConfig): RawConfig {
   return { type: 'http', url: table.url, ...(table.http_headers ? { headers: table.http_headers } : {}) }
 }
 
-function setupOf(raw: Raw): ServerSetup & { bearerEnv?: string; cwd?: string; toolsOn?: string[]; toolsOff?: string[]; startupTimeout?: number; toolTimeout?: number } {
+function setupOf(raw: Raw): ServerSetup & { bearerEnv?: string; workFolder?: string; toolsOn?: string[]; toolsOff?: string[]; startupTimeout?: number; toolTimeout?: number } {
   const t = raw.transport ?? {}
   const transport = transportWord(raw)
   const out: ReturnType<typeof setupOf> = { connectVia: transport, envNames: [], headerNames: [], notShown: 0 }
@@ -192,7 +192,7 @@ function setupOf(raw: Raw): ServerSetup & { bearerEnv?: string; cwd?: string; to
   out.envNames = [...namesIn(t.env), ...listIn(t.env_vars)]
   out.headerNames = [...namesIn(t.http_headers), ...namesIn(t.env_http_headers)]
   if (typeof t.bearer_token_env_var === 'string' && VAR.test(t.bearer_token_env_var)) out.bearerEnv = t.bearer_token_env_var
-  if (typeof t.cwd === 'string') out.cwd = maskText(t.cwd)
+  if (typeof t.cwd === 'string') out.workFolder = maskText(t.cwd)
   if (typeof t.http_headers_helper === 'string') out.headersHelper = maskText(t.http_headers_helper)
   const tools = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(maskText) : undefined)
   const on = tools(raw.enabled_tools)

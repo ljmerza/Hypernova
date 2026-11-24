@@ -118,12 +118,19 @@ type Wanted =
   | { op: 'delete'; list: RuleList; index: number }
   | { op: 'move'; list: RuleList; index: number; to: RuleList }
 
-const isList = (v: unknown): v is RuleList => v === 'allow' || v === 'ask' || v === 'deny'
+/** A list and an operation as a phone names them (mapping.tsv): grant, confirm_each, refuse; insert, reword, delete, shift. */
+const LIST_IN: Record<string, RuleList> = { grant: 'allow', confirm_each: 'ask', refuse: 'deny' }
+const OP_IN: Record<string, Wanted['op']> = { insert: 'add', reword: 'edit', delete: 'delete', shift: 'move' }
+const listIn = (v: unknown): RuleList | null => (typeof v === 'string' && Object.hasOwn(LIST_IN, v) ? LIST_IN[v]! : null)
 const badRequest = () => new EditRefused(400, 'malformed_request', 'Say which rule, in which list, and what to do with it.')
 
 function wanted(rule: unknown): Wanted {
-  if (!isTable(rule) || !isList(rule.pile)) throw badRequest()
-  const { operation: op, pile: list, position: index, content: text, toward: to } = rule
+  if (!isTable(rule)) throw badRequest()
+  const list = listIn(rule.pile)
+  if (!list) throw badRequest()
+  const op = typeof rule.operation === 'string' && Object.hasOwn(OP_IN, rule.operation) ? OP_IN[rule.operation] : null
+  const to = listIn(rule.toward)
+  const { position: index, content: text } = rule
   const at = () => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) throw badRequest()
     return index
@@ -135,7 +142,7 @@ function wanted(rule: unknown): Wanted {
   if (op === 'add') return { op, list, text: typed() }
   if (op === 'edit') return { op, list, index: at(), text: typed() }
   if (op === 'delete') return { op, list, index: at() }
-  if (op === 'move' && isList(to) && to !== list) return { op, list, index: at(), to }
+  if (op === 'move' && to && to !== list) return { op, list, index: at(), to }
   throw badRequest()
 }
 

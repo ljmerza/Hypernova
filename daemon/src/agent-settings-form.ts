@@ -491,7 +491,7 @@ async function formDraft(agent: Agent, models: (agent: Agent) => Promise<ModelLi
     cur = readCurrent(file)
   } catch (e) {
     const code = e instanceof EditRefused ? e.code : ''
-    return { ...reply, state: code === 'folder_missing' ? 'missing' : 'unreadable', whyNot: code === 'file_is_link' ? 'link' : code === 'folder_missing' ? 'directory_absent' : 'cannot_read' }
+    return { ...reply, state: code === 'folder_missing' ? 'missing' : 'unreadable', whyNot: code === 'file_is_link' ? 'jump' : code === 'folder_missing' ? 'directory_absent' : 'cannot_read' }
   }
   if (!cur) {
     reply.state = 'missing'

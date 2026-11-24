@@ -58,9 +58,9 @@ export type ClaudeMcp = { condition: FileCondition; connectors: McpName[]; notSh
 
 /**
  * One server of a session's folder: only what's shown. [launcher] is a command's base name, [hostname] a host, either
- * left out when it doesn't pass the check; [from] is a folder's base name when it isn't the session's own.
+ * left out when it doesn't pass the check; [startPoint] is a folder's base name when it isn't the session's own.
  */
-export type SessionMcpServer = { handle: string; reach: 'local' | 'project'; connectVia: 'stdio' | 'http' | 'sse' | 'ws' | null; launcher?: string; hostname?: string; from?: string }
+export type SessionMcpServer = { handle: string; reach: 'local' | 'project'; connectVia: 'stdio' | 'http' | 'sse' | 'ws' | null; launcher?: string; hostname?: string; startPoint?: string }
 export type SessionMcpReply = { condition: FileCondition; connectors: SessionMcpServer[]; everyWorkspace: number; notShown: number; foldersNotRead: number }
 
 export type AgentSettingsReply = { reach: 'user'; claude: AgentSettings<ClaudeSummary> & { mcp: ClaudeMcp }; codex: AgentSettings<CodexSummary> }
@@ -495,7 +495,7 @@ export async function sessionMcp(cwd: string, file: string = claudeConfigFile(),
         hidden++
         continue
       }
-      into.set(name, { handle: name, reach: scope, ...serverDetail(own(servers, name)), ...(from === null ? {} : { from }) })
+      into.set(name, { handle: name, reach: scope, ...serverDetail(own(servers, name)), ...(from === null ? {} : { startPoint: from }) })
     }
   }
 
