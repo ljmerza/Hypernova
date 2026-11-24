@@ -102,15 +102,15 @@ test('preview: lines, none, refusals', async () => {
     { id: 'n', kind: 'notice', ts: 1, text: 'note', tone: 'info' },
   ])
   const p = await sw.preview('c1', 'codex', 'all')
-  assert.equal(p.text, [
+  assert.equal(p.content, [
     'User: Fix it [attached: a.png, b.ts]',
     '  (ran: npm test)', '  (edited: src/a.ts)', '  (edited: src/b.ts)', '  (read: README)', '  (used mcp__x__y: thing)',
     'Claude: Fixed.',
   ].join('\n'))
-  assert.equal(p.messages, 2)
-  assert.equal(p.bytes, Buffer.byteLength(p.text))
-  assert.equal(p.maxBytes, CARRY_MAX_BYTES)
-  assert.deepEqual(await sw.preview('c1', 'codex', 'none'), { text: '', messages: 0, bytes: 0, maxBytes: 98304 })
+  assert.equal(p.turnCount, 2)
+  assert.equal(p.length, Buffer.byteLength(p.content))
+  assert.equal(p.byteCap, CARRY_MAX_BYTES)
+  assert.deepEqual(await sw.preview('c1', 'codex', 'none'), { content: '', turnCount: 0, length: 0, byteCap: 98304 })
   await assert.rejects(sw.preview('nope', 'codex', 'all'), { status: 404, code: 'chat_missing', message: 'That session no longer exists.' })
   await assert.rejects(sw.preview('c1', 'claude', 'all'), { status: 409, code: 'engine_unchanged', message: 'This conversation already runs on Claude.' })
 })
@@ -125,17 +125,17 @@ test('preview: all follows the chain oldest first, loading Codex history; recent
   s.links.now = { from: 'mid' }
   const p = await sw.preview('now', 'claude', 'all')
   assert.deepEqual(s.called('loadHistory').map((c) => c.args[0]), ['old', 'now'])
-  assert.equal(p.text, 'Codex: history of old\nUser: mid question\nClaude: mid answer\nCodex: history of now')
-  assert.equal(p.messages, 4)
+  assert.equal(p.content, 'Codex: history of old\nUser: mid question\nClaude: mid answer\nCodex: history of now')
+  assert.equal(p.turnCount, 4)
   const only = await sw.preview('now', 'claude', 'recent')
-  assert.equal(only.text, 'Codex: history of now')
+  assert.equal(only.content, 'Codex: history of now')
 
   const many: ChatEvent[] = []
   for (let i = 0; i < 30; i++) { many.push(user('q' + i)); many.push(tool('Bash', 'cmd' + i)) }
   s.add('long', many)
   const recent = await sw.preview('long', 'codex', 'recent')
-  const lines = recent.text.split('\n')
-  assert.equal(recent.messages, CARRY_RECENT)
+  const lines = recent.content.split('\n')
+  assert.equal(recent.turnCount, CARRY_RECENT)
   assert.equal(lines[0], 'User: q10')
   assert.equal(lines.at(-1), '  (ran: cmd29)')
   assert.equal(lines.length, 40)
@@ -146,17 +146,17 @@ test('preview: older messages are cut with the marker; an over-limit single line
   const big = 'x'.repeat(30 * 1024)
   s.add('c', [user('A' + big), tool('Bash', 'one'), said('B' + big), user('C' + big), said('D' + big), user('E short')])
   const p = await sw.preview('c', 'codex', 'all')
-  assert.ok(p.text.startsWith('(Older messages left out.)\n'))
-  assert.ok(p.bytes <= CARRY_MAX_BYTES)
+  assert.ok(p.content.startsWith('(Older messages left out.)\n'))
+  assert.ok(p.length <= CARRY_MAX_BYTES)
   // dropped up to and including the next message after the first: A, the tool line, and B go
-  assert.ok(p.text.split('\n')[1]!.startsWith('User: C'))
-  assert.equal(p.messages, 3)
+  assert.ok(p.content.split('\n')[1]!.startsWith('User: C'))
+  assert.equal(p.turnCount, 3)
 
   s.add('huge', [said('y'.repeat(200 * 1024))])
   const h = await sw.preview('huge', 'codex', 'all')
-  assert.equal(h.text.length, CARRY_MAX_BYTES / 4)
-  assert.equal(h.messages, 1)
-  assert.equal(h.bytes, CARRY_MAX_BYTES / 4)
+  assert.equal(h.content.length, CARRY_MAX_BYTES / 4)
+  assert.equal(h.turnCount, 1)
+  assert.equal(h.length, CARRY_MAX_BYTES / 4)
 })
 
 test('commit refusals, each with its code', async () => {
@@ -170,32 +170,32 @@ test('commit refusals, each with its code', async () => {
     if (message) assert.equal(e.message, message)
     return e
   }
-  await refused('nope', { to: 'codex' }, 404, 'chat_missing', 'That session no longer exists.')
-  await refused('c', { to: 'gemini' }, 400, 'unknown_engine', 'Switch to claude or codex.')
+  await refused('nope', { toward: 'codex' }, 404, 'chat_missing', 'That session no longer exists.')
+  await refused('c', { toward: 'gemini' }, 400, 'unknown_engine', 'Switch to claude or codex.')
   await refused('c', {}, 400, 'unknown_engine')
-  await refused('c', { to: 'claude' }, 409, 'engine_unchanged', 'This conversation already runs on Claude.')
+  await refused('c', { toward: 'claude' }, 409, 'engine_unchanged', 'This conversation already runs on Claude.')
   for (const over of [{ state: 'working' }, { state: 'starting' }, { state: 'needs_you' }, { queued: 1 }]) {
     Object.assign(s.sessions.get('c')!, over)
-    await refused('c', { to: 'codex' }, 409, 'occupied', 'Claude is still at work here. Stop it first, then switch.')
+    await refused('c', { toward: 'codex' }, 409, 'occupied', 'Claude is still at work here. Stop it first, then switch.')
     Object.assign(s.sessions.get('c')!, { state: 'idle', queued: 0 })
   }
   s.waitingAsk.add('c')
-  await refused('c', { to: 'codex' }, 409, 'occupied')
+  await refused('c', { toward: 'codex' }, 409, 'occupied')
   s.waitingAsk.clear()
   s.foreign.add('c')
-  await refused('c', { to: 'codex' }, 409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
+  await refused('c', { toward: 'codex' }, 409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
   s.foreign.clear()
   s.codexUsable = false
-  await refused('c', { to: 'codex' }, 409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
+  await refused('c', { toward: 'codex' }, 409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
   s.codexUsable = true
-  const tooBig = await refused('c', { to: 'codex', text: 'é'.repeat(50 * 1024) }, 413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.')
-  assert.deepEqual(tooBig.extra, { maxBytes: 98304 })
-  await refused('c', { to: 'codex', permissionMode: 'danger-full-access' }, 400, 'ask_mode_wrong', 'Codex runs read-only or workspace-write.')
+  const tooBig = await refused('c', { toward: 'codex', content: 'é'.repeat(50 * 1024) }, 413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.')
+  assert.deepEqual(tooBig.extra, { byteCap: 98304 })
+  await refused('c', { toward: 'codex', askMode: 'danger-full-access' }, 400, 'ask_mode_wrong', 'Codex runs read-only or workspace-write.')
   s.add('x', [], {}, true)
-  await refused('x', { to: 'claude', permissionMode: 'yolo' }, 400, 'ask_mode_wrong', 'That isn’t a permission mode.')
+  await refused('x', { toward: 'claude', askMode: 'yolo' }, 400, 'ask_mode_wrong', 'That isn’t a permission mode.')
   s.links.c = { to: 'elsewhere' }
-  const sw2 = await refused('c', { to: 'codex' }, 409, 'moved_on', 'This conversation already went on in another session.')
-  assert.deepEqual(sw2.extra, { to: 'elsewhere' })
+  const sw2 = await refused('c', { toward: 'codex' }, 409, 'moved_on', 'This conversation already went on in another session.')
+  assert.deepEqual(sw2.extra, { nowIn: 'elsewhere' })
   assert.equal(s.called('startConversation').length + s.called('startClaude').length, 0)
 })
 
@@ -204,7 +204,7 @@ test('a switch to Codex: context, link, terminal moved when someone is looking',
   s.add('c', [user('hi')], { title: 'My work' })
   s.terminals.set('c', 'term-old')
   s.views.set('c', { id: 'term-old', mac: 1, phone: 0 })
-  const view = await sw.commit('c', { to: 'codex', text: 'User: hi', model: ' gpt-test ', effort: '', permissionMode: 'workspace-write' })
+  const view = await sw.commit('c', { toward: 'codex', content: 'User: hi', llm: ' gpt-test ', depth: '', askMode: 'workspace-write' })
   const start = s.called('startConversation')[0]!.args[0]
   assert.deepEqual(start, {
     cwd: '/home/p/proj', title: 'My work', model: 'gpt-test', effort: null, mode: 'workspace-write',
@@ -218,7 +218,7 @@ test('a switch to Codex: context, link, terminal moved when someone is looking',
 
   // empty text: an empty context, read-only by default
   s.add('d', [])
-  await sw.commit('d', { to: 'codex' })
+  await sw.commit('d', { toward: 'codex' })
   assert.equal(s.called('startConversation')[1]!.args[0].context, '')
   assert.equal(s.called('startConversation')[1]!.args[0].mode, 'read-only')
 })
@@ -228,7 +228,7 @@ test('a switch from Codex to Claude: the source ends, an unwatched terminal stop
   s.add('x', [said('hello')], { title: 'Codex work' }, true)
   s.terminals.set('x', 'term-x')
   s.views.set('x', { mac: 0, phone: 0 })
-  const view = await sw.commit('x', { to: 'claude', text: 'Codex: hello', permissionMode: 'plan' })
+  const view = await sw.commit('x', { toward: 'claude', content: 'Codex: hello', askMode: 'plan' })
   assert.deepEqual(s.called('startClaude')[0]!.args[0], {
     cwd: '/home/p/proj', title: 'Codex work', model: null, permissionMode: 'plan',
     context: framedContext('Codex: hello', 'codex', '/home/p/proj', () => 'proj'),
@@ -242,7 +242,7 @@ test('a switch from Codex to Claude: the source ends, an unwatched terminal stop
   s.terminals.set('y', 'term-y')
   s.views.set('y', { mac: 0, phone: 2 })
   s.terminalWorks = false
-  await sw.commit('y', { to: 'claude' })
+  await sw.commit('y', { toward: 'claude' })
   assert.equal('context' in s.called('startClaude')[1]!.args[0], false)
   assert.equal(s.called('startClaude')[1]!.args[0].permissionMode, 'default')
   assert.deepEqual(s.called('moveTerminal')[0]!.args, ['term-y', null, 'This conversation went on with Claude in Hypernova.'])
@@ -250,7 +250,7 @@ test('a switch from Codex to Claude: the source ends, an unwatched terminal stop
   s.add('z', [])
   s.terminals.set('z', 'term-z')
   s.views.set('z', { mac: 1, phone: 1 })
-  await sw.commit('z', { to: 'codex' })
+  await sw.commit('z', { toward: 'codex' })
   assert.deepEqual(s.called('moveTerminal')[1]!.args, ['term-z', null, 'This conversation went on with Codex in Hypernova.'])
 })
 
@@ -258,10 +258,60 @@ test('two commits at once make one switch', async () => {
   const { s, sw } = stubHost()
   s.add('c', [user('hi')])
   s.startDelay = 30
-  const [a, b] = await Promise.allSettled([sw.commit('c', { to: 'codex' }), sw.commit('c', { to: 'codex' })])
+  const [a, b] = await Promise.allSettled([sw.commit('c', { toward: 'codex' }), sw.commit('c', { toward: 'codex' })])
   assert.equal(a.status, 'fulfilled')
   assert.equal(b.status, 'rejected')
   assert.equal((b as PromiseRejectedResult).reason.code, 'moved_on')
-  assert.deepEqual((b as PromiseRejectedResult).reason.extra, { to: 'codex-1' })
+  assert.deepEqual((b as PromiseRejectedResult).reason.extra, { nowIn: 'codex-1' })
   assert.equal(s.called('startConversation').length, 1)
+})
+
+test('change 4: a commit with toward, content, llm, depth and askMode starts the other agent with them (both ways)', async () => {
+  const { s, sw } = stubHost()
+  s.add('c', [user('hi')])
+  await sw.commit('c', { toward: 'codex', content: 'User: hi', llm: 'gpt-x', depth: 'high', askMode: 'workspace-write' })
+  assert.deepEqual(s.called('startConversation')[0]!.args[0], {
+    cwd: '/home/p/proj', title: 'Title c', model: 'gpt-x', effort: 'high', mode: 'workspace-write',
+    context: framedContext('User: hi', 'claude', '/home/p/proj', () => 'proj'),
+  })
+  s.add('x', [said('hello')], {}, true)
+  await sw.commit('x', { toward: 'claude', content: 'Codex: hello', llm: 'opus-y', depth: 'high', askMode: 'acceptEdits' })
+  assert.deepEqual(s.called('startClaude')[0]!.args[0], {
+    cwd: '/home/p/proj', title: 'Title x', model: 'opus-y', permissionMode: 'acceptEdits',
+    context: framedContext('Codex: hello', 'codex', '/home/p/proj', () => 'proj'),
+  })
+})
+
+test('change 4: a commit body in today\'s names is refused as unknown_engine', async () => {
+  const { s, sw } = stubHost()
+  s.add('c', [user('hi')])
+  const old: any = { to: 'codex', text: 'User: hi', model: 'gpt-x', effort: 'high', permissionMode: 'workspace-write' }
+  const e = await sw.commit('c', old).catch((x) => x)
+  assert.ok(e instanceof SwitchRefused)
+  assert.equal(e.status, 400)
+  assert.equal(e.code, 'unknown_engine')
+  assert.equal(e.message, 'Switch to claude or codex.')
+  assert.equal(s.called('startConversation').length, 0)
+})
+
+test('change 4: the preview\'s exact keys, in order', async () => {
+  const { s, sw } = stubHost()
+  s.add('c', [user('hi'), said('hello')])
+  for (const choice of ['recent', 'all', 'none'] as const) {
+    const p = await sw.preview('c', 'codex', choice)
+    assert.deepEqual(Object.keys(p), ['content', 'turnCount', 'length', 'byteCap'], choice)
+  }
+})
+
+test('change 4: window_overflow carries byteCap, moved_on carries nowIn', async () => {
+  const { s, sw } = stubHost()
+  s.add('c', [user('hi')])
+  const big = await sw.commit('c', { toward: 'codex', content: 'x'.repeat(CARRY_MAX_BYTES + 1) }).catch((x) => x)
+  assert.equal(big.code, 'window_overflow')
+  assert.deepEqual(big.extra, { byteCap: CARRY_MAX_BYTES })
+  assert.deepEqual(Object.keys(big.extra), ['byteCap'])
+  s.links.c = { to: 'later' }
+  const moved = await sw.commit('c', { toward: 'codex' }).catch((x) => x)
+  assert.equal(moved.code, 'moved_on')
+  assert.deepEqual(moved.extra, { nowIn: 'later' })
 })
