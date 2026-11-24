@@ -23,6 +23,8 @@ class LinkWordsTest {
             Problem.Unauthorized to Str.problem_unpaired,
             Problem.CodeExpired to Str.problem_code_expired,
             Problem.Server to Str.problem_server,
+            Problem.AppOutdated to Str.problem_app_outdated,
+            Problem.ServerOutdated to Str.problem_server_outdated,
         )
         assertEquals(Problem.entries.toSet(), expected.keys)
         for ((p, s) in expected) assertEquals(s.name, problemText(res, p))
@@ -31,7 +33,7 @@ class LinkWordsTest {
 
     @Test
     fun linkProblemText_rule1_theLinksOwnProblemFirst_forNoNetworkUnpairedServerAndCleartext() {
-        for (p in listOf(Problem.NoNetwork, Problem.Unauthorized, Problem.Server, Problem.Cleartext)) {
+        for (p in listOf(Problem.NoNetwork, Problem.Unauthorized, Problem.Server, Problem.Cleartext, Problem.AppOutdated, Problem.ServerOutdated)) {
             val link = Link(LinkState.Offline, p, tried = wrongMac, failedOver = RouteKind.Local)
             assertEquals(problemText(res, p), linkProblemText(res, link))
         }

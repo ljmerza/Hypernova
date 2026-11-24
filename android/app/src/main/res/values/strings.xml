@@ -152,6 +152,8 @@
     <string name="problem_unpaired">This phone was unpaired. Pair it again: run hypernova pair on your Mac.</string>
     <string name="problem_code_expired">Codes work once and last 10 minutes. On your Mac, run hypernova pair again and scan the new code.</string>
     <string name="problem_server">That request failed on the server. Try once more.</string>
+    <string name="problem_server_outdated">This server runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.</string>
+    <string name="problem_app_outdated">This server speaks a newer protocol than this app. Update the app to use it.</string>
 
     <string name="err_history">Couldn\'t load the conversation.</string>
     <string name="err_send">Not sent. What you typed went back into the prompt box.</string>
