@@ -5718,5 +5718,10 @@ command; batch B2b does the agents, Codex, providers, account, MCP and usage pie
    terms-holders; terms-sessions; cli-server; hub-tests; lan-tests. Not changed: deferred-server and
    store-server (their shapes are disk shapes, renamed at the edge), the termkeep jobs (the holders'
    protocol stays), term-hidden, terms-window and daemon-qa (nothing of the apps' in them).
-6. **The version number.** `wireVersion` is 2 (`http.ts`); `util.ts`'s `PROTOCOL` stays 1 as the old
+6. **Events stay the transcript reader's inside the server** (agreed with batch B2b): the reader writes and
+   changes them in place, so there is one set of names inside. `daemon/src/posts.ts` makes the wire's `Event`
+   on the way out (the posts routes, an agent's posts, the live feed's `post.added`), and back for a notice a
+   routes piece makes in the wire's names. The records, approvals and transcripts pieces were first moved to the
+   wire's names and then back (a second CHANGE run each).
+7. **The version number.** `wireVersion` is 2 (`http.ts`); `util.ts`'s `PROTOCOL` stays 1 as the old
    health's number, so the sealed util piece needed no run.

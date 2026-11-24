@@ -76,7 +76,7 @@ describe('opening', () => {
     const a = ap.pendingApprovals()[0]!
     assert.deepEqual(h.calls.map(c => c.fn), ['takeRetryGrant', 'log', 'putEvent', 'setState', 'broadcast'])
     assert.deepEqual(listed, [a.ref])
-    assert.deepEqual(h.callsOf('putEvent')[0], [S1, { ref: `a:${a.ref}`, category: 'permit', stamp: T0, permitRef: a.ref, gist: 'Run npm test', settledAs: null }])
+    assert.deepEqual(h.callsOf('putEvent')[0], [S1, { id: `a:${a.ref}`, kind: 'approval', ts: T0, approvalId: a.ref, summary: 'Run npm test', resolution: null }])
     assert.deepEqual(h.callsOf('setState')[0], [S1, 'your_turn', 'Run npm test'])
     assert.deepEqual(h.callsOf('broadcast')[0], [{ topic: 'permit.opened', permit: a }])
   })
@@ -127,36 +127,36 @@ describe('opening', () => {
 
 describe('the close table', () => {
   const cases: [string, () => void, string, string, string][] = [
-    ['allow', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone'), 'grant', 'grant', 'handset'],
-    ['remember', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'project', rules: null } }, 'mac'), 'grant', 'grant', 'mac'],
-    ['session', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone'), 'grant', 'grant', 'handset'],
-    ['refuse', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'), 'deny', 'refuse', 'handset'],
+    ['allow', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone'), 'grant', 'allow', 'handset'],
+    ['remember', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'project', rules: null } }, 'mac'), 'grant', 'allow', 'mac'],
+    ['chat', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone'), 'grant', 'allow', 'handset'],
+    ['refuse', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'), 'deny', 'deny', 'handset'],
     ['settled elsewhere', () => ap.resolveSession(S1), 'unknown', 'terminal', 'terminal'],
   ]
   for (const [name, act, decision, resolution, by] of cases) {
-    it(`${name}: broadcast verdict ${decision} actor ${by}, event settledAs ${resolution}`, () => {
+    it(`${name}: broadcast verdict ${decision} actor ${by}, event resolution ${resolution}`, () => {
       ap.requestApproval(toolAsk({ function: 'Read', toolArgs: { file_path: '/a' } }), null)
       const id = ap.pendingIdsOf(S1)[0]!
       h.clear()
       act()
       assert.deepEqual(h.broadcasts(), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: decision, actor: by }])
-      assert.equal(h.eventOf(S1, `a:${id}`)!.settledAs, resolution)
-      assert.deepEqual(h.callsOf('emitEvent').map(a => [a[0], a[1], (a[2] as any).settledAs]), [[S1, `a:${id}`, resolution]])
+      assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, resolution)
+      assert.deepEqual(h.callsOf('emitEvent').map(a => [a[0], a[1], (a[2] as any).resolution]), [[S1, `a:${id}`, resolution]])
     })
   }
-  it('timed out, rule terminal: broadcast verdict unknown actor timeout, event settledAs terminal', () => {
+  it('timed out, rule terminal: broadcast verdict unknown actor timeout, event resolution terminal', () => {
     ap.requestApproval(toolAsk(), null, undefined, 'terminal')
     const id = ap.pendingIdsOf(S1)[0]!
     mock.timers.tick(AWAY_MS)
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unknown', actor: 'timeout' }])
-    assert.equal(h.eventOf(S1, `a:${id}`)!.settledAs, 'terminal')
+    assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
   })
-  it('timed out, rule deny: broadcast verdict deny actor timeout, event settledAs timed_out', () => {
+  it('timed out, rule deny: broadcast verdict deny actor timeout, event resolution timeout', () => {
     ap.requestApproval(toolAsk(), null, undefined, 'deny')
     const id = ap.pendingIdsOf(S1)[0]!
     mock.timers.tick(AWAY_MS)
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'deny', actor: 'timeout' }])
-    assert.equal(h.eventOf(S1, `a:${id}`)!.settledAs, 'timed_out')
+    assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'timeout')
   })
   it('an event the session no longer holds is not emitted, the broadcast still goes', () => {
     ap.requestApproval(toolAsk(), null)
@@ -181,7 +181,7 @@ describe('each how in the closed log line', () => {
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'everywhere', rules: null } }, 'mac')
     assert.match(h.logs.at(-1)!, line('mac', 'always'))
     ap.requestApproval(toolAsk({ function: 'Grep', toolArgs: {} }), null)
-    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone')
+    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone')
     assert.match(h.logs.at(-1)!, line('phone', 'session'))
   })
   it('timeout_handed_back and timeout_denied, after 600s', () => {
@@ -227,15 +227,15 @@ describe('each how in the closed log line', () => {
 })
 
 describe('closing', () => {
-  it('the tool event’s stamp moves to the close', () => {
-    h.events.set(S1, new Map([['tu-1', { ref: 'tu-1', category: 'call', stamp: T0 - 5 }], ['tu-x', { ref: 'tu-x', category: 'content', stamp: T0 - 5 }]]))
+  it('the tool event’s ts moves to the close', () => {
+    h.events.set(S1, new Map([['tu-1', { id: 'tu-1', kind: 'tool', ts: T0 - 5 }], ['tu-x', { id: 'tu-x', kind: 'assistant', ts: T0 - 5 }]]))
     ap.requestApproval(toolAsk(), 'tu-1')
     ap.requestApproval(toolAsk(), 'tu-x')
     mock.timers.tick(42_000)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone')
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone')
-    assert.equal(h.eventOf(S1, 'tu-1')!.stamp, T0 + 42_000)
-    assert.equal(h.eventOf(S1, 'tu-x')!.stamp, T0 - 5, 'only a tool event')
+    assert.equal(h.eventOf(S1, 'tu-1')!.ts, T0 + 42_000)
+    assert.equal(h.eventOf(S1, 'tu-x')!.ts, T0 - 5, 'only a tool event')
   })
 
   it('after the last closes: busy (working), with its current busyWith', () => {
@@ -307,7 +307,7 @@ describe('closing', () => {
     assert.equal(ap.answerApproval(id, { verdict: 'refuse', sentence: 'no' }, 'phone'), true)
     const n = h.calls.length
     assert.equal(ap.answerApproval(id, { verdict: 'allow' }, 'mac'), false)
-    assert.equal(ap.answerApproval(id, { verdict: 'session' }, 'mac'), false)
+    assert.equal(ap.answerApproval(id, { verdict: 'chat' }, 'mac'), false)
     assert.equal(h.calls.length, n)
     assert.deepEqual(await p, { verdict: 'refuse', sentence: 'no' })
     assert.equal(ap.answerApproval('nope', { verdict: 'allow' }, 'phone'), false)
@@ -357,12 +357,12 @@ describe('answering', () => {
     assert.deepEqual(ap.sessionAlwaysRules(S1), [])
   })
 
-  it('"session" without canForChat is taken as allow', async () => {
+  it('"chat" without canForChat is taken as allow', async () => {
     const p = ap.requestApproval(toolAsk({ function: 'Bash' }), null)
     const p2 = track(ap.requestApproval(toolAsk({ function: 'Bash' }), null))
     const id = ap.pendingIdsOf(S1)[0]!
     h.clear()
-    assert.equal(ap.answerApproval(id, { verdict: 'session' }, 'phone'), true)
+    assert.equal(ap.answerApproval(id, { verdict: 'chat' }, 'phone'), true)
     assert.deepEqual(await p, { verdict: 'allow' })
     assert.match(h.logs[0]!, /: phone, allow, after 0s$/)
     await flush()
@@ -374,7 +374,7 @@ describe('answering', () => {
 describe('allowed for the session', () => {
   it('lists are copies', () => {
     ap.requestApproval(toolAsk({ function: 'Read', toolArgs: {} }), null)
-    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone')
+    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone')
     ap.sessionAllowedTools(S1).push('Bash')
     ap.sessionAlwaysRules(S1).push('Bash')
     assert.deepEqual(ap.sessionAllowedTools(S1), ['Read'])
@@ -383,7 +383,7 @@ describe('allowed for the session', () => {
 
   it('forgetSessionAllowed forgets both', () => {
     ap.requestApproval(toolAsk({ function: 'Read', toolArgs: {} }), null)
-    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone')
+    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone')
     ap.requestApproval(toolAsk({ canRemember: true, alwaysRules: ['Bash(x)'] }), null)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'session', rules: null } }, 'phone')
     ap.forgetSessionAllowed(S1)
@@ -392,7 +392,7 @@ describe('allowed for the session', () => {
 
   it('carryAllowed: the copy takes over the tools and session rules, the original forgets them', async () => {
     ap.requestApproval(toolAsk({ function: 'Read', toolArgs: {} }), null)
-    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone')
+    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone')
     ap.requestApproval(toolAsk({ canRemember: true, alwaysRules: ['Bash(x)'] }), null)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'session', rules: null } }, 'phone')
     ap.carryAllowed(S1, S2)
@@ -400,7 +400,7 @@ describe('allowed for the session', () => {
     assert.deepEqual(ap.sessionAlwaysRules(S2), ['Bash(x)'])
     assert.deepEqual(ap.sessionAllowedTools(S1), [])
     assert.deepEqual(ap.sessionAlwaysRules(S1), [])
-    assert.deepEqual(await ap.requestApproval(toolAsk({ chatRef: S2, function: 'Read', toolArgs: {} }), null), { verdict: 'session' })
+    assert.deepEqual(await ap.requestApproval(toolAsk({ chatRef: S2, function: 'Read', toolArgs: {} }), null), { verdict: 'chat' })
     ap.carryAllowed(S1, S2) // nothing to carry: the copy keeps its own
     assert.deepEqual(ap.sessionAllowedTools(S2), ['Read'])
   })

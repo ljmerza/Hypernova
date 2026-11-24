@@ -73,14 +73,14 @@ test('beyond_workspaces refusal: with setting only when turning it on would open
   assert.equal(r.status, 403)
   assert.equal(r.code, 'beyond_workspaces')
   assert.equal(r.message, 'That’s outside the folders the phone can open: your projects folder, and with Browse outside projects on, your sessions’ own folders.')
-  assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
   r = await refusal(f.findFile('/etc/hostname', null))
-  assert.deepEqual(r.extra, { projectsRoot: s.projects })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects })
   r = await refusal(f.folderPage('/etc'))
   assert.equal(r.code, 'beyond_workspaces')
-  assert.deepEqual(r.extra, { projectsRoot: s.projects })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects })
   r = await refusal(f.folderPage(path.join(s.home, 'notes')))
-  assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
 }))
 
 test('the setting on: sessions in the home folder open; /, /etc, ~/.ssh never; no cwd skipped', withHost(s => {

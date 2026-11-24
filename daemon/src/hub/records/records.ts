@@ -150,8 +150,8 @@ export function openRecords(host: RecordsHost): Records {
     if (!evs) return null
     for (let i = evs.length - 1; i >= 0; i--) {
       const e = evs[i]!
-      if (e.category === 'user') return null
-      if (e.category === 'assistant' && !e.stillComing && isStr(e.content) && e.content.trim() !== '') return e.content
+      if (e.kind === 'user') return null
+      if (e.kind === 'assistant' && !e.streaming && isStr(e.text) && e.text.trim() !== '') return e.text
     }
     return null
   }
@@ -251,12 +251,12 @@ export function openRecords(host: RecordsHost): Records {
     const stop = Math.max(0, evs.length - STEP_EVENTS)
     for (let i = evs.length - 1; i >= stop; i--) {
       const e = evs[i]!
-      if (e.category !== 'call' || e.progress !== 'in_flight' || !(e.stamp >= since)) continue
+      if (e.kind !== 'tool' || e.status !== 'running' || !(e.ts >= since)) continue
       const name = toolName(e)
-      const useId = isStr(e.callRef) ? e.callRef : e.ref
+      const useId = isStr(e.toolUseId) ? e.toolUseId : e.id
       if (host.isLauncher(name) && host.launchedInBackground(r.ref, useId)) continue
       let began: number
-      if (!noted) began = e.stamp
+      if (!noted) began = e.ts
       else {
         const at = p.toolStarts.get(useId)
         if (at == null) continue
@@ -625,12 +625,12 @@ export function openRecords(host: RecordsHost): Records {
 }
 
 function toolName(e: Ev): string {
-  if (isStr(e.handle)) return e.handle
-  if (isStr(e.tool)) return e.tool   // no Event row for `tool`: the old name is kept (NOTES, "Not in the table")
+  if (isStr(e.name)) return e.name
+  if (isStr(e.tool)) return e.tool   // a fallback for the name, in the reader's names like every event field
   return ''
 }
 
 function commandOf(e: Ev): unknown {
-  const input = e.toolArgs
+  const input = e.input
   return input != null && typeof input === 'object' ? (input as Record<string, unknown>).command : undefined
 }

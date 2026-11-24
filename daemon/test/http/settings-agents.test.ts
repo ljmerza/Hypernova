@@ -148,13 +148,13 @@ test('the undo routes always tell a setting changed', async () => {
 test('the settings form: its agent checked, its changes told', async () => {
   const r = await rig()
   try {
-    for (const q of ['', '?agent=gemini', '?agent=CLAUDE']) {
+    for (const q of ['', '?engine=gemini', '?engine=CLAUDE']) {
       const reply = await r.ask('GET', `/api/engines/preferences/all-fields${q}`, { token: D })
       assert.equal(reply.status, 400)
       assert.deepEqual(reply.body, { refusal: { cause: 'unknown_engine', sentence: 'That isn’t an agent with settings here.' } })
     }
     assert.equal(r.called('settingsForm'), false)
-    assert.deepEqual((await r.ask('GET', '/api/engines/preferences/all-fields?agent=codex', { token: D })).body, { form: 'codex' })
+    assert.deepEqual((await r.ask('GET', '/api/engines/preferences/all-fields?engine=codex', { token: D })).body, { form: 'codex' })
     let reply = await r.ask('PUT', '/api/engines/preferences/all-fields', { token: D, body: { engine: 'claude', field: 'x' } })
     assert.deepEqual(reply.body, { altered: true, engine: 'claude', field: 'x' })
     assert.deepEqual(r.broadcasts().map((b) => b.topic), ['preferences.changed', 'claude.changed'])

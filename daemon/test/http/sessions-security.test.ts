@@ -8,8 +8,8 @@ beforeEach(async () => { r = await rig() })
 afterEach(async () => { await r.close() })
 
 describe('rule 1: an approval is answered only by a valid decision', () => {
-  test('rule 1: a verdict outside allow/refuse/remember/session answers nothing', async () => {
-    for (const verdict of [undefined, 'yes', 'ALLOW', 1, null, ['allow'], 'deny', 'always']) {
+  test('rule 1: a verdict outside allow/refuse/remember/chat answers nothing', async () => {
+    for (const verdict of [undefined, 'yes', 'ALLOW', 1, null, ['allow'], 'deny', 'always', 'session']) {
       const res = await r.ask('POST', '/api/permits/a1', { body: { verdict }, as: 'phone1' })
       assert.deepEqual(err(res), { status: 400, code: 'verdict_wrong', message: 'Answer with allow, deny, always or session.' })
     }
@@ -42,7 +42,7 @@ describe('rule 1: an approval is answered only by a valid decision', () => {
   test('rule 1: by is mac only for the admin token', async () => {
     await r.ask('POST', '/api/permits/a1', { body: { verdict: 'allow' }, as: 'admin' })
     await r.ask('POST', '/api/permits/a2', { body: { verdict: 'refuse' }, as: 'phone1' })
-    await r.ask('POST', '/api/permits/a3', { body: { verdict: 'session' } })
+    await r.ask('POST', '/api/permits/a3', { body: { verdict: 'chat' } })
     assert.deepEqual(r.fake.of('answerApproval').map(a => [a[0], a[2]]), [['a1', 'mac'], ['a2', 'phone'], ['a3', 'phone']])
     const plain = r.fake.of('answerApproval')[1]![1] as Record<string, unknown>
     assert.equal('always' in plain, false)

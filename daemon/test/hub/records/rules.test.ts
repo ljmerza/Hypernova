@@ -15,7 +15,7 @@ test('private parts never reach a phone: no transcript path, parse, pid or priva
     transcriptPath: '/secret/path/s1.jsonl',
     pid: 424242,
     parse: parseOf({
-      events: [{ ref: 'tu-secret', category: 'call', stamp: clock.now, handle: 'Bash', progress: 'in_flight', toolArgs: { command: 'make' } }],
+      events: [{ id: 'tu-secret', kind: 'tool', ts: clock.now, name: 'Bash', status: 'running', input: { command: 'make' } }],
       turnAt: clock.now, secretField: 'PRIVATE-PARSE-MARKER',
     }),
   })
@@ -86,11 +86,11 @@ test('rule 2: a job waiting for a reply in words gets questionText from Claude\'
     latestWords: 'Something else entirely?',
     parse: parseOf({
       events: [
-        { ref: 'e1', category: 'assistant', stamp: 1, content: 'Old words. Old question?' },
-        { ref: 'e2', category: 'user', stamp: 2, content: 'go on' },
-        { ref: 'e3', category: 'assistant', stamp: 3, content: 'I set it up.\n\nShould I use **Postgres** or SQLite? Tell me.' },
-        { ref: 'e4', category: 'assistant', stamp: 4, content: '   ' },
-        { ref: 'e5', category: 'assistant', stamp: 5, content: 'half a reply', stillComing: true },
+        { id: 'e1', kind: 'assistant', ts: 1, text: 'Old words. Old question?' },
+        { id: 'e2', kind: 'user', ts: 2, text: 'go on' },
+        { id: 'e3', kind: 'assistant', ts: 3, text: 'I set it up.\n\nShould I use **Postgres** or SQLite? Tell me.' },
+        { id: 'e4', kind: 'assistant', ts: 4, text: '   ' },
+        { id: 'e5', kind: 'assistant', ts: 5, text: 'half a reply', streaming: true },
       ],
     }),
   })
@@ -140,8 +140,8 @@ test('rule 2: last words stop at the newest user event; then lastText is used', 
     latestWords: 'All done. Want me to push it?',
     parse: parseOf({
       events: [
-        { ref: 'e1', category: 'assistant', stamp: 1, content: 'Before the user. Old question?' },
-        { ref: 'e2', category: 'user', stamp: 2, content: 'ok' },
+        { id: 'e1', kind: 'assistant', ts: 1, text: 'Before the user. Old question?' },
+        { id: 'e2', kind: 'user', ts: 2, text: 'ok' },
       ],
     }),
   })

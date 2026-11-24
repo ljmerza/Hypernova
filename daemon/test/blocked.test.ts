@@ -126,7 +126,7 @@ test('asks handed back to the terminal: one notice for the session, gone once ea
   const sid = 'bl-away-n'
   hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
   const feed = sent()
-  const notices = () => hub.eventsFor(sid).filter((e: any) => e.category === 'heads_up')
+  const notices = () => hub.eventsFor(sid).filter((e: any) => e.kind === 'notice')
   const away = async (toolUseId: string, command: string) => {
     mock.timers.enable({ apis: ['setTimeout'] })
     try {
@@ -142,7 +142,7 @@ test('asks handed back to the terminal: one notice for the session, gone once ea
   const [n] = notices()
   assert.equal(notices().length, 1, 'one notice, not one per ask')
   // No terminal the daemon reads (no card on the phone): it says where the question is.
-  assert.equal((n as any).category === 'heads_up' && (n as any).content, hub.HANDED_BACK.terminal)
+  assert.equal((n as any).kind === 'notice' && (n as any).text, hub.HANDED_BACK.terminal)
   // The first answered in the terminal (its tool finished): one still waits there.
   hub.resolveByToolUse('toolu_awayn1')
   assert.equal(notices().length, 1)
@@ -181,7 +181,7 @@ test('a session the daemon runs through the SDK: its ask waits for the phone pas
   assert.ok(feed.some((m) => m.topic === 'permit.opened' && m.permit.ref === a!.ref && m.permit.lapseTime === null))
   assert.equal(hub.getSession(sid)?.condition, 'your_turn')
   assert.equal(hub.getSession(sid)?.pausedAway, false)
-  assert.equal(hub.eventsFor(sid).filter((e) => e.category === 'heads_up').length, 0, 'no "the question is in the terminal"')
+  assert.equal(hub.eventsFor(sid).filter((e: any) => e.kind === 'notice').length, 0, 'no "the question is in the terminal"')
   assert.equal(blocked.blockedCount(sid), 0)
   // Answered from the phone an hour later: Claude gets that answer.
   assert.ok(hub.answerApproval(a!.ref, { verdict: 'allow' }, 'phone'))

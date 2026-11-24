@@ -15,8 +15,8 @@ const plain = (over: Record<string, unknown>) => ({
   canOpenFolder: true, beyondWorkspaces: false, blockedCalls: 0, todo: null, ...over,
 })
 
-const call = (ref: string, command: string): Ev =>
-  ({ ref, category: 'call', stamp: AT, handle: 'Bash', progress: 'in_flight', toolArgs: { command } })
+const call = (id: string, command: string): Ev =>
+  ({ id, kind: 'tool', ts: AT, name: 'Bash', status: 'running', input: { command } })
 
 test('change 3: a session\'s view has exactly the new keys of Session, and no old one', (t) => {
   fakeClock(t, AT)

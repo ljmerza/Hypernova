@@ -475,8 +475,7 @@ export type UpdateWire = {
   cause: string | null
   condition: 'resting' | 'setting_up'
   aim: string | null
-  /** No rows for its inside: from, to and at stay. */
-  previous: LastUpdate | null
+  previous: { startPoint: string; toward: string; moment: number } | null
   failure: { marker: string; because: string | null; moment: number | null; remedy: number | null } | null
 }
 export function updateWire(v: UpdateView): UpdateWire {
@@ -487,7 +486,7 @@ export function updateWire(v: UpdateView): UpdateWire {
     cause: v.reason,
     condition: v.state === 'installing' ? 'setting_up' : 'resting',
     aim: v.target,
-    previous: v.last,
+    previous: v.last ? { startPoint: v.last.from, toward: v.last.to, moment: v.last.at } : null,
     failure: f ? { marker: f.tag, because: f.why, moment: f.at, remedy: f.next } : null,
   }
 }

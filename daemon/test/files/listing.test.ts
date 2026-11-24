@@ -200,7 +200,7 @@ test('pickerPage: with the setting off, outside the projects folder is beyond_wo
   for (const asked of [null, '~', '~/work', '/', '/etc', s.root]) {
     const r = await refusal(f.pickerPage(asked))
     assert.deepEqual([r.status, r.code, r.message], [403, 'beyond_workspaces', 'Folders outside your projects folder show once Browse outside projects is on in Settings.'])
-    assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
+    assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
   }
   const inside = await f.pickerPage(s.projects)
   assert.deepEqual(inside.directories.map(x => x.handle), ['app'])

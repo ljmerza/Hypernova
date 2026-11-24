@@ -25,7 +25,7 @@ test('security 1: device only means device — agents’ routes and the client-l
       ['GET', '/api/engines/preferences', reads],
       ['PUT', '/api/engines/preferences', changes],
       ['POST', '/api/engines/preferences/revert', changes],
-      ['GET', '/api/engines/preferences/all-fields?agent=claude', reads],
+      ['GET', '/api/engines/preferences/all-fields?engine=claude', reads],
       ['PUT', '/api/engines/preferences/all-fields', changes],
       ['POST', '/api/engines/preferences/all-fields/revert', changes],
       ['GET', '/api/engines/release', reads],

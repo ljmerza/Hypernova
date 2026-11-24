@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeHost, userLine, replyLine, toolUseLine, toolResultLine, reader, T0 } from './host.ts'
+import { makeHost, postOut, userLine, replyLine, toolUseLine, toolResultLine, reader, T0 } from './host.ts'
 import type { Ev } from '../../../src/hub/transcripts/contract.ts'
 
 function setup(lines: object[] = [userLine('u1', null, 'hello'), replyLine('a1', 'u1', 'm1', 'hi')]) {
@@ -10,22 +10,22 @@ function setup(lines: object[] = [userLine('u1', null, 'hello'), replyLine('a1',
   return { s, r, path }
 }
 
-const notice = (id: string, text = 'note'): Ev => ({ ref: id, category: 'heads_up', stamp: 1, content: text, mood: 'plain' })
+const notice = (id: string, text = 'note'): Ev => ({ id, kind: 'notice', ts: 1, text, tone: 'info' })
 
 test('putEvent appends a new event, replaces a known one where it stood, and tells every phone', () => {
   const { s, r } = setup()
   try {
     s.t.putEvent('e1', notice('n:a', 'one'))
     const st = r.parse!
-    assert.deepEqual(st.events.map((e) => e.ref), ['u1', 't:m1', 'n:a'])
+    assert.deepEqual(st.events.map((e) => e.id), ['u1', 't:m1', 'n:a'])
     const replacement = notice('u1', 'replaced')
     s.t.putEvent('e1', replacement)
-    assert.deepEqual(st.events.map((e) => e.ref), ['u1', 't:m1', 'n:a'])
+    assert.deepEqual(st.events.map((e) => e.id), ['u1', 't:m1', 'n:a'])
     assert.equal(st.events[0], replacement)
     assert.equal(st.byId.get('u1'), replacement)
     assert.deepEqual(s.sent.filter((m) => m.topic === 'post.added'), [
-      { topic: 'post.added', chatRef: 'e1', post: notice('n:a', 'one') },
-      { topic: 'post.added', chatRef: 'e1', post: replacement },
+      { topic: 'post.added', chatRef: 'e1', post: postOut(notice('n:a', 'one')) },
+      { topic: 'post.added', chatRef: 'e1', post: postOut(replacement) },
     ])
     s.t.putEvent('nobody', notice('n:b'))
     assert.equal(s.sent.filter((m) => m.topic === 'post.added').length, 2, 'an unknown session: nothing')
@@ -62,7 +62,7 @@ test('emitEvent sends the event as the reading holds it, and tool results for to
     s.t.ensureParsed(r)
     s.calls.length = 0
     s.t.emitEvent('e1', 'toolu_1')
-    assert.deepEqual(s.sent.at(-1), { topic: 'post.added', chatRef: 'e1', post: r.parse!.byId.get('toolu_1') })
+    assert.deepEqual(s.sent.at(-1), { topic: 'post.added', chatRef: 'e1', post: postOut(r.parse!.byId.get('toolu_1')!) })
     assert.deepEqual(s.of('sawToolResult'), [['e1', 'toolu_1']])
     assert.equal(s.of('refreshTodo').length, 1)
     assert.equal(s.of('refreshTurn').length, 1)
@@ -77,17 +77,17 @@ test('emitEvent sends the event as the reading holds it, and tool results for to
   }
 })
 
-test('notice makes an n: event with its mood, plain by default', (t) => {
+test('notice makes an n: event with its tone, info by default', (t) => {
   const { s, r } = setup()
   try {
     t.mock.method(Date, 'now', () => 777)
     s.t.notice('e1', 'Heads up')
     s.t.notice('e1', 'Bad', 'error')
     const [a, b] = r.parse!.events.slice(-2) as any[]
-    assert.match(a.ref, /^n:[0-9a-f-]{36}$/)
-    assert.deepEqual({ ...a, ref: 'x' }, { ref: 'x', category: 'heads_up', stamp: 777, content: 'Heads up', mood: 'plain' })
-    assert.equal(b.mood, 'error')
-    assert.notEqual(a.ref, b.ref)
+    assert.match(a.id, /^n:[0-9a-f-]{36}$/)
+    assert.deepEqual({ ...a, id: 'x' }, { id: 'x', kind: 'notice', ts: 777, text: 'Heads up', tone: 'info' })
+    assert.equal(b.tone, 'error')
+    assert.notEqual(a.id, b.id)
   } finally {
     s.close()
   }
@@ -97,11 +97,11 @@ test('dropEvent takes a known event out and tells phones; an unknown one does no
   const { s, r } = setup()
   try {
     s.t.notice('e1', 'temporary')
-    const id = r.parse!.events.at(-1)!.ref
+    const id = r.parse!.events.at(-1)!.id
     s.sent.length = 0
     s.t.dropEvent('e1', id)
     assert.equal(r.parse!.byId.has(id), false)
-    assert.equal(r.parse!.events.some((e) => e.ref === id), false)
+    assert.equal(r.parse!.events.some((e) => e.id === id), false)
     assert.deepEqual(s.sent, [{ topic: 'post.gone', chatRef: 'e1', ref: id }])
     s.t.dropEvent('e1', 'n:never')
     s.t.dropEvent('nobody', id)
@@ -121,7 +121,7 @@ test('seedFrom gives a fork copies of its parent\'s events before its own, with 
     s.sent.length = 0
     s.t.seedFrom('fork', 'parent')
     const evMsgs = () => s.sent.filter((m) => m.topic === 'post.added' || m.topic === 'post.gone')
-    assert.deepEqual(fork.parse!.events.map((e) => e.ref), ['p1', 't:pm', 'f1'])
+    assert.deepEqual(fork.parse!.events.map((e) => e.id), ['p1', 't:pm', 'f1'])
     assert.notEqual(fork.parse!.events[0], parent.parse!.events[0], 'copies, not the same objects')
     assert.deepEqual(fork.parse!.events[0], parent.parse!.events[0])
     assert.equal(fork.parse!.byId.get('p1'), fork.parse!.events[0])
@@ -139,8 +139,8 @@ test('loadHistory puts a history read elsewhere first, keeping only events not a
     const history: Ev[] = [notice('h1'), notice('u1', 'from history')]
     s.sent.length = 0
     s.t.loadHistory('e1', history)
-    assert.deepEqual(r.parse!.events.map((e) => e.ref), ['h1', 'u1', 't:m1'])
-    assert.equal((r.parse!.byId.get('u1') as any).content, 'from history')
+    assert.deepEqual(r.parse!.events.map((e) => e.id), ['h1', 'u1', 't:m1'])
+    assert.equal((r.parse!.byId.get('u1') as any).text, 'from history')
     assert.deepEqual(s.sent.filter((m) => m.topic === 'post.added' || m.topic === 'post.gone'), [])
   } finally {
     s.close()
@@ -153,8 +153,8 @@ test('eventsFor gives the last events up to its limit, 400 by default, and [] fo
   const { s } = setup(ls)
   try {
     assert.equal(s.t.eventsFor('e1').length, 400)
-    assert.equal(s.t.eventsFor('e1')[0].ref, 't:m50')
-    assert.deepEqual(s.t.eventsFor('e1', 2).map((e) => e.ref), ['t:m448', 't:m449'])
+    assert.equal(s.t.eventsFor('e1')[0].id, 't:m50')
+    assert.deepEqual(s.t.eventsFor('e1', 2).map((e) => e.id), ['t:m448', 't:m449'])
     assert.deepEqual(s.t.eventsFor('nobody'), [])
   } finally {
     s.close()
@@ -175,7 +175,7 @@ test('toolRunning looks back for a running tool, stopping at a prompt or result,
     s.opts.launchedBg.add('toolu_2')
     assert.equal(s.t.toolRunning('e1'), false)
     r.parse!.events.push({ ...reader.makeToolEvent('old', 'Bash', {}, 1) })
-    r.parse!.events.push({ ref: 'uu', category: 'user', stamp: 1, content: 'later' })
+    r.parse!.events.push({ id: 'uu', kind: 'user', ts: 1, text: 'later' })
     assert.equal(s.t.toolRunning('e1'), false, 'a prompt after it: false')
     assert.equal(s.t.toolRunning('nobody'), false)
   } finally {
@@ -190,8 +190,8 @@ test('startTool notes the start, adds the event once, and returns what the readi
     const ev = s.t.startTool('e1', 'toolu_9', 'Read', { file_path: '/a/b/c.ts' })
     assert.deepEqual(s.of('noteToolStart'), [['e1', 'toolu_9', 5000]])
     assert.equal(ev, r.parse!.byId.get('toolu_9'))
-    assert.equal(ev.progress, 'in_flight')
-    assert.equal(ev.gist, 'b/c.ts')
+    assert.equal(ev.status, 'running')
+    assert.equal(ev.summary, 'b/c.ts')
     assert.equal(s.sent.filter((m) => m.topic === 'post.added').length, 1)
     const again = s.t.startTool('e1', 'toolu_9', 'Read', { file_path: '/a/b/c.ts' })
     assert.equal(again, ev)

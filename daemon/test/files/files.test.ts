@@ -69,7 +69,7 @@ test('findFile: refusals with exact words', withHost(async s => {
   assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
   r = await refusal(f.findFile('', null))
   assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
-  assert.deepEqual(r.extra, { projectsRoot: s.projects })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects })
 }))
 
 test('folderPage: refusals with exact words', withHost(async s => {
@@ -133,7 +133,7 @@ test('findFile: limits exactly at the edge', withHost(async s => {
   assert.equal((await f.findFile(edge, null)).size, VIEWER_LIMIT)
   let r = await refusal(f.findFile(over, null))
   assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 20 MB; the phone opens files up to 20 MB.'])
-  assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT })
+  assert.deepEqual(r.extra, { byteCount: VIEWER_LIMIT + 1, upper: VIEWER_LIMIT })
   // A download.
   assert.equal((await f.findFile(over, DOWNLOAD_LIMIT)).size, VIEWER_LIMIT + 1)
   const huge = sized(path.join(s.projects, 'huge.bin'), DOWNLOAD_LIMIT + 1)
@@ -141,12 +141,12 @@ test('findFile: limits exactly at the edge', withHost(async s => {
   assert.equal((await f.findFile(atDownload, DOWNLOAD_LIMIT)).size, DOWNLOAD_LIMIT)
   r = await refusal(f.findFile(huge, DOWNLOAD_LIMIT))
   assert.equal(r.message, 'That file is 500 MB; the phone downloads files up to 500 MB.')
-  assert.deepEqual(r.extra, { size: DOWNLOAD_LIMIT + 1, max: DOWNLOAD_LIMIT })
+  assert.deepEqual(r.extra, { byteCount: DOWNLOAD_LIMIT + 1, upper: DOWNLOAD_LIMIT })
   // Another limit is "opens", and small sizes are in KB.
   const small = put(path.join(s.projects, 'small.txt'), 'x'.repeat(1001))
   r = await refusal(f.findFile(small, 1000))
   assert.equal(r.message, 'That file is 1 KB; the phone opens files up to 1 KB.')
-  assert.deepEqual(r.extra, { size: 1001, max: 1000 })
+  assert.deepEqual(r.extra, { byteCount: 1001, upper: 1000 })
   const tiny = put(path.join(s.projects, 'tiny.txt'), 'xx')
   r = await refusal(f.findFile(tiny, 1))
   assert.equal(r.message, 'That file is 1 KB; the phone opens files up to 1 KB.')
@@ -166,7 +166,7 @@ test('findFile: attachments, their limit, and upload_missing', withHost(async s 
   assert.equal(info.contentType, 'image/png')
   const r = await refusal(f.findFile(over, null))
   assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 1 KB; the phone opens files up to 1 KB.'])
-  assert.deepEqual(r.extra, { size: 1001, max: 1000 })
+  assert.deepEqual(r.extra, { byteCount: 1001, upper: 1000 })
   // A download of an attachment uses the download's limit.
   assert.equal((await f.findFile(over, DOWNLOAD_LIMIT)).size, 1001)
   // An attachment is never judged by its name.
@@ -337,7 +337,7 @@ test('plans: gone since is nothing_there; too large is 413 with viewOnly', withH
   assert.equal((await f.findFile(path.join(codexPlans, 'edge.md'), null)).viewOnly, true)
   r = await refusal(f.findFile(path.join(codexPlans, 'big.md'), null))
   assert.deepEqual([r.status, r.code], [413, 'oversized'])
-  assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT, viewOnly: true })
+  assert.deepEqual(r.extra, { byteCount: VIEWER_LIMIT + 1, upper: VIEWER_LIMIT, viewOnly: true })
 }))
 
 test('plans: a plans folder that is itself a link elsewhere opens nothing', withHost(async s => {

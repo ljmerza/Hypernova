@@ -176,7 +176,7 @@ test('pictures: too large for the viewer, and gone', withHost(async s => {
   fs.truncateSync(big, VIEWER_LIMIT + 1) // sparse, starting with PNG's bytes
   let r = await refusal(f.findFile(big, null))
   assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 20 MB; the phone opens files up to 20 MB.'])
-  assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT, viewOnly: true })
+  assert.deepEqual(r.extra, { byteCount: VIEWER_LIMIT + 1, upper: VIEWER_LIMIT, viewOnly: true })
   const edge = put(path.join(tmp, 'edge.png'), PNG)
   fs.truncateSync(edge, VIEWER_LIMIT)
   assert.equal((await f.findFile(edge, null)).size, VIEWER_LIMIT)
@@ -268,7 +268,7 @@ test('~/ in a file path: the home folder joined to the rest; ~ and ~other are no
   put(path.join(s.home, 'other', 'x.png'), PNG)
   for (const p of ['~', '~other/x.png', '~other']) {
     const r = await refusal(f.findFile(p, null))
-    assert.deepEqual([r.code, r.extra], ['beyond_workspaces', { projectsRoot: s.projects }], p)
+    assert.deepEqual([r.code, r.extra], ['beyond_workspaces', { workspacesBase: s.projects }], p)
   }
   assert.equal(f.decide('~other/x.png').allowed, false)
 }))

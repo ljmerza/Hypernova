@@ -60,7 +60,7 @@ test('change 2: {verb: null} or {verb: undefined} takes the word off, with one m
   assert.ok(!('verb' in msgs[0].chat))
 })
 
-for (const state of ['resting', 'over', 'error'] as const) {
+for (const state of ['resting', 'over', 'broke'] as const) {
   test(`change 2: going ${state} out of a turn drops the word in that same patch (one message)`, (t) => {
     const { recs, r, sessionMsgs, clock } = working(t)
     recs.upsertSession('s1', { verb: 'Pondering' })

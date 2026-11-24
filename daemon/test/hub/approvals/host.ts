@@ -3,7 +3,7 @@
 import type { ApprovalsHost, RuleValue, ApprovalAsk } from '../../../src/hub/approvals/approvals.ts'
 
 export type Call = { fn: string; args: unknown[] }
-type Ev = { ref: string; category: string; stamp: number; [k: string]: unknown }
+type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
 type Sess = { ref: string; condition: string; busyWith: string | null; engine?: string }
 
 export type StandIn = ApprovalsHost & {
@@ -45,7 +45,7 @@ export function standIn(): StandIn {
     idle: new Set(), background: new Set(), grants: [], devices: 0,
     getSession(id) { return sessions.get(id) },
     eventOf(s, e) { return events.get(s)?.get(e) },
-    putEvent(s, ev) { rec('putEvent', s, structuredClone(ev)); const e = ev as Ev; evs(s).set(e.ref, e) },
+    putEvent(s, ev) { rec('putEvent', s, structuredClone(ev)); const e = ev as Ev; evs(s).set(e.id, e) },
     emitEvent(s, e) { rec('emitEvent', s, e, structuredClone(events.get(s)?.get(e))) },
     dropEvent(s, e) { rec('dropEvent', s, e); events.get(s)?.delete(e) },
     notice(s, text, tone) { rec('notice', s, text, tone) },

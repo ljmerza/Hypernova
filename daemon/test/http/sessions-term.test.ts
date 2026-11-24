@@ -95,15 +95,15 @@ test('dialog: Codex refused, tty_missing, step_mismatch, answers, and the termin
   r.fake.addSession({ ref: 'cx', backendRef: 'codex' })
   assert.deepEqual(err(await r.ask('POST', '/api/chats/cx/dialog', { body: { selection: 1 } })), UNSUPPORTED)
   r.fake.addSession({ ref: 's1' })
-  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { move: 5 } })), NO_TERMINAL)
+  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { shift: 5 } })), NO_TERMINAL)
   r.fake.set('termOf', () => 't1')
   const badStep = { status: 400, code: 'step_mismatch', message: 'move is -1 or 1; step is a tab’s number from 0.' }
-  for (const body of [{ move: 0 }, { move: '1' }, { step: 21 }, { step: -1 }, { step: 1.5 }, { step: '2' }]) {
+  for (const body of [{ shift: 0 }, { shift: '1' }, { page: 21 }, { page: -1 }, { page: 1.5 }, { page: '2' }]) {
     assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body })), badStep, JSON.stringify(body))
   }
   assert.equal(r.fake.of('answerMenu').length, 0)
-  await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', selection: 2, alternate: true, backOut: 'yes', move: -1, step: 20 } })
-  await r.ask('POST', '/api/chats/s1/dialog', { body: { selection: 1.5, backOut: true, step: 0 } })
+  await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', selection: 2, alternate: true, backOut: 'yes', shift: -1, page: 20 } })
+  await r.ask('POST', '/api/chats/s1/dialog', { body: { selection: 1.5, backOut: true, page: 0 } })
   assert.deepEqual(r.fake.of('answerMenu'), [
     ['t1', 'm1', { choice: 2, alt: true, cancel: false, move: -1, step: 20 }],
     ['t1', '', { alt: false, cancel: true, step: 0 }],

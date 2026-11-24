@@ -1,5 +1,6 @@
 // A stand-in host: the given reader with simple ports, an in-memory record keeper, and a log of every call.
 // Its records are sessions under the wire's names (Change 2); it marks a record sent with {topic: 'chat.changed'}.
+// Events keep the reader's names; its postOut gives the post a phone gets, renaming a few fields (Change 3).
 // Everything it touches is under its own mkdtemp folder in the temporary folder.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, utimesSync } from 'node:fs'
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openTranscriptReader } from '../../../src/normalize/reader.ts'
 import type { ReaderPorts } from '../../../src/normalize/contract.ts'
-import type { AgentLink, Rec, ToolEv, TranscriptsHost } from '../../../src/hub/transcripts/contract.ts'
+import type { AgentLink, Ev, Rec, ToolEv, TranscriptsHost } from '../../../src/hub/transcripts/contract.ts'
 import { openTranscripts } from '../../../src/hub/transcripts/transcripts.ts'
 
 export const keepEnd = (s: string, max = 65536): string => (s.length > max ? '…\n' + s.slice(s.length - max) : s)
@@ -26,6 +27,13 @@ export const ports: ReaderPorts = {
 }
 
 export const reader = openTranscriptReader(ports)
+
+// The stand-in's wire shape of an event: its id, kind and time under other names, the rest as it is. The real
+// host's postOut is the wire's Event; this only shows that the post sent is what postOut gave.
+export const postOut = (ev: Ev): Record<string, unknown> => {
+  const { id, kind, ts, ...rest } = ev
+  return { ref: id, category: kind, stamp: ts, ...rest }
+}
 
 export type Call = { fn: string; args: unknown[] }
 
@@ -135,7 +143,7 @@ export function makeHost(): Stand {
       note('registryBusy', pid)
       return opts.busy
     },
-    sawToolResult: (id, ev: ToolEv) => note('sawToolResult', id, ev.ref),
+    sawToolResult: (id, ev: ToolEv) => note('sawToolResult', id, ev.id),
     toolResultSeen: (id) => note('toolResultSeen', id),
     applyLinks: (id, l, q) => {
       links.push({ id, links: l, quiet: q })
@@ -159,6 +167,10 @@ export function makeHost(): Stand {
     tasksDir: () => tasksDir,
     log: (...parts) => {
       logs.push(parts)
+    },
+    postOut: (ev) => {
+      note('postOut', ev.id)
+      return postOut(ev)
     },
   }
   const t = openTranscripts(host)

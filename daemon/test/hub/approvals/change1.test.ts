@@ -1,5 +1,5 @@
 // Change 1: the wire's new names (wire/mapping.tsv). Shapes as in wire/after/ws-approval.json,
-// ws-approval-resolved.json, ws-event-approval.json and ws-event-notice.json.
+// ws-approval-resolved.json. (Events went back to the transcript reader's names in Change 2.)
 
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -73,26 +73,26 @@ describe('change 1: the wire’s new names', () => {
     assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX })), { verdict: 'deny', actor: 'timeout' })
   })
 
-  it('change 1: the events it makes use the Event names: the permit card, its settledAs words, the heads_up notice', () => {
+  it('change 1 (moved by change 2): the events it makes keep the reader’s names: the approval card, its resolution words, the notice', () => {
     ap.requestApproval(toolAsk(), null)
     const id = ap.pendingIdsOf(S1)[0]!
-    assert.deepEqual(h.callsOf('putEvent')[0], [S1, { ref: `a:${id}`, category: 'permit', stamp: T0, permitRef: id, gist: 'Run npm test', settledAs: null }])
+    assert.deepEqual(h.callsOf('putEvent')[0], [S1, { id: `a:${id}`, kind: 'approval', ts: T0, approvalId: id, summary: 'Run npm test', resolution: null }])
     const words: string[] = []
     const settle = (act: () => void, ask = toolAsk()): void => {
       ap.requestApproval(ask, null)
       const i = ap.pendingIdsOf(ask.chatRef).at(-1)!
       act()
-      words.push(h.eventOf(ask.chatRef, `a:${i}`)!.settledAs as string)
+      words.push(h.eventOf(ask.chatRef, `a:${i}`)!.resolution as string)
     }
     ap.answerApproval(id, { verdict: 'remember', always: { scope: 'project', rules: null } }, 'phone')
-    words.push(h.eventOf(S1, `a:${id}`)!.settledAs as string)
+    words.push(h.eventOf(S1, `a:${id}`)!.resolution as string)
     settle(() => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'))
     settle(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX }))
     settle(() => mock.timers.tick(AWAY_MS))
-    assert.deepEqual(words, ['grant', 'refuse', 'timed_out', 'terminal'])
-    const notice = h.callsOf('putEvent').map(c => c[1] as Record<string, unknown>).find(e => e.category === 'heads_up')!
-    assert.deepEqual(Object.keys(notice).sort(), ['category', 'content', 'mood', 'ref', 'stamp'])
-    assert.equal(notice.mood, 'plain')
+    assert.deepEqual(words, ['allow', 'deny', 'timeout', 'terminal'])
+    const notice = h.callsOf('putEvent').map(c => c[1] as Record<string, unknown>).find(e => e.kind === 'notice')!
+    assert.deepEqual(Object.keys(notice).sort(), ['id', 'kind', 'text', 'tone', 'ts'])
+    assert.equal(notice.tone, 'info')
   })
 
   it('change 1: the session record is read and written with the Session names', () => {
@@ -107,7 +107,7 @@ describe('change 1: the wire’s new names', () => {
     assert.ok(h.callsOf('upsertSession').some(([s, p]) => s === CODEX && (p as Record<string, unknown>).pausedAway === true))
   })
 
-  it('change 1: an answer given with the new verdict words is taken as before (allow, refuse, remember, session)', async () => {
+  it('change 1: an answer given with the new verdict words is taken as before (allow, refuse, remember, chat)', async () => {
     const pAllow = ap.requestApproval(toolAsk(), null)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow', responses: { q: 'a' } }, 'phone')
     assert.deepEqual(await pAllow, { verdict: 'allow', responses: { q: 'a' } })
@@ -123,11 +123,11 @@ describe('change 1: the wire’s new names', () => {
 
     const pSession = ap.requestApproval(toolAsk({ function: 'Grep', toolArgs: {} }), null)
     const pOther = ap.requestApproval(toolAsk({ function: 'Grep', toolArgs: { pattern: 'x' } }), null)
-    assert.equal(ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone'), true)
-    assert.deepEqual(await pSession, { verdict: 'session' })
-    assert.deepEqual(await pOther, { verdict: 'session' })
+    assert.equal(ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone'), true)
+    assert.deepEqual(await pSession, { verdict: 'chat' })
+    assert.deepEqual(await pOther, { verdict: 'chat' })
     assert.equal(ap.allowedForSession(S1, 'Grep'), true)
-    assert.deepEqual(await ap.requestApproval(toolAsk({ function: 'Grep', toolArgs: {} }), null), { verdict: 'session' })
+    assert.deepEqual(await ap.requestApproval(toolAsk({ function: 'Grep', toolArgs: {} }), null), { verdict: 'chat' })
 
     // the log keeps its old words (it is not the wire)
     const closed = h.logs.filter(l => l.startsWith('approval closed')).map(l => l.split(', ')[1])

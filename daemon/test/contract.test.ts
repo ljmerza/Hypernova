@@ -504,7 +504,7 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   hub.upsertSession('sess-checklist', { workFolder: cwd, startedIn: 'tty', heading: 'Look at the servers', condition: 'your_turn', dialog: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
   // A job that ended its turn on a question in words: what `claude agents` says (`question`) and Claude's own question (`questionText`).
   hub.upsertSession('sess-reply', { workFolder: cwd, startedIn: 'tty', heading: 'Ship the heading', condition: 'your_turn', inquiry: 'install it now or hold it?', busyWith: 'install it now or hold it?' })
-  hub.loadHistory('sess-reply', [{ ref: 'reply-a1', category: 'assistant', stamp: 1, content: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', stillComing: false } as never])
+  hub.loadHistory('sess-reply', [{ id: 'reply-a1', kind: 'assistant', ts: 1, text: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', streaming: false }])
   // Stopped by a usage limit (as the parser's blocker sets it; one read from a transcript, which
   // also puts the account on the limit, comes after the snapshot).
   hub.upsertSession('sess-limit', { workFolder: cwd, startedIn: 'tty', heading: 'Port the plugin', condition: 'resting' })
@@ -1931,7 +1931,7 @@ test('{t:"session"} in a turn: Session.turn, what its opened status bar says', (
   contract('ws-session-turn', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
   // Stopped for the owner's answer: the clock holds (no call running here, so the step is gone too).
   for (const id of ['toolu_turn_1', 'toolu_turn_2']) {
-    ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as unknown as { progress: string }).progress = 'finished'
+    ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as { status: string }).status = 'done'
     hub.emitEvent(IN_TURN, id)
   }
   hub.setState(IN_TURN, 'your_turn', 'wants to run git push')

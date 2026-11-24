@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { setup, fakeClock, parseOf } from './host.ts'
 import type { Ev } from '../../../src/hub/records/records.ts'
 
-const tool = (id: string, ts: number, name: string, command?: unknown, status = 'in_flight'): Ev =>
-  ({ ref: id, category: 'call', stamp: ts, handle: name, progress: status, ...(command !== undefined ? { toolArgs: { command } } : { toolArgs: {} }) })
+const tool = (id: string, ts: number, name: string, command?: unknown, status = 'running'): Ev =>
+  ({ id, kind: 'tool', ts, name, status, ...(command !== undefined ? { input: { command } } : { input: {} }) })
 
 test('a turn starts now when a session comes into one, and is null out of one', (t) => {
   const clock = fakeClock(t)
@@ -21,7 +21,7 @@ test('a turn starts now when a session comes into one, and is null out of one', 
   assert.equal(r.roundLaunchTime, null)
   assert.ok(!('round' in r))
   assert.ok(!('round' in recs.view(r)))
-  recs.upsertSession('s1', { condition: 'error' })
+  recs.upsertSession('s1', { condition: 'broke' })
   assert.equal(r.roundLaunchTime, null)
 })
 
@@ -165,7 +165,7 @@ test('step: only the newest 400 events are looked through', (t) => {
   const clock = fakeClock(t)
   const { recs } = setup()
   const T = clock.now
-  const filler = (n: number): Ev[] => Array.from({ length: n }, (_, i) => ({ ref: `f${i}`, category: 'assistant', stamp: T, content: 'x' }))
+  const filler = (n: number): Ev[] => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, kind: 'assistant', ts: T, text: 'x' }))
   const r = recs.upsertSession('s1', { parse: parseOf({ events: [tool('a', T, 'Bash', 'deep'), ...filler(400)] }), condition: 'busy' })
   assert.equal(r.round!.currentTool, null)
   recs.upsertSession('s1', { parse: parseOf({ events: [tool('a', T, 'Bash', 'deep'), ...filler(399)] }) })

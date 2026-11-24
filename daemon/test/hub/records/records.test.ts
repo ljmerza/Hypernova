@@ -177,7 +177,7 @@ test('removeRecord: with and without replacedBy; unknown id sends nothing', (t) 
     { session: 'a', replacedBy: null }, { session: 'b', replacedBy: 'b2' },
   ])
   // Its private turn state went too: a new record of the same id starts afresh.
-  const r = recs.upsertSession('a', { condition: 'busy', parse: { events: [{ ref: 'tu2', category: 'call', stamp: clock.now, handle: 'Read', progress: 'in_flight' }], turnAt: 0, modelAt: 0, account: [], blocker: null } })
+  const r = recs.upsertSession('a', { condition: 'busy', parse: { events: [{ id: 'tu2', kind: 'tool', ts: clock.now, name: 'Read', status: 'running' }], turnAt: 0, modelAt: 0, account: [], blocker: null } })
   assert.equal(r.round!.currentTool!.function, 'Read', 'no noted starts left, so the event\'s own ts counts')
 })
 

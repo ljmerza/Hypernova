@@ -74,6 +74,7 @@ import type { Fields } from './debug-scrub.ts'
 import { knownSecret } from './debug-scrub.ts'
 import { openServers, wsTiming } from './http/server.ts'
 import { openDoor } from './legacy-door.ts'
+import { postIn, postsOut } from './posts.ts'
 
 /** The share link's refusals from services.ts, under their codes on the wire. */
 const PREVIEW_CODES: Record<string, string> = { outside_projects: 'beyond_workspaces', not_found: 'nothing_there', secret_file: 'private_file' }
@@ -248,7 +249,8 @@ const settingsPiece = openSettings({
   noteProviderRemoved: (id) => account.noteProviderRemoved(id),
   providerKeyRefused: (id, text) => account.providerKeyRefused(id, text),
   requestCheck: () => account.requestCheck(),
-  startLogin: (where, o) => account.startLogin(where, as(o)),
+  // The settings piece asks in its own words; the account (account.ts) takes the wire's place and way.
+  startLogin: (where, o) => (account.startLogin as (w: string, x: object) => unknown)(where === 'mac' ? 'computer' : 'handset', { ...o, method: o.method === 'console' ? 'console' : 'plan_signin' }),
   cancelLogin: () => account.cancelLogin(),
   sendLoginCode: (code) => account.sendLoginCode(code),
   maxAttachment: attach.MAX_ATTACHMENT,
@@ -298,7 +300,8 @@ const sending = openSending({
   resolveSession: (id) => hub.resolveSession(id),
   endSessionAgents: (id) => agents.endSessionAgents(id),
   noteEffortSet: (id) => hub.noteEffortSet(id),
-  putEvent: (id, ev) => hub.putEvent(id, as(ev)),
+  // The sending piece makes its notices in the wire's names; the reader keeps events in its own (posts.ts).
+  putEvent: (id, ev) => hub.putEvent(id, as(postIn(ev))),
   switchedTo: (id) => linkOf(id).to ?? null,
   undelete: (id) => undelete(id),
   isSdk: (id) => store.isSdk(id),
@@ -374,7 +377,8 @@ const sessionRoutes = openSessionRoutes({
   listSessions: () => as(hub.listSessions()),
   sessionView: (id) => hub.listSessions().find((s) => s.ref === id),
   upsertSession: (id, patch) => void hub.upsertSession(id, as(patch)),
-  events: (rec) => as(hub.ensureParsed(as(rec)).events),
+  // The routes get a session's events in the wire's names (posts.ts); the reader keeps its own.
+  events: (rec) => as(postsOut(hub.ensureParsed(as(rec)).events)),
   tail: (text, max) => tail(text, max),
   pendingApproval: (id) => hub.pendingApprovals().some((a) => a.chatRef === id),
   isLiveTerminal: (id) => hub.isLiveTerminal(id),
@@ -423,9 +427,12 @@ const sessionRoutes = openSessionRoutes({
   sessionMcpAct: (id, action, name) => as(sessionMcpAct(id, action, name)),
   listAgents: (id) => agents.listAgents(id),
   validAgentId: (id) => agents.validAgentId(id),
-  agentEvents: (id, agentId, limit, after) => agents.agentEvents(id, agentId, limit, after),
+  agentEvents: (id, agentId, limit, after) => {
+    const r = agents.agentEvents(id, agentId, limit, after) as { posts?: unknown } | null
+    return r && r.posts !== undefined ? { ...r, posts: postsOut(r.posts) } : r
+  },
   sessionUsage: (rec) => sessionUsage(as(rec)),
-  todosOf: (events) => todosOf(as(events)),
+  todosOf: (events) => todosOf(as((events as unknown[]).map(postIn))),
   rewindTo: (rec, eventId, shared) => rewindTo(as(rec), eventId, shared),
   changesOf: (cwd, wrote, all) => changesOf(cwd, wrote, all),
   diffOf: (cwd, path) => diffOf(cwd, path),

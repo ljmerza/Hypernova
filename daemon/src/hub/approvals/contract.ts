@@ -40,11 +40,12 @@ export type ApprovalAsk = Omit<Approval, 'ref' | 'madeTime' | 'lapseTime' | 'aut
 export type AwayRule = 'terminal' | 'deny' | 'never'
 /**
  * The person's answer as a phone sends it (wire names: the ApprovalAnswer rows).
- * `allow` and `session` have no row and are kept; `timed_out` is Event.resolution's name for a timeout;
+ * `allow` has no row and is kept; `session` is `chat` (its ApprovalAnswer.decision row, Change 2);
+ * `timed_out` is Event.resolution's wire name for a timeout (Change 1, kept: Answer is on the wire);
  * `terminal` has no row and is kept. `always` (the key) has no row and AlwaysChoice stays as it is.
  */
 export type Answer = {
-  verdict: 'allow' | 'refuse' | 'remember' | 'session' | 'timed_out' | 'terminal'
+  verdict: 'allow' | 'refuse' | 'remember' | 'chat' | 'timed_out' | 'terminal'
   sentence?: string
   responses?: Record<string, string>
   always?: AlwaysChoice
@@ -56,14 +57,14 @@ export type ApprovalsHost = {
   /** The session's record as far as this reads it; undefined when not held. */
   getSession(id: string): { ref: string; condition: string; busyWith: string | null; engine?: string } | undefined
   /** One of the session's events as it holds it now (its transcript's or the server's own), without reading anything. */
-  eventOf(sessionId: string, eventId: string): { ref: string; category: string; stamp: number; [k: string]: unknown } | undefined
+  eventOf(sessionId: string, eventId: string): { id: string; kind: string; ts: number; [k: string]: unknown } | undefined
   /** Add or replace an event and tell the phones. */
   putEvent(sessionId: string, ev: object): void
   /** Tell the phones about an event as it holds it now (after changing it in place). */
   emitEvent(sessionId: string, eventId: string): void
   /** Take an event the server made out of the session and tell the phones. */
   dropEvent(sessionId: string, eventId: string): void
-  /** Add a notice event ({ref: "n:<uuid>", category: "heads_up", …}) and tell the phones. */
+  /** Add a notice event ({id: "n:<uuid>", kind: "notice", …}) and tell the phones. */
   notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error'): void
   /** Set the session's state (and activity when given); the record keeper sends the session when it changed. */
   setState(sessionId: string, state: 'busy' | 'resting' | 'your_turn', activity?: string | null): void

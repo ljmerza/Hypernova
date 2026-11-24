@@ -112,8 +112,8 @@ export function openFiles(host: FilesHost) {
   }
 
   function outsideRefusal(withSetting: boolean, message?: string): FileRefusal {
-    // `projectsRoot` and the value `browseOutsideProjects` have no row in the table, so they keep their names.
-    const extra: Record<string, unknown> = { projectsRoot: host.projectsFolder() }
+    // Keys by the table's `Error` rows; the value `browseOutsideProjects` has no row, so it keeps its word.
+    const extra: Record<string, unknown> = { workspacesBase: host.projectsFolder() }
     if (withSetting) extra.preference = 'browseOutsideProjects'
     return new FileRefusal(
       403,
@@ -481,7 +481,7 @@ export function openFiles(host: FilesHost) {
 
   function tooLarge(size: number, limit: number, max: number | null, viewOnly: boolean): FileRefusal {
     const verb = max === DOWNLOAD_LIMIT ? 'downloads' : 'opens'
-    const extra: Record<string, unknown> = { size, max: limit }
+    const extra: Record<string, unknown> = { byteCount: size, upper: limit }
     if (viewOnly) extra.viewOnly = true
     return new FileRefusal(
       413,

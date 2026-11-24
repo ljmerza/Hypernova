@@ -41,7 +41,7 @@ export async function termAction(host: SessionsHost, call: Call, id: string, act
       const termId = codex ? await host.openCodexTerminal(id) : term
       if (!termId) throw noTerminal()
       if (action === 'open') {
-        answer(call.res, 200, await host.openOnComputer(termId))
+        answer(call.res, 200, openAnswer(await host.openOnComputer(termId)))
         return
       }
       // The ticket is bound to the device that asked for it.
@@ -61,6 +61,21 @@ export async function termAction(host: SessionsHost, call: Call, id: string, act
     case 'mode':
       return codex ? codexMode(host, call, id) : claudeMode(host, call, rec, term, jobUnopened)
   }
+}
+
+/** The `open answer` rows: `app` → `program`, `already` → `beforehand`. Other keys, and an answer that isn't a
+ *  plain object, pass through as the host gave them; a key the host already gives in the new name is kept. */
+const OPEN_KEYS: Readonly<Record<string, string>> = { app: 'program', already: 'beforehand' }
+export function openAnswer(r: unknown): unknown {
+  if (r === null || typeof r !== 'object' || Array.isArray(r)) return r
+  const src = r as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(src)) {
+    const to = Object.hasOwn(OPEN_KEYS, k) ? OPEN_KEYS[k]! : k
+    if (to !== k && Object.hasOwn(src, to)) continue
+    out[to] = v
+  }
+  return out
 }
 
 async function events(host: SessionsHost, call: Call, id: string, codex: boolean): Promise<void> {
@@ -88,8 +103,9 @@ async function events(host: SessionsHost, call: Call, id: string, codex: boolean
 async function menu(host: SessionsHost, call: Call, id: string, term: string | null): Promise<void> {
   if (!term) throw noTerminal()
   const body = obj(await call.body())
-  const move = body.move ?? undefined
-  const step = body.step ?? undefined
+  // The wire's `shift` and `page` (the `menu body` rows); the pick handed to `answerMenu` keeps `move`/`step`.
+  const move = body.shift ?? undefined
+  const step = body.page ?? undefined
   if (move !== undefined && move !== -1 && move !== 1) throw refuse(400, 'step_mismatch', W.badStep)
   if (step !== undefined && !(Number.isInteger(step) && step >= 0 && step <= 20)) throw refuse(400, 'step_mismatch', W.badStep)
   const menuId = asText(body.dialogRef)

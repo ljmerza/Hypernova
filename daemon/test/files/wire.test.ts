@@ -146,7 +146,7 @@ test('change 4: a refused path gives the new error code and fields', withHost(as
   // Outside the projects folder, the setting would open it.
   let r = await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), null))
   assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
-  assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
   assert.deepEqual(f.decide(path.join(s.home, 'notes', 'n.txt')), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: true })
   // A key place.
   r = await refusal(f.findFile(path.join(s.home, '.ssh', 'id_rsa'), null))
@@ -161,7 +161,7 @@ test('change 4: a refused path gives the new error code and fields', withHost(as
   // Too large.
   r = await refusal(f.findFile(path.join(s.projects, 'app', 'big.bin'), null))
   assert.deepEqual([r.status, r.code], [413, 'oversized'])
-  assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT })
+  assert.deepEqual(r.extra, { byteCount: VIEWER_LIMIT + 1, upper: VIEWER_LIMIT })
   // An attachment gone.
   r = await refusal(f.findFile(path.join(s.host.attachmentsDir, 'old.png'), null))
   assert.deepEqual([r.status, r.code], [404, 'upload_missing'])
@@ -172,4 +172,30 @@ test('change 4: a refused path gives the new error code and fields', withHost(as
   assert.deepEqual([r.status, r.code], [404, 'nothing_there'])
   // Sentences are unchanged.
   assert.equal(r.message, 'There’s no folder there.')
+}))
+
+test('change 5: the outside-the-folders refusal carries workspacesBase and preference', withHost(async s => {
+  const f = openFiles(s.host)
+  put(path.join(s.home, 'notes', 'n.txt'))
+  s.sessions.push({ ref: 'n', workFolder: path.join(s.home, 'notes') })
+
+  // The setting would open it: workspacesBase and preference, in that order, and no old key.
+  for (const r of [
+    await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), null)),
+    await refusal(f.folderPage(path.join(s.home, 'notes'))),
+    await refusal(f.pickerPage(path.join(s.home, 'notes'))),
+  ]) {
+    assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
+    assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
+    assert.deepEqual(Object.keys(r.extra ?? {}), ['workspacesBase', 'preference'])
+    assert.ok(!('projectsRoot' in (r.extra ?? {})) && !('setting' in (r.extra ?? {})))
+  }
+  // Outside the home folder: workspacesBase alone.
+  const r = await refusal(f.findFile('/etc/hostname', null))
+  assert.deepEqual([r.status, r.code, r.extra], [403, 'beyond_workspaces', { workspacesBase: s.projects }])
+  // Too large: byteCount and upper.
+  put(path.join(s.projects, 'big.bin'))
+  fs.truncateSync(path.join(s.projects, 'big.bin'), VIEWER_LIMIT + 1)
+  const big = await refusal(f.findFile(path.join(s.projects, 'big.bin'), null))
+  assert.deepEqual(Object.keys(big.extra ?? {}), ['byteCount', 'upper'])
 }))

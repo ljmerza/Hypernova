@@ -396,7 +396,7 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
   assert.match(said[0].notice.content, /waiting/, 'it names what was held back')
   assert.doesNotMatch(said[0].notice.content, /nope/, 'one the owner turned down isn’t news')
   assert.ok(!JSON.stringify(said[0]).includes('private words'), 'the notice has none of the words')
-  const chatOf = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.category === 'heads_up').map((e: any) => e.content as string)
+  const chatOf = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
   assert.match(chatOf(started[0]!.id).join(' '), /waiting/, 'the session’s own chat says so too')
   deferred().cancel(one.id)
   // A repeat fires over and over: the phone isn't told the same thing each time, the chat is.

@@ -276,7 +276,7 @@ function sendFileAt(res: ServerResponse, full: string, maxBytes: number, noFollo
 
   if (size > maxBytes) {
     closeSync(fd)
-    const body = JSON.stringify({ refusal: { cause: 'oversized', sentence: 'That file is too large to open on the phone.', size, max: maxBytes } })
+    const body = JSON.stringify({ refusal: { cause: 'oversized', sentence: 'That file is too large to open on the phone.', byteCount: size, upper: maxBytes } })
     res.writeHead(413, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
     res.end(body)
     return

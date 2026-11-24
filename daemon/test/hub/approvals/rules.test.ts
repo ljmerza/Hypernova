@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 afterEach(() => { mock.timers.reset() })
 
-const ALLOWS = new Set(['allow', 'remember', 'session'])
+const ALLOWS = new Set(['allow', 'remember', 'chat'])
 
 describe('an allow comes only from the person', () => {
   it('no way of settling without the person ever allows: settled elsewhere, hang-up, timeouts of every rule, tool ran, dialog closed', async () => {
@@ -49,7 +49,7 @@ describe('an allow comes only from the person', () => {
     assert.equal(results.length, 9)
     for (const r of results) assert.ok(!ALLOWS.has(r.verdict), `resolved ${r.verdict}`)
     for (const b of h.broadcasts('permit.settled')) assert.notEqual(b.verdict, 'grant')
-    for (const [, evs] of h.events) for (const [, ev] of evs) assert.notEqual(ev.settledAs, 'grant')
+    for (const [, evs] of h.events) for (const [, ev] of evs) assert.notEqual(ev.resolution, 'allow')
     assert.equal(ap.pendingApprovals().length, 0)
   })
 
@@ -72,10 +72,10 @@ describe('an allow comes only from the person', () => {
     assert.equal(q.done, false)
   })
 
-  it('"session" on an ask that offers no "all this session" allows that one call only and remembers nothing', async () => {
+  it('"chat" on an ask that offers no "all this session" allows that one call only and remembers nothing', async () => {
     const p = ap.requestApproval(toolAsk(), null)
     const id = ap.pendingIdsOf(S1)[0]!
-    assert.equal(ap.answerApproval(id, { verdict: 'session', sentence: 'm' }, 'phone'), true)
+    assert.equal(ap.answerApproval(id, { verdict: 'chat', sentence: 'm' }, 'phone'), true)
     assert.deepEqual(await p, { verdict: 'allow', sentence: 'm' })
     assert.equal(ap.allowedForSession(S1, 'Bash'), false)
   })
@@ -94,7 +94,7 @@ describe("Claude Code's ask is never denied by the server", () => {
     await flush()
     assert.deepEqual(p.value, { verdict: 'timed_out' })
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: a.ref, chatRef: S1, verdict: 'unknown', actor: 'timeout' }])
-    assert.equal(h.eventOf(S1, `a:${a.ref}`)!.settledAs, 'terminal')
+    assert.equal(h.eventOf(S1, `a:${a.ref}`)!.resolution, 'terminal')
     assert.equal(h.callsOf('noteBlocked').length, 0)
     assert.equal(h.callsOf('notice').length, 0)
     assert.ok(!h.callsOf('upsertSession').some(([, patch]) => 'pausedAway' in (patch as object)))
@@ -221,29 +221,29 @@ describe('rule 1: answered in the terminal’s own dialog closes the approval', 
 })
 
 describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notice per session', () => {
-  it('handed back: event settledAs terminal, broadcast actor timeout verdict unknown, hook resolves timed_out, notice made', async () => {
+  it('handed back: event resolution terminal, broadcast actor timeout verdict unknown, hook resolves timed_out, notice made', async () => {
     const p = ap.requestApproval(toolAsk(), 'tu-1')
     const id = ap.pendingIdsOf(S1)[0]!
     mock.timers.tick(AWAY_MS)
     assert.deepEqual(await p, { verdict: 'timed_out' })
-    assert.equal(h.eventOf(S1, `a:${id}`)!.settledAs, 'terminal')
+    assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
     assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unknown', actor: 'timeout' })
-    const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.category === 'heads_up')
+    const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.kind === 'notice')
     assert.equal(notices.length, 1)
-    assert.match(notices[0].ref, /^n:[0-9a-f-]{36}$/)
-    assert.deepEqual(notices[0], { ref: notices[0].ref, category: 'heads_up', stamp: Date.now(), content: HANDED_BACK.terminal, mood: 'plain' })
+    assert.match(notices[0].id, /^n:[0-9a-f-]{36}$/)
+    assert.deepEqual(notices[0], { id: notices[0].id, kind: 'notice', ts: Date.now(), text: HANDED_BACK.terminal, tone: 'info' })
   })
 
-  it('one notice per session however many asks went back, updated in place with the same ref and stamp', () => {
+  it('one notice per session however many asks went back, updated in place with the same id and ts', () => {
     ap.requestApproval(toolAsk(), 'tu-1')
     mock.timers.tick(1000)
     ap.requestApproval(toolAsk({ workerRef: 'agent-1' }), 'tu-2')
     ap.requestApproval(questionAsk({ workerRef: 'agent-2' }), null)
     mock.timers.tick(AWAY_MS)
-    const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.category === 'heads_up')
+    const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.kind === 'notice')
     assert.equal(notices.length, 3)
-    assert.equal(new Set(notices.map(n => n.ref)).size, 1)
-    assert.equal(new Set(notices.map(n => n.stamp)).size, 1)
+    assert.equal(new Set(notices.map(n => n.id)).size, 1)
+    assert.equal(new Set(notices.map(n => n.ts)).size, 1)
     assert.equal(h.events.get(S1)!.size, 4) // three approval events, one notice
   })
 
@@ -252,12 +252,12 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
     mock.timers.tick(AWAY_MS)
     const nid = [...h.events.get(S1)!.keys()].find(k => k.startsWith('n:'))!
     ap.noteTermDialog(S1, true, false)
-    assert.equal((h.eventOf(S1, nid) as any).content, HANDED_BACK.terminal)
+    assert.equal((h.eventOf(S1, nid) as any).text, HANDED_BACK.terminal)
     ap.noteTermDialog(S1, true, true)
-    assert.equal((h.eventOf(S1, nid) as any).content, HANDED_BACK.card)
-    const puts = h.callsOf('putEvent').filter(a => (a[1] as any).ref === nid).length
+    assert.equal((h.eventOf(S1, nid) as any).text, HANDED_BACK.card)
+    const puts = h.callsOf('putEvent').filter(a => (a[1] as any).id === nid).length
     ap.noteTermDialog(S1, true, true)
-    assert.equal(h.callsOf('putEvent').filter(a => (a[1] as any).ref === nid).length, puts)
+    assert.equal(h.callsOf('putEvent').filter(a => (a[1] as any).id === nid).length, puts)
   })
 
   it('goes once they are answered (settleHandBack), and the next ask makes a new one', () => {
@@ -336,9 +336,9 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     assert.ok(h.callsOf('upsertSession').some(([s, patch]) => s === CODEX && (patch as any).pausedAway === true))
     assert.deepEqual(h.callsOf('notice'), [[CODEX, 'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.', 'warn']])
     assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'deny', actor: 'timeout' })
-    assert.equal(h.eventOf(CODEX, `a:${a.ref}`)!.settledAs, 'timed_out')
+    assert.equal(h.eventOf(CODEX, `a:${a.ref}`)!.resolution, 'timeout')
     assert.equal(h.callsOf('dropEvent').length, 0)
-    assert.ok(!h.callsOf('putEvent').some(a => (a[1] as any).category === 'heads_up'), 'not handed back')
+    assert.ok(!h.callsOf('putEvent').some(a => (a[1] as any).kind === 'notice'), 'not handed back')
   })
 
   it('a deny rule on a non-Codex session uses the Claude words; a question is not noted as blocked', async () => {
@@ -371,7 +371,7 @@ describe('rule 5: "all this session"', () => {
     const otherSession = track(ap.requestApproval(toolAsk({ chatRef: S2, function: 'WebFetch', toolArgs: { url: 'c' } }), null))
     const q = track(ap.requestApproval(questionAsk({ function: 'WebFetch' }), null))
     const id = ap.pendingIdsOf(S1)[0]!
-    const ans: Answer = { verdict: 'session' }
+    const ans: Answer = { verdict: 'chat' }
     assert.equal(ap.answerApproval(id, ans, 'phone'), true)
     assert.deepEqual(await first, ans)
     assert.deepEqual(await sub, ans)
@@ -385,7 +385,7 @@ describe('rule 5: "all this session"', () => {
     assert.deepEqual(ap.sessionAllowedTools(S1), ['WebFetch'])
 
     h.clear()
-    assert.deepEqual(await ap.requestApproval(toolAsk({ function: 'WebFetch', toolArgs: { url: 'd' }, workerRef: 'ag2' }), null), { verdict: 'session' })
+    assert.deepEqual(await ap.requestApproval(toolAsk({ function: 'WebFetch', toolArgs: { url: 'd' }, workerRef: 'ag2' }), null), { verdict: 'chat' })
     assert.deepEqual(h.logs, [`approval not asked in ${S1.slice(0, 8)}: WebFetch allowed for the session`])
     assert.equal(h.callsOf('broadcast').length, 0)
     assert.equal(h.callsOf('putEvent').length, 0)
@@ -482,7 +482,7 @@ describe('rule 8: the log holds no command', () => {
     ap.requestApproval(ask, null)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse', sentence: secret }, 'mac')
     ap.requestApproval({ ...ask, function: 'Read' }, null)
-    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'session' }, 'phone')
+    ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone')
     await ap.requestApproval({ ...ask, function: 'Read' }, null)
     ap.requestApproval(ask, null); ap.resolveSession(S1, false, 'session_ended')
 

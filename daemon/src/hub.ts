@@ -9,6 +9,7 @@
 // module that reaches this one through an import cycle can hold on to it before this file has run.
 import { join } from 'node:path'
 import { dbg } from './debug-log.ts'
+import { postOut } from './posts.ts'
 import { questionWords } from './question-words.ts'
 import { CLAUDE_DIR, installedClaudeVersion, log, outdatedClaude, projectNameOf, projectSlug, tail, trimText } from './util.ts'
 import { fallbackTitle, feedLine, flushAbsorbed, isLauncher, maskSecrets, newParseState, newToolEvent, queueNow, queueView, squash, turnOutput, type Ev, type ParseState, type QueuedPrompt, type ToolEv } from './normalize.ts'
@@ -80,15 +81,13 @@ function sessionDebug(event: string, fields?: Record<string, unknown>): void {
   else if (event === 'removed') dbg('session', 'removed', fields as never)
 }
 
-/** A notice's tone on the wire (the Event.tone words). */
-const TONE = { info: 'plain', warn: 'alert', error: 'error', plain: 'plain', alert: 'alert' } as const
+/** A notice's tone as the transcript reader keeps it; the wire's words (plain, alert) are taken too. */
+const TONE = { info: 'info', warn: 'warn', error: 'error', plain: 'info', alert: 'warn' } as const
 /** The usage meter's window words as the account names its limit's window on the wire. */
 const BUCKET = { five_hour: 'short_window', seven_day: 'weekly_window' } as const
 /** What this file reads of the account, under the wire's names (account.ts makes it). */
 type AccountSeen = { condition: string; cap?: { bucket: string } | null }
 const accountNow = (): AccountSeen => getAccount() as unknown as AccountSeen
-/** A meter window as the spend pace (usage-rate.ts) takes it. */
-const oldWindow = (w: { percentUsed: number; refillTime: number } | null) => (w ? { pct: w.percentUsed, resetsAt: w.refillTime } : null)
 
 /** The pieces reach each other only through these, so none is needed before all are open. */
 const asRec = (r: unknown): Rec => r as Rec
@@ -185,6 +184,8 @@ const transcripts = openTranscripts({
   claudeDir: () => CLAUDE_DIR,
   // Where Claude Code writes a background command's output file.
   tasksDir: () => join('/private/tmp', `claude-${process.getuid?.() ?? 501}`),
+  // The live feed's post.added carries the event under the wire's names (posts.ts); the reader keeps its own.
+  postOut: (ev) => postOut(ev),
   log: (...parts) => log(...parts),
 })
 
@@ -274,7 +275,7 @@ const usage = openUsage({
   },
   working: () => records.anythingWorking(),
   recordReading: (window, pct, resetsAt, observedAt, forced) => recordReading(window, pct, resetsAt, observedAt, forced),
-  rate: (working, fiveHour, sevenDay, now) => rateFor(working, oldWindow(fiveHour), oldWindow(sevenDay), now) as never,
+  rate: (working, fiveHour, sevenDay, now) => rateFor(working, fiveHour as never, sevenDay as never, now) as never,
   broadcast: (msg) => records.broadcast(msg),
 })
 
@@ -381,7 +382,7 @@ export function putEvent(sessionId: string, ev: Ev): void {
 export function emitEvent(sessionId: string, id: string): void {
   transcripts.emitEvent(sessionId, id)
 }
-/** A notice in the chat. The server's own tone words are taken as well as the wire's (plain, alert, error). */
+/** A notice in the chat, in the reader's tone words (info, warn, error); the wire's are taken as well. */
 export function notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error' | 'plain' | 'alert' = 'info'): void {
   transcripts.notice(sessionId, text, TONE[tone])
 }

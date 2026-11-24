@@ -56,7 +56,7 @@ const id8 = (s: string): string => s.slice(0, 8)
 // The log is not the wire: it keeps the words it had before the wire's rename.
 const LOG_KIND: Record<Approval['category'], string> = { call: 'tool', inquiry: 'question', proposal: 'plan' }
 const LOG_DECISION: Record<Answer['verdict'], string> = {
-  allow: 'allow', refuse: 'deny', remember: 'always', session: 'session', timed_out: 'timeout', terminal: 'terminal',
+  allow: 'allow', refuse: 'deny', remember: 'always', chat: 'session', timed_out: 'timeout', terminal: 'terminal',
 }
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
@@ -91,7 +91,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
   // ---- the hand-back notice -------------------------------------------------
 
   const putNotice = (sessionId: string, n: HandBackNotice): void => {
-    host.putEvent(sessionId, { ref: n.id, category: 'heads_up', stamp: n.ts, content: n.text, mood: 'plain' })
+    host.putEvent(sessionId, { id: n.id, kind: 'notice', ts: n.ts, text: n.text, tone: 'info' })
   }
 
   const dropNotice = (sessionId: string): void => {
@@ -146,23 +146,23 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     // 3. the tool's clock starts now
     if (o.toolUseId !== null) {
       const tev = host.eventOf(s, o.toolUseId)
-      if (tev && tev.category === 'call') tev.stamp = now
+      if (tev && tev.kind === 'tool') tev.ts = now
     }
 
     // 4. the event's resolution and the broadcast
     // wire words: {t:"approval.resolved"}.decision has a row for allow only (deny, unknown kept);
-    // Event.resolution renames allow, deny, timeout (terminal kept)
+    // events keep the transcript reader's names inside the server (Change 2): allow, deny, timeout, terminal
     let decision: 'grant' | 'deny' | 'unknown'
-    let resolution: 'grant' | 'refuse' | 'terminal' | 'timed_out'
+    let resolution: 'allow' | 'deny' | 'terminal' | 'timeout'
     if (by === 'timeout') {
-      if (o.rule === 'deny') { decision = 'deny'; resolution = 'timed_out' }
+      if (o.rule === 'deny') { decision = 'deny'; resolution = 'timeout' }
       else { decision = 'unknown'; resolution = 'terminal' }
     } else if (by === 'terminal') {
       decision = 'unknown'; resolution = 'terminal'
-    } else if (ans.verdict === 'allow' || ans.verdict === 'remember' || ans.verdict === 'session') {
-      decision = 'grant'; resolution = 'grant'
+    } else if (ans.verdict === 'allow' || ans.verdict === 'remember' || ans.verdict === 'chat') {
+      decision = 'grant'; resolution = 'allow'
     } else if (ans.verdict === 'refuse') {
-      decision = 'deny'; resolution = 'refuse'
+      decision = 'deny'; resolution = 'deny'
     } else {
       // a person's answer that is neither yes nor no ("terminal"/"timed_out"): never an allow
       decision = 'unknown'; resolution = 'terminal'
@@ -170,7 +170,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     const evId = `a:${id}`
     const ev = host.eventOf(s, evId)
     if (ev) {
-      ev.settledAs = resolution
+      ev.resolution = resolution
       host.emitEvent(s, evId)
     }
     // by: phone has a row (handset); mac, terminal, timeout have none and are kept
@@ -220,7 +220,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     const s = ask.chatRef
     if (ask.category === 'call' && allowedTools.get(s)?.has(ask.function)) {
       host.log(`approval not asked in ${id8(s)}: ${ask.function} allowed for the session`)
-      return Promise.resolve({ verdict: 'session' })
+      return Promise.resolve({ verdict: 'chat' })
     }
     if (ask.category === 'call' && host.takeRetryGrant(s, ask.function, ask.toolArgs)) {
       host.log(`approval not asked in ${id8(s)}: ${ask.function} allowed by Allow & retry`)
@@ -266,7 +266,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     const who = approval.workerRef !== null ? 'an agent' : 'main agent'
     host.log(`approval opened ${id8(id)} in ${id8(s)}: ${what}, ${who}, call ${toolUseId !== null ? 'paired' : 'not paired'}`)
     // 3. its event
-    host.putEvent(s, { ref: `a:${id}`, category: 'permit', stamp: now, permitRef: id, gist: approval.gist, settledAs: null })
+    host.putEvent(s, { id: `a:${id}`, kind: 'approval', ts: now, approvalId: id, summary: approval.gist, resolution: null })
     // 4. the session needs the person
     host.setState(s, 'your_turn', approval.gist)
     // 5. the phones
@@ -288,7 +288,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   const answerApproval = (id: string, ans: Answer, by: 'phone' | 'mac'): boolean => {
     const o = open.get(id)
-    if (ans.verdict === 'session') {
+    if (ans.verdict === 'chat') {
       if (!o || !o.approval.canForChat) return close(id, { ...ans, verdict: 'allow' }, by)
       const { chatRef: s, function: toolName } = o.approval
       addTo(allowedTools, s, [toolName])

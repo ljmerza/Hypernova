@@ -278,7 +278,7 @@ function sessionSeen(s: Session): void {
   if (key === before) return
   seen.set(s.ref, key)
   // First sight isn't a change: a session the daemon has only just met didn't finish anything.
-  const finished = before !== undefined && inTurn((JSON.parse(before) as string[])[0]!) && (s.condition === 'resting' || s.condition === 'error')
+  const finished = before !== undefined && inTurn((JSON.parse(before) as string[])[0]!) && (s.condition === 'resting' || s.condition === 'broke')
   for (const sid of waitingOn(s.ref)) {
     if (finished) deferred().sessionWentIdle(sid)
     else deferred().sessionChanged(sid)

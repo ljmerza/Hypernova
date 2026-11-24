@@ -19,7 +19,7 @@ export type SessionRec = {
 /** An event as the host gives it, in the wire's names (`Event` rows). */
 export type Ev = { ref: string; category: string; handle?: string; toolArgs?: unknown; printout?: string; [k: string]: unknown }
 /** An approval's answer as the approvals piece takes it (`ApprovalAnswer` rows). */
-export type ApprovalAnswer = { verdict: 'allow' | 'refuse' | 'remember' | 'session'; sentence: unknown; responses: unknown; always?: unknown }
+export type ApprovalAnswer = { verdict: 'allow' | 'refuse' | 'remember' | 'chat'; sentence: unknown; responses: unknown; always?: unknown }
 export type Typed = { ok: boolean; reason?: string; mode?: string | null }
 export type Deferred = { id: string; [k: string]: unknown }
 
@@ -420,8 +420,8 @@ async function permissions(host: SessionsHost, call: Call, id: string): Promise<
 
 // ---- Approvals ----
 
-/** The verdicts in the wire's words (`ApprovalAnswer.decision` rows: deny → refuse, always → remember). */
-const VERDICTS: ReadonlySet<string> = new Set(['allow', 'refuse', 'remember', 'session'])
+/** The verdicts in the wire's words (`ApprovalAnswer.decision` rows: deny → refuse, always → remember, session → chat). */
+const VERDICTS: ReadonlySet<string> = new Set(['allow', 'refuse', 'remember', 'chat'])
 /** A malformed Always choice's codes (the approvals piece's), and the wire's code for each. */
 const CHOICE_CODES: Readonly<Record<string, string>> = { bad_scope: 'bad_scope', bad_rule: 'rule_unreadable', rule_unreadable: 'rule_unreadable' }
 

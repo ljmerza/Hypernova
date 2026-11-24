@@ -31,7 +31,7 @@ test('rule 4: a queue left over is kept on the first read while Claude Code is b
     const st = s.t.ensureParsed(r)
     assert.equal(st.queue.length, 1)
     assert.equal(r.waitingCount, 1)
-    assert.equal(r.upcoming[0].content, 'left over')
+    assert.equal(r.upcoming[0].text, 'left over')
     assert.equal(st.queueChanged, false, 'published and cleared')
   } finally {
     s.close()
@@ -47,7 +47,7 @@ test('ensureParsed releases every held prompt and refreshes the to-do list and t
   try {
     const st = s.t.ensureParsed(r)
     assert.equal(st.absorbed.size, 0)
-    assert.equal((st.byId.get('cu1') as any)?.content, 'squeezed in')
+    assert.equal((st.byId.get('cu1') as any)?.text, 'squeezed in')
     assert.deepEqual(s.of('refreshTodo'), [['q1']])
     assert.ok(s.of('refreshTurn').length >= 1)
   } finally {
@@ -65,7 +65,7 @@ test('the queue is published once per change', () => {
     s.t.readQueueNow('q1')
     assert.equal(queueUpserts(s).length, 1)
     assert.deepEqual(queueUpserts(s)[0].patch, { upcoming: r.upcoming, waitingCount: 1 })
-    assert.equal(r.upcoming[0].content, 'next thing')
+    assert.equal(r.upcoming[0].text, 'next thing')
     s.t.readQueueNow('q1')
     s.t.pollTranscripts()
     assert.equal(queueUpserts(s).length, 1, 'no change, no publishing')
@@ -212,13 +212,13 @@ test('rule 7: a queue entry read from the transcript claims the phone send it ca
     s.t.notePaste('T1', 'phone-b', 'something else')
     s.append(path, [queueLine('enqueue', 'please also run the tests', T0 + 10)])
     s.t.readQueueNow('q1')
-    assert.equal(r.upcoming[0].sendRef, 'phone-a')
+    assert.equal(r.upcoming[0].clientId, 'phone-a')
     assert.equal(s.t.claimPaste('T1', 'please also run the tests'), null, 'claimed once')
     r.tty = { ref: 'T2' }
     s.t.notePaste('T1', 'phone-c', 'third')
     s.append(path, [queueLine('enqueue', 'third', T0 + 20)])
     s.t.readQueueNow('q1')
-    assert.equal(r.upcoming[1].sendRef, null, 'the hook asks the terminal the record is in now')
+    assert.equal(r.upcoming[1].clientId, null, 'the hook asks the terminal the record is in now')
   } finally {
     s.close()
   }

@@ -176,9 +176,9 @@ test('answered: the held prompt goes in through claude attach by itself', async 
   // The stand-in's box never empties on Enter, so the send ends "returned": in the terminal's box,
   // named in a notice for the phone to take back. What counts is that it went, unasked.
   assert.ok(await until(() => heldOf('held-ask-1').length === 0), 'left the line')
-  const n = hub.eventsFor('held-ask-1').find((e: any) => e.category === 'heads_up' && e.notDelivered)
-  assert.equal((n as any)?.notDelivered?.cause, 'handed_back')
-  assert.deepEqual((n as any)?.notDelivered?.drafts, [{ content: 'and then?', sendRef: 'phone-send-1' }])
+  const n = hub.eventsFor('held-ask-1').find((e: any) => e.kind === 'notice' && e.unsent)
+  assert.equal((n as any)?.unsent?.reason, 'returned')
+  assert.deepEqual((n as any)?.unsent?.prompts, [{ text: 'and then?', clientId: 'phone-send-1' }])
   assert.equal(hub.listSessions().find((s) => s.ref === 'held-ask-1')?.parked, undefined)
 })
 

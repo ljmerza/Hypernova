@@ -120,7 +120,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
           changed.delete(id)
           if (!quiet) host.broadcast({ topic: 'post.gone', chatRef: r.ref, ref: id })
         }
-        for (const ev of st.events.slice(Math.max(0, before - droppedNow))) changed.add(ev.ref)
+        for (const ev of st.events.slice(Math.max(0, before - droppedNow))) changed.add(ev.id)
         const content = line?.message?.content
         if (Array.isArray(content)) {
           for (const b of content) {
@@ -159,7 +159,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     if (!st) return step
     for (const id of step.ids) {
       const ev = st.byId.get(id)
-      if (ev?.category === 'call') host.sawToolResult(r.ref, ev)
+      if (ev?.kind === 'tool') host.sawToolResult(r.ref, ev)
     }
     if (st.links.length) host.applyLinks(r.ref, st.links.splice(0), quiet)
     if (st.turnAt) host.mainActive(r.ref, st.turnAt)
@@ -270,7 +270,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   function rebuildIndex(st: TranscriptState): void {
     st.byId.clear()
-    for (const e of st.events) st.byId.set(e.ref, e)
+    for (const e of st.events) st.byId.set(e.id, e)
   }
 
   function eventsFor(id: string, limit = EVENTS_LIMIT): Ev[] {
@@ -285,13 +285,13 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     if (!r) return
     const st = ensureParsed(r)
-    const at = st.byId.has(ev.ref) ? st.events.findIndex((e) => e.ref === ev.ref) : -1
+    const at = st.byId.has(ev.id) ? st.events.findIndex((e) => e.id === ev.id) : -1
     if (at >= 0) st.events[at] = ev
     else st.events.push(ev)
-    st.byId.set(ev.ref, ev)
-    host.broadcast({ topic: 'post.added', chatRef: id, post: ev })
-    if (ev.category === 'call') {
-      if (host.isTodoTool(ev.handle)) host.refreshTodo(r)
+    st.byId.set(ev.id, ev)
+    host.broadcast({ topic: 'post.added', chatRef: id, post: host.postOut(ev) })
+    if (ev.kind === 'tool') {
+      if (host.isTodoTool(ev.name)) host.refreshTodo(r)
       host.refreshTurn(r)
     }
   }
@@ -300,24 +300,24 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     const ev = r?.parse?.byId.get(eventId)
     if (!r || !ev) return
-    host.broadcast({ topic: 'post.added', chatRef: id, post: ev })
-    if (ev.category === 'call') {
+    host.broadcast({ topic: 'post.added', chatRef: id, post: host.postOut(ev) })
+    if (ev.kind === 'tool') {
       if (!isCodex(r)) host.sawToolResult(id, ev)
-      if (host.isTodoTool(ev.handle)) host.refreshTodo(r)
+      if (host.isTodoTool(ev.name)) host.refreshTodo(r)
       host.refreshTurn(r)
     }
   }
 
-  function notice(id: string, text: string, tone: 'plain' | 'alert' | 'error' = 'plain'): void {
-    putEvent(id, { ref: `n:${randomUUID()}`, category: 'heads_up', stamp: Date.now(), content: text, mood: tone })
+  function notice(id: string, text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
+    putEvent(id, { id: `n:${randomUUID()}`, kind: 'notice', ts: Date.now(), text, tone })
   }
 
   function dropEvent(id: string, eventId: string): void {
     const st = host.getSession(id)?.parse
     if (!st) return
-    const had = st.byId.has(eventId) || st.events.some((e) => e.ref === eventId)
+    const had = st.byId.has(eventId) || st.events.some((e) => e.id === eventId)
     if (!had) return
-    for (let i = st.events.length - 1; i >= 0; i--) if (st.events[i].ref === eventId) st.events.splice(i, 1)
+    for (let i = st.events.length - 1; i >= 0; i--) if (st.events[i].id === eventId) st.events.splice(i, 1)
     st.byId.delete(eventId)
     host.broadcast({ topic: 'post.gone', chatRef: id, ref: eventId })
   }
@@ -328,8 +328,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     if (!r || !p) return
     const st = ensureParsed(r)
     const pst = ensureParsed(p)
-    const own = new Set(st.events.map((e) => e.ref))
-    const copies = pst.events.filter((e) => !own.has(e.ref)).map((e) => ({ ...e }) as Ev)
+    const own = new Set(st.events.map((e) => e.id))
+    const copies = pst.events.filter((e) => !own.has(e.id)).map((e) => ({ ...e }) as Ev)
     st.events.splice(0, 0, ...copies)
     rebuildIndex(st)
   }
@@ -338,8 +338,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     if (!r) return
     const st = ensureParsed(r)
-    const ids = new Set(events.map((e) => e.ref))
-    const kept = st.events.filter((e) => !ids.has(e.ref))
+    const ids = new Set(events.map((e) => e.id))
+    const kept = st.events.filter((e) => !ids.has(e.id))
     st.events.splice(0, st.events.length, ...events, ...kept)
     rebuildIndex(st)
   }
@@ -355,11 +355,11 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const stop = Math.max(0, events.length - EVENTS_LIMIT)
     for (let i = events.length - 1; i >= stop; i--) {
       const e = events[i]
-      if (e.category === 'call' && e.progress === 'in_flight') {
-        if (host.isLauncher(e.handle) && host.launchedInBackground(id, e.callRef)) continue
+      if (e.kind === 'tool' && e.status === 'running') {
+        if (host.isLauncher(e.name) && host.launchedInBackground(id, e.toolUseId)) continue
         return true
       }
-      if (e.category === 'user' || e.category === 'outcome_text') return false
+      if (e.kind === 'user' || e.kind === 'result') return false
     }
     return false
   }
@@ -380,20 +380,20 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   function currentTool(id: string, toolUseId: string): ToolEv | null {
     const ev = host.getSession(id)?.parse?.byId.get(toolUseId)
-    return ev?.category === 'call' ? ev : null
+    return ev?.kind === 'tool' ? ev : null
   }
 
   function watchCommand(id: string, toolUseId: string): void {
     const key = `${id}\u0000${toolUseId}`
-    if (watching.has(key) || currentTool(id, toolUseId)?.progress !== 'in_flight') return
+    if (watching.has(key) || currentTool(id, toolUseId)?.status !== 'running') return
     watching.add(key)
     watchOutput(id, {
       tasksDir: () => host.tasksDir(),
-      running: () => currentTool(id, toolUseId)?.progress === 'in_flight',
+      running: () => currentTool(id, toolUseId)?.status === 'running',
       setOutput: (text) => {
         const ev = currentTool(id, toolUseId)
-        if (!ev || ev.progress !== 'in_flight') return
-        ev.printout = text
+        if (!ev || ev.status !== 'running') return
+        ev.output = text
         emitEvent(id, toolUseId)
       },
       keepEnd: (s) => host.keepEnd(s),

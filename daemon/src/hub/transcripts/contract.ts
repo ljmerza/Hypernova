@@ -88,6 +88,8 @@ export type TranscriptsHost = {
   claudeDir(): string
   tasksDir(): string
   log(...parts: unknown[]): void
+  // The wire's shape of an event (the live feed's post), the host's own (Change 3).
+  postOut(ev: Ev): unknown
 }
 
 export type Transcripts = {
@@ -95,7 +97,7 @@ export type Transcripts = {
   eventsFor(id: string, limit?: number): Ev[]
   putEvent(id: string, ev: Ev): void
   emitEvent(id: string, eventId: string): void
-  notice(id: string, text: string, tone?: 'plain' | 'alert' | 'error'): void
+  notice(id: string, text: string, tone?: 'info' | 'warn' | 'error'): void
   dropEvent(id: string, eventId: string): void
   readQueueNow(id: string): void
   finalRead(id: string): void

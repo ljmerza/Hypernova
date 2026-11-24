@@ -1,6 +1,6 @@
 // The contract of the records piece: types only. Phones parse the wire shapes by these names.
 
-export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
+export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'broke' | 'over'
 /** The tool call a turn is on. */
 export type TurnStep = { function: string; invocation: string | null; launchTime: number; inFlight: number }
 /** What a phone's working panel says of the turn under way. */
@@ -17,8 +17,8 @@ export type Blocker = { kind: string | null; text: string; resetsAt: number | nu
 export type LimitNotice = { kind: string; [k: string]: unknown }
 export type QueuedPrompt = { ref: string; content: string; documents?: unknown[]; moment: number; sendRef: string | null }
 export type TodoNow = { ongoing: string | null; finishedCount: number; count: number }
-/** One of the session's events (owned by the transcript reader), under the apps' `Event` names. */
-export type Ev = { ref: string; category: string; stamp: number; [k: string]: unknown }
+/** One of the session's events (owned by the transcript reader), in the reader's own names (Change 4: not the wire's). */
+export type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
 /** What the transcript reader tells the account, in the order it read them. */
 export type AccountNote =
   | { kind: 'blocker'; at: number; blocker: Blocker }

@@ -549,8 +549,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     if (path === '/api/engines/preferences/all-fields') {
       if (method === 'GET') {
         deviceOnly(call, READ_WORDS)
-        // The table has no row for this query parameter: it keeps its name (NOTES.md, "Not in the table").
-        const agent = url.searchParams.get('agent')
+        const agent = url.searchParams.get('engine')
         if (agent !== 'claude' && agent !== 'codex') throw new Refusal(400, 'unknown_engine', 'That isn’t an agent with settings here.')
         answer(res, 200, await host.settingsForm(agent, modelsFor))
         return true
