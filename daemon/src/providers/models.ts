@@ -25,7 +25,7 @@ function nonBlank(v: unknown): string | null {
 function option(o: Partial<ModelOption> & { handle: string }): ModelOption {
   return {
     setTo: o.setTo ?? null, llm: o.llm ?? null, about: o.about ?? null, windowTokens: o.windowTokens ?? null,
-    cost: o.cost ? { input: o.cost.input, output: o.cost.output } : null, earlierVersions: o.earlierVersions ?? false,
+    cost: o.cost ? { promptRate: o.cost.promptRate, replyRate: o.cost.replyRate } : null, earlierVersions: o.earlierVersions ?? false,
     seat: o.seat ?? null, handle: o.handle,
   }
 }
@@ -85,7 +85,7 @@ export function parseCatalogue(body: unknown, max: number = 800): ModelOption[] 
     const pricing = entry.pricing
     const input = isObject(pricing) ? perMillion(pricing.prompt) : null
     const output = isObject(pricing) ? perMillion(pricing.completion) : null
-    const price = input !== null && output !== null ? { input, output } : null
+    const price = input !== null && output !== null ? { promptRate: input, replyRate: output } : null
     const created = typeof entry.created === 'number' && Number.isFinite(entry.created) ? entry.created : 0
     found.push({ option: option({ setTo: id, llm: id, windowTokens: context, cost: price, handle: name }), created, id })
   }
@@ -287,7 +287,7 @@ export function openModels(host: ModelsHost): Models {
 
   async function openRouterList(p: ProviderRecord): Promise<ModelList> {
     const url = typeof p.baseUrl === 'string' && p.baseUrl !== '' ? catalogueUrl(p.baseUrl) : null
-    if (!url) return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
+    if (!url) return { backendRef: p.id, comesFrom: 'config_file', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
     let c = catalogues.get(url.href)
     if (!c) {
       c = { good: null, failedAt: null, reading: null }
@@ -324,9 +324,9 @@ export function openModels(host: ModelsHost): Models {
         const models = CLAUDE_BUILTIN.map(copy)
         return { backendRef: p.id, comesFrom: 'stock', llms: models, verifiedTime: null, trouble: 'no_route', setDefault: claudeSetDefault(models) }
       }
-      return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
+      return { backendRef: p.id, comesFrom: 'config_file', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
     }
-    return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: null }
+    return { backendRef: p.id, comesFrom: 'config_file', llms: settingsModels(p), verifiedTime: null, trouble: null }
   }
 
   async function listModels(only?: string | null): Promise<ModelList[]> {

@@ -19,7 +19,7 @@ export type ModelOption = {
   llm: string | null        // the id it runs, when known
   about: string | null
   windowTokens: number | null    // its context window in tokens
-  cost: { input: number; output: number } | null   // dollars per million tokens
+  cost: { promptRate: number; replyRate: number } | null   // dollars per million tokens
   earlierVersions: boolean  // an earlier version, listed after the current ones
   seat: ModelSlot | null    // which of the provider's settings names it
   handle: string
@@ -27,7 +27,7 @@ export type ModelOption = {
 export type SetDefault = { setTo: string; llm: string | null; handle: string }
 export type ModelList = {
   backendRef: string
-  comesFrom: 'claude' | 'stock' | 'openrouter' | 'settings'
+  comesFrom: 'claude' | 'stock' | 'openrouter' | 'config_file'
   llms: ModelOption[]
   verifiedTime: number | null
   trouble: null | 'no_route'

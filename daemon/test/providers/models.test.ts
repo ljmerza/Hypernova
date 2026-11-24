@@ -159,9 +159,9 @@ test('parseCatalogue: the rows and their order', () => {
   const list = parseCatalogue({ data: CATALOGUE_ROWS })
   assert.deepEqual(list.map(o => o.setTo), ['anthropic/claude-fable-5.1', 'deepseek/deepseek-chat-v3:free', 'openai/gpt-5', 'openrouter/auto'])
   const by = (id: string) => list.find(o => o.setTo === id)!
-  assert.deepEqual([by('openai/gpt-5').setTo, by('openai/gpt-5').handle, by('openai/gpt-5').windowTokens, by('openai/gpt-5').cost], ['openai/gpt-5', 'GPT-5', 400000, { input: 1.25, output: 10 }])
+  assert.deepEqual([by('openai/gpt-5').setTo, by('openai/gpt-5').handle, by('openai/gpt-5').windowTokens, by('openai/gpt-5').cost], ['openai/gpt-5', 'GPT-5', 400000, { promptRate: 1.25, replyRate: 10 }])
   assert.deepEqual([by('openrouter/auto').handle, by('openrouter/auto').windowTokens, by('openrouter/auto').cost], ['Auto Router', 2000000, null])
-  assert.deepEqual([by('deepseek/deepseek-chat-v3:free').handle, by('deepseek/deepseek-chat-v3:free').windowTokens, by('deepseek/deepseek-chat-v3:free').cost], ['V3 (free)', 163840, { input: 0, output: 0 }])
+  assert.deepEqual([by('deepseek/deepseek-chat-v3:free').handle, by('deepseek/deepseek-chat-v3:free').windowTokens, by('deepseek/deepseek-chat-v3:free').cost], ['V3 (free)', 163840, { promptRate: 0, replyRate: 0 }])
   assert.deepEqual([by('anthropic/claude-fable-5.1').handle, by('anthropic/claude-fable-5.1').windowTokens, by('anthropic/claude-fable-5.1').cost], ['Claude Fable 5.1', 1000000, null])
   for (const o of list) {
     assert.equal(o.llm, o.setTo)
@@ -179,7 +179,7 @@ test('parseCatalogue: fallbacks, limits, odd entries', () => {
     { id: 'u/', created: 'x' },
   ] })
   assert.deepEqual(list.map(o => [o.setTo, o.handle, o.windowTokens, o.cost]), [
-    ['t/trim', 'trim', null, { input: 3, output: 15 }],
+    ['t/trim', 'trim', null, { promptRate: 3, replyRate: 15 }],
     ['noslash', 'noslash', null, null],
     ['u/', 'u/', null, null],
     ['v/plain', 'plain', 12, null],
@@ -198,7 +198,7 @@ test('settingsModels and mergeLists: the table', () => {
     [null, 'GPT-5', 'openai/gpt-5', 'default', 400000],
     ['sonnet', 'claude-sonnet-4.5', 'anthropic/claude-sonnet-4.5', 'sonnet', null],
   ])
-  assert.deepEqual(own[0]!.cost, { input: 1.25, output: 10 })
+  assert.deepEqual(own[0]!.cost, { promptRate: 1.25, replyRate: 10 })
   assert.equal(own[1]!.cost, null)
   assert.deepEqual(mergeLists(own, known).map(o => o.llm), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5', 'z-ai/glm-5'])
   assert.deepEqual(settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: {} }).map(o => [o.setTo, o.handle, o.llm, o.seat, o.windowTokens]), [[null, 'Default', null, 'default', null]])
@@ -418,7 +418,7 @@ test('OpenRouter: a failed catalogue keeps the last good one with unreachable, r
   assert.equal(s.fetch.calls.length, 5)
 })
 
-test('OpenRouter without a usable address: settings, unreachable, nothing sent', async () => {
+test('OpenRouter without a usable address: config_file, unreachable, nothing sent', async () => {
   const s = stand([
     { ...OR, id: 'a', baseUrl: null },
     { ...OR, id: 'b', baseUrl: 'https://user:pass@openrouter.ai/api' },
@@ -427,7 +427,7 @@ test('OpenRouter without a usable address: settings, unreachable, nothing sent',
   const lists = await s.m.listModels()
   assert.equal(s.fetch.calls.length, 0)
   for (const l of lists) {
-    assert.deepEqual([l.comesFrom, l.trouble, l.verifiedTime], ['settings', 'no_route', null])
+    assert.deepEqual([l.comesFrom, l.trouble, l.verifiedTime], ['config_file', 'no_route', null])
     assert.deepEqual(l.llms.map(o => o.llm), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5'])
   }
   assert.equal(s.m.catalogueUrl(OR_BASE)?.href, CAT_URL)
@@ -438,7 +438,7 @@ test('a custom provider’s list is its settings; every list in the providers’
   const s = stand([SUB, GW, OR])
   s.m.noteClaudeModels(CC_2_1_302)
   const lists = await s.m.listModels()
-  assert.deepEqual(lists.map(l => [l.backendRef, l.comesFrom]), [['anthropic', 'claude'], ['gw', 'settings'], ['or', 'openrouter']])
+  assert.deepEqual(lists.map(l => [l.backendRef, l.comesFrom]), [['anthropic', 'claude'], ['gw', 'config_file'], ['or', 'openrouter']])
   const gw = lists[1]!
   assert.deepEqual([gw.trouble, gw.verifiedTime], [null, null])
   assert.deepEqual(gw.llms.map(o => [o.setTo, o.handle, o.llm, o.seat]), [[null, 'coder', 'local/coder', 'default'], ['haiku', 'small', 'small', 'haiku']])
