@@ -23,7 +23,7 @@ data class PluginsReply(val agent: String, val plugins: List<PluginRow>, val mar
             agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
             plugins = o.arr("extensions").mapObjects { p ->
                 val id = p.str("ref") ?: return@mapObjects null
-                PluginRow(id, p.str("handle") ?: id, p.str("marketplace"), p.str("release"), p.str("reach") ?: Mcp.USER, p.bool("isOn"), p.bool("hasConfig"), McpWire.strings(p.arr("mcpServers")), p.str("comesFrom"), p.str("problem"))
+                PluginRow(id, p.str("handle") ?: id, p.str("marketplace"), p.str("release"), p.str("reach") ?: Mcp.USER, p.bool("isOn"), p.bool("hasConfig"), McpWire.strings(p.arr("mcpServers")), p.str("comesFrom"), p.str("issue"))
             },
             marketplaces = o.arr("marketplaces").mapObjects { m ->
                 val name = m.str("handle") ?: return@mapObjects null

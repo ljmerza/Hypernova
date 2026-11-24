@@ -82,7 +82,7 @@ data class McpSetup(
                 timeout = o.int("waitLimit"),
                 hidden = o.int("notShown") ?: 0,
                 bearerEnv = o.str("bearerEnv"),
-                cwd = o.str("cwd"),
+                cwd = o.str("workFolder"),
                 toolsOn = McpWire.strings(o.arr("toolsOn")),
                 toolsOff = McpWire.strings(o.arr("toolsOff")),
                 startupTimeout = o.int("startupTimeout"),

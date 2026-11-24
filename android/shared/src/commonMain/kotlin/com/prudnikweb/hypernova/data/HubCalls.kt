@@ -10,6 +10,7 @@ import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.files.FolderPage
 import com.prudnikweb.hypernova.data.files.OpenedFile
 import com.prudnikweb.hypernova.data.activity.Period
+import com.prudnikweb.hypernova.data.activity.ReportParser
 import com.prudnikweb.hypernova.data.files.ResumePoint
 import com.prudnikweb.hypernova.data.files.parseFolderPage
 import org.json.JSONArray
