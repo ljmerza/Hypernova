@@ -5677,3 +5677,56 @@ The owner, 2026-11-23: "yes", to this batch: the prose the docs pass of 2026-11-
    "/rate-limit-options" menu) and the daemon's own messages. In LINUX: the two commands blocks, a
    heading, the hn table's header row (the writer picked the same two words), and two
    troubleshooting rows that are the doctor's words and their commands.
+
+## The wire rename, daemon part B2b: agents, Codex, providers, account, usage, resume, SDK (2026-11-24)
+
+Batch B2b of the wire rename (plan and table in the job's `wire-plan/`, not in the repository). Every name
+comes from `mapping.tsv`; files on disk keep their keys and words.
+
+1. **Where the rename happens.** A module that builds what clients see renames it there: the account
+   view and its message, agents, workflows and background commands, an agent's events answer, Codex's
+   state, models and refusals, the usage strips, provider checks, balances and model lists, the
+   carrying-on view inside a stopped session, the activity report and its period words, the to-do
+   list, rewind's answer, the slash list, and the env, raw settings, plugins, skills and rule-list
+   routes. The server's own records stay as they are: the transcript reader's events (`Ev`), the
+   queue entries, a session's record and its `blocked`, the account notes. Those are turned into the
+   wire's names on the way out by B2a's session and event views.
+2. **Disk shapes apart from wire shapes.** `account.json`, `resume.json`, the probe's files, the
+   activity store, `context-windows.json`, `codex-threads.json`, `codex-state.json` and the env, raw
+   and rules undo records keep today's keys and words. Where a record used to be written in the view's
+   own shape (the account), the sealed writer gave the file its own type, and tests prove a file in
+   today's shape is read and every file written holds only today's words.
+3. **Sealed CHANGE runs**, one after another, each behaviour-only with the job's rows of the table and
+   the expected fixtures as data: account-server 5–7, agents-shells 2, agents-board 2, agents-files 1,
+   codex-server 2–3 (its `work/` re-synced from the repo first, with `tokens.ts` given), codex-tokens-v2
+   1, usage-session 3, providers-models 1, resume-v2 3–4, usage-pace 1, usage-probe 2, activity-server
+   3, rewind-todos 1, sdk-server 2, chat-tests 2, resume-server 2 (its old tracker retired), runner-server
+   2, agents-tests 2, account-tests 1. Every copy-in changed only import lines (and the repo's notice
+   line and the test data paths that already differed); each job's mapping was first proven by
+   reproducing the repo's copy byte for byte. Stand-ins in test-only jobs were updated by hand to the
+   new shapes; they stay in nebrio-clean.
+4. **Audits.** All runs' tool calls were checked (paths under `/job`; no `claude`, `/opt`, network
+   tools or real home folders). One breach with no exposure: account-server's CHANGE-6 run read its own
+   spilled tool output under `/home/sealed/.claude/projects/…/tool-results/` with `cat` and `tail`.
+   It held only that command's output on `/job` files, no credentials; every later prompt says to rerun
+   with less output instead. One flagged line in activity-server's run was the word `claude` inside a
+   Python script's text, not a program run.
+5. **Mapping additions** (`wiremap.py`, then `build` and `expected`; the expected fixtures didn't
+   change): enum words the daemon's types send where no fixture shows them, named by the same word list:
+   `Agent.status` error; `Workflow.status` done, error; `Shell.status` done; `Account.state` unknown;
+   `Account.login.state` failed; `Account.reason` ended, org_disabled, out_of_credits, spend_cap,
+   api_credit; `SessionUsage.usageSource` stale; `ProviderCheck.state` limited; `Resume.state` off,
+   ready; `Session.blocked.resume.state` armed, ready; `Resume.why` and `Session.blocked.resume.why`
+   (setting, far, repeated, exited, slept, dropped, no_reset, back; cancelled); `Resume.by` hypernova;
+   `Session.blocked.kind` no_credit, logged_out, no_subscription, on_hold.
+6. **Left as the table has them** (no row, so the word stays): `Provider.state` limited, a model
+   row's `cost.input`/`cost.output`, a model list's `settings` source, the raw file's `missing`, the
+   rule change's `op` and `list` words, and the query parameters the table doesn't list
+   (`agent`, `folder` and `scope` on the env, raw, rules and form routes).
+7. **Not done in this batch** (handed back): the rest of the fork's own files (agent settings, the
+   settings form and edits, agent updates, Claude's status, the MCP routes and views, usage-api, aside,
+   charts, why, always, keep-default, queue-edit, claude-agents, spinner and switch links, hooks.ts,
+   runner.ts, models.ts, activity-link, usage-probe.ts), their tests, and the e2e test jobs
+   probe-tests and routes-tests. The jobs hooks-server, normalize-server, normalize-v2, fakes-claude,
+   fakes-codex, fakes-provider, daemon-util and wsl-tests hold only Claude Code's, Codex's, a provider's
+   or the server's own names and needed no run.
