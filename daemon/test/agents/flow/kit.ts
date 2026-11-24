@@ -419,11 +419,11 @@ export { delay }
 // Board and record lookups
 
 export function agentOn(s: Sess, agentId: string) {
-  return s.srv.agents.listAgents(s.id).agents.find((x) => x.id === agentId)
+  return s.srv.agents.listAgents(s.id).workers.find((x) => x.ref === agentId)
 }
 
 export function workflowOn(s: Sess, runId: string) {
-  return s.srv.agents.listAgents(s.id).workflows.find((x) => x.id === runId)
+  return s.srv.agents.listAgents(s.id).pipelines.find((x) => x.ref === runId)
 }
 
 /** The session's count of running agents, as its record says. */
