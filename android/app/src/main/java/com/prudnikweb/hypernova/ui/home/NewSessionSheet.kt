@@ -679,7 +679,7 @@ private fun nsxWhy(context: Context, account: Account, server: String, now: Long
 }
 
 /** The server's name for a seven-day limit window. */
-private const val WEEK = "seven_day"
+private const val WEEK = "weekly_window"
 
 /** The prompt box with, while the microphone is open, the voice panel over it. */
 @Composable

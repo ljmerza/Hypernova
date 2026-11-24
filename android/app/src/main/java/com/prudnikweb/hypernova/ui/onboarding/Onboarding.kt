@@ -106,11 +106,12 @@ private const val OnbArmMillis = 600L
 /** How long Done shows before it hands on by itself. */
 private const val OnbDoneMillis = 3_200L
 
-/** The wait the server means when it doesn't say (too_many_tries). */
+/** The wait the server means when it doesn't say (attempts_used_up). */
 private const val OnbDefaultWaitSeconds = 600
 
-private const val OnbCodeClosed = "pairing_closed"
-private const val OnbCodeTooMany = "too_many_tries"
+/** The server's refusal codes: it isn't showing a code; too many wrong codes. */
+private const val OnbCodeClosed = "linking_off"
+private const val OnbCodeTooMany = "attempts_used_up"
 
 /** How strongly the page's colour lies over the star chart. */
 private const val OnbDimOnboarding = 0.5f
