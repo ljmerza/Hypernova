@@ -79,7 +79,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.id === id) as any
+const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
 const screenOf = async (tid: string) => (await termScreen(tid))?.text ?? ''
 
 // As the phone's ServerFiles.forSend makes them: the mentions, then a blank line and the words; with no words, the
@@ -97,20 +97,20 @@ test('real Claude Code: files sent as mentions, with or without words, go to Cla
     const id = createSharedSession({ cwd: proj, prompt: `${T} start`, permissionMode: 'default', extraArgs: QUIET })
     await until(`${name}: its terminal at rest`, () => {
       scanTerms()
-      return termOf(id) != null && view(id)?.state === 'idle'
+      return termOf(id) != null && view(id)?.condition === 'resting'
     })
     const tid = termOf(id)!
     await until(`${name}: its box`, async () => boxLines((await screenOf(tid)).split('\n')) != null, 30_000)
     await sleep(800)
     const before = asked.length
-    const r = await call('POST', `/v1/sessions/${id}/prompt`, { text })
+    const r = await call('POST', `/api/chats/${id}/say`, { content: text })
     let reached = true
     try {
       await until(`${name}: the provider asked with ${last}'s words`, () => asked.slice(before).some((m) => m.includes(files[last]!)), 20_000)
     } catch {
       reached = false
     }
-    const line = `${name}: route ${r.status} ${r.json?.error?.code ?? ''} ${r.json?.error?.reason ?? ''} | reached Claude: ${reached}`.replace(/\s+\|/, ' |')
+    const line = `${name}: route ${r.status} ${r.json?.refusal?.cause ?? ''} ${r.json?.refusal?.obstacle ?? ''} | reached Claude: ${reached}`.replace(/\s+\|/, ' |')
     console.log(line)
     if (!reached) console.log(`${name}: the screen\n${await screenOf(tid)}`)
     seen.push(line)

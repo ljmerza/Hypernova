@@ -108,7 +108,7 @@ test('a holder started by the old code keeps working after the new daemon takes 
   const on: Record<string, (...x: any[]) => void> = {}
   const ws = { OPEN: 1, readyState: 1, bufferedAmount: 0, send: (d: unknown) => void got.push(String(d)), close: () => {}, on: (ev: string, f: (...x: any[]) => void) => void (on[ev] = f) }
   relayPhone(id, ws as any, 80, 24)
-  await until('the old holder’s snapshot on the phone', () => got.some((m) => m.includes('"snapshot"') && m.includes('STAND-IN-READY')))
+  await until('the old holder’s snapshot on the phone', () => got.some((m) => m.includes('"tty.screen"') && m.includes('STAND-IN-READY')))
 
   // A prompt typed by the old holder for the new daemon (caps from its hello).
   const typed = await typeInto(id, 'typed through the old holder', false, 'upgrade-1')
