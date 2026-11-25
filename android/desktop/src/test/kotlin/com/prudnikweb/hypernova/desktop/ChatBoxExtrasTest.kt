@@ -1,7 +1,15 @@
 package com.prudnikweb.hypernova.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.unit.Density
+import javax.imageio.ImageIO
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -148,6 +156,42 @@ class ChatBoxExtrasTest {
         box().performKeyInput { pressKey(Key.Tab) }
         waitForIdle()
         assertEquals("/compact ", ChatDrafts.of("s1"))
+    }
+
+    @Test fun aServersSkillsShowUnderItsNameAndAClickPutsTheFullNameIn() = runDesktopComposeUiTest(1400, 1000) {
+        d.ok(
+            "GET", "/api/shortcuts",
+            JSONObject().put(
+                "shortcuts",
+                JSONArray()
+                    .put(JSONObject().put("handle", "compact").put("about", "Compact the conversation").put("stock", true).put("argHint", "[instructions]"))
+                    .put(JSONObject().put("handle", "release-notes").put("about", "Write the notes").put("stock", false))
+                    .put(JSONObject().put("handle", "issue_tracker:triage").put("about", "Sorts the open issues by how urgent they are").put("stock", false).put("connector", "issue tracker"))
+                    .put(JSONObject().put("handle", "docs_v2:search").put("about", "Searches the team's design documents").put("argHint", "<words>").put("stock", false).put("connector", "docs.v2")),
+            ),
+        )
+        // The owner's small text.
+        setContent {
+            val dens = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(dens.density, 0.85f)) { App(shell, reduced = true) }
+        }
+        pairedWith(d)
+        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        waitForIdle()
+        choose(name)
+        waitForIdle()
+        box().performTextInput("/")
+        until("the list") { runCatching { inPane("/issue_tracker:triage").assertIsDisplayed() }.isSuccess }
+        val issues = DesktopStrings.getString(Str.commands_connector, "issue tracker")
+        val docs = DesktopStrings.getString(Str.commands_connector, "docs.v2")
+        val order = listOf(word(Str.commands_yours), "/release-notes", docs, "/docs_v2:search", issues, "/issue_tracker:triage")
+        val tops = order.map { inPane(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        val dir = File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }
+        ImageIO.write(onAllNodes(isRoot()).onLast().captureToImage().toAwtImage(), "png", File(dir, "slash-mcp-skills-small.png"))
+        inPane("/issue_tracker:triage").performClick()
+        waitForIdle()
+        assertEquals("/issue_tracker:triage ", ChatDrafts.of("s1"))
     }
 
     @Test fun aCodexSessionHasNoList() = runDesktopComposeUiTest(1400, 1000) {

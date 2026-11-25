@@ -2201,7 +2201,7 @@ daemon doesn't know.
   folder, as does none.
 - **Body:** none
 - **Answer:**
-  `200 {commands: [{name, description, argumentHint, aliases: string[], builtin, terminal}]}`
+  `200 {commands: [{name, description, argumentHint, aliases: string[], builtin, terminal, connector?}]}`
 - **Refusals:** 409 `error` if Claude Code isn't installed, `sdk_missing` if its SDK is missing
   (see Claude Code's SDK); 502 `error` if Claude Code returned no list
 - **Rules:** for that folder, every slash command and skill that Claude Code makes available (its
@@ -2218,6 +2218,11 @@ daemon doesn't know.
   /mcp, /status…). The daemon keeps this list by hand in `commands/words.ts`, because Claude Code's
   list doesn't say how a command draws. A numbered picker like the one /model shows is not one of
   these: it is answered as `session.menu`.
+  **Skills from MCP servers** (Claude Code 2.1.332 and newer, in beta there) come in with the prompts, named
+  `prefix:skill`, the prefix being the server's name with every character other than a letter, a digit, `_` or
+  `-` made `_` (Claude Code's own rule). `connector`, only on such a skill, is the server's own name as its
+  status gives it (`issue tracker` for `issue_tracker:triage`), from the connected servers of that process; every
+  other entry has no `connector` key. A client sends the skill as `/` and its `name`.
 
 #### POST /v1/sessions/{id}/btw
 

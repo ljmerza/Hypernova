@@ -1778,7 +1778,15 @@ test('POST …/auto-continue and …/provider on a session another provider’s 
 })
 
 test('GET /v1/commands: Claude Code’s commands and skills in a project', async () => {
-  contract('rest-commands', await ok(get(`/api/shortcuts?workspace=${encodeURIComponent(cwd)}`)))
+  // With one MCP server up (fixtures/fake-claude-sdk.mjs): its skill carries the server's name as connector;
+  // its prompt, " (MCP)", carries none.
+  const marker = join(process.env.FAKE_AGENTS_DIR!, 'mcp-skills')
+  writeFileSync(marker, '')
+  try {
+    contract('rest-commands', await ok(get(`/api/shortcuts?workspace=${encodeURIComponent(cwd)}`)))
+  } finally {
+    rmSync(marker, { force: true })
+  }
 })
 
 // ── The connection, the device certificate and the Mac-only features ─────

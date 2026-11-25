@@ -287,6 +287,7 @@
     <string name="err_commands">The server didn\'t send its list of commands.</string>
     <string name="commands_yours">Your skills and commands</string>
     <string name="commands_builtin">Claude Code</string>
+    <string name="commands_connector">Skills from the MCP server %1$s</string>
     <string name="commands_loading">Getting commands from Claude Code…</string>
     <string name="commands_none">Nothing matches what you typed</string>
     <string name="command_label">Command</string>

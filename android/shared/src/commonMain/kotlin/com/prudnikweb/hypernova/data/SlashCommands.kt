@@ -9,7 +9,13 @@ import androidx.compose.runtime.mutableStateMapOf
 // Layout: the two data classes of the contract, then the four top-level functions, then the private
 // helpers (own-command set, name grammar, whitespace tests) and the private snapshot-state store.
 
-/** One entry of the list of commands the agent offers in a project. [name] and [aliases] have no slash. */
+/**
+ * One entry of the list of commands the agent offers in a project. [name] and [aliases] have no slash.
+ * [connector] is the name of the MCP server the command is a skill of, as the person named the server
+ * (for example `issue tracker`, with [name] then starting with a form of it such as `issue_tracker:`),
+ * or null for every other command. It changes no behaviour: such a command is found, compared, refined
+ * and stored like any other.
+ */
 @Immutable
 data class SlashCommand(
     val name: String,
@@ -18,6 +24,7 @@ data class SlashCommand(
     val aliases: List<String>,
     val builtin: Boolean,
     val terminal: Boolean = false,
+    val connector: String? = null,
 )
 
 /**
