@@ -435,8 +435,8 @@ const sessionRoutes = openSessionRoutes({
     const r = sending.checkScheduledStart({ directory: ns.folder, engine: ns.agent, askMode: ns.permissionMode, heading: ns.title }, confirmed)
     return r !== null && typeof r === 'object' ? { folder: r.directory, agent: r.engine, permissionMode: r.askMode, title: r.heading } : r
   },
-  // A scheduled message's files come as uploads (the later routes' rows); the sending piece reads a prompt's attachments.
-  attachedFiles: (body, known) => sending.attachedFiles(body !== null && typeof body === 'object' ? { attachments: body.uploads } : body, known),
+  // A scheduled message's files come as uploads (the later routes' rows), as a prompt's do: the sending piece reads them so.
+  attachedFiles: (body, known) => sending.attachedFiles(body, known),
   continuesIn: (id) => sending.continuesIn(id),
   tooLate: (id) => sending.tooLate(id),
   sharedTerminals: () => sending.sharedTerminals(),
