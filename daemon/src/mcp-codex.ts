@@ -40,7 +40,7 @@ export const useCodex = (s: Stand | null) => {
 export function codexBin(): string {
   const b = codexBinary()
   if (!b.path) throw new McpRefused(409, 'codex_missing', `Codex isn’t installed on this ${MACHINE}.`)
-  if (!b.ok) throw new McpRefused(409, 'codex_outdated', `The Codex on the ${MACHINE} is ${b.version ? `version ${b.version}` : 'an old one that doesn’t say its version'}. This needs ${CODEX_MIN} or newer, so update Codex there and try again.`, { version: b.version, min: CODEX_MIN })
+  if (!b.ok) throw new McpRefused(409, 'codex_outdated', `The Codex on the ${MACHINE} is ${b.version ? `version ${b.version}` : 'an old one that doesn’t say its version'}. This needs ${CODEX_MIN} or newer, so update Codex there and try again.`, { foundRelease: b.version, leastRelease: CODEX_MIN })
   return b.path
 }
 
