@@ -507,8 +507,8 @@ async function queue(host: SessionsHost, call: Call, id: string, raw: string, mo
         host.tooLate(where)
         throw refuse(404, 'no_queued', W.noQueued)
       case 'typing':
-        // `pending` has no row in the table: kept (NOTES.md, "Not in the table").
-        throw refuse(409, 'unsent_text', W.typing(host.machine), r.pending !== undefined ? { pending: r.pending } : undefined)
+        // The host's `pending` is answered as `unsentText` (the `Error` row, Change 3).
+        throw refuse(409, 'unsent_text', W.typing(host.machine), r.pending !== undefined ? { unsentText: r.pending } : undefined)
       case 'waiting':
         throw refuse(409, 'dialog_open', W.waitingQueue)
       case 'unreadable':

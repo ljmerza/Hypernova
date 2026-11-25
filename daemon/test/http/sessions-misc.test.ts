@@ -101,7 +101,7 @@ test('upcoming: remove and reopen in the session it continues in, percent-decode
   assert.deepEqual(r.fake.of('takeFromQueue'), [['s2', 'q:1', 'remove'], ['s2', 'q:2', 'edit'], ['s2', 'q_3', 'edit']])
   const refusals: [{ ok: false; code: string; pending?: string }, unknown][] = [
     [{ ok: false, code: 'gone' }, { status: 404, code: 'no_queued', message: 'That message isn’t queued any more: Claude has it.' }],
-    [{ ok: false, code: 'typing', pending: 'half a thou' }, { status: 409, code: 'unsent_text', message: 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', pending: 'half a thou' }],
+    [{ ok: false, code: 'typing', pending: 'half a thou' }, { status: 409, code: 'unsent_text', message: 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', unsentText: 'half a thou' }],
     [{ ok: false, code: 'typing' }, { status: 409, code: 'unsent_text', message: 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.' }],
     [{ ok: false, code: 'waiting' }, { status: 409, code: 'dialog_open', message: 'Claude is showing something in the terminal (a question or a menu). Answer it first.' }],
     [{ ok: false, code: 'unreadable' }, { status: 409, code: 'upcoming_unreadable', message: 'Claude Code’s queue holds a message whose words it didn’t log, so it can’t be taken apart here. Open the terminal to change it.' }],
