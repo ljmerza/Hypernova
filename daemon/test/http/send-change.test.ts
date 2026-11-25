@@ -38,16 +38,16 @@ describe('setSessionModel', () => {
     assert.equal(st.called('saveManaged').length, 1, 'unchanged record not saved again')
   })
   const typingFails = [
-    [{ reason: 'no_input' }, 'waiting', 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the model.', {}],
-    [{ reason: 'busy_input', text: 'abc' }, 'typing', 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', { pending: 'abc' }],
-    [{ reason: 'not_started' }, 'starting', 'The session is still starting. Try again in a moment.', {}],
-    [{ reason: 'not_sent' }, 'terminal_busy', 'The terminal didn’t answer. Try again in a moment.', {}],
+    [{ reason: 'no_input' }, 'dialog_open', 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the model.', {}],
+    [{ reason: 'busy_input', text: 'abc' }, 'unsent_text', 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', { unsentText: 'abc' }],
+    [{ reason: 'not_started' }, 'still_launching', 'The session is still starting. Try again in a moment.', {}],
+    [{ reason: 'not_sent' }, 'tty_occupied', 'The terminal didn’t answer. Try again in a moment.', {}],
   ] as const
-  for (const [typed, reason, words, more] of typingFails) {
-    test(`model typing fails: ${typed.reason} → busy ${reason}`, async () => {
+  for (const [typed, obstacle, words, more] of typingFails) {
+    test(`model typing fails: ${typed.reason} → busy ${obstacle}`, async () => {
       st.addSession({ ref: 's1', llm: 'x' }); st.terms.set('s1', 't1')
       st.host.typeAsking = async () => ({ typed: { ok: false, ...typed }, asked: null })
-      await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', words, { reason, ...more })
+      await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', words, { obstacle, ...more })
       assert.equal(st.sessions.get('s1')!.llm, 'x')
     })
   }
@@ -107,7 +107,7 @@ describe('the effort', () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     st.host.typeAsking = async () => ({ typed: { ok: false, reason: 'no_input' }, asked: null })
     const r = await door.send('POST', '/api/chats/s1/depth', { depth: 'low' })
-    assert.deepEqual(r.body.refusal, { cause: 'occupied', sentence: 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the effort.', reason: 'waiting' })
+    assert.deepEqual(r.body.refusal, { cause: 'occupied', sentence: 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the effort.', obstacle: 'dialog_open' })
   })
   test('the server’s run, a terminal not held, ended', async () => {
     st.addSession({ ref: 's1' }); st.sdk.add('s1')

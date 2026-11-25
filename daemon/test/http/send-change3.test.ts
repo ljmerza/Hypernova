@@ -51,7 +51,7 @@ describe('change 3: a new session', () => {
     assert.deepEqual(st.called('noteInbound'), [[{ deviceId: 'dev1', admin: false }, 'share']])
   })
   test('change 3: a new project and a Codex session are read under the new names', async () => {
-    await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { name: 'fresh', isRepo: false } })
+    await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { handle: 'fresh', isRepo: false } })
     assert.deepEqual(st.called('createProject'), [['fresh', false]])
     await door.send('POST', '/api/chats', { engine: 'codex', prompt: 'hi', workspacePath: st.projects, askMode: 'workspace-write', llm: 'gpt-a', depth: 'low', sendRef: 'c_1' })
     assert.deepEqual(st.called('createCodexSession')[0], [{ cwd: st.projects, prompt: 'hi', model: 'gpt-a', effort: 'low', mode: 'workspace-write', clientId: 'c_1' }])
@@ -74,7 +74,7 @@ describe('change 3: a prompt', () => {
   test('change 3: a prompt sent with a body in the new names is taken as before', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     const f = st.attachment('a.txt')
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '  hello  ', attachments: [f], overwrite: true, clientId: 'c-1', via: 'widget' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', via: 'widget' })
     // fixture rest-prompt: { chat, addedToUpcoming }
     assert.deepEqual(r, { status: 200, body: { chat: { ref: 's1', condition: 'resting', llm: null }, addedToUpcoming: false } })
     assert.deepEqual(st.called('typeInto'), [['t1', `hello\n[files: ${f}]`, true, 'c-1']])
@@ -82,7 +82,7 @@ describe('change 3: a prompt', () => {
   })
   test('change 3: park holds it while Claude waits; the answer names it parked (fixture rest-prompt-held)', async () => {
     st.addSession({ ref: 's1', condition: 'your_turn' }); st.terms.set('s1', 't1'); st.pending.add('s1')
-    const r = await door.send('POST', '/api/chats/s1/say', { text: 'hi', park: true, clientId: 'c1' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: 'hi', park: true, sendRef: 'c1' })
     assert.deepEqual(Object.keys(r.body), ['chat', 'addedToUpcoming', 'wasParked', 'parkedRef'])
     assert.deepEqual(r.body, { chat: st.host.sessionView('s1'), addedToUpcoming: true, wasParked: true, parkedRef: st.heldList[0]!.id })
     assert.deepEqual(st.called('hold'), [['s1', 'hi', 'c1']])
@@ -90,23 +90,23 @@ describe('change 3: a prompt', () => {
   test('change 3: a refusal comes back in the new shape with its new code', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1'); st.pending.add('s1')
     // The old `hold` is no longer read: it is refused, not held.
-    const r = await door.send('POST', '/api/chats/s1/say', { text: 'hi', hold: true })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: 'hi', hold: true })
     assert.deepEqual(r, { status: 409, body: { refusal: { cause: 'permit_open', sentence: 'Claude is waiting for your answer above. Answer it first.' } } })
     assert.equal(st.called('hold').length, 0)
     // Its extra fields take the `Error` rows' names.
     st.addSession({ ref: 's2' }); st.switched.set('s2', 's9')
-    assert.deepEqual(await door.send('POST', '/api/chats/s2/say', { text: 'hi' }),
+    assert.deepEqual(await door.send('POST', '/api/chats/s2/say', { content: 'hi' }),
       { status: 409, body: { refusal: { cause: 'moved_on', sentence: 'This conversation went on in another session. Write there.', nowIn: 's9' } } })
     // fixture rest-prompt-attachment-gone
-    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { text: 'x', attachments: ['/etc/passwd'] }),
+    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { content: 'x', uploads: ['/etc/passwd'] }),
       { status: 410, body: { refusal: { cause: 'upload_missing', sentence: 'An attached file is no longer on the Mac. Attach it again.' } } })
   })
   test('change 3: proceed after a limit reads `cause`', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
-    const r = await door.send('POST', '/api/chats/s1/proceed', { cause: 'limit' })
+    const r = await door.send('POST', '/api/chats/s1/proceed', { cause: 'cap_hit' })
     assert.deepEqual(r.body, { chat: st.host.sessionView('s1'), addedToUpcoming: false })
     assert.deepEqual(st.called('typeContinue'), [['continue please']])
-    await door.send('POST', '/api/chats/s1/proceed', { reason: 'limit' })
+    await door.send('POST', '/api/chats/s1/proceed', { reason: 'cap_hit' })
     assert.equal(st.called('typeContinue').length, 1, 'the old `reason` is not read')
   })
 })
