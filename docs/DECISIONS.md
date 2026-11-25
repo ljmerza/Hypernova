@@ -5926,3 +5926,39 @@ This fix-up made the source compile and agree with itself, under the one table.
 7. **Not done here:** about 980 type errors and the failures they stand for remain in `daemon/test/` (tests still in
    the old names: the agent settings, rules, env and raw pages, claude-agents, MCP, shells and monitors, carrying-on
    modes, login continuation and the end-to-end tests that read them); they are the next batch's.
+
+## The daemon's tests in the wire's names, part one (batch T1, 2026-11-25)
+
+Half of what fix-up D left: the tests of the agents' settings, rules, env and raw pages, claude-agents, MCP, usage,
+Codex and Claude Code's status, rewind, background work, the plugin pages and the Mac-only routes. Every name comes from
+`mapping.tsv`; each test was moved, never weakened: every assertion keeps its meaning, only the names it reads or sends.
+
+1. **How.** Routes under `/api/` with the `Protocol: 2` header (a test that proves a missing token is refused still
+   sends the header, so it still gets the 401 it asserts), bodies, answers, refusals (`refusal.cause`/`sentence`) and
+   live-feed topics in the table's names; the hub's session records and their condition words where a test sets or reads
+   them; the server's own in-process shapes (a settings form's internal row, a plan window, Claude Code's and Codex's own
+   output) left as they are. Test stand-ins for a host mirror the real one: the runner's goes through `own-names.ts` as
+   `runner.ts`'s does.
+2. **Daemon bugs the moved tests found** (fixed in the source, each with a test that fails before):
+   - A missing settings file's rule lists and JSON tab said `missing`; the table and the app say `absent`, and the app
+     showed them as unreadable (`agent-rules.ts`, `agent-raw.ts`).
+   - The rules in force sent `invalid` and `unreadable` for a broken or unreadable settings file; the app reads
+     `unusable` and `cannot_read` (`permission-rules.ts`).
+   - Every answer to a terminal menu from a phone came back `menu_moved` with nothing pressed: the terminal sessions
+     piece reads a pick as `selection`/`alternate`/`backOut`, its callers pass `choice`/`alt`/`cancel` (`terms.ts`
+     translates; batch T2 fixed the same, one is kept at the merge).
+   - The dialog route read the showing an answer is for as `shownAt`, the app sends `appearTime`, so the check that
+     refuses an answer meant for an earlier showing never ran (sealed CHANGE run http-sessions 4; the other body keys of
+     its routes were compared with the app's and agree).
+   - A plugin row's trouble went out as `problem` and an option's text as `description`; the app reads `issue` and `about`
+     (`agent-extras.ts`).
+3. **Table rows added** (`wiremap.py`, the batch T1 block; rebuilt from the wire-b2b tree, which still has the old
+   fixtures, after proving that rebuild reproduces the table byte for byte; the expected fixtures didn't change): the menu
+   body's `shownAt` → `appearTime`; `PermissionSource.state` `invalid` → `unusable`, `unreadable` → `cannot_read`; a plugin
+   row's `problem` → `issue`; a plugin option's `description` → `about`.
+4. **Sealed runs**, each audited (paths under `/job` only; no `claude`, `/opt`, network tools or real homes run): http-sessions
+   CHANGE-4 (after batch T2's CHANGE-3 was cherry-picked and `work/` proven equal to the repo; copied in with only import
+   lines changed), chat-tests CHANGE-3 (its stand-in `hub.ts` moved to the records' names by hand first; one flagged line
+   is the word claude in an assertion message, not a program; copied in byte for byte).
+5. **Left as it was:** `extras-e2e`'s built-in plugins assertion and the list after uninstall (lines 106 and 178), which the
+   built-in plugins change on wire-merge rewrites.
