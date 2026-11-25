@@ -179,6 +179,21 @@ export function ownView<T extends object>(r: T | undefined): T | undefined {
   })
 }
 
+/**
+ * A session as phones see it, for a piece that reads it in the server's own names and also hands it on as it is
+ * (the agent switch answers with the new session): reading `id` or `term` gives the session's `ref` and `tty` in
+ * those names, while its own keys, as JSON or anyone listing them sees them, stay the wire's.
+ */
+export function readableView<T extends object>(s: T): T {
+  return new Proxy(s, {
+    get(t, k, recv) {
+      if (k === RECORD) return t
+      if (typeof k === 'string' && Object.hasOwn(KEYS, k) && !(k in t)) return valueOut(k, (t as Obj)[KEYS[k]!])
+      return Reflect.get(t, k, recv)
+    },
+  })
+}
+
 // ── Asks and answers ────────────────────────────────────────────────────────────────────────────
 
 /** An ask as the hooks, the SDK runner and Codex make it (Claude Code's and the server's own names). */
