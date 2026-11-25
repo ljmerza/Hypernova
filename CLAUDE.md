@@ -125,7 +125,7 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 **Attachments** are saved in `<support>/attachments` for 30 days and reach Claude Code as `@"path"` mentions before the prompt (`daemon/src/attachments.ts`).
 
-**Mac:** no Mac app, but the server installs on one (`scripts/install-macos.sh`, `daemon/src/cli/launchd.ts`), and it has only run on GitHub's runners. `/v1/mac/*` keep their names, and Mac-only features answer as unavailable on Linux.
+**Mac:** no Mac app, but the server installs on one (`scripts/install-macos.sh`, `daemon/src/cli/launchd.ts`), and it has only run on GitHub's runners. On the wire the server is the `computer`, on either system (`/api/computer/*`, `Snapshot.computer`), and Mac-only features answer `feature_missing` on Linux.
 
 ## Working here
 

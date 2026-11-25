@@ -313,7 +313,7 @@ the "Get the app" page and to the phone's in-app update; it prefers an APK whose
 to a debug one. It also puts the latest GitHub release's APK into `<support>/android/` by itself
 when that release's versionCode (in its `hypernova-vX.Y.Z.json`) is higher than the one it hands
 out now. It checks 30 s after start and every 6 hours (`releaseCheck: false` switches this off),
-and connected phones are told about the new APK at once (`{t:"app"}`, docs/PROTOCOL.md).
+and connected phones are told about the new APK at once (`{topic:"latest_apk.changed"}`, docs/PROTOCOL.md).
 
 **Without the key:** `:app:distRelease` refuses, while `./gradlew :app:assembleRelease` still gives
 you a release APK, signed with your own debug key and with a warning that it must not be handed
