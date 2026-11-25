@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Problem
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
@@ -80,7 +81,7 @@ internal fun ServerSwitcher(
             }
         }
         for (s in servers) {
-            ServerRow(s.name, s.state, s.needsYou, ticked = s.active && !all) {
+            ServerRow(s.name, s.state, s.needsYou, ticked = s.active && !all, problem = s.problem) {
                 onSwitch(s.id)
                 onDismiss()
             }
@@ -96,9 +97,13 @@ internal fun ServerSwitcher(
     }
 }
 
-/** One computer: the tick (or room for it), its name, its needs-you count in amber (the number alone), and its link as the chip says it. */
+/** One computer: the tick (or room for it), its name, its needs-you count in amber (the number alone), and its link as the chip says it
+ * (with its [problem], so a server out of step with this app says which side to update).
+ */
 @Composable
-private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boolean, label: String? = null, onClick: () -> Unit) {
+private fun ServerRow(
+    name: String, state: LinkState, needsYou: Int, ticked: Boolean, label: String? = null, problem: Problem? = null, onClick: () -> Unit,
+) {
     PickRow(
         onClick = onClick,
         onClickLabel = if (ticked) stringResource(R.string.servers_on_screen) else label ?: stringResource(R.string.servers_switch_label, name),
@@ -118,7 +123,7 @@ private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boo
         }
         Spacer(Modifier.width(8.dp))
         // The state in a word, as Settings' chip: the name is already the row's.
-        ConnectionChip(state)
+        ConnectionChip(state, problem = problem)
     }
 }
 
@@ -145,7 +150,7 @@ internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onD
                 Spacer(Modifier.width(12.dp))
                 HText(p.name, style = Type.body, color = if (p.enabled) HN.ink else HN.inkDim, maxLines = 1, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                ConnectionChip(p.state)
+                ConnectionChip(p.state, problem = p.problem)
             }
         }
     }

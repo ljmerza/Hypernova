@@ -494,7 +494,7 @@ fun SignInPanel(
             }
             login.state == "launching" -> LoadingLine(stringResource(R.string.signin_starting, mac))
             login.state == "wrapping_up" -> LoadingLine(stringResource(R.string.signin_finishing))
-            login.state == "failed" -> {
+            login.state == "broke" -> {
                 ErrorLine(login.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed))
                 WrappingButtons {
                     Button(stringResource(R.string.try_again), { start(login.onMac, login.console) })

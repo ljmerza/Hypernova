@@ -24,15 +24,15 @@ class RulesModelTest {
         val r = PermissionRulesWire.of(
             JSONObject(
                 """{"rulesInForce":{"managedOnly":false,"settingFiles":[
-                {"layer":"managed","settingsAt":"/etc/claude-code/managed-settings.json","condition":"fine","allow":[],"ask":[],"deny":["Bash(curl:*)"],"defaultMode":null,"additionalDirectories":[],"clipped":false},
-                {"layer":"session","settingsAt":null,"condition":"fine","allow":["WebFetch",7,""],"ask":[],"deny":[]},
+                {"layer":"org_policy","settingsAt":"/etc/claude-code/managed-settings.json","condition":"fine","allow":[],"ask":[],"deny":["Bash(curl:*)"],"defaultMode":null,"additionalDirectories":[],"clipped":false},
+                {"layer":"chat","settingsAt":null,"condition":"fine","allow":["WebFetch",7,""],"ask":[],"deny":[]},
                 {"layer":"somewhere","settingsAt":"/x","condition":"fine","allow":["X"]},
                 {"layer":"local","settingsAt":"$cwd/.claude/settings.local.json","condition":"unusable"},
                 {"layer":"user","settingsAt":"/home/u/.claude/settings.json","condition":"fine","allow":["Read"],"defaultMode":"plan","clipped":true}
                 ]}}""",
             ),
         )
-        assertEquals(listOf("managed", "session", "local", "user"), r.sources.map { it.source })
+        assertEquals(listOf("org_policy", "chat", "local", "user"), r.sources.map { it.source })
         assertEquals(listOf("WebFetch"), r.sources[1].allow)
         assertNull(r.sources[1].path)
         assertEquals(RuleSource.INVALID, r.sources[2].state)

@@ -23,7 +23,7 @@ class LaterContractTest {
     }
 
     @Test fun aNewSessionItemReadsItsFolderAndHasNoSession() {
-        val item = parseWaitingItems("[${fixture("rest-deferred-new-session").getJSONObject("item")}]").single()
+        val item = parseWaitingItems("[${fixture("rest-deferred-new-session").getJSONObject("planned")}]").single()
         assertEquals(null, item.sessionId)
         assertEquals("later-folder", item.newSession?.folderName)
         assertEquals("plan", item.newSession?.permissionMode)
@@ -53,7 +53,7 @@ class LaterContractTest {
     }
 
     @Test fun aMessageOfFilesAloneHasBlankWordsAndItsFile() {
-        val item = parseWaitingItems("[${fixture("rest-deferred-files-only").getJSONObject("item")}]").single()
+        val item = parseWaitingItems("[${fixture("rest-deferred-files-only").getJSONObject("planned")}]").single()
         assertEquals("", item.text)
         assertEquals(listOf("shot.png"), parseLaterFiles(JSONArray().put(fixture("rest-deferred-files-only").getJSONObject("planned")).toString())[item.id]?.map { it.name })
     }

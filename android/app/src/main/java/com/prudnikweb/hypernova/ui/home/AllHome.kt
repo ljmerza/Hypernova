@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Problem
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.Session
@@ -45,7 +46,7 @@ class HomeCard<H>(
 }
 
 /** A row of the New session server picker: [enabled] only while it's linked (folders and models come from it). */
-data class ServerPick(val id: String, val name: String, val state: LinkState, val enabled: Boolean)
+data class ServerPick(val id: String, val name: String, val state: LinkState, val enabled: Boolean, val problem: Problem? = null)
 
 object AllHome {
     /**
@@ -85,5 +86,5 @@ object AllHome {
 
     /** The New session picker's rows: every paired computer in the switcher's order, only a linked one to pick. */
     fun picks(servers: List<ServerStatus>): List<ServerPick> =
-        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == LinkState.Connected) }
+        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == LinkState.Connected, problem = it.problem) }
 }

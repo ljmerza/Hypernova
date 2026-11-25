@@ -85,7 +85,7 @@ class SettingsNavigationTest {
 
     private fun pair(name: String, sessions: List<JSONObject> = emptyList()): FakeDaemon {
         val d = FakeDaemon(name).also(daemons::add)
-        d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("mac").put("browsing", JSONObject().put("openBeyondWorkspaces", false)) }
+        d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", false)) }
         Core.paired(Pairing(d.base, "tok-$name", name, "m-$name", "dev-$name"))
         val deadline = System.nanoTime() + 10_000_000_000
         while (!Core.allHubs.all { it.link.state == LinkState.Connected && it.synced }) {
@@ -283,7 +283,7 @@ class SettingsNavigationTest {
         settingsTab()
         val claude = "claude"
         for (r in listOf(
-            Route.ServerSettings(Core.activeId!!), Route.Providers, Route.ProviderEdit(null, "custom"), Route.AgentSettings(claude),
+            Route.ServerSettings(Core.activeId!!), Route.Providers, Route.ProviderEdit(null, "self_hosted"), Route.AgentSettings(claude),
             Route.McpServers(claude), Route.McpServerPage(claude, "m", "user", null), Route.McpEdit(claude, null, null, null),
             Route.Plugins(claude), Route.PluginPage(claude, "p@m", "user", null, true), Route.PluginBrowse(claude, null),
             Route.Skills(claude), Route.AgentEnv(claude), Route.AgentRaw(claude),
@@ -428,7 +428,7 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         settingsTab()
-        val form = Route.ProviderEdit(null, "custom")
+        val form = Route.ProviderEdit(null, "self_hosted")
         push(vm, form)
         rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("typed name")
         rule.waitForIdle()
@@ -502,7 +502,7 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         settingsTab()
-        push(vm, Route.ProviderEdit(null, "custom"))
+        push(vm, Route.ProviderEdit(null, "self_hosted"))
         val up = 280.dp
         val page = rule.onRoot().getBoundsInRoot().bottom
         val bar = tab(R.string.settings).getBoundsInRoot()

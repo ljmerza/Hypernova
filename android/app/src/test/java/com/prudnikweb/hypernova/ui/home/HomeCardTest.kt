@@ -84,26 +84,26 @@ class HomeCardTest {
             session(state, phase, null).copy(origin = origin, term = term, agentsRunning = agents)
         val link = TermLink("t1", mac = 1, phone = 0)
         // The card in the owner's report: idle in a shared terminal, no job.
-        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal", link)))
-        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "hypernova", link)))
+        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "tty", link)))
+        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "this_app", link)))
         // Idle in a terminal Hypernova doesn't hold: offered. An older server can't, and it says why;
         // a newer one takes it to History and leaves that terminal open (owner, 2026-11-10).
-        assertEquals(DeleteKind.OpenElsewhere, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal")))
-        assertEquals(DeleteKind.LeaveOpen, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal").copy(removeLeavesOpen = true)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Working, Phase.Working, "terminal").copy(removeLeavesOpen = true)))
-        assertTrue(MenuOffer.of(plain(SessionState.Idle, Phase.Idle, "terminal").copy(removeLeavesOpen = true)).delete)
+        assertEquals(DeleteKind.OpenElsewhere, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "tty")))
+        assertEquals(DeleteKind.LeaveOpen, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "tty").copy(removeLeavesOpen = true)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Working, Phase.Working, "tty").copy(removeLeavesOpen = true)))
+        assertTrue(MenuOffer.of(plain(SessionState.Idle, Phase.Idle, "tty").copy(removeLeavesOpen = true)).delete)
         // Nothing runs: a phone's session at rest, one a restart cut short (on Home still), one that failed.
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "hypernova")))
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal").copy(endedBy = "computer_restart")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "this_app")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "tty").copy(endedBy = "computer_restart")))
         // Ended, in History already: nothing to take it off.
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal")))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "hypernova")))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "tty")))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "this_app")))
         assertEquals(DeleteKind.None, DeleteKind.of(session(SessionState.Idle, Phase.Ended, null, AgentKind.CODEX)))
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Error, "hypernova")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Error, "this_app")))
         // At work, however it shows it: none.
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Working, Phase.Working, "terminal", link)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.NeedsYou, Phase.NeedsYou, "terminal", link)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal", link, agents = 2)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Working, Phase.Working, "tty", link)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.NeedsYou, Phase.NeedsYou, "tty", link)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "tty", link, agents = 2)))
         // A job, at rest or not, whose process runs or doesn't; ended, it can't be running.
         assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(SessionState.Idle, Phase.Idle, "j1", running = true)))
         assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(SessionState.Working, Phase.Working, "j1", running = true)))

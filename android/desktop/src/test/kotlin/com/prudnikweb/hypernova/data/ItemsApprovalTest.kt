@@ -34,8 +34,8 @@ class ItemsApprovalTest {
     }
 
     private val itemsTool = approval("p1")
-    private val itemsQuestion = approval("p1", kind = "question", toolName = "AskUserQuestion", summary = "Ask", input = emptyMap())
-    private val itemsPlan = approval("p1", kind = "plan", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
+    private val itemsQuestion = approval("p1", kind = "inquiry", toolName = "AskUserQuestion", summary = "Ask", input = emptyMap())
+    private val itemsPlan = approval("p1", kind = "proposal", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
 
     @Test fun mineFirst() {
         assertEquals(Resolution.AllowedSession, itemsRow("refuse", itemsTool, Resolved("closed", "terminal"), Resolution.AllowedSession).resolved)
@@ -70,12 +70,12 @@ class ItemsApprovalTest {
 
     @Test fun allowByKind() {
         assertEquals(Resolution.Allowed, itemsRow("grant", itemsTool).resolved)
-        assertEquals(Resolution.AllowedAlways, itemsRow("always", itemsTool).resolved)
+        assertEquals(Resolution.AllowedAlways, itemsRow("remember", itemsTool).resolved)
         assertEquals(Resolution.Allowed, itemsRow("grant").resolved)
         assertEquals(Resolution.Answered, itemsRow("grant", itemsQuestion).resolved)
-        assertEquals(Resolution.Answered, itemsRow("always", itemsQuestion).resolved)
+        assertEquals(Resolution.Answered, itemsRow("remember", itemsQuestion).resolved)
         assertEquals(Resolution.PlanApproved, itemsRow("grant", itemsPlan).resolved)
-        assertEquals(Resolution.PlanApproved, itemsRow("always", itemsPlan).resolved)
+        assertEquals(Resolution.PlanApproved, itemsRow("remember", itemsPlan).resolved)
     }
 
     @Test fun otherDecisions() {
@@ -113,7 +113,7 @@ class ItemsApprovalTest {
 
     @Test fun fullRowFromApproval() {
         val a = WApproval(
-            id = "p1", sessionId = ItemsFixtures.SESSION, createdAt = 1, expiresAt = 99, kind = "tool", toolName = "Edit",
+            id = "p1", sessionId = ItemsFixtures.SESSION, createdAt = 1, expiresAt = 99, kind = "call", toolName = "Edit",
             summary = "Edit: a.kt", input = mapOf("old_string" to "x", "new_string" to "y"), reason = "why not",
             canAlways = true, canSession = true, questions = emptyList(), plan = "p", agentId = null, agentLabel = null,
             autoDeny = true, alwaysRules = listOf("Edit(*)"), alwaysScope = "project",

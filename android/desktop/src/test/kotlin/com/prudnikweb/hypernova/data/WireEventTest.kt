@@ -148,7 +148,7 @@ class WireEventTest {
     // Change 4: a chart the host's real WChart.read can draw (the shape the server sends),
     // in the server's new names since Change 5 (wire contexts `Chart`, `Chart.series`).
     private val drawableChart =
-        """{"shape":"bars","heading":"Fruit","measure":null,"across":"fruit","captions":["pear","apple"],"timestamps":null,"series":[{"handle":"count","readings":[5,3]}],"stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":0}"""
+        """{"shape":"bars","heading":"Fruit","measure":null,"across":"fruit","captions":["pear","apple"],"timestamps":null,"series":[{"handle":"count","readings":[5,3]}],"stacked":false,"ratioScale":false,"highlights":[],"remainder":null,"leftOut":0}"""
 
     @Test fun toolChartObject() {
         val chart = drawableChart

@@ -48,7 +48,7 @@ class FilesLiveTest {
     @After fun tearDown() = rig.close()
 
     private fun connect() {
-        daemon.snapshot = snapshot(sessions = listOf(session("s1"))) { getJSONObject("mac").put("workspacesBase", "/home/me/Projects") }
+        daemon.snapshot = snapshot(sessions = listOf(session("s1"))) { getJSONObject("computer").put("workspacesBase", "/home/me/Projects") }
         rig.connect()
     }
 
@@ -73,9 +73,9 @@ class FilesLiveTest {
 
     @Test fun aFolderTheMacWontOpenIsAFileFailureWithItsCodeAndSetting() {
         connect()
-        daemon.on("GET", "/api/listing") { refusal(403, "beyond_workspaces", "That folder is outside your projects.") { put("projectsRoot", "/home/me/Projects").put("preference", "openBeyondWorkspaces") } }
+        daemon.on("GET", "/api/listing") { refusal(403, "beyond_workspaces", "That folder is outside your projects.") { put("workspacesBase", "/home/me/Projects").put("preference", "openBeyondWorkspaces") } }
         val f = rig.call { rig.hub.files("/etc") }.exceptionOrNull() as FileRefused
-        assertEquals("outside_projects", f.refusal.code)
+        assertEquals("beyond_workspaces", f.refusal.code)
         assertEquals(403, f.refusal.status)
         val p = troubleOf(f)
         assertEquals(TroubleKind.OutsideProjects, p.kind)
@@ -91,12 +91,12 @@ class FilesLiveTest {
 
     @Test fun aFileTheServerOnlyShowsSaysSoAndOthersDont() {
         connect()
-        daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setHeader("X-Hypernova-View-Only", "1").setBody("# Plan\n") }
+        daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setHeader("Watch-Only", "1").setBody("# Plan\n") }
         assertTrue(rig.call { rig.hub.file("/home/me/.codex/plans/handoff.md") }.getOrThrow().viewOnly)
         daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setBody("# Readme\n") }
         assertFalse(rig.call { rig.hub.file("/home/me/Projects/files-demo/README.md") }.getOrThrow().viewOnly)
         // Too large to show, and no download either: the refusal says so.
-        daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("size", 30_000_000L).put("max", 20_971_520L).put("viewOnly", true) } }
+        daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("byteCount", 30_000_000L).put("upper", 20_971_520L).put("viewOnly", true) } }
         assertTrue(troubleOf(rig.call { rig.hub.file("/home/me/.codex/plans/huge.md") }.exceptionOrNull()).viewOnly)
     }
 
@@ -111,7 +111,7 @@ class FilesLiveTest {
         assertEquals("/home/me/Projects/files-demo/README.md", pathOf(r))
         assertFalse("viewing isn't a download", r.query.contains("asFile=1"))
         // Too big to view: the sizes come with the refusal.
-        daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("size", 90_000_000L).put("max", 32_000_000L) } }
+        daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("byteCount", 90_000_000L).put("upper", 32_000_000L) } }
         val big = troubleOf(rig.call { rig.hub.file("/home/me/Projects/big.bin") }.exceptionOrNull())
         assertEquals(TroubleKind.TooBig, big.kind)
         assertEquals(90_000_000L, big.size)

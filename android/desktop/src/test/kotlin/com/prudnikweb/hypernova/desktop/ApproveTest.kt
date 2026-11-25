@@ -114,7 +114,7 @@ class ApproveTest {
         onNodeWithText(Ui.always_save.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val sent = lastAnswer("a1").json
-        assertEquals("always", sent.getString("verdict"))
+        assertEquals("remember", sent.getString("verdict"))
         assertEquals("project", sent.getString("reach"))
         assertEquals("Bash(npm test *)", sent.getJSONArray("policies").getString(0))
     }
@@ -132,7 +132,7 @@ class ApproveTest {
         onNodeWithText(Ui.always_save.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val sent = lastAnswer("a1").json
-        assertEquals("always", sent.getString("verdict"))
+        assertEquals("remember", sent.getString("verdict"))
         assertFalse(sent.has("policies"))
     }
 
@@ -165,7 +165,7 @@ class ApproveTest {
         choose("Migrate the payments table")
         onNodeWithText(Ui.deny.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("deny", lastAnswer("a1").json.getString("verdict"))
+        assertEquals("refuse", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun whileAnAnswerGoesItSaysSo() = runDesktopComposeUiTest(900, 700) {
@@ -196,7 +196,7 @@ class ApproveTest {
         onNodeWithText(Ui.allow.text()).assertDoesNotExist()
         onNodeWithText(Ui.deny.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("deny", lastAnswer("a1").json.getString("verdict"))
+        assertEquals("refuse", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun aMaskedCommandHasNoAllowAndShowsNoSecret() = runDesktopComposeUiTest(900, 700) {

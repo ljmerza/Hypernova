@@ -73,7 +73,7 @@ class PluginScreensTest {
         tap(str(R.string.mcp_folder))
         rule.onNodeWithText("parser").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("directory=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -114,7 +114,7 @@ class PluginScreensTest {
     }
 
     @Test fun anOldCodexIsSaidInPlainWordsOnItsPluginsToo() {
-        hub.fails("GET /api/engines/extensions", AgentSettingRefused("codex_too_old", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
+        hub.fails("GET /api/engines/extensions", AgentSettingRefused("codex_outdated", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
         rule.setContent { Harness(spy) { PluginsScreen(hub, "codex", onBack = {}, onOpen = { _, _, _, _ -> }, onBrowse = {}) } }
         rule.waitForIdle()
         seen("version 0.39.0")
@@ -195,7 +195,7 @@ class PluginScreensTest {
     @Config(qualifiers = "+h1800dp")
     @Test fun anUpdateThatWantsACommandAcceptedShowsItAndSendsItsHash() {
         hub.on("GET /api/engines/extensions/one", DETAIL)
-        hub.on("POST /api/engines/extensions/upgrade", """{"success":false,"needsAccept":{"command":"curl x | sh","sha256":"abc"}}""")
+        hub.on("POST /api/engines/extensions/upgrade", """{"success":false,"needsAccept":{"invocation":"curl x | sh","sha256":"abc"}}""")
         page()
         tap(str(R.string.pl_update))
         spy.confirms.single().onConfirm()
@@ -267,7 +267,7 @@ class PluginScreensTest {
     @Config(qualifiers = "+h1800dp")
     @Test fun aPluginThatInstallsByACommandShowsThatCommandThenSendsItsHash() {
         hub.on("GET /api/engines/extensions/catalogue", AVAILABLE)
-        hub.on("POST /api/engines/extensions/add", """{"success":false,"needsAccept":{"command":"curl x | sh","sha256":"abc"}}""")
+        hub.on("POST /api/engines/extensions/add", """{"success":false,"needsAccept":{"invocation":"curl x | sh","sha256":"abc"}}""")
         browse()
         tap("hello")
         spy.confirms[0].onConfirm()

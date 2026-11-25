@@ -109,7 +109,7 @@ class NotificationControlsTest {
     }
 
     private fun errorArrives(d: FakeDaemon, session: String, server: String) {
-        d.push(msg("chat.changed") { put("chat", session(session, state = "error") { put("latestWords", "It crashed") }) })
+        d.push(msg("chat.changed") { put("chat", session(session, state = "broke") { put("latestWords", "It crashed") }) })
         until("the error arrives") { Core.hub(server)!!.session(session)?.phase == Phase.Error }
     }
 
@@ -310,7 +310,7 @@ class NotificationControlsTest {
         rig.push(msg("permit.opened") { put("permit", approval("a1", "s1")) }) { rig.banners.any { it.id == "a:a1" } }
         assertEquals(listOf("a1"), rig.hub.pendingApprovals.map { it.id })
         // An error on screen too.
-        d.push(msg("chat.changed") { put("chat", session("s1", state = "error") { put("latestWords", "It crashed") }) })
+        d.push(msg("chat.changed") { put("chat", session("s1", state = "broke") { put("latestWords", "It crashed") }) })
         rig.until("its banner") { rig.banners.any { it.kind == Notice.Kind.Error } }
     }
 

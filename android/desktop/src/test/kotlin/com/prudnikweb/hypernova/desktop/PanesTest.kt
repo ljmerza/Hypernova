@@ -229,7 +229,7 @@ class PanesTest {
         d.snapshot = snapshot(
             "z2",
             sessions = sessions() + session("s5", state = "resting", title = "Resting") {
-                put("heldUp", JSONObject().put("kind", "cap_hit").put("content", "You've hit your session limit").put("refillTime", System.currentTimeMillis() + 3_600_000))
+                put("heldUp", JSONObject().put("cause", "cap_hit").put("content", "You've hit your session limit").put("refillTime", System.currentTimeMillis() + 3_600_000))
             },
         )
         up()

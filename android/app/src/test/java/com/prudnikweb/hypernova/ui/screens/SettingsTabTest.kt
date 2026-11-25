@@ -109,7 +109,7 @@ class SettingsTabTest {
 
     private fun linked() = until("every server linked") { Core.allHubs.isNotEmpty() && Core.allHubs.all { it.link.state == LinkState.Connected && it.synced } }
 
-    private fun JSONObject.files(on: Boolean) = apply { getJSONObject("mac").put("browsing", JSONObject().put("openBeyondWorkspaces", on)) }
+    private fun JSONObject.files(on: Boolean) = apply { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", on)) }
 
     private fun show(): HubViewModel {
         val vm = HubViewModel(AndroidCore.app)
@@ -488,7 +488,7 @@ class SettingsTabTest {
         assertEquals(null, SettingsJump.asked)
     }
 
-    private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("present", true).put("release", "2.1.317").put("hasAgentKit", true).put("agents", true).put("loginContinue", on)) }
+    private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("present", true).put("release", "2.1.317").put("hasAgentKit", true).put("asJobs", true).put("loginContinue", on)) }
     private fun FakeDaemon.takesLoginContinue() = on("POST", "/api/claude-engine") { r -> json(200, JSONObject().put("claude", JSONObject().put("present", true).put("loginContinue", r.json.getBoolean("loginContinue")))) }
 
     @Test fun continueAfterSigningInIsAServersOwnSwitch() {

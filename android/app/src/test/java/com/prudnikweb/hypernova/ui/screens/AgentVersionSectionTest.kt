@@ -124,7 +124,7 @@ class AgentVersionSectionTest {
         rule.waitForIdle()
         val sent = hub.calls.single { it.startsWith("POST") }
         assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
-        assertEquals(setOf("agent", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
+        assertEquals(setOf("engine", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
         seen("Claude Code is now 2.1.320, was 2.1.316.")
     }
 
@@ -165,7 +165,7 @@ class AgentVersionSectionTest {
     @Test fun whileItRunsThereIsNoButtonAndItShowsItsLastLines() {
         // Past the first look it's ended, so this page's asking again stops by itself.
         rule.mainClock.autoAdvance = false
-        hub.look = Result.success(checked { put("chore", job("running", null, "Installing update...")) })
+        hub.look = Result.success(checked { put("chore", job("in_flight", null, "Installing update...")) })
         open()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
@@ -177,7 +177,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun itAsksAgainWhileItRunsAndShowsHowItEnded() {
-        hub.look = Result.success(checked { put("chore", job("running", null, "working")) })
+        hub.look = Result.success(checked { put("chore", job("in_flight", null, "working")) })
         rule.mainClock.autoAdvance = false
         open()
         rule.mainClock.advanceTimeBy(500)
@@ -193,7 +193,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun aFailureIsPlainAndWhatItSaidOpensOnRequest() {
-        hub.look = Result.success(checked { put("chore", job("failed", "Claude Code’s update didn’t finish. It’s still 2.1.316.", "npm ERR! code EACCES")) })
+        hub.look = Result.success(checked { put("chore", job("broke", "Claude Code’s update didn’t finish. It’s still 2.1.316.", "npm ERR! code EACCES")) })
         open()
         seen("didn’t finish")
         gone("npm ERR!")
@@ -205,7 +205,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun versionUnchangedIsSaidAsTheServerSaysIt() {
-        hub.look = Result.success(checked { put("chore", job("unchanged", "Claude Code is still 2.1.316: the update changed nothing.")) })
+        hub.look = Result.success(checked { put("chore", job("as_before", "Claude Code is still 2.1.316: the update changed nothing.")) })
         open()
         seen("the update changed nothing")
         gone(str(R.string.av_output_show))
@@ -213,7 +213,7 @@ class AgentVersionSectionTest {
 
     @Test fun aRefusalKeepsItsWords() {
         hub.look = Result.success(checked())
-        hub.updated = Result.failure(AgentSettingRefused("update_running", "Claude Code is already updating here."))
+        hub.updated = Result.failure(AgentSettingRefused("upgrade_under_way", "Claude Code is already updating here."))
         open()
         tap(R.string.av_update, "2.1.320")
         spy.confirms.single().onConfirm()

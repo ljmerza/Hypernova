@@ -105,7 +105,7 @@ data class WChart(
                 times = times,
                 series = series,
                 stacked = o.opt("stacked") == true,
-                log = o.opt("journal") == true,
+                log = o.opt("ratioScale") == true,
                 marks = marks,
                 rest = number(o.opt("remainder"))?.takeIf { it > 0 },
                 leftOut = number(o.opt("leftOut"))?.toInt()?.coerceAtLeast(0) ?: 0,

@@ -35,7 +35,7 @@ private const val TOOLS = "GET /api/chats/${Samples.ZETA}/tool-servers/connected
 
 private fun row(name: String, status: String, actions: String, more: String = "") =
     """{"handle":"$name","standing":"$status","comesFrom":"local","toolCount":${if (status == "linked") 2 else "null"},"actions":[$actions],"signIn":false$more}"""
-private val CONNECTED = row("many", "linked", "\"reconnect\",\"switch_off\"", ""","connectVia":"stdio","command":"uvx"""")
+private val CONNECTED = row("many", "linked", "\"reconnect\",\"switch_off\"", ""","connectVia":"stdio","launcher":"uvx"""")
 private val BROKEN = row("broken", "broke", "\"reconnect\",\"switch_off\"")
 private fun reply(kind: String, vararg rows: String, live: Boolean = true, agent: String = "claude", more: String = "") =
     """{"engine":"$agent","category":"$kind","fromRunning":$live,"directory":"f1","connections":[${rows.joinToString(",")}]$more}"""
@@ -152,7 +152,7 @@ class McpTabTest {
     @Test fun offForNewSessionsIsSaidAndKeepOnOnlySaysThat() {
         val off = row("many", "linked", "\"switch_on\",\"switch_off\"", ""","offForNew":true""")
         hub.on(GET, reply("tty", off))
-        hub.on(POST, acted("switch_on", "many", "new_sessions", null, reply("tty", CONNECTED)))
+        hub.on(POST, acted("switch_on", "many", "new_chats", null, reply("tty", CONNECTED)))
         open()
         seen(str(R.string.smt_off_for_new))
         tap(str(R.string.smt_keep_on))
@@ -199,7 +199,7 @@ class McpTabTest {
     @Test fun atRestItSaysNothingIsConnectedOffersNoReconnectAndCountsFromItsNextTurn() {
         val still = row("many", "linked", "\"switch_off\"")
         hub.on(GET, reply("remainder", still, row("waits", "queued_up", ""), live = false))
-        hub.on(POST, acted("switch_off", "many", "next_turn", null, reply("remainder", row("many", "disabled", "\"switch_on\""), live = false)))
+        hub.on(POST, acted("switch_off", "many", "following_round", null, reply("remainder", row("many", "disabled", "\"switch_on\""), live = false)))
         open()
         seen(str(R.string.smt_note_rest))
         gone(str(R.string.mcp_reconnect))
@@ -220,7 +220,7 @@ class McpTabTest {
     }
 
     @Test fun anEndedSessionHasNoActionsEither() {
-        hub.on(GET, reply("ended", row("many", "linked", ""), live = false))
+        hub.on(GET, reply("over", row("many", "linked", ""), live = false))
         open()
         seen(str(R.string.smt_note_ended))
         gone(str(R.string.mcp_reconnect)); gone(str(R.string.mcp_disable))
@@ -241,7 +241,7 @@ class McpTabTest {
 
     @Test fun aCodexThreadNotLoadedSaysSo() {
         hub.on(GET, reply("codex", row("fetch", "linked", "\"switch_off\""), live = false, agent = "codex"))
-        hub.on(POST, acted("switch_off", "fetch", "next_turn", null, reply("codex", row("fetch", "disabled", "\"switch_on\""), live = false, agent = "codex")))
+        hub.on(POST, acted("switch_off", "fetch", "following_round", null, reply("codex", row("fetch", "disabled", "\"switch_on\""), live = false, agent = "codex")))
         open()
         seen(str(R.string.smt_note_codex_idle))
         tap(str(R.string.mcp_disable))
@@ -327,7 +327,7 @@ class McpTabTest {
     }
 
     @Test fun anotherFailureCanBeTriedAgain() {
-        hub.fails(GET, AgentSettingRefused("no_session", "That session no longer exists."))
+        hub.fails(GET, AgentSettingRefused("chat_missing", "That session no longer exists."))
         open()
         seen("That session no longer exists.")
         hub.on(GET, reply("tty", CONNECTED))
@@ -338,7 +338,7 @@ class McpTabTest {
     @Test fun checkAgainReadsAfresh() {
         hub.on(GET, reply("watched", row("many", "linked", ""), live = false))
         open()
-        assertFalse(asked(GET).last().second.contains("fresh"))
+        assertFalse(asked(GET).last().second.contains("recheck"))
         tap(str(R.string.smt_check))
         assertTrue(asked(GET).last().second.contains("recheck=1"))
     }

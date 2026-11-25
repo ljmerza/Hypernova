@@ -176,7 +176,7 @@ class HubInterfaceTest {
         assertTrue(got.isNotEmpty())
 
         // With the agent on the board and running: active, and the board passed along.
-        val agent = WAgent("ag", "s1", "tu1", null, null, null, "Explore", "general", null, false, "running", null, 0L, null, 0L, null, null, null)
+        val agent = WAgent("ag", "s1", "tu1", null, null, null, "Explore", "general", null, false, "in_flight", null, 0L, null, 0L, null, null, null)
         val boarded = object : LinkSmallHub() {
             override fun agents(sessionId: String) = AgentBoard(mapOf("ag" to agent), emptyMap())
         }

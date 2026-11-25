@@ -100,7 +100,7 @@ class NotifyActionsTest {
 
     @Test fun allowAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_ALLOW, "allow")
 
-    @Test fun denyAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_DENY, "deny")
+    @Test fun denyAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_DENY, "refuse")
 
     @Test fun anAnswerThatDidntGetThroughSaysSoOnTheNotification() {
         showApproval()
@@ -213,7 +213,7 @@ class NotifyActionsTest {
         press(id, app.getString(R.string.keep_planning))
         until("the answer") { z2.count("POST", "/api/permits/p2") == 1 }
         val body = z2.calls("POST", "/api/permits/p2").single().json
-        assertEquals("deny", body.getString("verdict"))
+        assertEquals("refuse", body.getString("verdict"))
         assertEquals(app.getString(R.string.plan_keep_message), body.getString("sentence"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
@@ -434,15 +434,15 @@ class NotifyActionsTest {
     @Test fun aChecklistOrALongMenuOnlyOpens() {
         val checklist = menu("m7", listOf("server-a", "server-b", "Enable selected")) {
             put("submit", 2)
-            getJSONArray("options").getJSONObject(0).put("ticked", true)
-            getJSONArray("options").getJSONObject(1).put("ticked", false)
+            getJSONArray("alternatives").getJSONObject(0).put("ticked", true)
+            getJSONArray("alternatives").getJSONObject(1).put("ticked", false)
         }
         opensTheSession(notifyMenu(checklist))
         opensTheSession(notifyMenu(menu("m8", listOf("Opus", "Sonnet", "Haiku", "Default"))))
     }
 
     @Test fun aMenuFromAnOlderServerHasNoShowingToSend() {
-        val id = notifyMenu(dialog("m9", "npm test").apply { remove("shownAt") })
+        val id = notifyMenu(dialog("m9", "npm test").apply { remove("appearTime") })
         z2.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.allow))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }

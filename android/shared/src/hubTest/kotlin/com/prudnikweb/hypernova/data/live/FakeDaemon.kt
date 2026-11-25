@@ -77,6 +77,14 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     @Volatile var unauthorized = false
     /** The socket's upgrade is refused with this status (null: it opens). */
     @Volatile var socketStatus: Int? = null
+    /**
+     * The protocol this server speaks (door-spec.md 2.1). 2 is this app's. Below 2, an old server: it has no `/api/` at all
+     * (an old daemon answers an unknown path with 404 to a paired caller) and only `/v1/health` answers. Above 2, a newer
+     * one: its `/api/health` says so, with [latestApk], and every other `/api/` request gets a 426 `app_too_old`.
+     */
+    @Volatile var wire: Int = 2
+    /** The Android app this server offers in its `/api/health` answer: its build and release (null: none). */
+    @Volatile var latestApk: Pair<Int, String>? = null
 
     val requests = CopyOnWriteArrayList<Req>()
     /**
@@ -119,10 +127,16 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
                 tap(r)
                 if (down) return drop()
                 // The version check, open to anyone (door-spec 1.1), and the legacy door's health, which every server keeps.
-                if (r.bare == "/api/health") return json(200, JSONObject().put("success", true).put("wireVersion", 2).put("handle", name))
                 if (r.bare == "/v1/health") return json(200, JSONObject().put("ok", true).put("protocol", 1).put("name", name))
-                // Protocol 2 only: every other request says which protocol it speaks.
-                if (r.bare.startsWith("/api/") && r.headers["protocol"] != "2") return refusal(426, "app_too_old", "This server speaks a newer protocol than this app. Update the app to use it.")
+                // An old server knows nothing under /api/, the version check included.
+                if (wire < 2 && r.bare.startsWith("/api/")) {
+                    return json(404, JSONObject().put("error", JSONObject().put("code", "not_found").put("message", "No such route")))
+                }
+                if (r.bare == "/api/health") return json(200, health())
+                // Every other request says which protocol it speaks; a newer server refuses this app's.
+                if (r.bare.startsWith("/api/") && (r.headers["protocol"] != "2" || wire > 2)) {
+                    return refusal(426, "app_too_old", "This server speaks a newer protocol than this app. Update the app to use it.") { put("wireVersion", wire) }
+                }
                 // The listener: a certified device, or one of the routes open to anyone there (http.ts, openOnLan).
                 if (r.overLan && !certified(r.clientCert) && !openOnLan(r)) {
                     return if (r.bare == "/api/live") MockResponse().setResponseCode(401)
@@ -148,6 +162,10 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
             l.start(LOOPBACK, 0)
         }
     }
+
+    /** `GET /api/health`'s answer (door-spec.md 1.1): the protocol, the name and the app on offer. */
+    private fun health(): JSONObject = JSONObject().put("success", true).put("wireVersion", wire).put("handle", name)
+        .put("latestApk", latestApk?.let { (build, release) -> JSONObject().put("build", build).put("release", release) } ?: JSONObject.NULL)
 
     private fun openOnLan(r: Req): Boolean =
         (r.method == "GET" && (r.bare == "/api/health" || r.bare == "/v1/health")) || (r.method == "POST" && (r.bare == "/api/link-phone" || r.bare == "/api/phones/certificate"))
@@ -345,13 +363,14 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
         fun b64(b: ByteArray): String = Base64.getEncoder().encodeToString(b)
 
         /**
-         * With `WIRE_TAP` set to a file, every request the app makes is appended to it as JSON Lines: its method and
-         * path as one JSON string, then its body when that is JSON. The old-name check reads the file (wire rename).
+         * With `WIRE_TAP` set to a file, every request the app makes is appended to it as JSON Lines: its path and
+         * query as `{"requested": …}` (a value, so `oldnames.py --routes` checks it), then its body when that is JSON.
+         * The old-name check reads the file (wire rename).
          */
         private fun tap(r: Req) {
             val file = System.getenv("WIRE_TAP")?.takeIf { it.isNotBlank() } ?: return
             val lines = buildString {
-                append(JSONObject.quote("${r.method} ${r.path}")).append('\n')
+                append(JSONObject().put("requested", r.path).toString()).append('\n')
                 val body = r.body.trim()
                 if (body.startsWith("{") || body.startsWith("[")) runCatching { append(JSONObject(body).toString()).append('\n') }
             }

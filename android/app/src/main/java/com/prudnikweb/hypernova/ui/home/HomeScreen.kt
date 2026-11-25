@@ -78,6 +78,7 @@ import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.components.LocalAttentionFrom
 import androidx.compose.ui.platform.LocalConfiguration
@@ -276,8 +277,11 @@ fun HomeScreen(
     }
 
     // ── The notices ──
-    val offlineShown = hub.link.state == LinkState.Offline &&
-        AttentionStore.show("offline", offlineAttention(hub.link)) != Attention.Show.Nothing
+    // A server out of step with this app can't be swiped away: an earlier dismissal never hides its update note.
+    // Nor is the empty card drawn under it: nothing is known about that server's sessions.
+    val outOfStep = hub.link.state == LinkState.Offline && VersionGap.of(hub.link.problem) != null
+    val offlineShown = hub.link.state == LinkState.Offline && (outOfStep ||
+        AttentionStore.show("offline", offlineAttention(hub.link)) != Attention.Show.Nothing)
     val accountShown = hub.claudeAvailable && accountCardShown(hub.account, now) &&
         AttentionStore.show(ACCOUNT_CARD, accountAttention(hub.account, now)) != Attention.Show.Nothing
     val removed = remember(hub.providers, all) { removedProviderSessions(hub.providers, all) }
@@ -443,7 +447,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (nothing && project == null && !typed) item(key = "empty") {
+                    if (nothing && project == null && !typed && !outOfStep) item(key = "empty") {
                         EmptyCard(hub, onHistory = { tab = Tab.History }, modifier = Modifier.animateItem().screenSides())
                     }
                     if (!nothing && narrowing && cards.isEmpty() && !typed) item(key = "filter-none") {
@@ -818,6 +822,7 @@ private fun ServerKey(look: ConsoleLook, hub: Hub, servers: ServerChoice?, every
                 elsewhere = servers?.elsewhere ?: 0,
                 glass = false,
                 routeMark = false,
+                problem = hub.link.problem,
             )
         }
     }

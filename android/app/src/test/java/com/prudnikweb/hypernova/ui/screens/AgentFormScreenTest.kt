@@ -210,7 +210,7 @@ class AgentFormScreenTest {
         rule.waitForIdle()
         tap(str(R.string.raw_save))
         rule.waitUntil { puts().isNotEmpty() }
-        val sent = lastPut().get("value") as JSONArray
+        val sent = lastPut().get("setTo") as JSONArray
         assertEquals(listOf("opus", "sonnet"), (0 until sent.length()).map { sent.getString(it) })
     }
 
@@ -254,7 +254,7 @@ class AgentFormScreenTest {
     @Test fun whatHasItsOwnScreenGoesThereAndHasNoControl() {
         open()
         tap("Allow")
-        assertEquals(listOf("rules"), screens)
+        assertEquals(listOf("policy_lists"), screens)
         assertTrue(puts().isEmpty())
     }
 
@@ -318,7 +318,7 @@ class AgentFormScreenTest {
     }
 
     @Test fun aLinkedFileSaysSoAndOffersNoControl() {
-        open(reply().replace("\"whyNot\":null", "\"whyNot\":\"link\""))
+        open(reply().replace("\"whyNot\":null", "\"whyNot\":\"jump\""))
         seen(str(R.string.as_why_link, hub.mac.name))
         scrollTo("verbose")
         assertEquals(0, rule.onAllNodes(hasContentDescription("Verbose")).fetchSemanticsNodes().size)

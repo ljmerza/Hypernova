@@ -98,7 +98,7 @@ class IntentGuardTest {
     private fun daemon(name: String): FakeDaemon {
         val d = FakeDaemon(name).also(daemons::add)
         d.snapshot = snapshot(name, sessions = listOf(session("s-$name", state = "resting", title = "Fix the parser"))).apply {
-            getJSONObject("mac").put("latestApk", org.json.JSONObject().put("build", BuildConfig.VERSION_CODE + 1).put("release", "9.9.9"))
+            getJSONObject("computer").put("latestApk", org.json.JSONObject().put("build", BuildConfig.VERSION_CODE + 1).put("release", "9.9.9"))
         }
         d.on("GET", UpdatePolicy.APK_PATH) { MockResponse().setResponseCode(200).setBody(Buffer().write(apk)) }
         return d

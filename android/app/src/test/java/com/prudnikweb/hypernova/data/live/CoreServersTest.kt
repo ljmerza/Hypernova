@@ -121,7 +121,7 @@ class CoreServersTest {
             z2.ok("POST", "/api/permits/z-a1")
             val answered = Core.scope.async { Core.hubForApproval(null, "z-a1")!!.answerApproval("z-a1", Answer.Deny) }
             until("the answer") { answered.isCompleted }
-            assertEquals("deny", z2.calls("POST", "/api/permits/z-a1").single().json.getString("verdict"))
+            assertEquals("refuse", z2.calls("POST", "/api/permits/z-a1").single().json.getString("verdict"))
             assertEquals(0, gym.requests.count { it.bare.startsWith("/api/permits/") })
 
             // The switcher: z2 on screen, gym watched, both still linked (no reconnect).

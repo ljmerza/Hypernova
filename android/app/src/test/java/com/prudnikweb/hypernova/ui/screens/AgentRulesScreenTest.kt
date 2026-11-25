@@ -101,7 +101,7 @@ class AgentRulesScreenTest {
         hub.on("GET /api/engines/rule-lists", RULES)
         hub.handler = { m, p, b ->
             if (m == "PUT" && p == "/api/engines/preferences") {
-                val allow = b!!.getJSONObject("policy").getString("pile") == "allow"
+                val allow = b!!.getJSONObject("policy").getString("pile") == "grant"
                 if (allow && !b.optBoolean("userSure")) Result.failure(AgentSettingRefused("confirm_needed", "Claude Code will do what that covers without asking.")) else Result.success(JSONObject(DONE))
             } else null
         }
@@ -114,7 +114,7 @@ class AgentRulesScreenTest {
         rule.onNode(hasContentDescription(str(R.string.pr_field_command))).assertExists()
         tap(str(R.string.pr_save))
         val first = puts().single()
-        assertEquals("deny", first.getJSONObject("policy").getString("pile"))
+        assertEquals("refuse", first.getJSONObject("policy").getString("pile"))
         assertEquals("Bash(rm -rf *)", first.getJSONObject("policy").getString("content"))
         assertEquals("h1", first.getString("expected"))
         assertFalse(first.has("userSure"))
@@ -148,15 +148,15 @@ class AgentRulesScreenTest {
         rule.waitForIdle()
         tap(str(R.string.pr_save))
         val edit = puts().single().getJSONObject("policy")
-        assertEquals("edit", edit.getString("operation"))
+        assertEquals("reword", edit.getString("operation"))
         assertEquals(3, edit.getInt("position"))
         assertEquals(shown.replace("curl", "wget"), edit.getString("content"))
 
         tap("Bash(npm run test:*)")
         tap(str(R.string.pr_move_to, str(R.string.pr_list_deny)))
         val move = puts().last().getJSONObject("policy")
-        assertEquals("move", move.getString("operation"))
-        assertEquals("deny", move.getString("toward"))
+        assertEquals("shift", move.getString("operation"))
+        assertEquals("refuse", move.getString("toward"))
         assertEquals(0, move.getInt("position"))
         assertFalse(move.has("content"))
 
@@ -172,7 +172,7 @@ class AgentRulesScreenTest {
         hub.on("GET /api/engines/rule-lists", RULES)
         hub.handler = { m, _, b ->
             if (m == "PUT") {
-                if (b!!.optBoolean("asTyped")) Result.success(JSONObject(DONE)) else Result.failure(AgentSettingRefused("bad_rule", "Empty parentheses: use just \"Bash\"."))
+                if (b!!.optBoolean("asTyped")) Result.success(JSONObject(DONE)) else Result.failure(AgentSettingRefused("rule_unreadable", "Empty parentheses: use just \"Bash\"."))
             } else null
         }
         open()
@@ -223,7 +223,7 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aLinkIsShownAndOffersNothingToChange() {
-        hub.on("GET /api/engines/rule-lists", RULES.replace(""""whyNot":null""", """"whyNot":"link"""").replace(""""hash":"h1"""", """"hash":null"""))
+        hub.on("GET /api/engines/rule-lists", RULES.replace(""""whyNot":null""", """"whyNot":"jump"""").replace(""""digest":"h1"""", """"digest":null"""))
         open()
         seen(str(R.string.as_why_link, hub.mac.name))
         seen("Bash(npm run test:*)")

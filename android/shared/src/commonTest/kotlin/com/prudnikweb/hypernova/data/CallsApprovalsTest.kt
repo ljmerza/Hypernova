@@ -13,7 +13,7 @@ import org.junit.Test
 class CallsApprovalsTest {
 
     private val table: List<Triple<Answer, String, Resolution>> = listOf(
-        Triple(Answer.Allow, """{"verdict":"grant"}""", Resolution.Allowed),
+        Triple(Answer.Allow, """{"verdict":"allow"}""", Resolution.Allowed),
         Triple(Answer.Always, """{"verdict":"remember"}""", Resolution.AllowedAlways),
         Triple(
             Answer.AlwaysAs(AlwaysScope.Project, listOf("Bash(ls:*)", "Read")),
@@ -22,11 +22,11 @@ class CallsApprovalsTest {
         ),
         Triple(Answer.Session, """{"verdict":"chat"}""", Resolution.AllowedSession),
         Triple(Answer.Deny, """{"verdict":"refuse"}""", Resolution.Denied),
-        Triple(Answer.ApprovePlan, """{"verdict":"grant"}""", Resolution.PlanApproved),
+        Triple(Answer.ApprovePlan, """{"verdict":"allow"}""", Resolution.PlanApproved),
         Triple(Answer.KeepPlanning, """{"verdict":"refuse","sentence":"plan_keep_message"}""", Resolution.KeptPlanning),
         Triple(
             Answer.Answers(mapOf("Which?" to "This one", "Why?" to "Because")),
-            """{"verdict":"grant","responses":{"Which?":"This one","Why?":"Because"}}""",
+            """{"verdict":"allow","responses":{"Which?":"This one","Why?":"Because"}}""",
             Resolution.Answered,
         ),
     )

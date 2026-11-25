@@ -68,7 +68,7 @@ class CallsEveryMemberTest {
         CallsCase("setEffort", "POST", "/api/chats/s1/depth", """{"depth":"high","confirmSwitch":true}""", words(Str.err_effort), applied = "s1") {
             it.calls.setEffort("s1", "high", confirmSwitch = true)
         },
-        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"grant"}""", null) { it.calls.answerApproval("a1", Answer.Allow) },
+        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"allow"}""", null) { it.calls.answerApproval("a1", Answer.Allow) },
         CallsCase("allowSeveral", "POST", "/api/chats/s1/grant-all", """{"refs":["a1","a2"]}""", words(Str.err_answer)) { it.calls.allowSeveral("s1", listOf("a1", "a2")) },
         CallsCase("renameSession", "POST", "/api/chats/s1/retitle", """{"handle":"New name"}""", words(Str.err_rename), applied = "s1") {
             it.calls.renameSession("s1", "  New name ")

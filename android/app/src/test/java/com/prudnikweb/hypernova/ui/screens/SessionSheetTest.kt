@@ -177,11 +177,11 @@ class SessionSheetTest {
         hub.board = AgentBoard(
             emptyMap(), emptyMap(),
             mapOf(
-                shell("b1", "npm run dev", "running", Samples.NOW - 720_000L, null, null),
-                shell("b2", "API_TOKEN=••• sleep 900", "unknown", Samples.NOW - 7_200_000L, null, null),
-                shell("b3", "./gradlew build", "error", Samples.NOW - 600_000L, Samples.NOW - 300_000L, 3),
-                shell("b4", "sleep 800", "stopped", Samples.NOW - 500_000L, Samples.NOW - 400_000L, null),
-                shell("b5", "make docs", "done", Samples.NOW - 500_000L, Samples.NOW - 480_000L, 0),
+                shell("b1", "npm run dev", "in_flight", Samples.NOW - 720_000L, null, null),
+                shell("b2", "API_TOKEN=••• sleep 900", "unclear", Samples.NOW - 7_200_000L, null, null),
+                shell("b3", "./gradlew build", "broke", Samples.NOW - 600_000L, Samples.NOW - 300_000L, 3),
+                shell("b4", "sleep 800", "halted", Samples.NOW - 500_000L, Samples.NOW - 400_000L, null),
+                shell("b5", "make docs", "finished", Samples.NOW - 500_000L, Samples.NOW - 480_000L, 0),
             ),
         )
         val s = hub.base.session(Samples.ZETA)!!

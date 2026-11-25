@@ -83,12 +83,14 @@ object Core {
             val active = activeId
             return Servers.activeFirst(servers, active).map { s ->
                 val h = hubs[s.id]
+                val link = h?.link
                 ServerStatus(
                     id = s.id,
                     name = h?.mac?.name ?: s.pairing.macName,
-                    state = h?.link?.state ?: LinkState.Connecting,
+                    state = link?.state ?: LinkState.Connecting,
                     needsYou = h?.let { Servers.needsYou(it.sessions) } ?: 0,
                     active = s.id == active,
+                    problem = link?.problem,
                 )
             }
         }
@@ -98,12 +100,14 @@ object Core {
             val active = activeId
             return servers.mapNotNull { s ->
                 val h = hubs[s.id] ?: return@mapNotNull null
+                val link = h.link
                 ServerStatus(
                     id = s.id,
                     name = h.mac.name.ifBlank { s.pairing.macName },
-                    state = h.link.state,
+                    state = link.state,
                     needsYou = Servers.needsYou(h.sessions),
                     active = s.id == active,
+                    problem = link.problem,
                 ) to h
             }
         }

@@ -52,7 +52,7 @@ class ActionsTest {
         return last("POST", "/api/permits/a1").json
     }
 
-    @Test fun allow() = assertEquals("grant", answered(Answer.Allow).getString("verdict"))
+    @Test fun allow() = assertEquals("allow", answered(Answer.Allow).getString("verdict"))
 
     @Test fun deny() = assertEquals("refuse", answered(Answer.Deny).getString("verdict"))
 
@@ -71,7 +71,7 @@ class ActionsTest {
 
     @Test fun forTheSession() = assertEquals("chat", answered(Answer.Session).getString("verdict"))
 
-    @Test fun approveAPlan() = assertEquals("grant", answered(Answer.ApprovePlan).getString("verdict"))
+    @Test fun approveAPlan() = assertEquals("allow", answered(Answer.ApprovePlan).getString("verdict"))
 
     @Test fun keepPlanningIsADenyWithAMessage() {
         val b = answered(Answer.KeepPlanning)
@@ -81,7 +81,7 @@ class ActionsTest {
 
     @Test fun answersToQuestions() {
         val b = answered(Answer.Answers(mapOf("Which DB?" to "Postgres")))
-        assertEquals("grant", b.getString("verdict"))
+        assertEquals("allow", b.getString("verdict"))
         assertEquals("Postgres", b.getJSONObject("responses").getString("Which DB?"))
     }
 

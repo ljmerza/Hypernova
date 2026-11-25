@@ -84,14 +84,14 @@ class AgentSwitchSheetTest {
 
     @Test fun aRefusalIsSaidUnderTheFieldAndOneThatWentOnOpensThatSession() {
         val hub = FeatureHub()
-        hub.switchAnswer = Result.failure(SwitchRefused("That’s more than 96 KB.", "context_too_large", maxBytes = 98_304))
+        hub.switchAnswer = Result.failure(SwitchRefused("That’s more than 96 KB.", "window_overflow", maxBytes = 98_304))
         sheet(hub)
         switchPill().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.cx_too_long, "96 KB")).assertExists()
         assertTrue(switched.isEmpty())
 
-        hub.switchAnswer = Result.failure(SwitchRefused("It went on already.", "switched", to = "s-there"))
+        hub.switchAnswer = Result.failure(SwitchRefused("It went on already.", "moved_on", to = "s-there"))
         switchPill().performClick()
         rule.waitForIdle()
         assertEquals(listOf("s-there"), switched)

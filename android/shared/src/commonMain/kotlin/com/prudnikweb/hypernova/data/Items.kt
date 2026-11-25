@@ -1,7 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-
 data class Resolved(val decision: String, val by: String?)
 
 object Items {
@@ -121,13 +120,13 @@ object Items {
     private const val THINK_MIN_MS = 1_000L
     private const val THINK_MAX_MS = 30 * 60 * 1_000L
 
-    // Server words (protocol 2) this file compares.
+    // Server words (protocol 2) this file compares. `error` has no renaming row for `Event.status` (Change 4).
     private const val RUNNING = "in_flight"
-    private const val FAILED = "broke"
+    private const val FAILED = "error"
 
     private fun tone(word: String): Tone = when (word) {
         "alert" -> Tone.Warn
-        "broke" -> Tone.Error
+        "error" -> Tone.Error
         else -> Tone.Info
     }
 
@@ -267,8 +266,8 @@ object Items {
         return when {
             decision == "closed" -> Resolution.Closed
             decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            decision == "tty" || decision == "unclear" || by == "tty" -> Resolution.AnsweredOnMac
-            decision == "timed_out" || by == "timed_out" -> Resolution.TimedOut
+            decision == "terminal" || decision == "unknown" || by == "terminal" -> Resolution.AnsweredOnMac
+            decision == "timed_out" || by == "timeout" -> Resolution.TimedOut
             decision == "grant" || decision == "remember" -> when (kind) {
                 ApprovalKind.Question -> Resolution.Answered
                 ApprovalKind.Plan -> Resolution.PlanApproved

@@ -11,6 +11,7 @@ import com.prudnikweb.hypernova.data.AccountWords
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Problem
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.ProviderStatus
 import com.prudnikweb.hypernova.data.Session
@@ -28,18 +29,27 @@ internal fun macAway(hub: Hub): Boolean = when (hub.link.state) {
     else -> true
 }
 
-/** The link's state in a word. */
+/**
+ * The link's state in a word. While [state] is Offline because the server and the app speak different protocols
+ * ([problem]), the word says which side to update instead; [problem] is ignored otherwise.
+ */
 @Composable
-internal fun linkWord(state: LinkState): String = stringResource(
+internal fun linkWord(state: LinkState, problem: Problem? = null): String = stringResource(
     when (state) {
         LinkState.Connecting -> Str.link_connecting
         LinkState.Reconnecting -> Str.link_reconnecting
         LinkState.Unpaired -> Str.link_unpaired
+        LinkState.Offline -> when (problem) {
+            Problem.ServerOutdated -> Str.gap_server_title
+            Problem.AppOutdated -> Str.gap_app_title
+            else -> Str.link_offline
+        }
         else -> Str.link_offline
     },
 )
 
-private const val FROM_THE_APP = "hypernova"
+/** The server's word (`Session.origin`) for a session this app started on the computer. */
+private const val FROM_THE_APP = "this_app"
 
 private val Session.ended: Boolean get() = phase == Phase.Ended
 

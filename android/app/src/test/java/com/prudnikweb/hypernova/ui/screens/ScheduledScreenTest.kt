@@ -69,7 +69,7 @@ class ScheduledScreenTest {
             // No clock on any row: this is a picture, and it mustn't move with the hour it's drawn.
             item("held", "Fix the build", atLater, status = "held", why = "limited"),
             item("rep", "Check the deploy", every),
-            item("once", "Run the report", JSONObject().put("category", "cap_hit"), folder = "/home/owner/projects/reports"),
+            item("once", "Run the report", JSONObject().put("category", "limit"), folder = "/home/owner/projects/reports"),
             item("mine", "After this one", JSONObject().put("category", "idle"), session = Samples.BUILD),
         )
         page()
@@ -133,7 +133,7 @@ class ScheduledScreenTest {
         rule.onNodeWithText("When this finishes").assertDoesNotExist()
         rule.onNodeWithText("When my limit resets").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"category\":\"cap_hit\"}") })
+        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"category\":\"limit\"}") })
     }
 
     @Test fun cancellingAsksFirst() {
@@ -209,7 +209,7 @@ class ScheduledScreenTest {
         rule.waitForIdle()
         assertEquals(1, hub.calls.count { it.startsWith("addDeferredNewSession") })
         val call = hub.calls.first { it.startsWith("addDeferredNewSession") }
-        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"category\":\"cap_hit\"}, [], false"))
+        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"category\":\"limit\"}, [], false"))
         assertEquals(1, closed)
     }
 

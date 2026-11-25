@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val TEXT = "{\n  \"theme\": \"dark\",\n  \"scriptCount\": {\n    \"Stop\": [\n      1,\n      2\n    ],\n    \"Start\": []\n  },\n  \"variables\": {\n    \"API_KEY\": \"<hidden on the server>\"\n  }\n}\n"
+private const val TEXT = "{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      1,\n      2\n    ],\n    \"Start\": []\n  },\n  \"env\": {\n    \"API_KEY\": \"<hidden on the server>\"\n  }\n}\n"
 private fun reply(text: String, hash: String = "h1", more: String = "") = JSONObject("""{"engine":"claude","reach":"user","directory":"home","directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],"place":"~/.claude/settings.json","maskText":"<hidden on the server>","condition":"fine","digest":"$hash","notShown":1,"undo":null$more}""").put("content", text).toString()
 
 /** Agents & providers › Claude Code's Settings › JSON (ui/settings/RawScreens.kt). */
@@ -64,7 +64,7 @@ class AgentRawScreenTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun aLongFileOpensWithTheTopLevelShowingAndDeeperFoldedSayingHowMany() {
-        val long = "{\n" + (1..30).joinToString(",\n") { "  \"k$it\": {\n    \"inside$it\": 1,\n    \"b\": 2\n  }" } + ",\n  \"pile\": [\n    1,\n    2,\n    3\n  ]\n}\n"
+        val long = "{\n" + (1..30).joinToString(",\n") { "  \"k$it\": {\n    \"inside$it\": 1,\n    \"b\": 2\n  }" } + ",\n  \"list\": [\n    1,\n    2,\n    3\n  ]\n}\n"
         open(long)
         unfold("k1").assertExists()
         unfold("list").assertExists()
@@ -184,7 +184,7 @@ class AgentRawScreenTest {
         assertEquals(0, saves())
         tap(str(R.string.mcp_scope_local))
         assertEquals(0, spy.confirms.size)
-        assertTrue(hub.calls.any { it.second.contains("scope=local") })
+        assertTrue(hub.calls.any { it.second.contains("reach=local") })
         line(1).performTextReplacement("{\n  \"theme\": \"x\",")
         rule.waitForIdle()
         tap(str(R.string.mcp_scope_user))

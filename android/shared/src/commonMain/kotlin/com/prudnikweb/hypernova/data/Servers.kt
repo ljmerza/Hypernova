@@ -20,9 +20,12 @@ import java.util.UUID
 @Immutable
 data class Server(val id: String, val pairing: Pairing)
 
-/** What the switcher and the chip say about one computer. */
+/** What the switcher and the chip say about one computer; [problem] is why its link is down, when it knows. */
 @Immutable
-data class ServerStatus(val id: String, val name: String, val state: LinkState, val needsYou: Int, val active: Boolean)
+data class ServerStatus(
+    val id: String, val name: String, val state: LinkState, val needsYou: Int, val active: Boolean,
+    val problem: Problem? = null,
+)
 
 /** Where the list of computers is kept: a few strings (the app's SharedPreferences, a map in tests). */
 interface KeyValue {

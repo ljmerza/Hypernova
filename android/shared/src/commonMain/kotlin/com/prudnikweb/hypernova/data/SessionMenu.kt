@@ -43,7 +43,7 @@ enum class DeleteKind {
             s.agentJob != null -> if (s.agentRunning == true && s.phase != Phase.Ended) RunningJob else Job
             s.state == SessionState.NeedsYou || s.busy -> None
             s.term != null -> Terminal
-            s.origin == "terminal" && s.phase != Phase.Ended -> if (s.removeLeavesOpen) LeaveOpen else OpenElsewhere
+            s.origin == "tty" && s.phase != Phase.Ended -> if (s.removeLeavesOpen) LeaveOpen else OpenElsewhere
             else -> Forget
         }
     }
@@ -69,7 +69,7 @@ enum class RestartKind {
             s.codex || s.phase == Phase.Ended -> None
             s.agentJob != null -> if (s.agentOutdated != null || s.state != SessionState.Idle || s.agentRunning == true) Job else None
             s.term != null -> Terminal
-            s.origin == "terminal" -> OpenElsewhere
+            s.origin == "tty" -> OpenElsewhere
             else -> None
         }
 

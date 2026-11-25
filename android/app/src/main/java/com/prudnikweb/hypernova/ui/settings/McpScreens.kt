@@ -503,11 +503,11 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
 
 /** The words for why the server's own tools aren't listed. */
 private fun mzWhyWords(why: String?): Int = when (why) {
-    "approval" -> R.string.mcp_why_approval
+    "permit" -> R.string.mcp_why_approval
     "disabled" -> R.string.mcp_why_disabled
     "needs_auth" -> R.string.mcp_why_auth
     "too_slow" -> R.string.mcp_why_slow
-    "failed" -> R.string.mcp_why_failed
+    "broke" -> R.string.mcp_why_failed
     else -> R.string.mcp_why_names
 }
 

@@ -189,6 +189,14 @@ fun rememberAgentRulesState(hub: Hub, agent: String, server: String, host: Rules
 
 private val PAD = Modifier
 
+/** The list's key in Claude Code's own settings file (`permissions.allow`, `ask`, `deny`), which a person sees there; the wire names it otherwise. */
+private fun fileKey(list: String): String = when (list) {
+    AgentRulesReply.ALLOW -> "allow"
+    AgentRulesReply.ASK -> "ask"
+    AgentRulesReply.DENY -> "deny"
+    else -> list
+}
+
 @Composable
 private fun listName(list: String) = stringResource(
     when (list) {
@@ -282,7 +290,7 @@ private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply,
         val view = data.list(list)
         val rows = view.rules
         if (rows == null) {
-            item(key = "not-list:$list") { HText(stringResource(Str.pr_not_a_list, list), PAD, style = Type.small, color = HN.amber) }
+            item(key = "not-list:$list") { HText(stringResource(Str.pr_not_a_list, fileKey(list)), PAD, style = Type.small, color = HN.amber) }
             continue
         }
         val matches = rulesMatching(rows, s.query)

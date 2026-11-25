@@ -50,27 +50,27 @@ class ToolChartTest {
 
     private val bars = chart(
         """{"shape":"bars","heading":"Fruit in the bowl","measure":null,"across":"fruit","captions":["pear","apple","a quince from the tree behind the shed","plum"],
-        "timestamps":null,"series":[{"handle":"count","readings":[5,3,2,1]}],"stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":2}""",
+        "timestamps":null,"series":[{"handle":"count","readings":[5,3,2,1]}],"stacked":false,"ratioScale":false,"highlights":[],"remainder":null,"leftOut":2}""",
     )
     private val line = chart(
         """{"shape":"line","heading":"Build time","measure":"ms","across":"day","captions":["2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21"],
         "timestamps":[1795046400000,1795132800000,1795219200000,1795305600000,1795392000000],
         "series":[{"handle":"p95","readings":[412,1200,390,455,401]},{"handle":"p50","readings":[201,240,198,230,205]}],
-        "stacked":false,"journal":false,"highlights":[{"moment":1,"caption":"cache off"}],"remainder":null,"leftOut":0}""",
+        "stacked":false,"ratioScale":false,"highlights":[{"moment":1,"caption":"cache off"}],"remainder":null,"leftOut":0}""",
     )
     private val columns = chart(
         """{"shape":"columns","heading":"Orders a week","measure":null,"across":"week","captions":["2026-W44","2026-W45","2026-W46"],
         "timestamps":[1793664000000,1794268800000,1794873600000],
-        "series":[{"handle":"north","readings":[12,15,9]},{"handle":"south","readings":[7,9,11]}],"stacked":true,"journal":false,"highlights":[],"remainder":null,"leftOut":0}""",
+        "series":[{"handle":"north","readings":[12,15,9]},{"handle":"south","readings":[7,9,11]}],"stacked":true,"ratioScale":false,"highlights":[],"remainder":null,"leftOut":0}""",
     )
     private val sparks = chart(
         """{"shape":"sparks","heading":"CPU by host","measure":"%","across":"time","captions":["09:00","09:05","09:10","09:15"],"timestamps":[0,300000,600000,900000],
         "series":[{"handle":"atlas","readings":[31,35,40,38]},{"handle":"vega","readings":[12,10,14,11]},{"handle":"lyra, the build box","readings":[55,61,58,60]}],
-        "stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":0}""",
+        "stacked":false,"ratioScale":false,"highlights":[],"remainder":null,"leftOut":0}""",
     )
     private val share = chart(
         """{"shape":"share","heading":"Lines of code","measure":null,"across":"language","captions":["Kotlin","TypeScript","Shell"],"timestamps":null,
-        "series":[{"handle":"lines","readings":[52400,31900,2100]}],"stacked":false,"journal":false,"highlights":[],"remainder":900,"leftOut":1}""",
+        "series":[{"handle":"lines","readings":[52400,31900,2100]}],"stacked":false,"ratioScale":false,"highlights":[],"remainder":900,"leftOut":1}""",
     )
 
     private fun show(chart: WChart?, name: String = "chart", server: String? = "easel", failed: Boolean = false) {

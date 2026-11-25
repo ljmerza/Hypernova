@@ -32,7 +32,7 @@ object ItemsFixtures {
     fun approval(
         id: String,
         sessionId: String = SESSION,
-        kind: String = "tool",
+        kind: String = "call",
         toolName: String = "Bash",
         summary: String = "Bash: ls",
         input: Map<String, String> = mapOf("command" to "ls"),

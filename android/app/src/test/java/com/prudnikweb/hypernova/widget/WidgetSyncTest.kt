@@ -254,7 +254,7 @@ class WidgetSyncTest {
         z2.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
         tap(Taps.answer(row(), allow = false))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("deny", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
+        assertEquals("refuse", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         until("it failed") { row().answering == WidgetModel.Answering.Failed }
         assertEquals(1, shown.count)
         pass(8_500)

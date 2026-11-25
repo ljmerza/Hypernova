@@ -200,7 +200,7 @@ class AgentEnvScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("parser").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("directory=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")

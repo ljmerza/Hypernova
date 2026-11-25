@@ -259,7 +259,7 @@ private fun SsnChat(
     val sending = hub.sending(sessionId)
     val linked = hub.link.state == LinkState.Connected
     val working = chatWorking(hub, session, items)
-    val linkWords = linkWord(hub.link.state)
+    val linkWords = linkWord(hub.link.state, hub.link.problem)
     val panel = rememberStatusBar(hub, session, items, sending, away = if (linked) null else linkWords, todosOf = todosOf)
     val workingSince = remember(sessionId, working) { System.currentTimeMillis() }
     val termAsk = TerminalAsk.of(session)
@@ -662,7 +662,7 @@ private fun ssnBand(
     val startingWord = stringResource(R.string.state_starting)
     val workingWord = stringResource(R.string.state_working)
     val agentsWord = stringResource(R.string.agents_label)
-    val linkWords = linkWord(hub.link.state)
+    val linkWords = linkWord(hub.link.state, hub.link.problem)
     val phaseWords = phaseLabel(session)
     val provider = hub.providers.firstOrNull { it.id == session.providerId }?.status
     val blockWords = block?.let { blockLabel(it, provider) }

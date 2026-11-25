@@ -14,7 +14,7 @@ class HeldTest {
     private fun held(id: String, text: String, clientId: String? = "c-$id") = WQueued(id, text, emptyList(), 1_000L, clientId)
 
     @Test fun readsTheMacsHeldPromptsAndNoneFromAnOlderMac() {
-        val s = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p","condition":"your_turn","wasParked":[{"ref":"h1","content":"then this","moment":5,"sendRef":"c1"},{"ref":"h2","content":"and this","moment":6,"sendRef":null}]}"""))
+        val s = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p","condition":"your_turn","parked":[{"ref":"h1","content":"then this","moment":5,"sendRef":"c1"},{"ref":"h2","content":"and this","moment":6,"sendRef":null}]}"""))
         assertEquals(listOf("h1" to "c1", "h2" to null), s.held.map { it.id to it.clientId })
         assertTrue(Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p","condition":"resting"}""")).held.isEmpty())
     }

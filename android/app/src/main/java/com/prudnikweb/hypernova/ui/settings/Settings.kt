@@ -247,7 +247,7 @@ private fun SxServersPart(vm: HubViewModel, listed: List<ServerStatus>, all: Boo
                 ListRow(
                     title = s.name,
                     detail = rowDetail,
-                    trailing = { ConnectionChip(s.state) },
+                    trailing = { ConnectionChip(s.state, problem = s.problem) },
                     onClick = { vm.nav.push(Route.ServerSettings(s.id)) },
                 )
             }
@@ -544,7 +544,7 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
             sourceKey = SX_SERVER_SOURCE,
             title = s.name,
             onBack = onBack,
-            actions = { ConnectionChip(s.state) },
+            actions = { ConnectionChip(s.state, problem = h.link.problem) },
             // The chip is drawn to the bar's edge; it isn't a button with room of its own.
             endInset = 0.dp,
         ) { top, source ->

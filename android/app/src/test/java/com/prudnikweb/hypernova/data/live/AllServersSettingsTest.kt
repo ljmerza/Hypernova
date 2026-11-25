@@ -52,7 +52,7 @@ class AllServersSettingsTest {
             z2.snapshot = snapshot("z2")
             // shed has Browse outside projects (off) and a newer app than this one.
             shed.snapshot = snapshot("shed") {
-                getJSONObject("mac")
+                getJSONObject("computer")
                     .put("browsing", JSONObject().put("openBeyondWorkspaces", false))
                     .put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9"))
             }
