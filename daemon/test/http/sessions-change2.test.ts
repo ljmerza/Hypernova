@@ -46,7 +46,7 @@ test('change 2: the verdict chat is read where session was, and handed to the ho
   assert.equal(r.fake.of('noteDecision').length, 1)
   // the old word is refused and answers nothing
   assert.deepEqual(err(await r.ask('POST', '/api/permits/a2', { body: { verdict: 'session' }, as: 'phone1' })),
-    { status: 400, code: 'verdict_wrong', message: 'Answer with allow, deny, always or session.' })
+    { status: 400, code: 'verdict_wrong', message: 'Answer with grant, refuse, remember or chat.' })
   assert.equal(r.fake.of('answerApproval').length, 1)
   assert.equal(r.fake.of('noteDecision').length, 1)
 })

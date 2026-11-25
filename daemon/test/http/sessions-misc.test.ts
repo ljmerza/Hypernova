@@ -11,11 +11,11 @@ const NO_SESSION = { status: 404, code: 'chat_missing', message: 'That session n
 const UNKNOWN = { status: 404, code: 'nothing_there', message: 'Unknown endpoint.' }
 const view = (id: string) => ({ view: id, heading: null, askMode: null })
 
-test('move-engine dry-run: unknown_engine, window_size_wrong, defaults', async () => {
+test('move-engine dry-run: unknown_engine, carry_over_wrong, defaults', async () => {
   assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/move-engine/dry-run')), { status: 400, code: 'unknown_engine', message: 'Switch to claude or codex.' })
-  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { toward: 'codex', windowTokens: 'some' } })), { status: 400, code: 'window_size_wrong', message: 'Carry over recent, all or none.' })
+  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { toward: 'codex', carryOver: 'some' } })), { status: 400, code: 'carry_over_wrong', message: 'Carry over the latest messages, the whole conversation or nothing.' })
   assert.deepEqual((await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { toward: 'codex' } })).body, { to: 'codex', context: 'recent' })
-  assert.deepEqual((await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { toward: 'claude', windowTokens: 'none' } })).body, { to: 'claude', context: 'none' })
+  assert.deepEqual((await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { toward: 'claude', carryOver: 'nothing' } })).body, { to: 'claude', context: 'none' })
   assert.equal(err(await r.ask('POST', '/api/chats/s1/move-engine/dry-run', { body: { to: 'codex' } })).code, 'unknown_engine')
   assert.deepEqual(err(await r.ask('GET', '/api/chats/s1/move-engine/dry-run')), UNKNOWN)
 })
@@ -54,7 +54,7 @@ test('stopped-calls: list, again, dismiss and their refusals', async () => {
 })
 
 test('permits: only POST; an Always choice’s other errors pass through and answer nothing', async () => {
-  assert.deepEqual(err(await r.ask('PUT', '/api/permits/a1', { body: { verdict: 'allow' } })), UNKNOWN)
+  assert.deepEqual(err(await r.ask('PUT', '/api/permits/a1', { body: { verdict: 'grant' } })), UNKNOWN)
   r.fake.set('readAlwaysChoice', () => { throw new HostRefusal(403, 'forbidden_rule', 'No.') })
   assert.deepEqual(err(await r.ask('POST', '/api/permits/a1', { body: { verdict: 'remember' } })), { status: 403, code: 'forbidden_rule', message: 'No.' })
   assert.equal(r.fake.of('answerApproval').length, 0)

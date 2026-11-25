@@ -34,8 +34,13 @@ const given = (v: unknown): boolean => v !== undefined && v !== null
 const NEW_SESSION_KEYS: Record<string, string> = { directory: 'folder', engine: 'agent', askMode: 'permissionMode', heading: 'title' }
 /** Wire key → the store's key, for `schedule` (`when` in the store). */
 const WHEN_KEYS: Record<string, string> = { category: 'kind', moment: 'at', weekPattern: 'days', clock: 'time' }
-/** Wire word → the store's word, for the schedule's kind. Words without a row (idle, limit…) are the same. */
-const WHEN_KINDS: Record<string, string> = { once: 'at', weekly: 'repeat' }
+/** Wire word → the store's word, for the schedule's kind (`DeferredItem.when.kind` rows). Other words go as they are. */
+const WHEN_KINDS: Record<string, string> = { once: 'at', weekly: 'repeat', resting: 'idle', cap_hit: 'limit' }
+/**
+ * The store's own words `idle` and `limit`, renamed on the wire in Change 5: from a phone they are a condition the
+ * store doesn't know, refused as the store refuses one (`bad_when`) before anything reaches it.
+ */
+const STORE_ONLY_KINDS: ReadonlySet<string> = new Set(['idle', 'limit'])
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -54,6 +59,10 @@ export function storeNewSession(v: unknown): unknown {
 export function storeWhen(v: unknown): unknown {
   if (!isPlain(v)) return v
   const out = rekey(v, WHEN_KEYS)
+  if (typeof out['kind'] === 'string' && STORE_ONLY_KINDS.has(out['kind'])) {
+    const [status, code, words] = STORE_WORDS['bad_when']!
+    throw refuse(status, code, words)
+  }
   if (typeof out['kind'] === 'string' && Object.hasOwn(WHEN_KINDS, out['kind'])) out['kind'] = WHEN_KINDS[out['kind']]
   return out
 }

@@ -33,10 +33,10 @@ export const W = {
   agentsRefused: 'claude agents didn’t do it.',
   noAgentsHere: 'Sessions don’t run in claude agents on this computer.',
   badSwitchAgent: 'Switch to claude or codex.',
-  badContext: 'Carry over recent, all or none.',
+  badContext: 'Carry over the latest messages, the whole conversation or nothing.',
   badOn: 'Say on: true or false.',
   noBlocked: 'That call isn’t blocked any more.',
-  badDecision: 'Answer with allow, deny, always or session.',
+  badDecision: 'Answer with grant, refuse, remember or chat.',
   resolved: 'This was already answered.',
   badIds: 'Name the asks to allow.',
   otherSession: 'Only this session’s commands can be allowed together.',
@@ -57,7 +57,7 @@ export const W = {
  * and words.
  */
 export const STORE_WORDS: Record<string, [number, string, string]> = {
-  bad_target: [400, 'bad_target', 'Name the session it’s for, or a folder to start one in.'],
+  bad_target: [400, 'destination_wrong', 'Name the session it’s for, or a folder to start one in.'],
   bad_text: [400, 'words_wrong', 'Write the message: 1 to 100,000 characters.'],
   bad_when: [400, 'bad_when', 'That isn’t a time or condition it can wait for.'],
   in_the_past: [400, 'in_the_past', 'That time has already passed.'],
