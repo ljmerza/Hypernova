@@ -44,7 +44,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -55,37 +55,37 @@ after(async () => {
 })
 
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   return { status: r.status, body: (await r.json()) as any }
 }
 
-const codex = { agent: 'codex' }
+const codex = { engine: 'codex' }
 const routes: [string, string, unknown?][] = [
-  ['GET', '/v1/agents/mcp?agent=codex'],
-  ['GET', '/v1/agents/mcp/status?agent=codex'],
-  ['GET', '/v1/agents/mcp/server?agent=codex&name=tiny'],
-  ['GET', '/v1/agents/mcp/tools?agent=codex&name=tiny'],
-  ['POST', '/v1/agents/mcp/servers', { ...codex, scope: 'user', name: 'tiny', transport: 'stdio', command: 'node', args: [], env: [], confirmRun: true }],
-  ['PUT', '/v1/agents/mcp/servers', { ...codex, scope: 'user', name: 'tiny', transport: 'stdio', command: 'node', args: [], env: [], confirmRun: true, expected: 'x' }],
-  ['POST', '/v1/agents/mcp/servers/remove', { ...codex, name: 'tiny', expected: 'x' }],
-  ['POST', '/v1/agents/mcp/toggle', { ...codex, name: 'tiny', enabled: false }],
-  ['POST', '/v1/agents/mcp/reconnect', { ...codex, name: 'tiny' }],
-  ['POST', '/v1/agents/mcp/login', { ...codex, name: 'tiny' }],
-  ['POST', '/v1/agents/mcp/logout', { ...codex, name: 'tiny' }],
-  ['GET', '/v1/agents/plugins?agent=codex'],
-  ['GET', '/v1/agents/plugins/available?agent=codex'],
-  ['GET', '/v1/agents/plugins/detail?agent=codex&plugin=hello@testmp'],
-  ['POST', '/v1/agents/plugins/install', { ...codex, plugin: 'hello@testmp', confirmRun: true }],
-  ['POST', '/v1/agents/plugins/uninstall', { ...codex, plugin: 'hello@testmp' }],
-  ['POST', '/v1/agents/plugins/toggle', { ...codex, plugin: 'hello@testmp', enabled: false }],
-  ['POST', '/v1/agents/plugins/marketplaces/add', { ...codex, source: 'acme/plugins', confirmRun: true }],
-  ['POST', '/v1/agents/plugins/marketplaces/remove', { ...codex, name: 'testmp' }],
-  ['POST', '/v1/agents/plugins/marketplaces/update', { ...codex, name: 'testmp', confirmRun: true }],
-  ['GET', '/v1/agents/env?agent=codex'],
-  ['POST', '/v1/agents/env', { ...codex, name: 'MY_VAR', value: 'x', expected: null }],
-  ['POST', '/v1/agents/env/remove', { ...codex, name: 'MY_VAR', expected: null }],
-  ['GET', '/v1/agents/skills?agent=codex'],
-  ['POST', '/v1/agents/skills', { ...codex, name: 'greet', state: 'off' }],
+  ['GET', '/api/engines/tool-servers?engine=codex'],
+  ['GET', '/api/engines/tool-servers/health?engine=codex'],
+  ['GET', '/api/engines/tool-servers/one?engine=codex&handle=tiny'],
+  ['GET', '/api/engines/tool-servers/tool-list?engine=codex&handle=tiny'],
+  ['POST', '/api/engines/tool-servers', { ...codex, reach: 'user', handle: 'tiny', connectVia: 'stdio', launcher: 'node', arguments: [], variables: [], confirmRun: true }],
+  ['PUT', '/api/engines/tool-servers', { ...codex, reach: 'user', handle: 'tiny', connectVia: 'stdio', launcher: 'node', arguments: [], variables: [], confirmRun: true, expected: 'x' }],
+  ['POST', '/api/engines/tool-servers/drop', { ...codex, handle: 'tiny', expected: 'x' }],
+  ['POST', '/api/engines/tool-servers/switch-on-off', { ...codex, handle: 'tiny', isOn: false }],
+  ['POST', '/api/engines/tool-servers/relink', { ...codex, handle: 'tiny' }],
+  ['POST', '/api/engines/tool-servers/signin', { ...codex, handle: 'tiny' }],
+  ['POST', '/api/engines/tool-servers/signout', { ...codex, handle: 'tiny' }],
+  ['GET', '/api/engines/extensions?engine=codex'],
+  ['GET', '/api/engines/extensions/catalogue?engine=codex'],
+  ['GET', '/api/engines/extensions/one?engine=codex&extension=hello@testmp'],
+  ['POST', '/api/engines/extensions/add', { ...codex, extension: 'hello@testmp', confirmRun: true }],
+  ['POST', '/api/engines/extensions/drop', { ...codex, extension: 'hello@testmp' }],
+  ['POST', '/api/engines/extensions/switch-on-off', { ...codex, extension: 'hello@testmp', isOn: false }],
+  ['POST', '/api/engines/extensions/stores/new', { ...codex, comesFrom: 'acme/plugins', confirmRun: true }],
+  ['POST', '/api/engines/extensions/stores/drop', { ...codex, handle: 'testmp' }],
+  ['POST', '/api/engines/extensions/stores/refresh', { ...codex, handle: 'testmp', confirmRun: true }],
+  ['GET', '/api/engines/env-vars?engine=codex'],
+  ['POST', '/api/engines/env-vars', { ...codex, handle: 'MY_VAR', setTo: 'x', expected: null }],
+  ['POST', '/api/engines/env-vars/drop', { ...codex, handle: 'MY_VAR', expected: null }],
+  ['GET', '/api/engines/abilities?engine=codex'],
+  ['POST', '/api/engines/abilities', { ...codex, handle: 'greet', condition: 'off' }],
 ]
 
 test('every route that runs Codex refuses an old one by name, with the version and the floor, and runs nothing of it', async () => {
@@ -95,16 +95,16 @@ test('every route that runs Codex refuses an old one by name, with the version a
     const r = await call(method, path, body)
     const where = `${method} ${path}: ${JSON.stringify(r.body)}`
     assert.equal(r.status, 409, where)
-    assert.equal(r.body.error.code, 'codex_too_old', where)
-    assert.equal(r.body.error.version, version, where)
-    assert.equal(r.body.error.min, CODEX_MIN, where)
-    assert.ok(r.body.error.message.includes(version) && r.body.error.message.includes(CODEX_MIN), where)
+    assert.equal(r.body.refusal.cause, 'codex_outdated', where)
+    assert.equal(r.body.refusal.foundRelease, version, where)
+    assert.equal(r.body.refusal.leastRelease, CODEX_MIN, where)
+    assert.ok(r.body.refusal.sentence.includes(version) && r.body.refusal.sentence.includes(CODEX_MIN), where)
   }
   assert.equal(existsSync(ASKED) ? readFileSync(ASKED, 'utf8') : '', '', 'an old Codex was asked for more than its version')
 })
 
 test('Claude Code’s routes don’t care how old Codex is', async () => {
-  const r = await call('GET', '/v1/agents/mcp?agent=claude')
+  const r = await call('GET', '/api/engines/tool-servers?engine=claude')
   assert.equal(r.status, 200, JSON.stringify(r.body))
 })
 
@@ -114,11 +114,11 @@ test('a Codex that won’t say its version is refused too', async () => {
   writeFileSync(silent, '#!/bin/sh\nexit 1\n')
   chmodSync(silent, 0o755)
   process.env.HYPERNOVA_CODEX = silent
-  const r = await call('GET', '/v1/agents/mcp?agent=codex')
+  const r = await call('GET', '/api/engines/tool-servers?engine=codex')
   process.env.HYPERNOVA_CODEX = OLD
   assert.equal(r.status, 409)
-  assert.equal(r.body.error.code, 'codex_too_old')
-  assert.equal(r.body.error.version, null)
+  assert.equal(r.body.refusal.cause, 'codex_outdated')
+  assert.equal(r.body.refusal.foundRelease, null)
 })
 
 test('two installs under nvm: the newer Codex, even on the older Node', () => {
