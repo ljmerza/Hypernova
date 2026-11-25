@@ -31,6 +31,10 @@ const LOOKS_GONE = 2
 const MIN_CUT_PREFIX = 20
 
 type By = 'phone' | 'mac' | 'terminal' | 'timeout'
+/** Who settled an ask, as permit.settled's actor says it ({t:"approval.resolved"}.by rows). */
+const WIRE_ACTOR: Record<By, 'handset' | 'computer' | 'tty' | 'timed_out'> = {
+  phone: 'handset', mac: 'computer', terminal: 'tty', timeout: 'timed_out',
+}
 
 type Open = {
   approval: Approval
@@ -150,22 +154,22 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     }
 
     // 4. the event's resolution and the broadcast
-    // wire words: {t:"approval.resolved"}.decision rows allow -> grant, deny -> refuse (Change 3); unknown kept;
+    // wire words: {t:"approval.resolved"}.decision rows allow -> grant, deny -> refuse (Change 3), unknown -> unclear (Change 4);
     // events keep the transcript reader's names inside the server (Change 2): allow, deny, timeout, terminal
-    let decision: 'grant' | 'refuse' | 'unknown'
+    let decision: 'grant' | 'refuse' | 'unclear'
     let resolution: 'allow' | 'deny' | 'terminal' | 'timeout'
     if (by === 'timeout') {
       if (o.rule === 'deny') { decision = 'refuse'; resolution = 'timeout' }
-      else { decision = 'unknown'; resolution = 'terminal' }
+      else { decision = 'unclear'; resolution = 'terminal' }
     } else if (by === 'terminal') {
-      decision = 'unknown'; resolution = 'terminal'
+      decision = 'unclear'; resolution = 'terminal'
     } else if (ans.verdict === 'allow' || ans.verdict === 'remember' || ans.verdict === 'chat') {
       decision = 'grant'; resolution = 'allow'
     } else if (ans.verdict === 'refuse') {
       decision = 'refuse'; resolution = 'deny'
     } else {
       // a person's answer that is neither yes nor no ("terminal"/"timed_out"): never an allow
-      decision = 'unknown'; resolution = 'terminal'
+      decision = 'unclear'; resolution = 'terminal'
     }
     const evId = `a:${id}`
     const ev = host.eventOf(s, evId)
@@ -173,8 +177,8 @@ export function openApprovals(host: ApprovalsHost): Approvals {
       ev.resolution = resolution
       host.emitEvent(s, evId)
     }
-    // by: phone has a row (handset); mac, terminal, timeout have none and are kept
-    host.broadcast({ topic: 'permit.settled', ref: id, chatRef: s, verdict: decision, actor: by === 'phone' ? 'handset' : by })
+    // {t:"approval.resolved"}.by rows: phone -> handset, mac -> computer, terminal -> tty, timeout -> timed_out (Change 4)
+    host.broadcast({ topic: 'permit.settled', ref: id, chatRef: s, verdict: decision, actor: WIRE_ACTOR[by] })
 
     // 5. what a timeout does
     if (by === 'timeout') {

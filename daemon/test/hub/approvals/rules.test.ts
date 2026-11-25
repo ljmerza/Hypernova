@@ -93,7 +93,7 @@ describe("Claude Code's ask is never denied by the server", () => {
     mock.timers.tick(1)
     await flush()
     assert.deepEqual(p.value, { verdict: 'timed_out' })
-    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: a.ref, chatRef: S1, verdict: 'unknown', actor: 'timeout' }])
+    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: a.ref, chatRef: S1, verdict: 'unclear', actor: 'timed_out' }])
     assert.equal(h.eventOf(S1, `a:${a.ref}`)!.resolution, 'terminal')
     assert.equal(h.callsOf('noteBlocked').length, 0)
     assert.equal(h.callsOf('notice').length, 0)
@@ -117,12 +117,12 @@ describe("Claude Code's ask is never denied by the server", () => {
     await flush()
     assert.equal(results.length, 6)
     for (const r of results) assert.ok(r.verdict === 'timed_out' || r.verdict === 'terminal', r.verdict)
-    for (const b of h.broadcasts('permit.settled')) assert.equal(b.verdict, 'unknown')
+    for (const b of h.broadcasts('permit.settled')) assert.equal(b.verdict, 'unclear')
   })
 })
 
 describe('rule 1: answered in the terminal’s own dialog closes the approval', () => {
-  it('an approval answered in the terminal closes: seen, then two looks without it, closes dialog_closed by terminal, unknown', async () => {
+  it('an approval answered in the terminal closes: seen, then two looks without it, closes dialog_closed by tty, unclear', async () => {
     const p = track(ap.requestApproval(toolAsk({ toolArgs: { command: 'npm   run\n build' } }), 'tu-1'))
     const id = ap.pendingIdsOf(S1)[0]!
     ap.noteDialogOnScreen(S1, { command: 'npm run build' })
@@ -132,7 +132,7 @@ describe('rule 1: answered in the terminal’s own dialog closes the approval', 
     assert.equal(ap.hasPending(S1), false)
     await flush()
     assert.deepEqual(p.value, { verdict: 'terminal' })
-    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unknown', actor: 'terminal' }])
+    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unclear', actor: 'tty' }])
     assert.match(h.logs.at(-1)!, /: dialog_closed, unknown, after 0s$/)
   })
 
@@ -221,13 +221,13 @@ describe('rule 1: answered in the terminal’s own dialog closes the approval', 
 })
 
 describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notice per session', () => {
-  it('handed back: event resolution terminal, broadcast actor timeout verdict unknown, hook resolves timed_out, notice made', async () => {
+  it('handed back: event resolution terminal, broadcast actor timed_out verdict unclear, hook resolves timed_out, notice made', async () => {
     const p = ap.requestApproval(toolAsk(), 'tu-1')
     const id = ap.pendingIdsOf(S1)[0]!
     mock.timers.tick(AWAY_MS)
     assert.deepEqual(await p, { verdict: 'timed_out' })
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
-    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unknown', actor: 'timeout' })
+    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unclear', actor: 'timed_out' })
     const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.kind === 'notice')
     assert.equal(notices.length, 1)
     assert.match(notices[0].id, /^n:[0-9a-f-]{36}$/)
@@ -335,7 +335,7 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     assert.deepEqual(h.callsOf('noteBlocked'), [[CODEX, { tool: 'shell', input: { command: 'ls' }, reason: 'away', toolUseId: 'tu-c' }]])
     assert.ok(h.callsOf('upsertSession').some(([s, patch]) => s === CODEX && (patch as any).pausedAway === true))
     assert.deepEqual(h.callsOf('notice'), [[CODEX, 'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.', 'warn']])
-    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'refuse', actor: 'timeout' })
+    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'refuse', actor: 'timed_out' })
     assert.equal(h.eventOf(CODEX, `a:${a.ref}`)!.resolution, 'timeout')
     assert.equal(h.callsOf('dropEvent').length, 0)
     assert.ok(!h.callsOf('putEvent').some(a => (a[1] as any).kind === 'notice'), 'not handed back')

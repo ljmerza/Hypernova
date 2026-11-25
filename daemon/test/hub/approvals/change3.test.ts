@@ -31,7 +31,7 @@ describe('change 3: a settled ask’s no is refuse', () => {
     const t = ap.pendingIdsOf(CODEX)[0]!
     mock.timers.tick(AWAY_MS)
     assert.deepEqual(await timed, { verdict: 'timed_out' })
-    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: t, chatRef: CODEX, verdict: 'refuse', actor: 'timeout' }])
+    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: t, chatRef: CODEX, verdict: 'refuse', actor: 'timed_out' }])
     assert.equal(h.eventOf(CODEX, `a:${t}`)!.resolution, 'timeout')
 
     // the old word is gone from the settled message
