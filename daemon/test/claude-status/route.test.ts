@@ -40,7 +40,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -54,46 +54,46 @@ after(async () => {
 const call = (method: string, path: string, body?: unknown, token: string | null = TOKEN) => callDaemon(API, token, method, path, body)
 
 test('only a paired phone may ask', async () => {
-  const none = await call('GET', '/v1/agents/status?agent=claude', undefined, null)
+  const none = await call('GET', '/api/engines/health-report?engine=claude', undefined, null)
   assert.equal(none.status, 401)
-  const wrong = await call('POST', '/v1/agents/status/read', { agent: 'claude' }, 'not-a-token-of-any-device-0123456789')
+  const wrong = await call('POST', '/api/engines/health-report/refresh', { engine: 'claude' }, 'not-a-token-of-any-device-0123456789')
   assert.equal(wrong.status, 401)
   assert.equal(stand.seen.started.length, 0, 'nothing started for a refused ask')
 })
 
 test('Codex has no status page', async () => {
-  const r = await call('GET', '/v1/agents/status?agent=codex')
+  const r = await call('GET', '/api/engines/health-report?engine=codex')
   assert.equal(r.status, 400)
-  assert.equal(r.json.error.code, 'bad_agent')
+  assert.equal(r.json.refusal.cause, 'unknown_engine')
 })
 
 test('opening the page reads once and keeps it; Read again reads afresh', async () => {
-  const first = await call('GET', '/v1/agents/status?agent=claude')
+  const first = await call('GET', '/api/engines/health-report?engine=claude')
   assert.equal(first.status, 200)
-  assert.equal(first.json.agent, 'claude')
-  assert.equal(first.json.installed, true)
-  assert.equal(first.json.version, '2.1.327')
+  assert.equal(first.json.engine, 'claude')
+  assert.equal(first.json.present, true)
+  assert.equal(first.json.release, '2.1.327')
   assert.equal(first.json.problemsShown, true)
   assert.equal(first.json.problems.length, 9)
-  assert.equal(first.json.at, clock.now())
+  assert.equal(first.json.moment, clock.now())
   assert.equal(stand.seen.started.length, 1)
-  const kept = await call('GET', '/v1/agents/status')
-  assert.equal(kept.json.at, first.json.at)
+  const kept = await call('GET', '/api/engines/health-report')
+  assert.equal(kept.json.moment, first.json.moment)
   assert.equal(stand.seen.started.length, 1, 'kept')
   clock.t += 6_000
-  const again = await call('POST', '/v1/agents/status/read', { agent: 'claude' })
+  const again = await call('POST', '/api/engines/health-report/refresh', { engine: 'claude' })
   assert.equal(again.status, 200)
   assert.equal(stand.seen.started.length, 2)
-  assert.ok(again.json.at > first.json.at)
+  assert.ok(again.json.moment > first.json.moment)
   clock.t += KEEP_MS
-  await call('GET', '/v1/agents/status?agent=claude')
+  await call('GET', '/api/engines/health-report?engine=claude')
   assert.equal(stand.seen.started.length, 3, 'read again once it’s 5 minutes old')
   assert.ok(stand.seen.typed.every((t) => t === '/status'), 'nothing but /status was ever typed')
   assert.ok(stand.seen.keys.every((k) => k === '\x1b'))
 })
 
 test('the answer carries no session id, email or organization', async () => {
-  const r = await call('GET', '/v1/agents/status?agent=claude')
+  const r = await call('GET', '/api/engines/health-report?engine=claude')
   const text = JSON.stringify(r.json)
   for (const never of ['0a1b2c3d-4e5f', 'Session ID', 'Peer address', '"cwd"', 'Email', '"Organization"']) assert.ok(!text.includes(never), never)
 })
