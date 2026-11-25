@@ -278,7 +278,9 @@ fun HomeScreen(
 
     // ── The notices ──
     // A server out of step with this app can't be swiped away: an earlier dismissal never hides its update note.
-    val offlineShown = hub.link.state == LinkState.Offline && (VersionGap.of(hub.link.problem) != null ||
+    // Nor is the empty card drawn under it: nothing is known about that server's sessions.
+    val outOfStep = hub.link.state == LinkState.Offline && VersionGap.of(hub.link.problem) != null
+    val offlineShown = hub.link.state == LinkState.Offline && (outOfStep ||
         AttentionStore.show("offline", offlineAttention(hub.link)) != Attention.Show.Nothing)
     val accountShown = hub.claudeAvailable && accountCardShown(hub.account, now) &&
         AttentionStore.show(ACCOUNT_CARD, accountAttention(hub.account, now)) != Attention.Show.Nothing
@@ -445,7 +447,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (nothing && project == null && !typed) item(key = "empty") {
+                    if (nothing && project == null && !typed && !outOfStep) item(key = "empty") {
                         EmptyCard(hub, onHistory = { tab = Tab.History }, modifier = Modifier.animateItem().screenSides())
                     }
                     if (!nothing && narrowing && cards.isEmpty() && !typed) item(key = "filter-none") {

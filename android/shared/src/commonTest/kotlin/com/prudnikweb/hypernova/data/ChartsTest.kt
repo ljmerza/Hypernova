@@ -33,7 +33,7 @@ private class ChartStrings : Strings {
 class ChartsTest {
     private val words = ChartStrings()
     private val bars = """{"shape":"bars","heading":"Fruit in the bowl","measure":null,"across":"fruit","captions":["pear","apple","plum"],"timestamps":null,
-        "series":[{"handle":"count","readings":[5,3,2]}],"stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":1}"""
+        "series":[{"handle":"count","readings":[5,3,2]}],"stacked":false,"ratioScale":false,"highlights":[],"remainder":null,"leftOut":1}"""
 
     private fun read(json: String) = WChart.read(JSONObject(json))
 
@@ -51,7 +51,7 @@ class ChartsTest {
 
     @Test fun timesMarksAndGapsRead() {
         val c = read("""{"shape":"line","across":"day","captions":["a","b","c"],"timestamps":[1,2,3],"series":[{"handle":"ms","readings":[1,null,3]}],
-            "highlights":[{"moment":1,"caption":"cache off"},{"moment":9,"caption":"past the end"},{"moment":0}],"journal":true,"measure":"ms"}""")!!
+            "highlights":[{"moment":1,"caption":"cache off"},{"moment":9,"caption":"past the end"},{"moment":0}],"ratioScale":true,"measure":"ms"}""")!!
         assertEquals(listOf(1L, 2L, 3L), c.times)
         assertEquals(listOf(1.0, null, 3.0), c.series.single().values)
         assertEquals(listOf(WChart.Mark(1, "cache off"), WChart.Mark(0, null)), c.marks)

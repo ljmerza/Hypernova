@@ -221,7 +221,7 @@
           }
         ],
         "stacked": false,
-        "journal": false,
+        "ratioScale": false,
         "highlights": [],
         "remainder": null,
         "leftOut": 0

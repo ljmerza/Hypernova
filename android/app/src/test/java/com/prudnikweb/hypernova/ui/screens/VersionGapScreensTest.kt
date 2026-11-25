@@ -130,6 +130,34 @@ class VersionGapScreensTest {
         assertTrue(d.calls("GET", "/v1/health").isNotEmpty())
     }
 
+    @Test fun homeSaysNothingAboutSessionsWhileTheGapStands() {
+        val (_, hub) = paired(wire = 1, problem = Problem.ServerOutdated)
+        home(hub)
+        rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.empty_title)).assertDoesNotExist()
+    }
+
+    @Test fun aChatOpenWhenItsServerTurnsOutOfStepSaysWhichToUpdate() {
+        val d = FakeDaemon("z2").also(daemons::add)
+        d.snapshot = snapshot("z2", sessions = listOf(FakeDaemon.session("s1", state = "resting", title = "Fix the parser")))
+        Core.paired(Pairing(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        val hub = Core.hub(Core.activeId!!)!!
+        until("linked") { hub.link.state == LinkState.Connected && hub.synced && hub.session("s1") != null }
+        rule.setContent {
+            Harness(spy) { com.prudnikweb.hypernova.ui.session.SessionScreen(hub, "s1", onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }) }
+        }
+        rule.waitForIdle()
+        // The server is put back to an older Hypernova: the chat's link word says so, not "Offline".
+        d.wire = 1
+        d.closeSocket()
+        until("down") { hub.link.state != LinkState.Connected }
+        hub.retry()
+        until("the link on ServerOutdated") { hub.link.state == LinkState.Offline && hub.link.problem == Problem.ServerOutdated }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+        rule.onNodeWithText(str(R.string.link_offline), substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun anOldServerComesBackByItselfOnceItSpeaksThisAppsProtocol() {
         val (d, hub) = paired(wire = 1, problem = Problem.ServerOutdated)
         d.wire = 2

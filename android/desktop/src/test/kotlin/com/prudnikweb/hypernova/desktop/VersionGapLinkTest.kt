@@ -80,6 +80,22 @@ class VersionGapLinkTest {
         onNodeWithText("Tune the encoder").assertExists()
     }
 
+    @Test fun anOpenChatsStatusSaysWhichToUpdateNotOffline() = runDesktopComposeUiTest(1400, 900) {
+        // At work, so the chat's status line is up and says where the link is.
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
+        setContent { App(shell, reduced = true) }
+        pairedWith(d)
+        DesktopRig.run { choose("Tune the encoder") }
+        serverBecomes(wire = 1, problem = Problem.ServerOutdated)
+        assertTrue(
+            "the pane's status says Update this server: " + onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(com.prudnikweb.hypernova.desktop.ui.PANE_TAG)), useUnmergedTree = true)
+                .fetchSemanticsNodes().mapNotNull { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString() }.joinToString(" | "),
+            onAllNodes(androidx.compose.ui.test.hasText(word(Str.gap_server_title), substring = true, ignoreCase = true) and
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(com.prudnikweb.hypernova.desktop.ui.PANE_TAG)), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
     @Test fun aNewerServerSaysUpdateTheAppWithGetClient() = runDesktopComposeUiTest(1100, 800) {
         setContent { App(shell, reduced = true) }
         pairedWith(d)

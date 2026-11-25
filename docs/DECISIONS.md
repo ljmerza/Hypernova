@@ -5917,5 +5917,10 @@ the two sides disagreed, against what the daemon sends.
 6. **Pictures.** No existing picture changed: every renamed name underneath draws the same. Two are new, Home with
    each gap at the small text size (`home_version_gap_server`, `home_version_gap_app`); the chip's words wrap in the
    server key rather than being cut. The tips' pictures are current, so none was cut again.
-7. **Not proven here:** a real old server and a real newer one by hand, the update button taking a real APK, and the
-   session screen's own link word (`linkWord`), which still says Offline for a server out of step.
+7. **The chat's link word and Home's empty card.** `linkWord` takes the link's problem too (`session-slash-words`), and the
+   chat passes it on the phone (`e4-session`) and the desktop (`SessionPane`, the fork's own): an open chat whose server
+   turns out of step says which side to update, not Offline. Home no longer shows "No sessions yet" under the update note
+   while a gap stands: nothing is known of that server's sessions (`home-screen`).
+8. **A chart's log scale** is `ratioScale` on the wire (fix-up D's name; it was `journal`). `Charts.kt` reads it, the
+   tests write it (`protocol-wire` for its one test), and `rest-session-events.json` is D's.
+9. **Not proven here:** a real old server and a real newer one by hand, and the update button taking a real APK.

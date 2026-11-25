@@ -150,7 +150,7 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
     val opener = LocalOpener.current
     val links = remember(opener) { LinkHandler(opener) }
     val box = remember { FocusRequester() }
-    val status = rememberStatusBar(hub, s, hub.transcript(s.id), hub.sending(s.id), away = if (hub.link.state == LinkState.Connected) null else linkWord(hub.link.state))
+    val status = rememberStatusBar(hub, s, hub.transcript(s.id), hub.sending(s.id), away = if (hub.link.state == LinkState.Connected) null else linkWord(hub.link.state, hub.link.problem))
     val items = hub.transcript(s.id)
     val tail = chatListRows(items).tailKey
     val linked = hub.link.state == LinkState.Connected
