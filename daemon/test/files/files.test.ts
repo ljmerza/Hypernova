@@ -61,12 +61,12 @@ test('findFile: refusals with exact words', withHost(async s => {
   const f = openFiles(s.host)
   fs.mkdirSync(path.join(s.projects, 'app', 'dir'), { recursive: true })
   let r = await refusal(f.findFile(path.join(s.projects, 'app', 'dir'), null))
-  assert.deepEqual([r.status, r.code, r.message], [400, 'is_dir', 'That’s a folder, not a file.'])
+  assert.deepEqual([r.status, r.code, r.message], [400, 'folder_not_file', 'That’s a folder, not a file.'])
   r = await refusal(f.findFile(path.join(s.projects, 'app', 'gone.txt'), null))
   assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That file isn’t on the server any more.'])
   put(path.join(s.projects, 'app', 'f.txt'))
   r = await refusal(f.findFile(path.join(s.projects, 'app', 'f.txt', 'below'), null))
-  assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
+  assert.deepEqual([r.status, r.code, r.message], [400, 'file_not_folder', 'That’s a file, not a folder.'])
   r = await refusal(f.findFile('', null))
   assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
   assert.deepEqual(r.extra, { workspacesBase: s.projects })
@@ -76,20 +76,20 @@ test('folderPage: refusals with exact words', withHost(async s => {
   const f = openFiles(s.host)
   const file = put(path.join(s.projects, 'f.txt'))
   let r = await refusal(f.folderPage(file))
-  assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
+  assert.deepEqual([r.status, r.code, r.message], [400, 'file_not_folder', 'That’s a file, not a folder.'])
   r = await refusal(f.folderPage(path.join(s.projects, 'gone')))
   assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That folder isn’t on the server any more.'])
 }))
 
-test('folderPage and findFile: unreadable on a mode-000 folder', { skip: isRoot && 'running as root' }, withHost(async s => {
+test('folderPage and findFile: opening_refused on a mode-000 folder', { skip: isRoot && 'running as root' }, withHost(async s => {
   const f = openFiles(s.host)
   const dir = path.join(s.projects, 'closed')
   put(path.join(dir, 'x.txt'), 'inside')
   fs.chmodSync(dir, 0o000)
   let r = await refusal(f.folderPage(dir))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'unreadable', 'Hypernova isn’t allowed to open this folder on this computer.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Hypernova isn’t allowed to open this folder on this computer.'])
   r = await refusal(f.findFile(path.join(dir, 'x.txt'), null))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'unreadable', 'Hypernova isn’t allowed to open this file on this computer.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Hypernova isn’t allowed to open this file on this computer.'])
   assert.doesNotMatch(JSON.stringify([r.message, r.extra]), /EACCES|permission|closed/i)
 }))
 
@@ -98,12 +98,12 @@ test('the failure table, the Mac words by a fake EPERM, and no system text', () 
   const table: Array<[string, boolean, 'folder' | 'file', number, string, string]> = [
     ['ENOENT', false, 'file', 404, 'nothing_there', 'That file isn’t on the server any more.'],
     ['ELOOP', false, 'folder', 404, 'nothing_there', 'That folder isn’t on the server any more.'],
-    ['ENOTDIR', false, 'folder', 400, 'not_a_dir', 'That’s a file, not a folder.'],
-    ['EISDIR', false, 'file', 400, 'is_dir', 'That’s a folder, not a file.'],
+    ['ENOTDIR', false, 'folder', 400, 'file_not_folder', 'That’s a file, not a folder.'],
+    ['EISDIR', false, 'file', 400, 'folder_not_file', 'That’s a folder, not a file.'],
     ['EPERM', true, 'folder', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this folder. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
     ['EPERM', true, 'file', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this file. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
-    ['EPERM', false, 'file', 403, 'unreadable', 'Hypernova isn’t allowed to open this file on this computer.'],
-    ['EACCES', true, 'folder', 403, 'unreadable', 'Hypernova isn’t allowed to open this folder on this computer.'],
+    ['EPERM', false, 'file', 403, 'opening_refused', 'Hypernova isn’t allowed to open this file on this computer.'],
+    ['EACCES', true, 'folder', 403, 'opening_refused', 'Hypernova isn’t allowed to open this folder on this computer.'],
     ['EIO', false, 'file', 500, 'failure_inside', 'Couldn’t open that file.'],
   ]
   for (const [code, onMac, what, status, wire, message] of table) {

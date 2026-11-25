@@ -161,8 +161,9 @@ test('a state file in today\'s shape is read and shown with the new words and na
     const v = openAccount(makeHost({ noClaude: true, file: { account: { state: 'limited', limit: { ...fiveHour(now + H), window: old }, since: now } } }).host).view()
     assert.equal(v.cap!.bucket, nw, old)
   }
+  // Change 8
   const model = openAccount(makeHost({ noClaude: true, file: { account: { state: 'limited', limit: { ...fiveHour(now + H), window: 'model', label: 'Opus limit' }, since: now } } }).host).view()
-  assert.equal(model.cap!.bucket, 'model', 'no row: stays')
+  assert.equal(model.cap!.bucket, 'llm_window', 'model (Change 8)')
   // a set-aside episode in today's shape comes back with the new words
   {
     const file = { account: { state: 'logged_out', reason: 'rejected', since: now - M }, under: { state: 'limited', reason: null, limit: { ...fiveHour(now + H), window: 'seven_day', label: 'weekly limit' }, text: 'x', since: now - H, sessionId: 's2' } }
@@ -188,6 +189,8 @@ const NEW_WORDS = [
   'fine', 'paused_now', 'handset', 'turned_down', 'withdrawn', 'weekly_window', 'launching', 'plan_signin', 'trial_over', 'code_awaited',
   // Change 7
   'unclear', 'over', 'org_blocked', 'credit_spent', 'spend_limit', 'prepaid_credit', 'broke',
+  // Change 8
+  'llm_window',
 ]
 const TODAY_ACCOUNT_KEYS = ['state', 'providerId', 'plan', 'limit', 'reason', 'text', 'since', 'sessionId', 'checkedAt', 'loginExpiresAt']
 const TODAY_LIMIT_KEYS = ['window', 'label', 'resetsAt', 'autoResumeAt', 'usingCredits']
@@ -384,4 +387,22 @@ test('Change 7: a sign-in that ended without signing in shows broke; the file ha
   // the sign-in is never kept in the file: nothing of it, old or new, is written
   s.t.writes.forEach((w, i) => assertTodaysFile(w, `write ${i}`))
   assert.ok(!JSON.stringify(s.t.writes).includes('"failed"'))
+})
+
+test('change 8: a model limit reaches the wire with bucket llm_window; the file holds model', () => {
+  const now = Date.now()
+  const t = makeHost({ noClaude: true })
+  const a = openAccount(t.host)
+  const opus: Limit = { window: 'model', label: 'Opus limit', resetsAt: now + H, autoResumeAt: null, usingCredits: false }
+  a.sawBlocker(limited(opus), { at: now - S, sessionId: 's1', providerId: 'anthropic' })
+  assert.equal(a.view().condition, 'capped')
+  assert.equal(a.view().cap!.bucket, 'llm_window')
+  assert.equal(a.view().cap!.caption, 'Opus limit', 'the label is a value, not a name')
+  const msg = t.accountBroadcasts().at(-1)
+  assert.equal(msg.identity.cap.bucket, 'llm_window')
+  // the file and the account's own window word inside the server stay model
+  const f = t.file()
+  assertTodaysFile(f, 'model limit')
+  assert.equal(f.account.limit.window, 'model')
+  assert.deepEqual(openAccount(makeHost({ noClaude: true, file: f }).host).view(), a.view(), 'read back the same')
 })

@@ -44,14 +44,14 @@ export class RewindError extends Error {
 
 export const DEFAULT_STOP_LIMIT_MS = 20_000
 
-/** The codes of rewind's own refusals, in the protocol's names (Change 1). A refusal passed on from
- *  the host's loadFork keeps the host's code. */
+/** The codes of rewind's own refusals, in the protocol's names (Change 1; Change 2 for noTranscript
+ *  and forkFailed). A refusal passed on from the host's loadFork keeps the host's code. */
 const REFUSAL_CODES = {
   noMessage: 'sentence_missing',
-  noTranscript: 'no_transcript',
+  noTranscript: 'history_unsaved',
   notFound: 'nothing_there',
   firstMessage: 'needs_opening_words',
-  forkFailed: 'fork_failed',
+  forkFailed: 'branch_off_failed',
 } as const
 
 const MSG_NO_MESSAGE = 'That message isn’t in this session any more.'

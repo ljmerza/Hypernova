@@ -41,7 +41,7 @@ function limitedUntil(r: NonNullable<ReturnType<typeof getSession>>): number | n
     return [u.shortWindow, u.weeklyWindow].filter((w) => w && w.percentUsed >= 100).map((w) => w!.refillTime)[0] ?? Infinity
   }
   const b = r.heldUp
-  if (b?.cause === 'cap_hit' || (b?.cause === 'model' && b.refillTime != null)) return b.refillTime ?? Infinity
+  if (b?.cause === 'cap_hit' || (b?.cause === 'llm_capped' && b.refillTime != null)) return b.refillTime ?? Infinity
   return null
 }
 
@@ -74,7 +74,7 @@ function accountLimitedUntil(): number | null {
 const NEEDS_PERSON = new Set(['permit_open', 'dialog_open'])
 const BUSY = new Set(['still_launching', 'unsent_text', 'tty_occupied'])
 const GONE = new Set(['chat_missing', 'moved_on', 'folder_gone', 'workspace_missing'])
-const REFUSED = new Set(['tty_missing', 'computer_privacy', 'unreadable', 'workspace_not_given', 'words_missing', 'unknown_engine', 'ask_mode_wrong', 'skip_asking_as_root', 'depth_unknown', 'codex_missing', 'codex_outdated', 'agent_kit_absent', 'backend_missing'])
+const REFUSED = new Set(['tty_missing', 'computer_privacy', 'opening_refused', 'workspace_not_given', 'words_missing', 'unknown_engine', 'ask_mode_wrong', 'skip_asking_as_root', 'depth_unknown', 'codex_missing', 'codex_outdated', 'agent_kit_absent', 'backend_missing'])
 
 /**
  * What a client sees of a message, under the wire's names (docs/PROTOCOL.md, "Deferred messages"). The store
@@ -100,19 +100,23 @@ export type DeferredView = {
   documents: Attachment[]
 }
 export type WireWhen =
-  | { category: 'idle' }
-  | { category: 'limit' }
+  | { category: 'resting' }
+  | { category: 'cap_hit' }
   | { category: 'once'; moment: number }
   | { category: 'weekly'; weekPattern: number[]; clock: string }
 
-/** The store's status words on the wire: waiting and ready are renamed; held, sent and failed keep theirs. */
-const STATUS_OUT: Record<string, string> = { waiting: 'queued_up', ready: 'due' }
+/** The store's status words on the wire (the DeferredItem.status rows). */
+const STATUS_OUT: Record<string, string> = { waiting: 'queued_up', ready: 'due', held: 'stalled', sent: 'delivered', failed: 'broke' }
+/** Why one is held or failed, on the wire (the DeferredItem.why rows); the fork's own words without a row stay. */
+const WHY_OUT: Record<string, string> = { limited: 'capped', missed: 'lapsed', session_gone: 'chat_gone' }
+/** The schedule's kinds on the wire (the DeferredItem.when.kind rows). */
+const WHEN_OUT: Record<string, string> = { idle: 'resting', limit: 'cap_hit' }
 
 function whenOut(w: When): WireWhen {
   switch (w.kind) {
     case 'at': return { category: 'once', moment: w.at }
     case 'repeat': return { category: 'weekly', weekPattern: w.days, clock: w.time }
-    default: return { category: w.kind }
+    default: return { category: (WHEN_OUT[w.kind] ?? w.kind) as 'resting' | 'cap_hit' }
   }
 }
 
@@ -127,7 +131,7 @@ export function deferredView(item: Deferred): DeferredView {
     content: text,
     schedule: whenOut(item.when),
     progress: STATUS_OUT[item.status] ?? item.status,
-    because: item.why,
+    because: item.why === null ? null : (WHY_OUT[item.why] ?? item.why),
     madeTime: item.createdAt,
     revisedTime: item.updatedAt,
     dueTime: item.nextAt,

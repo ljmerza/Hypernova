@@ -101,7 +101,7 @@ async function maxPhones(holders: any, id: string, p: Promise<unknown>): Promise
 /** The holder's state, which these tests expect to be there. */
 const stateOf = (holders: any, id: string) => holders.info(id)!.state!
 
-const snapshotOf = (phone: FakePhone, n = 0): string | undefined => phone.json().filter(m => m.topic === 'tty.screen')[n]?.data
+const snapshotOf = (phone: FakePhone, n = 0): string | undefined => phone.json().filter(m => m.topic === 'tty.screen')[n]?.contents
 
 test('change 2: redrawFor on an attach holder: the other size then the size asked for; true; the holder ends at it', async () => {
   const { holders } = fresh()

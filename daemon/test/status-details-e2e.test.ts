@@ -148,7 +148,7 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
   assert.ok(waiting, 'the stop is on the session')
   await sleep(12_000)
   assert.ok(clockS(asks) < 8, `standing, the app’s clock stands too: ${clockS(asks).toFixed(1)}s`)
-  assert.equal((await call('POST', `/api/permits/${viewOf(asks).openPermitRefs[0]}`, { verdict: 'allow' })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${viewOf(asks).openPermitRefs[0]}`, { verdict: 'grant' })).status, 200)
   await until('the last command', () => viewOf(asks).round?.currentTool?.invocation === 'sleep 4', 20_000)
   assert.ok(viewOf(asks).round!.waitedMs >= 11_000, `its wait is counted apart: ${viewOf(asks).round!.waitedMs}`)
   const after_ = await agree('after the dialog', asks)

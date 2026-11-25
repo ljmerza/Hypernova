@@ -39,6 +39,7 @@ const inTurn = (s: SessionState | undefined): boolean => s === 'launching' || s 
 /** A Blocker's kind as a session's `heldUp.cause` says it (the table's Session.blocked.kind and Session.kind rows). */
 const CAUSE_WORDS: Record<string, string> = {
   limit: 'cap_hit', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now',
+  logged_out: 'signed_out', model: 'llm_capped', // Change 5
 }
 const causeOf = (kind: string): string => Object.hasOwn(CAUSE_WORDS, kind) ? CAUSE_WORDS[kind]! : kind
 

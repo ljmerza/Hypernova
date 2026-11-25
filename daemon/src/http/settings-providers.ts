@@ -104,7 +104,7 @@ async function checkUnsaved(call: Call, host: SettingsHost): Promise<void> {
   if (typeof body.endpoint === 'string' && body.endpoint.trim() !== '') raw = body.endpoint
   else if (saved && typeof saved.baseUrl === 'string' && saved.baseUrl.trim() !== '') raw = saved.baseUrl
   else if (kind === 'openrouter') raw = host.openRouterUrl
-  if (raw === null) throw new Refusal(400, 'missing_url', 'A custom provider needs a base URL.')
+  if (raw === null) throw new Refusal(400, 'endpoint_missing', 'A custom provider needs a base URL.')
   const baseUrl = host.cleanBaseUrl(raw)
   // 4. the key: the body's, else the saved one only at the very same host and port
   let apiKey = host.cleanKey(body.secretKey)

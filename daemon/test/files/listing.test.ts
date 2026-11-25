@@ -210,7 +210,7 @@ test('pickerPage: with the setting off, outside the projects folder is beyond_wo
   assert.equal((await refusal(f.pickerPage('~/.ssh'))).code, 'folder_shut')
 }))
 
-test('pickerPage: location_wrong, nothing_there, not_a_dir', withHost(async s => {
+test('pickerPage: location_wrong, nothing_there, file_not_folder', withHost(async s => {
   const f = openFiles(s.host)
   s.setOutside(true)
   put(path.join(s.home, 'file.txt'))
@@ -221,9 +221,9 @@ test('pickerPage: location_wrong, nothing_there, not_a_dir', withHost(async s =>
   let r = await refusal(f.pickerPage('~/gone'))
   assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'There’s no folder there.'])
   r = await refusal(f.pickerPage('~/file.txt'))
-  assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
+  assert.deepEqual([r.status, r.code, r.message], [400, 'file_not_folder', 'That’s a file, not a folder.'])
   r = await refusal(f.pickerPage('~/file.txt/below'))
-  assert.equal(r.code, 'not_a_dir')
+  assert.equal(r.code, 'file_not_folder')
 }))
 
 test('pickerPage: over ROW_LIMIT folders', withHost(async s => {

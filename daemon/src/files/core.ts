@@ -62,9 +62,9 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
     case 'ELOOP':
       return new FileRefusal(404, 'nothing_there', `That ${what} isn’t on the ${machine} any more.`)
     case 'ENOTDIR':
-      return new FileRefusal(400, 'not_a_dir', 'That’s a file, not a folder.')
+      return new FileRefusal(400, 'file_not_folder', 'That’s a file, not a folder.')
     case 'EISDIR':
-      return new FileRefusal(400, 'is_dir', 'That’s a folder, not a file.')
+      return new FileRefusal(400, 'folder_not_file', 'That’s a folder, not a file.')
     case 'EPERM':
       if (onMac) {
         return new FileRefusal(
@@ -73,9 +73,9 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
           `macOS doesn’t let Hypernova open this ${what}. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.`,
         )
       }
-      return new FileRefusal(403, 'unreadable', `Hypernova isn’t allowed to open this ${what} on this computer.`)
+      return new FileRefusal(403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`)
     case 'EACCES':
-      return new FileRefusal(403, 'unreadable', `Hypernova isn’t allowed to open this ${what} on this computer.`)
+      return new FileRefusal(403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`)
     default:
       return new FileRefusal(500, 'failure_inside', `Couldn’t open that ${what}.`)
   }
@@ -429,7 +429,7 @@ export function openFiles(host: FilesHost) {
     let real: string
     try {
       real = fs.realpathSync.native(asked)
-      if (!fs.statSync(real).isDirectory()) throw new FileRefusal(400, 'not_a_dir', 'That’s a file, not a folder.')
+      if (!fs.statSync(real).isDirectory()) throw new FileRefusal(400, 'file_not_folder', 'That’s a file, not a folder.')
     } catch (err) {
       if (err instanceof FileRefusal) throw err
       if (errCode(err) === 'ENOENT') throw new FileRefusal(404, 'nothing_there', 'There’s no folder there.')
@@ -643,7 +643,7 @@ export function openFiles(host: FilesHost) {
     } catch (err) {
       throw diskRefusal(err, 'file')
     }
-    if (st.isDirectory()) throw new FileRefusal(400, 'is_dir', 'That’s a folder, not a file.')
+    if (st.isDirectory()) throw new FileRefusal(400, 'folder_not_file', 'That’s a folder, not a file.')
     if (attached === null && holdsKeys(full)) {
       throw new FileRefusal(403, 'private_file', `Files with keys and passwords stay on the ${machine}.`)
     }

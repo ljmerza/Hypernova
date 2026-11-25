@@ -115,8 +115,8 @@ const nameSendable = (n: string) => ENV_NAME.test(n) && maskText(n) === n
 
 /** A variable as phones see it (the wire's names). */
 export type EnvRow = { handle: string; reach: string; isHidden: boolean; setTo?: string; isToggle?: boolean; effective: boolean; overriddenBy?: string; guarded: boolean; blockedName: boolean }
-/** A settings file as phones see it; its condition: fine, absent, malformed, link or cannot_read. */
-export type EnvFile = { reach: string; place: string; condition: 'fine' | 'absent' | 'malformed' | 'link' | 'cannot_read'; digest: string | null }
+/** A settings file as phones see it; its condition: fine, absent, malformed, points_elsewhere (a link) or cannot_read. */
+export type EnvFile = { reach: string; place: string; condition: 'fine' | 'absent' | 'malformed' | 'points_elsewhere' | 'cannot_read'; digest: string | null }
 /** The undo a phone is offered (the wire's Undo). */
 export type EnvUndo = { handle: string; reach: string; directory: string | null; needsCheck: boolean; edit: string }
 
@@ -156,7 +156,7 @@ function readFile(file: string): { state: EnvFile['condition']; hash: string | n
   try {
     cur = readCurrent(file)
   } catch (e) {
-    return { state: (e as McpRefused).code === 'file_is_link' ? 'link' : 'cannot_read', hash: null, env: {} }
+    return { state: (e as McpRefused).code === 'file_is_link' ? 'points_elsewhere' : 'cannot_read', hash: null, env: {} }
   }
   if (!cur) return { state: 'absent', hash: null, env: {} }
   const text = textOf(cur.bytes)
@@ -415,7 +415,7 @@ export async function codexEnv() {
     // A system or managed layer can hold the same name.
     if (own(merged, name) !== v) {
       row.effective = false
-      row.overriddenBy = 'system'
+      row.overriddenBy = 'process_env'
     }
     rows.push(row)
   }

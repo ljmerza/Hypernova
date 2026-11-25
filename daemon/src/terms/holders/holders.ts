@@ -85,6 +85,21 @@ const PHONE_KEYS: Record<string, string> = {
   phone: 'handsetCols',
   code: 'exitStatus',
 }
+/**
+ * Change 4 (`batch wire-last` rows): more keys renamed, only in the messages a holder sends a viewer
+ * whose tag is renamed (Change 3's list). `tty` and `fallback` keep their names on purpose.
+ */
+const PHONE_MORE_KEYS: Record<string, string> = {
+  childPid: 'programPid',
+  started: 'isRunning',
+  data: 'contents',
+  signal: 'stoppedBy',
+  note: 'remark',
+  text: 'content',
+  to: 'toward',
+  sessionId: 'chatRef',
+}
+const PHONE_RENAMED_TAGS = new Set(['hello', 'state', 'snapshot', 'exit', 'moved'])
 
 /**
  * A holder's JSON message as the phone gets it: `t` → `topic`, the tag and the keys under their
@@ -95,10 +110,12 @@ function phoneText(text: string, m: unknown): string {
   if (!m || typeof m !== 'object' || Array.isArray(m)) return text
   const src = m as Record<string, unknown>
   const tag = typeof src.t === 'string' && Object.hasOwn(PHONE_TAGS, src.t) ? PHONE_TAGS[src.t] : null
+  const more = tag !== null && PHONE_RENAMED_TAGS.has(src.t as string)
   const out: Record<string, unknown> = {}
   for (const k of Object.keys(src)) {
     if (k === 't') out.topic = tag ?? src.t
     else if (tag !== null && Object.hasOwn(PHONE_KEYS, k)) out[PHONE_KEYS[k]] = src[k]
+    else if (more && Object.hasOwn(PHONE_MORE_KEYS, k)) out[PHONE_MORE_KEYS[k]] = src[k]
     else out[k] = src[k]
   }
   return JSON.stringify(out)

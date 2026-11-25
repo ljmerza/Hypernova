@@ -459,3 +459,36 @@ test('held and failed notices of a new-session item have none of its words', asy
   assert.equal(heard.at(-1).notice.handle, 'Scheduled session')
   deferred().cancel(item.id)
 })
+
+
+// Batch wire-last: what a client sees of a held, failed or limit-waiting message is in the wire's words, and a model's
+// own limit (heldUp.cause llm_capped) with a reset holds a message as the session's limit does.
+test('the view says stalled, capped, broke, chat_gone, resting and cap_hit in the wire’s words', async () => {
+  sent.length = 0
+  const id = 'session-llm-cap'
+  fresh(id, 'resting')
+  const resetsAt = Date.now() + 3600_000
+  hub.upsertSession(id, { heldUp: { cause: 'llm_capped', content: 'Opus limit', refillTime: resetsAt, wakeTime: null } })
+  const item = deferred().add({ sessionId: id, text: 'Go.', when: { kind: 'at', at: Date.now() } })
+  const after = deferred().add({ sessionId: id, text: 'Then.', when: { kind: 'limit' } })
+  await settle()
+  const v = deferredView(deferred().list().find((i) => i.id === item.id)!)
+  assert.equal(v.progress, 'stalled')
+  assert.equal(v.because, 'capped')
+  assert.deepEqual(deferredView(deferred().list().find((i) => i.id === after.id)!).schedule, { category: 'cap_hit' })
+  assert.equal(sent.length, 0, 'a model’s own limit with a reset holds it')
+  deferred().cancel(item.id)
+  deferred().cancel(after.id)
+
+  const gone = 'session-gone-view'
+  fresh(gone, 'busy')
+  const g = deferred().add({ sessionId: gone, text: 'x', when: { kind: 'idle' } })
+  await settle()
+  assert.deepEqual(deferredView(deferred().list().find((i) => i.id === g.id)!).schedule, { category: 'resting' })
+  hub.forgetSession(gone)
+  await settle()
+  const gv = deferredView(deferred().list().find((i) => i.id === g.id)!)
+  assert.equal(gv.progress, 'broke')
+  assert.equal(gv.because, 'chat_gone')
+  deferred().cancel(g.id)
+})

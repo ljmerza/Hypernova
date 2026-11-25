@@ -386,14 +386,14 @@ export function openChanges(host: ChangesHost): {
     if (real === null || !isInside(folder, real)) throw outside()
     const givenAbs = path.resolve(cwd, rel)
     if (isSecret(abs, real, givenAbs)) {
-      throw new ChangeError(403, 'secret', `That file holds credentials; it stays on the ${host.machine}.`)
+      throw new ChangeError(403, 'private_file', `That file holds credentials; it stays on the ${host.machine}.`)
     }
 
     const failed = () => new ChangeError(500, 'git_broke', 'Could not read the changes.')
     const found = await topOf(folder)
     if (!('top' in found)) {
       if (found.failed === 'start') throw failed()
-      throw new ChangeError(404, 'no_git', 'This folder is not a git repository.')
+      throw new ChangeError(404, 'not_a_repo', 'This folder is not a git repository.')
     }
     const { top } = found
 
@@ -402,7 +402,7 @@ export function openChanges(host: ChangesHost): {
     if (!ok(status) && !status.limited) throw failed()
     const wanted = toSlash(path.relative(top, abs))
     const entry = parseStatus(status).find((e) => e.top === wanted && e.xy !== '!!' && !e.top.endsWith('/'))
-    if (!entry) throw new ChangeError(404, 'unchanged', 'That file has no changes.')
+    if (!entry) throw new ChangeError(404, 'nothing_changed', 'That file has no changes.')
 
     const relPosix = toSlash(path.relative(folder, abs))
     let out: Buffer
@@ -410,7 +410,7 @@ export function openChanges(host: ChangesHost): {
 
     if (entry.xy === '??') {
       let st
-      try { st = await fs.lstat(abs) } catch { throw new ChangeError(404, 'unchanged', 'That file has no changes.') }
+      try { st = await fs.lstat(abs) } catch { throw new ChangeError(404, 'nothing_changed', 'That file has no changes.') }
       if (st.isSymbolicLink()) {
         // Never read through a link: show what git would, the link's own text.
         let target = ''

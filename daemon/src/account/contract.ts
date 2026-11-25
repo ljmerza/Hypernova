@@ -31,7 +31,7 @@ export type SignInWhere = 'phone' | 'mac'
 
 // ---- What clients see (Change 5: the wire names of wire-names.tsv) ----
 
-export type CapBucket = 'short_window' | 'weekly_window' | 'model' | 'prepaid'
+export type CapBucket = 'short_window' | 'weekly_window' | 'llm_window' | 'prepaid'
 /** A limit as clients see it. caption is Claude Code's own words ("session limit", ...); times are epoch ms. */
 export type CapView = { bucket: CapBucket; caption: string; refillTime: number | null; wakeTime: number | null; onCredits: boolean }
 

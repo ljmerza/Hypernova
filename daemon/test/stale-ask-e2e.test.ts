@@ -209,7 +209,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   assert.equal(existsSync(join(proj, 'phone-marker')), false)
   const snap = (await call('GET', '/api/overview')).json
   assert.deepEqual(snap.chats.find((x: { ref: string }) => x.ref === waits).openPermitRefs, [waitingIn(waits)[0]!.ref])
-  assert.equal((await call('POST', `/api/permits/${waitingIn(waits)[0]!.ref}`, { verdict: 'allow' })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${waitingIn(waits)[0]!.ref}`, { verdict: 'grant' })).status, 200)
   await until('the command run', () => existsSync(join(proj, 'phone-marker')))
   assert.match(logOf(waits).at(-1)!, /: phone, allow/)
   await until('its turn over', () => stateOf(waits) === 'resting')

@@ -147,7 +147,7 @@ describe('change 4: refusals’ fields', () => {
       r = await door.send('POST', `/api/chats/s1/${path}`, body)
       assert.deepEqual(r.body, { refusal: { cause: 'occupied', sentence: `Claude Code’s question about ${about} was answered in the terminal first. The ${kind} shows what it did in a moment.`, obstacle: 'tty_occupied' } })
       ask({ answered: 'no' })
-      r = await door.send('POST', `/api/chats/s1/${path}`, { ...body, confirmSwitch: true })
+      r = await door.send('POST', `/api/chats/s1/${path}`, { ...body, okToSwitch: true })
       assert.deepEqual(r.body, { refusal: { cause: 'occupied', sentence: `Claude Code’s question about ${about} didn’t take Yes, so the ${kind} stays as it was. Try again in a moment.`, obstacle: 'tty_occupied' } })
     })
     test(`change 4: ${kind}: an approval pending → obstacle permit_open (moved by change 5)`, async () => {

@@ -66,17 +66,17 @@ test('switch: already as asked: nothing', async (t) => {
 test('switch: on and it can’t arm; off and it can’t cancel (with the machine word)', async (t) => {
   {
     const { tr } = one(t, entry({ sid: 's1', state: 'off', resetsAt: null }))
-    await rejects(tr.setAutoContinue('s1', true), 409, 'not_available', 'This session can’t carry on by itself from here.')
+    await rejects(tr.setAutoContinue('s1', true), 409, 'cannot_carry_on', 'This session can’t carry on by itself from here.')
   }
   {
     const { h, tr } = one(t, entry({ sid: 's1', state: 'armed', by: 'claude', noticed: true, at: T0 + HOUR }), { term: null })
     h.terminalFor.set('s1', 'tty9')
-    await rejects(tr.setAutoContinue('s1', false), 409, 'not_available', 'This can only be stopped in the terminal on the Mac mini.')
+    await rejects(tr.setAutoContinue('s1', false), 409, 'cannot_carry_on', 'This can only be stopped in the terminal on the Mac mini.')
   }
   {
     const { h, tr } = one(t, entry({ sid: 's1', state: 'off', by: 'claude', noticed: true }), { term: null })
     h.terminalFor.set('s1', 'tty9')
-    await rejects(tr.setAutoContinue('s1', true), 409, 'not_available', 'This session can’t carry on by itself from here.')
+    await rejects(tr.setAutoContinue('s1', true), 409, 'cannot_carry_on', 'This session can’t carry on by itself from here.')
   }
 })
 
@@ -275,7 +275,7 @@ test('switch: each failure code with its words, and the switch freed after it', 
     ['typing', (ft) => { ft.box = `half a thought ${SECRET}` }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: `half a thought ${SECRET}` }],
     ['typing, busy input with no text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: '' } }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', undefined],
     ['typing, busy input with text', (ft) => { ft.typeAnswer = { ok: false, reason: 'busy_input', text: 'abc' } }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: 'abc' }],
-    ['not_available', (ft) => { ft.offerArm = false; ft.offerCancel = false }, 409, 'not_available', 'Claude Code doesn’t offer that for this limit.', undefined],
+    ['not_available', (ft) => { ft.offerArm = false; ft.offerCancel = false }, 409, 'cannot_carry_on', 'Claude Code doesn’t offer that for this limit.', undefined],
     ['terminal_busy', (ft) => { ft.silent = true }, 409, 'tty_occupied', 'The terminal didn’t answer. Try again in a moment.', undefined],
     ['not_confirmed', (ft) => { ft.deaf = true }, 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.', undefined],
     ['a terminal that throws', (ft) => { ft.screen = () => Promise.reject(new Error('gone')) }, 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.', undefined],

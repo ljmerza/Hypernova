@@ -217,13 +217,13 @@ describe('rule 5: a claude agents job only on the subscription', () => {
 })
 
 describe('rule 6: money', () => {
-  test('a paid model on another provider is refused without confirmPaid or paid', async () => {
+  test('a paid model on another provider is refused without okToPay (paid alone no longer counts: change 7)', async () => {
     st.addSession({ ref: 's1', condition: 'over', backendRef: 'or' })
     await refused(() => sx.setSessionModel('s1', { llm: 'paid-one' }), 409, 'paid_needs_ok', 'This session runs on OpenRouter, which costs money. Confirm to switch its model.')
     await refused(() => sx.setSessionModel('s1', { llm: null }), 409, 'paid_needs_ok')
     assert.equal(st.called('upsertSession').length, 0)
     assert.equal((await sx.setSessionModel('s1', { llm: 'paid-one', okToPay: true })).model, 'paid/one')
-    assert.equal((await sx.setSessionModel('s1', { llm: 'paid-one', paid: true })).model, 'paid/one')
+    await refused(() => sx.setSessionModel('s1', { llm: 'paid-one', paid: true }), 409, 'paid_needs_ok')
   })
   test('a free model needs no confirmation', async () => {
     st.addSession({ ref: 's1', condition: 'over', backendRef: 'or' })
@@ -256,7 +256,7 @@ describe('rule 7: Claude Code’s own question', () => {
         const { openDoor } = await import('./send-http.ts')
         const door = await openDoor(sx.routes)
         try {
-          const body = kind === 'model' ? { llm: 'opus', confirmSwitch: c.confirm } : { depth: 'high', confirmSwitch: c.confirm }
+          const body = kind === 'model' ? { llm: 'opus', okToSwitch: c.confirm } : { depth: 'high', okToSwitch: c.confirm }
           const r = await door.send('POST', `/api/chats/s1/${kind === 'model' ? 'llm' : 'depth'}`, body)
           assert.equal(r.status, 409)
           assert.deepEqual(r.body.refusal, { cause: c.code, sentence: c[kind], ...c.extra })
@@ -275,10 +275,10 @@ describe('rule 7: Claude Code’s own question', () => {
       })
     }
   }
-  test('confirmSwitch: true passes confirm to typeAsking, and yes goes on', async () => {
+  test('okToSwitch: true passes confirm to typeAsking, and yes goes on', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     st.host.typeAsking = async (term, kind, command, confirm) => { (st.calls).push({ name: 'typeAsking', args: [term, kind, command, confirm] }); return { typed: { ok: true }, asked: { title: 't', warning: [] }, answered: 'yes' } }
-    await sx.setSessionModel('s1', { llm: 'opus', confirmSwitch: true })
+    await sx.setSessionModel('s1', { llm: 'opus', okToSwitch: true })
     assert.deepEqual(st.called('typeAsking')[0], ['t1', 'model', '/model opus', true])
     await sx.setSessionModel('s1', { llm: null })
     assert.deepEqual(st.called('typeAsking')[1], ['t1', 'model', '/model default', false])

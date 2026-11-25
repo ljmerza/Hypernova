@@ -65,7 +65,7 @@ test('change 3: blockForClients gives exactly the new keys in order, pickUp exac
 test('change 3: each kind word', (t) => {
   const cases: [Parameters<typeof block>[0], string][] = [
     ['limit', 'cap_hit'],
-    ['model', 'model'],
+    ['model', 'llm_capped'], // Change 5
     ['provider', 'backend'],
     ['no_credit', 'credit_out'],
     ['logged_out', 'signed_out'],
@@ -128,7 +128,7 @@ test('change 3: each renamed code where it is thrown (statuses and words unchang
   }
   {
     const { tr } = one(t, entry({ sid: 's1', state: 'off', resetsAt: null }))
-    await rejects(tr.setAutoContinue('s1', true), 409, 'not_available', 'This session can’t carry on by itself from here.')
+    await rejects(tr.setAutoContinue('s1', true), 409, 'cannot_carry_on', 'This session can’t carry on by itself from here.')
   }
   const claudeOff = () => entry({ sid: 's1', by: 'claude', noticed: true, state: 'off', resetsAt: T0 + HOUR, at: T0 + HOUR })
   {
@@ -163,7 +163,7 @@ test('change 3: each renamed code where it is thrown (statuses and words unchang
     ['working', (ft) => { ft.busy = true }, 'cap_not_hit', 'Claude is working again: the limit is over.', undefined],
     ['waiting', (ft) => { ft.menu = { title: 'Allow this?', options: ['Yes'] } }, 'dialog_open', 'Claude is showing something in the terminal. Open it to answer.', undefined],
     ['typing', (ft) => { ft.box = 'half' }, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: 'half' }],
-    ['not_available', (ft) => { ft.offerArm = false; ft.offerCancel = false }, 'not_available', 'Claude Code doesn’t offer that for this limit.', undefined],
+    ['not_available', (ft) => { ft.offerArm = false; ft.offerCancel = false }, 'cannot_carry_on', 'Claude Code doesn’t offer that for this limit.', undefined],
     ['terminal_busy', (ft) => { ft.silent = true }, 'tty_occupied', 'The terminal didn’t answer. Try again in a moment.', undefined],
     ['not_confirmed', (ft) => { ft.deaf = true }, 'ok_missing', 'Didn’t go through. Open the terminal to check.', undefined],
   ]

@@ -141,7 +141,7 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     const r = await door.send('PATCH', '/api/chats/s1/proceed', { via: 'x' })
     assert.equal(r.status, 200)
     assert.deepEqual(st.called('typeInto')[0], ['t1', "I'm back. Please continue where you left off.", false, undefined])
-    await door.send('POST', '/api/chats/s1/proceed', { cause: 'cap_hit', clientId: 'k' })
+    await door.send('POST', '/api/chats/s1/proceed', { cause: 'cap_hit', sendRef: 'k' })
     assert.deepEqual(st.called('typeContinue'), [['continue please']])
     assert.equal(st.called('noteInbound').length, 0, 'continue is not counted')
     st.addSession({ ref: 'cx' }); st.codex.add('cx')

@@ -49,13 +49,13 @@ describe('refusals change nothing (rules 1 to 6)', () => {
     assert.ok(!g.names().includes('messagesIn'))
   })
 
-  test('rule 2: no transcript file: 409 no_transcript', async (t) => {
+  test('rule 2: no transcript file: 409 history_unsaved', async (t) => {
     const f = fixture(t)
     const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
     await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: any) => {
       assert.ok(err instanceof RewindError)
       assert.equal(err.status, 409)
-      assert.equal(err.code, 'no_transcript')
+      assert.equal(err.code, 'history_unsaved')
       assert.equal(err.message, 'Claude Code hasn’t saved this conversation yet. Try again in a moment.')
       return true
     })
@@ -120,17 +120,17 @@ describe('refusals change nothing (rules 1 to 6)', () => {
     assert.deepEqual(g.changes(), [])
   })
 
-  test('rule 6: fork rejecting is logged and refused with 409 fork_failed', async (t) => {
+  test('rule 6: fork rejecting is logged and refused with 409 branch_off_failed', async (t) => {
     const boom = new Error('fork broke')
     const f = fixture(t, { forkResult: () => Promise.reject(boom) })
-    await refused(f, 'u-2', 409, 'fork_failed', 'Claude Code couldn’t go back to that point in this conversation.')
+    await refused(f, 'u-2', 409, 'branch_off_failed', 'Claude Code couldn’t go back to that point in this conversation.')
     const logs = f.calls.filter((c) => c[0] === 'log')
     assert.deepEqual(logs, [['log', 'rewind failed', ORIGINAL_ID, boom]])
   })
 
   test('rule 6: fork answering without a session id is a fork failure too', async (t) => {
     const f = fixture(t, { forkResult: async () => ({}) as { sessionId: string } })
-    await refused(f, 'u-2', 409, 'fork_failed', 'Claude Code couldn’t go back to that point in this conversation.')
+    await refused(f, 'u-2', 409, 'branch_off_failed', 'Claude Code couldn’t go back to that point in this conversation.')
   })
 })
 
@@ -546,15 +546,31 @@ describe('Change 1: the names clients see', () => {
     await refused(fixture(t), 'u-1', 409, 'needs_opening_words', 'That’s where the conversation starts. Start a new session instead.')
   })
 
-  test('no_transcript and fork_failed stay', async (t) => {
-    const f = fixture(t)
-    const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
-    await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: any) => err.status === 409 && err.code === 'no_transcript')
-    await refused(fixture(t, { forkResult: () => Promise.reject(new Error('x')) }), 'u-2', 409, 'fork_failed', 'Claude Code couldn’t go back to that point in this conversation.')
-  })
-
   test('a host’s refusal from loadFork keeps its code, even one that looks like an old code', async (t) => {
     for (const code of ['sdk_missing', 'not_found', 'no_message', 'first_message', 'nothing_there']) {
+      const err = Object.assign(new Error(`host says ${code}`), { status: 409, code })
+      await refused(fixture(t, { loadFork: () => Promise.reject(err) }), 'u-2', 409, code, `host says ${code}`)
+    }
+  })
+})
+
+describe('Change 2: two refusal codes in the wire’s names', () => {
+  test('change 2: no transcript comes as history_unsaved and a failed fork as branch_off_failed, statuses and sentences kept', async (t) => {
+    const f = fixture(t)
+    const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
+    await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: unknown) => {
+      assert.ok(err instanceof RewindError)
+      assert.equal(err.status, 409)
+      assert.equal(err.code, 'history_unsaved')
+      assert.equal(err.message, 'Claude Code hasn’t saved this conversation yet. Try again in a moment.')
+      return true
+    })
+    assert.deepEqual(f.changes(), [])
+    f.assertTranscriptUntouched()
+    await refused(fixture(t, { forkResult: () => Promise.reject(new Error('x')) }), 'u-2', 409, 'branch_off_failed', 'Claude Code couldn’t go back to that point in this conversation.')
+    await refused(fixture(t, { forkResult: async () => ({}) as { sessionId: string } }), 'u-2', 409, 'branch_off_failed', 'Claude Code couldn’t go back to that point in this conversation.')
+    // A host's refusal from loadFork still keeps the host's code, the old names included.
+    for (const code of ['no_transcript', 'fork_failed']) {
       const err = Object.assign(new Error(`host says ${code}`), { status: 409, code })
       await refused(fixture(t, { loadFork: () => Promise.reject(err) }), 'u-2', 409, code, `host says ${code}`)
     }

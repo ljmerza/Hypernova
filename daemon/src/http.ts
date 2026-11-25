@@ -94,7 +94,7 @@ import { openSettings } from './http/settings.ts'
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
 /** The store's provider refusals keep their codes (the hypernova command reads them); phones get the error.code rows' words. */
-const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing' }
+const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing', bad_key_format: 'key_shape_wrong', missing_url: 'endpoint_missing' }
 function providerCause<T>(f: () => T): T {
   try {
     return f()

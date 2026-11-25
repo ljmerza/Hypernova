@@ -51,7 +51,7 @@ test('a URL is http or https; ${VAR} is Claude Code\'s to expand; OAuth only wit
   assert.ok(!JSON.stringify(f.config).includes('shh'))
   refused(() => formConfig({ ...web, link: 'https://x.example', oauth: { callbackPort: 70000 } }), 'bad_oauth')
   refused(() => formConfig({ ...stdio, oauth: { clientId: 'c' } }), 'bad_oauth')
-  refused(() => formConfig({ ...stdio, waitLimit: 5 }), 'bad_timeout')
+  refused(() => formConfig({ ...stdio, waitLimit: 5 }), 'wait_limit_wrong')
 })
 
 test('editing: a kept value and a mask stand for the real ones; other fields carry; a new type starts clean', () => {
@@ -114,7 +114,7 @@ test('a Codex form: a timeout goes in as its tool_timeout_sec, and sign-in setti
     for (const oauth of [{ clientId: 'cid' }, { callbackPort: 3118 }, { clientSecret: 'shh' }]) {
       await assert.rejects(codexAdd({ ...web, oauth }), (e: any) => e instanceof McpRefused && e.code === 'codex_no_oauth' && e.status === 400)
     }
-    await assert.rejects(codexAdd({ ...web, waitLimit: 5 }), (e: any) => e.code === 'bad_timeout')
+    await assert.rejects(codexAdd({ ...web, waitLimit: 5 }), (e: any) => e.code === 'wait_limit_wrong')
     assert.equal(written.length, 0)
     await codexAdd({ ...web, oauth: { clientId: null, callbackPort: null }, waitLimit: 2500 })
     assert.equal(written.at(-1)!.keyPath, 'mcp_servers.web')

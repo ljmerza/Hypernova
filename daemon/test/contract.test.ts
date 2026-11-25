@@ -563,7 +563,7 @@ test('{t:"event"} of each kind the transcript brings, a notice, and {t:"event.re
 
 test('{t:"approval"} and {t:"approval.resolved"}', async () => {
   contract('ws-approval', heard('permit.opened', (m) => m.permit.ref === mainApproval.ref))
-  await ok(post(`/api/permits/${mainApproval.ref}`, { verdict: 'allow' }))
+  await ok(post(`/api/permits/${mainApproval.ref}`, { verdict: 'grant' }))
   contract('ws-approval-resolved', heard('permit.settled', (m) => m.ref === mainApproval.ref))
 })
 
@@ -864,6 +864,11 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
     const refused = await post('/api/backends', { handle: 'Plain', category: 'self_hosted', endpoint: 'http://gateway.example.com', secretKey: 'k' })
     assert.equal(refused.status, 400)
     contract('rest-provider-refused', refused.json)
+    // The store's own codes reach a phone in the wire's names (batch wire-last): a key with a newline, a custom one with no address.
+    const badKey = await post('/api/backends', { handle: 'Keyed', category: 'self_hosted', endpoint: 'https://gateway.example.com', secretKey: 'gw-key\n0123', llms: { main: 'gateway-large' } })
+    assert.deepEqual([badKey.status, badKey.json.refusal.cause], [400, 'key_shape_wrong'])
+    const noAddress = await post('/api/backends', { handle: 'Nowhere', category: 'self_hosted', secretKey: 'gw-key-0123', llms: { main: 'gateway-large' } })
+    assert.deepEqual([noAddress.status, noAddress.json.refusal.cause], [400, 'endpoint_missing'])
   } finally {
     useCheckFetch((u, i) => fetch(u, i))
     balance.useFetch((u, i) => fetch(u, i))
@@ -975,13 +980,13 @@ test('the /v2/deferred routes: a waiting message, every action, the refusals and
   contract('rest-deferred-paused', await ok(post('/api/later/hold-all', { onHold: true })))
   assert.equal((await ok(get('/api/later'))).onHold, true)
   await ok(post('/api/later/hold-all', { onHold: false }))
-  const noText = await post('/api/later', { chatRef: MAIN, content: '   ', schedule: { category: 'idle' } })
+  const noText = await post('/api/later', { chatRef: MAIN, content: '   ', schedule: { category: 'resting' } })
   assert.equal(noText.status, 400)
   contract('rest-deferred-bad-text', noText.json)
   const missing = await post('/api/later/nope/again', {})
   assert.equal(missing.status, 404)
   contract('rest-deferred-not-found', missing.json)
-  assert.equal((await post('/api/later', { content: 'x', schedule: { category: 'idle' } })).status, 400)
+  assert.equal((await post('/api/later', { content: 'x', schedule: { category: 'resting' } })).status, 400)
   assert.equal((await post('/api/later/hold-all', { onHold: 'yes' })).status, 400)
   for (const id of [added.ref, repeat.ref, copy.ref]) await ok(call('DELETE', `/api/later/${id}`))
   assert.equal((await call('DELETE', '/api/later/nope')).status, 404)
@@ -1023,8 +1028,8 @@ test('the /v2/deferred routes for a new session: in every view, listed with ever
   assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, engine: 'codex', askMode: 'danger-full-access' }, content: 'Go.', schedule: when })), [400, 'ask_mode_wrong'], 'Codex’s two modes only')
   assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, directory: missing }, content: 'Go.', schedule: when })), [400, 'workspace_missing'], 'a folder New session would refuse')
   assert.deepEqual(refusal(await post('/api/later', { startChat: { ...ns, directory: 'relative/path' }, content: 'Go.', schedule: when })), [400, 'workspace_missing'])
-  assert.deepEqual(refusal(await post('/api/later', { chatRef: MAIN, startChat: ns, content: 'Go.', schedule: when })), [400, 'bad_target'], 'one target, not two')
-  assert.deepEqual(refusal(await post('/api/later', { startChat: ns, content: 'Go.', schedule: { category: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
+  assert.deepEqual(refusal(await post('/api/later', { chatRef: MAIN, startChat: ns, content: 'Go.', schedule: when })), [400, 'destination_wrong'], 'one target, not two')
+  assert.deepEqual(refusal(await post('/api/later', { startChat: ns, content: 'Go.', schedule: { category: 'resting' } })), [400, 'bad_when'], 'nothing to wait on')
   assert.deepEqual(refusal(await post('/api/later', { startChat: ns, content: '  ', schedule: when })), [400, 'words_wrong'])
   await ok(call('DELETE', `/api/later/${id}`))
 })
@@ -1224,7 +1229,7 @@ test('POST /v1/approvals/{id}: answered, and answered again', async () => {
   hub.upsertSession('sess-answer', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'your_turn' })
   const a = ask('sess-answer', 'Bash', { command: 'npm run lint' })
   contract('rest-approval-answer', await ok(post(`/api/permits/${a.ref}`, { verdict: 'refuse', sentence: 'Not now' })))
-  contract('rest-approval-already', await refused(post(`/api/permits/${a.ref}`, { verdict: 'allow' }), 409))
+  contract('rest-approval-already', await refused(post(`/api/permits/${a.ref}`, { verdict: 'grant' }), 409))
 })
 
 test('POST …/terminal and …/interrupt on a claude agents job: the ticket, then Esc in its terminal', async () => {

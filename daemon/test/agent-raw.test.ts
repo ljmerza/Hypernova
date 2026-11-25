@@ -317,7 +317,7 @@ test('only the three settings files: other scopes refused, .claude.json out of r
   rmSync(USER)
   writeFileSync(join(scratch, 'real.json'), '{}')
   symlinkSync(join(scratch, 'real.json'), USER)
-  assert.equal((await read()).condition, 'link')
+  assert.equal((await read()).condition, 'points_elsewhere')
   assert.equal((await save('{"theme":"x"}', null)).body.refusal.cause, 'file_is_link')
   assert.equal(readFileSync(join(scratch, 'real.json'), 'utf8'), '{}')
   rmSync(USER)

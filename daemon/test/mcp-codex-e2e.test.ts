@@ -150,7 +150,7 @@ test('Codex: a timeout is its tool_timeout_sec, kept and taken out; sign-in sett
   assert.equal((await call('POST', '/api/engines/tool-servers', { ...web, handle: 'noauth', oauth: { clientId: null, callbackPort: null } })).status, 200, 'a form with nothing to say about sign-in is fine')
   assert.equal((await call('POST', '/api/engines/tool-servers/drop', { engine: 'codex', reach: 'user', handle: 'noauth', expected: (await page('noauth')).digest })).status, 200)
 
-  assert.equal((await call('POST', '/api/engines/tool-servers', { ...web, handle: 'timed', waitLimit: 5 })).body.refusal.cause, 'bad_timeout')
+  assert.equal((await call('POST', '/api/engines/tool-servers', { ...web, handle: 'timed', waitLimit: 5 })).body.refusal.cause, 'wait_limit_wrong')
   const added = await call('POST', '/api/engines/tool-servers', { ...web, handle: 'timed', waitLimit: 2500 })
   assert.equal(added.status, 200, JSON.stringify(added.body))
   assert.match(toml(), /tool_timeout_sec = 2\.5/)

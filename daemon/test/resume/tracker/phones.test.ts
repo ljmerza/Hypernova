@@ -7,7 +7,7 @@ import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, SEC, T0 } f
 // Change 3: the kind words clients see.
 const CAUSE: Record<string, string> = {
   limit: 'cap_hit',
-  model: 'model',
+  model: 'llm_capped', // Change 5
   provider: 'backend',
   no_credit: 'credit_out',
   logged_out: 'signed_out',
@@ -100,7 +100,7 @@ test('blockForClients: a record and no block', (t) => {
     const e = entry({ sid: 's1', state: 'armed', at: T0 + MIN, resetsAt: T0, kind: 'model' })
     const { tr, session } = one(t, e, { blocked: null })
     assert.deepEqual(tr.blockForClients(session), {
-      cause: 'model',
+      cause: 'llm_capped',
       content: e.text,
       refillTime: T0,
       wakeTime: T0 + MIN,

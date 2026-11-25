@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { DOWNLOAD_LIMIT, FileRefusal, VIEWER_LIMIT, openFiles } from '../../src/files/core.ts'
-import { link, makeHost, put, type StandIn } from './host.ts'
+import { DOWNLOAD_LIMIT, FileRefusal, VIEWER_LIMIT, diskFailure, openFiles } from '../../src/files/core.ts'
+import { isRoot, link, makeHost, put, type StandIn } from './host.ts'
 
 function withHost(fn: (s: StandIn) => Promise<void> | void, opts: Parameters<typeof makeHost>[0] = {}) {
   return async () => {
@@ -198,4 +198,48 @@ test('change 5: the outside-the-folders refusal carries workspacesBase and prefe
   fs.truncateSync(path.join(s.projects, 'big.bin'), VIEWER_LIMIT + 1)
   const big = await refusal(f.findFile(path.join(s.projects, 'big.bin'), null))
   assert.deepEqual(Object.keys(big.extra ?? {}), ['byteCount', 'upper'])
+}))
+
+test('change 6: a file for a folder, a folder for a file, and opening refused come with their new codes', withHost(async s => {
+  const f = openFiles(s.host)
+  const old = /^(not_a_dir|is_dir|unreadable)$/
+  const file = put(path.join(s.projects, 'f.txt'))
+  const dir = path.join(s.projects, 'dir')
+  fs.mkdirSync(dir)
+
+  // A folder asked for, but it is a file: folderPage, pickerPage, findFile below a file, the disk-failure table.
+  for (const r of [
+    await refusal(f.folderPage(file)),
+    await refusal(f.pickerPage(file)),
+    await refusal(f.findFile(path.join(file, 'below'), null)),
+    diskFailure(Object.assign(new Error('x'), { code: 'ENOTDIR' }), 'folder', 'server', false),
+  ]) {
+    assert.deepEqual([r.status, r.code, r.message], [400, 'file_not_folder', 'That’s a file, not a folder.'])
+  }
+
+  // A file asked for, but it is a folder: findFile, the disk-failure table.
+  for (const r of [
+    await refusal(f.findFile(dir, null)),
+    await refusal(f.findFile(dir, DOWNLOAD_LIMIT)),
+    diskFailure(Object.assign(new Error('x'), { code: 'EISDIR' }), 'file', 'server', false),
+  ]) {
+    assert.deepEqual([r.status, r.code, r.message], [400, 'folder_not_file', 'That’s a folder, not a file.'])
+  }
+
+  // The computer won't let the server open it: EACCES anywhere, EPERM off a Mac. The Mac's own refusal keeps its code.
+  for (const [code, onMac, what] of [['EACCES', false, 'file'], ['EACCES', true, 'folder'], ['EPERM', false, 'folder']] as const) {
+    const r = diskFailure(Object.assign(new Error('x'), { code }), what, onMac ? 'Mac' : 'server', onMac)
+    assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`], code)
+  }
+  assert.equal(diskFailure(Object.assign(new Error('x'), { code: 'EPERM' }), 'file', 'Mac', true).code, 'computer_privacy')
+  if (!isRoot) {
+    const closed = path.join(s.projects, 'closed')
+    put(path.join(closed, 'x.txt'), 'inside')
+    fs.chmodSync(closed, 0o000)
+    for (const r of [await refusal(f.folderPage(closed)), await refusal(f.findFile(path.join(closed, 'x.txt'), null))]) {
+      assert.deepEqual([r.status, r.code], [403, 'opening_refused'])
+      assert.doesNotMatch(r.code, old)
+    }
+    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
+  }
 }))
