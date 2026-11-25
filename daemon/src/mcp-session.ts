@@ -428,17 +428,17 @@ const liveRow = (kind: SessionKind, live: boolean, s: LiveServer, more: SessionM
 
 /** A terminal's rows: whole names, what the folder's files add, and the project's servers it never started (it doesn't list those). */
 async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<Row[]> {
-  const more = await details(rec.cwd)
+  const more = await details(rec.workFolder)
   const { root } = await readClaudeConfig(claudeConfigFile())
-  const names = screen.some((r) => r.cut) ? (await claudeList([rec.cwd])).connectors.map((s) => s.handle) : []
+  const names = screen.some((r) => r.cut) ? (await claudeList([rec.workFolder])).connectors.map((s) => s.handle) : []
   const rows: Row[] = []
   for (const r of screen) {
     const name = r.cut ? (wholeName(r.name, names) ?? r.name) : r.name
     const cut = r.cut && name === r.name
     if (!cut && !LIVE_NAME.test(name)) continue
-    rows.push(rowOf(kind, true, { name, status: r.status, source: r.source, toolCount: r.toolCount, ...(r.message ? { serverMessage: r.message } : {}), cut, offForNew: !cut && r.status !== 'disabled' && (await isDisabled(root, rec.cwd, name)) }, more.get(name)))
+    rows.push(rowOf(kind, true, { name, status: r.status, source: r.source, toolCount: r.toolCount, ...(r.message ? { serverMessage: r.message } : {}), cut, offForNew: !cut && r.status !== 'disabled' && (await isDisabled(root, rec.workFolder, name)) }, more.get(name)))
   }
-  const held = await heldBack(rec.cwd)
+  const held = await heldBack(rec.workFolder)
   for (const name of held.waiting) if (!rows.some((r) => r.name === name)) rows.push(rowOf(kind, true, { name, status: 'waiting', source: 'project', toolCount: null }, more.get(name)))
   for (const name of held.rejected) if (!rows.some((r) => r.name === name)) rows.push(rowOf(kind, true, { name, status: 'rejected', source: 'project', toolCount: null }, more.get(name)))
   return rows
@@ -446,9 +446,9 @@ async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[
 
 /** What a new session in the folder would get, from a process of its own: for what has no connection to ask. */
 async function folderRows(kind: SessionKind, rec: SessionRec, fresh: boolean): Promise<Row[]> {
-  const held = await heldBack(rec.cwd)
-  const more = await details(rec.cwd)
-  return (await liveServers(rec.cwd, held.waiting, held.rejected, fresh)).map((s) => liveRow(kind, false, s, more.get(s.name)))
+  const held = await heldBack(rec.workFolder)
+  const more = await details(rec.workFolder)
+  return (await liveServers(rec.workFolder, held.waiting, held.rejected, fresh)).map((s) => liveRow(kind, false, s, more.get(s.name)))
 }
 
 // ── Which kind ────────────────────────────────────────────────────────────
@@ -469,20 +469,20 @@ const sessionOf = (id: string): SessionRec => {
 }
 
 function kindOf(rec: SessionRec): SessionKind {
-  const job = settings.claudeAgents === true && !!agentJobOf(rec.id)
-  return kindFrom({ ended: rec.state === 'ended', codex: isCodex(rec.id), sdk: isSdk(rec.id), turn: !!runningQuery(rec.id), term: !!termOf(rec.id), job })
+  const job = settings.claudeAgents === true && !!agentJobOf(rec.ref)
+  return kindFrom({ ended: rec.condition === 'over', codex: isCodex(rec.ref), sdk: isSdk(rec.ref), turn: !!runningQuery(rec.ref), term: !!termOf(rec.ref), job })
 }
 
 /** The terminal to type in: a job's through `claude attach`, one that shows another session replaced or refused. */
 async function terminalOf(rec: SessionRec): Promise<string> {
-  let tid = termOf(rec.id)
-  const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, rec.id)) ? agentJobOf(rec.id) : null
+  let tid = termOf(rec.ref)
+  const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, rec.ref)) ? agentJobOf(rec.ref) : null
   if (job) {
-    tid = await attachAgentsTerm(rec.id, rec.cwd, job)
+    tid = await attachAgentsTerm(rec.ref, rec.workFolder, job)
     if (!tid) throw new McpRefused(409, 'tty_occupied', 'The background session’s terminal didn’t open. Try again in a moment.')
   }
   if (!tid) throw new McpRefused(409, 'tty_missing', 'This session isn’t running in a shared terminal.')
-  if (attachDrifted(tid, rec.id)) throw new McpRefused(409, 'tty_occupied', 'The terminal shows another session. Try again in a moment.')
+  if (attachDrifted(tid, rec.ref)) throw new McpRefused(409, 'tty_occupied', 'The terminal shows another session. Try again in a moment.')
   return tid
 }
 
@@ -503,7 +503,7 @@ const limited = <T>(p: Promise<T>, ms: number): Promise<T> =>
   })
 
 async function turnRows(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, ms = 3000): Promise<Row[]> {
-  const more = await details(rec.cwd)
+  const more = await details(rec.workFolder)
   const raw = await limited(settled(q, ms), TURN_ASK_MS)
   return raw.flatMap((r) => liveOf(r) ?? []).map((s) => liveRow('turn', true, s, more.get(s.name)))
 }
@@ -524,7 +524,7 @@ export async function sessionMcpLive(id: string, o: { fresh?: boolean } = {}): P
 async function readLive(id: string, o: { fresh?: boolean } = {}): Promise<Live> {
   const rec = sessionOf(id)
   const kind = kindOf(rec)
-  const folder = folderId(rec.cwd)
+  const folder = folderId(rec.workFolder)
   const base = { agent: isCodex(id) ? ('codex' as const) : ('claude' as const), kind, folder }
   switch (kind) {
     case 'codex': {
@@ -594,7 +594,7 @@ const actedOn = (reply: Live, action: McpAction, name: string, outcome: McpOutco
 
 async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpAction, name: string): Promise<Acted> {
   const tid = await terminalOf(rec)
-  const base = { agent: 'claude' as const, kind, live: true, folder: folderId(rec.cwd) }
+  const base = { agent: 'claude' as const, kind, live: true, folder: folderId(rec.workFolder) }
   return oneAtATime(tid, async () => {
     const before = await readRows(tid)
     const rows = await terminalRows(kind, rec, before)
@@ -607,14 +607,14 @@ async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpActi
     let hit: McpHit | null = null
     // Another session or Settings turned it off for new sessions: /mcp won't change that from here, and only the file needs to.
     if (action === 'enable' && row.offForNew) {
-      const held = await heldBack(rec.cwd)
-      await toggleServer(rec.cwd, held.waiting, name, true)
+      const held = await heldBack(rec.workFolder)
+      await toggleServer(rec.workFolder, held.waiting, name, true)
       outcome = 'new_sessions'
     } else {
       const already = mcpHits((await ops.screen(tid)) ?? '', action, name).length
       const typed = await ops.type(tid, `/mcp ${action} ${name}`)
       if (!typed.ok) throw typedRefusal(typed)
-      log(`session mcp: ${action} ${name} typed in ${rec.id.slice(0, 8)}`)
+      log(`session mcp: ${action} ${name} typed in ${rec.ref.slice(0, 8)}`)
       hit = await waitForAnswer(tid, action, name, already)
     }
     // The answer isn't what's told: the state read back is.
@@ -648,11 +648,11 @@ async function actInTurn(rec: SessionRec, q: NonNullable<ReturnType<typeof runni
   } catch (e) {
     said = wordsOf(e)
   }
-  const base = { agent: 'claude' as const, kind: 'turn' as const, live: true, folder: folderId(rec.cwd) }
+  const base = { agent: 'claude' as const, kind: 'turn' as const, live: true, folder: folderId(rec.workFolder) }
   const servers = await turnRows(rec, q, action === 'disable' ? 500 : SETTLE_MS)
   const now = servers.find((r) => r.name === name)
   const ok = action === 'disable' ? now?.status === 'disabled' : now?.status === 'connected' || (action === 'enable' && now?.status === 'pending')
-  log(`session mcp: ${action} ${name} on the turn of ${rec.id.slice(0, 8)}: ${ok ? 'took' : 'didn’t take'}`)
+  log(`session mcp: ${action} ${name} on the turn of ${rec.ref.slice(0, 8)}: ${ok ? 'took' : 'didn’t take'}`)
   return actedOn({ ...base, servers }, action, name, ok ? 'done' : 'failed', said)
 }
 
@@ -691,23 +691,23 @@ async function act(id: string, action: unknown, name: unknown): Promise<Acted> {
 /** Between an SDK session's turns nothing is connected: a toggle is the folder's list, read at its next turn. */
 async function actAtRest(rec: SessionRec, action: McpAction, name: string): Promise<Acted> {
   if (action === 'reconnect') throw new McpRefused(409, 'not_here', 'This session connects again at its next turn: it has no process until then.')
-  const held = await heldBack(rec.cwd)
+  const held = await heldBack(rec.workFolder)
   if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'permit_needed', 'Approve this one in Settings first.')
-  await toggleServer(rec.cwd, held.waiting, name, action === 'enable')
-  forgetLive(rec.cwd)
-  const reply: Live = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.cwd), servers: await folderRows('rest', rec, true) }
+  await toggleServer(rec.workFolder, held.waiting, name, action === 'enable')
+  forgetLive(rec.workFolder)
+  const reply: Live = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.workFolder), servers: await folderRows('rest', rec, true) }
   return actedOn(reply, action, name, 'next_turn')
 }
 
 /** Codex: on and off is everywhere, and its reload is for the whole app-server, so it reconnects what's down and leaves the rest. */
 async function actOnCodex(rec: SessionRec, action: McpAction, name: string): Promise<Acted> {
-  const base = { agent: 'codex' as const, kind: 'codex' as const, folder: folderId(rec.cwd) }
+  const base = { agent: 'codex' as const, kind: 'codex' as const, folder: folderId(rec.workFolder) }
   if (action === 'reconnect') {
     if (!(await reloadShared())) throw new McpRefused(409, 'not_here', 'Hypernova isn’t connected to Codex’s shared app-server, so nothing here reaches this thread.')
   } else await codexToggle(name, action === 'enable')
   const t0 = Date.now()
   for (;;) {
-    const { live, rows } = await codexRows(rec.id, true)
+    const { live, rows } = await codexRows(rec.ref, true)
     const now = rows.find((r) => r.name === name)
     if (live && now?.status === 'pending' && action !== 'disable' && Date.now() - t0 < SETTLE_MS) {
       await sleep(SETTLE_POLL_MS)

@@ -94,7 +94,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   const lookShown = (): string[] => {
     const names = probeNames()
     const id = probeSessionId()
-    return hub.listSessions().filter((s) => names.has(realOr(s.cwd)) || (id !== null && s.id === id)).map((s) => `${s.id} in ${s.cwd} (${s.state})`)
+    return hub.listSessions().filter((s) => names.has(realOr(s.workFolder)) || (id !== null && s.ref === id)).map((s) => `${s.ref} in ${s.workFolder} (${s.condition})`)
   }
   /** Whether the stand-in's own registry entry is up: the look is under way and the server could see it. */
   const standInRegistered = (): boolean => {
@@ -148,12 +148,12 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
     assert.ok(!within(ranIn, realOr(world.home)), `Claude Code ran in ${ranIn}, which should not be inside HOME ${world.home}`)
 
     // The usage it read: the screen's model weeks, in the screen's order, and sent to clients.
-    const models = hub.getUsage().models ?? []
-    assert.deepEqual(models.map((m) => [m.label, m.pct]), [['Sonnet', 13], ['Fable', 47]])
-    for (const m of models) assert.ok(typeof m.resetsAt === 'number' && m.resetsAt > 0, `${m.label}'s week has a reset time: ${m.resetsAt}`)
-    const lastUsage = (): any => messages.filter((m) => m && m.t === 'usage').at(-1)
-    await until('a usage message to the client carrying the model weeks', () => (lastUsage()?.usage?.models ?? []).length > 0)
-    assert.deepEqual(lastUsage().usage.models, hub.getUsage().models, 'the last usage message carries the same model weeks')
+    const models = hub.getUsage().perLlm ?? []
+    assert.deepEqual(models.map((m) => [m.caption, m.percentUsed]), [['Sonnet', 13], ['Fable', 47]])
+    for (const m of models) assert.ok(typeof m.refillTime === 'number' && m.refillTime > 0, `${m.caption}'s week has a reset time: ${m.refillTime}`)
+    const lastUsage = (): any => messages.filter((m) => m && m.topic === 'allowance.changed').at(-1)
+    await until('a usage message (allowance.changed) to the client carrying the model weeks', () => (lastUsage()?.allowance?.perLlm ?? []).length > 0)
+    assert.deepEqual(lastUsage().allowance.perLlm, hub.getUsage().perLlm, 'the last usage message (allowance.changed) carries the same model weeks')
 
     // What it typed: the Esc that closes /usage arrives a moment after the look returns.
     await until('the stand-in to receive the Esc that closes /usage', () => typed(readRun()).includes('\x1b'))

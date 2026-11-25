@@ -104,7 +104,7 @@ test('rule 6: agents of a session that ended, gone quiet', () => {
   quiet(b.file, 5 * MIN)
 
   openSession(s)
-  hub.upsertSession(s.id, { state: 'ended' })
+  hub.upsertSession(s.id, { condition: 'over' })
   const board = agents.listAgents(s.id) // no poll: listing alone
   const first = board.workers.find((x) => x.ref === a.id)
   const second = board.workers.find((x) => x.ref === b.id)
@@ -129,13 +129,13 @@ test("rule 7: a limit stops a session's quiet agents", () => {
   assert.equal(count(s), 1, 'rule 7: the count is 1 before any limit')
 
   // One model's own limit: the session may go on with another, so its agents keep running.
-  hub.upsertSession(s.id, { blocked: { kind: 'model', text: "You've reached your Opus limit", resetsAt: null, autoResumeAt: null } })
+  hub.upsertSession(s.id, { heldUp: { cause: 'model', content: "You've reached your Opus limit", refillTime: null, wakeTime: null } })
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.progress, 'in_flight', "rule 7: one model's limit (kind model) leaves the agent running")
+  assert.equal(agentOn(s, a.id)?.progress, 'in_flight', "rule 7: one model's limit (cause model) leaves the agent running")
 
-  hub.upsertSession(s.id, { blocked: { kind: 'limit', text: "You've hit your limit", resetsAt: Date.now() + HOUR, autoResumeAt: null } })
+  hub.upsertSession(s.id, { heldUp: { cause: 'cap_hit', content: "You've hit your limit", refillTime: Date.now() + HOUR, wakeTime: null } })
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.progress, 'halted', "rule 7: the session's own limit (kind limit) stops its quiet agent")
+  assert.equal(agentOn(s, a.id)?.progress, 'halted', "rule 7: the session's own limit (cause cap_hit) stops its quiet agent")
   assert.equal(count(s), 0, 'rule 7: the count is 0 under the limit')
 })
 

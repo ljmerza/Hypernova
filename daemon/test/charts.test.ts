@@ -122,7 +122,7 @@ test('no chart: Claude Code refused it, the call failed, or its table can not be
 test('the chart travels on the event as clients receive it', () => {
   const ev = JSON.parse(JSON.stringify(st.byId.get('toolu_chart_bars')))
   assert.equal(ev.kind, 'tool')
-  assert.deepEqual(Object.keys(ev.chart).sort(), ['across', 'captions', 'heading', 'highlights', 'journal', 'leftOut', 'measure', 'remainder', 'series', 'shape', 'stacked', 'timestamps'])
+  assert.deepEqual(Object.keys(ev.chart).sort(), ['across', 'captions', 'heading', 'highlights', 'leftOut', 'measure', 'ratioScale', 'remainder', 'series', 'shape', 'stacked', 'timestamps'])
 })
 
 test('readChart: what it refuses', () => {
@@ -146,9 +146,9 @@ test('readChart: line, columns and sparks over names are bars; a log scale drops
   assert.equal(readChart({ form: 'sparks' }, [names])!.shape, 'bars')
   const times = done('t2', 'Bash', 'day,n\n2026-11-01,0\n2026-11-02,10\n2026-11-03,100')
   const c = readChart({ log: true }, [times])!
-  assert.equal(c.journal, true)
+  assert.equal(c.ratioScale, true)
   assert.deepEqual(c.series[0]!.readings, [null, 10, 100])
-  assert.equal(readChart({ log: true, form: 'columns' }, [times])!.journal, false, 'only lines take a log scale')
+  assert.equal(readChart({ log: true, form: 'columns' }, [times])!.ratioScale, false, 'only lines take a log scale')
 })
 
 test('readChart: held to the wire\'s sizes', () => {

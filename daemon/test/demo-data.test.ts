@@ -28,13 +28,13 @@ const dataOf = (rel: string): unknown => read(join(DATA, rel))
 
 // ── Shapes ───────────────────────────────────────────────────────────────
 // A shape is what examples of a value have in common. An object's keys present in every example are
-// required, the others optional. Objects carrying `kind` (events, triggers, steps) are told apart by
-// it, as the protocol's unions are. A null says nothing about the type next to it.
+// required, the others optional. Objects carrying `category` (events, asks) or `kind` are told apart
+// by it, as the protocol's unions are. A null says nothing about the type next to it.
 type Shape = { types: Set<string>; variants: Map<string, Variant>; items: Shape | null }
 type Variant = { seen: number; keys: Map<string, { count: number; shape: Shape }> }
 const blank = (): Shape => ({ types: new Set(), variants: new Map(), items: null })
 const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
-const variantOf = (o: Record<string, unknown>) => (typeof o.kind === 'string' ? o.kind : '')
+const variantOf = (o: Record<string, unknown>) => (typeof o.category === 'string' ? o.category : typeof o.kind === 'string' ? o.kind : '')
 
 function learn(shape: Shape, v: unknown): Shape {
   shape.types.add(typeOf(v))
@@ -107,23 +107,23 @@ const snapshotShape = () => {
   const s = learn(blank(), fixture('snapshot.json'))
   // Each session and the rest as the feed says them: more examples of the same things.
   const top = s.variants.get('')!.keys
-  learn(top.get('sessions')!.shape.items!, (fixture('ws-session.json') as { session: unknown }).session)
-  learn(top.get('sessions')!.shape.items!, (fixture('ws-session-limited.json') as { session: unknown }).session)
-  learn(top.get('approvals')!.shape.items!, (fixture('ws-approval.json') as { approval: unknown }).approval)
-  learn(top.get('usage')!.shape, { ...(fixture('rest-usage.json') as object), rate: { fiveHour: 0, sevenDay: 0, working: true } })
+  learn(top.get('chats')!.shape.items!, (fixture('ws-session.json') as { chat: unknown }).chat)
+  learn(top.get('chats')!.shape.items!, (fixture('ws-session-limited.json') as { chat: unknown }).chat)
+  learn(top.get('permits')!.shape.items!, (fixture('ws-approval.json') as { permit: unknown }).permit)
+  learn(top.get('allowance')!.shape, { ...(fixture('rest-usage.json') as object), pace: { shortWindow: 0, weeklyWindow: 0, isBusy: true } })
   return s
 }
 
 const allow: Record<string, Allow> = {
   snapshot: {
-    open: ['$.sessions[].term', '$.approvals[].input', '$.approvals[].why'],
-    extra: ['$.sessions[].agent'],
+    open: ['$.chats[].tty', '$.permits[].toolArgs', '$.permits[].because'],
+    extra: ['$.chats[].engine'],
   },
-  events: { open: ['$.events[].input'], extra: ['$.cursor', '$.full'] },
+  events: { open: ['$.posts[].toolArgs'], extra: ['$.pageMark', '$.whole'] },
   agents: {},
   usage: {},
   // docs/PROTOCOL.md, "Activity": codex is absent while no Codex work has been recorded.
-  activity: { extra: ['$.perAgent.codex'] },
+  activity: { extra: ['$.perEngine.codex'] },
   changes: {},
   diff: {},
   todos: {},
@@ -143,9 +143,9 @@ function kindOf(rel: string): { shape: () => Shape; allow: Allow } | null {
   if (name === 'events.json') return one('rest-session-events.json', allow.events!)
   if (name === 'agents.json') return one('rest-agents.json', allow.agents!)
   if (name === 'usage.json') {
-    // The fixture's context is null, so its shape is spelled out here from docs/PROTOCOL.md, "Session usage, the to-do list and Rewind".
-    const example = fixture('rest-session-usage.json') as { usage: object }
-    return { shape: () => learn(blank(), { usage: { ...example.usage, context: { used: 1, window: 1, pct: 1, exact: true } } }), allow: allow.usage! }
+    // The fixture's windowTokens is null, so its shape is spelled out here from docs/PROTOCOL.md, "Session usage, the to-do list and Rewind".
+    const example = fixture('rest-session-usage.json') as { spend: object }
+    return { shape: () => learn(blank(), { spend: { ...example.spend, windowTokens: { consumed: 1, bucket: 1, percentUsed: 1, precise: true } } }), allow: allow.usage! }
   }
   if (name === 'todos.json') return one('rest-session-todos.json', allow.todos!)
   if (name === 'changes.json') return one('rest-changes.json', allow.changes!)
@@ -215,18 +215,18 @@ test('placeholders mean what demo/README.md says', () => {
 
 test('the data agrees with itself: approvals, ids and running workflows point at something', () => {
   for (const rel of files.filter((f) => f.endsWith('snapshot.json'))) {
-    const s = dataOf(rel) as { mac: { projectsRoot: string }; sessions: { id: string; cwd: string; pendingApprovalIds: string[]; state: string }[]; approvals: { id: string; sessionId: string }[]; projects: { name: string }[] }
-    const ids = new Set(s.sessions.map((x) => x.id))
-    assert.equal(ids.size, s.sessions.length, `${rel}: a session id repeats`)
-    for (const a of s.approvals) assert.ok(ids.has(a.sessionId), `${rel}: approval ${a.id} is for no session`)
-    const asked = s.sessions.flatMap((x) => x.pendingApprovalIds)
-    assert.deepEqual(asked.sort(), s.approvals.map((a) => a.id).sort(), `${rel}: pendingApprovalIds and approvals differ`)
-    for (const x of s.sessions) assert.ok(x.cwd.startsWith(s.mac.projectsRoot), `${rel}: ${x.cwd} is outside the projects folder`)
+    const s = dataOf(rel) as { computer: { workspacesBase: string }; chats: { ref: string; workFolder: string; openPermitRefs: string[]; condition: string }[]; permits: { ref: string; chatRef: string }[]; workspaces: { handle: string }[] }
+    const ids = new Set(s.chats.map((x) => x.ref))
+    assert.equal(ids.size, s.chats.length, `${rel}: a session id repeats`)
+    for (const a of s.permits) assert.ok(ids.has(a.chatRef), `${rel}: approval ${a.ref} is for no session`)
+    const asked = s.chats.flatMap((x) => x.openPermitRefs)
+    assert.deepEqual(asked.sort(), s.permits.map((a) => a.ref).sort(), `${rel}: openPermitRefs and permits differ`)
+    for (const x of s.chats) assert.ok(x.workFolder.startsWith(s.computer.workspacesBase), `${rel}: ${x.workFolder} is outside the projects folder`)
   }
   for (const rel of files.filter((f) => f.includes('/sessions/'))) {
     const [server, , id] = rel.split('/')
-    const s = dataOf(`${server}/snapshot.json`) as { sessions: { id: string }[] }
-    assert.ok(s.sessions.some((x) => x.id === id), `${rel}: its session isn't in ${server}'s snapshot`)
+    const s = dataOf(`${server}/snapshot.json`) as { chats: { ref: string }[] }
+    assert.ok(s.chats.some((x) => x.ref === id), `${rel}: its session isn't in ${server}'s snapshot`)
   }
 })
 
@@ -299,14 +299,17 @@ for (let attempt = 1; ; attempt++) {
 }
 
 type Reply = { status: number; body: any; peer: Buffer | null }
-function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string } = {}): Promise<Reply> {
+function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string; protocol?: string | null } = {}): Promise<Reply> {
   return new Promise((res, rej) => {
     const text = o.body === undefined ? undefined : JSON.stringify(o.body)
     const r = request(
       {
         host: '127.0.0.1', port: PORT, path, method: o.method ?? 'GET', rejectUnauthorized: false, agent: false,
         key: o.key, cert: o.cert,
-        headers: { ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) },
+        headers: {
+          ...(o.protocol !== null && path.startsWith('/api/') && path !== '/api/health' ? { Protocol: o.protocol ?? '2' } : {}),
+          ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}),
+        },
       },
       (m) => {
         const peer = (m.socket as import('node:tls').TLSSocket).getPeerCertificate?.()?.raw ?? null
@@ -343,76 +346,80 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   assert.equal(link.get('lp'), String(PORT))
 
   // The certificate on the wire is the one the link pins.
-  const health = await call('/v1/health')
+  const health = await call('/api/health')
   assert.equal(health.status, 200)
-  assert.equal(health.body.name, 'atlas')
+  assert.deepEqual([health.body.wireVersion, health.body.handle], [2, 'atlas'])
+  // The old health check answers as it always did: older servers' updaters ask it.
+  assert.deepEqual((await call('/v1/health')).body, { ok: true, protocol: 1, name: 'atlas' })
+  // An app speaking an older protocol is told to update, before anything else.
+  assert.equal((await call('/api/overview', { protocol: null })).status, 426)
   assert.equal(createHash('sha256').update(health.peer!).digest('hex'), link.get('fp'))
 
   // Nobody gets in by a wrong code, or to the data without a certificate.
-  assert.equal((await call('/v1/pair', { method: 'POST', body: { code: 'wrong', deviceName: 'x' } })).status, 403)
-  assert.equal((await call('/v1/snapshot')).body.error.code, 'device_cert_required')
+  assert.equal((await call('/api/link-phone', { method: 'POST', body: { passcode: 'wrong', phoneName: 'x' } })).status, 403)
+  assert.equal((await call('/api/overview')).body.refusal.cause, 'certificate_needed')
 
-  const paired = await call('/v1/pair', { method: 'POST', body: { code: link.get('c'), deviceName: 'Test phone', model: 'Test', installId: 'test-install-1', appVersion: '1' } })
+  const paired = await call('/api/link-phone', { method: 'POST', body: { passcode: link.get('c'), phoneName: 'Test phone', llm: 'Test', appCopyRef: 'test-install-1', appRelease: '1' } })
   assert.equal(paired.status, 200)
   assert.deepEqual(Object.keys(paired.body).sort(), Object.keys(fixture('rest-pair.json') as object).sort())
-  assert.equal(paired.body.mac.name, 'atlas')
-  const token = paired.body.token as string
+  assert.equal(paired.body.computer.handle, 'atlas')
+  const token = paired.body.secret as string
 
   // A code works once.
-  assert.equal((await call('/v1/pair', { method: 'POST', body: { code: link.get('c'), deviceName: 'x' } })).status, 403)
+  assert.equal((await call('/api/link-phone', { method: 'POST', body: { passcode: link.get('c'), phoneName: 'x' } })).status, 403)
   // The token alone isn't enough over this route: the same refusal the app asks for its certificate on.
-  const noCert = await call('/v1/snapshot', { token })
+  const noCert = await call('/api/overview', { token })
   assert.equal(noCert.status, 401)
-  assert.equal(noCert.body.error.code, 'device_cert_required')
+  assert.equal(noCert.body.refusal.cause, 'certificate_needed')
 
-  const phone = phoneKeys(paired.body.deviceId)
-  const issued = await call('/v1/device/cert', { method: 'POST', token, body: { csr: phone.csr } })
+  const phone = phoneKeys(paired.body.phoneRef)
+  const issued = await call('/api/phones/certificate', { method: 'POST', token, body: { certRequest: phone.csr } })
   assert.equal(issued.status, 200)
   assert.deepEqual(Object.keys(issued.body).sort(), Object.keys(fixture('rest-device-cert.json') as object).sort())
-  assert.equal(issued.body.fingerprint, link.get('fp'))
-  const certPem = new X509Certificate(Buffer.from(issued.body.cert, 'base64')).toString()
+  assert.equal(issued.body.certHash, link.get('fp'))
+  const certPem = new X509Certificate(Buffer.from(issued.body.certificate, 'base64')).toString()
   const me = { token, key: phone.key, cert: certPem }
 
   // A certificate someone else's CA signed doesn't get in.
   const stranger = mkdtempSync(join(scratch, 'stranger-'))
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(stranger, 'k.pem'), '-out', join(stranger, 'c.pem'), '-subj', `/CN=${paired.body.deviceId}`, '-days', '1'], { stdio: 'ignore' })
-  const refused = await call('/v1/snapshot', { token, key: readFileSync(join(stranger, 'k.pem'), 'utf8'), cert: readFileSync(join(stranger, 'c.pem'), 'utf8') })
-  assert.equal(refused.body.error.code, 'device_cert_required')
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(stranger, 'k.pem'), '-out', join(stranger, 'c.pem'), '-subj', `/CN=${paired.body.phoneRef}`, '-days', '1'], { stdio: 'ignore' })
+  const refused = await call('/api/overview', { token, key: readFileSync(join(stranger, 'k.pem'), 'utf8'), cert: readFileSync(join(stranger, 'c.pem'), 'utf8') })
+  assert.equal(refused.body.refusal.cause, 'certificate_needed')
 
   // In: the snapshot is the file's, times resolved, with the listener as the phone must use it.
-  const snap = await call('/v1/snapshot', me)
+  const snap = await call('/api/overview', me)
   assert.equal(snap.status, 200)
-  assert.equal(snap.body.mac.name, 'atlas')
-  assert.deepEqual(snap.body.lan, { port: PORT, addresses: ['127.0.0.1'], fingerprint: link.get('fp'), deviceCert: true })
-  assert.equal(typeof snap.body.sessions[0].createdAt, 'number')
-  const raw = dataOf('atlas/snapshot.json') as { sessions: { id: string; title: string }[] }
-  assert.deepEqual(snap.body.sessions.map((s: { id: string }) => s.id), raw.sessions.map((s) => s.id))
+  assert.equal(snap.body.computer.handle, 'atlas')
+  assert.deepEqual(snap.body.localNet, { listenOn: PORT, ips: ['127.0.0.1'], certHash: link.get('fp'), hasDeviceCertificate: true })
+  assert.equal(typeof snap.body.chats[0].madeTime, 'number')
+  const raw = dataOf('atlas/snapshot.json') as { chats: { ref: string; heading: string }[] }
+  assert.deepEqual(snap.body.chats.map((s: { ref: string }) => s.ref), raw.chats.map((s) => s.ref))
 
   // The routes the six screens use answer with their files; each shape was held to the protocol above.
-  const session = raw.sessions[0]!.id
+  const session = raw.chats[0]!.ref
   for (const [path, rel, key] of [
-    [`/v1/sessions/${session}/events?limit=40&output=4096`, `atlas/sessions/${session}/events.json`, 'events'],
-    [`/v1/sessions/${session}/agents`, `atlas/sessions/${session}/agents.json`, 'agents'],
-    [`/v1/sessions/${session}/changes`, `atlas/sessions/${session}/changes.json`, 'changes'],
-    ['/v2/activity?period=lifetime', 'atlas/activity-lifetime.json', 'trailing30'],
-    ['/v2/activity', 'atlas/activity-week.json', 'trailing30'],
-    ['/v1/models', 'atlas/models.json', 'providers'],
+    [`/api/chats/${session}/posts?most=40&tail=4096`, `atlas/sessions/${session}/events.json`, 'posts'],
+    [`/api/chats/${session}/workers`, `atlas/sessions/${session}/agents.json`, 'workers'],
+    [`/api/chats/${session}/git-status`, `atlas/sessions/${session}/changes.json`, 'gitStatus'],
+    ['/api/stats?span=lifetime', 'atlas/activity-lifetime.json', 'trailing30'],
+    ['/api/stats', 'atlas/activity-week.json', 'trailing30'],
+    ['/api/llms', 'atlas/models.json', 'backends'],
   ] as const) {
     const r = await call(path, me)
     assert.equal(r.status, 200, path)
     assert.equal(JSON.stringify(r.body[key]).length > 2, true, `${path}: empty ${key}`)
     assert.equal(r.body[key].length, (dataOf(rel) as Record<string, unknown[]>)[key]!.length ?? undefined, path)
   }
-  const changes = (await call(`/v1/sessions/${session}/changes`, me)).body.changes.files as { path: string }[]
-  const diff = await call(`/v1/sessions/${session}/changes/diff?path=${encodeURIComponent(changes[0]!.path)}`, me)
+  const changes = (await call(`/api/chats/${session}/git-status`, me)).body.gitStatus.documents as { location: string }[]
+  const diff = await call(`/api/chats/${session}/git-status/patch?location=${encodeURIComponent(changes[0]!.location)}`, me)
   assert.equal(diff.status, 200)
-  assert.match(diff.body.diff, /^diff --git/)
-  assert.equal((await call('/v2/activity?period=decade', me)).body.error.code, 'bad_period')
+  assert.match(diff.body.patch, /^diff --git/)
+  assert.equal((await call('/api/stats?span=decade', me)).body.refusal.cause, 'bad_period')
   // Anything that would change something isn't there.
-  assert.equal((await call(`/v1/sessions/${session}/stop`, { ...me, method: 'POST', body: {} })).status, 404)
+  assert.equal((await call(`/api/chats/${session}/stop`, { ...me, method: 'POST', body: {} })).status, 404)
 
   // The feed: refused without the certificate; with it, the snapshot first, as on a real server.
-  const bare = new WebSocket(`wss://127.0.0.1:${PORT}/v1/ws`, { rejectUnauthorized: false, headers: { Authorization: `Bearer ${token}` } })
+  const bare = new WebSocket(`wss://127.0.0.1:${PORT}/api/live`, { rejectUnauthorized: false, headers: { Authorization: `Bearer ${token}`, Protocol: '2' } })
   const bareStatus = await new Promise<number>((res) => {
     bare.on('unexpected-response', (_q, m) => res(m.statusCode ?? 0))
     bare.on('open', () => res(101))
@@ -420,15 +427,15 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   })
   bare.terminate()
   assert.equal(bareStatus, 401)
-  const ws = new WebSocket(`wss://127.0.0.1:${PORT}/v1/ws`, { rejectUnauthorized: false, key: phone.key, cert: certPem, headers: { Authorization: `Bearer ${token}` } })
-  const first = await new Promise<{ t: string; snapshot: { mac: { name: string }; lan: { deviceCert: boolean } } }>((res, rej) => {
+  const ws = new WebSocket(`wss://127.0.0.1:${PORT}/api/live`, { rejectUnauthorized: false, key: phone.key, cert: certPem, headers: { Authorization: `Bearer ${token}`, Protocol: '2' } })
+  const first = await new Promise<{ topic: string; overview: { computer: { handle: string }; localNet: { hasDeviceCertificate: boolean } } }>((res, rej) => {
     ws.once('message', (m) => res(JSON.parse(String(m))))
     ws.once('error', rej)
   })
   ws.terminate()
-  assert.equal(first.t, 'snapshot')
-  assert.equal(first.snapshot.mac.name, 'atlas')
-  assert.equal(first.snapshot.lan.deviceCert, true)
+  assert.equal(first.topic, 'overview.full')
+  assert.equal(first.overview.computer.handle, 'atlas')
+  assert.equal(first.overview.localNet.hasDeviceCertificate, true)
 })
 
 test('the demo server is out of reach from the network, and keeps to its own folder', async () => {

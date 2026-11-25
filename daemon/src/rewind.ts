@@ -13,6 +13,7 @@ import { log } from './util.ts'
 import { claudeSdk } from './sdk.ts'
 import { openRewind, type RewindHost, type RewindSession } from './rewind/rewind.ts'
 import type { RewindResult } from './rewind/contract.ts'
+import { ownView, patchIn, recordOf } from './own-names.ts'
 
 export { RewindError } from './rewind/rewind.ts'
 
@@ -34,7 +35,7 @@ const daemonStops: Stops = {
 
 function hostWith(stops: Stops): RewindHost {
   return {
-    eventsOf: (s) => ensureParsed(s as unknown as HubRecord).events as never,
+    eventsOf: (s) => ensureParsed(recordOf(s) as unknown as HubRecord).events as never,
     messagesIn: (transcript) =>
       parseTranscript(transcript).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : [])),
     sameWords: (a, b) => squash(a) === squash(b),
@@ -43,7 +44,7 @@ function hostWith(stops: Stops): RewindHost {
     managedOf: (id) => getManaged(id) ?? null,
     isBuiltInProvider: (id) => getProvider(id).builtIn === true,
     saveManaged: (record) => saveManaged(record),
-    addSession: (id, fields) => void ensureParsed(upsertSession(id, fields)),
+    addSession: (id, fields) => void ensureParsed(upsertSession(id, patchIn(fields as Record<string, unknown>))),
     viewOf: (id) => view(getSession(id)!),
     termOf: (id) => termOf(id) ?? null,
     terminalPid: (termId) => termChildPid(termId) ?? null,
@@ -70,6 +71,7 @@ const daemonRewind = openRewind(hostWith(daemonStops))
  */
 export async function rewindTo(rec: HubRecord, eventId: string, shared: boolean, stops?: Stops): Promise<RewindResult & { chat: Session }> {
   const rewinder = stops ? openRewind(hostWith(stops)) : daemonRewind
-  const r = await rewinder.rewindTo(rec as unknown as RewindSession, eventId, shared)
+  // The piece reads a session in the server's own names (own-names.ts); the record has the wire's.
+  const r = await rewinder.rewindTo(ownView(rec) as unknown as RewindSession, eventId, shared)
   return { chat: r.chat as Session, content: r.content, documents: r.documents, originalStays: r.originalStays }
 }

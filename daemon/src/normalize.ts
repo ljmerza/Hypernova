@@ -19,7 +19,11 @@ const reader = openTranscriptReader({
   now: () => Date.now(),
   keepEnd: tail,
   shorten: trimText,
-  splitFiles: splitAttachments,
+  // The reader keeps its own names for a prompt's files (path, name, mime, size); the wire's are given on the way out (posts.ts).
+  splitFiles: (text) => {
+    const { text: rest, files } = splitAttachments(text)
+    return { text: rest, files: files.map((f) => ({ path: f.location, name: f.handle, mime: f.mediaType, size: f.byteCount })) }
+  },
   continuationKind: autoContinueOf,
   classifyError: classifyApiError,
   classifyLimitLine: classifyNotice,

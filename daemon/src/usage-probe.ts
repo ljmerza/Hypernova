@@ -61,11 +61,16 @@ const host: ProbeHost = {
   inputBox: (lines) => boxLines(lines),
   menuOn: (lines) => {
     const m = menuOf(lines)
-    return m ? { title: m.title ?? null, options: m.options.map((o) => ({ label: o.label })) } : null
+    // The piece reads a menu in the screen reader's own names; term-link gives the wire's.
+    return m ? { title: m.heading ?? null, options: m.alternatives.map((o) => ({ label: o.caption })) } : null
   },
   askSdk: (folder, env) => readUsageApi(folder, env),
   offerPlanWindows: (five, seven, at, noFive) => offerScreenUsage(five, seven, at, noFive),
-  offerModelWeeks: (models, at) => (at === undefined ? offerModelUsage(models) : offerModelUsage(models, at)),
+  // The screen reader keeps its own names for a model's week; the meter has the wire's (the ModelWindow rows).
+  offerModelWeeks: (weeks, at) => {
+    const models = weeks.map((w) => ({ caption: w.label, percentUsed: w.pct, refillTime: w.resetsAt }))
+    return at === undefined ? offerModelUsage(models) : offerModelUsage(models, at)
+  },
   markModelWeeksStale: () => markModelUsageStale(),
   setProbeHealth: (ok, since) => setProbeHealth(ok, since),
   usage: () => getUsage(),

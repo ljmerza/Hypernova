@@ -1,19 +1,19 @@
 {
-  "events": [
+  "posts": [
     {
-      "id": "u-1",
-      "kind": "user",
-      "ts": "@now-14m",
-      "text": "TestDedupWindow fails about once a week in CI. Find out why."
+      "ref": "u-1",
+      "category": "user",
+      "stamp": "@now-14m",
+      "content": "TestDedupWindow fails about once a week in CI. Find out why."
     },
     {
-      "id": "t-1",
-      "kind": "assistant",
-      "ts": "@now-1m",
-      "streaming": false,
-      "text": "It only fails when two windows close in the same millisecond. I'm running it 50 times under the race detector to confirm the fix."
+      "ref": "t-1",
+      "category": "assistant",
+      "stamp": "@now-1m",
+      "stillComing": false,
+      "content": "It only fails when two windows close in the same millisecond. I'm running it 50 times under the race detector to confirm the fix."
     }
   ],
-  "cursor": "demo-cursor",
-  "full": true
+  "pageMark": "demo-cursor",
+  "whole": true
 }

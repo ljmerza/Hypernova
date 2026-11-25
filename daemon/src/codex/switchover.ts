@@ -61,10 +61,10 @@ export function openSwitching(host: SwitchHost) {
   const agentOf = (id: string): Agent => (host.codex.knows(id) ? 'codex' : 'claude')
   const locks = new Map<string, Promise<unknown>>()
 
-  async function preview(id: string, to: Agent, choice: 'recent' | 'all' | 'none'): Promise<{ text: string; messages: number; bytes: number; maxBytes: number }> {
+  async function preview(id: string, to: Agent, choice: 'recent' | 'all' | 'none'): Promise<{ content: string; turnCount: number; length: number; byteCap: number }> {
     if (!host.session(id)) throw new SwitchRefused(404, 'chat_missing', 'That session no longer exists.')
     if (agentOf(id) === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${nameOf(to)}.`)
-    if (choice === 'none') return { text: '', messages: 0, bytes: 0, maxBytes: CARRY_MAX_BYTES }
+    if (choice === 'none') return { content: '', turnCount: 0, length: 0, byteCap: CARRY_MAX_BYTES }
     const ids = choice === 'all' ? [...host.links.chainBefore(id)].reverse().concat(id) : [id]
     let lines: Line[] = []
     for (const sid of ids) {
@@ -94,18 +94,18 @@ export function openSwitching(host: SwitchHost) {
       text = render()
     }
     if (bytesOf(text) > CARRY_MAX_BYTES) text = text.slice(0, CARRY_MAX_BYTES / 4)
-    return { text, messages: lines.filter((l) => l.message).length, bytes: bytesOf(text), maxBytes: CARRY_MAX_BYTES }
+    return { content: text, turnCount: lines.filter((l) => l.message).length, length: bytesOf(text), byteCap: CARRY_MAX_BYTES }
   }
 
-  async function doCommit(id: string, body: { to?: unknown; text?: unknown; model?: unknown; effort?: unknown; permissionMode?: unknown }): Promise<object | undefined> {
+  async function doCommit(id: string, body: { toward?: unknown; content?: unknown; llm?: unknown; depth?: unknown; askMode?: unknown }): Promise<object | undefined> {
     const s = host.session(id)
     if (!s) throw new SwitchRefused(404, 'chat_missing', 'That session no longer exists.')
-    const to = body.to
+    const to = body.toward
     if (to !== 'codex' && to !== 'claude') throw new SwitchRefused(400, 'unknown_engine', 'Switch to claude or codex.')
     const from = agentOf(id)
     if (from === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${nameOf(to)}.`)
     const already = host.links.linkOf(id).to
-    if (already) throw new SwitchRefused(409, 'moved_on', 'This conversation already went on in another session.', { to: already })
+    if (already) throw new SwitchRefused(409, 'moved_on', 'This conversation already went on in another session.', { nowIn: already })
     if (s.state === 'working' || s.state === 'starting' || s.state === 'needs_you' || s.queued > 0 || host.hasWaitingAsk(id)) {
       throw new SwitchRefused(409, 'occupied', `${nameOf(from)} is still at work here. Stop it first, then switch.`)
     }
@@ -113,19 +113,19 @@ export function openSwitching(host: SwitchHost) {
       throw new SwitchRefused(409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
     }
     if (to === 'codex' && !host.codex.usable()) throw new SwitchRefused(409, 'codex_missing', NO_CODEX_WORDS)
-    const text = typeof body.text === 'string' ? body.text : ''
+    const text = typeof body.content === 'string' ? body.content : ''
     if (bytesOf(text) > CARRY_MAX_BYTES) {
-      throw new SwitchRefused(413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.', { maxBytes: CARRY_MAX_BYTES })
+      throw new SwitchRefused(413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.', { byteCap: CARRY_MAX_BYTES })
     }
     const context = framedContext(text, from, s.cwd, (c) => host.projectName(c))
-    const model = str(body.model)
+    const model = str(body.llm)
     let dst: string
     if (to === 'codex') {
-      const mode = body.permissionMode ?? 'read-only'
+      const mode = body.askMode ?? 'read-only'
       if (!host.codex.isOfferedMode(mode)) throw new SwitchRefused(400, 'ask_mode_wrong', 'Codex runs read-only or workspace-write.')
-      dst = await host.codex.startConversation({ cwd: s.cwd, context, title: s.title, model, effort: str(body.effort), mode: mode as string })
+      dst = await host.codex.startConversation({ cwd: s.cwd, context, title: s.title, model, effort: str(body.depth), mode: mode as string })
     } else {
-      const permissionMode = str(body.permissionMode) ?? 'default'
+      const permissionMode = str(body.askMode) ?? 'default'
       if (!CLAUDE_MODES.includes(permissionMode)) throw new SwitchRefused(400, 'ask_mode_wrong', 'That isn’t a permission mode.')
       dst = await host.startClaude({ cwd: s.cwd, title: s.title, model, permissionMode, ...(context ? { context } : {}) })
     }
@@ -155,7 +155,7 @@ export function openSwitching(host: SwitchHost) {
     return host.sessionsView().find((v) => v.id === dst)
   }
 
-  function commit(id: string, body: { to?: unknown; text?: unknown; model?: unknown; effort?: unknown; permissionMode?: unknown }): Promise<object | undefined> {
+  function commit(id: string, body: { toward?: unknown; content?: unknown; llm?: unknown; depth?: unknown; askMode?: unknown }): Promise<object | undefined> {
     const before = locks.get(id) ?? Promise.resolve()
     const run = before.catch(() => {}).then(() => doCommit(id, body))
     locks.set(id, run)

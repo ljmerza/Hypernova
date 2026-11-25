@@ -335,7 +335,7 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     assert.deepEqual(h.callsOf('noteBlocked'), [[CODEX, { tool: 'shell', input: { command: 'ls' }, reason: 'away', toolUseId: 'tu-c' }]])
     assert.ok(h.callsOf('upsertSession').some(([s, patch]) => s === CODEX && (patch as any).pausedAway === true))
     assert.deepEqual(h.callsOf('notice'), [[CODEX, 'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.', 'warn']])
-    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'deny', actor: 'timeout' })
+    assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'refuse', actor: 'timeout' })
     assert.equal(h.eventOf(CODEX, `a:${a.ref}`)!.resolution, 'timeout')
     assert.equal(h.callsOf('dropEvent').length, 0)
     assert.ok(!h.callsOf('putEvent').some(a => (a[1] as any).kind === 'notice'), 'not handed back')

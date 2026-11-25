@@ -3,7 +3,8 @@
 // where it reaches the hub, the settings, the ledger and the system, and opens it.
 import { HOME, SUPPORT, VERSION, log, readJson, tail, trimText, writeJson } from './util.ts'
 import { saveSettings, settings } from './store.ts'
-import { broadcast, emitEvent, ensureParsed, forgetSession, getSession, loadHistory, noteThreadOutput, notice, putEvent, removeFromHome, requestApproval, resolveSession, setState, upsertSession, type ApprovalAsk } from './hub.ts'
+import { broadcast, emitEvent, ensureParsed, forgetSession, getSession, loadHistory, noteThreadOutput, notice, putEvent, removeFromHome, requestApproval, resolveSession, setState, upsertSession } from './hub.ts'
+import { answerOut, askIn, conditionOf, ownView, patchIn } from './own-names.ts'
 import { maskSecrets, newToolEvent, promptTitle, queueView, toolSummary, unsentPrompts, userEvent, type Ev, type QueueEntry } from './normalize.ts'
 import { splitAttachments, withAttachments } from './attachments.ts'
 import { deletedOf, undelete } from './deleted.ts'
@@ -32,7 +33,11 @@ const host: CodexHost = {
   clip: trimText,
   keepTail: (text) => tail(text),
   maskSecrets,
-  splitPrompt: (text) => splitAttachments(text),
+  // The piece names a prompt's files as the transcript reader does (path, name, mime).
+  splitPrompt: (text) => {
+    const { text: rest, files } = splitAttachments(text)
+    return { text: rest, files: files.map((f) => ({ name: f.handle, path: f.location, mime: f.mediaType })) }
+  },
   joinFiles: withAttachments,
   toolRow: newToolEvent,
   userRow: userEvent,
@@ -40,9 +45,10 @@ const host: CodexHost = {
   titleOfPrompt: promptTitle,
   queueRows: (items) => queueView(items as QueueEntry[]),
   unsentOf: (items) => unsentPrompts(items as QueueEntry[]),
-  session: (id) => getSession(id) as ReturnType<CodexHost['session']>,
-  updateSession: (id, patch) => upsertSession(id, patch) as ReturnType<CodexHost['updateSession']>,
-  setState: (id, state, activity) => setState(id, state, activity),
+  // The piece keeps the server's own names for a session's fields and states; the record has the wire's (own-names.ts).
+  session: (id) => ownView(getSession(id)) as ReturnType<CodexHost['session']>,
+  updateSession: (id, patch) => ownView(upsertSession(id, patchIn(patch))) as unknown as ReturnType<CodexHost['updateSession']>,
+  setState: (id, state, activity) => setState(id, conditionOf(state), activity),
   chatOf: (id) => ensureParsed(getSession(id)!) as ReturnType<CodexHost['chatOf']>,
   putEvent: (id, ev) => putEvent(id, ev as Ev),
   resendEvent: emitEvent,
@@ -55,7 +61,7 @@ const host: CodexHost = {
   isOffHome: (id) => !!deletedOf(id),
   // Codex's state as clients hear it carries the update notice (withNotice), which the piece itself doesn't know of.
   broadcast: (message) => broadcast((message as { topic?: unknown }).topic === 'codex.changed' ? { ...message, codex: withNotice((message as { codex: State | null }).codex) } : message),
-  askOwner: (card, toolUseId, signal) => requestApproval(card as unknown as ApprovalAsk, toolUseId, signal),
+  askOwner: async (card, toolUseId, signal) => answerOut(await requestApproval(askIn(card), toolUseId, signal)),
   settleAsksOf: (id) => resolveSession(id),
   isCodexOn: () => settings.codex === true,
   setCodexOn: (on) => {

@@ -76,8 +76,8 @@ test('rule 1: an agent from its launch to its end', async () => {
     assert.equal(end.callCount, 44, "rule 1: toolUses are the notification's <tool_uses>")
     assert.equal(end.busyWith, null, 'rule 1: an ended agent has no activity')
     assert.equal(row(s, callId)?.status, 'done', "rule 1: the launch call's row is done")
-    assert.ok(await eventually(() => client.got.some((m) => m.t === 'event' && m.sessionId === s.id && m.event?.id === callId && m.event?.status === 'done')),
-      'rule 1: the client got {t:"event"} for the call with status done')
+    assert.ok(await eventually(() => client.got.some((m) => m.topic === 'post.added' && m.chatRef === s.id && m.post?.ref === callId && m.post?.progress === 'finished')),
+      'rule 1: the client got {topic:"post.added"} for the call with progress finished')
     assert.equal(count(s), 0, 'rule 1: the count is 0 once the agent is done')
     const userRows = hub.getSession(s.id)!.parse!.events.filter((e) => e.kind === 'user')
     assert.equal(userRows.length, userRowsBefore, 'rule 1: the notification made no user row')

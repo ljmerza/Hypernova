@@ -50,7 +50,17 @@ const BALANCE: Names = {
 /** `Provider.kind` values. */
 const KIND: Names = { custom: 'self_hosted' }
 /** `Provider.state` values. */
-const PROVIDER_STATE: Names = { bad_key: 'key_refused', down: 'unreachable_now', no_credit: 'credit_out' }
+const PROVIDER_STATE: Names = { bad_key: 'key_refused', down: 'unreachable_now', limited: 'capped', no_credit: 'credit_out' }
+/** `Provider.status` rows. */
+const PROVIDER_STATUS: Names = {
+  state: 'condition',
+  text: 'content',
+  since: 'beganTime',
+  resetsAt: 'refillTime',
+  budget: 'spendCap',
+}
+/** `Provider.status.state` values. */
+const PROVIDER_STATUS_STATE: Names = { bad_key: 'key_refused', down: 'unreachable_now', limited: 'capped', no_credit: 'credit_out' }
 /** `Balance.error` values (also `ProviderCheck.state`). */
 const BALANCE_ERROR: Names = { bad_key: 'key_refused', unreachable: 'no_route' }
 /** `ProviderCheck.state` values. */
@@ -96,9 +106,9 @@ function modelsToWire(m: unknown): unknown {
   return each(m, (o) => rename(o, PROVIDER_MODELS))
 }
 
-/** A provider's status (what went wrong last), named like the provider it belongs to. */
+/** A provider's status (what went wrong last), by the `Provider.status` rows; a field with no row keeps its name. */
 function statusToWire(s: unknown): unknown {
-  return each(s, (o) => rename(o, PROVIDER, (k, v) => (k === 'state' ? word(v, PROVIDER_STATE) : k === 'balance' ? balanceToWire(v) : v)))
+  return each(s, (o) => rename(o, PROVIDER_STATUS, (k, v) => (k === 'state' ? word(v, PROVIDER_STATUS_STATE) : v)))
 }
 
 /**

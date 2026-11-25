@@ -5,6 +5,9 @@
 import { log } from './util.ts'
 import { findProvider, listProviders, providerBalanceSource, providerUrl, type ProviderRecord } from './store.ts'
 import { broadcast, listSessions } from './hub.ts'
+import { ownState } from './own-names.ts'
+import { providerToWire } from './http/settings-wire.ts'
+import type { ProviderBalance as StoreBalance } from './store/contract.ts'
 import { clearProviderStatus, providerKeyRefused, providerStatus } from './account.ts'
 import { openBalances } from './providers/balance.ts'
 import type { Fetch, ProviderBalance } from './providers/contract.ts'
@@ -21,15 +24,25 @@ const balances = openBalances({
   findProvider: (id) => findProvider(id),
   listProviders: () => listProviders(),
   providerUrl: (base, path) => providerUrl(base, path),
-  listSessions: () => listSessions(),
+  // The piece reads a session's state and provider in the server's own names and words.
+  listSessions: () => listSessions().map((s) => ({ state: ownState(s.condition) ?? s.condition, providerId: s.backendRef })),
   providerStatus: (id) => providerStatus(id),
   clearProviderStatus: (id) => clearProviderStatus(id),
   providerKeyRefused: (id, text, at) => providerKeyRefused(id, text, at),
-  publishProviders: () => broadcast({ topic: 'backends.changed', backends: listProviders() }),
+  publishProviders: () => broadcast({ topic: 'backends.changed', backends: listProviders().map(providerToWire) }),
   fetch: (url, init) => fetcher(url, init),
   log,
 })
-providerBalanceSource((id) => balances.balanceOf(id))
+/**
+ * A balance as the providers piece makes it (the wire's names), in the store's own names: the store's views keep
+ * them, as the hypernova command reads them, and the wire's are given where a view is sent (http/settings-wire.ts).
+ */
+function storeBalance(b: ProviderBalance | null): StoreBalance | null {
+  if (!b) return null
+  const error = b.trouble === 'key_refused' ? 'bad_key' : b.trouble === 'no_route' ? 'unreachable' : null
+  return { remaining: b.leftOver, usedToday: b.spentToday, freeLeft: b.freeRemaining, freeLimit: b.freeCap, checkedAt: b.verifiedTime, error }
+}
+providerBalanceSource((id) => storeBalance(balances.balanceOf(id)))
 balances.start()
 
 export const hasBalance = (p: ProviderRecord | null | undefined): p is ProviderRecord & { apiKey: string; baseUrl: string } => balances.hasBalance(p)

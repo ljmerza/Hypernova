@@ -8,6 +8,7 @@ import { projectNameOf } from './util.ts'
 import { codexBinary, createCodexSession, ensureCodexHistory, followTerminal, isCodex, isCodexMode, leave } from './codex-link.ts'
 import { openSwitching, type Agent } from './codex/switchover.ts'
 import type { SwitchHost } from './codex/contract.ts'
+import { ownView, patchIn, readableView } from './own-names.ts'
 
 export { SwitchRefused as SwitchError, framedContext as framed, CARRY_RECENT as RECENT, CARRY_MAX_BYTES as MAX_CONTEXT } from './codex/switchover.ts'
 export type { Agent }
@@ -23,11 +24,13 @@ export const useShared = (f: () => Promise<boolean>) => {
 }
 
 const host: SwitchHost = {
-  session: (id) => getSession(id),
+  // The piece keeps the server's own names for a session's fields and states; the record has the wire's (own-names.ts).
+  session: (id) => ownView(getSession(id)) as ReturnType<SwitchHost['session']>,
   chatEvents: (id) => ensureParsed(getSession(id)!).events,
-  updateSession: (id, patch) => void upsertSession(id, patch as Parameters<typeof upsertSession>[1]),
-  sessionsView: () => listSessions() as ReturnType<SwitchHost['sessionsView']>,
-  hasWaitingAsk: (id) => pendingApprovals().some((a) => a.sessionId === id),
+  updateSession: (id, patch) => void upsertSession(id, patchIn(patch as Record<string, unknown>)),
+  // The piece finds a session here by its id and terminal, and answers the switch with the one it found, as it is.
+  sessionsView: () => listSessions().map((s) => readableView(s)) as unknown as ReturnType<SwitchHost['sessionsView']>,
+  hasWaitingAsk: (id) => pendingApprovals().some((a) => a.chatRef === id),
   runsInForeignTerminal: (id) => isLiveTerminal(id) && !termOf(id),
   terminalOf: termOf,
   projectName: projectNameOf,

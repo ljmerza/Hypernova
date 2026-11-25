@@ -93,12 +93,12 @@ test('rule 9: a subagent asks for approval', async () => {
     let settled = false
     void asking.then(() => { settled = true }, () => { settled = true })
 
-    const mine = () => hub.pendingApprovals().filter((p) => p.sessionId === s.id)
+    const mine = () => hub.pendingApprovals().filter((p) => p.chatRef === s.id)
     assert.ok(await eventually(() => mine().length > 0), 'rule 9: the PermissionRequest is pending for the session')
     assert.equal(mine().length, 1, 'rule 9: exactly one approval is pending for the session')
     const ap = mine()[0]!
-    assert.equal(ap.agentId, a.id, "rule 9: the approval's agentId is the agent's")
-    assert.equal(ap.agentLabel, a.description, "rule 9: the approval's agentLabel is its meta file's description")
+    assert.equal(ap.workerRef, a.id, "rule 9: the approval's workerRef is the agent's")
+    assert.equal(ap.workerCaption, a.description, "rule 9: the approval's workerCaption is its meta file's description")
     assert.ok(await eventually(() => client.got.some((m) => m.topic === 'permit.opened' && m.permit?.workerRef === a.id)),
       'rule 9: a listening client got {topic:"permit.opened"} with the agent\'s id as workerRef')
     await delay(50)
@@ -108,14 +108,14 @@ test('rule 9: a subagent asks for approval', async () => {
       stop_hook_active: false,
       background_tasks: [{ id: a.id, type: 'subagent', status: 'running', description: a.description, agent_type: a.type }],
     })
-    assert.ok(hub.pendingApprovals().some((p) => p.id === ap.id), "rule 9: the main agent's Stop leaves the agent's approval pending")
+    assert.ok(hub.pendingApprovals().some((p) => p.ref === ap.ref), "rule 9: the main agent's Stop leaves the agent's approval pending")
     assert.equal(settled, false, "rule 9: the hook's promise is still open after Stop")
 
-    assert.equal(hub.answerApproval(ap.id, { decision: 'allow' }, 'phone'), true, 'rule 9: answerApproval accepts the answer')
+    assert.equal(hub.answerApproval(ap.ref, { verdict: 'allow' }, 'phone'), true, 'rule 9: answerApproval accepts the answer')
     assert.deepEqual(await asking,
       { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } },
       "rule 9: the hook's promise resolves to the allow decision")
-    assert.equal(hub.getSession(s.id)!.state, 'idle', 'rule 9: the session is idle (the main agent rests while its agent works)')
+    assert.equal(hub.getSession(s.id)!.condition, 'resting', 'rule 9: the session is resting (the main agent rests while its agent works)')
     assert.equal(count(s), 1, 'rule 9: the count is 1')
   } finally {
     client.stop()
@@ -166,14 +166,14 @@ test('rule 16: the session rests while only its agents work', async () => {
     const now = Date.now()
     writeJson(registryFile, { pid: process.pid, sessionId: s.id, cwd: s.cwd, kind: 'interactive', status: 'busy', startedAt: now - 1000, updatedAt: now })
     hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.state, 'working', 'rule 16: a busy registry entry: the session is working')
+    assert.equal(hub.getSession(s.id)!.condition, 'busy', 'rule 16: a busy registry entry: the session is busy')
 
     await hook(s, 'Stop', {
       stop_hook_active: false,
       background_tasks: [{ id: a.id, type: 'subagent', status: 'running', description: a.description, agent_type: a.type }],
     })
     hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.state, 'idle', 'rule 16: after Stop the session is idle, though the registry still says busy')
+    assert.equal(hub.getSession(s.id)!.condition, 'resting', 'rule 16: after Stop the session is resting, though the registry still says busy')
 
     // The agent's news: its queue copy, then the prompt line a second from now (the main agent's own turn).
     const text = finishedNote(a, callA, { tokens: 52000, toolUses: 12, ms: 70000 })
@@ -181,7 +181,7 @@ test('rule 16: the session rests while only its agents work', async () => {
     s.main.notify(text, { queue: false, at: new Date(Date.now() + 1000).toISOString() })
     hub.pollTranscripts()
     hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.state, 'working', "rule 16: the notification's prompt line makes the session working again")
+    assert.equal(hub.getSession(s.id)!.condition, 'busy', "rule 16: the notification's prompt line makes the session busy again")
     assert.equal(count(s), 0, 'rule 16: the count is 0 once the agent is done')
   } finally {
     rmSync(registryFile, { force: true })

@@ -17,13 +17,32 @@ import { openResumeTracker } from './resume/tracker.ts'
 import { makeDelivery } from './resume/delivery.ts'
 import { readLimitLines } from './resume/limit-lines.ts'
 import { operateClaudeSwitch, typeOverPrefill } from './resume/switch-terminal.ts'
-import type { DeliveryOutcome, ResumeHost, ScreenReaders, TerminalPort, TimelineItem } from './resume/contract.ts'
+import type { Block, DeliveryOutcome, ResumeHost, ScreenReaders, SessionFacts, TerminalPort, TimelineItem } from './resume/contract.ts'
+import { blockOf, ownState } from './own-names.ts'
 
 export { ResumeRefusal as ResumeError } from './resume/contract.ts'
 export type TermIO = TerminalPort
 
 const PATH = join(SUPPORT, 'resume.json')
-const readers: ScreenReaders = { findBox: boxLines, boxWords: boxText, looksBusy: isWorking, findMenu: menuOf }
+// The tracker reads a menu in the screen reader's own names (id, title, options' labels); term-link gives the wire's.
+const findMenu = (lines: string[]) => {
+  const m = menuOf(lines)
+  return m ? { id: m.ref, title: m.heading, options: m.alternatives.map((o) => ({ label: o.caption })) } : null
+}
+const readers: ScreenReaders = { findBox: boxLines, boxWords: boxText, looksBusy: isWorking, findMenu }
+
+/** A session as the tracker reads it: the server's own names and words (own-names.ts); the record has the wire's. */
+function factsOf(s: Session): SessionFacts {
+  return {
+    id: s.ref,
+    providerId: s.backendRef,
+    cwd: s.workFolder,
+    state: ownState(s.condition) ?? 'idle',
+    term: s.tty ? { id: s.tty.ref } : null,
+    menu: s.dialog,
+    blocked: blockOf(s.heldUp) as Block | null,
+  }
+}
 
 let clock = () => Date.now()
 let dice = () => Math.random()
@@ -38,7 +57,7 @@ let deliverer = makeDelivery({
   sendToSdk: (id, text) => void sendPrompt(id, text),
   sharedTerminalsAvailable,
   startNewTerminal: (o) => void createSharedSession(o),
-}) as (s: Session, text: string) => Promise<DeliveryOutcome>
+})
 
 function* timeline(id: string): Iterable<TimelineItem> {
   const r = getSession(id)
@@ -72,14 +91,14 @@ const host: ResumeHost = {
   saveStored: (entries) => writeJson(PATH, entries),
   session: (id) => {
     const r = getSession(id)
-    return r ? view(r) : null
+    return r ? factsOf(view(r)) : null
   },
   publish: (id) => {
     const r = getSession(id)
     if (r) broadcast({ topic: 'chat.changed', chat: view(r) })
   },
   jobStopped: agentStopped,
-  hasOpenApproval: (id) => pendingApprovals().some((a) => a.sessionId === id),
+  hasOpenApproval: (id) => pendingApprovals().some((a) => a.chatRef === id),
   timeline,
   isSdkSession: isSdk,
   isSubscription,
@@ -94,7 +113,7 @@ const host: ResumeHost = {
   words: { afterSubscription: CONTINUE_TEXT.claude, afterProvider: CONTINUE_TEXT.provider, afterLogin: CONTINUE_TEXT.login, manual: CONTINUE_TEXT.manual, manualAfterLogin: CONTINUE_TEXT.loginManual },
   machineWord: MACHINE,
   parseClockPhrase: parseWhen,
-  deliver: (s, text) => deliverer(s as Session, text),
+  deliver: (s, text) => deliverer(s, text),
   terminal,
   terminalOf: (id) => termOf(id) ?? null,
   readers,
@@ -103,10 +122,10 @@ const host: ResumeHost = {
 
 const tracker = openResumeTracker(host)
 resumeWith({
-  blocked: tracker.onBlockChange,
+  blocked: (id, held, at) => tracker.onBlockChange(id, blockOf(held) as Block | null, at),
   replied: tracker.onReply,
   noticed: tracker.onNotice,
-  view: (s) => tracker.blockForClients(s),
+  view: (s) => tracker.blockForClients(factsOf(s)),
 })
 tracker.start()
 
@@ -129,6 +148,6 @@ export function useClock(now: () => number, random: () => number = Math.random):
 
 const OUTCOME = { ok: 'sent', retry: 'later', typing: 'owner_text', no: 'nowhere' } as const
 /** Tests take the continuation themselves instead of typing it anywhere. */
-export function useDeliver(f: (s: Session, text: string) => Promise<keyof typeof OUTCOME>): void {
+export function useDeliver(f: (s: SessionFacts, text: string) => Promise<keyof typeof OUTCOME>): void {
   deliverer = async (s, text) => OUTCOME[await f(s, text)]
 }

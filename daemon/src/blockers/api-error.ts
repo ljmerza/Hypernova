@@ -258,7 +258,7 @@ function notice(tone: 'warn' | 'error', text: string): ErrorReading {
 }
 
 function providerReading(condition: ProviderCondition, tone: 'warn' | 'error', text: string, resetsAt: number | null): ErrorReading {
-  return { kind: 'backend', tone, text, account: null, provider: condition, resetsAt, check: false }
+  return { kind: 'provider', tone, text, account: null, provider: condition, resetsAt, check: false }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -328,11 +328,11 @@ function readProvider(f: Facts): ErrorReading | null {
     return providerReading('limited', 'warn', text, readProviderReset(line, f.rawInfo, at) ?? at + MINUTE)
   }
   if ((source !== null && BUDGET_SOURCES.includes(source)) || (source === null && hasAnyWords(low, BUDGET_PHRASES))) {
-    return { ...providerReading('credit_out', 'error', text, null), budget: true }
+    return { ...providerReading('no_credit', 'error', text, null), budget: true }
   }
-  if (source === 'openrouter_credits') return providerReading('credit_out', 'error', text, null)
+  if (source === 'openrouter_credits') return providerReading('no_credit', 'error', text, null)
   if (status === 402 || error === 'billing_error' || hasAny(low, PROVIDER_CREDIT_PHRASES)) {
-    return providerReading('credit_out', 'error', text, null)
+    return providerReading('no_credit', 'error', text, null)
   }
   if (status === 429 || error === 'rate_limit' || line.includes('API Error 429') || line.includes('API Error: 429')) {
     return providerReading('limited', 'warn', text, readProviderReset(line, f.rawInfo, at))
@@ -344,13 +344,13 @@ function readProvider(f: Facts): ErrorReading | null {
     startsAnyWords(low, ['invalid api key', 'failed to authenticate', 'please run /login']) ||
     API_ERROR_AUTH.test(line)
   ) {
-    return providerReading('key_refused', 'error', text, null)
+    return providerReading('bad_key', 'error', text, null)
   }
   if (
     error === 'overloaded' || error === 'server_error' || (status !== null && status >= 500) ||
     hasWords(low, 'overloaded') || API_ERROR_5XX.test(line) || hasAny(low, PROVIDER_DOWN_PHRASES)
   ) {
-    return providerReading('unreachable_now', 'warn', text, null)
+    return providerReading('down', 'warn', text, null)
   }
   return null
 }
@@ -419,20 +419,20 @@ function builtInLimit(f: Facts, oldSeconds: number | null): ErrorReading {
 
   let window: LimitWindowName
   const lowLabel = label !== null ? fold(label) : null
-  if (outOfCredit || spendCap) window = 'prepaid'
-  else if (rlt === 'five_hour') window = 'short_window'
-  else if (rlt === 'seven_day') window = 'weekly_window'
-  else if (rlt === 'overage') window = 'prepaid'
+  if (outOfCredit || spendCap) window = 'credits'
+  else if (rlt === 'five_hour') window = 'five_hour'
+  else if (rlt === 'seven_day') window = 'seven_day'
+  else if (rlt === 'overage') window = 'credits'
   else if (rlt !== null && rlt.startsWith('seven_day_')) window = 'model'
-  else if (lowLabel === 'weekly limit') window = 'weekly_window'
+  else if (lowLabel === 'weekly limit') window = 'seven_day'
   else if (label !== null && FAMILY_LIMIT.test(label)) window = 'model'
-  else if (lowLabel !== null && hasAny(lowLabel, ['credit', 'spend', 'budget', 'monthly'])) window = 'prepaid'
-  else window = 'short_window'
+  else if (lowLabel !== null && hasAny(lowLabel, ['credit', 'spend', 'budget', 'monthly'])) window = 'credits'
+  else window = 'five_hour'
 
   let resetsAt: number | null = null
   if (oldSeconds !== null) resetsAt = oldSeconds * 1000
   else {
-    const secs = window === 'prepaid' ? (info?.overageResetsAt ?? info?.resetsAt ?? null) : (info?.resetsAt ?? null)
+    const secs = window === 'credits' ? (info?.overageResetsAt ?? info?.resetsAt ?? null) : (info?.resetsAt ?? null)
     resetsAt = secs !== null ? secs * 1000 : readResetsPhrase(line, at)
   }
 
@@ -442,18 +442,18 @@ function builtInLimit(f: Facts, oldSeconds: number | null): ErrorReading {
     (os === null || os === 'allowed' || os === 'allowed_warning')
 
   const noCredit = outOfCredit || spendCap
-  const reason: AccountReasonName | null = outOfCredit ? 'credit_spent' : spendCap ? 'spend_limit' : null
+  const reason: AccountReasonName | null = outOfCredit ? 'out_of_credits' : spendCap ? 'spend_cap' : null
   const shownLabel =
-    label ?? (window === 'short_window' ? 'session limit' : window === 'weekly_window' ? 'weekly limit' : 'usage limit')
+    label ?? (window === 'five_hour' ? 'session limit' : window === 'seven_day' ? 'weekly limit' : 'usage limit')
 
   return {
-    kind: noCredit ? 'credit_out' : usingCredits ? null : window === 'model' ? 'model' : 'cap_hit',
+    kind: noCredit ? 'no_credit' : usingCredits ? null : window === 'model' ? 'model' : 'limit',
     tone: 'warn',
     text,
     account: {
-      state: noCredit ? 'credit_out' : 'capped',
+      state: noCredit ? 'no_credit' : 'limited',
       reason,
-      limit: { bucket: window, caption: shownLabel, refillTime: resetsAt, wakeTime: null, onCredits: usingCredits },
+      limit: { window, label: shownLabel, resetsAt, autoResumeAt: null, usingCredits },
     },
     provider: null,
     resetsAt,
@@ -529,25 +529,25 @@ export function readApiError(e: ApiErrorFacts): ErrorReading {
 
   // 3. Signed out.
   if (error === 'authentication_failed' || startsAnyWords(low, LOGIN_STARTS)) {
-    if (!builtIn) return providerReading('key_refused', 'error', text, null)
+    if (!builtIn) return providerReading('bad_key', 'error', text, null)
     const reason: AccountReasonName = hasAny(low, EXPIRED_PHRASES)
-      ? 'lapsed'
+      ? 'expired'
       : low.includes('revoked')
-        ? 'withdrawn'
+        ? 'revoked'
         : hasAny(low, ['not logged in', 'authentication required'])
-          ? 'signed_out'
-          : 'turned_down'
+          ? 'not_logged_in'
+          : 'rejected'
     return {
-      kind: 'logged_out', tone: 'error', text, account: { state: 'signed_out', reason, limit: null },
+      kind: 'logged_out', tone: 'error', text, account: { state: 'logged_out', reason, limit: null },
       provider: null, resetsAt: null, check: true,
     }
   }
 
   // 4. The organisation doesn't allow this sign-in.
   if (error === 'oauth_org_not_allowed') {
-    if (!builtIn) return providerReading('key_refused', 'error', text, null)
+    if (!builtIn) return providerReading('bad_key', 'error', text, null)
     return {
-      kind: 'plan_absent', tone: 'error', text, account: { state: 'plan_absent', reason: 'org_blocked', limit: null },
+      kind: 'no_subscription', tone: 'error', text, account: { state: 'no_subscription', reason: 'org_disabled', limit: null },
       provider: null, resetsAt: null, check: true,
     }
   }
@@ -555,7 +555,7 @@ export function readApiError(e: ApiErrorFacts): ErrorReading {
   // 5. On hold.
   if (error === 'account_on_hold' || startsAnyWords(low, ['your account is on hold'])) {
     return {
-      kind: 'paused_now', tone: 'error', text, account: { state: 'paused_now', reason: null, limit: null },
+      kind: 'on_hold', tone: 'error', text, account: { state: 'on_hold', reason: null, limit: null },
       provider: null, resetsAt: null, check: false,
     }
   }
@@ -572,9 +572,9 @@ export function readApiError(e: ApiErrorFacts): ErrorReading {
     (!builtIn && (status === 402 || creditPhrase)) ||
     (builtIn && creditPhrase && error !== 'server_error')
   ) {
-    if (!builtIn) return providerReading('credit_out', 'error', text, null)
+    if (!builtIn) return providerReading('no_credit', 'error', text, null)
     return {
-      kind: 'credit_out', tone: 'error', text, account: { state: 'credit_out', reason: 'prepaid_credit', limit: null },
+      kind: 'no_credit', tone: 'error', text, account: { state: 'no_credit', reason: 'api_credit', limit: null },
       provider: null, resetsAt: null, check: false,
     }
   }

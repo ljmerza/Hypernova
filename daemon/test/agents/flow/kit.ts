@@ -205,7 +205,7 @@ export function newSession(srv: Server, name: string, clk: Clock): Sess {
 /** Makes the session known, as the server does when it finds one: its record, then its transcript read once. */
 export function openSession(s: Sess) {
   touch(s.transcript)
-  const r = s.srv.hub.upsertSession(s.id, { cwd: s.cwd, transcriptPath: s.transcript, origin: 'terminal', state: 'working' })
+  const r = s.srv.hub.upsertSession(s.id, { workFolder: s.cwd, transcriptPath: s.transcript, startedIn: 'tty', condition: 'busy' })
   s.srv.hub.ensureParsed(r)
   return r
 }
@@ -428,7 +428,7 @@ export function workflowOn(s: Sess, runId: string) {
 
 /** The session's count of running agents, as its record says. */
 export function count(s: Sess): number {
-  return s.srv.hub.getSession(s.id)!.agentsRunning
+  return s.srv.hub.getSession(s.id)!.busyWorkerCount
 }
 
 /** The main transcript's chat row for a tool call, if it is one. */

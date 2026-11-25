@@ -5880,3 +5880,49 @@ all come from the rename's mapping table, by context.
    other batches'; the screens' tests pass only once all four are merged), the version check against a real old and a
    real new server, and the update button taking a real APK. A refusal's own extra fields for files (`size`, `max`,
    `projectsRoot`) have no row in the table and kept their names.
+
+## The wire rename's daemon side made whole after the merge (fix-up D, 2026-11-24)
+
+The four batches met on `wire-merge` with the daemon's source not compiling: batch B2a had moved the session records
+and the asks to the wire's names, while batch B2b's pieces (and B2b's notes) still read them in the server's own.
+This fix-up made the source compile and agree with itself, under the one table.
+
+1. **One translation where the two meet** (`daemon/src/own-names.ts`, written by hand, the fork's own). The pieces
+   written before the rename keep the server's names, as their files on disk do: the hooks, the SDK runner, Codex and
+   the agent switch, the agents board, carrying on after a limit, the account, rewind. At each of their hosts a
+   session's fields and states, its block, queue and terminal, an ask and its answer are turned field by field from
+   the table's Session, Session.blocked, Session.term, Approval and ApprovalAnswer rows. `ownView` is a live view of a
+   record in the server's names (reads and writes reach the record); `patchIn` a change; `readableView` a session read
+   in the server's names whose keys stay the wire's (the switch answers with what it found); `askIn` and `answerOut`
+   an ask and its answer. Before this, an answer from a phone reached the hooks as no decision at all, so nothing was
+   ever allowed. The fork's own files (spinner, MCP per session, side questions, queue edits, the status and usage
+   probes' menus) now read the records' names directly.
+2. **The API error reading keeps the server's words.** Batch B2a's CHANGE run had moved `blockers/types.ts` and the
+   words of `api-error.ts` to the wire's; every reader of them (the account, the transcript reader, carrying on, the
+   records, and `limit-lines.ts`, whose type no longer fitted) compares the old words, and the table renames an
+   event's blocker only for `limit`. Sealed CHANGE run apierror-v2 (2) undid that change; the files are again as
+   before it but for one equivalent line. The reader's blocker reaches the records as a heldUp in `hub.ts` (in place
+   of B2a's cast), and the account's `stillBlocks`/`blockSession` convert at `account.ts`.
+3. **Edges that still sent old names:** a session's permissions answer (`rulesForPhones`, the PermissionSource
+   rows), providers in the backends message and to the send piece (`providerToWire`), their balances reaching the
+   store in its own names, the store's provider refusals (`address_not_safe` and the rest, at the phone API only: the
+   command keeps them), a session's usage and the usage probe's model weeks, the agent switch's answer.
+4. **Sealed CHANGE runs**, one after another, each audited (paths under `/job`; no `claude`, `/opt`, network tools,
+   real homes; two flagged lines in codex-server's run were words inside a test's text) and copied in with only
+   import lines changed: apierror-v2 (2), codex-server (4: the switch's body, preview and refusal extras),
+   providers-models (2: `promptRate`/`replyRate`, `config_file`), http-settings (4: a provider's standing, `capped`),
+   probe-tests (2), routes-tests (1: B2a's routes-link patch applied first, as asked; the run checked every name and
+   changed nothing), demo-server (2: the demo speaks the new protocol; 3: the certificate refusal's status),
+   dhub-approvals (3: a settled no is `refuse`), agents-tests (3) and account-tests (2). The test jobs' stand-ins were
+   brought up to date by hand first; they stay in nebrio-clean.
+5. **Table rows** (wiremap.py, the fix-up D block; rebuilt from the wire-b2b tree, which still has the old fixtures,
+   after proving that rebuild reproduces the table byte for byte): a chart's `log` is `ratioScale` (it was `journal`);
+   a provider's status (`Provider.status`) takes `condition`, `content`, `beganTime`, `refillTime`, `spendCap` and its
+   state words, as the app already reads them; a settled ask's `deny` is `refuse`, as the app reads it. Only
+   `rest-session-events.json` changed among the expected fixtures. `oldnames.py` now tells a word kept in one place
+   from the same word renamed in another by where it stands, so a to-do's `pending` no longer fails the fixtures.
+6. **The demo** (`demo/data`) was renamed with the plan's own transform, file by file in the context of the fixture
+   it mirrors; a session events answer's page fields take the agent events answer's names.
+7. **Not done here:** about 980 type errors and the failures they stand for remain in `daemon/test/` (tests still in
+   the old names: the agent settings, rules, env and raw pages, claude-agents, MCP, shells and monitors, carrying-on
+   modes, login continuation and the end-to-end tests that read them); they are the next batch's.

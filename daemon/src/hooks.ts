@@ -35,8 +35,8 @@ import {
   startTool,
   toolRunning,
   upsertSession,
-  type ApprovalAsk,
 } from './hub.ts'
+import { answerOut, askIn, conditionOf, ownState, patchIn, type OwnAsk } from './own-names.ts'
 import { applyToolResult, isLauncher, toolSummary } from './normalize.ts'
 import { agentLabel, endSessionAgents, hookActivity, hookLaunched, hookStop, hookSubagentStop, hookToolDone } from './agents.ts'
 import { attachmentReadInput, readsAttachment } from './attachments.ts'
@@ -49,7 +49,6 @@ import { deletedOf, wakeOpen } from './deleted.ts'
 import { whyFromRules, whyFromSuggestions } from './why.ts'
 import { openHookEvents } from './hooks/events.ts'
 import { openIntegration } from './hooks/integration.ts'
-import type { ApprovalAnswer } from './hooks/contract.ts'
 
 const events = openHookEvents({
   log,
@@ -59,15 +58,16 @@ const events = openHookEvents({
   ignoredSession: (id, hook) => isSdk(id) || !!replacedOf(id) || (!!deletedOf(id) && !(hook === 'UserPromptSubmit' && wakeOpen(id))),
   findSession: (id) => {
     const r = getSession(id)
-    return r ? { state: r.state, cwd: r.cwd, transcriptPath: r.transcriptPath ?? null, permissionMode: r.permissionMode ?? null, providerId: r.providerId } : null
+    // The hooks piece keeps the server's own names and state words; the record has the wire's.
+    return r ? { state: ownState(r.condition) ?? r.condition, cwd: r.workFolder, transcriptPath: r.transcriptPath ?? null, permissionMode: r.askMode ?? null, providerId: r.backendRef } : null
   },
-  changeSession: (id, fields) => void upsertSession(id, fields as never),
+  changeSession: (id, fields) => void upsertSession(id, patchIn(fields)),
   loadSession: (id) => {
     const r = getSession(id)
     if (r) ensureParsed(r)
   },
   readFinalLines: finalRead,
-  setSessionState: (id, state, words) => setState(id, state, words),
+  setSessionState: (id, state, words) => setState(id, conditionOf(state), words),
   restartingNow: (id) => isRestarting(id),
   blockAndKeep: (id, reading, at) => blockSession(id, reading, at),
   mainBusy: (id) => mainActive(id),
@@ -101,7 +101,7 @@ const events = openHookEvents({
   forgetAllowedTools: forgetSessionAllowed,
   noteRefused: noteBlocked,
   anyPairedDevice: hasPairedDevice,
-  askClients: (ask, toolUseId, signal) => requestApproval(ask as ApprovalAsk, toolUseId, signal) as Promise<ApprovalAnswer>,
+  askClients: async (ask, toolUseId, signal) => answerOut(await requestApproval(askIn(ask as OwnAsk), toolUseId, signal)),
   handBackWatch: (id) => void watchHandedBack(id),
   rulesInSuggestions: suggestedRules,
   scopeOfSuggestions: suggestedScope,
@@ -111,7 +111,7 @@ const events = openHookEvents({
   whyAsked: (id, tool, input, suggestions) => {
     const r = getSession(id)
     if (!r) return null
-    return whyFromSuggestions(suggestions) ?? whyFromRules(tool, input, r.permissionMode ?? null, r.cwd, rulesInEffect(r.cwd, { allow: [...new Set([...sessionAllowedTools(id), ...sessionAlwaysRules(id)])] }), HOME)
+    return whyFromSuggestions(suggestions) ?? whyFromRules(tool, input, r.askMode ?? null, r.workFolder, rulesInEffect(r.workFolder, { allow: [...new Set([...sessionAllowedTools(id), ...sessionAlwaysRules(id)])] }), HOME)
   },
   isBuiltInProvider: (id) => isSubscription(id),
 })

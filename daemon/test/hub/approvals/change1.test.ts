@@ -67,10 +67,10 @@ describe('change 1: the wire’s new names', () => {
     const last = (): string => ap.pendingApprovals().at(-1)!.ref
     ap.answerApproval(a.ref, { verdict: 'allow' }, 'phone')
     assert.deepEqual(settled(() => ap.answerApproval(last(), { verdict: 'allow' }, 'phone')), { verdict: 'grant', actor: 'handset' })
-    assert.deepEqual(settled(() => ap.answerApproval(last(), { verdict: 'refuse' }, 'mac')), { verdict: 'deny', actor: 'mac' })
+    assert.deepEqual(settled(() => ap.answerApproval(last(), { verdict: 'refuse' }, 'mac')), { verdict: 'refuse', actor: 'mac' })
     assert.deepEqual(settled(() => ap.resolveSession(S1)), { verdict: 'unknown', actor: 'terminal' })
     assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS)), { verdict: 'unknown', actor: 'timeout' })
-    assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX })), { verdict: 'deny', actor: 'timeout' })
+    assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX })), { verdict: 'refuse', actor: 'timeout' })
   })
 
   it('change 1 (moved by change 2): the events it makes keep the reader’s names: the approval card, its resolution words, the notice', () => {

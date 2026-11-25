@@ -1,72 +1,72 @@
 {
-  "period": "year",
+  "span": "sinceJanuary",
   "periodStart": "@now-94d",
   "periodEnd": "@now",
-  "lookedAt": "@now-1m",
+  "computedTime": "@now-1m",
   "firstWorkDay": null,
   "localCountsSince": "@now-94d",
-  "effort": {
+  "timeUse": {
     "summedMs": 2187360000,
     "elapsedMs": 1357747200,
     "helperMs": 1531152000
   },
-  "usage": {
-    "fresh": 51658960,
-    "written": 284124280,
-    "cacheRead": 24718812360,
+  "unitTotals": {
+    "newUnits": 51658960,
+    "outUnits": 284124280,
+    "reusedUnits": 24718812360,
     "cacheStored": 774884400
   },
-  "newSessions": 738,
+  "newChats": 738,
   "helpersStarted": 1402,
-  "asked": {
-    "all": 4988,
+  "prompted": {
+    "overall": 4988,
     "viaApp": 2045,
-    "dictated": 599
+    "spoken": 599
   },
   "toolRuns": {
-    "all": 56863,
-    "top": [
+    "overall": 56863,
+    "leaders": [
       {
-        "tool": "Read",
-        "runs": 17628
+        "function": "Read",
+        "tally": 17628
       },
       {
-        "tool": "Bash",
-        "runs": 13647
+        "function": "Bash",
+        "tally": 13647
       },
       {
-        "tool": "Edit",
-        "runs": 10804
+        "function": "Edit",
+        "tally": 10804
       },
       {
-        "tool": "Grep",
-        "runs": 5686
+        "function": "Grep",
+        "tally": 5686
       },
       {
-        "tool": "Agent",
-        "runs": 3412
+        "function": "Agent",
+        "tally": 3412
       },
       {
-        "tool": "Write",
-        "runs": 2275
+        "function": "Write",
+        "tally": 2275
       },
       {
-        "tool": "TodoWrite",
-        "runs": 1706
+        "function": "TodoWrite",
+        "tally": 1706
       },
       {
-        "tool": "WebFetch",
-        "runs": 569
+        "function": "WebFetch",
+        "tally": 569
       },
       {
-        "tool": "Other",
-        "runs": 1137
+        "function": "Other",
+        "tally": 1137
       }
     ]
   },
   "distinctFilesChanged": 2843,
   "decisions": {
-    "all": 3492,
+    "overall": 3492,
     "onPhone": 3093,
     "onServer": 399
   },
@@ -77,332 +77,332 @@
   },
   "peakDay": {
     "date": "@day-1",
-    "ms": 50760000,
-    "tokens": 594330000
+    "timeSpent": 50760000,
+    "units": 594330000
   },
   "longestRun": {
-    "id": "5e550001-7a1c-4d2e-9b3f-000000000001",
-    "title": "Stream invoice exports instead of buffering",
-    "project": "ledgerline",
-    "ms": 26640000,
-    "startedAt": "@now-2h40m"
+    "ref": "5e550001-7a1c-4d2e-9b3f-000000000001",
+    "heading": "Stream invoice exports instead of buffering",
+    "workspace": "ledgerline",
+    "timeSpent": 26640000,
+    "launchTime": "@now-2h40m"
   },
   "runOfDays": 29,
-  "projects": [
+  "workspaces": [
     {
-      "name": "ledgerline",
-      "path": "/home/dev/projects/ledgerline",
-      "ms": 831196800,
-      "tokens": 9815202400,
-      "sessions": 280
+      "handle": "ledgerline",
+      "location": "/home/dev/projects/ledgerline",
+      "timeSpent": 831196800,
+      "units": 9815202400,
+      "chats": 280
     },
     {
-      "name": "orchard-sync",
-      "path": "/home/dev/projects/orchard-sync",
-      "ms": 590587200,
-      "tokens": 6973959600,
-      "sessions": 199
+      "handle": "orchard-sync",
+      "location": "/home/dev/projects/orchard-sync",
+      "timeSpent": 590587200,
+      "units": 6973959600,
+      "chats": 199
     },
     {
-      "name": "quillpad",
-      "path": "/home/dev/projects/quillpad",
-      "ms": 459345600,
-      "tokens": 5424190800,
-      "sessions": 155
+      "handle": "quillpad",
+      "location": "/home/dev/projects/quillpad",
+      "timeSpent": 459345600,
+      "units": 5424190800,
+      "chats": 155
     },
     {
-      "name": "tinroof",
-      "path": "/home/dev/projects/tinroof",
-      "ms": 306230400,
-      "tokens": 3616127200,
-      "sessions": 103
+      "handle": "tinroof",
+      "location": "/home/dev/projects/tinroof",
+      "timeSpent": 306230400,
+      "units": 3616127200,
+      "chats": 103
     }
   ],
   "trailing30": [
     {
       "date": "@day-29",
-      "ms": 25920000,
-      "codexMs": 1555200,
+      "timeSpent": 25920000,
+      "codexTimeSpent": 1555200,
       "elapsedMs": 16070400,
-      "tokens": 297360000,
-      "sessions": 9,
-      "asked": 61
+      "units": 297360000,
+      "chats": 9,
+      "prompted": 61
     },
     {
       "date": "@day-28",
-      "ms": 32760000,
-      "codexMs": 1965600,
+      "timeSpent": 32760000,
+      "codexTimeSpent": 1965600,
       "elapsedMs": 20311200,
-      "tokens": 387830000,
-      "sessions": 12,
-      "asked": 77
+      "units": 387830000,
+      "chats": 12,
+      "prompted": 77
     },
     {
       "date": "@day-27",
-      "ms": 2160000,
-      "codexMs": 129600,
+      "timeSpent": 2160000,
+      "codexTimeSpent": 129600,
       "elapsedMs": 1339200,
-      "tokens": 48780000,
-      "sessions": 1,
-      "asked": 5
+      "units": 48780000,
+      "chats": 1,
+      "prompted": 5
     },
     {
       "date": "@day-26",
-      "ms": 3960000,
-      "codexMs": 237600,
+      "timeSpent": 3960000,
+      "codexTimeSpent": 237600,
       "elapsedMs": 2455200,
-      "tokens": 45430000,
-      "sessions": 1,
-      "asked": 9
+      "units": 45430000,
+      "chats": 1,
+      "prompted": 9
     },
     {
       "date": "@day-25",
-      "ms": 30240000,
-      "codexMs": 1814400,
+      "timeSpent": 30240000,
+      "codexTimeSpent": 1814400,
       "elapsedMs": 18748800,
-      "tokens": 358920000,
-      "sessions": 11,
-      "asked": 71
+      "units": 358920000,
+      "chats": 11,
+      "prompted": 71
     },
     {
       "date": "@day-24",
-      "ms": 37080000,
-      "codexMs": 2224800,
+      "timeSpent": 37080000,
+      "codexTimeSpent": 2224800,
       "elapsedMs": 22989600,
-      "tokens": 449390000,
-      "sessions": 13,
-      "asked": 88
+      "units": 449390000,
+      "chats": 13,
+      "prompted": 88
     },
     {
       "date": "@day-23",
-      "ms": 22320000,
-      "codexMs": 1339200,
+      "timeSpent": 22320000,
+      "codexTimeSpent": 1339200,
       "elapsedMs": 13838400,
-      "tokens": 256060000,
-      "sessions": 8,
-      "asked": 53
+      "units": 256060000,
+      "chats": 8,
+      "prompted": 53
     },
     {
       "date": "@day-22",
-      "ms": 41040000,
-      "codexMs": 2462400,
+      "timeSpent": 41040000,
+      "codexTimeSpent": 2462400,
       "elapsedMs": 25444800,
-      "tokens": 482820000,
-      "sessions": 15,
-      "asked": 97
+      "units": 482820000,
+      "chats": 15,
+      "prompted": 97
     },
     {
       "date": "@day-21",
-      "ms": 35280000,
-      "codexMs": 2116800,
+      "timeSpent": 35280000,
+      "codexTimeSpent": 2116800,
       "elapsedMs": 21873600,
-      "tokens": 428740000,
-      "sessions": 13,
-      "asked": 83
+      "units": 428740000,
+      "chats": 13,
+      "prompted": 83
     },
     {
       "date": "@day-20",
-      "ms": 5760000,
-      "codexMs": 345600,
+      "timeSpent": 5760000,
+      "codexTimeSpent": 345600,
       "elapsedMs": 3571200,
-      "tokens": 66080000,
-      "sessions": 2,
-      "asked": 14
+      "units": 66080000,
+      "chats": 2,
+      "prompted": 14
     },
     {
       "date": "@day-19",
-      "ms": 1440000,
-      "codexMs": 86400,
+      "timeSpent": 1440000,
+      "codexTimeSpent": 86400,
       "elapsedMs": 892800,
-      "tokens": 28520000,
-      "sessions": 1,
-      "asked": 3
+      "units": 28520000,
+      "chats": 1,
+      "prompted": 3
     },
     {
       "date": "@day-18",
-      "ms": 27720000,
-      "codexMs": 1663200,
+      "timeSpent": 27720000,
+      "codexTimeSpent": 1663200,
       "elapsedMs": 17186400,
-      "tokens": 342010000,
-      "sessions": 10,
-      "asked": 65
+      "units": 342010000,
+      "chats": 10,
+      "prompted": 65
     },
     {
       "date": "@day-17",
-      "ms": 32040000,
-      "codexMs": 1922400,
+      "timeSpent": 32040000,
+      "codexTimeSpent": 1922400,
       "elapsedMs": 19864800,
-      "tokens": 367570000,
-      "sessions": 12,
-      "asked": 76
+      "units": 367570000,
+      "chats": 12,
+      "prompted": 76
     },
     {
       "date": "@day-16",
-      "ms": 43560000,
-      "codexMs": 2613600,
+      "timeSpent": 43560000,
+      "codexTimeSpent": 2613600,
       "elapsedMs": 27007200,
-      "tokens": 511730000,
-      "sessions": 16,
-      "asked": 103
+      "units": 511730000,
+      "chats": 16,
+      "prompted": 103
     },
     {
       "date": "@day-15",
-      "ms": 38160000,
-      "codexMs": 2289600,
+      "timeSpent": 38160000,
+      "codexTimeSpent": 2289600,
       "elapsedMs": 23659200,
-      "tokens": 461780000,
-      "sessions": 14,
-      "asked": 90
+      "units": 461780000,
+      "chats": 14,
+      "prompted": 90
     },
     {
       "date": "@day-14",
-      "ms": 24840000,
-      "codexMs": 1490400,
+      "timeSpent": 24840000,
+      "codexTimeSpent": 1490400,
       "elapsedMs": 15400800,
-      "tokens": 284970000,
-      "sessions": 9,
-      "asked": 59
+      "units": 284970000,
+      "chats": 9,
+      "prompted": 59
     },
     {
       "date": "@day-13",
-      "ms": 7560000,
-      "codexMs": 453600,
+      "timeSpent": 7560000,
+      "codexTimeSpent": 453600,
       "elapsedMs": 4687200,
-      "tokens": 98730000,
-      "sessions": 3,
-      "asked": 18
+      "units": 98730000,
+      "chats": 3,
+      "prompted": 18
     },
     {
       "date": "@day-12",
-      "ms": 2880000,
-      "codexMs": 172800,
+      "timeSpent": 2880000,
+      "codexTimeSpent": 172800,
       "elapsedMs": 1785600,
-      "tokens": 57040000,
-      "sessions": 1,
-      "asked": 7
+      "units": 57040000,
+      "chats": 1,
+      "prompted": 7
     },
     {
       "date": "@day-11",
-      "ms": 33840000,
-      "codexMs": 2030400,
+      "timeSpent": 33840000,
+      "codexTimeSpent": 2030400,
       "elapsedMs": 20980800,
-      "tokens": 388220000,
-      "sessions": 12,
-      "asked": 80
+      "units": 388220000,
+      "chats": 12,
+      "prompted": 80
     },
     {
       "date": "@day-10",
-      "ms": 42120000,
-      "codexMs": 2527200,
+      "timeSpent": 42120000,
+      "codexTimeSpent": 2527200,
       "elapsedMs": 26114400,
-      "tokens": 495210000,
-      "sessions": 15,
-      "asked": 99
+      "units": 495210000,
+      "chats": 15,
+      "prompted": 99
     },
     {
       "date": "@day-9",
-      "ms": 29880000,
-      "codexMs": 1792800,
+      "timeSpent": 29880000,
+      "codexTimeSpent": 1792800,
       "elapsedMs": 18525600,
-      "tokens": 366790000,
-      "sessions": 11,
-      "asked": 71
+      "units": 366790000,
+      "chats": 11,
+      "prompted": 71
     },
     {
       "date": "@day-8",
-      "ms": 47520000,
-      "codexMs": 2851200,
+      "timeSpent": 47520000,
+      "codexTimeSpent": 2851200,
       "elapsedMs": 29462400,
-      "tokens": 545160000,
-      "sessions": 17,
-      "asked": 112
+      "units": 545160000,
+      "chats": 17,
+      "prompted": 112
     },
     {
       "date": "@day-7",
-      "ms": 27000000,
-      "codexMs": 1620000,
+      "timeSpent": 27000000,
+      "codexTimeSpent": 1620000,
       "elapsedMs": 16740000,
-      "tokens": 321750000,
-      "sessions": 10,
-      "asked": 64
+      "units": 321750000,
+      "chats": 10,
+      "prompted": 64
     },
     {
       "date": "@day-6",
-      "ms": 5040000,
-      "codexMs": 302400,
+      "timeSpent": 5040000,
+      "codexTimeSpent": 302400,
       "elapsedMs": 3124800,
-      "tokens": 81820000,
-      "sessions": 2,
-      "asked": 12
+      "units": 81820000,
+      "chats": 2,
+      "prompted": 12
     },
     {
       "date": "@day-5",
-      "ms": 6840000,
-      "codexMs": 410400,
+      "timeSpent": 6840000,
+      "codexTimeSpent": 410400,
       "elapsedMs": 4240800,
-      "tokens": 78470000,
-      "sessions": 2,
-      "asked": 16
+      "units": 78470000,
+      "chats": 2,
+      "prompted": 16
     },
     {
       "date": "@day-4",
-      "ms": 36720000,
-      "codexMs": 2203200,
+      "timeSpent": 36720000,
+      "codexTimeSpent": 2203200,
       "elapsedMs": 22766400,
-      "tokens": 433260000,
-      "sessions": 13,
-      "asked": 87
+      "units": 433260000,
+      "chats": 13,
+      "prompted": 87
     },
     {
       "date": "@day-3",
-      "ms": 46080000,
-      "codexMs": 2764800,
+      "timeSpent": 46080000,
+      "codexTimeSpent": 2764800,
       "elapsedMs": 28569600,
-      "tokens": 552640000,
-      "sessions": 17,
-      "asked": 109
+      "units": 552640000,
+      "chats": 17,
+      "prompted": 109
     },
     {
       "date": "@day-2",
-      "ms": 34560000,
-      "codexMs": 2073600,
+      "timeSpent": 34560000,
+      "codexTimeSpent": 2073600,
       "elapsedMs": 21427200,
-      "tokens": 396480000,
-      "sessions": 12,
-      "asked": 82
+      "units": 396480000,
+      "chats": 12,
+      "prompted": 82
     },
     {
       "date": "@day-1",
-      "ms": 50760000,
-      "codexMs": 3045600,
+      "timeSpent": 50760000,
+      "codexTimeSpent": 3045600,
       "elapsedMs": 31471200,
-      "tokens": 594330000,
-      "sessions": 18,
-      "asked": 120
+      "units": 594330000,
+      "chats": 18,
+      "prompted": 120
     },
     {
       "date": "@day",
-      "ms": 15480000,
-      "codexMs": 928800,
+      "timeSpent": 15480000,
+      "codexTimeSpent": 928800,
       "elapsedMs": 9597600,
-      "tokens": 201590000,
-      "sessions": 6,
-      "asked": 37
+      "units": 201590000,
+      "chats": 6,
+      "prompted": 37
     }
   ],
-  "perAgent": {
+  "perEngine": {
     "claude": {
-      "ms": 2089526400,
-      "tokens": 24538006000,
-      "sessions": 694,
-      "asked": 4689,
+      "timeSpent": 2089526400,
+      "units": 24538006000,
+      "chats": 694,
+      "prompted": 4689,
       "toolRuns": 54020
     },
     "codex": {
-      "ms": 97833600,
-      "tokens": 1291474000,
-      "sessions": 44,
-      "asked": 299,
+      "timeSpent": 97833600,
+      "units": 1291474000,
+      "chats": 44,
+      "prompted": 299,
       "toolRuns": 2843
     }
   }

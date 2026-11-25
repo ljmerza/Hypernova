@@ -51,10 +51,10 @@ let count = 0
 function fresh(providerId: string = other.id): string {
   const id = `link-${++count}`
   store.saveManaged({ id, cwd: home, providerId, model: null, permissionMode: 'default', createdAt: clockAt, engine: 'sdk' })
-  hub.upsertSession(id, { cwd: home, origin: 'hypernova', providerId, state: 'idle' })
+  hub.upsertSession(id, { workFolder: home, startedIn: 'this_app', backendRef: providerId, condition: 'resting' })
   return id
 }
-const blockedOf = (id: string) => hub.listSessions().find((s) => s.id === id)!.blocked
+const blockedOf = (id: string) => hub.listSessions().find((s) => s.ref === id)!.heldUp as any
 const limitedError = (ms: number, at: number) => classifyApiError({ error: 'rate_limit', status: 429, text: `API Error: 429 Please try again in ${Math.round(ms / 60_000)} minutes.`, builtIn: false, at })
 
 beforeEach(() => {
@@ -62,14 +62,14 @@ beforeEach(() => {
 })
 
 test('a resume.json from before the rewrite comes back as it was, and what was armed carries on once', async () => {
-  for (const sid of ['kept-off', 'kept-ready', 'kept-claude', 'kept-fired']) hub.upsertSession(sid, { cwd: home, origin: 'hypernova', providerId: 'anthropic', state: 'idle' })
-  hub.upsertSession('kept-armed', { cwd: home, origin: 'hypernova', providerId: 'kept-provider', state: 'idle', term: { id: 't-kept', mac: 1, phone: 0 } })
-  assert.deepEqual(resume.resumeFor('kept-armed'), { state: 'armed', at: started + 30_000, by: 'hypernova', canCancel: true, canArm: false, why: null })
-  assert.deepEqual(resume.resumeFor('kept-off'), { state: 'off', at: started + 3_600_000, by: 'claude', canCancel: false, canArm: false, why: 'cancelled' })
-  assert.equal(resume.resumeFor('kept-ready')?.why, 'dropped')
-  assert.equal(resume.resumeFor('kept-claude')?.state, 'armed')
+  for (const sid of ['kept-off', 'kept-ready', 'kept-claude', 'kept-fired']) hub.upsertSession(sid, { workFolder: home, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
+  hub.upsertSession('kept-armed', { workFolder: home, startedIn: 'this_app', backendRef: 'kept-provider', condition: 'resting', tty: { ref: 't-kept', computerCols: 1, handsetCols: 0 } })
+  assert.deepEqual(resume.resumeFor('kept-armed'), { condition: 'scheduled', moment: started + 30_000, actor: 'this_app', canAbort: true, canSchedule: false, because: null })
+  assert.deepEqual(resume.resumeFor('kept-off'), { condition: 'inactive', moment: started + 3_600_000, actor: 'claude', canAbort: false, canSchedule: false, because: 'called_off' })
+  assert.equal(resume.resumeFor('kept-ready')?.because, 'discarded')
+  assert.equal(resume.resumeFor('kept-claude')?.condition, 'scheduled')
   assert.equal(resume.resumeFor('kept-fired'), null)
-  assert.equal(blockedOf('kept-armed')?.resume?.state, 'armed', 'the block clients see carries it')
+  assert.equal(blockedOf('kept-armed')?.pickUp?.condition, 'scheduled', 'the block clients see carries it')
   clockAt = started + 31_000
   await resume.tick()
   await resume.tick()
@@ -82,10 +82,10 @@ test('a rate limit through the real hub and account arms at its reset and types 
   const id = fresh()
   const at = clockAt
   hub.blockSession(id, limitedError(5 * 60_000, at), at)
-  const r = blockedOf(id)!.resume!
-  assert.equal(r.state, 'armed')
-  assert.equal(r.by, 'hypernova')
-  clockAt = r.at! + 1
+  const r = blockedOf(id)!.pickUp!
+  assert.equal(r.condition, 'scheduled')
+  assert.equal(r.actor, 'this_app')
+  clockAt = r.moment! + 1
   account.tickAccount(clockAt)
   await resume.tick()
   assert.deepEqual(typed, [{ id, text: CONTINUE_TEXT.provider }])
@@ -96,7 +96,7 @@ test('a session a rewind replaced is never carried on: it would come back to Hom
   const id = fresh()
   const at = clockAt
   hub.blockSession(id, limitedError(3 * 60_000, at), at)
-  assert.equal(blockedOf(id)?.resume?.state, 'armed')
+  assert.equal(blockedOf(id)?.pickUp?.condition, 'scheduled')
   hub.replaceSession(id, fresh(), null)
   clockAt += 10 * 60_000
   account.tickAccount(clockAt)
@@ -110,7 +110,7 @@ test('a refusal is the ResumeError the routes catch, with its status and code', 
     assert.ok(e instanceof resume.ResumeError)
     assert.ok(e instanceof ResumeRefusal)
     assert.equal(e.status, 404)
-    assert.equal(e.code, 'no_session')
+    assert.equal(e.code, 'chat_missing')
     return true
   })
 })

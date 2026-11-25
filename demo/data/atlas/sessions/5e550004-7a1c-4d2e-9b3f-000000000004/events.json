@@ -1,19 +1,19 @@
 {
-  "events": [
+  "posts": [
     {
-      "id": "u-1",
-      "kind": "user",
-      "ts": "@now-14m",
-      "text": "A customer refund in JPY came out one yen short. Look at how refunds round across tax lines."
+      "ref": "u-1",
+      "category": "user",
+      "stamp": "@now-14m",
+      "content": "A customer refund in JPY came out one yen short. Look at how refunds round across tax lines."
     },
     {
-      "id": "t-1",
-      "kind": "assistant",
-      "ts": "@now-1m",
-      "streaming": false,
-      "text": "Yen and dinar refunds drift by one minor unit when split across tax lines. Each line rounds on its own; I'm changing it to round the total and hand out the remainder."
+      "ref": "t-1",
+      "category": "assistant",
+      "stamp": "@now-1m",
+      "stillComing": false,
+      "content": "Yen and dinar refunds drift by one minor unit when split across tax lines. Each line rounds on its own; I'm changing it to round the total and hand out the remainder."
     }
   ],
-  "cursor": "demo-cursor",
-  "full": true
+  "pageMark": "demo-cursor",
+  "whole": true
 }
