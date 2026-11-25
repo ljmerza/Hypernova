@@ -184,6 +184,10 @@ const OURS = 'this_app'
 const WIRE_APPLIES: Record<'now' | 'next_turn', string> = { now: 'immediately', next_turn: 'following_round' }
 /** `Unsent.reason` words on the wire; a reason without a row keeps its word. */
 const WIRE_UNSENT_REASON: Record<string, string> = { returned: 'handed_back', dropped: 'discarded' }
+/**
+ * An `occupied` refusal's `obstacle` words (Change 4 and Change 5, the `Error.reason` rows).
+ */
+const OBSTACLE: Record<string, string> = { waiting: 'dialog_open', terminal_busy: 'tty_occupied', typing: 'unsent_text', starting: 'still_launching', needs_answer: 'permit_open' }
 
 type PromptOpts = { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean }
 type Applies = 'now' | 'next_turn'
@@ -302,7 +306,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   function typingRefusal(typed: Typed) {
     switch (typed.reason) {
       case 'no_input': return refuse(409, 'dialog_open', W.waiting)
-      case 'busy_input': return refuse(409, 'unsent_text', typingWords(machine()), typeof typed.text === 'string' ? { pending: typed.text } : undefined)
+      case 'busy_input': return refuse(409, 'unsent_text', typingWords(machine()), typeof typed.text === 'string' ? { unsentText: typed.text } : undefined)
       case 'not_started': return refuse(409, 'still_launching', W.starting)
       case 'not_seen': return refuse(409, 'unnoticed', W.notSeen)
       case 'not_sent': return refuse(409, 'undelivered', W.notSent)
@@ -472,7 +476,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   // ------------------------------------------------------------ attachments, folders
 
   function attachedFiles(body: any, known: readonly string[] = []): string[] {
-    return filesOf(body === null || body === undefined ? undefined : body.attachments, known)
+    return filesOf(body === null || body === undefined ? undefined : body.uploads, known)
   }
 
   /** The files a message carries, checked; `list` is the body's list under whatever name its route reads. */
@@ -514,8 +518,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     // 3.
     let folder: unknown = b.workspacePath
     const np = asObject(b.createWorkspace)
-    if (np.name !== undefined && np.name !== null && String(np.name) !== '') {
-      folder = host.createProject(String(np.name), np.isRepo !== false).path
+    if (np.handle !== undefined && np.handle !== null && String(np.handle) !== '') {
+      folder = host.createProject(String(np.handle), np.isRepo !== false).path
     }
     const full = checkFolder(folder)
     // 4.
@@ -568,12 +572,12 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (!at.asked) return
     const about = kind === 'model' ? 'switching models' : 'changing the effort level'
     const before = kind === 'model' ? 'switching' : 'changing the effort'
-    if (at.stuck) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t close. Answer it in the terminal.`, { reason: 'waiting' })
+    if (at.stuck) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t close. Answer it in the terminal.`, { obstacle: OBSTACLE.waiting })
     if (at.answered === null || at.answered === undefined) {
-      throw refuse(409, 'occupied', `Claude Code’s question about ${about} was answered in the terminal first. The ${kind} shows what it did in a moment.`, { reason: 'terminal_busy' })
+      throw refuse(409, 'occupied', `Claude Code’s question about ${about} was answered in the terminal first. The ${kind} shows what it did in a moment.`, { obstacle: OBSTACLE.terminal_busy })
     }
     if (at.answered === 'no') {
-      if (confirmed) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t take Yes, so the ${kind} stays as it was. Try again in a moment.`, { reason: 'terminal_busy' })
+      if (confirmed) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t take Yes, so the ${kind} stays as it was. Try again in a moment.`, { obstacle: OBSTACLE.terminal_busy })
       const title = typeof at.asked.title === 'string' ? at.asked.title : ''
       const warning = Array.isArray(at.asked.warning) ? at.asked.warning : []
       const words = [title.trim(), joinWarning(warning)].filter(w => w !== '').join(' ')
@@ -581,14 +585,15 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     }
   }
 
+  /** The `occupied` refusal: what held the change back goes under `obstacle`, in its `Error.reason` row's word. */
   function busy(reason: string, message: string, more?: Record<string, unknown>) {
-    return refuse(409, 'occupied', message, { reason, ...more })
+    return refuse(409, 'occupied', message, { obstacle: OBSTACLE[reason] ?? reason, ...more })
   }
 
   function askTypingRefusal(typed: Typed, kind: 'model' | 'effort') {
     switch (typed.reason) {
       case 'no_input': return busy('waiting', changeWaiting(kind))
-      case 'busy_input': return busy('typing', typingWords(machine()), typeof typed.text === 'string' ? { pending: typed.text } : undefined)
+      case 'busy_input': return busy('typing', typingWords(machine()), typeof typed.text === 'string' ? { unsentText: typed.text } : undefined)
       case 'not_started': return busy('starting', W.starting)
       default: return busy('terminal_busy', W.termDidntAnswer)
     }
@@ -953,16 +958,17 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     let files: string[] = []
     let afterLimit = false
     if (kind === 'continue') {
-      afterLimit = body.cause === 'limit'
+      afterLimit = body.cause === 'cap_hit'
       if (afterLimit && host.isCodex(id)) throw refuse(409, 'engine_cannot', W.unsupported)
       raw = afterLimit ? host.continueText(id) : W.continueText
     } else {
-      raw = typeof body.text === 'string' ? body.text : ''
+      raw = typeof body.content === 'string' ? body.content : ''
       files = attachedFiles(body)
     }
     if (raw.trim() === '' && files.length === 0) throw refuse(400, 'nothing_given', W.empty)
     const text = host.withAttachments(raw.trim(), files)
-    const clientId = validClientId(body.clientId)
+    // The say body's `sendRef` (Change 4); the proceed body has no row for it and keeps `clientId`.
+    const clientId = validClientId(kind === 'prompt' ? body.sendRef : body.clientId)
     const replace = body.overwrite === true
     const hold = body.park === true
     const r: Sent = await dedupSend<Sent>(id, clientId, async () => {

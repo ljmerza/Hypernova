@@ -52,7 +52,7 @@ describe('promptSession: terminals', () => {
   })
   const failures = [
     [{ reason: 'no_input' }, 'dialog_open', 'Claude is showing something in the terminal (a question or a menu). Open the terminal to answer it.', undefined],
-    [{ reason: 'busy_input', text: 'half typed' }, 'unsent_text', 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', { pending: 'half typed' }],
+    [{ reason: 'busy_input', text: 'half typed' }, 'unsent_text', 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', { unsentText: 'half typed' }],
     [{ reason: 'busy_input' }, 'unsent_text', 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', undefined],
     [{ reason: 'not_started' }, 'still_launching', 'The session is still starting. Try again in a moment.', undefined],
     [{ reason: 'not_seen' }, 'unnoticed', 'Your message is in the terminal’s input box but wasn’t sent. Open the terminal to check it.', undefined],
