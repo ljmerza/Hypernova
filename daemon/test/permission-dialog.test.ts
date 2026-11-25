@@ -14,19 +14,19 @@ const screen = (path: string) => readFileSync(join(fixtures, path), 'utf8').spli
 test('the Arc screen: Yes and No, the tool, the whole command, the ask rule in the body', () => {
   const m = menuOf(screen('permission-screens/attach-ask-rule.txt'))
   assert.ok(m, 'a menu')
-  assert.equal(m.title, 'Bash command')
-  assert.deepEqual(m.options.map((o) => o.label), ['Yes', 'No'])
-  assert.equal(m.cursor, 0)
-  assert.equal(m.cancel, true)
+  assert.equal(m.heading, 'Bash command')
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'No'])
+  assert.equal(m.caret, 0)
+  assert.equal(m.backOut, true)
   assert.deepEqual(m.permission, {
-    tool: 'Bash command',
-    command:
+    function: 'Bash command',
+    invocation:
       '/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/',
-    question: 'Do you want to proceed?',
+    inquiry: 'Do you want to proceed?',
     // Why it asked, as the dialog says it (IDEAS PA7).
-    why: { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' },
+    because: { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' },
   })
-  assert.deepEqual(m.body, [
+  assert.deepEqual(m.mainText, [
     'Smoke-check all live pages',
     'Ask rule Bash(python:*) overrides auto mode for this command.',
     '/permissions to let auto mode decide',
@@ -37,7 +37,7 @@ test('the Arc screen: Yes and No, the tool, the whole command, the ask rule in t
 test('the same dialog for another command is another menu (an answer never lands on the next one)', () => {
   const lines = screen('permission-screens/attach-ask-rule.txt')
   const other = lines.map((l) => l.replace('/healthz', '/readyz'))
-  assert.notEqual(menuOf(lines)!.id, menuOf(other)!.id)
+  assert.notEqual(menuOf(lines)!.ref, menuOf(other)!.ref)
 })
 
 test('a command without the │ margin, lines kept as lines; more options than Yes and No', () => {
@@ -62,11 +62,11 @@ test('a command without the │ margin, lines kept as lines; more options than Y
   ]
   const m = menuOf(lines)
   assert.ok(m?.permission)
-  assert.equal(m.permission.command, 'mkdir -p /tmp/hn-tests\ntouch /tmp/hn-tests/perm-ok')
-  assert.equal(m.options.length, 4)
-  assert.equal(m.options[3]!.label, 'No')
+  assert.equal(m.permission.invocation, 'mkdir -p /tmp/hn-tests\ntouch /tmp/hn-tests/perm-ok')
+  assert.equal(m.alternatives.length, 4)
+  assert.equal(m.alternatives[3]!.caption, 'No')
   // The command isn't the body as well.
-  assert.deepEqual(m.body, ['Create the perm-ok file in /tmp/hn-tests', 'Do you want to proceed?'])
+  assert.deepEqual(m.mainText, ['Create the perm-ok file in /tmp/hn-tests', 'Do you want to proceed?'])
 })
 
 test('a subagent’s dialog in its session’s terminal: whose it is stays in the tool, the count of open asks doesn’t', () => {
@@ -75,18 +75,18 @@ test('a subagent’s dialog in its session’s terminal: whose it is stays in th
   const lines = screen('permission-screens/subagent-ask.txt')
   const m = menuOf(lines)
   assert.ok(m?.permission, 'a permission dialog')
-  assert.equal(m.title, 'Bash command · from the general-purpose agent')
+  assert.equal(m.heading, 'Bash command · from the general-purpose agent')
   assert.deepEqual(m.permission, {
-    tool: 'Bash command · from the general-purpose agent',
-    command: 'ls /media/cubxi/docker/projects/hypernova/daemon/test',
-    question: 'Do you want to proceed?',
+    function: 'Bash command · from the general-purpose agent',
+    invocation: 'ls /media/cubxi/docker/projects/hypernova/daemon/test',
+    inquiry: 'Do you want to proceed?',
     // It prints no reason: the daemon may fill in its own reading (terms.ts).
-    why: null,
+    because: null,
   })
-  assert.deepEqual(m.body, ["List the daemon's tests", 'Do you want to proceed?'])
-  assert.deepEqual(m.options.map((o) => o.label), ['Yes', 'Yes, and don’t ask again for ls commands in /media/cubxi/docker/projects/hypernova', 'No'])
+  assert.deepEqual(m.mainText, ["List the daemon's tests", 'Do you want to proceed?'])
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for ls commands in /media/cubxi/docker/projects/hypernova', 'No'])
   // The next ask's turn ("2 of 3") is the same dialog for the same command.
-  assert.equal(menuOf(lines.map((l) => l.replace('1 of 3', '2 of 3')))!.id, m.id)
+  assert.equal(menuOf(lines.map((l) => l.replace('1 of 3', '2 of 3')))!.ref, m.ref)
 })
 
 test('a menu that isn’t a permission dialog keeps permission null', () => {
