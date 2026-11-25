@@ -390,7 +390,7 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   const snap = await call('/api/overview', me)
   assert.equal(snap.status, 200)
   assert.equal(snap.body.computer.handle, 'atlas')
-  assert.deepEqual(snap.body.localNet, { port: PORT, ips: ['127.0.0.1'], fingerprint: link.get('fp'), hasDeviceCertificate: true })
+  assert.deepEqual(snap.body.localNet, { listenOn: PORT, ips: ['127.0.0.1'], certHash: link.get('fp'), hasDeviceCertificate: true })
   assert.equal(typeof snap.body.chats[0].madeTime, 'number')
   const raw = dataOf('atlas/snapshot.json') as { chats: { ref: string; heading: string }[] }
   assert.deepEqual(snap.body.chats.map((s: { ref: string }) => s.ref), raw.chats.map((s) => s.ref))

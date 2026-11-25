@@ -217,7 +217,8 @@ async function serve(name: string, port: number): Promise<void> {
 
   async function overviewFor(device: Device | null): Promise<Obj> {
     const s = await snapshotFile()
-    return { ...s, localNet: { port, ips: [address], fingerprint: identity!.fingerprint, hasDeviceCertificate: store.hasDeviceCert(device) } }
+    // The Lan rows of wire/mapping.tsv (CHANGE-4): listenOn is the port, certHash the identity's fingerprint.
+    return { ...s, localNet: { listenOn: port, ips: [address], certHash: identity!.fingerprint, hasDeviceCertificate: store.hasDeviceCert(device) } }
   }
 
   // ----- the pairing code
