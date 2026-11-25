@@ -240,3 +240,6 @@ export function answerOut(a: { verdict: string; sentence?: string; responses?: R
   if (a.always !== undefined) out.always = a.always
   return out
 }
+
+/** Where a Codex session's new name is kept (the rename answer's persisted), in the wire's words: codex stays, hypernova is this_app. */
+export const nameKeptIn = (where: string): string => (where === 'hypernova' ? 'this_app' : where)

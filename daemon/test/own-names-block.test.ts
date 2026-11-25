@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { heldUpOf, blockOf } = await import('../src/own-names.ts')
+const { heldUpOf, blockOf, nameKeptIn } = await import('../src/own-names.ts')
 
 const WORDS: Record<string, string> = {
   limit: 'cap_hit', model: 'llm_capped', logged_out: 'signed_out', provider: 'backend', no_credit: 'credit_out',
@@ -16,4 +16,9 @@ test('each kind of block is its heldUp cause, and comes back as the same kind', 
     assert.equal(h?.cause, cause, kind)
     assert.equal(blockOf(h)?.kind, kind, cause)
   }
+})
+
+test('a Codex rename says where its name is kept: codex stays, hypernova is this_app (batch wire-last)', () => {
+  assert.equal(nameKeptIn('codex'), 'codex')
+  assert.equal(nameKeptIn('hypernova'), 'this_app')
 })

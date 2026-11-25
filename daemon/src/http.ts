@@ -90,6 +90,7 @@ import { groupedHex, openPairing } from './http/pairing.ts'
 import { DEDUP_WINDOW_MS, openSending } from './http/send.ts'
 import { openSessionRoutes } from './http/sessions.ts'
 import { openSettings } from './http/settings.ts'
+import { nameKeptIn } from './own-names.ts'
 
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
@@ -421,7 +422,8 @@ const sessionRoutes = openSessionRoutes({
   interruptRun: (id) => runner.interrupt(id),
   setRunMode: (id, mode) => runner.setMode(id, as(mode)),
   ensureCodexHistory: (id) => codex.ensureCodexHistory(id),
-  renameCodex: (id, name) => codex.renameCodex(id, name),
+  // Where Codex's new name is kept, in the wire's words: codex stays, hypernova is this_app (the rename answer's rows).
+  renameCodex: async (id, name) => nameKeptIn(await codex.renameCodex(id, name)),
   interruptCodex: (id) => codex.interruptCodex(id),
   removeCodex: (id) => codex.removeCodex(id),
   openCodexTerminal: (id) => terms.openCodexTerminal(id),
