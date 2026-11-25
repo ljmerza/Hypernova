@@ -117,7 +117,7 @@ function claudePluginRow(p: any) {
     hasConfig: p.hasUserConfig === true,
     // Names only: its `mcpServers` carries commands and env.
     mcpServers: isTable(p.mcpServers) ? Object.keys(p.mcpServers).flatMap((n) => text(n, 128) ?? []) : [],
-    ...opt('problem', p.errors?.[0]?.message ?? p.error, 300),
+    ...opt('issue', p.errors?.[0]?.message ?? p.error, 300),
   }]
 }
 
@@ -201,7 +201,7 @@ function optionsOf(j: any) {
     if (!/^[A-Za-z0-9_.-]{1,128}$/.test(key) || !isTable(raw)) return []
     const sensitive = raw.sensitive === true
     const value = !sensitive && isTable(j?.inputs) ? j.inputs[key] : undefined
-    return [{ field: key, sensitive, applied: configured.has(key), ...opt('heading', raw.title, 120), ...opt('description', raw.description, 400), ...(typeof value === 'string' && value ? opt('setTo', value) : {}) }]
+    return [{ field: key, sensitive, applied: configured.has(key), ...opt('heading', raw.title, 120), ...opt('about', raw.description, 400), ...(typeof value === 'string' && value ? opt('setTo', value) : {}) }]
   })
 }
 
