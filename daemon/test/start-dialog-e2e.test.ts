@@ -51,7 +51,7 @@ const call = async (method: string, path: string, body?: object) => {
   return { status: r.status, json: (await r.json().catch(() => null)) as any }
 }
 /** The session as a phone has it: the snapshot's row. */
-const onPhone = async (id: string) => ((await call('GET', '/v1/snapshot')).json?.sessions ?? []).find((s: { id: string }) => s.id === id) ?? null
+const onPhone = async (id: string) => ((await call('GET', '/api/overview')).json?.chats ?? []).find((s: { ref: string }) => s.ref === id) ?? null
 const times = (words: string) => heard.filter((m) => m.includes(words)).length
 const logText = () => readdirSync(join(scratch, 'logs')).map((f) => readFileSync(join(scratch, 'logs', f), 'utf8')).join('')
 
@@ -84,26 +84,26 @@ after(async () => {
 /** New session in [cwd] as the phone starts one; the dialog shows with no message sent; Enable selected; the first prompt goes. */
 async function startsOnTheDialog(cwd: string, words: string): Promise<void> {
   const t0 = Date.now()
-  const r = await call('POST', '/v1/sessions', { projectPath: cwd, prompt: words })
+  const r = await call('POST', '/api/chats', { workspacePath: cwd, prompt: words })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.ok(Date.now() - t0 < 12_000, `New session answered after ${Date.now() - t0} ms`)
-  const id = r.json.session.id as string
-  await until('the dialog on the session, with nothing sent', async () => (await onPhone(id))?.menu?.submit != null, 30_000)
-  const menu = (await onPhone(id)).menu
-  assert.equal(menu.title, '2 new MCP servers found in this project')
-  assert.deepEqual(menu.options.map((o: { label: string }) => o.label), ['alpha', 'bravo', 'Enable selected'])
+  const id = r.json.chat.ref as string
+  await until('the dialog on the session, with nothing sent', async () => (await onPhone(id))?.dialog?.submit != null, 30_000)
+  const menu = (await onPhone(id)).dialog
+  assert.equal(menu.heading, '2 new MCP servers found in this project')
+  assert.deepEqual(menu.alternatives.map((o: { caption: string }) => o.caption), ['alpha', 'bravo', 'Enable selected'])
   assert.equal(times(words), 0, 'the first prompt waits behind the dialog')
   assert.match(logText(), /menu before the first prompt/)
 
-  const a = await call('POST', `/v1/sessions/${id}/menu`, { menuId: menu.id, choice: menu.submit })
+  const a = await call('POST', `/api/chats/${id}/dialog`, { dialogRef: menu.ref, selection: menu.submit })
   assert.equal(a.status, 200, JSON.stringify(a.json))
   const local = join(cwd, '.claude', 'settings.local.json')
   await until('Claude Code to save the choice', () => existsSync(local) && readFileSync(local, 'utf8').includes('enabledMcpjsonServers'))
   assert.deepEqual(JSON.parse(readFileSync(local, 'utf8')).enabledMcpjsonServers, ['alpha', 'bravo'])
   await until('the first prompt to reach the model', () => times(words) > 0, 90_000)
-  await until('the dialog off the session', async () => (await onPhone(id))?.menu == null)
+  await until('the dialog off the session', async () => (await onPhone(id))?.dialog == null)
   // Once, and as a prompt: never typed into the dialog, never lost.
-  const transcript = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+  const transcript = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
   const prompts = () =>
     existsSync(transcript)
       ? readFileSync(transcript, 'utf8').split('\n').filter((l) => l.includes(words)).map((l) => JSON.parse(l)).filter((o) => o.type === 'user' && !o.isMeta).length
