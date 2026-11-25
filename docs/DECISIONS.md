@@ -5880,3 +5880,52 @@ all come from the rename's mapping table, by context.
    other batches'; the screens' tests pass only once all four are merged), the version check against a real old and a
    real new server, and the update button taking a real APK. A refusal's own extra fields for files (`size`, `max`,
    `projectsRoot`) have no row in the table and kept their names.
+
+## Skills from MCP servers in the / list (owner, 2026-11-24)
+
+Claude Code 2.1.332's changelog: "Added skills from MCP servers (beta). They show as `server:skill` in the `/` menu;
+other skills keep their names". The owner: "add feature".
+
+1. **What 2.1.332 does, from its binary and a throwaway run.** A server declares the skills extension,
+   `capabilities.extensions["io.modelcontextprotocol/skills"]`, in its answer to `server/discover`, the handshake of MCP
+   protocol 2026-07-28 (Claude Code sends it first and falls back to `initialize` with 2025-11-25; over the older
+   protocol it logs "skills/list not sent"). It then asks `skills/list` (`{cursor?}` → `{skills, nextCursor?}`), and
+   `skills/get` (`{uri}`) or a resource read for one skill's text. An entry is `{uri, frontmatter: {name, description,
+   …}, resources: [{uri, digest: "sha256:…", size}]}`: the uri ends in `/SKILL.md`, the name is lower-case words joined
+   by `-` (64 at most) and equals the skill folder's last part, and SKILL.md is in the file list. The command it makes is
+   named `<prefix>:<skill>`, the prefix being the server's name with every character other than an ASCII letter, a digit,
+   `_` or `-` made `_` (Claude Code's own rule, with an extra one for `claude.ai ` connectors). In the SDK's list it is
+   `{name, description, argumentHint}` with no `builtin` and nothing naming its server, the same shape as a plugin's
+   skill. An MCP server's prompt, by contrast, keeps the server's name as written: recorded from the real binary,
+   `skills server:summarize (MCP)` for a server named `skills server`.
+2. **Not seen for real.** 2.1.332 asks for a server's skills only when a remote switch (`tengu_wiggly_crystal`, off by
+   default) is on and the account allows them (a Pro or Max plan, or an organisation's policy; Team and Enterprise need
+   managed settings to turn them on). A throwaway home with the stand-in provider can't pass either:
+   `CLAUDE_INTERNAL_FC_OVERRIDES` and `growthBookOverrides` in its `.claude.json`, with outside traffic on but sent to a
+   closed loopback proxy, didn't turn it on. So the daemon's rule is built from the binary's code and the recorded shapes
+   around it, and the real e2e (`mcp-skills-e2e.test.ts`) proves the parts it can: the handshake works with the stand-in,
+   its prompt is named as above, and no entry is marked wrongly. If a later version lists the skills there, the same test
+   checks each one names its server.
+3. **The wire: one added key.** An entry of `GET /api/shortcuts` that is a skill from an MCP server carries `connector`,
+   the server's own name ("issue tracker" for `issue_tracker:triage`); no other entry has the key (`connector`, as an MCP
+   server is elsewhere on the wire: a row added to the table by the B2c pattern, the expected fixtures unchanged). The
+   daemon (`commands/list.ts`, sealed job `sdk-server`, change 3) takes the servers the ask already waits for, the
+   connected ones, and marks a command that isn't Claude Code's own, whose name starts with one's prefix and `:`, and
+   that doesn't end in ` (MCP)`. A plugin with no such server stays unmarked; a plugin and a connected server with the
+   same name would be taken for the server (accepted: rare, and the name is still right to send).
+4. **The apps.** `SlashCommand` has `connector` (sealed `slash-commands-v2`, change 3) and `Wire.commands` reads it
+   (`protocol-wire`, change 8). The "/" list over the box (`session-slash-words`, change 4), the same part on the phone
+   and the desktop, shows with nothing typed: your skills and commands, then each server's skills under "Skills from the
+   MCP server <name>" (servers by name), then Claude Code's. Rows keep the full name, `/issue_tracker:triage`, which is
+   what a tap puts in the box and what Claude Code expects; with something typed it's one list with no headings, and the
+   full name says the server. A heading wraps at the small text size. The Commands tab follows the same order (it uses
+   the list's `matching`) with no new headings.
+5. **Sealed runs.** Four CHANGE runs, one after another, each work copy first shown to match the repo's file but for
+   package, import and notice lines, each copied in the same way and diffed after: `sdk-server` CHANGE-3,
+   `slash-commands-v2` CHANGE-3, `protocol-wire` CHANGE-8 and `session-slash-words` CHANGE-4. The host stand-ins'
+   `SlashCommand` (and `Str` in `session-slash-words`) were moved to the new shape by hand. Every run's tool calls were
+   checked: paths under `/job` only, no `claude`, `/opt`, network tools or real home folders (the only `claude` in a
+   command was the text `claude.ai` in a test). `protocol-wire`'s work copy also holds CHANGE-7's `ratioScale` in
+   `WireEventTest`, not copied in here: that is another branch's.
+6. **Not proven:** a real MCP server's skills in a real account (point 2), a real phone and the desktop on a real
+   screen at the small text size (the pictures are Robolectric's and a test scene's).
