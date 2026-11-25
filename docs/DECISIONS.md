@@ -6017,3 +6017,35 @@ other skills keep their names". The owner: "add feature".
    `WireEventTest`, not copied in here: that is another branch's.
 6. **Not proven:** a real MCP server's skills in a real account (point 2), a real phone and the desktop on a real
    screen at the small text size (the pictures are Robolectric's and a test scene's).
+
+## Claude Code 2.1.332: built-in plugins shown read-only (owner, 2026-11-25)
+
+Claude Code 2.1.332's `claude plugin list --json` also lists plugins of its own, from a `builtin` marketplace. Mixed in
+with the owner's, the Plugins page would have offered Remove and Update on them, which can't work. The owner chose to
+"show them read-only": a separate "Built in" group with each plugin's name and whether it's on, and no Remove or Update.
+
+1. **What 2.1.332 does, measured in a throwaway home.** It lists `cc-plugin-agents-md`, `cc-plugin-plugin-authoring` and
+   `cc-plugin-privacy`, each `@builtin`, scope `user`, version `unknown`, after any installed plugin.
+   `cc-plugin-telemetry`, said to be in the owner's list, isn't there in a throwaway home (and its `details` says not
+   found), so it was never seen here. `builtin` is reserved: a marketplace of that name is refused as invalid, so the
+   marketplace part of the id is a safe mark. `uninstall` and `update` of one fail in Claude Code itself
+   (`not_installed`, `not_found`). `disable` and `enable` work: they write `enabledPlugins` in its settings and the list
+   reads back off and on. The page stays read-only anyway, as the owner chose. `plugin details` reads, and
+   `cc-plugin-agents-md` has one option (`instructionFiles`).
+2. **The wire: one added key.** A row of `GET /api/engines/extensions` from that marketplace carries `shipped: true`;
+   no other row has the key (`shipped`, as a provider that comes with Hypernova is: a row added to the table by the B2c
+   pattern, the expected fixtures unchanged). Every change route that names one in `extension` (add, drop,
+   switch-on-off, upgrade, options) answers 400 `built_in_stays` (the code a provider that can't be deleted already
+   uses) with "That plugin comes with Claude Code, so it can’t be changed here.", before Claude Code is asked. Its
+   details still read.
+3. **The phone.** The Plugins page (sealed job `e4-plugins`, change 1) lists the owner's plugins under Installed as
+   before, then, when there are any, Claude Code's under "Built in": each its name, any problem, and On or Off. A tap
+   opens a sheet, not the plugin's page: its name, marketplace and scope, on or off, "This plugin comes with Claude Code.
+   It can't be changed here.", and what it brings and its options' values, with no buttons and no text fields. A sheet
+   rather than the page, because the page's frame and route (`App.kt`, sealed job `shell-app`) would have needed a
+   second change run to carry the mark. The desktop has no Plugins page yet.
+4. **Sealed run.** `e4-plugins` CHANGE-1: the work copy was first shown to reproduce the repo's file byte for byte, then
+   copied in the same way and diffed after (no line differs but package and import lines). The host stand-ins'
+   `PluginRow` and words were moved to the new shape by hand. The run's tool calls were checked: paths under `/job`
+   only, no network tools or real home folders; the only `claude` in a command was a test's variable of that name.
+5. **Not proven:** a real phone; the telemetry plugin (point 1).
