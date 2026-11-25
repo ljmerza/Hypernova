@@ -37,12 +37,12 @@ test('rule 1: rewinding a session that runs as a claude agents job stops its ter
   settings.claudeAgents = true
   try {
     const rec = hub.upsertSession(originalId, {
-      cwd,
+      workFolder: cwd,
       transcriptPath,
-      title: 'Reconcile the March ledger',
-      state: 'working',
-      origin: 'terminal',
-      term: { id: termId, mac: 0, phone: 0 },
+      heading: 'Reconcile the March ledger',
+      condition: 'busy',
+      startedIn: 'tty',
+      tty: { ref: termId, computerCols: 0, handsetCols: 0 },
       pid: process.pid,
     })
     hub.ensureParsed(rec)
@@ -86,14 +86,14 @@ test('rule 1: rewinding a session that runs as a claude agents job stops its ter
     hub.pollRegistry()
     const back = hub.getSession(originalId)
     assert.ok(back, 'rule 1: a registry file for another process started after the rewind (a claude resumed by hand) makes the original a session again')
-    assert.equal(back.state, 'working', 'rule 1: the original brought back by a busy resumed claude is working')
+    assert.equal(back.condition, 'busy', 'rule 1: the original brought back by a busy resumed claude is busy')
     assert.equal(replacedOf(originalId), null, 'rule 1: replacedOf of the brought-back original is null')
     assert.equal(wentOn(originalId), originalId, 'rule 1: wentOn of the brought-back original is itself')
   } finally {
     settings.claudeAgents = false
     rmSync(stoppedRegistry, { force: true })
     rmSync(resumedRegistry, { force: true })
-    hub.upsertSession(originalId, { pid: null, state: 'ended' })
+    hub.upsertSession(originalId, { pid: null, condition: 'over' })
     hub.applyAgentList([])
   }
 })
