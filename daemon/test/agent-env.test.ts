@@ -39,7 +39,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -60,20 +60,20 @@ beforeEach(() => {
 const PLANT = 'PLANTEDenvSecret0123456789abcdefABCDEF'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const call = async (method: string, path: string, body?: unknown, token: string | null = TOKEN) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const text = await r.text()
   assert.ok(!text.includes(PLANT), `a secret reached the phone from ${path}: ${text}`)
   return { status: r.status, body: JSON.parse(text) as any, text }
 }
 const list = async (folder?: string) => {
-  const r = await call('GET', `/v1/agents/env?agent=claude${folder ? `&folder=${folder}` : ''}`)
+  const r = await call('GET', `/api/engines/env-vars?engine=claude${folder ? `&directory=${folder}` : ''}`)
   assert.equal(r.status, 200, r.text)
   return r.body
 }
-const by = (b: any, scope: string) => Object.fromEntries(b.vars.filter((v: any) => v.scope === scope).map((v: any) => [v.name, v]))
-const put = (name: string, value: string, expected: unknown, more: object = {}) => call('POST', '/v1/agents/env', { agent: 'claude', scope: 'user', name, value, expected, ...more })
-const flip = (name: string, expected: unknown, more: object = {}) => call('POST', '/v1/agents/env', { agent: 'claude', scope: 'user', name, flip: true, expected, ...more })
-const del = (name: string, expected: unknown, more: object = {}) => call('POST', '/v1/agents/env/remove', { agent: 'claude', scope: 'user', name, expected, ...more })
+const by = (b: any, scope: string) => Object.fromEntries(b.vars.filter((v: any) => v.reach === scope).map((v: any) => [v.handle, v]))
+const put = (name: string, value: string, expected: unknown, more: object = {}) => call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'user', handle: name, setTo: value, expected, ...more })
+const flip = (name: string, expected: unknown, more: object = {}) => call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'user', handle: name, flip: true, expected, ...more })
+const del = (name: string, expected: unknown, more: object = {}) => call('POST', '/api/engines/env-vars/drop', { engine: 'claude', reach: 'user', handle: name, expected, ...more })
 const fileEnv = (file = USER) => JSON.parse(readFileSync(file, 'utf8')).env
 const hashOf = (file = USER) => sha(readFileSync(file, "utf8"))
 const project = (name: string) => {
@@ -90,28 +90,28 @@ test('the list: flags, plain values, secrets by name and by look, no secret in t
   } }))
   const b = await list()
   const u = by(b, 'user')
-  assert.equal(u.A_FLAG.flag, true)
-  assert.equal(u.A_FLAG.value, '1')
-  assert.equal(u.B_OFF.flag, false)
-  assert.equal(u.C_TEXT.value, 'hello there')
-  assert.equal(u.C_TEXT.flag, undefined)
-  assert.equal(u.MAX_OUTPUT_TOKENS.masked, false)
-  assert.equal(u.MAX_OUTPUT_TOKENS.value, '64000')
+  assert.equal(u.A_FLAG.isToggle, true)
+  assert.equal(u.A_FLAG.setTo, '1')
+  assert.equal(u.B_OFF.isToggle, false)
+  assert.equal(u.C_TEXT.setTo, 'hello there')
+  assert.equal(u.C_TEXT.isToggle, undefined)
+  assert.equal(u.MAX_OUTPUT_TOKENS.isHidden, false)
+  assert.equal(u.MAX_OUTPUT_TOKENS.setTo, '64000')
   // A flag under a word like auth is still a flag.
-  assert.equal(u.DISABLE_AUTH.flag, true)
+  assert.equal(u.DISABLE_AUTH.isToggle, true)
   for (const n of ['API_TOKEN', 'MY_PASSWORD', 'OTHER']) {
-    assert.equal(u[n].masked, true, n)
-    assert.equal(u[n].value, undefined, n)
+    assert.equal(u[n].isHidden, true, n)
+    assert.equal(u[n].setTo, undefined, n)
   }
-  assert.equal(u.SOME_URL.masked, true)
-  assert.equal(u.SOME_URL.value, `https://${MASK}@x.example/m?key=${MASK}&page=2`)
-  assert.equal(u.JSON_TRUE.flag, true)
-  assert.equal(u.JSON_NUM.flag, true)
-  assert.equal(u.COUNT.value, '12')
+  assert.equal(u.SOME_URL.isHidden, true)
+  assert.equal(u.SOME_URL.setTo, `https://${MASK}@x.example/m?key=${MASK}&page=2`)
+  assert.equal(u.JSON_TRUE.isToggle, true)
+  assert.equal(u.JSON_NUM.isToggle, true)
+  assert.equal(u.COUNT.setTo, '12')
   // A name that itself looks like a secret, and what isn't a value, aren't sent.
-  assert.equal(b.hidden, 2)
-  assert.ok(!b.vars.some((v: any) => v.name === 'nested'))
-  assert.equal(b.files.find((f: any) => f.scope === 'user').where, '~/.claude/settings.json')
+  assert.equal(b.notShown, 2)
+  assert.ok(!b.vars.some((v: any) => v.handle === 'nested'))
+  assert.equal(b.documents.find((f: any) => f.reach === 'user').place, '~/.claude/settings.json')
   assert.ok(!JSON.stringify(b).includes(scratch))
 })
 
@@ -122,10 +122,10 @@ test('where each comes from, and which is in effect: local over project over use
   writeFileSync(join(app, '.claude/settings.local.json'), JSON.stringify({ env: { A: 'local', c: 'lower' } }))
   writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify({ projects: { [app]: {} } }))
   const b = await list(folderId(app))
-  assert.equal(b.folder, folderId(app))
-  assert.deepEqual(b.files.map((f: any) => f.scope), ['user', 'project', 'local'])
-  assert.ok(b.files[2].where.endsWith('/.claude/settings.local.json'))
-  assert.ok(!b.files[2].where.includes(scratch))
+  assert.equal(b.directory, folderId(app))
+  assert.deepEqual(b.documents.map((f: any) => f.reach), ['user', 'project', 'local'])
+  assert.ok(b.documents[2].place.endsWith('/.claude/settings.local.json'))
+  assert.ok(!b.documents[2].place.includes(scratch))
   const [u, p, l] = ['user', 'project', 'local'].map((s) => by(b, s))
   assert.equal(l!.A.effective, true)
   assert.equal(p!.A.effective, false)
@@ -138,7 +138,7 @@ test('where each comes from, and which is in effect: local over project over use
   // A folder whose project file is the user's own, as the home folder's is, doesn't list it twice.
   const { claudeEnv } = await import('../src/agent-env.ts')
   const home = await claudeEnv(app, '~', join(app, '.claude'))
-  assert.deepEqual(home.files.map((f) => f.scope), ['user', 'local'])
+  assert.deepEqual(home.documents.map((f) => f.reach), ['user', 'local'])
 })
 
 test('add, change, flip keeping the form, delete: every other byte stays, and it goes where it\'s told', async () => {
@@ -146,7 +146,7 @@ test('add, change, flip keeping the form, delete: every other byte stays, and it
   writeFileSync(USER, text)
   let r = await put('NEW_ONE', 'hello', sha(text))
   assert.equal(r.status, 200, r.text)
-  assert.equal(r.body.value, 'hello')
+  assert.equal(r.body.setTo, 'hello')
   let now = readFileSync(USER, 'utf8')
   assert.ok(now.includes('"numbers": [1.0, 1e3]'))
   assert.ok(now.includes('"hooks": { "Stop": [ ] }'))
@@ -159,8 +159,8 @@ test('add, change, flip keeping the form, delete: every other byte stays, and it
   // ...and back: each keeps its form.
   r = await flip('F3', hashOf())
   assert.equal(fileEnv().F3, 'On')
-  assert.equal(r.body.flag, true)
-  assert.equal((await flip('KEEP', hashOf())).body.error.code, 'not_a_flag')
+  assert.equal(r.body.isToggle, true)
+  assert.equal((await flip('KEEP', hashOf())).body.refusal.cause, 'not_a_flag')
   r = await del('NEW_ONE', hashOf())
   assert.equal(r.status, 200, r.text)
   assert.equal(fileEnv().NEW_ONE, undefined)
@@ -177,39 +177,39 @@ test('a file\'s first variable makes the file, and a project\'s and a local one 
   rmSync(join(app, '.claude'), { recursive: true })
   writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify({ projects: { [app]: {} } }))
   const folder = folderId(app)
-  assert.equal((await call('POST', '/v1/agents/env', { agent: 'claude', scope: 'local', folder, name: 'MINE', value: 'x', expected: null })).status, 200)
+  assert.equal((await call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'local', directory: folder, handle: 'MINE', setTo: 'x', expected: null })).status, 200)
   assert.equal(fileEnv(join(app, '.claude/settings.local.json')).MINE, 'x')
-  assert.equal((await call('POST', '/v1/agents/env', { agent: 'claude', scope: 'project', folder, name: 'OURS', value: 'y', expected: null })).status, 200)
+  assert.equal((await call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'project', directory: folder, handle: 'OURS', setTo: 'y', expected: null })).status, 200)
   assert.equal(fileEnv(join(app, '.claude/settings.json')).OURS, 'y')
-  assert.equal((await call('POST', '/v1/agents/env', { agent: 'claude', scope: 'project', folder: 'nope', name: 'OURS', value: 'y', expected: null })).status, 404)
-  assert.equal((await call('POST', '/v1/agents/env', { agent: 'claude', scope: 'managed', name: 'X', value: 'y', expected: null })).body.error.code, 'bad_scope')
+  assert.equal((await call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'project', directory: 'nope', handle: 'OURS', setTo: 'y', expected: null })).status, 404)
+  assert.equal((await call('POST', '/api/engines/env-vars', { engine: 'claude', reach: 'managed', handle: 'X', setTo: 'y', expected: null })).body.refusal.cause, 'bad_scope')
 })
 
 test('names and values are checked here, and a masked value can\'t be written as dots', async () => {
-  for (const name of ['1A', 'A B', 'A=B', 'A-B', '', 'A.B', '__proto__x y', 3, null]) assert.equal((await put(name as string, 'x', null)).body.error.code, 'bad_name', String(name))
-  for (const value of ['a\nb', 'a\u0000b', 'a\tb', 'x'.repeat(8193), 3]) assert.equal((await put('OK', value as string, null)).body.error.code, 'bad_value', String(value).slice(0, 8))
-  assert.equal((await put('OK', `a${MASK}b`, null)).body.error.code, 'masked_value')
+  for (const name of ['1A', 'A B', 'A=B', 'A-B', '', 'A.B', '__proto__x y', 3, null]) assert.equal((await put(name as string, 'x', null)).body.refusal.cause, 'handle_wrong', String(name))
+  for (const value of ['a\nb', 'a\u0000b', 'a\tb', 'x'.repeat(8193), 3]) assert.equal((await put('OK', value as string, null)).body.refusal.cause, 'setting_wrong', String(value).slice(0, 8))
+  assert.equal((await put('OK', `a${MASK}b`, null)).body.refusal.cause, 'masked_value')
   assert.equal(existsSync(USER), false)
 })
 
 test('a file changed since it was read, a link, a malformed file: refused, nothing written', async () => {
   writeFileSync(USER, '{"env":{"A":"1"}}')
   const stale = await put('B', 'x', 'old')
-  assert.equal(stale.body.error.code, 'file_changed')
-  assert.match(stale.body.error.message, /changed on the server/)
+  assert.equal(stale.body.refusal.cause, 'file_changed')
+  assert.match(stale.body.refusal.sentence, /changed on the server/)
   assert.deepEqual(fileEnv(), { A: '1' })
   writeFileSync(USER, '{"env":')
   const b = await list()
-  assert.equal(b.files[0].state, 'malformed')
-  assert.equal((await put('B', 'x', hashOf())).body.error.code, 'file_malformed')
+  assert.equal(b.documents[0].condition, 'malformed')
+  assert.equal((await put('B', 'x', hashOf())).body.refusal.cause, 'file_malformed')
   writeFileSync(USER, '{"env":"not a table"}')
-  assert.equal((await put('B', 'x', hashOf())).body.error.code, 'unsupported_shape')
+  assert.equal((await put('B', 'x', hashOf())).body.refusal.cause, 'unsupported_shape')
   rmSync(USER)
   const real = join(scratch, 'elsewhere.json')
   writeFileSync(real, '{}')
   symlinkSync(real, USER)
-  assert.equal((await list()).files[0].state, 'link')
-  assert.equal((await put('B', 'x', null)).body.error.code, 'file_is_link')
+  assert.equal((await list()).documents[0].condition, 'link')
+  assert.equal((await put('B', 'x', null)).body.refusal.cause, 'file_is_link')
   assert.equal(readFileSync(real, 'utf8'), '{}')
   rmSync(USER)
 })
@@ -220,13 +220,13 @@ test('what changes what runs or where data goes needs the check, on the server, 
   for (const name of guarded) assert.equal(guardOf(name), 'guarded', name)
   const r = await put('LD_PRELOAD', '/tmp/evil.so', hashOf())
   assert.equal(r.status, 403)
-  assert.equal(r.body.error.code, 'confirm_run')
-  assert.ok(r.body.error.message.includes('LD_PRELOAD: (not set) → /tmp/evil.so'))
+  assert.equal(r.body.refusal.cause, 'confirm_run')
+  assert.ok(r.body.refusal.sentence.includes('LD_PRELOAD: (not set) → /tmp/evil.so'))
   assert.equal(fileEnv(), undefined)
   assert.equal((await put('LD_PRELOAD', '/tmp/x.so', hashOf(), { confirmRun: true })).status, 200)
   const row = by(await list(), 'user').LD_PRELOAD
   assert.equal(row.guarded, true)
-  assert.equal((await del('LD_PRELOAD', hashOf())).body.error.code, 'confirm_run')
+  assert.equal((await del('LD_PRELOAD', hashOf())).body.refusal.cause, 'confirm_run')
   assert.equal((await del('LD_PRELOAD', hashOf(), { confirmRun: true })).status, 200)
   // A plain one asks nothing.
   assert.equal(guardOf('DISABLE_TELEMETRY'), 'plain')
@@ -241,18 +241,18 @@ test('what would turn on bypass or trust is refused outright, confirmed or not; 
     assert.equal(guardOf(name), 'refused', name)
     const r = await put(name, '1', hashOf(), { confirmRun: true })
     assert.equal(r.status, 403, name)
-    assert.equal(r.body.error.code, 'env_refused')
-    assert.ok(r.body.error.message.includes(name))
+    assert.equal(r.body.refusal.cause, 'env_refused')
+    assert.ok(r.body.refusal.sentence.includes(name))
   }
-  assert.equal((await flip('IS_SANDBOX', hashOf(), { confirmRun: true })).body.error.code, 'env_refused')
+  assert.equal((await flip('IS_SANDBOX', hashOf(), { confirmRun: true })).body.refusal.cause, 'env_refused')
   const b = await list()
-  assert.equal(by(b, 'user').IS_SANDBOX.refused, true)
+  assert.equal(by(b, 'user').IS_SANDBOX.blockedName, true)
   // Moving off it asks nothing.
   assert.equal((await del('IS_SANDBOX', hashOf())).status, 200)
   assert.equal(fileEnv(), undefined)
   const offered = (await list()).undo
   assert.equal(offered, null)
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude', confirmRun: true })).body.error.code, 'undo_refused')
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude', confirmRun: true })).body.refusal.cause, 'undo_refused')
   assert.equal(fileEnv(), undefined)
 })
 
@@ -261,19 +261,19 @@ test('Undo: one step, the file as it was byte for byte, asking where the change 
   writeFileSync(USER, text)
   assert.equal((await flip('A', sha(text))).status, 200)
   const offer = (await list()).undo
-  assert.deepEqual(offer, { name: 'A', scope: 'user', folder: null, needsCheck: false, change: 'A: 0 → 1' })
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude' })).status, 200)
+  assert.deepEqual(offer, { handle: 'A', reach: 'user', directory: null, needsCheck: false, edit: 'A: 0 → 1' })
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude' })).status, 200)
   assert.equal(readFileSync(USER, 'utf8'), text)
   assert.equal((await list()).undo, null)
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude' })).body.error.code, 'nothing_to_undo')
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude' })).body.refusal.cause, 'nothing_to_undo')
 
   rmSync(USER)
   assert.equal((await put('NODE_OPTIONS', '--x', null, { confirmRun: true })).status, 200)
   const guarded = (await list()).undo
   assert.equal(guarded.needsCheck, true)
-  assert.equal(guarded.change, 'NODE_OPTIONS: --x → (not set)')
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude' })).body.error.code, 'confirm_run')
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude', confirmRun: true })).status, 200)
+  assert.equal(guarded.edit, 'NODE_OPTIONS: --x → (not set)')
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude' })).body.refusal.cause, 'confirm_run')
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude', confirmRun: true })).status, 200)
   assert.equal(existsSync(USER), false)
 
   // Someone else's write since: Undo is off, and refused.
@@ -281,7 +281,7 @@ test('Undo: one step, the file as it was byte for byte, asking where the change 
   await put('A', 'x', hashOf())
   writeFileSync(USER, '{"env":{"A":"theirs"}}')
   assert.equal((await list()).undo, null)
-  assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'claude' })).body.error.code, 'file_changed')
+  assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'claude' })).body.refusal.cause, 'file_changed')
   assert.equal(fileEnv().A, 'theirs')
 })
 
@@ -289,32 +289,32 @@ test('a secret\'s new value is write-only, and it stays out of the log, the repl
   writeFileSync(USER, '{}')
   const r = await put('API_TOKEN', PLANT, hashOf())
   assert.equal(r.status, 200)
-  assert.equal(r.body.masked, true)
-  assert.equal(r.body.value, undefined)
+  assert.equal(r.body.isHidden, true)
+  assert.equal(r.body.setTo, undefined)
   assert.equal(fileEnv().API_TOKEN, PLANT)
-  assert.equal((await list()).undo.change, `API_TOKEN: ${MASK} → (not set)`)
+  assert.equal((await list()).undo.edit, `API_TOKEN: ${MASK} → (not set)`)
   const stale = await put('LD_PRELOAD', PLANT, 'old', { confirmRun: true })
   assert.equal(stale.status, 409)
   const ask = await put('HTTP_PROXY', `http://u:${PLANT}@proxy.example:3128`, hashOf())
   assert.equal(ask.status, 403)
-  assert.ok(ask.body.error.message.includes(`http://${MASK}@proxy.example:3128`))
+  assert.ok(ask.body.refusal.sentence.includes(`http://${MASK}@proxy.example:3128`))
   assert.ok(!readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8').includes(PLANT))
 })
 
 test('only a paired phone, on every route', async () => {
-  for (const [m, p] of [['GET', '/v1/agents/env?agent=claude'], ['POST', '/v1/agents/env'], ['POST', '/v1/agents/env/remove'], ['POST', '/v1/agents/env/undo']] as const) {
-    assert.equal((await call(m, p, m === 'POST' ? { agent: 'claude' } : undefined, null)).status, 401, p)
+  for (const [m, p] of [['GET', '/api/engines/env-vars?engine=claude'], ['POST', '/api/engines/env-vars'], ['POST', '/api/engines/env-vars/drop'], ['POST', '/api/engines/env-vars/revert']] as const) {
+    assert.equal((await call(m, p, m === 'POST' ? { engine: 'claude' } : undefined, null)).status, 401, p)
   }
-  assert.equal((await call('GET', '/v1/agents/env?agent=other')).status, 400)
+  assert.equal((await call('GET', '/api/engines/env-vars?engine=other')).status, 400)
 })
 
 test('words for a change, and shown values on their own', () => {
   assert.equal(changeWords('PATH', '/a', '/b'), 'PATH: /a → /b')
   assert.equal(changeWords('API_KEY', 'x', null), `API_KEY: ${MASK} → (not set)`)
-  assert.deepEqual(shownValue('COUNT_TOKENS', '123'), { masked: false, value: '123' })
-  assert.deepEqual(shownValue('COUNT_TOKENS', 'abc'), { masked: true })
-  assert.deepEqual(shownValue('MY_FLAG', 'yes'), { masked: false, value: 'yes' })
-  assert.deepEqual(shownValue('LONG', 'x '.repeat(400)), { masked: true })
+  assert.deepEqual(shownValue('COUNT_TOKENS', '123'), { isHidden: false, setTo: '123' })
+  assert.deepEqual(shownValue('COUNT_TOKENS', 'abc'), { isHidden: true })
+  assert.deepEqual(shownValue('MY_FLAG', 'yes'), { isHidden: false, setTo: 'yes' })
+  assert.deepEqual(shownValue('LONG', 'x '.repeat(400)), { isHidden: true })
 })
 
 test('Codex, from a stand-in: its one table; the same guards; what its writer is told', async () => {
@@ -338,26 +338,26 @@ test('Codex, from a stand-in: its one table; the same guards; what its writer is
       }),
   })
   try {
-    const b = (await call('GET', '/v1/agents/env?agent=codex')).body
-    assert.deepEqual(b.files, [{ scope: 'user', where: '~/.codex/config.toml', state: 'ok', hash: 'sha256:one' }])
+    const b = (await call('GET', '/api/engines/env-vars?engine=codex')).body
+    assert.deepEqual(b.documents, [{ reach: 'user', place: '~/.codex/config.toml', condition: 'fine', digest: 'sha256:one' }])
     assert.ok(!JSON.stringify(b).includes('/never/sent'))
-    const row = Object.fromEntries(b.vars.map((v: any) => [v.name, v])) as Record<string, any>
-    assert.equal(row.HN_FLAG.flag, true)
-    assert.equal(row.API_KEY.masked, true)
+    const row = Object.fromEntries(b.vars.map((v: any) => [v.handle, v])) as Record<string, any>
+    assert.equal(row.HN_FLAG.isToggle, true)
+    assert.equal(row.API_KEY.isHidden, true)
     assert.equal(row.PATH.guarded, true)
     assert.equal(row.HELLO.overriddenBy, 'system')
-    const send = (o: object) => call('POST', '/v1/agents/env', { agent: 'codex', ...o })
-    assert.equal((await send({ name: 'PATH', value: '/y', expected: version })).body.error.code, 'confirm_run')
-    assert.equal((await send({ name: 'IS_SANDBOX', value: '1', expected: version, confirmRun: true })).body.error.code, 'env_refused')
-    assert.equal((await send({ name: 'X', value: '1', expected: 'old' })).body.error.code, 'file_changed')
+    const send = (o: object) => call('POST', '/api/engines/env-vars', { engine: 'codex', ...o })
+    assert.equal((await send({ handle: 'PATH', setTo: '/y', expected: version })).body.refusal.cause, 'confirm_run')
+    assert.equal((await send({ handle: 'IS_SANDBOX', setTo: '1', expected: version, confirmRun: true })).body.refusal.cause, 'env_refused')
+    assert.equal((await send({ handle: 'X', setTo: '1', expected: 'old' })).body.refusal.cause, 'file_changed')
     assert.equal(writes.length, 0)
-    const r = await send({ name: 'HN_FLAG', flip: true, expected: version })
+    const r = await send({ handle: 'HN_FLAG', flip: true, expected: version })
     assert.equal(r.status, 200, r.text)
     assert.deepEqual(writes[0], { keyPath: 'shell_environment_policy.set.HN_FLAG', value: 'false', mergeStrategy: 'upsert', expectedVersion: 'sha256:one' })
-    assert.equal((await call('GET', '/v1/agents/env?agent=codex')).body.undo.change, 'HN_FLAG: false → true')
-    assert.equal((await call('POST', '/v1/agents/env/undo', { agent: 'codex' })).status, 200)
+    assert.equal((await call('GET', '/api/engines/env-vars?engine=codex')).body.undo.edit, 'HN_FLAG: false → true')
+    assert.equal((await call('POST', '/api/engines/env-vars/revert', { engine: 'codex' })).status, 200)
     assert.equal(user.HN_FLAG, 'true')
-    assert.equal((await call('POST', '/v1/agents/env/remove', { agent: 'codex', name: 'HELLO', expected: version })).status, 200)
+    assert.equal((await call('POST', '/api/engines/env-vars/drop', { engine: 'codex', handle: 'HELLO', expected: version })).status, 200)
     assert.equal(user.HELLO, undefined)
   } finally {
     useCodex(null)
