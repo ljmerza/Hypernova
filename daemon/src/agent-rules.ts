@@ -31,7 +31,7 @@ export type RuleListReply = { policies: RuleRow[] | null; elsewhereCount: number
 /** The lists as a phone names them: Claude Code's allow, ask and deny. */
 const WIRE_LIST: Record<RuleList, 'permitList' | 'checkFirst' | 'refuseList'> = { allow: 'permitList', ask: 'checkFirst', deny: 'refuseList' }
 export type RulesReply =
-  | { engine: 'claude'; canEdit: true; place: string; condition: 'fine' | 'missing' | 'malformed' | 'cannot_read' | 'too_big'; whyNot: string | null; digest: string | null; lists: Record<'permitList' | 'checkFirst' | 'refuseList', RuleListReply> | null; undo: { needsConfirm: boolean; edit: string } | null }
+  | { engine: 'claude'; canEdit: true; place: string; condition: 'fine' | 'absent' | 'malformed' | 'cannot_read' | 'too_big'; whyNot: string | null; digest: string | null; lists: Record<'permitList' | 'checkFirst' | 'refuseList', RuleListReply> | null; undo: { needsConfirm: boolean; edit: string } | null }
   | { engine: 'codex'; canEdit: false; rulesFiles: number | null }
 
 const stored = (doc: Record<string, unknown>, list: RuleList): unknown => {
@@ -97,7 +97,7 @@ export async function rulesReply(agent: 'claude' | 'codex', dirs: Dirs = {}): Pr
   const base = { engine: agent, canEdit: true as const, place: '~/.claude/settings.json', whyNot, digest: hash, lists: null, undo: null }
   const read = await readCapped(join(dirs.claude ?? CLAUDE_DIR, 'settings.json'), RULES_MAX, true)
   if ('state' in read) {
-    if (read.state === 'missing') return { ...base, condition: 'missing', lists: rowsOf({}) }
+    if (read.state === 'missing') return { ...base, condition: 'absent', lists: rowsOf({}) }
     return { ...base, condition: read.state === 'unreadable' ? 'cannot_read' : 'malformed' }
   }
   const doc = parseStrict(read.text)
