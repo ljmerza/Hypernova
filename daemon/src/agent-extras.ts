@@ -103,6 +103,13 @@ async function foldersOf(deps: McpDeps) {
 
 // ── Plugins: Claude Code ─────────────────────────────────────────────────
 
+/**
+ * Claude Code's own plugins (2.1.332 on) come from its `builtin` marketplace, a name no other marketplace may take.
+ * They're listed, marked `shipped`, and never changed from a client (docs/DECISIONS.md, "Claude Code 2.1.332: built-in plugins shown read-only").
+ */
+const BUILT_IN_MARKET = 'builtin'
+const isBuiltIn = (id: string) => id.split('@')[1] === BUILT_IN_MARKET
+
 function claudePluginRow(p: any) {
   const id = typeof p?.id === 'string' ? p.id : ''
   if (!PLUGIN_ID.test(id)) return []
@@ -110,6 +117,7 @@ function claudePluginRow(p: any) {
   return [{
     ref: id,
     handle: name,
+    ...(isBuiltIn(id) ? { shipped: true } : {}),
     ...opt('marketplace', marketplace),
     ...opt('release', p.version, 80),
     reach: typeof p.scope === 'string' ? clip(p.scope, 32) : 'user',
@@ -532,6 +540,8 @@ export async function extrasRoute(path: string, m: string, url: URL, res: Server
   else {
     const route = (agent === 'codex' ? codexRoutes : claudeRoutes)[sub!]
     if (!route) throw new McpRefused(agent === 'codex' && claudeRoutes[sub!] ? 409 : 404, agent === 'codex' && claudeRoutes[sub!] ? 'not_for_codex' : 'nothing_there', agent === 'codex' && claudeRoutes[sub!] ? 'Codex has no such thing.' : 'Unknown endpoint.')
+    // Every change here names its plugin in `extension`; Claude Code's own are shown, not changed.
+    if (agent === 'claude' && typeof b.extension === 'string' && isBuiltIn(b.extension)) throw new McpRefused(400, 'built_in_stays', 'That plugin comes with Claude Code, so it can’t be changed here.')
     out = await serial(() => route(b, deps))
   }
   deps.changed(agent)
