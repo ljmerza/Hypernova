@@ -104,7 +104,7 @@ before(async () => {
   setDebug(true, 1, 'test')
   closeServers = startServers()
   timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
-  ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${TOKEN}` } })
+  ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   ws.on('message', (d) => frames.push(String(d)))
   await new Promise((ok, fail) => {
     ws!.once('open', ok)
@@ -132,11 +132,11 @@ after(async () => {
 /** Where the secret is on the phone's side and in the logs: each place, with the paths in its JSON. */
 const where = async (id: string): Promise<Record<string, string[]>> => {
   await flushDebug()
-  const snap = await fetch(`http://127.0.0.1:${API}/v1/snapshot`, { headers: { authorization: `Bearer ${TOKEN}` } })
+  const snap = await fetch(`http://127.0.0.1:${API}/api/overview`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   const snapText = await snap.text()
   const out: Record<string, string[]> = {
     'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getSession(id) ?? null))),
-    'REST /v1/snapshot': pathsTo(JSON.parse(snapText)),
+    'REST /api/overview': pathsTo(JSON.parse(snapText)),
     websocket: frames.flatMap((f, i) => pathsTo(JSON.parse(f), `frame${i}`)),
     'daemon.log': readFileSync(join(logs, 'daemon.log'), 'utf8').split('\n').filter((l) => l.includes(SECRET)),
     'debug.log': (existsSync(debugFile()) ? readFileSync(debugFile(), 'utf8') : '').split('\n').filter((l) => l.includes(SECRET)),
@@ -169,7 +169,7 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   note('list screen', listed)
   note('list as read by readMcpList', readMcpList(listed))
   note('list as read by menuOf', menuOf(listed.split('\n')))
-  const listMenu = hub.getSession(id)?.menu ?? null
+  const listMenu = hub.getSession(id)?.dialog ?? null
   note('session menu while the list shows', listMenu)
   pressKeys(tid, '\r')
   await until('tiny’s page', async () => !!readMcpPage(await screen(id)))
@@ -178,11 +178,11 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   // Several looks of watchMenus.
   await sleep(2500)
   note('page as read by menuOf', menuOf(page.split('\n')))
-  note('session menu while the page shows', hub.getSession(id)?.menu ?? null)
+  note('session menu while the page shows', hub.getSession(id)?.dialog ?? null)
   const found = await where(id)
   note('where the secret was', found)
   assert.deepEqual(found, {}, `the token reached: ${JSON.stringify(found, null, 1)}`)
-  assert.equal(hub.getSession(id)?.menu ?? null, null, '/mcp’s page isn’t offered to the phones')
+  assert.equal(hub.getSession(id)?.dialog ?? null, null, '/mcp’s page isn’t offered to the phones')
   assert.equal(listMenu, null, '/mcp’s list isn’t offered to the phones')
   // Back to the box, as the person would.
   pressKeys(tid, '\x1b')
@@ -195,9 +195,9 @@ for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernov
   test(`Claude Code’s own permission dialog for a ${kind} call: its command whole, nothing else carries the token, no log does`, { skip, timeout: 180_000 }, async () => {
     frames = []
     const id = await opened(prompt)
-    await until('its permission dialog on the session', async () => (await screen(id), !!hub.getSession(id)?.menu?.permission), 60_000)
+    await until('its permission dialog on the session', async () => (await screen(id), !!hub.getSession(id)?.dialog?.permission), 60_000)
     await sleep(1500)
-    const menu = hub.getSession(id)!.menu!
+    const menu = hub.getSession(id)!.dialog!
     note(`${kind} dialog screen`, await screen(id))
     note(`${kind} dialog on the session`, menu)
     const found = await where(id)
@@ -206,12 +206,12 @@ for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernov
     // tool event for the call is the transcript's, not the terminal's, and isn't what this checks.)
     for (const [place, paths] of Object.entries(found)) {
       if (place === 'daemon.log' || place === 'debug.log') assert.fail(`the token reached the ${place}: ${paths.join(' | ')}`)
-      for (const p of paths) if (/\.menu\./.test(p)) assert.match(p, /\.menu\.permission\.command$/, `the token reached ${place} at ${p}`)
+      for (const p of paths) if (/\.dialog\./.test(p)) assert.match(p, /\.dialog\.permission\.invocation$/, `the token reached ${place} at ${p}`)
     }
-    if (menu.permission!.command) assert.ok(!menu.permission!.command.includes('•••') || !menu.permission!.command.includes(SECRET), 'a command is whole or masked, never both')
+    if (menu.permission!.invocation) assert.ok(!menu.permission!.invocation.includes('•••') || !menu.permission!.invocation.includes(SECRET), 'a command is whole or masked, never both')
     // No, at the terminal.
     pressKeys(termOf(id)!, '\x1b')
-    await until('the dialog gone', () => !hub.getSession(id)?.menu)
+    await until('the dialog gone', () => !hub.getSession(id)?.dialog)
   })
 }
 
@@ -230,12 +230,12 @@ for (const command of ['/status', '/model']) {
     const shown = await screen(id)
     note(`${command} screen`, shown)
     note(`${command} as read by menuOf`, menuOf(shown.split('\n')))
-    note(`${command} on the session`, hub.getSession(id)?.menu ?? null)
+    note(`${command} on the session`, hub.getSession(id)?.dialog ?? null)
     const found = await where(id)
     note(`${command}: where the secret was`, found)
     for (const [place, paths] of Object.entries(found)) {
       if (place === 'daemon.log' || place === 'debug.log') assert.fail(`the token reached the ${place}: ${paths.join(' | ')}`)
-      for (const p of paths) assert.doesNotMatch(p, /\.menu\./, `the token reached ${place} at ${p}`)
+      for (const p of paths) assert.doesNotMatch(p, /\.dialog\./, `the token reached ${place} at ${p}`)
     }
     pressKeys(tid, '\x1b')
     await sleep(500)

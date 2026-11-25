@@ -58,11 +58,11 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const pick = async (id: string, body: Record<string, unknown>) => {
-  const r = await fetch(`http://127.0.0.1:${API}/v1/sessions/${id}/menu`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const r = await fetch(`http://127.0.0.1:${API}/api/chats/${id}/dialog`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, body: JSON.stringify(body) })
   return { status: r.status, json: (await r.json()) as any }
 }
-const menu = (id: string) => hub.getSession(id)?.menu ?? null
-const ticks = (id: string) => menu(id)?.options.map((o: { label: string; checked?: boolean }) => [o.label, o.checked ?? null])
+const menu = (id: string) => hub.getSession(id)?.dialog ?? null
+const ticks = (id: string) => menu(id)?.alternatives.map((o: { caption: string; ticked?: boolean }) => [o.caption, o.ticked ?? null])
 const screen = async (id: string) => (await termScreen(termOf(id)!))?.text ?? ''
 // No hooks of the owner's: nothing reaches the owner's own daemon or phone.
 const SETTINGS = ['--settings', '{"disableAllHooks":true}']
@@ -95,31 +95,31 @@ test('the MCP servers checklist: a tap ticks or unticks a row, read back off the
   const id = createSharedSession({ cwd: mcpDir, title: '[Hypernova test] checklist', extraArgs: SETTINGS })
   await until('the checklist on the session', () => menu(id)?.submit != null)
   const first = menu(id)!
-  assert.equal(first.title, '3 new MCP servers found in this project')
+  assert.equal(first.heading, '3 new MCP servers found in this project')
   assert.deepEqual(ticks(id), [['alpha', true], ['bravo', true], ['charlie', true], ['Enable selected', null]])
   assert.equal(first.submit, 3)
 
   // Untick bravo: the session's menu says so as soon as the answer comes, the same menu.
-  let r = await pick(id, { menuId: first.id, choice: 1 })
+  let r = await pick(id, { dialogRef: first.ref, selection: 1 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.deepEqual(ticks(id), [['alpha', true], ['bravo', false], ['charlie', true], ['Enable selected', null]])
-  assert.equal(menu(id)!.id, first.id)
+  assert.equal(menu(id)!.ref, first.ref)
   assert.match(await screen(id), /\[ \] bravo/)
   // Tick it again and untick it again: each tap is one change, from wherever the cursor was left.
-  r = await pick(id, { menuId: first.id, choice: 1 })
+  r = await pick(id, { dialogRef: first.ref, selection: 1 })
   assert.equal(r.status, 200)
-  assert.equal(menu(id)!.options[1]!.checked, true)
-  r = await pick(id, { menuId: first.id, choice: 1 })
+  assert.equal(menu(id)!.alternatives[1]!.ticked, true)
+  r = await pick(id, { dialogRef: first.ref, selection: 1 })
   assert.equal(r.status, 200)
-  assert.equal(menu(id)!.options[1]!.checked, false)
+  assert.equal(menu(id)!.alternatives[1]!.ticked, false)
   // Untick alpha, the cursor moving back up, then tick it again.
-  r = await pick(id, { menuId: first.id, choice: 0 })
-  assert.equal(menu(id)!.options[0]!.checked, false)
-  r = await pick(id, { menuId: first.id, choice: 0 })
-  assert.equal(menu(id)!.options[0]!.checked, true)
+  r = await pick(id, { dialogRef: first.ref, selection: 0 })
+  assert.equal(menu(id)!.alternatives[0]!.ticked, false)
+  r = await pick(id, { dialogRef: first.ref, selection: 0 })
+  assert.equal(menu(id)!.alternatives[0]!.ticked, true)
 
   // Enable selected: the dialog goes, and Claude Code saved alpha and charlie on, bravo off.
-  r = await pick(id, { menuId: first.id, choice: 3 })
+  r = await pick(id, { dialogRef: first.ref, selection: 3 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const local = join(mcpDir, '.claude', 'settings.local.json')
   await until('Claude Code to save the choice', () => existsSync(local) && readFileSync(local, 'utf8').includes('disabledMcpjsonServers'))
@@ -133,27 +133,27 @@ test('AskUserQuestion with multiSelect: rows tick, Submit goes on to the review,
   const id = createSharedSession({ cwd: askDir, prompt: '[Hypernova test] ask about checks', extraArgs: SETTINGS })
   await until('the checklist on the session', () => menu(id)?.submit != null)
   const form = menu(id)!
-  assert.equal(form.title, 'Which checks should run before release?')
+  assert.equal(form.heading, 'Which checks should run before release?')
   assert.deepEqual(ticks(id), [['Unit tests', false], ['Screenshots', false], ['Lint', false], ['Type something', false], ['Submit', null], ['Chat about this', null]])
   assert.equal(form.submit, 4)
 
-  let r = await pick(id, { menuId: form.id, choice: 1 })
+  let r = await pick(id, { dialogRef: form.ref, selection: 1 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.equal(menu(id)!.options[1]!.checked, true)
-  r = await pick(id, { menuId: form.id, choice: 2 })
-  assert.equal(menu(id)!.options[2]!.checked, true)
-  r = await pick(id, { menuId: form.id, choice: 2 })
-  assert.equal(menu(id)!.options[2]!.checked, false)
+  assert.equal(menu(id)!.alternatives[1]!.ticked, true)
+  r = await pick(id, { dialogRef: form.ref, selection: 2 })
+  assert.equal(menu(id)!.alternatives[2]!.ticked, true)
+  r = await pick(id, { dialogRef: form.ref, selection: 2 })
+  assert.equal(menu(id)!.alternatives[2]!.ticked, false)
   assert.deepEqual(ticks(id)!.slice(0, 4), [['Unit tests', false], ['Screenshots', true], ['Lint', false], ['Type something', false]])
 
   // Submit: Claude Code's review, a single pick with no ticks, then its own Submit answers.
-  r = await pick(id, { menuId: form.id, choice: 4 })
+  r = await pick(id, { dialogRef: form.ref, selection: 4 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  await until('the review', () => menu(id)?.options[0]?.label === 'Submit answers')
+  await until('the review', () => menu(id)?.alternatives[0]?.caption === 'Submit answers')
   const review = menu(id)!
   assert.equal(review.submit, null)
-  assert.ok(review.options.every((o: { checked?: boolean }) => o.checked === undefined))
-  r = await pick(id, { menuId: review.id, choice: 0 })
+  assert.ok(review.alternatives.every((o: { ticked?: boolean }) => o.ticked === undefined))
+  r = await pick(id, { dialogRef: review.ref, selection: 0 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the answer to reach the model', () => answers.length > 0)
   assert.match(answers[0]!, /Screenshots/)
