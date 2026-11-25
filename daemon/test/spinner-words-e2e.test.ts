@@ -68,9 +68,9 @@ after(async () => {
 
 /** The session as the phone's snapshot has it. */
 async function phoneSees(id: string): Promise<any> {
-  const r = await call('GET', '/v1/snapshot')
+  const r = await call('GET', '/api/overview')
   assert.equal(r.status, 200)
-  return (r.json.sessions as any[]).find((s) => s.id === id)
+  return (r.json.chats as any[]).find((s) => s.ref === id)
 }
 /** The spinner line its terminal draws now, if any. */
 async function spinnerLine(id: string): Promise<string | null> {
@@ -79,9 +79,9 @@ async function spinnerLine(id: string): Promise<string | null> {
   return scr?.text.split('\n').find((l) => /^\s*[·✢*✶✻✽] .+…/.test(l)) ?? null
 }
 async function start(cwd: string, prompt: string): Promise<string> {
-  const r = await call('POST', '/v1/sessions', { projectPath: cwd, prompt, permissionMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: cwd, prompt, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
   return id
 }
@@ -96,10 +96,10 @@ test('real Claude Code: the phone gets the word its spinner shows, the owner’s
   const mine = await start(own, '[Hypernova test] the owner’s word')
   let s: any = null
   await until('the owner’s word on the phone', async () => (s = await phoneSees(mine))?.verb === WORD, 30_000)
-  assert.ok(s.state === 'starting' || s.state === 'working', s.state)
+  assert.ok(s.condition === 'launching' || s.condition === 'busy', s.condition)
   const line = await spinnerLine(mine)
   assert.ok(line?.includes(`${WORD}…`), `the terminal draws it: ${line}`)
-  await until('the turn’s end', async () => (await phoneSees(mine))?.state === 'idle', 60_000)
+  await until('the turn’s end', async () => (await phoneSees(mine))?.condition === 'resting', 60_000)
   assert.equal('verb' in (await phoneSees(mine)), false, 'gone with the turn')
   assert.deepEqual(link.learnedWords(), [], 'the owner’s word isn’t learned')
 
@@ -111,5 +111,5 @@ test('real Claude Code: the phone gets the word its spinner shows, the owner’s
   await until('its word on the phone', async () => (s = await phoneSees(plainId))?.verb === word, 15_000)
   assert.ok(link.learnedWords().includes(word), `learned: ${word}`)
   assert.deepEqual(JSON.parse(readFileSync(learnedFile, 'utf8')), { words: [word] }, 'kept in the server’s file, the word alone')
-  await until('the turn’s end', async () => (await phoneSees(plainId))?.state === 'idle', 60_000)
+  await until('the turn’s end', async () => (await phoneSees(plainId))?.condition === 'resting', 60_000)
 })

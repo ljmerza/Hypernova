@@ -64,7 +64,7 @@ before(async () => {
   setDebug(true, 1, 'test')
   closeServers = startServers()
   timers.push(setInterval(scanTerms, 300), setInterval(watchMenus, 200))
-  ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${PHONE}` } })
+  ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${PHONE}`, protocol: '2' } })
   ws.on('message', (d) => frames.push(String(d)))
   await new Promise((ok, fail) => {
     ws!.once('open', ok)
@@ -72,7 +72,7 @@ before(async () => {
   })
   scenario({ screen: 'box' })
   id = createSharedSession({ cwd: proj, permissionMode: 'default' })
-  await until('its terminal on the session', () => !!hub.getSession(id)?.term && !!termOf(id))
+  await until('its terminal on the session', () => !!hub.getSession(id)?.tty && !!termOf(id))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -92,10 +92,10 @@ after(async () => {
 /** Where a secret is on the phone's side and in the logs: each place, with the paths in its JSON. */
 const where = async (): Promise<Record<string, string[]>> => {
   await flushDebug()
-  const snap = await fetch(`http://127.0.0.1:${API}/v1/snapshot`, { headers: { authorization: `Bearer ${PHONE}` } })
+  const snap = await fetch(`http://127.0.0.1:${API}/api/overview`, { headers: { authorization: `Bearer ${PHONE}`, protocol: '2' } })
   const out: Record<string, string[]> = {
     'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getSession(id) ?? null))),
-    'REST /v1/snapshot': pathsTo(await snap.json()),
+    'REST /api/overview': pathsTo(await snap.json()),
     websocket: frames.flatMap((f, i) => pathsTo(JSON.parse(f), `frame${i}`)),
     'daemon.log': readFileSync(join(logs, 'daemon.log'), 'utf8').split('\n').filter((l) => SECRETS.some((s) => l.includes(s))),
     'debug.log': (existsSync(debugFile()) ? readFileSync(debugFile(), 'utf8') : '').split('\n').filter((l) => SECRETS.some((s) => l.includes(s))),
@@ -112,11 +112,11 @@ test('a person’s own /mcp: neither its list nor a server’s page (its command
     await shows(f.startsWith('v327-list') ? 'MCP servers' : f === 'v327-tools' ? 'Tools for tiny' : 'Status:')
     // Several looks of the watch.
     await sleep(1200)
-    assert.equal(hub.getSession(id)?.menu ?? null, null, `${f}: /mcp isn’t offered to the phones`)
+    assert.equal(hub.getSession(id)?.dialog ?? null, null, `${f}: /mcp isn’t offered to the phones`)
     assert.deepEqual(await where(), {}, `${f}: a secret reached the phone or a log`)
   }
   scenario({ screen: 'box' })
-  await until('no menu', () => !hub.getSession(id)?.menu)
+  await until('no menu', () => !hub.getSession(id)?.dialog)
 })
 
 test('Claude Code’s own permission dialog: its command whole, as an approval’s; its words and choices masked; no log', async () => {
@@ -133,17 +133,17 @@ test('Claude Code’s own permission dialog: its command whole, as an approval�
       footer: 'Esc to cancel · Tab to amend',
     },
   })
-  await until('the dialog on the session', () => !!hub.getSession(id)?.menu?.permission)
+  await until('the dialog on the session', () => !!hub.getSession(id)?.dialog?.permission)
   await sleep(800)
-  const menu = hub.getSession(id)!.menu!
-  assert.equal(menu.permission!.command, command, 'the command whole, exactly as it will run')
-  assert.equal(menu.title, 'Bash command')
-  assert.deepEqual(menu.body, ['Check the page with token •••', 'Do you want to proceed?'])
-  assert.deepEqual(menu.options.map((o) => o.label), ['Yes', 'Yes, and don’t ask again for: curl --token ••• *', 'No'])
+  const menu = hub.getSession(id)!.dialog!
+  assert.equal(menu.permission!.invocation, command, 'the command whole, exactly as it will run')
+  assert.equal(menu.heading, 'Bash command')
+  assert.deepEqual(menu.mainText, ['Check the page with token •••', 'Do you want to proceed?'])
+  assert.deepEqual(menu.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for: curl --token ••• *', 'No'])
   const found = await where()
   for (const [place, paths] of Object.entries(found)) {
     assert.ok(place !== 'daemon.log' && place !== 'debug.log', `a secret reached the ${place}: ${paths.join(' | ')}`)
-    for (const p of paths) assert.match(p, /\.menu\.permission\.command$/, `a secret reached ${place} at ${p}`)
+    for (const p of paths) assert.match(p, /\.dialog\.permission\.invocation$/, `a secret reached ${place} at ${p}`)
   }
   assert.ok(found.websocket?.length, 'the dialog reached the phone')
 })
@@ -159,9 +159,9 @@ test('a question’s choices: what looks secret is masked, the rest as Claude Co
       footer: 'Enter to select · Esc to cancel',
     },
   })
-  await until('the menu on the session', () => hub.getSession(id)?.menu?.title === 'Which key should the deploy use?')
+  await until('the menu on the session', () => hub.getSession(id)?.dialog?.heading === 'Which key should the deploy use?')
   await sleep(800)
-  const menu = hub.getSession(id)!.menu!
-  assert.deepEqual(menu.options.map((o) => [o.label, o.detail]), [['The staging key', 'api_key=•••'], ['None', null]])
+  const menu = hub.getSession(id)!.dialog!
+  assert.deepEqual(menu.alternatives.map((o) => [o.caption, o.subline]), [['The staging key', 'api_key=•••'], ['None', null]])
   assert.deepEqual(await where(), {})
 })

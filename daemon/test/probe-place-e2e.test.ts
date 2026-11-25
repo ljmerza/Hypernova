@@ -72,7 +72,7 @@ async function sourcesIn(folder: string, flags?: readonly string[]): Promise<str
   const watch = setInterval(() => {
     terms.scanTerms()
     hub.pollRegistry()
-    for (const v of hub.listSessions()) shown.push(v.id)
+    for (const v of hub.listSessions()) shown.push(v.ref)
   }, 100)
   try {
     const p = openStatusProbe({ ...statusHost, folder, ...(flags ? { guardFlags: async () => [...flags] } : {}) })

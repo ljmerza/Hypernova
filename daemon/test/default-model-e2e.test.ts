@@ -56,12 +56,12 @@ function oneCall(): Promise<string | undefined> {
 }
 
 const hashNow = () => (existsSync(SETTINGS) ? sha256(readFileSync(SETTINGS)) : null)
-const builtIn = CLAUDE_BUILTIN.filter((o) => o.value !== null).map((o) => ({ value: o.value!, name: o.name }))
+const builtIn = CLAUDE_BUILTIN.filter((o) => o.setTo !== null).map((o) => ({ value: o.setTo!, name: o.handle }))
 
 test('each value the built-in list offers, written by the settings route, is the model Claude Code asks for; taken out, its own default', { skip, timeout: 240_000 }, async (t) => {
   const seen = new Map<string, string | undefined>()
   for (const { value } of builtIn) {
-    await changeSetting({ agent: 'claude', key: 'model', value, expected: hashNow() }, async () => builtIn, { claude: CLAUDE })
+    await changeSetting({ engine: 'claude', field: 'model', setTo: value, expected: hashNow() }, async () => builtIn, { claude: CLAUDE })
     assert.equal(JSON.parse(readFileSync(SETTINGS, 'utf8')).model, value)
     seen.set(value, await oneCall())
   }
@@ -73,7 +73,7 @@ test('each value the built-in list offers, written by the settings route, is the
   }
   // Each its own model, so no value fell back to the default unseen.
   assert.equal(new Set(seen.values()).size, seen.size, JSON.stringify([...seen]))
-  await changeSetting({ agent: 'claude', key: 'model', value: null, expected: hashNow() }, async () => builtIn, { claude: CLAUDE })
+  await changeSetting({ engine: 'claude', field: 'model', setTo: null, expected: hashNow() }, async () => builtIn, { claude: CLAUDE })
   assert.equal(Object.hasOwn(JSON.parse(readFileSync(SETTINGS, 'utf8')), 'model'), false)
   const plain = await oneCall()
   assert.ok(plain && /^claude-/.test(plain), `with no model set, asked for ${plain}`)

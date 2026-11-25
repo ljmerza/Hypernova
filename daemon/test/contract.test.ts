@@ -718,7 +718,7 @@ test('GET /v1/history/search', async () => {
 })
 
 test('POST …/prompt with hold while a question waits: held, and the session with it', async () => {
-  contract('rest-prompt-held', await ok(post('/api/chats/sess-held/say', { text: 'Then commit it', clientId: 'client-held-2', park: true })))
+  contract('rest-prompt-held', await ok(post('/api/chats/sess-held/say', { content: 'Then commit it', sendRef: 'client-held-2', park: true })))
 })
 
 test('POST …/allow: several asks allowed at once', async () => {
@@ -1145,7 +1145,7 @@ test('POST /v1/sessions: a new session in claude agents with the sheet’s choic
   const args = readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args-1'), 'utf8').trim()
   assert.equal(args, '--bg --model sonnet --permission-mode acceptEdits --effort high -- Tidy the README')
   // A new project: its folder made under the projects folder (a git repository), the session in it.
-  const made = await ok(post('/api/chats', { prompt: 'Sketch the app', createWorkspace: { name: 'sketchpad', isRepo: true }, askMode: 'default' }))
+  const made = await ok(post('/api/chats', { prompt: 'Sketch the app', createWorkspace: { handle: 'sketchpad', isRepo: true }, askMode: 'default' }))
   assert.equal(made.chat.workFolder, join(PROJECTS, 'sketchpad'))
   assert.ok(existsSync(join(PROJECTS, 'sketchpad', '.git')))
   // The refusals the sheet says in the daemon's words.
@@ -1173,10 +1173,10 @@ test('POST /v1/attachments, then a prompt (without hold) that carries it, and on
   assert.equal(readFileSync(attached, 'utf8'), 'Trim before splitting.\n')
   job('sess-prompt', 'prm00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-prompt', await ok(post('/api/chats/sess-prompt/say', { text: 'Read my notes', clientId: 'client-plain-1', attachments: [attached] })))
+  contract('rest-prompt', await ok(post('/api/chats/sess-prompt/say', { content: 'Read my notes', sendRef: 'client-plain-1', uploads: [attached] })))
   await until('the prompt typed', () => typed('prm00001').includes('Read my notes'))
   assert.ok(typed('prm00001').startsWith(`@"${attached}" `), typed('prm00001'))
-  contract('rest-prompt-attachment-gone', asServer(await refused(post('/api/chats/sess-prompt/say', { text: 'Again', attachments: [join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
+  contract('rest-prompt-attachment-gone', asServer(await refused(post('/api/chats/sess-prompt/say', { content: 'Again', uploads: [join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
 })
 
 /** POST /v1/client-logs with [text] as the body, as a client sends its debug log. */
@@ -1899,7 +1899,7 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     fake.autoTurn = false
     const line = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] the turn', sendRef: 'client-cx-2' }))).chat.ref
     for (let i = 0; i < 150 && !fake.running.has(line); i++) await new Promise((r) => setTimeout(r, 20))
-    for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { text, clientId }))
+    for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { content: text, sendRef: clientId }))
     const waiting = hub.listSessions().find((s) => s.ref === line)!.upcoming
     assert.equal(waiting.length, 2)
     assert.equal(hub.listSessions().find((s) => s.ref === line)!.upcomingEdit, true)

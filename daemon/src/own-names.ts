@@ -63,7 +63,7 @@ export function queuedOut(q: unknown): unknown {
 export type OwnBlock = { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null; resume?: unknown }
 /** A session's heldUp, as the records keep and send it (Session.blocked rows). */
 export type HeldUp = { cause: string; content: string; refillTime: number | null; wakeTime: number | null; pickUp?: unknown }
-const CAUSE: Record<string, string> = { limit: 'cap_hit', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now' }
+const CAUSE: Record<string, string> = { limit: 'cap_hit', logged_out: 'signed_out', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now' }
 const PICKUP_KEYS: Record<string, string> = { state: 'condition', at: 'moment', by: 'actor', canCancel: 'canAbort', canArm: 'canSchedule', why: 'because' }
 const PICKUP_STATE: Record<string, string> = { armed: 'scheduled', off: 'inactive', ready: 'due' }
 const PICKUP_BY: Record<string, string> = { hypernova: 'this_app' }

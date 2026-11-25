@@ -20,7 +20,7 @@ const KEYS: Record<string, string> = {
 const VALUES: Record<string, Record<string, string>> = {
   kind: { approval: 'permit', notice: 'heads_up', result: 'outcome_text', thinking: 'reasoning', tool: 'call' },
   resolution: { allow: 'grant', deny: 'refuse', timeout: 'timed_out' },
-  status: { done: 'finished', running: 'in_flight' },
+  status: { done: 'finished', running: 'in_flight', error: 'broke' },
   tone: { info: 'plain', warn: 'alert' },
   blocker: { limit: 'cap_hit' },
 }

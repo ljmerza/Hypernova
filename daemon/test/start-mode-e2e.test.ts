@@ -39,7 +39,7 @@ const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-start-mode-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
-const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.state, s.permissionMode])) })
+const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.condition, s.askMode])) })
 const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
@@ -47,7 +47,7 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: the ask's hook would hold the server open for its 10 minutes.
-  for (const s of hub.listSessions()) hub.resolveSession(s.id)
+  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -64,9 +64,9 @@ after(async () => {
 
 const viewOf = (id: string) => hub.view(hub.getSession(id)!)
 async function start(cwd: string, prompt: string, permissionMode?: string): Promise<string> {
-  const r = await call('POST', '/v1/sessions', { projectPath: cwd, prompt, ...(permissionMode ? { permissionMode } : {}) })
+  const r = await call('POST', '/api/chats', { workspacePath: cwd, prompt, ...(permissionMode ? { askMode: permissionMode } : {}) })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
   return id
 }
@@ -83,20 +83,20 @@ test('real Claude Code: Bypass in settings.json, the form on Ask, and the sessio
   timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // What a form opens on, as it hears it, and sent as a form sends it.
-  const opensOn = (await call('GET', '/v1/snapshot')).json.claude.startMode
+  const opensOn = (await call('GET', '/api/overview')).json.claude.startMode
   assert.equal(opensOn, 'default')
   plan.push({ blocks: [touch], outputTokens: 20 })
   const asks = await start(proj, '[Hypernova test] the form on Ask', opensOn)
-  await until('it stopping to ask', () => viewOf(asks).state === 'needs_you', 60_000)
+  await until('it stopping to ask', () => viewOf(asks).condition === 'your_turn', 60_000)
   assert.equal(existsSync(marked), false, 'it asked before running anything')
-  assert.equal(viewOf(asks).permissionMode, 'default')
+  assert.equal(viewOf(asks).askMode, 'default')
   // A real ask, on its way to a phone, for that command. Denied: it never runs.
-  const ask = (await call('GET', '/v1/snapshot')).json.approvals.find((a: { sessionId: string }) => a.sessionId === asks)
+  const ask = (await call('GET', '/api/overview')).json.permits.find((a: { chatRef: string }) => a.chatRef === asks)
   assert.ok(ask, 'an approval waits')
-  assert.equal((await call('POST', `/v1/approvals/${ask.id}`, { decision: 'deny' })).status, 200)
-  await until('its turn over', () => viewOf(asks).state === 'idle', 60_000).catch(async (e) => {
-    const snap = (await call('GET', '/v1/snapshot')).json
-    const left = snap.approvals.filter((a: { sessionId: string }) => a.sessionId === asks).map((a: { tool?: string; id: string; kind?: string }) => [a.kind, a.tool, a.id === ask.id ? 'the one denied' : 'another'])
+  assert.equal((await call('POST', `/api/permits/${ask.ref}`, { verdict: 'refuse' })).status, 200)
+  await until('its turn over', () => viewOf(asks).condition === 'resting', 60_000).catch(async (e) => {
+    const snap = (await call('GET', '/api/overview')).json
+    const left = snap.permits.filter((a: { chatRef: string }) => a.chatRef === asks).map((a: { function?: string; ref: string; category?: string }) => [a.category, a.function, a.ref === ask.ref ? 'the one denied' : 'another'])
     throw new Error(`${(e as Error).message}; approvals left: ${JSON.stringify(left)}; plan left: ${plan.length}`)
   })
   assert.equal(existsSync(marked), false, 'denied, it never ran')
@@ -106,17 +106,17 @@ test('real Claude Code: Bypass in settings.json, the form on Ask, and the sessio
   plan.push({ blocks: [touch], outputTokens: 20 })
   const bypasses = await start(proj, '[Hypernova test] no mode named')
   await until('the command run with nothing asked', () => existsSync(marked), 60_000)
-  assert.notEqual(viewOf(bypasses).state, 'needs_you')
+  assert.notEqual(viewOf(bypasses).condition, 'your_turn')
 })
 
 test('real Claude Code: a project\'s own defaultMode doesn\'t change the mode a form names, and does a terminal\'s', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 180_000 }, async () => {
   const withHooks = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'))
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...withHooks, permissions: { ...withHooks.permissions, defaultMode: 'acceptEdits' } }))
-  assert.equal((await call('GET', '/v1/snapshot')).json.claude.startMode, 'acceptEdits')
+  assert.equal((await call('GET', '/api/overview')).json.claude.startMode, 'acceptEdits')
   plan.length = 0
   const named = await start(other, '[Hypernova test] the form names its mode', 'acceptEdits')
-  await until('its mode', () => viewOf(named).permissionMode != null && viewOf(named).state === 'idle', 60_000)
-  assert.equal(viewOf(named).permissionMode, 'acceptEdits')
+  await until('its mode', () => viewOf(named).askMode != null && viewOf(named).condition === 'resting', 60_000)
+  assert.equal(viewOf(named).askMode, 'acceptEdits')
   const plain = await start(other, '[Hypernova test] no mode named, as a terminal')
-  await until('its mode', () => viewOf(plain).permissionMode === 'plan', 60_000)
+  await until('its mode', () => viewOf(plain).askMode === 'plan', 60_000)
 })

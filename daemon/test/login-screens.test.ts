@@ -18,13 +18,13 @@ test('each of Claude Code 2.1.317 sign-in screens reads as one', () => {
 
 test("/login's menus: the dialog's own title and words, not the transcript above it", () => {
   const m = menuOf(screen('login-screens', 'login-method'))!
-  assert.equal(m.title, 'Login')
-  assert.deepEqual(m.body, ['Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.', 'Select login method:'])
-  assert.deepEqual(m.options.map((o) => o.label), ['Claude account with subscription · Individual, Team, or Enterprise', 'Anthropic Console account · API usage billing', '3rd-party platform · Amazon Bedrock, Microsoft Foundry, Google Vertex AI'])
-  assert.equal(m.cancel, true)
+  assert.equal(m.heading, 'Login')
+  assert.deepEqual(m.mainText, ['Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.', 'Select login method:'])
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Claude account with subscription · Individual, Team, or Enterprise', 'Anthropic Console account · API usage billing', '3rd-party platform · Amazon Bedrock, Microsoft Foundry, Google Vertex AI'])
+  assert.equal(m.backOut, true)
   const c = menuOf(screen('login-screens', 'console-method'))!
-  assert.equal(c.title, 'Login')
-  assert.deepEqual(c.body, ['Anthropic Console account', 'How do you want to sign in?'])
+  assert.equal(c.heading, 'Login')
+  assert.deepEqual(c.mainText, ['Anthropic Console account', 'How do you want to sign in?'])
 })
 
 test('the code prompt has no menu on it, which is why the phone had nothing to draw', () => {

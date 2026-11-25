@@ -38,13 +38,13 @@ const screen = (path: string) => readFileSync(join(fixtures, path), 'utf8').spli
 // ── What Claude Code's dialog says ───────────────────────────────────────
 test('the owner’s Arc dialog: the ask rule over auto mode, Claude Code’s words, the rule alone', () => {
   const m = menuOf(screen('permission-screens/attach-ask-rule.txt'))!
-  assert.deepEqual(m.permission!.why, { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' })
+  assert.deepEqual(m.permission!.because, { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' })
 })
 
 test('the same dialog with each of Claude Code’s other reasons (its wording in 2.1.316)', () => {
   const lines = screen('permission-screens/attach-ask-rule.txt')
   const swap = (reason: string, config: string | null) =>
-    menuOf(lines.flatMap((l) => (l.includes('Ask rule') ? [` ${reason}`] : l.includes('/permissions to let') ? (config ? [` ${config}`] : []) : [l])))!.permission!.why
+    menuOf(lines.flatMap((l) => (l.includes('Ask rule') ? [` ${reason}`] : l.includes('/permissions to let') ? (config ? [` ${config}`] : []) : [l])))!.permission!.because
   assert.deepEqual(swap('Permission rule Bash(rm:*) requires confirmation for this command.', '/permissions to update rules'), {
     category: 'ask_rule', content: 'Permission rule Bash(rm:*) requires confirmation for this command.', policy: 'Bash(rm:*)', comesFrom: 'claude',
   })
@@ -63,7 +63,7 @@ test('the same dialog with each of Claude Code’s other reasons (its wording in
 })
 
 test('the subagent’s dialog prints no reason', () => {
-  assert.equal(menuOf(screen('permission-screens/subagent-ask.txt'))!.permission!.why, null)
+  assert.equal(menuOf(screen('permission-screens/subagent-ask.txt'))!.permission!.because, null)
 })
 
 // ── What the SDK says ────────────────────────────────────────────────────
@@ -171,11 +171,11 @@ test('managed rules only: the other sources are set aside; a source that isn’t
 function ask(sid: string, tool: string, input: object, suggestions: unknown[] = [], mode = 'default') {
   const res = { on: () => {}, writableEnded: false }
   const answer = handleHook({ session_id: sid, cwd: join(scratch, 'projects', sid), hook_event_name: 'PermissionRequest', permission_mode: mode, tool_name: tool, tool_input: input, permission_suggestions: suggestions }, {} as never, res as never)
-  const a = hub.pendingApprovals().filter((p) => p.sessionId === sid).at(-1)!
+  const a = hub.pendingApprovals().filter((p) => p.chatRef === sid).at(-1)!
   return { answer, a }
 }
-async function done(x: { answer: Promise<object>; a: { id: string } }) {
-  hub.answerApproval(x.a.id, { decision: 'allow' }, 'phone')
+async function done(x: { answer: Promise<object>; a: { ref: string } }) {
+  hub.answerApproval(x.a.ref, { verdict: 'allow' }, 'phone')
   await x.answer
 }
 function project(sid: string, local: object | null, user: object | null = null) {
@@ -189,7 +189,7 @@ function project(sid: string, local: object | null, user: object | null = null) 
 test('a hook’s ask carries why: the ask rule in the project’s local file, Hypernova’s reading', async () => {
   project('why-ask', { permissions: { ask: ['Bash(python:*)'] } })
   const x = ask('why-ask', 'Bash', { command: ARC.replace('/media/cubxi/docker/projects/arc', join(scratch, 'projects', 'why-ask')) }, [], 'auto')
-  assert.deepEqual(x.a.why, { category: 'ask_rule', content: 'Ask rule Bash(python:*) in the project’s local settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app' })
+  assert.deepEqual(x.a.because, { category: 'ask_rule', content: 'Ask rule Bash(python:*) in the project’s local settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app' })
   assert.doesNotMatch(JSON.stringify(x.a), /sk-secret/)
   await done(x)
 })
@@ -197,21 +197,21 @@ test('a hook’s ask carries why: the ask rule in the project’s local file, Hy
 test('a hook’s ask: Claude Code’s folder suggestion first; no allow rule; none for a question', async () => {
   project('why-dir', null, { permissions: { allow: ['Bash(ls *)'] } })
   const dir = ask('why-dir', 'Bash', { command: 'touch /tmp/hn-tests/x' }, [{ type: 'addDirectories', directories: ['/tmp/hn-tests'], destination: 'session' }])
-  assert.equal(dir.a.why?.category, 'outside_folder')
-  assert.equal(dir.a.why?.comesFrom, 'claude')
+  assert.equal(dir.a.because?.category, 'outside_folder')
+  assert.equal(dir.a.because?.comesFrom, 'claude')
   await done(dir)
   const plain = ask('why-dir', 'Bash', { command: 'make deploy' })
-  assert.deepEqual(plain.a.why, { category: 'no_rule', content: 'No allow rule matches this command.', comesFrom: 'this_app' })
+  assert.deepEqual(plain.a.because, { category: 'no_rule', content: 'No allow rule matches this command.', comesFrom: 'this_app' })
   await done(plain)
   const q = ask('why-dir', 'AskUserQuestion', { questions: [{ question: 'Which?', header: 'W', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] })
-  assert.equal(q.a.why, null)
-  hub.answerApproval(q.a.id, { decision: 'deny' }, 'phone')
+  assert.equal(q.a.because, null)
+  hub.answerApproval(q.a.ref, { verdict: 'refuse' }, 'phone')
   await q.answer
 })
 
 test('a hook’s ask in plan mode', async () => {
   project('why-plan', null, null)
   const p = ask('why-plan', 'Bash', { command: 'make deploy' }, [], 'plan')
-  assert.equal(p.a.why?.category, 'level_rule')
+  assert.equal(p.a.because?.category, 'level_rule')
   await done(p)
 })

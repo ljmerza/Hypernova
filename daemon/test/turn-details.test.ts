@@ -70,119 +70,119 @@ test('a turn’s tokens: each reply once, across steps and a prompt taken in mid
 })
 
 function session(id: string) {
-  hub.upsertSession(id, { cwd: join(scratch, 'proj'), origin: 'terminal' })
+  hub.upsertSession(id, { workFolder: join(scratch, 'proj'), startedIn: 'tty' })
   hub.ensureParsed(hub.getSession(id)!)
   return id
 }
-const turnOf = (id: string) => hub.view(hub.getSession(id)!).turn
+const turnOf = (id: string) => hub.view(hub.getSession(id)!).round
 
-test('Session.turn is there only in a turn', () => {
+test('Session.round is there only in a turn', () => {
   const id = session('turn-only')
   assert.equal(turnOf(id), undefined)
-  hub.setState(id, 'working', 'Thinking')
-  assert.deepEqual(turnOf(id), { waitedMs: 0, waitingSince: null, tokens: null, step: null })
-  hub.setState(id, 'idle')
+  hub.setState(id, 'busy', 'Thinking')
+  assert.deepEqual(turnOf(id), { waitedMs: 0, waitingSince: null, units: null, currentTool: null })
+  hub.setState(id, 'resting')
   assert.equal(turnOf(id), undefined)
   assert.equal('turnWaits' in hub.view(hub.getSession(id)!), false, 'its bookkeeping stays home')
 })
 
 test('a stop for the owner’s answer is counted apart, and a new turn starts without it', async () => {
   const id = session('turn-stop')
-  hub.setState(id, 'working', 'Thinking')
-  const started = hub.getSession(id)!.turnStartedAt
-  hub.setState(id, 'needs_you', 'wants to run touch x')
+  hub.setState(id, 'busy', 'Thinking')
+  const started = hub.getSession(id)!.roundLaunchTime
+  hub.setState(id, 'your_turn', 'wants to run touch x')
   const since = turnOf(id)!.waitingSince
   assert.ok(since && since >= started!)
   await sleep(60)
-  hub.setState(id, 'needs_you', 'wants to run touch y')
+  hub.setState(id, 'your_turn', 'wants to run touch y')
   assert.equal(turnOf(id)!.waitingSince, since, 'a second ask while it waits is the same stop')
-  hub.setState(id, 'working', 'Thinking')
+  hub.setState(id, 'busy', 'Thinking')
   const t = turnOf(id)!
   assert.equal(t.waitingSince, null)
   assert.ok(t.waitedMs >= 50, `waited ${t.waitedMs}`)
-  assert.equal(hub.getSession(id)!.turnStartedAt, started, 'turnStartedAt stays as it was: the sheet and Home go by it')
-  hub.setState(id, 'idle')
-  hub.setState(id, 'working', 'Thinking')
+  assert.equal(hub.getSession(id)!.roundLaunchTime, started, 'roundLaunchTime stays as it was: the sheet and Home go by it')
+  hub.setState(id, 'resting')
+  hub.setState(id, 'busy', 'Thinking')
   assert.equal(turnOf(id)!.waitedMs, 0)
 })
 
 test('the step: the call running now, its whole command masked, and how many commands run at once', () => {
   const id = session('turn-step')
-  hub.setState(id, 'working', 'Thinking')
+  hub.setState(id, 'busy', 'Thinking')
   const key = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'
   const long = `cd ~/projects/_worktrees/${'x'.repeat(300)} && ANTHROPIC_API_KEY=${key} gh run watch 123\necho second line`
   hub.startTool(id, 'b1', 'Bash', { command: long })
-  const one = turnOf(id)!.step!
-  assert.equal(one.tool, 'Bash')
-  assert.equal(one.running, 1)
-  assert.ok(one.command!.includes('x'.repeat(300)), 'whole, not the first line’s first part')
-  assert.ok(one.command!.endsWith('echo second line'), 'and its other lines')
-  assert.ok(!one.command!.includes(key), 'masked')
+  const one = turnOf(id)!.currentTool!
+  assert.equal(one.function, 'Bash')
+  assert.equal(one.inFlight, 1)
+  assert.ok(one.invocation!.includes('x'.repeat(300)), 'whole, not the first line’s first part')
+  assert.ok(one.invocation!.endsWith('echo second line'), 'and its other lines')
+  assert.ok(!one.invocation!.includes(key), 'masked')
   for (let n = 2; n <= 6; n++) hub.startTool(id, `b${n}`, 'Bash', { command: `sleep ${n}` })
-  assert.equal(turnOf(id)!.step!.running, 6)
+  assert.equal(turnOf(id)!.currentTool!.inFlight, 6)
   // Done, by a hook or the transcript.
   const done = hub.getSession(id)!.parse!.byId.get('b6') as any
   done.status = 'done'
   hub.emitEvent(id, 'b6')
-  assert.equal(turnOf(id)!.step!.running, 5)
+  assert.equal(turnOf(id)!.currentTool!.inFlight, 5)
   // A tool with no command: its name, no command, and the commands still count.
   hub.startTool(id, 'e1', 'Edit', { file_path: '/a/b.kt' })
-  const edit = turnOf(id)!.step!
-  assert.equal(edit.tool, 'Edit')
-  assert.equal(edit.command, null)
-  assert.equal(edit.running, 5)
+  const edit = turnOf(id)!.currentTool!
+  assert.equal(edit.function, 'Edit')
+  assert.equal(edit.invocation, null)
+  assert.equal(edit.inFlight, 5)
 })
 
 test('calls of one reply Claude Code runs in turn: only the one it started counts, and its time is its own', () => {
   const id = session('turn-in-turn')
-  hub.setState(id, 'working', 'Thinking')
+  hub.setState(id, 'busy', 'Thinking')
   const st = hub.getSession(id)!.parse!
   // All six are in the transcript at once; PreToolUse says each as it starts (measured on 2.1.317).
   for (let n = 1; n <= 6; n++) feedLine(st, { type: 'assistant', uuid: `r${n}`, timestamp: new Date().toISOString(), message: { id: 'six', role: 'assistant', model: 'fake-model', content: [{ type: 'tool_use', id: `s${n}`, name: 'Bash', input: { command: `step ${n}` } }] } })
   hub.startTool(id, 's1', 'Bash', { command: 'step 1' })
-  const s = turnOf(id)!.step!
-  assert.equal(s.running, 1)
-  assert.equal(s.command, 'step 1')
+  const s = turnOf(id)!.currentTool!
+  assert.equal(s.inFlight, 1)
+  assert.equal(s.invocation, 'step 1')
 })
 
 test('a call an older turn left running isn’t this turn’s step', () => {
   const id = session('turn-stale')
   const st = hub.getSession(id)!.parse!
   feedLine(st, { type: 'assistant', uuid: 'old', timestamp: new Date(Date.now() - 3600_000).toISOString(), message: { id: 'old', role: 'assistant', model: 'fake-model', content: [{ type: 'tool_use', id: 'old-call', name: 'Bash', input: { command: 'killed' } }] } })
-  hub.setState(id, 'working', 'Thinking')
-  assert.equal(turnOf(id)!.step, null)
+  hub.setState(id, 'busy', 'Thinking')
+  assert.equal(turnOf(id)!.currentTool, null)
 })
 
 test('tokens: the transcript’s, or the spinner’s reading while it’s ahead, one reading in 5 seconds at most', () => {
   const id = session('turn-screen')
-  hub.setState(id, 'working', 'Thinking')
+  hub.setState(id, 'busy', 'Thinking')
   hub.noteScreenTokens(id, 2900)
-  assert.equal(turnOf(id)!.tokens, 2900)
+  assert.equal(turnOf(id)!.units, 2900)
   hub.noteScreenTokens(id, 3100)
-  assert.equal(turnOf(id)!.tokens, 2900, 'too soon after the last')
-  hub.setState(id, 'idle')
+  assert.equal(turnOf(id)!.units, 2900, 'too soon after the last')
+  hub.setState(id, 'resting')
   hub.noteScreenTokens(id, 500)
   assert.equal(turnOf(id), undefined, 'out of a turn it’s nothing')
-  hub.setState(id, 'working', 'Thinking')
-  assert.equal(turnOf(id)!.tokens, null, 'a new turn starts with none')
+  hub.setState(id, 'busy', 'Thinking')
+  assert.equal(turnOf(id)!.units, null, 'a new turn starts with none')
   hub.noteScreenTokens(id, 1600, 16)
-  assert.equal(turnOf(id)!.tokens, null, 'a reading that says 16s, a moment into this turn, is the last turn’s')
+  assert.equal(turnOf(id)!.units, null, 'a reading that says 16s, a moment into this turn, is the last turn’s')
   hub.noteScreenTokens(id, 40, 0)
-  assert.equal(turnOf(id)!.tokens, 40)
+  assert.equal(turnOf(id)!.units, 40)
 })
 
 test('Codex’s count: its thread’s total less where the turn began', () => {
   const id = session('turn-codex')
-  hub.setState(id, 'working', 'Thinking')
+  hub.setState(id, 'busy', 'Thinking')
   hub.noteThreadOutput(id, 5000, 200)
-  assert.equal(turnOf(id)!.tokens, 200)
+  assert.equal(turnOf(id)!.units, 200)
   hub.noteThreadOutput(id, 5300, 300)
-  assert.equal(turnOf(id)!.tokens, 500)
-  hub.setState(id, 'idle')
-  hub.setState(id, 'working', 'Thinking')
-  assert.equal(turnOf(id)!.tokens, null)
+  assert.equal(turnOf(id)!.units, 500)
+  hub.setState(id, 'resting')
+  hub.setState(id, 'busy', 'Thinking')
+  assert.equal(turnOf(id)!.units, null)
   hub.noteThreadOutput(id, 5400, 100)
-  assert.equal(turnOf(id)!.tokens, 100)
+  assert.equal(turnOf(id)!.units, 100)
   hub.noteThreadOutput(id, Number.NaN, Number.NaN)
-  assert.equal(turnOf(id)!.tokens, 100, 'a report without the figure changes nothing')
+  assert.equal(turnOf(id)!.units, 100, 'a report without the figure changes nothing')
 })

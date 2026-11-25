@@ -41,7 +41,7 @@ async function reset() {
 /** A menu as the host's readMenu gives it, in the wire's names (change 7). */
 const BASE = { caret: 0, beyondShown: false, backOut: true, alternate: null, permission: null, pages: null, submit: null }
 
-test('change 5: a plain menu goes on the session masked; ref, caret, selected, pages.repliedTo and alternate.key as read', async () => {
+test('change 5: a plain menu goes on the session masked; ref, caret, selected, pages.repliedTo and alternate.field as read', async () => {
   const read = {
     ...BASE,
     ref: 'plain-SEKRETid1',
@@ -52,7 +52,7 @@ test('change 5: a plain menu goes on the session masked; ref, caret, selected, p
       { caption: 'Other', subline: null, selected: true },
     ],
     caret: 1,
-    alternate: { enter: 'select', key: 's', label: 'save SEKRETa1 for later' },
+    alternate: { submitKey: 'select', field: 's', caption: 'save SEKRETa1 for later' },
     pages: { captions: ['Step SEKRETs1', 'Two'], repliedTo: [true, false] },
   }
   reads(read)
@@ -71,7 +71,7 @@ test('change 5: a plain menu goes on the session masked; ref, caret, selected, p
       { caption: 'Other', subline: null, selected: true },
     ],
     caret: 1,
-    alternate: { enter: 'select', key: 's', label: 'save ••• for later' },
+    alternate: { submitKey: 'select', field: 's', caption: 'save ••• for later' },
     pages: { captions: ['Step •••', 'Two'], repliedTo: [true, false] },
     appearTime: m.appearTime,
   })
@@ -183,7 +183,7 @@ test('change 5: a menu with no marker goes on the session as read, plus appearTi
     mainText: ['Your next response will be slower'],
     alternatives: [{ caption: 'Yes', subline: 'use Opus', selected: false }, { caption: 'No', subline: null, selected: true }],
     caret: 1,
-    alternate: { enter: 'select', key: 's', label: 'save' },
+    alternate: { submitKey: 'select', field: 's', caption: 'save' },
     pages: { captions: ['One', 'Two'], repliedTo: [false, false] },
   }
   reads(read)

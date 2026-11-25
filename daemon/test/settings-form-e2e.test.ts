@@ -41,17 +41,17 @@ function doctor(doc: unknown): string[] {
 
 test('every value the form offers, the real Claude Code accepts', { skip }, async () => {
   writeFileSync(FILE, '{}')
-  const { rows } = await settingsForm('claude', noModels, dirs)
+  const { fields: rows } = await settingsForm('claude', noModels, dirs)
   // Its model's pick is empty with no list of Claude Code's here: what that list offers is default-model-e2e's.
-  const picks = rows.filter((r) => r.of?.length)
+  const picks = rows.filter((r) => r.choicesList?.length)
   assert.ok(picks.length >= 15, 'there are pickers to try')
-  const rounds = Math.max(...picks.map((r) => r.of!.length))
+  const rounds = Math.max(...picks.map((r) => r.choicesList!.length))
   for (let i = 0; i < rounds; i++) {
     const doc: Record<string, any> = {}
     for (const r of picks) {
-      const value = r.of![i % r.of!.length]!.value
-      if (r.key.startsWith('permissions.')) (doc.permissions ??= {})[r.key.split('.')[1]!] = value
-      else doc[r.key] = value
+      const value = r.choicesList![i % r.choicesList!.length]!.setTo
+      if (r.field.startsWith('permissions.')) (doc.permissions ??= {})[r.field.split('.')[1]!] = value
+      else doc[r.field] = value
     }
     assert.deepEqual(doctor(doc), [], `round ${i}`)
   }
@@ -71,8 +71,8 @@ test('what the form writes through the real writer, the real Claude Code reads a
     ['spinnerVerbs', { mode: 'append', verbs: ['Pondering'] }, false],
   ]
   for (const [key, value, confirm] of edits) {
-    const expected = (await settingsForm('claude', noModels, dirs)).hash
-    await changeFormSetting({ agent: 'claude', key, value, expected, confirm }, noModels, dirs)
+    const expected = (await settingsForm('claude', noModels, dirs)).digest
+    await changeFormSetting({ engine: 'claude', field: key, setTo: value, expected, sure: confirm }, noModels, dirs)
   }
   const doc = JSON.parse(readFileSync(FILE, 'utf8'))
   assert.equal(doc.cleanupPeriodDays, 60)

@@ -79,16 +79,16 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.id === id) as any
-const events = async (id: string) => ((await call('GET', `/v1/sessions/${id}/events`)).json?.events ?? []) as any[]
-const said = async (id: string) => (await events(id)).filter((e) => e.kind === 'user' || e.kind === 'assistant').map((e) => `${e.kind}: ${e.text}`)
-const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
+const said = async (id: string) => (await events(id)).filter((e) => e.category === 'user' || e.category === 'assistant').map((e) => `${e.category}: ${e.content}`)
+const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
 const replied = (id: string, words: string) => existsSync(fileOf(id)) && readFileSync(fileOf(id), 'utf8').includes(`Answer to: ${T} ${words}`)
-const atRest = (id: string) => view(id)?.state === 'idle'
+const atRest = (id: string) => view(id)?.condition === 'resting'
 
 /** Clear as the pop-up sends it: the prompt route, held if it must be, as the app's every send. */
 async function clear(id: string): Promise<{ status: number; json: any }> {
-  return call('POST', `/v1/sessions/${id}/prompt`, { text: '/clear', hold: true, clientId: 'clear-from-the-pop-up' })
+  return call('POST', `/api/chats/${id}/say`, { content: '/clear', park: true, sendRef: 'clear-from-the-pop-up' })
 }
 
 /** What a cleared card must show, and where the old conversation is. */
@@ -96,19 +96,19 @@ async function followed(old: string, to: string, oldWords: string[], oldTitle: s
   assert.notEqual(to, old, 'the answer names the session it goes on in, so the app goes there')
   await until('the new card', () => view(to) != null)
   // Claude Code logs the /clear as the new session's first line: wait for it, so the title below has seen it.
-  await until('the /clear in the new session', async () => (await events(to)).some((e) => e.kind === 'user' && e.text === '/clear'), 20_000)
+  await until('the /clear in the new session', async () => (await events(to)).some((e) => e.category === 'user' && e.content === '/clear'), 20_000)
   await sleep(1500)
   // The empty conversation: nothing of the old one; the /clear itself is its one line.
   const now = await said(to)
-  console.log('after Clear, the card', JSON.stringify({ title: view(to).title, state: view(to).state, events: (await events(to)).map((e) => [e.kind, e.text ?? e.command?.name ?? '']) }))
+  console.log('after Clear, the card', JSON.stringify({ title: view(to).heading, state: view(to).condition, events: (await events(to)).map((e) => [e.category, e.content ?? e.slashCall?.handle ?? '']) }))
   assert.deepEqual(now, ['user: /clear'], 'none of the old messages')
   // The card keeps the session's name until its first message names it: not "/clear", nor Claude Code's own
   // name for a session nothing has been said in.
-  assert.equal(view(to).title, oldTitle)
+  assert.equal(view(to).heading, oldTitle)
   // The old one is in History, its conversation whole.
-  await until('the old one in History', () => view(old)?.state === 'ended', 20_000)
+  await until('the old one in History', () => view(old)?.condition === 'over', 20_000)
   assert.deepEqual((await said(old)).filter((s) => s.startsWith('user:')), oldWords.map((w) => `user: ${T} ${w}`))
-  console.log('the old card', JSON.stringify({ title: view(old).title, state: view(old).state }))
+  console.log('the old card', JSON.stringify({ title: view(old).heading, state: view(old).condition }))
 }
 
 test('Clear in a shared terminal: the card goes on empty in the same terminal, and the old conversation is in History', { skip, timeout: 240_000 }, async () => {
@@ -119,28 +119,28 @@ test('Clear in a shared terminal: the card goes on empty in the same terminal, a
     return termOf(id) != null && atRest(id)
   })
   const term = termOf(id)!
-  const oldTitle = view(id).title
+  const oldTitle = view(id).heading
   await sleep(600)
 
   const r = await clear(id)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const to = r.json.session.id as string
+  const to = r.json.chat.ref as string
   assert.equal(termOf(to), term, 'the same terminal runs the cleared session')
   await followed(id, to, ['first words'], oldTitle)
-  assert.equal(view(id).title, oldTitle, 'the old one keeps its title in History')
-  assert.equal(view(id).term, null, 'and has no terminal now')
-  const emptyTitle = view(to).title
+  assert.equal(view(id).heading, oldTitle, 'the old one keeps its title in History')
+  assert.equal(view(id).tty, null, 'and has no terminal now')
+  const emptyTitle = view(to).heading
 
   // It carries on here: a message goes into the cleared session, which takes its title from it.
   await until('the cleared session at rest', () => atRest(to))
-  const next = await call('POST', `/v1/sessions/${id}/prompt`, { text: `${T} after the clear`, hold: true })
+  const next = await call('POST', `/api/chats/${id}/say`, { content: `${T} after the clear`, park: true })
   assert.equal(next.status, 200, JSON.stringify(next.json))
-  assert.equal(next.json.session.id, to, 'a send to the old id within the window goes on in the cleared one')
+  assert.equal(next.json.chat.ref, to, 'a send to the old id within the window goes on in the cleared one')
   await until('its reply', () => replied(to, 'after the clear'))
   await until('the reply on the card', async () => (await said(to)).includes(`assistant: Answer to: ${T} after the clear`), 15_000)
   assert.deepEqual((await said(to)).filter((s) => s.includes(T)), [`user: ${T} after the clear`, `assistant: Answer to: ${T} after the clear`])
-  console.log('titles', JSON.stringify({ old: oldTitle, empty: emptyTitle, afterAMessage: view(to).title }))
-  assert.equal(view(to).title, `${T} after the clear`, 'named by its first message, as any session')
+  console.log('titles', JSON.stringify({ old: oldTitle, empty: emptyTitle, afterAMessage: view(to).heading }))
+  assert.equal(view(to).heading, `${T} after the clear`, 'named by its first message, as any session')
 })
 
 test('Clear in a claude agents job: the card goes on empty in the same job, and the old conversation is in History', { skip, timeout: 240_000 }, async () => {
@@ -149,15 +149,15 @@ test('Clear in a claude agents job: the card goes on empty in the same job, and 
   await until('its first reply', () => replied(id, 'job words'))
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null && atRest(id))
   const job = hub.agentJobOf(id)
-  const oldTitle = view(id).title
+  const oldTitle = view(id).heading
   await sleep(800)
 
   const r = await clear(id)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  let to = r.json.session.id as string
+  let to = r.json.chat.ref as string
   // A job is typed into through `claude attach`; its list names the session it runs next.
-  if (to === id) await until('the job to run the cleared session', () => hub.listSessions().some((s: any) => s.id !== id && hub.agentJobOf(s.id) === job && (to = s.id)))
+  if (to === id) await until('the job to run the cleared session', () => hub.listSessions().some((s: any) => s.ref !== id && hub.agentJobOf(s.ref) === job && (to = s.ref)))
   assert.equal(hub.agentJobOf(to), job, 'the same job runs the cleared session')
   await followed(id, to, ['job words'], oldTitle)
-  assert.equal(view(id).title, oldTitle, 'the old one keeps its title in History')
+  assert.equal(view(id).heading, oldTitle, 'the old one keeps its title in History')
 })

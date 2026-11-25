@@ -27,7 +27,7 @@ describe('rule 1: never typed into a terminal that shows another session', () =>
     st.addSession({ ref: 's1', llm: 'old' })
     st.managed.set('s1', { id: 's1', cwd: '/x', providerId: 'anthropic', model: 'old', permissionMode: 'default', createdAt: 1 })
     st.terms.set('s1', 't1'); st.drifted.add('t1')
-    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', 'The terminal shows another session. Try again in a moment.', { reason: 'terminal_busy' })
+    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', 'The terminal shows another session. Try again in a moment.', { obstacle: 'tty_occupied' })
     typedNothing(); recordedNothing('s1')
     assert.equal(st.sessions.get('s1')!.llm, 'old')
   })
@@ -39,13 +39,13 @@ describe('rule 1: never typed into a terminal that shows another session', () =>
       st.terms.set('s1', 't1'); st.drifted.add('t1')
       const r = await door.send('POST', '/api/chats/s1/depth', { depth: 'high' })
       assert.equal(r.status, 409)
-      assert.deepEqual(r.body, { refusal: { cause: 'occupied', sentence: 'The terminal shows another session. Try again in a moment.', reason: 'terminal_busy' } })
+      assert.deepEqual(r.body, { refusal: { cause: 'occupied', sentence: 'The terminal shows another session. Try again in a moment.', obstacle: 'tty_occupied' } })
       typedNothing(); recordedNothing('s1')
     } finally { await door.close() }
   })
   test('a job whose terminal did not open: model and effort refused, nothing typed', async () => {
     st.addSession({ ref: 's1' })
-    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }, null, true), 409, 'occupied', 'The background session didn’t open. Try again in a moment.', { reason: 'terminal_busy' })
+    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }, null, true), 409, 'occupied', 'The background session didn’t open. Try again in a moment.', { obstacle: 'tty_occupied' })
     const { openDoor } = await import('./send-http.ts')
     const door = await openDoor(sx.routes)
     try {
@@ -53,7 +53,7 @@ describe('rule 1: never typed into a terminal that shows another session', () =>
       st.host.attachAgentsTerm = async () => null
       const r = await door.send('POST', '/api/chats/s1/depth', { depth: 'high' })
       assert.equal(r.status, 409)
-      assert.equal(r.body.refusal.cause, 'occupied'); assert.equal(r.body.refusal.reason, 'terminal_busy')
+      assert.equal(r.body.refusal.cause, 'occupied'); assert.equal(r.body.refusal.obstacle, 'tty_occupied')
       assert.equal(r.body.refusal.sentence, 'The background session didn’t open. Try again in a moment.')
     } finally { await door.close() }
     typedNothing(); recordedNothing('s1')
@@ -82,13 +82,13 @@ describe('rule 2: never typed while Claude waits on the person', () => {
   test('the model and the effort are refused and nothing typed or recorded', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1'); st.pending.add('s1')
     st.managed.set('s1', { id: 's1', cwd: '/x', providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: 1 })
-    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', 'Claude is waiting for your answer. Answer it first, then change the model.', { reason: 'needs_answer' })
+    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'occupied', 'Claude is waiting for your answer. Answer it first, then change the model.', { obstacle: 'permit_open' })
     const { openDoor } = await import('./send-http.ts')
     const door = await openDoor(sx.routes)
     try {
       const r = await door.send('POST', '/api/chats/s1/depth', { depth: 'low' })
       assert.equal(r.status, 409)
-      assert.deepEqual(r.body.refusal, { cause: 'occupied', sentence: 'Claude is waiting for your answer. Answer it first, then change the effort.', reason: 'needs_answer' })
+      assert.deepEqual(r.body.refusal, { cause: 'occupied', sentence: 'Claude is waiting for your answer. Answer it first, then change the effort.', obstacle: 'permit_open' })
     } finally { await door.close() }
     typedNothing(); recordedNothing('s1')
   })
@@ -240,9 +240,9 @@ describe('rule 6: money', () => {
 
 describe('rule 7: Claude Code’s own question', () => {
   const cases = [
-    { name: 'stuck', at: { stuck: true, answered: null }, confirm: false, code: 'occupied', model: 'Claude Code’s question about switching models didn’t close. Answer it in the terminal.', effort: 'Claude Code’s question about changing the effort level didn’t close. Answer it in the terminal.', extra: { reason: 'waiting' } },
-    { name: 'answered in the terminal first', at: { answered: null }, confirm: false, code: 'occupied', model: 'Claude Code’s question about switching models was answered in the terminal first. The model shows what it did in a moment.', effort: 'Claude Code’s question about changing the effort level was answered in the terminal first. The effort shows what it did in a moment.', extra: { reason: 'terminal_busy' } },
-    { name: 'no although confirmed', at: { answered: 'no' }, confirm: true, code: 'occupied', model: 'Claude Code’s question about switching models didn’t take Yes, so the model stays as it was. Try again in a moment.', effort: 'Claude Code’s question about changing the effort level didn’t take Yes, so the effort stays as it was. Try again in a moment.', extra: { reason: 'terminal_busy' } },
+    { name: 'stuck', at: { stuck: true, answered: null }, confirm: false, code: 'occupied', model: 'Claude Code’s question about switching models didn’t close. Answer it in the terminal.', effort: 'Claude Code’s question about changing the effort level didn’t close. Answer it in the terminal.', extra: { obstacle: 'dialog_open' } },
+    { name: 'answered in the terminal first', at: { answered: null }, confirm: false, code: 'occupied', model: 'Claude Code’s question about switching models was answered in the terminal first. The model shows what it did in a moment.', effort: 'Claude Code’s question about changing the effort level was answered in the terminal first. The effort shows what it did in a moment.', extra: { obstacle: 'tty_occupied' } },
+    { name: 'no although confirmed', at: { answered: 'no' }, confirm: true, code: 'occupied', model: 'Claude Code’s question about switching models didn’t take Yes, so the model stays as it was. Try again in a moment.', effort: 'Claude Code’s question about changing the effort level didn’t take Yes, so the effort stays as it was. Try again in a moment.', extra: { obstacle: 'tty_occupied' } },
     { name: 'no', at: { answered: 'no' }, confirm: false, code: 'confirm_switch', model: 'Claude Code asked before switching, and the model stays as it was: Switch model? This clears the cache. Costs go up! Really?', effort: 'Claude Code asked before changing the effort, and the effort stays as it was: Switch model? This clears the cache. Costs go up! Really?', extra: { heading: 'Switch model?', caution: ['This clears the cache', 'Costs go up!', 'Really?'] } },
   ] as const
   for (const c of cases) {
@@ -288,34 +288,34 @@ describe('rule 7: Claude Code’s own question', () => {
 describe('rule 8: attachments are only the server’s own', () => {
   test('outside attachDir, .. escapes, a missing file, 11 files and a non-array are refused', () => {
     const good = st.attachment('a.txt')
-    assert.deepEqual(sx.attachedFiles({ attachments: [good] }), [good])
+    assert.deepEqual(sx.attachedFiles({ uploads: [good] }), [good])
     const outside = join(st.dir, 'outside.txt'); writeFileSync(outside, 'x')
-    const gone = (p: unknown) => assert.throws(() => sx.attachedFiles({ attachments: [p] }), (e: any) => e.status === 410 && e.code === 'upload_missing' && e.message === 'An attached file is no longer on the Mac. Attach it again.')
+    const gone = (p: unknown) => assert.throws(() => sx.attachedFiles({ uploads: [p] }), (e: any) => e.status === 410 && e.code === 'upload_missing' && e.message === 'An attached file is no longer on the Mac. Attach it again.')
     gone(outside)
     gone(st.host.attachDir + '/../outside.txt')
     gone(st.host.attachDir + '/nope.txt')
     gone(st.host.attachDir)
     gone(st.host.attachDir + '-evil/x')
     const bad = (b: unknown) => assert.throws(() => sx.attachedFiles(b), (e: any) => e.status === 400 && e.code === 'upload_list_wrong' && e.message === 'Attach up to 10 files.')
-    bad({ attachments: Array.from({ length: 11 }, () => good) })
-    bad({ attachments: good })
-    bad({ attachments: { 0: good } })
-    bad({ attachments: [42] })
-    assert.deepEqual(sx.attachedFiles({ attachments: Array.from({ length: 10 }, () => good) }).length, 10)
+    bad({ uploads: Array.from({ length: 11 }, () => good) })
+    bad({ uploads: good })
+    bad({ uploads: { 0: good } })
+    bad({ uploads: [42] })
+    assert.deepEqual(sx.attachedFiles({ uploads: Array.from({ length: 10 }, () => good) }).length, 10)
     assert.deepEqual(sx.attachedFiles({}), [])
-    assert.deepEqual(sx.attachedFiles({ attachments: null }), [])
+    assert.deepEqual(sx.attachedFiles({ uploads: null }), [])
   })
   test('a link inside attachDir is judged by its path as uploaded, not followed', () => {
     const outside = join(st.dir, 'secret'); writeFileSync(outside, 's')
     const link = join(st.host.attachDir, 'link'); symlinkSync(outside, link)
-    assert.deepEqual(sx.attachedFiles({ attachments: [link] }), [link])
+    assert.deepEqual(sx.attachedFiles({ uploads: [link] }), [link])
     const sub = join(st.host.attachDir, 'deep', 'er'); mkdirSync(sub, { recursive: true }); writeFileSync(join(sub, 'f'), 'x')
-    assert.deepEqual(sx.attachedFiles({ attachments: [join(sub, 'f')] }), [join(sub, 'f')])
+    assert.deepEqual(sx.attachedFiles({ uploads: [join(sub, 'f')] }), [join(sub, 'f')])
   })
   test('a known path that has gone is kept for an edit', () => {
     const p = join(st.host.attachDir, 'was-here.txt')
-    assert.deepEqual(sx.attachedFiles({ attachments: [p] }, [p]), [p])
-    assert.throws(() => sx.attachedFiles({ attachments: [p] }), (e: any) => e.code === 'upload_missing')
+    assert.deepEqual(sx.attachedFiles({ uploads: [p] }, [p]), [p])
+    assert.throws(() => sx.attachedFiles({ uploads: [p] }), (e: any) => e.code === 'upload_missing')
   })
 })
 
@@ -385,11 +385,11 @@ describe('rule 10: one send per clientId', () => {
     const door = await openDoor(sx.routes)
     try {
       const [a, b] = await Promise.all([
-        door.send('POST', '/api/chats/s1/say', { text: 'hi', clientId: 'abc' }),
-        door.send('POST', '/api/chats/s1/say', { text: 'hi', clientId: 'abc' }),
+        door.send('POST', '/api/chats/s1/say', { content: 'hi', sendRef: 'abc' }),
+        door.send('POST', '/api/chats/s1/say', { content: 'hi', sendRef: 'abc' }),
       ])
       assert.equal(a.status, 200); assert.equal(b.status, 200)
-      await door.send('POST', '/api/chats/s1/say', { text: 'hi', clientId: 'abc' })
+      await door.send('POST', '/api/chats/s1/say', { content: 'hi', sendRef: 'abc' })
     } finally { await door.close() }
     assert.equal(st.called('typeInto').length, 1)
   })

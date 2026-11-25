@@ -43,7 +43,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 // No hooks reach the owner's Claude Code or this daemon: the registry and the screen say the rest.
 const QUIET = ['--settings', '{"disableAllHooks":true}']
 
-const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.state, s.model])) })
+const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.condition, s.llm])) })
 const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
@@ -73,34 +73,34 @@ const screen = async (tid: string) => (await terms.termScreen(tid))?.text ?? ''
  * nothing said since, isn't asked about (Claude Code remembers the yes until there's output again).
  */
 async function goThrough(id: string, label: string): Promise<void> {
-  const before = hub.getSession(id)!.model
+  const before = hub.getSession(id)!.llm
   const t0 = Date.now()
-  const asked = await call('POST', `/v1/sessions/${id}/model`, { model: 'opus' })
-  console.log(`${label}: /model opus: ${asked.status} ${asked.json?.error?.code ?? ''} in ${Date.now() - t0} ms`)
+  const asked = await call('POST', `/api/chats/${id}/llm`, { llm: 'opus' })
+  console.log(`${label}: /model opus: ${asked.status} ${asked.json?.refusal?.cause ?? ''} in ${Date.now() - t0} ms`)
   assert.equal(asked.status, 409, `${label}: ${JSON.stringify(asked.json)}`)
-  assert.equal(asked.json.error.code, 'confirm_switch')
-  assert.equal(asked.json.error.title, 'Switch model?')
-  assert.deepEqual(asked.json.error.warning, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.'])
+  assert.equal(asked.json.refusal.cause, 'confirm_switch')
+  assert.equal(asked.json.refusal.heading, 'Switch model?')
+  assert.deepEqual(asked.json.refusal.caution, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.'])
   const tid = terms.termOf(id)!
   const after = await screen(tid)
   assert.equal(switchDialogOf(after.split('\n')), null, `${label}: the dialog closed`)
   assert.match(after, /Kept model as/, `${label}: Claude Code kept its model`)
-  assert.equal(hub.getSession(id)!.model, before, `${label}: nothing recorded`)
+  assert.equal(hub.getSession(id)!.llm, before, `${label}: nothing recorded`)
 
   const t1 = Date.now()
-  const yes = await call('POST', `/v1/sessions/${id}/model`, { model: 'opus', confirmSwitch: true })
+  const yes = await call('POST', `/api/chats/${id}/llm`, { llm: 'opus', confirmSwitch: true })
   console.log(`${label}: /model opus, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
-  assert.equal(yes.json.session.model, 'claude-opus-5-5')
+  assert.equal(yes.json.chat.llm, 'claude-opus-5-5')
   assert.equal(switchDialogOf((await screen(terms.termOf(id)!)).split('\n')), null)
   // Through `claude attach` its line can come a frame after the dialog has gone (seen once on a job, 2.1.322).
   await until(`${label}: Claude Code to say it switched`, async () => /Set model to Opus 5\.5/.test(await screen(terms.termOf(id)!)), 5000)
 
   const t2 = Date.now()
-  const again = await call('POST', `/v1/sessions/${id}/model`, { model: 'sonnet' })
+  const again = await call('POST', `/api/chats/${id}/llm`, { llm: 'sonnet' })
   console.log(`${label}: /model sonnet, nothing said since: ${again.status} in ${Date.now() - t2} ms`)
   assert.equal(again.status, 200, `${label}: ${JSON.stringify(again.json)}`)
-  assert.equal(again.json.session.model, 'claude-sonnet-4-5')
+  assert.equal(again.json.chat.llm, 'claude-sonnet-4-5')
 }
 
 test('real Claude Code asks "Switch model?" after a reply: refused with its words, then switched once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
@@ -110,14 +110,14 @@ test('real Claude Code asks "Switch model?" after a reply: refused with its word
   settings.claudeAgents = false
   const term = terms.createSharedSession({ cwd: proj, model: 'sonnet', prompt: '[Hypernova test] a terminal', extraArgs: QUIET })
   await until('its terminal', () => terms.termOf(term) != null)
-  await until('the reply', () => hub.view(hub.getSession(term)!).state === 'idle' && !!hub.view(hub.getSession(term)!).lastText, 60_000)
+  await until('the reply', () => hub.view(hub.getSession(term)!).condition === 'resting' && !!hub.view(hub.getSession(term)!).latestWords, 60_000)
   await until('its box', async () => (await screen(terms.termOf(term)!)).split('\n').some((l) => l.trim() === '❯'), 30_000)
   await goThrough(term, 'terminal')
 
   settings.claudeAgents = true
   const job = await terms.createAgentsSession({ cwd: proj, model: 'sonnet', prompt: '[Hypernova test] a job', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
-  await until('the job’s reply', () => hub.view(hub.getSession(job)!).state === 'idle' && !!hub.view(hub.getSession(job)!).lastText, 60_000)
+  await until('the job’s reply', () => hub.view(hub.getSession(job)!).condition === 'resting' && !!hub.view(hub.getSession(job)!).latestWords, 60_000)
   await goThrough(job, 'job')
 })
 
@@ -127,35 +127,35 @@ test('real Claude Code asks "Switch model?" after a reply: refused with its word
  * then is it recorded; another right after, with nothing said since, isn't asked about.
  */
 async function goThroughEffort(id: string, label: string): Promise<void> {
-  const before = hub.getSession(id)!.effort
+  const before = hub.getSession(id)!.depth
   const t0 = Date.now()
-  const asked = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'low' })
-  console.log(`${label}: /effort low: ${asked.status} ${asked.json?.error?.code ?? ''} in ${Date.now() - t0} ms`)
+  const asked = await call('POST', `/api/chats/${id}/depth`, { depth: 'low' })
+  console.log(`${label}: /effort low: ${asked.status} ${asked.json?.refusal?.cause ?? ''} in ${Date.now() - t0} ms`)
   const tid = terms.termOf(id)!
   const after = await screen(tid)
   assert.equal(asked.status, 409, `${label}: ${JSON.stringify(asked.json)}\n${after}`)
-  assert.equal(asked.json.error.code, 'confirm_switch')
-  assert.equal(asked.json.error.title, 'Change effort level?')
-  assert.deepEqual(asked.json.error.warning, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current effort level. Switching to low means the full history gets re-read.'])
+  assert.equal(asked.json.refusal.cause, 'confirm_switch')
+  assert.equal(asked.json.refusal.heading, 'Change effort level?')
+  assert.deepEqual(asked.json.refusal.caution, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current effort level. Switching to low means the full history gets re-read.'])
   assert.equal(switchDialogOf(after.split('\n'), 'effort'), null, `${label}: the dialog closed`)
   assert.match(after, /Kept effort level as high/, `${label}: Claude Code kept its effort`)
-  assert.equal(hub.getSession(id)!.effort, before, `${label}: nothing recorded`)
+  assert.equal(hub.getSession(id)!.depth, before, `${label}: nothing recorded`)
 
   const t1 = Date.now()
-  const yes = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'low', confirmSwitch: true })
+  const yes = await call('POST', `/api/chats/${id}/depth`, { depth: 'low', confirmSwitch: true })
   console.log(`${label}: /effort low, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
-  assert.equal(yes.json.effort, 'low')
-  assert.equal(hub.getSession(id)!.effort, 'low')
+  assert.equal(yes.json.depth, 'low')
+  assert.equal(hub.getSession(id)!.depth, 'low')
   assert.equal(switchDialogOf((await screen(terms.termOf(id)!)).split('\n'), 'effort'), null)
   // Through `claude attach` its line can come a frame after the dialog has gone.
   await until(`${label}: Claude Code to say it changed it`, async () => /Set effort level to low/.test(await screen(terms.termOf(id)!)), 5000)
 
   const t2 = Date.now()
-  const again = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'medium' })
+  const again = await call('POST', `/api/chats/${id}/depth`, { depth: 'medium' })
   console.log(`${label}: /effort medium, nothing said since: ${again.status} in ${Date.now() - t2} ms`)
   assert.equal(again.status, 200, `${label}: ${JSON.stringify(again.json)}`)
-  assert.equal(again.json.effort, 'medium')
+  assert.equal(again.json.depth, 'medium')
 }
 
 test('real Claude Code asks "Change effort level?" after a reply: refused with its words, then changed once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
@@ -167,13 +167,13 @@ test('real Claude Code asks "Change effort level?" after a reply: refused with i
   settings.claudeAgents = false
   const term = terms.createSharedSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a terminal', extraArgs: QUIET })
   await until('its terminal', () => terms.termOf(term) != null)
-  await until('the reply', () => hub.view(hub.getSession(term)!).state === 'idle' && !!hub.view(hub.getSession(term)!).lastText, 60_000)
+  await until('the reply', () => hub.view(hub.getSession(term)!).condition === 'resting' && !!hub.view(hub.getSession(term)!).latestWords, 60_000)
   await until('its box', async () => (await screen(terms.termOf(term)!)).split('\n').some((l) => l.trim() === '❯'), 30_000)
   await goThroughEffort(term, 'terminal')
 
   settings.claudeAgents = true
   const job = await terms.createAgentsSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a job', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
-  await until('the job’s reply', () => hub.view(hub.getSession(job)!).state === 'idle' && !!hub.view(hub.getSession(job)!).lastText, 60_000)
+  await until('the job’s reply', () => hub.view(hub.getSession(job)!).condition === 'resting' && !!hub.view(hub.getSession(job)!).latestWords, 60_000)
   await goThroughEffort(job, 'job')
 })

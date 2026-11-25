@@ -48,7 +48,7 @@ const until = waiter({ ms: 60_000, every: 150 })
 const transcript = (id: string) => {
   const r = hub.getSession(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.cwd, id)
+  const p = hub.transcriptPathFor(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => transcript(id).includes(CANNED)
@@ -77,20 +77,20 @@ after(async () => {
 
 /** Asks [question] as the phone does and waits for the daemon's reading; the panel as it was read, for the record. */
 async function ask(id: string, question: string, name: string): Promise<void> {
-  await until('the session at rest', () => hub.getSession(id)?.state === 'idle')
+  await until('the session at rest', () => hub.getSession(id)?.condition === 'resting')
   await sleep(800)
   const a = await askAside(id, question)
-  assert.equal(a.state, 'asking')
+  assert.equal(a.condition, 'thinking_it_over')
   let panel = ''
   await until('the answer read off the panel', async () => {
     const tid = termOf(id)
     const s = tid ? await termScreen(tid) : null
     if (s && readAside(s.text, question)?.state === 'answered') panel = s.text
-    return asideOf(id)?.state !== 'asking'
+    return asideOf(id)?.condition !== 'thinking_it_over'
   }, 45_000)
   const got = asideOf(id)!
-  assert.equal(got.state, 'answered', `${JSON.stringify(got)}\n${panel}`)
-  assert.equal(got.answer, SIDE)
+  assert.equal(got.condition, 'replied', `${JSON.stringify(got)}\n${panel}`)
+  assert.equal(got.explanation, SIDE)
   if (dump && panel) {
     mkdirSync(dump, { recursive: true })
     writeFileSync(join(dump, `${name}.txt`), panel)

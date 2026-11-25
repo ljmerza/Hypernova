@@ -88,8 +88,8 @@ test('judgeRule says what `claude doctor` says it skips', { skip, timeout: 90_00
 test('what a client adds is what Claude Code does: Allow runs, Deny refuses, Ask asks', { skip, timeout: 120_000 }, async () => {
   assert.equal(await oneCall({}), 'asked')
   rmSync(SETTINGS)
-  const add = (list: string, text: string, expected: string | null) => changeRule({ agent: 'claude', rule: { op: 'add', list, text }, expected, confirmed: true }, { claude: CLAUDE })
-  const a = add('allow', `Bash(${CMD})`, null)
+  const add = (list: string, text: string, expected: string | null) => changeRule({ engine: 'claude', policy: { operation: 'insert', pile: list, content: text }, expected, userSure: true }, { claude: CLAUDE })
+  const a = add('grant', `Bash(${CMD})`, null)
   const run = async () => {
     plan = [bash(CMD)]
     results = []
@@ -97,9 +97,9 @@ test('what a client adds is what Claude Code does: Allow runs, Deny refuses, Ask
     return results[0] ?? ''
   }
   assert.match(await run(), /completed with no output/)
-  const b = add('ask', `Bash(${CMD})`, a.hash)
+  const b = add('confirm_each', `Bash(${CMD})`, a.digest)
   assert.match(await run(), /haven.t granted|requires approval/)
-  add('deny', `Bash(${CMD})`, b.hash)
+  add('refuse', `Bash(${CMD})`, b.digest)
   assert.match(await run(), /has been denied/)
   assert.deepEqual(JSON.parse(readFileSync(SETTINGS, 'utf8')).permissions, { allow: [`Bash(${CMD})`], ask: [`Bash(${CMD})`], deny: [`Bash(${CMD})`] })
 })
@@ -145,14 +145,14 @@ test('a running session takes a rule change at its next call, within seconds', {
     await sleep(1000)
     const hash = (await import('node:crypto')).createHash('sha256').update(readFileSync(SETTINGS)).digest('hex')
     // Through the real writer, so through its rename.
-    const off = changeRule({ agent: 'claude', rule: { op: 'delete', list: 'allow', index: 0 }, expected: hash }, { claude: CLAUDE })
+    const off = changeRule({ engine: 'claude', policy: { operation: 'delete', pile: 'grant', position: 0 }, expected: hash }, { claude: CLAUDE })
     await sleep(4000)
     assert.equal(await turn(), 'asked', 'taken off Allow')
-    const on = changeRule({ agent: 'claude', rule: { op: 'add', list: 'allow', text: `Bash(${CMD})` }, expected: off.hash, confirmed: true }, { claude: CLAUDE })
+    const on = changeRule({ engine: 'claude', policy: { operation: 'insert', pile: 'grant', content: `Bash(${CMD})` }, expected: off.digest, userSure: true }, { claude: CLAUDE })
     await sleep(4000)
     assert.equal(await turn(), 'ran', 'put back on Allow')
     await sleep(1000)
-    changeRule({ agent: 'claude', rule: { op: 'add', list: 'deny', text: `Bash(${CMD})` }, expected: on.hash }, { claude: CLAUDE })
+    changeRule({ engine: 'claude', policy: { operation: 'insert', pile: 'refuse', content: `Bash(${CMD})` }, expected: on.digest }, { claude: CLAUDE })
     await sleep(4000)
     assert.equal(await turn(), 'denied', 'added to Deny')
   } finally {

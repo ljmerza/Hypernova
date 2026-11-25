@@ -91,14 +91,14 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const idle = (id: string) => hub.view(hub.getSession(id)!).state === 'idle' && !!hub.view(hub.getSession(id)!).lastText
+const idle = (id: string) => hub.view(hub.getSession(id)!).condition === 'resting' && !!hub.view(hub.getSession(id)!).latestWords
 /** The model the main request carrying [marker] named. */
 async function modelOf(marker: string): Promise<string> {
   await until(`a request for ${marker}`, () => asked.some((a) => a.text.includes(marker)), 60_000)
   return asked.find((a) => a.text.includes(marker))!.model
 }
 async function say(id: string, marker: string): Promise<string> {
-  const r = await call('POST', `/v1/sessions/${id}/prompt`, { text: `[Hypernova test] ${marker}` })
+  const r = await call('POST', `/api/chats/${id}/say`, { content: `[Hypernova test] ${marker}` })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const model = await modelOf(marker)
   await until(`${marker}: idle`, () => idle(id), 60_000)
@@ -106,8 +106,8 @@ async function say(id: string, marker: string): Promise<string> {
 }
 /** The phone's switch: Switch on Claude Code's question, if it asks. */
 async function phoneSwitch(id: string, model: string): Promise<void> {
-  let r = await call('POST', `/v1/sessions/${id}/model`, { model })
-  if (r.status === 409 && r.json?.error?.code === 'confirm_switch') r = await call('POST', `/v1/sessions/${id}/model`, { model, confirmSwitch: true })
+  let r = await call('POST', `/api/chats/${id}/llm`, { llm: model })
+  if (r.status === 409 && r.json?.refusal?.cause === 'confirm_switch') r = await call('POST', `/api/chats/${id}/llm`, { llm: model, confirmSwitch: true })
   assert.equal(r.status, 200, JSON.stringify(r.json))
 }
 const logText = () => {
@@ -136,7 +136,7 @@ test('a phone switch leaves the default model where the owner set it: the sessio
 
   // Settings changed in between, to the very model the switch picks: his change stands.
   defaultKeeper.testHooks.afterNote = async () => {
-    const r = await call('PUT', '/v1/agents/settings', { agent: 'claude', key: 'model', value: 'haiku', expected: hashNow() })
+    const r = await call('PUT', '/api/engines/preferences', { engine: 'claude', field: 'model', setTo: 'haiku', expected: hashNow() })
     assert.equal(r.status, 200, JSON.stringify(r.json))
   }
   try {
@@ -148,7 +148,7 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   assert.equal(saved(), 'haiku', 'the owner’s Settings change stands')
   assert.match(logText(), /model default left as changed/)
   // The owner puts his default back.
-  const back = await call('PUT', '/v1/agents/settings', { agent: 'claude', key: 'model', value: 'sonnet', expected: hashNow() })
+  const back = await call('PUT', '/api/engines/preferences', { engine: 'claude', field: 'model', setTo: 'sonnet', expected: hashNow() })
   assert.equal(back.status, 200, JSON.stringify(back.json))
 
   // The session stays on its pick, now and a while later.

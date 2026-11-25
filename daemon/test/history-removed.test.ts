@@ -44,15 +44,15 @@ const { continuedIn, offeredByResume, offeredFromText } = await import('../src/r
 test('sessions deleted before the upgrade show in History, each ended and titled, and the file is left as it was', async () => {
   const before = readFileSync(FILE, 'utf8')
   hub.discover()
-  assert.equal(hub.getSession('gone-recent')?.state, 'ended', 'from the start’s look')
+  assert.equal(hub.getSession('gone-recent')?.condition, 'over', 'from the start’s look')
   await hub.discoverOlder()
   for (const id of ['gone-recent', 'gone-old', 'gone-print']) {
-    assert.equal(hub.getSession(id)?.state, 'ended', id)
-    assert.equal(hub.getSession(id)?.title, `Words of ${id}`)
-    assert.equal(hub.view(hub.getSession(id)!).endedBy, null, 'not kept on Home as one a restart cut short')
+    assert.equal(hub.getSession(id)?.condition, 'over', id)
+    assert.equal(hub.getSession(id)?.heading, `Words of ${id}`)
+    assert.equal(hub.view(hub.getSession(id)!).closedBy, null, 'not kept on Home as one a restart cut short')
   }
   assert.equal(hub.getSession('gone-no-transcript'), undefined, 'nothing to show of one with no transcript')
-  assert.equal(hub.getSession('kept-old')?.state, 'ended', 'what /resume would offer, from long ago')
+  assert.equal(hub.getSession('kept-old')?.condition, 'over', 'what /resume would offer, from long ago')
   assert.equal(hub.getSession('rewound-old'), undefined, 'a transcript a rewind replaced stays hidden')
   assert.equal(readFileSync(FILE, 'utf8'), before, 'an upgrade alone changes nothing in it')
 })
@@ -63,10 +63,10 @@ test('resuming takes its line out; the others’ stay', () => {
   const left = JSON.parse(readFileSync(FILE, 'utf8'))
   assert.deepEqual(Object.keys(left).sort(), ['gone-no-transcript', 'gone-print', 'gone-recent'])
   assert.deepEqual(left['gone-recent'], { at: AT, pid: 123 })
-  hub.upsertSession('gone-old', { state: 'idle' })
-  assert.equal(hub.getSession('gone-old')?.state, 'idle', 'runs like any other')
-  hub.upsertSession('gone-recent', { state: 'idle' })
-  assert.equal(hub.getSession('gone-recent')?.state, 'ended', 'one still removed doesn’t')
+  hub.upsertSession('gone-old', { condition: 'resting' })
+  assert.equal(hub.getSession('gone-old')?.condition, 'resting', 'runs like any other')
+  hub.upsertSession('gone-recent', { condition: 'resting' })
+  assert.equal(hub.getSession('gone-recent')?.condition, 'over', 'one still removed doesn’t')
 })
 
 test('what /resume offers, and what it passes over, as Claude Code 2.1.316 decides', () => {

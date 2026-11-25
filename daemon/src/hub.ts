@@ -12,7 +12,7 @@ import { dbg } from './debug-log.ts'
 import { postOut } from './posts.ts'
 import { questionWords } from './question-words.ts'
 import { CLAUDE_DIR, installedClaudeVersion, log, outdatedClaude, projectNameOf, projectSlug, tail, trimText } from './util.ts'
-import { fallbackTitle, feedLine, flushAbsorbed, isLauncher, maskSecrets, newParseState, newToolEvent, queueNow, queueView, squash, turnOutput, type Ev, type ParseState, type QueuedPrompt, type ToolEv } from './normalize.ts'
+import { fallbackTitle, feedLine, flushAbsorbed, isLauncher, maskSecrets, newParseState, newToolEvent, queueNow, queueView, squash, turnOutput, type Ev, type ParseState, type ToolEv } from './normalize.ts'
 import { rateFor, recordReading, type Rate } from './usage-rate.ts'
 import { chartsAfterLine, noteChartCall } from './charts.ts'
 import { applyLinks, backgroundRunning, endSessionAgents, launchedInBackground, noteProcess } from './agents.ts'
@@ -63,16 +63,15 @@ type ResumeHooks = {
 }
 
 /** A session as clients receive it, with the daemon's own types for what the records piece passes through. */
-export type Session = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'upcoming' | 'parked' | 'todo'> & {
+export type Session = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo'> & {
   tty: TermView | null
   dialog: Menu | null
   heldUp: Blocked | null
-  upcoming: QueuedPrompt[]
   parked?: HeldView[]
   todo: TodoNow | null
 }
 /** A session's record: what a client sees of it, its transcript as read so far, its process. */
-type Rec = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'upcoming' | 'parked' | 'todo' | 'parse'> & Pick<Session, 'tty' | 'dialog' | 'heldUp' | 'upcoming'> & { todo?: TodoNow | null; parse: ParseState | null }
+type Rec = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo' | 'parse'> & Pick<Session, 'tty' | 'dialog' | 'heldUp'> & { todo?: TodoNow | null; parse: ParseState | null }
 
 /**
  * The pieces' debug lines, all about a session. Each is its own call with fixed words, as the debug log's

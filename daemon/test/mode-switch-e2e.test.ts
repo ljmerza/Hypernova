@@ -37,7 +37,7 @@ const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-start-mode-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
-const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.state, s.permissionMode])) })
+const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.condition, s.askMode])) })
 const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
@@ -45,7 +45,7 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: the ask's hook would hold the server open for its 10 minutes.
-  for (const s of hub.listSessions()) hub.resolveSession(s.id)
+  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -62,9 +62,9 @@ after(async () => {
 
 const viewOf = (id: string) => hub.view(hub.getSession(id)!)
 async function start(cwd: string, prompt: string, permissionMode?: string): Promise<string> {
-  const r = await call('POST', '/v1/sessions', { projectPath: cwd, prompt, ...(permissionMode ? { permissionMode } : {}) })
+  const r = await call('POST', '/api/chats', { workspacePath: cwd, prompt, ...(permissionMode ? { askMode: permissionMode } : {}) })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
   return id
 }
@@ -78,12 +78,12 @@ const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 async function goThrough(id: string, label: string): Promise<string[]> {
   const out: string[] = []
   // Until its box has drawn, it's refused as "showing something", and a client says so.
-  await until('its box', async () => (await call('POST', `/v1/sessions/${id}/mode`, { permissionMode: viewOf(id).permissionMode })).status === 200, 30_000)
+  await until('its box', async () => (await call('POST', `/api/chats/${id}/ask-mode`, { askMode: viewOf(id).askMode })).status === 200, 30_000)
   for (const to of ['plan', 'acceptEdits', 'default', 'plan', 'default', 'auto', 'default']) {
-    const from = viewOf(id).permissionMode
+    const from = viewOf(id).askMode
     const t0 = Date.now()
-    const r = await call('POST', `/v1/sessions/${id}/mode`, { permissionMode: to })
-    const said = `${label} ${from} -> ${to}: ${r.status} ${r.json?.error?.code ?? r.json?.code ?? ''} in ${Date.now() - t0} ms, now ${viewOf(id).permissionMode}`
+    const r = await call('POST', `/api/chats/${id}/ask-mode`, { askMode: to })
+    const said = `${label} ${from} -> ${to}: ${r.status} ${r.json?.refusal?.cause ?? r.json?.code ?? ''} in ${Date.now() - t0} ms, now ${viewOf(id).askMode}`
     console.log(said)
     out.push(said)
     await sleep(300)
@@ -100,13 +100,13 @@ test('real Claude Code: every mode change on a shared terminal and on a job', { 
 
   settings.claudeAgents = false
   const term = await start(proj, '[Hypernova test] a terminal')
-  await until('the terminal at rest', () => viewOf(term).state === 'idle', 60_000)
+  await until('the terminal at rest', () => viewOf(term).condition === 'resting', 60_000)
   const onTerm = await goThrough(term, 'terminal')
 
   settings.claudeAgents = true
   const job = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] a job' })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
-  await until('the job at rest', () => viewOf(job).state === 'idle', 60_000)
+  await until('the job at rest', () => viewOf(job).condition === 'resting', 60_000)
   const onJob = await goThrough(job, 'job')
 
   for (const line of [...onTerm, ...onJob]) assert.match(line, /: 200 /, line)

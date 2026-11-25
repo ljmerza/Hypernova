@@ -6017,3 +6017,50 @@ other skills keep their names". The owner: "add feature".
    `WireEventTest`, not copied in here: that is another branch's.
 6. **Not proven:** a real MCP server's skills in a real account (point 2), a real phone and the desktop on a real
    screen at the small text size (the pictures are Robolectric's and a test scene's).
+
+## The wire rename's tests, second half, and what they found (batch T2, 2026-11-25)
+
+Batch T2 moved half of the daemon's tests to the wire's names: carrying on and sign-in, turns and prompts, asks and
+menus, and the other end-to-end tests. Each test checks what it checked before; only the names it sends and reads
+changed. Every name comes from the wire mapping.
+
+1. **The app and the daemon disagreed on what a phone sends.** The app (batch B3a) sends a prompt as `content`,
+   `sendRef` and `uploads`. The sending piece still read `text`, `clientId` and `attachments`, so every prompt to an
+   open chat was refused as empty. Three more mismatches like it:
+   - Continue after a limit: the app sends `cause: "cap_hit"`, but the daemon looked for `limit`.
+   - A new project's name: the app sends `createWorkspace.handle`, but the daemon read `name`.
+   - A busy terminal's leftover words: the daemon sent `pending`, but the app reads `unsentText`.
+
+   The table got rows for these, in batch T2's block of the plan's generator. The expected fixtures didn't change.
+   - The words left typed in a terminal are `unsentText` on every refusal.
+   - What held back a model or effort change is `obstacle`. Its words are the error codes the same states already have:
+     `dialog_open`, `tty_occupied`, `unsent_text`, `still_launching` and `permit_open`. It can't be `cause`, because a
+     refusal's `cause` is its code.
+
+   Sealed CHANGE runs, each audited (paths under `/job` only; no `claude`, network tools or real homes) and copied in
+   with only import lines changed:
+   - http-send 4 and 5: these bodies and refusal fields.
+   - http-sessions 3: the queue route's `unsentText`.
+
+   `app-bodies.test.ts` (new, the fork's own) posts the app's exact bodies, and failed before the fix.
+2. **A scheduled message's files were dropped.** The glue in `http.ts` renamed a scheduled message's `uploads` to
+   `attachments` for the sending piece. Once that piece read `uploads` itself, the glue's renaming lost the files. It
+   now passes the body as it comes (caught by the contract test).
+3. **A sign-out block in the wire's words never reached the account.** `own-names.ts` lacked the `Session.blocked.kind`
+   row `logged_out` → `signed_out`. So a session's `heldUp` held the old word, and a block given in the new word was
+   read as no block at all. The row is in.
+4. **A session's upcoming prompts were typed in the reader's names.** The records hold them in the wire's names. The
+   type in `hub.ts` now says so (a type-only change; what is sent was right already).
+5. **`model-confirm.test.ts`** has a 60-second timeout on each test that drives a terminal, so a refused request can no
+   longer hang the run.
+6. **Every menu tap was refused.** The routes and carrying on hand a pick to the terminals piece as `choice`, `alt`
+   and `cancel`, but that piece reads `selection`, `alternate` and `backOut`. So every tap came back as
+   `dialog_changed`. `terms.ts` now names the pick the terminals piece's way.
+7. **A failed tool call** went to the chat as `progress: "error"`, which the app doesn't read as failed. New row
+   `Event.status` `error` → `broke` (as `Agent.status`); `posts.ts` sends it, and `posts-words.test.ts` checks it.
+8. **A menu's second way to pick** (`dialog.alternate`) went out as `{enter, key, label}`; the app reads
+   `{submitKey, field, caption}`, the word list's names. New `Session.menu.alt` rows.
+   - `term-link.ts` names them.
+   - Sealed CHANGE run terms-sessions 8 masks and presses them by the new names.
+   - `menu-answer.test.ts` (new) drives a stand-in's menu end to end with the app's exact answer bodies. Its
+     `appearTime` case needs batch T1's http-sessions change (the route still reads `shownAt`).

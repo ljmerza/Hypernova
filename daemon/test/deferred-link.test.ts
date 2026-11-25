@@ -434,8 +434,8 @@ test('the account’s limit holds a new session', async () => {
   started.length = 0
   const account = await import('../src/account.ts')
   const resetsAt = Date.now() + 3600_000
-  account.noteBlocker({ kind: 'cap_hit', tone: 'warn', text: 'limit', account: { state: 'capped', reason: null, limit: { bucket: 'short_window', refillTime: resetsAt, onCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
-  assert.equal((account.getAccount() as any).condition, 'capped')
+  account.noteBlocker({ kind: 'limit', tone: 'warn', text: 'limit', account: { state: 'limited', reason: null, limit: { window: 'five_hour', resetsAt, usingCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
+  assert.equal(account.getAccount().condition, 'capped')
   const item = deferred().add({ newSession: newOf(aFolder()), text: 'After it.', when: now() })
   await answered(item.id)
   assert.deepEqual([itemOf(item.id).status, itemOf(item.id).why], ['held', 'limited'])

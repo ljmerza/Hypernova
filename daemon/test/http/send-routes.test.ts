@@ -67,11 +67,11 @@ describe('POST /api/chats (was POST /v1/sessions)', () => {
     assert.equal((await door.send('POST', '/api/chats', { prompt: 'x', workspacePath: st.projects })).body.refusal.cause, 'agent_kit_absent')
   })
   test('a new project', async () => {
-    const r = await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { name: 'fresh', isRepo: false } })
+    const r = await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { handle: 'fresh', isRepo: false } })
     assert.equal(r.status, 200)
     assert.deepEqual(st.called('createProject'), [['fresh', false]])
     assert.equal((st.called('createSharedTerminal')[0]![0] as any).cwd, join(st.projects, 'fresh'))
-    await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { name: 'fresh2' } })
+    await door.send('POST', '/api/chats', { prompt: 'x', createWorkspace: { handle: 'fresh2' } })
     assert.deepEqual(st.called('createProject')[1], ['fresh2', true])
   })
   test('Codex: by agent, or when Claude Code is not here', async () => {
@@ -104,16 +104,16 @@ describe('POST /api/chats (was POST /v1/sessions)', () => {
 
 describe('/say and /proceed (were /prompt and /continue)', () => {
   test('no session, empty, bad attachments', async () => {
-    assert.deepEqual(await door.send('POST', '/api/chats/nope/say', { text: 'x' }), err(404, 'chat_missing', 'That session no longer exists.'))
+    assert.deepEqual(await door.send('POST', '/api/chats/nope/say', { content: 'x' }), err(404, 'chat_missing', 'That session no longer exists.'))
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
-    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { text: '   ' }), err(400, 'nothing_given', 'Write something first.'))
-    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { text: 'x', attachments: 'no' }), err(400, 'upload_list_wrong', 'Attach up to 10 files.'))
+    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { content: '   ' }), err(400, 'nothing_given', 'Write something first.'))
+    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { content: 'x', uploads: 'no' }), err(400, 'upload_list_wrong', 'Attach up to 10 files.'))
     assert.equal(st.called('noteInbound').length, 0)
   })
   test('a prompt: trimmed, with files, any method, answer shape', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     const f = st.attachment('a.txt')
-    const r = await door.send('PUT', '/api/chats/s1/say', { text: '  hello  ', attachments: [f], overwrite: true, clientId: 'c-1', via: 'widget' })
+    const r = await door.send('PUT', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', via: 'widget' })
     assert.deepEqual(r, { status: 200, body: { chat: st.host.sessionView('s1'), addedToUpcoming: false } })
     assert.deepEqual(st.called('typeInto')[0], ['t1', `hello\n[files: ${f}]`, true, 'c-1'])
     assert.deepEqual(st.called('noteInbound'), [[{ deviceId: 'dev1', admin: false }, 'widget']])
@@ -122,17 +122,17 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     st.addSession({ ref: 's1' }); st.live.add('s1')
     st.host.createSharedTerminal = () => 'new1'
     st.addSession({ ref: 'new1' })
-    assert.deepEqual((await door.send('POST', '/api/chats/s1/say', { text: 'hi' })).body, { chat: st.host.sessionView('new1'), branchedOff: true, addedToUpcoming: false })
+    assert.deepEqual((await door.send('POST', '/api/chats/s1/say', { content: 'hi' })).body, { chat: st.host.sessionView('new1'), branchedOff: true, addedToUpcoming: false })
   })
   test('hold: held while Claude waits on the person', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1'); st.pending.add('s1')
-    const r = await door.send('POST', '/api/chats/s1/say', { text: 'hi', park: true, clientId: 'c1' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: 'hi', park: true, sendRef: 'c1' })
     assert.deepEqual(r.body, { chat: st.host.sessionView('s1'), addedToUpcoming: true, wasParked: true, parkedRef: st.heldList[0]!.id })
-    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { text: 'hi' }), err(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.'))
+    assert.deepEqual(await door.send('POST', '/api/chats/s1/say', { content: 'hi' }), err(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.'))
   })
   test('a prompt goes to where a recent /clear continues', async () => {
     st.addSession({ ref: 'a', condition: 'over' }); st.addSession({ ref: 'b' }); st.terms.set('b', 'tb'); st.cleared.set('a', 'b')
-    const r = await door.send('POST', '/api/chats/a/say', { text: 'hi' })
+    const r = await door.send('POST', '/api/chats/a/say', { content: 'hi' })
     assert.equal(r.body.chat.ref, 'b')
     assert.equal(st.called('typeInto')[0]![0], 'tb')
   })
@@ -141,11 +141,11 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     const r = await door.send('PATCH', '/api/chats/s1/proceed', { via: 'x' })
     assert.equal(r.status, 200)
     assert.deepEqual(st.called('typeInto')[0], ['t1', "I'm back. Please continue where you left off.", false, undefined])
-    await door.send('POST', '/api/chats/s1/proceed', { cause: 'limit', clientId: 'k' })
+    await door.send('POST', '/api/chats/s1/proceed', { cause: 'cap_hit', clientId: 'k' })
     assert.deepEqual(st.called('typeContinue'), [['continue please']])
     assert.equal(st.called('noteInbound').length, 0, 'continue is not counted')
     st.addSession({ ref: 'cx' }); st.codex.add('cx')
-    assert.deepEqual(await door.send('POST', '/api/chats/cx/proceed', { cause: 'limit' }), err(409, 'engine_cannot', 'Codex sessions can’t do this.'))
+    assert.deepEqual(await door.send('POST', '/api/chats/cx/proceed', { cause: 'cap_hit' }), err(409, 'engine_cannot', 'Codex sessions can’t do this.'))
     assert.equal((await door.send('POST', '/api/chats/cx/proceed', {})).status, 200)
   })
   test('clear, then follow: the answer names where the clear moved', async () => {
@@ -153,7 +153,7 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     let scans = 0
     st.host.scanTerms = () => { scans++; if (scans === 3) st.cleared.set('s1', 's2') }
     st.addSession({ ref: 's2' })
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/clear', park: true })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/clear', park: true })
     assert.equal(r.status, 200)
     assert.equal(r.body.chat.ref, 's2')
     assert.deepEqual(st.called('noteCleared'), [['s1'], ['s1']])
@@ -163,16 +163,16 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     let scans = 0
     st.host.scanTerms = () => { scans++ }
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/new', park: true })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/new', park: true })
     assert.equal(r.body.chat.ref, 's1')
     assert.equal(scans, 80); assert.equal(slept, 79)
     st.host.typeInto = async () => ({ ok: false, reason: 'not_started' })
-    assert.equal((await door.send('POST', '/api/chats/s1/say', { text: '/reset', park: true })).body.refusal.cause, 'still_launching')
+    assert.equal((await door.send('POST', '/api/chats/s1/say', { content: '/reset', park: true })).body.refusal.cause, 'still_launching')
     assert.deepEqual(st.called('unnoteCleared'), [['s1']])
   })
   test('clear held: that is the answer', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1'); st.pending.add('s1')
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/clear', park: true })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/clear', park: true })
     assert.equal(r.body.wasParked, true)
     assert.deepEqual(st.called('noteCleared'), [['s1']])
   })
@@ -180,20 +180,20 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     st.addSession({ ref: 's2' }); st.terms.set('s2', 't2')
     st.host.scanTerms = () => { st.cleared.set('s1', 's2') }
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/clear now read this', clientId: 'w1' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/clear now read this', sendRef: 'w1' })
     assert.equal(r.status, 200)
     assert.equal(r.body.chat.ref, 's2')
     assert.deepEqual(st.called('typeInto'), [['t1', '/clear', false, undefined], ['t2', 'now read this', false, 'w1']])
   })
   test('the command, then the words: not moving and no terminal holds the words there', async () => {
     st.addSession({ ref: 's1', condition: 'over' })
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/clear then this' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/clear then this' })
     assert.equal(r.body.wasParked, true)
     assert.deepEqual(st.called('hold'), [['s1', 'then this', null]])
   })
   test('the command, then the words: the command held holds the words behind it', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1'); st.pending.add('s1')
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/compact keep the tests', clientId: 'q' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/compact keep the tests', sendRef: 'q' })
     assert.equal(r.body.wasParked, true)
     assert.deepEqual(st.called('hold'), [['s1', '/compact', null], ['s1', 'keep the tests', 'q']])
   })
@@ -201,26 +201,26 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     let n = 0
     st.host.typeInto = async () => (++n === 1 ? { ok: true } : { ok: false, reason: 'not_sent' })
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/model opus please', overwrite: true })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/model opus please', overwrite: true })
     assert.equal(r.body.wasParked, true)
     assert.deepEqual(st.called('hold'), [['s1', 'opus please', null]])
     st.addSession({ ref: 's3' }); st.terms.set('s3', 't3')
     let m = 0
     st.host.typeInto = async () => { if (++m === 1) st.switched.set('s3', 's4'); return { ok: true } }
-    assert.deepEqual(await door.send('POST', '/api/chats/s3/say', { text: '/model opus please' }), err(409, 'moved_on', 'This conversation went on in another session. Write there.', { nowIn: 's4' }))
+    assert.deepEqual(await door.send('POST', '/api/chats/s3/say', { content: '/model opus please' }), err(409, 'moved_on', 'This conversation went on in another session. Write there.', { nowIn: 's4' }))
   })
   test('the command, then the words: a forked command forks the answer', async () => {
     st.addSession({ ref: 's1' }); st.live.add('s1')
     st.addSession({ ref: 'f1' }); st.terms.set('f1', 'tf')
     st.host.createSharedTerminal = () => 'f1'
-    const r = await door.send('POST', '/api/chats/s1/say', { text: '/model opus and go' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '/model opus and go' })
     assert.deepEqual(r.body, { chat: st.host.sessionView('f1'), branchedOff: true, addedToUpcoming: false })
     assert.deepEqual(st.called('typeInto')[0], ['tf', 'opus and go', false, undefined])
   })
   test('with files, a command is not split', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     const f = st.attachment('x')
-    await door.send('POST', '/api/chats/s1/say', { text: '/review this', attachments: [f] })
+    await door.send('POST', '/api/chats/s1/say', { content: '/review this', uploads: [f] })
     assert.equal(st.called('typeInto').length, 1)
   })
 })

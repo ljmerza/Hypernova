@@ -71,7 +71,7 @@ async function until(what: string, check: () => boolean | Promise<boolean>, ms =
 }
 function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' } }, (res) => {
       let data = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (data += c))
@@ -147,7 +147,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.id === id) as any
+const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
 const screenOf = async (tid: string) => (await termScreen(tid))?.text ?? ''
 
 test('real Claude Code: Resume brings an ended session back idle in one shared terminal, in its mode, and nothing reaches the provider', { skip, timeout: 300_000 }, async () => {
@@ -163,13 +163,13 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   const file = () => hub.transcriptPathFor(proj, id)
   await until('its first reply, at rest', () => {
     scanTerms()
-    return termOf(id) != null && view(id)?.state === 'idle' && messages > 0
+    return termOf(id) != null && view(id)?.condition === 'resting' && messages > 0
   })
-  const removed = await call('DELETE', `/v1/sessions/${id}`)
+  const removed = await call('DELETE', `/api/chats/${id}`)
   assert.equal(removed.status, 200, JSON.stringify(removed.json))
   await until('it to end, its terminal gone', () => {
     scanTerms()
-    return view(id)?.state === 'ended' && termOf(id) == null && holderArgs(id).length === 0
+    return view(id)?.condition === 'over' && termOf(id) == null && holderArgs(id).length === 0
   })
   const usersBefore = userLines(file())
   assert.deepEqual(usersBefore.filter((t) => t.startsWith(T)), [`${T} first words`])
@@ -182,19 +182,19 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   const watch = setInterval(() => holderFiles(id).forEach((f) => seen.add(f)), 50)
   timers.push(watch)
   const t0 = Date.now()
-  const [a, b] = await Promise.all([call('POST', `/v1/sessions/${id}/resume`, {}), call('POST', `/v1/sessions/${id}/resume`, {})])
-  console.log(`the route answered in ${Date.now() - t0} ms: ${a.json?.session?.state}, ${b.json?.session?.state}`)
+  const [a, b] = await Promise.all([call('POST', `/api/chats/${id}/pick-up`, {}), call('POST', `/api/chats/${id}/pick-up`, {})])
+  console.log(`the route answered in ${Date.now() - t0} ms: ${a.json?.chat?.condition}, ${b.json?.chat?.condition}`)
   for (const r of [a, b]) {
     assert.equal(r.status, 200, JSON.stringify(r.json))
-    assert.equal(r.json.session.id, id, 'the same session')
-    assert.equal(r.json.forked, false)
-    assert.notEqual(r.json.session.state, 'ended')
+    assert.equal(r.json.chat.ref, id, 'the same session')
+    assert.equal(r.json.branchedOff, false)
+    assert.notEqual(r.json.chat.condition, 'over')
   }
 
   // Back on Home, idle, with its box ready, in one shared terminal resuming the same conversation in its mode.
   await until('it at rest in a terminal', () => {
     scanTerms()
-    return termOf(id) != null && view(id)?.state === 'idle'
+    return termOf(id) != null && view(id)?.condition === 'resting'
   })
   const tid = termOf(id)!
   await until('its box', async () => boxLines((await screenOf(tid)).split('\n')) != null, 30_000)
@@ -204,7 +204,7 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   assert.deepEqual(args.slice(args.indexOf('--resume'), args.indexOf('--resume') + 2), ['--resume', id], JSON.stringify(args))
   assert.deepEqual(args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2), ['--permission-mode', 'acceptEdits'], JSON.stringify(args))
   assert.ok(!args.includes('--'), `no prompt: ${JSON.stringify(args)}`)
-  assert.equal(view(id)?.permissionMode, 'acceptEdits')
+  assert.equal(view(id)?.askMode, 'acceptEdits')
   const removedFile = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
   assert.ok(!Object.hasOwn(removedFile, id), 'its line left the removed list: it is on Home again')
 
@@ -217,5 +217,5 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   assert.equal(messages, messagesBefore, `no message reached the provider: ${after.join(', ')}`)
   assert.deepEqual(after.filter((l) => l.endsWith('/v1/messages')), [])
   assert.deepEqual(userLines(file()), usersBefore, 'nothing new in the conversation')
-  assert.equal(view(id)?.state, 'idle')
+  assert.equal(view(id)?.condition, 'resting')
 })

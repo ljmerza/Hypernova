@@ -79,19 +79,19 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const hold = (id: string, text: string, clientId: string) => call('POST', `/v1/sessions/${id}/prompt`, { text, clientId, hold: true })
+const hold = (id: string, text: string, clientId: string) => call('POST', `/api/chats/${id}/say`, { content: text, sendRef: clientId, park: true })
 /** A session at rest in its own shared terminal, with one reply behind it. */
 async function atRest(first: string): Promise<string> {
-  const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt: `[Hypernova test] ${first}`, permissionMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Hypernova test] ${first}`, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until(`${first}: its reply`, () => {
-    const f = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+    const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
     return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
   })
   await until(`${first}: its terminal`, () => {
     scanTerms()
-    return termOf(id) != null && hub.getSession(id)?.state === 'idle'
+    return termOf(id) != null && hub.getSession(id)?.condition === 'resting'
   })
   await sleep(800)
   return id
@@ -105,7 +105,7 @@ function linesWith(needle: string): string[] {
   return out
 }
 /** The session Claude got [words] in, by its title. */
-const sessionTitled = (words: string) => hub.listSessions().find((s: any) => s.title === words)
+const sessionTitled = (words: string) => hub.listSessions().find((s: any) => s.heading === words)
 /** [words] reached Claude as a plain prompt in a conversation that /clear emptied, never as anything's arguments. */
 function clearedThenHeard(what: string, words: string, before: string): void {
   const i = heardFirstIn(words)
@@ -126,7 +126,7 @@ test('one send holding /clear and words after it (the “/” list’s “/clear
   await until('the words reach Claude', () => heardFirstIn(words) >= 0)
   clearedThenHeard('a space', words, 'joined by a space')
   await until('its title', () => !!sessionTitled(words))
-  assert.equal(r.json.session.id, sessionTitled(words)!.id, 'the answer names the session it went on in, so a client follows')
+  assert.equal(r.json.chat.ref, sessionTitled(words)!.ref, 'the answer names the session it went on in, so a client follows')
   assert.ok(!hub.listSessions().some((s: any) => s.title?.startsWith('/clear read')), 'no session is titled with both')
 })
 
@@ -134,7 +134,7 @@ test('/clear alone, as the “/” list sends it: the answer names the session i
   const id = await atRest('cleared alone')
   const r = await hold(id, '/clear', 'c-alone')
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.notEqual(r.json.session.id, id, 'it says where the conversation went')
+  assert.notEqual(r.json.chat.ref, id, 'it says where the conversation went')
 })
 
 test('the same with a line break (a send that came back to the box, ahead of what was typed since)', { skip, timeout: 180_000 }, async () => {
@@ -150,7 +150,7 @@ test('/clear while Claude works through a tool, then a message: the turn finishe
   const id = await atRest('tool step clear')
   toolsAhead = 1
   await hold(id, '[Hypernova test] a step with a tool', 'c-tool')
-  await until('the tool runs', () => hub.getSession(id)?.state === 'working' && String(hub.getSession(id)?.activity ?? '').startsWith('Bash'))
+  await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'))
   const words = 'read and stop /tmp/three.md [Hypernova test]'
   const a = await hold(id, '/clear', 'c-clear')
   assert.equal(a.status, 200, JSON.stringify(a.json))
@@ -165,7 +165,7 @@ test('/compact while Claude works through a tool, then a message: the message co
   const id = await atRest('tool step compact')
   toolsAhead = 1
   await hold(id, '[Hypernova test] a step before compacting', 'c-tool2')
-  await until('the tool runs', () => hub.getSession(id)?.state === 'working' && String(hub.getSession(id)?.activity ?? '').startsWith('Bash'))
+  await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'))
   const words = 'read and stop /tmp/four.md [Hypernova test]'
   await hold(id, '/compact', 'c-compact')
   await hold(id, words, 'c-after2')
@@ -198,19 +198,19 @@ test('a message to the old session some time after /clear goes on in the emptied
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the words reach Claude', () => heardFirstIn(words) >= 0)
   clearedThenHeard('later', words, 'later after clear')
-  assert.notEqual(r.json.session.id, id, 'the answer names the emptied conversation')
+  assert.notEqual(r.json.chat.ref, id, 'the answer names the emptied conversation')
 })
 
 test('held behind an open question: /clear and a message both wait, then go in order, the message into the emptied conversation', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('held clear')
-  void hub.requestApproval({ sessionId: id, kind: 'tool', toolName: 'Bash', summary: 'Bash: ls', input: { command: 'ls' }, reason: null, canAlways: false, questions: null, plan: null }, null)
+  void hub.requestApproval({ chatRef: id, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
   const words = 'read and stop /tmp/six.md [Hypernova test]'
   const a = await hold(id, '/clear', 'c-held1')
   const b = await hold(id, words, 'c-held2')
-  assert.equal(a.json.held, true, JSON.stringify(a.json))
-  assert.equal(b.json.held, true, JSON.stringify(b.json))
-  const [ask] = hub.pendingApprovals().filter((x: any) => x.sessionId === id)
-  hub.answerApproval(ask!.id, { decision: 'deny' }, 'phone')
+  assert.equal(a.json.wasParked, true, JSON.stringify(a.json))
+  assert.equal(b.json.wasParked, true, JSON.stringify(b.json))
+  const [ask] = hub.pendingApprovals().filter((x: any) => x.chatRef === id)
+  hub.answerApproval(ask!.ref, { verdict: 'refuse' }, 'phone')
   await until('the words reach Claude', () => heardFirstIn(words) >= 0, 60_000)
   clearedThenHeard('held', words, 'held clear')
 })
@@ -219,18 +219,18 @@ test('the same in a `claude agents` job: /clear while it works through a tool, t
   settings.claudeAgents = true
   timers.push(setInterval(pollClaudeAgents, 1000))
   try {
-    const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt: '[Hypernova test] job clear', permissionMode: 'default' })
+    const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] job clear', askMode: 'default' })
     assert.equal(r.status, 200, JSON.stringify(r.json))
-    const id = r.json.session.id as string
+    const id = r.json.chat.ref as string
     await until('its reply', () => {
-      const f = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+      const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
       return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
     })
-    await until('at rest', () => hub.getSession(id)?.state === 'idle')
+    await until('at rest', () => hub.getSession(id)?.condition === 'resting')
     await sleep(1500)
     toolsAhead = 1
     await hold(id, '[Hypernova test] a step in the job', 'c-job1')
-    await until('the tool runs', () => hub.getSession(id)?.state === 'working' && String(hub.getSession(id)?.activity ?? '').startsWith('Bash'), 30_000)
+    await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'), 30_000)
     const words = 'read and stop /tmp/seven.md [Hypernova test]'
     const a = await hold(id, '/clear', 'c-job2')
     assert.equal(a.status, 200, JSON.stringify(a.json))

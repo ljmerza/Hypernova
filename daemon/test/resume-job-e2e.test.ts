@@ -54,7 +54,7 @@ function said(path: string, role: 'user' | 'assistant'): string[] {
   }
   return out
 }
-const pathOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+const pathOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
 const providerCalls = async () => {
   const r = await fetch(`${fake.url}/_fake/faults`, { headers: { 'x-fake-token': fake.token } })
   return ((await r.json()) as { log: { path: string }[] }).log.filter((l) => l.path === '/v1/messages').length
@@ -99,9 +99,9 @@ async function removedJob(cwd: string, words: string): Promise<string> {
   await until('its first reply', () => said(pathOf(id), 'assistant').some((t) => t.includes(CANNED)))
   await until('the list to have it', async () => !!(await listed(id)))
   await until('the daemon to read the list', () => hub.agentJobOf(id) != null)
-  const r = await call('DELETE', `/v1/sessions/${id}`)
+  const r = await call('DELETE', `/api/chats/${id}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.equal(hub.getSession(id)?.state, 'ended')
+  assert.equal(hub.getSession(id)?.condition, 'over')
   assert.equal(await listed(id), undefined, '`claude rm` took it off `claude agents`')
   assert.ok(Object.hasOwn(removedFile(), id))
   return id
@@ -118,12 +118,12 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   const file = pathOf(id)
   const calls = await providerCalls()
   const t0 = Date.now()
-  const r = await call('POST', `/v1/sessions/${id}/prompt`, { text: '[Hypernova test] second words' })
+  const r = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] second words' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   console.log(`writing brought it back in ${Date.now() - t0} ms`)
-  assert.equal(r.json.session.id, id, 'the same id')
-  assert.equal(r.json.forked, undefined, 'no copy')
-  const job = r.json.session.agentJob
+  assert.equal(r.json.chat.ref, id, 'the same id')
+  assert.equal(r.json.branchedOff, undefined, 'no copy')
+  const job = r.json.chat.runsAsJob
   assert.equal(typeof job, 'string', 'a job again')
   assert.ok(!Object.hasOwn(removedFile(), id), 'its line left the file')
   await until('`claude agents` to list it', async () => !!(await listed(id)))
@@ -135,7 +135,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   await until('its reply', () => said(file, 'assistant').filter((t) => t.includes(CANNED)).length >= 2)
   assert.ok((await providerCalls()) > calls, 'the provider heard it')
   assert.equal(readdirSync(join(claudeDir, 'projects', file.split('/').at(-2)!)).filter((f) => f.endsWith('.jsonl')).length, 1, 'no second transcript')
-  await until('the daemon to say it runs', () => hub.getSession(id)?.state !== 'ended' && hub.agentJobOf(id) === job)
+  await until('the daemon to say it runs', () => hub.getSession(id)?.condition !== 'over' && hub.agentJobOf(id) === job)
 
   // ── A plain session stays out of `claude agents` ──
   const plain = createSharedSession({ cwd: proj, prompt: '[Hypernova test] plain words' })
@@ -146,12 +146,12 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
     return termOf(plain) != null
   })
   assert.ok(await endTermAndWait(termOf(plain)!))
-  await until('it to end', () => hub.getSession(plain)?.state === 'ended')
+  await until('it to end', () => hub.getSession(plain)?.condition === 'over')
   // It had been in Bypass: writing in it brings it back in Ask, named (DECISIONS, "The turn clock and modes when a session comes back").
-  hub.upsertSession(plain, { permissionMode: 'bypassPermissions' })
-  const p = await call('POST', `/v1/sessions/${plain}/prompt`, { text: '[Hypernova test] plain again' })
+  hub.upsertSession(plain, { askMode: 'bypassPermissions' })
+  const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Hypernova test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))
-  assert.equal(p.json.session.agentJob, undefined)
+  assert.equal(p.json.chat.runsAsJob, undefined)
   await until('its shared terminal', () => holderArgs(plain).some((a) => a.includes('--resume')))
   const resumed = holderArgs(plain).find((a) => a.includes('--resume'))!
   const at = resumed.indexOf('--permission-mode')
@@ -162,10 +162,10 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   // ── A job whose folder went says so, and stays where it is ──
   const gone = await removedJob(other, '[Hypernova test] words in a worktree')
   rmSync(other, { recursive: true })
-  const g = await call('POST', `/v1/sessions/${gone}/prompt`, { text: '[Hypernova test] too late' })
+  const g = await call('POST', `/api/chats/${gone}/say`, { content: '[Hypernova test] too late' })
   assert.equal(g.status, 409)
-  assert.equal(g.json.error.code, 'folder_gone')
-  assert.equal(hub.getSession(gone)?.state, 'ended')
+  assert.equal(g.json.refusal.cause, 'folder_gone')
+  assert.equal(hub.getSession(gone)?.condition, 'over')
   assert.ok(Object.hasOwn(removedFile(), gone))
   assert.equal(await listed(gone), undefined)
 })

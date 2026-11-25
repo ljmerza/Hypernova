@@ -168,7 +168,7 @@ test('change 7: a menu read off a screen is carried and masked under the new nam
   assert.deepEqual(d.alternatives.map((o: any) => o.selected), [false, false, false], 'none marked current')
   assert.equal(d.caret, 0)
   assert.equal(d.beyondShown, false)
-  assert.deepEqual(d.alternate, { enter: 'select', key: 's', label: 'save ••• for later' })
+  assert.deepEqual(d.alternate, { submitKey: 'select', field: 's', caption: 'save ••• for later' })
   assert.equal(d.permission, null)
   assert.equal(d.pages, null)
   assert.equal(d.submit, null)
@@ -215,4 +215,35 @@ test('change 7: a menu read off a screen is carried and masked under the new nam
   assert.equal(sess().condition, 'busy')
   assert.equal(sess().busyWith, null)
   await sleep(50)
+})
+
+test('change 8: a menu\'s footer reaches the session as alternate {submitKey, field, caption}, its words masked, and alternate: true presses field', async () => {
+  const r = makeHost(env, { mask: (t: string) => t.replace(/SEKRET[A-Za-z0-9]*/g, '•••') })
+  rigs.push(r)
+  const S = sid()
+  addSession(r, dirs, S, { pid: 977008, condition: 'busy' })
+  const T = await startReal(env, r, started, { sessionId: S, scn: { screen: 'box' } })
+  const sess = () => r.host.getSession(S)! as any
+  const look = async () => { await r.sessionsApi.watchMenus(); await r.sessionsApi.watchMenus() }
+
+  await show(env, r, T, {
+    screen: 'menu',
+    menu: {
+      title: 'Pick a shade', options: [{ label: 'Light' }, { label: 'Dark' }],
+      footer: 'Enter to apply SEKRETe8 now · x to keep SEKRETa8 for later · Esc to cancel',
+    },
+  }, 'Pick a shade')
+  await look()
+  const d = sess().dialog
+  assert.ok(d, 'on the session as its dialog')
+  assert.deepEqual(d.alternate, { submitKey: 'apply ••• now', field: 'x', caption: 'keep ••• for later' })
+  assert.deepEqual(Object.keys(d.alternate).sort(), ['caption', 'field', 'submitKey'], 'no enter, key or label')
+  assert.equal(JSON.stringify(d).includes('SEKRET'), false)
+
+  const keys0 = rec(dirs, T)!.keys.length
+  const picks0 = rec(dirs, T)!.picks.length
+  assert.deepEqual(await r.sessionsApi.answerMenu(T, d.ref, { selection: 1, alternate: true }), { ok: true })
+  assert.ok(await until(() => rec(dirs, T)!.keys.slice(keys0) === '\x1b[Bx', 2000), JSON.stringify(rec(dirs, T)!.keys.slice(keys0)))
+  assert.ok(await until(() => JSON.stringify(rec(dirs, T)!.picks.slice(picks0)) === JSON.stringify(['key x']), 2000))
+  assert.equal(sess().dialog, null)
 })

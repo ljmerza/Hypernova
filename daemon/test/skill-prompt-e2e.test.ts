@@ -50,20 +50,20 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 const until = waiter({ ms: 45_000, every: 200 })
 const call = phoneCalls(API, TOKEN)
 const replies = (id: string): number => {
-  const file = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+  const file = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
   if (!existsSync(file)) return 0
   return readFileSync(file, 'utf8').split('\n').filter((l) => l.includes(CANNED) && JSON.parse(l).type === 'assistant').length
 }
 /** The skill ran with all of [words], as Claude reads it and as the phone is told. */
-async function ranWithWords(what: string, id: string, words: string, title = true, kind = 'skill'): Promise<void> {
+async function ranWithWords(what: string, id: string, words: string, title = true, kind = 'ability'): Promise<void> {
   const heard = (heardBy.get(id) ?? []).join('\n')
   assert.ok(heard.includes(SKILL_BODY), `${what}: the skill's body reached the provider:\n${heard.slice(-600)}`)
   assert.ok(heard.includes(`ARGUMENTS: ${words}`), `${what}: every word reached the provider, as its arguments:\n${heard.slice(-600)}`)
   await until(`${what}: the phone's event`, async () => {
-    const ev = await call('GET', `/v1/sessions/${id}/events`)
-    return (ev.json?.events ?? []).some((e: any) => e.kind === 'user' && e.command?.name === '/hn-plain' && e.command?.kind === kind && e.command?.args === words)
+    const ev = await call('GET', `/api/chats/${id}/posts`)
+    return (ev.json?.posts ?? []).some((e: any) => e.category === 'user' && e.slashCall?.handle === '/hn-plain' && e.slashCall?.category === kind && e.slashCall?.arguments === words)
   })
-  if (title) assert.ok(hub.getSession(id)!.title?.startsWith('/hn-plain look at the auth'), `${what}: its title is the skill and its task: ${hub.getSession(id)!.title}`)
+  if (title) assert.ok(hub.getSession(id)!.heading?.startsWith('/hn-plain look at the auth'), `${what}: its title is the skill and its task: ${hub.getSession(id)!.heading}`)
 }
 
 const timers: NodeJS.Timeout[] = []
@@ -89,10 +89,10 @@ const SEVERAL = 'look at the auth changes and ignore the tests. Also check the m
 const LINES = 'look at the auth changes\nand ignore the tests.\n\nAlso check the migrations.\nAnd the docs. [Hypernova test]'
 const LONG = `look at the auth changes. ${'Also check the migrations and then the rest of it. '.repeat(30)}And the docs. [Hypernova test]`
 
-async function started(what: string, words: string, kind = 'skill'): Promise<string> {
-  const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt: `/hn-plain ${words}`, permissionMode: 'default' })
+async function started(what: string, words: string, kind = 'ability'): Promise<string> {
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `/hn-plain ${words}`, askMode: 'default' })
   assert.equal(r.status, 200, `${what}: ${JSON.stringify(r.json)}`)
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until(`${what}: its reply`, () => replies(id) >= 1)
   await ranWithWords(what, id, words, true, kind)
   return id
@@ -108,8 +108,8 @@ async function typed(what: string, id: string, said: string, job = false): Promi
     return termOf(id) != null
   })
   await until(`${what}: the box`, async () => {
-    const r = await call('POST', `/v1/sessions/${id}/prompt`, { text: `/hn-plain ${words}` })
-    if (r.status !== 200) assert.ok(['starting', 'waiting', 'not_seen', 'terminal_busy'].includes(r.json?.error?.code), `${what}: ${JSON.stringify(r.json)}`)
+    const r = await call('POST', `/api/chats/${id}/say`, { content: `/hn-plain ${words}` })
+    if (r.status !== 200) assert.ok(['still_launching', 'dialog_open', 'unnoticed', 'tty_occupied'].includes(r.json?.refusal?.cause), `${what}: ${JSON.stringify(r.json)}`)
     return r.status === 200
   })
   await until(`${what}: its reply`, () => replies(id) > before)
@@ -153,5 +153,5 @@ test('real Claude Code: a skill’s words reach the provider, started any way or
   // ── The SDK: no shared terminals here ──
   hooks.uninstallIntegration()
   // (It tells the phone a command: the meta entry that says "skill" is in no stream it reads.)
-  await started('SDK, lines', LINES, 'prompt')
+  await started('SDK, lines', LINES, 'words_sent')
 })

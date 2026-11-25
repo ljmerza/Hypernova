@@ -64,12 +64,12 @@ async function until(what: string, check: () => boolean, ms = 60_000): Promise<v
   }
 }
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const text = await r.text()
   return { status: r.status, json: text ? (JSON.parse(text) as any) : null }
 }
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
@@ -100,12 +100,12 @@ test('an SDK session’s question, answered from the phone, reaches Claude as th
   const made = createSession({ cwd: proj, title: `${T} sdk question` } as never)
   const id = typeof made === 'string' ? made : (made as { id: string }).id
   sendPrompt(id, `${T} ask me`)
-  await until('the question on the phone', () => hub.pendingApprovals().some((a: any) => a.sessionId === id && a.kind === 'question'))
-  const ask = hub.pendingApprovals().find((a: any) => a.sessionId === id && a.kind === 'question') as any
-  assert.deepEqual(ask.questions.map((q: any) => q.question), QUESTIONS.map((q) => q.question))
+  await until('the question on the phone', () => hub.pendingApprovals().some((a: any) => a.chatRef === id && a.category === 'inquiry'))
+  const ask = hub.pendingApprovals().find((a: any) => a.chatRef === id && a.category === 'inquiry') as any
+  assert.deepEqual(ask.inquiries.map((q: any) => q.question), QUESTIONS.map((q) => q.question))
 
   // As the phone sends it: each answer by its question's words, a multiple choice joined with commas.
-  const r = await call('POST', `/v1/approvals/${ask.id}`, { decision: 'allow', answers: { [QUESTIONS[0].question]: 'Blue', [QUESTIONS[1].question]: 'Home, Settings' } })
+  const r = await call('POST', `/api/permits/${ask.ref}`, { verdict: 'allow', responses: { [QUESTIONS[0].question]: 'Blue', [QUESTIONS[1].question]: 'Home, Settings' } })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('Claude Code’s answer to the question', () => results.length > 0)
   const got = results[0]

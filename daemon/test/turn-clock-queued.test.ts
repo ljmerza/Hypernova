@@ -44,7 +44,7 @@ const registered = (pid: number, sid: string, status: 'busy' | 'idle', statusUpd
     join(registry, `${pid}.json`),
     JSON.stringify({ pid, sessionId: sid, cwd, kind: 'interactive', status, statusUpdatedAt, updatedAt: statusUpdatedAt, startedAt }),
   )
-const turnStartedAt = (sid: string) => hub.view(hub.getSession(sid)!).turnStartedAt
+const turnStartedAt = (sid: string) => hub.view(hub.getSession(sid)!).roundLaunchTime
 const tool = (id: string) => ({ tool_name: 'Bash', tool_input: { command: 'sleep 4' }, tool_use_id: id })
 
 /** Turn one under way since 20 s ago, with a second prompt typed while its last reply is written. */
@@ -71,12 +71,12 @@ test('a queued prompt’s own turn counts from its own start, not from the regis
   // Turn one ends. Claude Code goes straight on to the queued prompt; its registry hasn't been rewritten yet.
   await hook('Stop', { last_assistant_message: 'First.' })
   const stoppedAt = Date.now()
-  assert.equal(hub.getSession(sid)!.state, 'idle')
+  assert.equal(hub.getSession(sid)!.condition, 'resting')
   assert.equal(turnStartedAt(sid), null, 'out of the turn, no clock')
 
   // The registry is read in that moment: busy, with turn one's stamp.
   hub.pollRegistry()
-  assert.equal(hub.getSession(sid)!.state, 'working')
+  assert.equal(hub.getSession(sid)!.condition, 'busy')
   const two = turnStartedAt(sid)!
   assert.ok(
     two >= stoppedAt,
@@ -110,6 +110,6 @@ test('a turn already under way when the server first sees the session still coun
   const at = Date.now() - 42_000
   registered(pid, sid, 'busy', at, at - 1000)
   hub.pollRegistry()
-  assert.equal(hub.getSession(sid)!.state, 'working')
+  assert.equal(hub.getSession(sid)!.condition, 'busy')
   assert.equal(turnStartedAt(sid), at)
 })

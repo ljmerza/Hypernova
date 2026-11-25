@@ -1,6 +1,6 @@
 // A session waiting on a reply in words says Claude's question (owner, 2026-11-11, option 1;
 // docs/DECISIONS.md, "Waiting for you with nothing to answer"): the question part of Claude's last
-// words, and the session's `questionText` only while it waits on that and nothing else.
+// words, and the session's `inquiryWords` only while it waits on that and nothing else.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -17,7 +17,7 @@ for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, 
 const { questionWords, QUESTION_MAX } = await import('../src/question-words.ts')
 const hub = await import('../src/hub.ts')
 after(() => {
-  for (const a of hub.pendingApprovals()) hub.resolveSession(a.sessionId)
+  for (const a of hub.pendingApprovals()) hub.resolveSession(a.chatRef)
   rmSync(scratch, { recursive: true, force: true })
 })
 
@@ -50,25 +50,25 @@ test('a code block is never the question; nothing to say is null; a long one is 
 let n = 0
 function waiting(o: { last?: string; question?: string | null } = {}) {
   const id = `qw-${++n}`
-  hub.upsertSession(id, { cwd: join(scratch, 'p'), origin: 'terminal', state: 'needs_you', question: o.question === undefined ? 'install it now or hold it?' : o.question, activity: 'install it now or hold it?' })
+  hub.upsertSession(id, { workFolder: join(scratch, 'p'), startedIn: 'tty', condition: 'your_turn', inquiry: o.question === undefined ? 'install it now or hold it?' : o.question, busyWith: 'install it now or hold it?' })
   if (o.last !== undefined) hub.loadHistory(id, [{ id: 'u1', kind: 'user', ts: 1, text: '[Hypernova test] go' } as never, { id: 'a1', kind: 'assistant', ts: 2, text: o.last, streaming: false }])
   return id
 }
 const view = (id: string) => hub.view(hub.getSession(id)!)
 
 test('the session says Claude’s question while it waits on a reply in words, else the job list’s words', () => {
-  assert.equal(view(waiting({ last: OWNERS })).questionText, "Do you want it installed as 0.28.119 once it's tested, or held for the next batch?")
+  assert.equal(view(waiting({ last: OWNERS })).inquiryWords, "Do you want it installed as 0.28.119 once it's tested, or held for the next batch?")
   // Nothing of Claude's read (a stopped job never opened): what `claude agents` says it waits for.
-  assert.equal(view(waiting()).questionText, 'install it now or hold it?')
+  assert.equal(view(waiting()).inquiryWords, 'install it now or hold it?')
 })
 
-test('no questionText for a session not waiting on words, a login, an approval or a dialog', () => {
-  assert.equal(view(waiting({ last: OWNERS, question: null })).questionText, undefined)
-  assert.equal(view(waiting({ last: OWNERS, question: 'login required — run /login · API Error: 401' })).questionText, undefined)
+test('no inquiryWords for a session not waiting on words, a login, an approval or a dialog', () => {
+  assert.equal(view(waiting({ last: OWNERS, question: null })).inquiryWords, undefined)
+  assert.equal(view(waiting({ last: OWNERS, question: 'login required — run /login · API Error: 401' })).inquiryWords, undefined)
   const asked = waiting({ last: OWNERS })
-  void hub.requestApproval({ sessionId: asked, kind: 'tool', toolName: 'Bash', summary: 'Bash: ls', input: { command: 'ls' }, reason: null, canAlways: false, questions: null, plan: null }, null)
-  assert.equal(view(asked).questionText, undefined)
+  void hub.requestApproval({ chatRef: asked, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  assert.equal(view(asked).inquiryWords, undefined)
   const dialog = waiting({ last: OWNERS })
-  hub.upsertSession(dialog, { menu: { id: 'm', title: 'Bash command', body: [], options: [], cursor: 0, more: false, cancel: true, alt: null, permission: { tool: 'Bash command', command: 'ls', question: 'Do you want to proceed?', why: null }, steps: null, submit: null } as never })
-  assert.equal(view(dialog).questionText, undefined)
+  hub.upsertSession(dialog, { dialog: { ref: 'm', heading: 'Bash command', mainText: [], alternatives: [], caret: 0, beyondShown: false, backOut: true, alternate: null, permission: { function: 'Bash command', invocation: 'ls', inquiry: 'Do you want to proceed?', because: null }, pages: null, submit: null } })
+  assert.equal(view(dialog).inquiryWords, undefined)
 })
