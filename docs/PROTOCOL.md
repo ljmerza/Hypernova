@@ -1753,6 +1753,7 @@ PluginList = {
   plugins: {
     id,                     // name@marketplace
     name, marketplace?, version?, scope,
+    shipped?: true,         // Claude Code's own (marketplace builtin): shown, never changed; absent on any other
     enabled: boolean,
     hasConfig: boolean,     // has options to set; Codex: false
     mcpServers: string[],   // names only; Codex: []
@@ -5502,6 +5503,14 @@ its folder. `scope` is `user`, `project` or `local`.
 Claude Code's: `claude plugin configure --json` to read and `--values-stdin` to write. A sensitive option is write-only: it says
 it's `set`, and `value` is never there. Text from `claude plugin details` is parsed: if its wording changes the lists come back
 empty, rather than wrong.
+
+#### Claude Code's own plugins
+
+Claude Code 2.1.332 and newer lists plugins of its own, from its `builtin` marketplace, a name no other marketplace may take.
+Each has `shipped: true`; no other plugin has the key. (2.1.332 lists them after the owner's; the daemon keeps its order.) Their details read as any
+plugin's. Every change that names one (install, uninstall, enable or disable, update, options) is refused with 400
+`built_in_stays` and a sentence, before Claude Code is asked. Claude Code itself does turn one on and off; the apps show them
+read-only by the owner's choice (docs/DECISIONS.md, "Claude Code 2.1.332: built-in plugins shown read-only").
 
 #### For Codex
 

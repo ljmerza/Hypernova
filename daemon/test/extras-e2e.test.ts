@@ -103,7 +103,9 @@ test('Claude Code: a marketplace and a plugin, in full, and what runs code when'
   for (const source of ['--evil', 'a b', '']) assert.equal((await call('POST', '/v1/agents/plugins/marketplaces/add', { ...claude, source, scope: 'user', confirmRun: true })).body.error.code, 'bad_source', source)
   assert.equal((await ok(call('POST', '/v1/agents/plugins/marketplaces/add', { ...claude, source: mp, scope: 'user', confirmRun: true }))).name, 'testmp')
   const empty = await ok(call('GET', `/v1/agents/plugins${q({ agent: 'claude' })}`))
-  assert.deepEqual(empty.plugins, [])
+  // Claude Code 2.1.332 on lists its own plugins with none of ours installed: all from its builtin marketplace, each marked shipped.
+  const shipped = empty.extensions
+  assert.ok(shipped.length > 0 && shipped.every((p: any) => p.shipped === true && p.marketplace === 'builtin'), JSON.stringify(shipped))
   assert.deepEqual(empty.marketplaces, [{ name: 'testmp', type: 'directory', where: mp }])
 
   const found = await ok(call('GET', `/v1/agents/plugins/available${q({ agent: 'claude', marketplace: 'testmp' })}`))
@@ -175,7 +177,7 @@ test('Claude Code: a marketplace and a plugin, in full, and what runs code when'
   assert.equal((await call('POST', '/v1/agents/skills', { agent: 'claude', folder, name: '../x\n', state: 'off' })).body.error.code, 'bad_skill')
 
   await ok(call('POST', '/v1/agents/plugins/uninstall', { ...claude, plugin: 'hello@testmp', scope: 'user' }))
-  assert.deepEqual((await ok(call('GET', `/v1/agents/plugins${q({ agent: 'claude' })}`))).plugins, [])
+  assert.deepEqual((await ok(call('GET', `/api/engines/extensions${q({ engine: 'claude' })}`))).extensions, shipped)
   await ok(call('POST', '/v1/agents/plugins/prune', { ...claude, scope: 'user' }))
   await ok(call('POST', '/v1/agents/plugins/marketplaces/remove', { ...claude, name: 'testmp' }))
   assert.deepEqual((await ok(call('GET', `/v1/agents/plugins${q({ agent: 'claude' })}`))).marketplaces, [])

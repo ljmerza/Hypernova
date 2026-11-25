@@ -12,6 +12,17 @@
       "mcpServers": [
         "hellomcp"
       ]
+    },
+    {
+      "ref": "cc-plugin-privacy@builtin",
+      "handle": "cc-plugin-privacy",
+      "shipped": true,
+      "marketplace": "builtin",
+      "release": "unknown",
+      "reach": "user",
+      "isOn": false,
+      "hasConfig": false,
+      "mcpServers": []
     }
   ],
   "marketplaces": [

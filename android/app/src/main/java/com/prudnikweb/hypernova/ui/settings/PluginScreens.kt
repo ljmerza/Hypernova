@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -166,6 +169,8 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
     var trouble by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var data by remember { mutableStateOf<Result<PluginsReply>?>(null) }
+    // The shipped plugin whose built-in sheet is open (its id), if any.
+    var builtinOpen by remember { mutableStateOf<String?>(null) }
 
     // The folder sent: none for Codex.
     val sent: String? = if (codex) null else folder
@@ -248,6 +253,13 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
                     }
                 }
             }
+            val shown = builtinOpen?.let { open -> data?.getOrNull()?.plugins?.firstOrNull { it.shipped && it.id == open } }
+            if (shown != null) {
+                // Keyed by the plugin, so another plugin's sheet starts with its own read and counter.
+                key(shown.id) {
+                    PlgBuiltinSheet(hub, agent, shown, sent) { builtinOpen = null }
+                }
+            }
         },
     ) {
         when (val read = data) {
@@ -270,15 +282,29 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
                     plgTrouble(trouble)
                     plgBusy(busy)
                     item(key = "installed-seam") { Seam(stringResource(R.string.pl_seam_installed)) }
+                    val (builtin, installed) = d.plugins.partition { it.shipped }
                     item(key = "installed") {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth()) {
-                                if (d.plugins.isEmpty()) {
+                                if (installed.isEmpty()) {
                                     PlgSmallDim(stringResource(R.string.pl_none))
                                 } else {
-                                    d.plugins.forEachIndexed { i, p ->
+                                    installed.forEachIndexed { i, p ->
                                         if (i > 0) Hairline(Modifier.fillMaxWidth())
                                         PlgInstalledLine(p) { onOpen(p.id, p.scope, sent, p.enabled) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (builtin.isNotEmpty()) {
+                        item(key = "builtin-seam") { Seam(stringResource(R.string.pl_seam_builtin)) }
+                        item(key = "builtin") {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    builtin.forEachIndexed { i, p ->
+                                        if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                        PlgBuiltinLine(p) { builtinOpen = p.id }
                                     }
                                 }
                             }
@@ -328,12 +354,86 @@ private fun PlgInstalledLine(p: PluginRow, onClick: () -> Unit) {
             HText(plgJoined(stringResource(mcpScopeWord(p.scope).id), p.marketplace, p.version), style = Type.monoSmall, color = HN.inkMuted)
             p.problem?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.amber) }
         }
-        if (p.enabled) {
-            HText(stringResource(R.string.pl_on), style = Type.monoSmall, color = HN.accent)
-        } else {
-            HText(stringResource(R.string.pl_off), style = Type.monoSmall, color = HN.inkDim)
-        }
+        PlgOnOff(p.enabled)
         Icon(Glyph.Chevron, color = HN.inkDim)
+    }
+}
+
+/** On or off, as a plugin row says it. */
+@Composable
+private fun PlgOnOff(enabled: Boolean) {
+    if (enabled) {
+        HText(stringResource(R.string.pl_on), style = Type.monoSmall, color = HN.accent)
+    } else {
+        HText(stringResource(R.string.pl_off), style = Type.monoSmall, color = HN.inkDim)
+    }
+}
+
+/** One plugin that comes with the agent: its name, its problem, on or off; a tap opens its built-in sheet. */
+@Composable
+private fun PlgBuiltinLine(p: PluginRow, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            HText(p.name, style = Type.body, color = HN.ink)
+            p.problem?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.amber) }
+        }
+        PlgOnOff(p.enabled)
+        Icon(Glyph.Chevron, color = HN.inkDim)
+    }
+}
+
+/**
+ * A plugin that comes with the agent, read only: its name, where it comes from, on or off, the note, and what it brings
+ * with its options' values, read from [folder]. No buttons: the only tap is a failed read's retry.
+ */
+@Composable
+private fun PlgBuiltinSheet(hub: Hub, agent: String, p: PluginRow, folder: String?, onClose: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var detail by remember { mutableStateOf<Result<PluginDetail>?>(null) }
+    LaunchedEffect(hub, agent, p.id, folder, attempt) {
+        if (detail?.isFailure == true) detail = null
+        detail = hub.pluginDetail(agent, p.id, folder)
+    }
+    PopupSheet(p.name, onClose) {
+        // Closing from inside too, so a screen reader can close it from its words.
+        Column(Modifier.fillMaxWidth().semantics { dismiss { onClose(); true } }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            HText(p.name, style = Type.title, color = HN.ink)
+            HText(plgJoined(p.marketplace, stringResource(mcpScopeWord(p.scope).id)), style = Type.monoSmall, color = HN.inkMuted)
+            PlgOnOff(p.enabled)
+            HText(stringResource(R.string.pl_builtin_note), style = Type.small, color = HN.inkMuted)
+            when (val read = detail) {
+                null -> LoadingLine(stringResource(R.string.loading))
+                else -> read.fold(
+                    onFailure = { e -> McpFailure(e, R.string.pl_err) { attempt++ } },
+                    onSuccess = { d ->
+                        d.description?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.body, color = HN.inkMuted) }
+                        Seam(stringResource(R.string.pl_seam_brings))
+                        PlgBrings(d)
+                        if (d.options.isNotEmpty()) {
+                            Seam(stringResource(R.string.pl_seam_options))
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    d.options.forEachIndexed { i, o ->
+                                        if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            PlgOptionWords(o)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -517,15 +617,7 @@ private fun PlgOptions(options: List<PluginOption>, typed: Map<String, String>, 
             options.forEachIndexed { i, o ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HText(o.title?.takeIf { it.isNotBlank() } ?: o.key, style = Type.body, color = HN.ink)
-                    o.description?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.inkMuted) }
-                    val valueLine = when {
-                        o.sensitive && o.set -> stringResource(R.string.pl_option_set)
-                        !o.value.isNullOrEmpty() -> o.value
-                        o.set -> stringResource(R.string.pl_option_set)
-                        else -> stringResource(R.string.pl_option_unset)
-                    }
-                    HText(valueLine, style = Type.monoSmall, color = HN.inkDim)
+                    PlgOptionWords(o)
                     TextInput(
                         typed[o.key] ?: "",
                         { onType(o.key, it) },
@@ -543,6 +635,20 @@ private fun PlgOptions(options: List<PluginOption>, typed: Map<String, String>, 
             )
         }
     }
+}
+
+/** An option's title (else its key), its description, and its value line. */
+@Composable
+private fun PlgOptionWords(o: PluginOption) {
+    HText(o.title?.takeIf { it.isNotBlank() } ?: o.key, style = Type.body, color = HN.ink)
+    o.description?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.inkMuted) }
+    val valueLine = when {
+        o.sensitive && o.set -> stringResource(R.string.pl_option_set)
+        !o.value.isNullOrEmpty() -> o.value
+        o.set -> stringResource(R.string.pl_option_set)
+        else -> stringResource(R.string.pl_option_unset)
+    }
+    HText(valueLine, style = Type.monoSmall, color = HN.inkDim)
 }
 
 // ─── Browsing ───────────────────────────────────────────────────────────────

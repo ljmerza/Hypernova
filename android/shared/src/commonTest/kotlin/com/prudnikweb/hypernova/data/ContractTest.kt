@@ -1012,7 +1012,8 @@ class ContractTest {
         },
         "rest-plugins" to { o ->
             val r = PluginsReply.wire(o)
-            val p = r.plugins.single()
+            val (p, own) = r.plugins
+            assertEquals(2, r.plugins.size)
             assertEquals("hello@testmp", p.id)
             assertEquals("hello", p.name)
             assertEquals("testmp", p.marketplace)
@@ -1020,6 +1021,12 @@ class ContractTest {
             assertTrue(p.enabled)
             assertTrue(p.hasConfig)
             assertEquals(listOf("hellomcp"), p.mcpServers)
+            assertFalse(p.shipped)
+            // Claude Code's own (2.1.332 on): marked shipped, read-only in the apps.
+            assertEquals("cc-plugin-privacy@builtin", own.id)
+            assertEquals("builtin", own.marketplace)
+            assertTrue(own.shipped)
+            assertFalse(own.enabled)
             assertEquals(Marketplace("testmp", "github", "acme/plugins"), r.marketplaces.single())
             assertEquals(listOf("user", "project", "local"), r.scopes)
             assertEquals(Mcp.HOME, r.folders.first().id)

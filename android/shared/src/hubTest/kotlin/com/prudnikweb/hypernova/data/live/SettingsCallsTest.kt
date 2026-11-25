@@ -192,7 +192,8 @@ class SettingsCallsTest {
     @Test fun aPluginsCallsGoToTheirRoutesAndAnInstallSaysItsClaim() {
         connect()
         answer("GET", "/api/engines/extensions", "rest-plugins")
-        assertEquals("hello@testmp", rig.call { rig.hub.plugins("claude", "f1") }.getOrThrow().plugins.single().id)
+        // The fixture's second plugin is Claude Code's own, marked shipped.
+        assertEquals(listOf("hello@testmp" to false, "cc-plugin-privacy@builtin" to true), rig.call { rig.hub.plugins("claude", "f1") }.getOrThrow().plugins.map { it.id to it.shipped })
         assertTrue(last("GET", "/api/engines/extensions").query.contains("directory=f1"))
         answer("POST", "/api/engines/extensions/add", "rest-plugin-installed")
         rig.call { rig.hub.pluginInstall("claude", "hello@testmp", "user", null) }.getOrThrow()
