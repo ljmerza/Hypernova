@@ -18,8 +18,8 @@ after(() => world.remove())
 const entry = join(world.config, 'sessions', `${process.pid}.json`)
 const register = (sessionId: string, cwd: string): void =>
   writeFileSync(entry, `${JSON.stringify({ pid: process.pid, sessionId, cwd, startedAt: Date.now(), kind: 'interactive', status: 'idle' })}\n`)
-const shownIn = (cwd: string): string[] => hub.listSessions().filter((s) => realOr(s.cwd) === realOr(cwd)).map((s) => s.id)
-const shownAs = (id: string): boolean => hub.listSessions().some((s) => s.id === id)
+const shownIn = (cwd: string): string[] => hub.listSessions().filter((s) => realOr(s.workFolder) === realOr(cwd)).map((s) => s.ref)
+const shownAs = (id: string): boolean => hub.listSessions().some((s) => s.ref === id)
 
 test('a registry entry in a hidden folder shows no session; one in an ordinary folder does', { timeout: 30_000 }, async () => {
   const hidden = hiddenDir(join(world.scratch, 'quiet look'))
@@ -40,7 +40,7 @@ test('a registry entry in a hidden folder shows no session; one in an ordinary f
     }
 
     register(plainId, plain)
-    const until = waiter({ ms: 5_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.id, s.cwd])) })
+    const until = waiter({ ms: 5_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.ref, s.workFolder])) })
     await until('a shown session in the ordinary folder', () => {
       hub.pollRegistry()
       return shownIn(plain).length > 0
