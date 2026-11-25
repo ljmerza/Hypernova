@@ -968,7 +968,10 @@ object Wire {
         )
     }
 
-    /** A project's "/" command list (wire context `GET /v1/commands answer`). */
+    /**
+     * A project's "/" command list (wire context `GET /v1/commands answer`). An entry's `connector`
+     * (the MCP server it comes from) is read only when it is a non-blank JSON string; anything else is `null`.
+     */
     fun commands(o: JSONObject): List<SlashCommand> = o.arr("shortcuts").mapObjects { c ->
         val name = c.text("handle") ?: return@mapObjects null
         SlashCommand(
@@ -978,6 +981,7 @@ object Wire {
             aliases = c.arr("otherNames").strings(),
             builtin = c.bool("stock"),
             terminal = c.bool("inTty"),
+            connector = (c.opt("connector") as? String)?.takeIf { it.isNotBlank() },
         )
     }
 

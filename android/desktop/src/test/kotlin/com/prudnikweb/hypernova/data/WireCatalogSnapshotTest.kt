@@ -78,6 +78,40 @@ class WireCatalogSnapshotTest {
         assertEquals(emptyList(), Wire.commands(j("""{"shortcuts":{}}""")))
     }
 
+    @Test fun commandsConnector() {
+        val skill = """"handle":"issue_tracker:triage","about":"Triage","argHint":"[id]","otherNames":["t"],"stock":false,"inTty":true"""
+        val others = """{"handle":"review","about":"Review"},{"handle":"config","stock":true}"""
+        val restOfList = listOf(
+            SlashCommand("review", "Review", "", emptyList(), false, false),
+            SlashCommand("config", "", "", emptyList(), true, false),
+        )
+        fun expected(connector: String?) =
+            SlashCommand("issue_tracker:triage", "Triage", "[id]", listOf("t"), false, true, connector)
+
+        assertEquals(
+            listOf(expected("issue tracker")) + restOfList,
+            Wire.commands(j("""{"shortcuts":[{$skill,"connector":"issue tracker"},$others]}""")),
+        )
+        assertEquals(
+            listOf("issue tracker", null, null),
+            Wire.commands(j("""{"shortcuts":[{$skill,"connector":"issue tracker"},$others]}""")).map { it.connector },
+        )
+        for (variant in listOf(
+            "",
+            ",\"connector\":null",
+            ",\"connector\":\"\"",
+            ",\"connector\":\"   \"",
+            ",\"connector\":42",
+            ",\"connector\":{\"name\":\"issue tracker\"}",
+        )) {
+            assertEquals(
+                listOf(expected(null)) + restOfList,
+                Wire.commands(j("""{"shortcuts":[{$skill$variant},$others]}""")),
+                "variant: $variant",
+            )
+        }
+    }
+
     // ── attachment ──
 
     @Test fun attachment() {

@@ -703,6 +703,9 @@ class ContractTest {
                     SlashCommand("review", "Review a pull request", "[pr-number]", emptyList(), false, false),
                     SlashCommand("compact", "Clear the conversation history but keep a summary in context", "<optional custom summarization instructions>", emptyList(), true, false),
                     SlashCommand("config", "Open the config panel", "", listOf("settings"), true, true),
+                    // A skill from an MCP server names its server; the server's prompt doesn't.
+                    SlashCommand("issue_tracker:triage", "Sorts the open issues by how urgent they are", "", emptyList(), false, false, connector = "issue tracker"),
+                    SlashCommand("issue tracker:digest (MCP)", "A summary of this week’s issues", "", emptyList(), false, false),
                 ),
                 Wire.commands(o),
             )
