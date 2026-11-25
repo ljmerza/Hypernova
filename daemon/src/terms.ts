@@ -206,7 +206,15 @@ export const switchTermMode = (id: string, mode: string) => sessions.switchTermM
 export const drawnForTyping = (id: string): Promise<void> => sessions.drawnForTyping(id)
 export const watchMenus = (): Promise<void> => sessions.watchMenus()
 export const menusQuiet: Set<string> = sessions.menusQuiet
-export const answerMenu = (id: string, menuId: string, pick: { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }) => sessions.answerMenu(id, menuId, pick)
+// The routes and carrying on name a pick in the server's words; the terminals piece takes the menu body's (selection, alternate, backOut).
+export const answerMenu = (id: string, menuId: string, pick: { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }) =>
+  sessions.answerMenu(id, menuId, {
+    ...(pick.choice !== undefined ? { selection: pick.choice } : {}),
+    ...(pick.alt !== undefined ? { alternate: pick.alt } : {}),
+    ...(pick.cancel !== undefined ? { backOut: pick.cancel } : {}),
+    ...(pick.move !== undefined ? { move: pick.move } : {}),
+    ...(pick.step !== undefined ? { step: pick.step } : {}),
+  })
 export const attachDrifted = (termId: string, sessionId: string): boolean => sessions.attachDrifted(termId, sessionId)
 export const attachAgentsTerm = (sessionId: string, cwd: string, job: string, ms?: number): Promise<string | null> => sessions.attachAgentsTerm(sessionId, cwd, job, ms)
 export const watchHandedBack = (sessionId: string): Promise<void> => sessions.watchHandedBack(sessionId)
