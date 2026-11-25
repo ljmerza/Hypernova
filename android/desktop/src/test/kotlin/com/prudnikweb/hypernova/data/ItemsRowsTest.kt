@@ -115,9 +115,9 @@ class ItemsTerminalTest {
         assertEquals(false, done.stopped)
         assertEquals(0, done.exitCode)
         assertNull(done.startedAt)
-        assertEquals(1, itemsTerm(tool("b", "Bash", status = "error")).exitCode)
+        assertEquals(1, itemsTerm(tool("b", "Bash", status = "broke")).exitCode)
         assertEquals(0, itemsTerm(tool("b", "Bash", status = "weird")).exitCode)
-        assertEquals(7, itemsTerm(tool("b", "Bash", status = "error", exitCode = 7)).exitCode)
+        assertEquals(7, itemsTerm(tool("b", "Bash", status = "broke", exitCode = 7)).exitCode)
         assertEquals(2, itemsTerm(tool("b", "Bash", status = "finished", exitCode = 2)).exitCode)
     }
 
@@ -182,7 +182,7 @@ class ItemsDiffTest {
 
     @Test fun failedEditIsToolRow() {
         val diff = WDiff("/a", 1, 0, listOf(itemsHunk("+x")))
-        val row = one(tool("e", "Edit", diff = diff, status = "error", output = "nope", path = "/a"))
+        val row = one(tool("e", "Edit", diff = diff, status = "broke", output = "nope", path = "/a"))
         assertTrue(row is Item.Tool)
         assertEquals(true, row.failed)
     }
@@ -201,7 +201,7 @@ class ItemsToolRowTest {
         assertEquals(true, itemsRow(tool("t", status = "in_flight")).running)
         assertEquals(false, itemsRow(tool("t", status = "in_flight"), active = false).running)
         assertEquals(false, itemsRow(tool("t", status = "finished")).running)
-        assertEquals(true, itemsRow(tool("t", status = "error")).failed)
+        assertEquals(true, itemsRow(tool("t", status = "broke")).failed)
         assertEquals(false, itemsRow(tool("t", status = "in_flight")).failed)
     }
 
@@ -237,11 +237,11 @@ class ItemsToolRowTest {
 
     @Test fun error() {
         val out = "…\n\n  first\n\nsecond\n   \nthird\nfourth\n"
-        assertEquals("first\nsecond\nthird", itemsRow(tool("t", status = "error", output = out)).error)
-        assertEquals("", itemsRow(tool("t", status = "error", output = " \n ")).error)
-        assertNull(itemsRow(tool("t", status = "error", output = null)).error)
+        assertEquals("first\nsecond\nthird", itemsRow(tool("t", status = "broke", output = out)).error)
+        assertEquals("", itemsRow(tool("t", status = "broke", output = " \n ")).error)
+        assertNull(itemsRow(tool("t", status = "broke", output = null)).error)
         assertNull(itemsRow(tool("t", status = "finished", output = "boom")).error)
-        assertEquals("a", itemsRow(tool("t", status = "error", output = "a")).error)
+        assertEquals("a", itemsRow(tool("t", status = "broke", output = "a")).error)
     }
 }
 

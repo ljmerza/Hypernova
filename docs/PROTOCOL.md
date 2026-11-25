@@ -9,9 +9,9 @@ app in docs/PLATFORMS.md. Where this file and `protocol/fixtures/` disagree, the
 **The server's names.** This repository has no Mac app, but the server runs both on Linux and on a
 Mac (docs/INSTALL.md, "On a Mac"). On the wire, on either system, the server is the computer:
 `Snapshot.computer`, the routes under `/api/computer/`, `place: "computer"`, `computer_privacy`,
-`closedBy: "computer_restart"`. A single word is left over from the earlier names: in
-`{topic:"permit.settled"}`, `actor: "mac"` names the admin-token client. On Linux, the features that
-only a Mac provides answer `feature_missing` (see Mac-only features).
+`closedBy: "computer_restart"`. No word is left over from the earlier names: in
+`{topic:"permit.settled"}`, `actor: "computer"` names the admin-token client too. On Linux, the
+features that only a Mac provides answer `feature_missing` (see Mac-only features).
 
 **The Android app's files.** `data/X.kt` is the data layer, in
 `android/shared/src/commonMain/kotlin/com/prudnikweb/hypernova/data/`, which also builds for the
@@ -2146,7 +2146,7 @@ daemon doesn't know.
 
 #### POST /api/chats
 
-- **Body:** `NewSession`, plus `via?` (see Activity)
+- **Body:** `NewSession`, plus `inputMethod?` (see Activity)
 - **Answer:** `200 {chat: Session}`
 - **Refusals:** 400 `words_missing`, `workspace_not_given`, `workspace_missing` (the folder doesn't
   exist), `unknown_engine`, `ask_mode_wrong` (a Codex session with a mode other than `read-only`
@@ -2177,7 +2177,7 @@ daemon doesn't know.
 #### POST /api/chats/{chat}/say
 
 - **Body:**
-  `{content, uploads?: string[], overwrite?: boolean, sendRef?: string, park?: boolean, via?: "voice"}`.
+  `{content, uploads?: string[], overwrite?: boolean, sendRef?: string, park?: boolean, inputMethod?: "dictation"}`.
   `content` may be empty when files are attached; 10 files at most.
 - **Answer:** `200 {chat, addedToUpcoming: boolean, branchedOff?: boolean, wasParked?: true, parkedRef?: string}`.
   `chat` is the session that took it: a new one when `branchedOff` is true.
@@ -2219,7 +2219,7 @@ daemon doesn't know.
     command and the words after it.
   - To a session `/clear` left behind: it goes on in the emptied one, and `chat` names that. See
     After /clear.
-  - `via: "voice"`: the client dictated it (see Activity).
+  - `inputMethod: "dictation"`: the client dictated it (see Activity).
 
 #### POST /api/chats/{chat}/halt
 
@@ -3521,7 +3521,7 @@ There is no battery route: the battery comes in `Snapshot.computer.power` and `{
 `<support>/admin-token` (0600); the `hypernova` command reads it.
 
 - Every route of the phone API (`/api/*`) answers here too with the admin token. On such a request
-  `who` and `actor` values say `mac`.
+  `who` and `actor` values say `computer`.
 - `/hooks/<secret>` takes the hook secret in its path instead (see Hooks).
 - `/qa` takes its key or the admin token (see below).
 
@@ -3874,11 +3874,11 @@ objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:**
-  `{topic:"permit.settled", ref, chatRef, verdict: "grant" | "refuse" | "unknown", actor: "handset" | "mac" | "terminal" | "timeout"}`
-- **When:** an approval stopped waiting. `actor: "handset"` a paired device answered, `"mac"` the admin
-  token. `actor: "terminal"`: it was answered in the terminal, and the daemon can't tell how, so
-  `verdict` is `"unknown"`. `actor: "timeout"`: nobody answered for 10 minutes: `verdict` is
-  `"unknown"` for an ask handed back to Claude Code's dialog, `"refuse"` for Codex.
+  `{topic:"permit.settled", ref, chatRef, verdict: "grant" | "refuse" | "unclear", actor: "handset" | "computer" | "tty" | "timed_out"}`
+- **When:** an approval stopped waiting. `actor: "handset"` a paired device answered, `"computer"` the
+  admin token. `actor: "tty"`: it was answered in the terminal, and the daemon can't tell how, so
+  `verdict` is `"unclear"`. `actor: "timed_out"`: nobody answered for 10 minutes: `verdict` is
+  `"unclear"` for an ask handed back to Claude Code's dialog, `"refuse"` for Codex.
 
 ### Messages: agents
 
@@ -4313,7 +4313,7 @@ One entry of `chat.upcoming`, removed or opened to edit, when `upcomingEdit` say
 One pending approval per tool call. A client sees it as `{topic:"permit.opened"}` and in
 `Snapshot.permits`. An ask in a terminal session is also on the terminal, and the first answer
 wins: when the terminal answers, the daemon sees its dialog close (or, where it can't see the
-terminal, the tool finish) and sends `permit.settled` with `actor: "terminal"` (see "Settled
+terminal, the tool finish) and sends `permit.settled` with `actor: "tty"` (see "Settled
 elsewhere").
 
 Answers (`ApprovalAnswer.verdict`, `POST /api/permits/{permit}`):
@@ -4339,7 +4339,7 @@ depends on who runs the session:
 
 - **Claude Code in a terminal:** the hook answers with no decision, so Claude Code asks in its own
   dialog in the session's terminal. The approval's event gets `settledAs: "terminal"`, and
-  `permit.settled` goes out with `actor: "timeout"`, `verdict: "unknown"`. An `plain` notice says
+  `permit.settled` goes out with `actor: "timed_out"`, `verdict: "unclear"`. An `plain` notice says
   so: one per session however many asks go back, its agents' included, updated in place. It reads
   "Still waiting for your answer below." once a client has the dialog as a card, else "Still waiting
   for your answer: the question is now in the session's terminal. Open the terminal to answer it."
@@ -4378,7 +4378,7 @@ job's `claude attach`. Never one that drifted to another job or the agent list.
 #### Settled elsewhere
 
 An ask leaves `Snapshot.permits` and the session's `openPermitRefs`, with `permit.settled`
-(`actor: "terminal"`, `verdict: "unknown"`), as soon as Claude Code shows it was decided without the
+(`actor: "tty"`, `verdict: "unclear"`), as soon as Claude Code shows it was decided without the
 phone, and the session stops being `your_turn` for it. Measured on Claude Code 2.1.322 in auto mode, a
 `claude agents` job and a shared terminal (`daemon/test/stale-ask-e2e.test.ts`):
 
@@ -5074,7 +5074,7 @@ reply is 502 `codex_said_no`, with Codex's message.
   ("the network", "more folders", for this turn) come in as `Approval`s. They get the usual
   answers, `allow` or `refuse`, with no `remember` or `chat`. Every client on the thread receives
   each request from Codex, and the first answer wins. A terminal and a phone therefore race, just
-  as with Claude, and the card on the side that loses resolves `actor: "terminal"`. A secret
+  as with Claude, and the card on the side that loses resolves `actor: "tty"`. A secret
   question, or a form the client can't show, gives a notice telling the person to answer in the
   terminal. With no answer within 10 minutes, the answer is no and the turn stops.
 - **Usage.** `GET /api/chats/{chat}/spend` gives Codex's context and tokens and its own windows,
@@ -6621,7 +6621,7 @@ The probe's looks fill that gap.
 ### Dictation
 
 Speech to text isn't on the server: no route, field or message is left of it. A client dictates
-with what its own device has, and `via: "voice"` only counts that (see
+with what its own device has, and `inputMethod: "dictation"` only counts that (see
 Activity).
 
 ### Attachments
@@ -7513,7 +7513,7 @@ ActivityReport = {
 - **`timeUse`**: `summedMs` adds every session's busy time, two sessions at once counting twice;
   `elapsedMs` is the time at least one was busy; `helperMs` adds what sessions' sub-agents did.
 - **`prompted`**: `overall` is the prompts the owner sent, from anywhere; `viaApp` those a paired device sent,
-  of which `spoken` were spoken (`via: "voice"` on `POST /api/chats` or `POST /api/chats/{chat}/say`).
+  of which `spoken` were spoken (`inputMethod: "dictation"` on `POST /api/chats` or `POST /api/chats/{chat}/say`).
   The admin token's aren't `viaApp`.
 - **`decisions`**: approvals answered through Hypernova, split by a paired device (`onPhone`) or the
   admin token (`onServer`).

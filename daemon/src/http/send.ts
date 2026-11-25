@@ -947,7 +947,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const body = asObject(await call.body())
     const files = filesOf(body.uploads)
     const id = await startSession(body, files, {})
-    host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.via)
+    // The dictation mark's key is `inputMethod` (Change 6); its value is passed as it came.
+    host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.inputMethod)
     answer(call.res, 200, { chat: host.sessionView(id) })
   }
 
@@ -982,7 +983,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       if (hold && !replace) return promptOrHold(at, text, clientId)
       return promptSession(at, text, { replace, clientId })
     })
-    if (kind === 'prompt') host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.via)
+    if (kind === 'prompt') host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.inputMethod)
     const out: Record<string, unknown> = { chat: host.sessionView(r.id) }
     if (r.forked !== undefined) out.branchedOff = r.forked
     out.addedToUpcoming = r.queued

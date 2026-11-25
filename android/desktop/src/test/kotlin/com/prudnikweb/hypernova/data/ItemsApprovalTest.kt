@@ -38,7 +38,7 @@ class ItemsApprovalTest {
     private val itemsPlan = approval("p1", kind = "proposal", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
 
     @Test fun mineFirst() {
-        assertEquals(Resolution.AllowedSession, itemsRow("refuse", itemsTool, Resolved("closed", "terminal"), Resolution.AllowedSession).resolved)
+        assertEquals(Resolution.AllowedSession, itemsRow("refuse", itemsTool, Resolved("closed", "tty"), Resolution.AllowedSession).resolved)
     }
 
     @Test fun noDecisionIsWaiting() {
@@ -51,21 +51,21 @@ class ItemsApprovalTest {
     }
 
     @Test fun closedBeforeBy() {
-        assertEquals(Resolution.Closed, itemsRow(a = itemsTool, r = Resolved("closed", "terminal")).resolved)
+        assertEquals(Resolution.Closed, itemsRow(a = itemsTool, r = Resolved("closed", "tty")).resolved)
         assertEquals(Resolution.Closed, itemsRow("closed").resolved)
-        assertEquals(Resolution.AnsweredElsewhere, itemsRow(a = itemsTool, r = Resolved("elsewhere", "timeout")).resolved)
+        assertEquals(Resolution.AnsweredElsewhere, itemsRow(a = itemsTool, r = Resolved("elsewhere", "timed_out")).resolved)
     }
 
     @Test fun terminalAndUnknown() {
         assertEquals(Resolution.AnsweredOnMac, itemsRow("terminal").resolved)
         assertEquals(Resolution.AnsweredOnMac, itemsRow("unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("grant", "terminal")).resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timed_out", "terminal")).resolved)
+        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("grant", "tty")).resolved)
+        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timed_out", "tty")).resolved)
     }
 
     @Test fun timeout() {
         assertEquals(Resolution.TimedOut, itemsRow("timed_out").resolved)
-        assertEquals(Resolution.TimedOut, itemsRow(r = Resolved("refuse", "timeout")).resolved)
+        assertEquals(Resolution.TimedOut, itemsRow(r = Resolved("refuse", "timed_out")).resolved)
     }
 
     @Test fun allowByKind() {

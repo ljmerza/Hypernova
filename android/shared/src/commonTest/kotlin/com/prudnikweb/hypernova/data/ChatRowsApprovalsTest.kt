@@ -28,7 +28,7 @@ class ChatRowsApprovalsTest {
     // resolution table
 
     @Test fun answeredWinsOverEverything() {
-        assertEquals(Resolution.AllowedSession, card(decision = "refuse", by = "timeout", kind = "proposal", eventResolution = "closed", answer = Resolution.AllowedSession).resolved)
+        assertEquals(Resolution.AllowedSession, card(decision = "refuse", by = "timed_out", kind = "proposal", eventResolution = "closed", answer = Resolution.AllowedSession).resolved)
     }
 
     @Test fun nothingKnownIsWaiting() {
@@ -37,28 +37,28 @@ class ChatRowsApprovalsTest {
     }
 
     @Test fun closedAndElsewhere() {
-        assertEquals(Resolution.Closed, card(decision = "closed", by = "terminal").resolved)
+        assertEquals(Resolution.Closed, card(decision = "closed", by = "tty").resolved)
         assertEquals(Resolution.Closed, card(eventResolution = "closed").resolved)
-        assertEquals(Resolution.AnsweredElsewhere, card(decision = "elsewhere", by = "timeout").resolved)
+        assertEquals(Resolution.AnsweredElsewhere, card(decision = "elsewhere", by = "timed_out").resolved)
     }
 
     @Test fun answeredOnMac() {
         assertEquals(Resolution.AnsweredOnMac, card(decision = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "unknown").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear").resolved)
         assertEquals(Resolution.AnsweredOnMac, card(eventResolution = "unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "grant", by = "terminal").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "grant", by = "tty").resolved)
     }
 
     @Test fun timedOut() {
         assertEquals(Resolution.TimedOut, card(decision = "timed_out").resolved)
-        assertEquals(Resolution.TimedOut, card(decision = "refuse", by = "timeout").resolved)
+        assertEquals(Resolution.TimedOut, card(decision = "refuse", by = "timed_out").resolved)
         assertEquals(Resolution.TimedOut, card(eventResolution = "timed_out").resolved)
     }
 
     @Test fun byWithoutDecision() {
-        // a server word whose decision is empty but whose `by` says terminal
-        assertEquals(Resolution.AnsweredOnMac, card(by = "terminal").resolved)
-        assertEquals(Resolution.TimedOut, card(by = "timeout").resolved)
+        // a server word whose decision is empty but whose `by` says tty
+        assertEquals(Resolution.AnsweredOnMac, card(by = "tty").resolved)
+        assertEquals(Resolution.TimedOut, card(by = "timed_out").resolved)
         assertEquals(Resolution.Denied, card(by = "someone").resolved)
     }
 

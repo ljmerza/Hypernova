@@ -6172,3 +6172,37 @@ the other docs that named a wire route or key follow it.
    terminal's old busy words (`waiting`, `typing`, `not_sent`…), as `mcp-session.ts` passes them on; the dictation
    marker `via: "voice"` has no row and keeps its name. Code comments, SECURITY-MODEL and DESIGN still name old
    routes in passing.
+
+## The wire rename's last words: a settled ask and the dictation mark (batch wire-last, 2026-11-25)
+
+Values the server still sent, or read, in the original's words because the table had no row for them.
+
+1. **A live MCP look's `missedNote.cause`** was already in the error codes' names (`dialog_open`, `unsent_text`,
+   `still_launching`, `undelivered`, `tty_occupied`) since batch B2b; batch B4's note read the doc, not the code.
+   `mcp-session.test.ts` checks each.
+2. **A settled ask** (`{topic:"permit.settled"}`) said who settled it as `mac`, `terminal` or `timeout`, and a verdict
+   that is neither yes nor no as `unknown`. They are `computer` (as `Account.where`), `tty` (as `Session.origin`),
+   `timed_out` (as `Event.resolution`) and `unclear` (as `Account.state`). The approval event's own `settledAs:
+   "terminal"` has no row and stays. Sealed CHANGE runs: dhub-approvals 4 (the message), chat-rows-v2 5 (`Items.kt`
+   reads the new words), oldlook-asks 1 (the folded card's "in the terminal" for an answer at the computer) and
+   chat-items 3 (the desktop's older chat-row tests, which run against `Items.kt`; only its tests are copied in).
+3. **A failed tool call showed as fine.** Batch T2 gave `Event.status` `error` the name `broke` and the daemon sends
+   it, but `Items.kt` still compared `error` (its Change 4 had kept it when there was no row). chat-rows-v2 5 reads
+   `broke`.
+4. **The dictation mark** on a new session or a prompt is `inputMethod: "dictation"` (was `via: "voice"`). Sealed
+   CHANGE run http-send 6 reads the key; `activity-link.ts` counts the word. The apps don't send the mark today, so
+   nothing a phone does changes.
+5. **Table rows** (`wiremap.py`, the batch wire-last block; rebuilt from the wire-b2b tree after proving that rebuild
+   reproduces the table byte for byte; the expected fixtures didn't change): the four `{t:"approval.resolved"}` value
+   rows and the two `via` key and value rows.
+6. **Docs:** PROTOCOL.md's fork-owned lines directly; the sealed pieces G-N1 (no word is left over from the earlier
+   names) and F-4940 through CHANGE runs docs-protocol-g 3 and docs-protocol-f 3. Every sealed run was audited: paths
+   under `/job` only, no `claude`, `/opt`, network tools or real homes.
+7. **Found, left for a decision** (about 40 values, more than this batch was to change unasked): an event's
+   `settledAs: "terminal"` and `mood: "error"` (the app reads `broke` in one place and `error` in another), a notice's
+   `holdup` for every block but a limit (the app reads the `Session.blocked` words), the `model` limit window and block
+   kind, the later list's `held`, `sent`, `failed`, `limited`, `missed`, `idle` and `limit`, a settings file's
+   `condition: "link"`, sixteen of the original's refusal codes with no row (`is_dir`, `not_a_dir`, `unreadable`,
+   `secret`, `no_git`, `unchanged`, `too_long`, `bad_target`, `bad_key_format`, `missing_url`, `mode_unavailable`,
+   `terminal_mode`, `not_available`, `no_transcript`, `fork_failed`, `bad_timeout`), and an answer's `allow`. Also a
+   bug: the session menu's Respawn and Restart treat a `broke` session as busy (`sessions-term.ts` still lists `error`).

@@ -39,7 +39,7 @@ describe('change 3: a new session', () => {
     const f = st.attachment('notes.txt')
     const r = await door.send('POST', '/api/chats', {
       engine: 'claude', workspacePath: st.projects, prompt: 'Tidy the README', llm: 'sonnet', depth: 'high',
-      askMode: 'acceptEdits', backendRef: 'anthropic', uploads: [f], via: 'share',
+      askMode: 'acceptEdits', backendRef: 'anthropic', uploads: [f], inputMethod: 'share',
     })
     assert.deepEqual(r, { status: 200, body: { chat: st.host.sessionView('run-new') } })
     assert.deepEqual(r.body.chat, { ref: 'run-new', condition: 'launching', llm: 'sonnet' })
@@ -74,7 +74,7 @@ describe('change 3: a prompt', () => {
   test('change 3: a prompt sent with a body in the new names is taken as before', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     const f = st.attachment('a.txt')
-    const r = await door.send('POST', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', via: 'widget' })
+    const r = await door.send('POST', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', inputMethod: 'widget' })
     // fixture rest-prompt: { chat, addedToUpcoming }
     assert.deepEqual(r, { status: 200, body: { chat: { ref: 's1', condition: 'resting', llm: null }, addedToUpcoming: false } })
     assert.deepEqual(st.called('typeInto'), [['t1', `hello\n[files: ${f}]`, true, 'c-1']])

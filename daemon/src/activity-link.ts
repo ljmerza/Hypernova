@@ -32,7 +32,7 @@ export function startActivity(): void {
 export type Sender = { deviceId: string | null; local: boolean }
 const paired = (c: Sender) => c.deviceId != null && !c.local
 
-/** A prompt or a new session from a client. */
-export const noteInbound = (c: Sender, via: unknown) => ledger().noteInbound({ paired: paired(c), dictated: via === 'voice' })
+/** A prompt or a new session from a client; [via] is its body's `inputMethod`, `dictation` when it was dictated (wire mapping). */
+export const noteInbound = (c: Sender, via: unknown) => ledger().noteInbound({ paired: paired(c), dictated: via === 'dictation' })
 /** An approval answered through a client. */
 export const noteDecision = (c: Sender) => ledger().noteDecision({ paired: paired(c) })

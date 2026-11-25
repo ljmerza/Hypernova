@@ -122,7 +122,7 @@ object Items {
 
     // Server words (protocol 2) this file compares. `error` has no renaming row for `Event.status` (Change 4).
     private const val RUNNING = "in_flight"
-    private const val FAILED = "error"
+    private const val FAILED = "broke"
 
     private fun tone(word: String): Tone = when (word) {
         "alert" -> Tone.Warn
@@ -263,11 +263,13 @@ object Items {
         if (answer != null) return answer
         val decision = word?.decision ?: eventDecision ?: return null
         val by = word?.by
+        // "nobody said yes or no": the settled permit says `unclear` (Change 5), the event's own resolution `unknown`.
+        val onComputer = if (word != null) decision == "unclear" else decision == "unknown"
         return when {
             decision == "closed" -> Resolution.Closed
             decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            decision == "terminal" || decision == "unknown" || by == "terminal" -> Resolution.AnsweredOnMac
-            decision == "timed_out" || by == "timeout" -> Resolution.TimedOut
+            decision == "terminal" || onComputer || by == "tty" -> Resolution.AnsweredOnMac
+            decision == "timed_out" || by == "timed_out" -> Resolution.TimedOut
             decision == "grant" || decision == "remember" -> when (kind) {
                 ApprovalKind.Question -> Resolution.Answered
                 ApprovalKind.Plan -> Resolution.PlanApproved
