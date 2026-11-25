@@ -99,15 +99,48 @@ type Tls = typeof import('../daemon/src/tls.ts')
 type Util = typeof import('../daemon/src/util.ts')
 type Device = import('../daemon/src/store.ts').Device
 
-/** A refusal: answered as { error: { code, message } } with its status. */
+/**
+ * A refusal, thrown with today's code. Answered with its status as { refusal: { cause, sentence } } on an /api/
+ * path (the code renamed by NEW_CODES) and as { error: { code, message } } anywhere else.
+ */
 class Refusal extends Error {
   status: number
   code: string
-  constructor(status: number, code: string, message: string) {
+  extra: Obj
+  constructor(status: number, code: string, message: string, extra: Obj = {}) {
     super(message)
     this.status = status
     this.code = code
+    this.extra = extra
   }
+}
+/** The error.code rows of wire/mapping.tsv the demo can answer; a code with no row keeps its name. */
+const NEW_CODES: Record<string, string> = {
+  device_cert_required: 'certificate_needed',
+  wrong_device: 'other_phone',
+  unauthorized: 'not_signed',
+  code_expired: 'pairing_code_spent',
+  no_tls: 'needs_https',
+  bad_csr: 'cert_request_wrong',
+}
+const isApi = (path: string): boolean => path.startsWith('/api/')
+/** A refusal's JSON body for a request to [path]. */
+function refusalBody(path: string, code: string, message: string, extra: Obj = {}): Obj {
+  return isApi(path) ? { refusal: { cause: NEW_CODES[code] ?? code, sentence: message, ...extra } } : { error: { code, message } }
+}
+
+/** The protocol this demo speaks on /api/ (the Protocol header the app sends). */
+const WIRE_VERSION = 2
+/** Whether a request to [method] [path] must carry the Protocol header: every /api/ request but GET /api/health. */
+const needsProtocol = (method: string, path: string): boolean => isApi(path) && !(method === 'GET' && path === '/api/health')
+/** The 426 refusal for a Protocol header (as Node joins it), or null when it is the demo's own version. */
+function protocolRefusal(header: string | string[] | undefined): Refusal | null {
+  const raw = Array.isArray(header) ? header.join(', ') : (header ?? '')
+  const n = /^[0-9]+$/.test(raw) ? Number(raw) : NaN
+  if (n === WIRE_VERSION) return null
+  const extra = { wireVersion: WIRE_VERSION }
+  if (n > WIRE_VERSION) return new Refusal(426, 'server_too_old', 'This app speaks a newer protocol than this server. Update the server to use it.', extra)
+  return new Refusal(426, 'app_too_old', 'This server speaks a newer protocol than this app. Update the app to use it.', extra)
 }
 const notInDemo = (message: string): Refusal => new Refusal(404, 'not_in_demo', message)
 /** The not_in_demo message for a method other than GET (CHANGE-1 wording). */
@@ -115,7 +148,8 @@ const GET_ONLY = 'This demo server answers reads only and never changes anything
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
-const PERIODS = ['day', 'week', 'month', 'year', 'lifetime']
+/** /api/stats?span= values (the GET /v2/activity query.period rows) and the activity-<file>.json each reads. */
+const SPANS: Record<string, string> = { today: 'day', last7: 'week', last30: 'month', sinceJanuary: 'year', lifetime: 'lifetime' }
 
 /** Text of a value: a string as it is, a number or boolean written out, anything else undefined. */
 function asText(v: unknown): string | undefined {
@@ -175,15 +209,15 @@ async function serve(name: string, port: number): Promise<void> {
     if (!isObj(s)) throw new Error('snapshot.json must hold a JSON object, and this one holds something else')
     return s
   }
-  const mac = async (): Promise<Json> => (await snapshotFile()).mac ?? null
-  async function macName(): Promise<string> {
-    const m = await mac()
-    return isObj(m) && typeof m.name === 'string' ? m.name : name
+  const computer = async (): Promise<Json> => (await snapshotFile()).computer ?? null
+  async function computerHandle(): Promise<string> {
+    const c = await computer()
+    return isObj(c) && typeof c.handle === 'string' ? c.handle : name
   }
 
-  async function snapshotFor(device: Device | null): Promise<Obj> {
+  async function overviewFor(device: Device | null): Promise<Obj> {
     const s = await snapshotFile()
-    return { ...s, lan: { port, addresses: [address], fingerprint: identity!.fingerprint, deviceCert: store.hasDeviceCert(device) } }
+    return { ...s, localNet: { port, ips: [address], fingerprint: identity!.fingerprint, hasDeviceCertificate: store.hasDeviceCert(device) } }
   }
 
   // ----- the pairing code
@@ -194,7 +228,7 @@ async function serve(name: string, port: number): Promise<void> {
     code = util.randomToken(16)
     let n: string
     try {
-      n = await macName()
+      n = await computerHandle()
     } catch {
       n = name
     }
@@ -249,7 +283,15 @@ async function serve(name: string, port: number): Promise<void> {
 
   async function route(req: IncomingMessage, method: string, path: string, query: URLSearchParams): Promise<Json> {
     const body = await readBody(req)
-    const open = (method === 'GET' && path === '/v1/health') || (method === 'POST' && path === '/v1/pair') || (method === 'POST' && path === '/v1/device/cert')
+    if (needsProtocol(method, path)) {
+      const refused = protocolRefusal(req.headers.protocol)
+      if (refused) throw refused
+    }
+    const open =
+      (method === 'GET' && path === '/v1/health') ||
+      (method === 'GET' && path === '/api/health') ||
+      (method === 'POST' && path === '/api/link-phone') ||
+      (method === 'POST' && path === '/api/phones/certificate')
     const tokenDevice = store.deviceForToken(bearer(req))
     if (!open) {
       const certified = certifiedDevice(req.socket)
@@ -257,12 +299,17 @@ async function serve(name: string, port: number): Promise<void> {
       if (tokenDevice && tokenDevice.id !== certified.id) throw new Refusal(401, 'wrong_device', 'That token belongs to another device.')
     }
 
-    if (path === '/v1/health') return { ok: true, protocol: 1, name: await macName() }
+    if (path === '/v1/health') return { ok: true, protocol: 1, name: await computerHandle() }
+    if (method === 'GET' && path === '/api/health') {
+      const c = await computer()
+      const latestApk = isObj(c) && c.latestApk !== undefined ? c.latestApk : null
+      return { success: true, wireVersion: WIRE_VERSION, handle: await computerHandle(), latestApk }
+    }
 
-    if (method === 'POST' && path === '/v1/pair') {
-      if (asText(body.code) !== code) throw new Refusal(403, 'code_expired', 'This pairing code has expired or was already used.')
+    if (method === 'POST' && path === '/api/link-phone') {
+      if (asText(body.passcode) !== code) throw new Refusal(403, 'code_expired', 'This pairing code has expired or was already used.')
       await newCode()
-      const installId = typeof body.installId === 'string' ? body.installId : undefined
+      const installId = typeof body.appCopyRef === 'string' ? body.appCopyRef : undefined
       if (installId !== undefined) {
         for (const d of store.listDevices()) if (d.installId === installId) store.removeDevice(d.id)
       }
@@ -271,70 +318,72 @@ async function serve(name: string, port: number): Promise<void> {
       const device = store.addDevice(
         {
           id: util.randomToken(8),
-          name: cut(asText(body.deviceName) || 'Phone', NAME_MAX),
-          model: cut(asText(body.model) ?? '', NAME_MAX),
+          name: cut(asText(body.phoneName) || 'Phone', NAME_MAX),
+          model: cut(asText(body.llm) ?? '', NAME_MAX),
           createdAt: now,
           lastSeenAt: now,
           ...(installId !== undefined ? { installId } : {}),
         },
         token,
       )
-      return { token, deviceId: device.id, mac: await mac() }
+      return { secret: token, phoneRef: device.id, computer: await computer() }
     }
 
     const device = tokenDevice
     if (!device) throw new Refusal(401, 'unauthorized', 'This phone is not paired with this server.')
 
-    if (method === 'POST' && path === '/v1/device/cert') {
+    if (method === 'POST' && path === '/api/phones/certificate') {
       try {
-        const issued = tls.issueDeviceCert(device.id, asText(body.csr) ?? '')
+        const issued = tls.issueDeviceCert(device.id, asText(body.certRequest) ?? '')
         store.setDeviceCert(device.id, issued.certFingerprint, issued.expiresAt)
-        return { cert: issued.cert.toString('base64'), ca: issued.ca.toString('base64'), fingerprint: issued.fingerprint }
+        return { certificate: issued.cert.toString('base64'), authority: issued.ca.toString('base64'), certHash: issued.fingerprint }
       } catch (e) {
         if (e instanceof tls.TlsError) throw new Refusal(e.code === 'no_tls' ? 503 : 400, e.code, e.message)
         throw e
       }
     }
-    if (method === 'POST' && path === '/v1/usage/refresh') return { usage: (await snapshotFile()).usage ?? null }
+    if (method === 'POST' && path === '/api/allowance/recheck') return { allowance: (await snapshotFile()).allowance ?? null }
     if (method !== 'GET') throw notInDemo(GET_ONLY)
 
-    if (path === '/v1/snapshot') return await snapshotFor(device)
-    if (path === '/v1/usage') return (await snapshotFile()).usage ?? null
-    if (path === '/v2/activity') {
-      const p = query.get('period') || 'week'
-      if (!PERIODS.includes(p)) throw new Refusal(400, 'bad_period', 'No such period.')
-      return await reply(`activity-${p}.json`)
+    if (path === '/api/overview') return await overviewFor(device)
+    if (path === '/api/allowance') return (await snapshotFile()).allowance ?? null
+    if (path === '/api/stats') {
+      const span = query.get('span') || 'last7'
+      const file = Object.hasOwn(SPANS, span) ? SPANS[span] : undefined
+      if (!file) throw new Refusal(400, 'bad_period', 'No such period.')
+      return await reply(`activity-${file}.json`)
     }
-    if (path === '/v2/deferred') return { items: [] }
-    if (path === '/v1/models') return await reply('models.json')
-    if (path === '/v1/commands') return await reply('commands.json')
+    if (path === '/api/later') return { scheduled: [] }
+    if (path === '/api/llms') return await reply('models.json')
+    if (path === '/api/shortcuts') return await reply('commands.json')
 
-    const m = /^\/v1\/sessions\/([A-Za-z0-9_-]+)\/(.+)$/.exec(path)
-    if (m) return await sessionRoute(m[1]!, m[2]!, query)
+    const m = /^\/api\/chats\/([A-Za-z0-9_-]+)\/(.+)$/.exec(path)
+    if (m) return await chatRoute(m[1]!, m[2]!, query)
     throw notInDemo(`The demo has no ${path}.`)
   }
 
-  async function sessionRoute(id: string, what: string, query: URLSearchParams): Promise<Json> {
+  /** /api/chats/<id>/<what>: the files keep their old names, under sessions/<id>/. */
+  async function chatRoute(id: string, what: string, query: URLSearchParams): Promise<Json> {
     const dir = `sessions/${id}`
     switch (what) {
-      case 'events': {
-        const r = await reply(`${dir}/events.json`, () => ({ events: [] }))
-        const limit = Number(query.get('limit'))
-        if (isObj(r) && Array.isArray(r.events) && Number.isFinite(limit) && limit > 0) {
-          return { ...r, events: r.events.slice(Math.max(0, r.events.length - Math.ceil(limit))) }
+      case 'posts': {
+        const r = await reply(`${dir}/events.json`, () => ({ posts: [] }))
+        const most = Number(query.get('most'))
+        if (isObj(r) && Array.isArray(r.posts) && Number.isFinite(most) && most > 0) {
+          return { ...r, posts: r.posts.slice(Math.max(0, r.posts.length - Math.ceil(most))) }
         }
         return r
       }
-      case 'agents':
-        return await reply(`${dir}/agents.json`, () => ({ agents: [], workflows: [], shells: [] }))
-      case 'usage':
+      case 'workers':
+        return await reply(`${dir}/agents.json`, () => ({ workers: [], pipelines: [], processes: [] }))
+      case 'spend':
         return await reply(`${dir}/usage.json`)
-      case 'todos':
-        return await reply(`${dir}/todos.json`, () => ({ todos: [], updatedAt: null }))
-      case 'changes':
+      case 'checklist':
+        return await reply(`${dir}/todos.json`, () => ({ checklist: [], revisedTime: null }))
+      case 'git-status':
         return await reply(`${dir}/changes.json`)
-      case 'changes/diff': {
-        const p = query.get('path')
+      case 'git-status/patch': {
+        const p = query.get('location')
         let files: string[] = []
         try {
           files = (await readdir(join(dataDir, 'sessions', id))).filter((f) => /^diff.*\.json$/.test(f)).sort()
@@ -345,14 +394,14 @@ async function serve(name: string, port: number): Promise<void> {
         if (p !== null) {
           for (const f of files) {
             const d = await reply(`${dir}/${f}`)
-            if (isObj(d) && d.path === p) return d
+            if (isObj(d) && d.location === p) return d
           }
         }
         throw new Refusal(404, 'unchanged', 'That file has no changes.')
       }
     }
-    const a = /^agents\/([A-Za-z0-9_-]+)\/events$/.exec(what)
-    if (a) return await reply(`${dir}/agent-${a[1]}-events.json`, () => ({ events: [], cursor: null, full: true }))
+    const a = /^workers\/([A-Za-z0-9_-]+)\/posts$/.exec(what)
+    if (a) return await reply(`${dir}/agent-${a[1]}-events.json`, () => ({ posts: [], pageMark: null, whole: true }))
     throw notInDemo(`The demo has no ${what} for that session.`)
   }
 
@@ -367,11 +416,11 @@ async function serve(name: string, port: number): Promise<void> {
     } catch (e) {
       if (e instanceof Refusal) {
         if (e.code === 'not_in_demo') process.stdout.write(`${name}: the demo data has no reply for ${method} ${url}\n`)
-        send(res, e.status, { error: { code: e.code, message: e.message } })
+        send(res, e.status, refusalBody(path, e.code, e.message, e.extra))
         return
       }
       console.error(`${name}: the request ${method} ${path} failed with this error:`, e)
-      if (!res.headersSent) send(res, 500, { error: { code: 'demo_failed', message: String(e) } })
+      if (!res.headersSent) send(res, 500, refusalBody(path, 'demo_failed', String(e)))
       else res.destroy()
     }
   }
@@ -385,10 +434,20 @@ async function serve(name: string, port: number): Promise<void> {
     const url = req.url ?? '/'
     const q = url.indexOf('?')
     const path = q < 0 ? url : url.slice(0, q)
+    if (needsProtocol(req.method ?? 'GET', path)) {
+      const refused = protocolRefusal(req.headers.protocol)
+      if (refused) {
+        const body = JSON.stringify(refusalBody(path, refused.code, refused.message, refused.extra))
+        socket.end(
+          `HTTP/1.1 426 Upgrade Required\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+        )
+        return
+      }
+    }
     const certified = certifiedDevice(req.socket)
-    const token = bearer(req) || new URLSearchParams(q < 0 ? '' : url.slice(q + 1)).get('token') || ''
+    const token = bearer(req) || new URLSearchParams(q < 0 ? '' : url.slice(q + 1)).get('secret') || ''
     const tokenDevice = store.deviceForToken(token)
-    if (path !== '/v1/ws' || !certified || !tokenDevice || tokenDevice.id !== certified.id) {
+    if (path !== '/api/live' || !certified || !tokenDevice || tokenDevice.id !== certified.id) {
       socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
       return
     }
@@ -399,12 +458,12 @@ async function serve(name: string, port: number): Promise<void> {
     client.on('error', () => {})
     process.stdout.write(`${name}: the phone ${device.name} has connected over mutual TLS\n`)
     const timer = setInterval(() => {
-      if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'ping' }))
+      if (client.readyState === client.OPEN) client.send(JSON.stringify({ topic: 'beat.sent' }))
     }, PING_MS)
     client.on('close', () => clearInterval(timer))
     try {
-      const snapshot = await snapshotFor(device)
-      if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'snapshot', snapshot }))
+      const overview = await overviewFor(device)
+      if (client.readyState === client.OPEN) client.send(JSON.stringify({ topic: 'overview.full', overview }))
     } catch (e) {
       console.error(`${name}: building the feed's first snapshot went wrong:`, e)
     }

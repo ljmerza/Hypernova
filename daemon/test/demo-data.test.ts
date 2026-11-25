@@ -299,14 +299,17 @@ for (let attempt = 1; ; attempt++) {
 }
 
 type Reply = { status: number; body: any; peer: Buffer | null }
-function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string } = {}): Promise<Reply> {
+function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string; protocol?: string | null } = {}): Promise<Reply> {
   return new Promise((res, rej) => {
     const text = o.body === undefined ? undefined : JSON.stringify(o.body)
     const r = request(
       {
         host: '127.0.0.1', port: PORT, path, method: o.method ?? 'GET', rejectUnauthorized: false, agent: false,
         key: o.key, cert: o.cert,
-        headers: { ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}) },
+        headers: {
+          ...(o.protocol !== null && path.startsWith('/api/') && path !== '/api/health' ? { Protocol: o.protocol ?? '2' } : {}),
+          ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), ...(text ? { 'Content-Type': 'application/json' } : {}),
+        },
       },
       (m) => {
         const peer = (m.socket as import('node:tls').TLSSocket).getPeerCertificate?.()?.raw ?? null
@@ -343,76 +346,80 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   assert.equal(link.get('lp'), String(PORT))
 
   // The certificate on the wire is the one the link pins.
-  const health = await call('/v1/health')
+  const health = await call('/api/health')
   assert.equal(health.status, 200)
-  assert.equal(health.body.name, 'atlas')
+  assert.deepEqual([health.body.wireVersion, health.body.handle], [2, 'atlas'])
+  // The old health check answers as it always did: older servers' updaters ask it.
+  assert.deepEqual((await call('/v1/health')).body, { ok: true, protocol: 1, name: 'atlas' })
+  // An app speaking an older protocol is told to update, before anything else.
+  assert.equal((await call('/api/overview', { protocol: null })).status, 426)
   assert.equal(createHash('sha256').update(health.peer!).digest('hex'), link.get('fp'))
 
   // Nobody gets in by a wrong code, or to the data without a certificate.
-  assert.equal((await call('/v1/pair', { method: 'POST', body: { code: 'wrong', deviceName: 'x' } })).status, 403)
-  assert.equal((await call('/v1/snapshot')).body.error.code, 'device_cert_required')
+  assert.equal((await call('/api/link-phone', { method: 'POST', body: { passcode: 'wrong', phoneName: 'x' } })).status, 403)
+  assert.equal((await call('/api/overview')).body.refusal.cause, 'certificate_needed')
 
-  const paired = await call('/v1/pair', { method: 'POST', body: { code: link.get('c'), deviceName: 'Test phone', model: 'Test', installId: 'test-install-1', appVersion: '1' } })
+  const paired = await call('/api/link-phone', { method: 'POST', body: { passcode: link.get('c'), phoneName: 'Test phone', llm: 'Test', appCopyRef: 'test-install-1', appRelease: '1' } })
   assert.equal(paired.status, 200)
   assert.deepEqual(Object.keys(paired.body).sort(), Object.keys(fixture('rest-pair.json') as object).sort())
-  assert.equal(paired.body.mac.name, 'atlas')
-  const token = paired.body.token as string
+  assert.equal(paired.body.computer.handle, 'atlas')
+  const token = paired.body.secret as string
 
   // A code works once.
-  assert.equal((await call('/v1/pair', { method: 'POST', body: { code: link.get('c'), deviceName: 'x' } })).status, 403)
+  assert.equal((await call('/api/link-phone', { method: 'POST', body: { passcode: link.get('c'), phoneName: 'x' } })).status, 403)
   // The token alone isn't enough over this route: the same refusal the app asks for its certificate on.
-  const noCert = await call('/v1/snapshot', { token })
+  const noCert = await call('/api/overview', { token })
   assert.equal(noCert.status, 401)
-  assert.equal(noCert.body.error.code, 'device_cert_required')
+  assert.equal(noCert.body.refusal.cause, 'certificate_needed')
 
-  const phone = phoneKeys(paired.body.deviceId)
-  const issued = await call('/v1/device/cert', { method: 'POST', token, body: { csr: phone.csr } })
+  const phone = phoneKeys(paired.body.phoneRef)
+  const issued = await call('/api/phones/certificate', { method: 'POST', token, body: { certRequest: phone.csr } })
   assert.equal(issued.status, 200)
   assert.deepEqual(Object.keys(issued.body).sort(), Object.keys(fixture('rest-device-cert.json') as object).sort())
-  assert.equal(issued.body.fingerprint, link.get('fp'))
-  const certPem = new X509Certificate(Buffer.from(issued.body.cert, 'base64')).toString()
+  assert.equal(issued.body.certHash, link.get('fp'))
+  const certPem = new X509Certificate(Buffer.from(issued.body.certificate, 'base64')).toString()
   const me = { token, key: phone.key, cert: certPem }
 
   // A certificate someone else's CA signed doesn't get in.
   const stranger = mkdtempSync(join(scratch, 'stranger-'))
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(stranger, 'k.pem'), '-out', join(stranger, 'c.pem'), '-subj', `/CN=${paired.body.deviceId}`, '-days', '1'], { stdio: 'ignore' })
-  const refused = await call('/v1/snapshot', { token, key: readFileSync(join(stranger, 'k.pem'), 'utf8'), cert: readFileSync(join(stranger, 'c.pem'), 'utf8') })
-  assert.equal(refused.body.error.code, 'device_cert_required')
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(stranger, 'k.pem'), '-out', join(stranger, 'c.pem'), '-subj', `/CN=${paired.body.phoneRef}`, '-days', '1'], { stdio: 'ignore' })
+  const refused = await call('/api/overview', { token, key: readFileSync(join(stranger, 'k.pem'), 'utf8'), cert: readFileSync(join(stranger, 'c.pem'), 'utf8') })
+  assert.equal(refused.body.refusal.cause, 'certificate_needed')
 
   // In: the snapshot is the file's, times resolved, with the listener as the phone must use it.
-  const snap = await call('/v1/snapshot', me)
+  const snap = await call('/api/overview', me)
   assert.equal(snap.status, 200)
-  assert.equal(snap.body.mac.name, 'atlas')
-  assert.deepEqual(snap.body.lan, { port: PORT, addresses: ['127.0.0.1'], fingerprint: link.get('fp'), deviceCert: true })
-  assert.equal(typeof snap.body.sessions[0].createdAt, 'number')
-  const raw = dataOf('atlas/snapshot.json') as { sessions: { id: string; title: string }[] }
-  assert.deepEqual(snap.body.sessions.map((s: { id: string }) => s.id), raw.sessions.map((s) => s.id))
+  assert.equal(snap.body.computer.handle, 'atlas')
+  assert.deepEqual(snap.body.localNet, { port: PORT, ips: ['127.0.0.1'], fingerprint: link.get('fp'), hasDeviceCertificate: true })
+  assert.equal(typeof snap.body.chats[0].madeTime, 'number')
+  const raw = dataOf('atlas/snapshot.json') as { chats: { ref: string; heading: string }[] }
+  assert.deepEqual(snap.body.chats.map((s: { ref: string }) => s.ref), raw.chats.map((s) => s.ref))
 
   // The routes the six screens use answer with their files; each shape was held to the protocol above.
-  const session = raw.sessions[0]!.id
+  const session = raw.chats[0]!.ref
   for (const [path, rel, key] of [
-    [`/v1/sessions/${session}/events?limit=40&output=4096`, `atlas/sessions/${session}/events.json`, 'events'],
-    [`/v1/sessions/${session}/agents`, `atlas/sessions/${session}/agents.json`, 'agents'],
-    [`/v1/sessions/${session}/changes`, `atlas/sessions/${session}/changes.json`, 'changes'],
-    ['/v2/activity?period=lifetime', 'atlas/activity-lifetime.json', 'trailing30'],
-    ['/v2/activity', 'atlas/activity-week.json', 'trailing30'],
-    ['/v1/models', 'atlas/models.json', 'providers'],
+    [`/api/chats/${session}/posts?most=40&tail=4096`, `atlas/sessions/${session}/events.json`, 'posts'],
+    [`/api/chats/${session}/workers`, `atlas/sessions/${session}/agents.json`, 'workers'],
+    [`/api/chats/${session}/git-status`, `atlas/sessions/${session}/changes.json`, 'gitStatus'],
+    ['/api/stats?span=lifetime', 'atlas/activity-lifetime.json', 'trailing30'],
+    ['/api/stats', 'atlas/activity-week.json', 'trailing30'],
+    ['/api/llms', 'atlas/models.json', 'backends'],
   ] as const) {
     const r = await call(path, me)
     assert.equal(r.status, 200, path)
     assert.equal(JSON.stringify(r.body[key]).length > 2, true, `${path}: empty ${key}`)
     assert.equal(r.body[key].length, (dataOf(rel) as Record<string, unknown[]>)[key]!.length ?? undefined, path)
   }
-  const changes = (await call(`/v1/sessions/${session}/changes`, me)).body.changes.files as { path: string }[]
-  const diff = await call(`/v1/sessions/${session}/changes/diff?path=${encodeURIComponent(changes[0]!.path)}`, me)
+  const changes = (await call(`/api/chats/${session}/git-status`, me)).body.gitStatus.documents as { location: string }[]
+  const diff = await call(`/api/chats/${session}/git-status/patch?location=${encodeURIComponent(changes[0]!.location)}`, me)
   assert.equal(diff.status, 200)
-  assert.match(diff.body.diff, /^diff --git/)
-  assert.equal((await call('/v2/activity?period=decade', me)).body.error.code, 'bad_period')
+  assert.match(diff.body.patch, /^diff --git/)
+  assert.equal((await call('/api/stats?span=decade', me)).body.refusal.cause, 'bad_period')
   // Anything that would change something isn't there.
-  assert.equal((await call(`/v1/sessions/${session}/stop`, { ...me, method: 'POST', body: {} })).status, 404)
+  assert.equal((await call(`/api/chats/${session}/stop`, { ...me, method: 'POST', body: {} })).status, 404)
 
   // The feed: refused without the certificate; with it, the snapshot first, as on a real server.
-  const bare = new WebSocket(`wss://127.0.0.1:${PORT}/v1/ws`, { rejectUnauthorized: false, headers: { Authorization: `Bearer ${token}` } })
+  const bare = new WebSocket(`wss://127.0.0.1:${PORT}/api/live`, { rejectUnauthorized: false, headers: { Authorization: `Bearer ${token}`, Protocol: '2' } })
   const bareStatus = await new Promise<number>((res) => {
     bare.on('unexpected-response', (_q, m) => res(m.statusCode ?? 0))
     bare.on('open', () => res(101))
@@ -420,15 +427,15 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   })
   bare.terminate()
   assert.equal(bareStatus, 401)
-  const ws = new WebSocket(`wss://127.0.0.1:${PORT}/v1/ws`, { rejectUnauthorized: false, key: phone.key, cert: certPem, headers: { Authorization: `Bearer ${token}` } })
-  const first = await new Promise<{ t: string; snapshot: { mac: { name: string }; lan: { deviceCert: boolean } } }>((res, rej) => {
+  const ws = new WebSocket(`wss://127.0.0.1:${PORT}/api/live`, { rejectUnauthorized: false, key: phone.key, cert: certPem, headers: { Authorization: `Bearer ${token}`, Protocol: '2' } })
+  const first = await new Promise<{ topic: string; overview: { computer: { handle: string }; localNet: { hasDeviceCertificate: boolean } } }>((res, rej) => {
     ws.once('message', (m) => res(JSON.parse(String(m))))
     ws.once('error', rej)
   })
   ws.terminate()
-  assert.equal(first.t, 'snapshot')
-  assert.equal(first.snapshot.mac.name, 'atlas')
-  assert.equal(first.snapshot.lan.deviceCert, true)
+  assert.equal(first.topic, 'overview.full')
+  assert.equal(first.overview.computer.handle, 'atlas')
+  assert.equal(first.overview.localNet.hasDeviceCertificate, true)
 })
 
 test('the demo server is out of reach from the network, and keeps to its own folder', async () => {
