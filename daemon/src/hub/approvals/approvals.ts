@@ -150,19 +150,19 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     }
 
     // 4. the event's resolution and the broadcast
-    // wire words: {t:"approval.resolved"}.decision has a row for allow only (deny, unknown kept);
+    // wire words: {t:"approval.resolved"}.decision rows allow -> grant, deny -> refuse (Change 3); unknown kept;
     // events keep the transcript reader's names inside the server (Change 2): allow, deny, timeout, terminal
-    let decision: 'grant' | 'deny' | 'unknown'
+    let decision: 'grant' | 'refuse' | 'unknown'
     let resolution: 'allow' | 'deny' | 'terminal' | 'timeout'
     if (by === 'timeout') {
-      if (o.rule === 'deny') { decision = 'deny'; resolution = 'timeout' }
+      if (o.rule === 'deny') { decision = 'refuse'; resolution = 'timeout' }
       else { decision = 'unknown'; resolution = 'terminal' }
     } else if (by === 'terminal') {
       decision = 'unknown'; resolution = 'terminal'
     } else if (ans.verdict === 'allow' || ans.verdict === 'remember' || ans.verdict === 'chat') {
       decision = 'grant'; resolution = 'allow'
     } else if (ans.verdict === 'refuse') {
-      decision = 'deny'; resolution = 'deny'
+      decision = 'refuse'; resolution = 'deny'
     } else {
       // a person's answer that is neither yes nor no ("terminal"/"timed_out"): never an allow
       decision = 'unknown'; resolution = 'terminal'

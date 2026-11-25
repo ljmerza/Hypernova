@@ -130,7 +130,7 @@ describe('the close table', () => {
     ['allow', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone'), 'grant', 'allow', 'handset'],
     ['remember', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'remember', always: { scope: 'project', rules: null } }, 'mac'), 'grant', 'allow', 'mac'],
     ['chat', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'chat' }, 'phone'), 'grant', 'allow', 'handset'],
-    ['refuse', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'), 'deny', 'deny', 'handset'],
+    ['refuse', () => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'), 'refuse', 'deny', 'handset'],
     ['settled elsewhere', () => ap.resolveSession(S1), 'unknown', 'terminal', 'terminal'],
   ]
   for (const [name, act, decision, resolution, by] of cases) {
@@ -151,11 +151,11 @@ describe('the close table', () => {
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unknown', actor: 'timeout' }])
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
   })
-  it('timed out, rule deny: broadcast verdict deny actor timeout, event resolution timeout', () => {
+  it('timed out, rule deny: broadcast verdict refuse actor timeout, event resolution timeout', () => {
     ap.requestApproval(toolAsk(), null, undefined, 'deny')
     const id = ap.pendingIdsOf(S1)[0]!
     mock.timers.tick(AWAY_MS)
-    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'deny', actor: 'timeout' }])
+    assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'refuse', actor: 'timeout' }])
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'timeout')
   })
   it('an event the session no longer holds is not emitted, the broadcast still goes', () => {
