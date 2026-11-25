@@ -1499,12 +1499,12 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         writeFileSync(claudeJson, JSON.stringify(doc))
         return { code: 0, stdout: '', stderr: '' }
       })
-      const form = { engine: 'claude', reach: 'user', handle: 'tiny', connectVia: 'stdio', command: process.execPath, arguments: [talker, '--token', 'never-sent'], variables: [{ name: 'API_TOKEN', value: 'never-sent' }] }
+      const form = { engine: 'claude', reach: 'user', handle: 'tiny', connectVia: 'stdio', launcher: process.execPath, arguments: [talker, '--token', 'never-sent'], variables: [{ handle: 'API_TOKEN', setTo: 'never-sent' }] }
       contract('rest-mcp-refused-run', await refused(call('POST', '/api/engines/tool-servers', form), 403))
       const added = await ok(post('/api/engines/tool-servers', { ...form, confirmRun: true }))
       contract('rest-mcp-added', stable(added))
       contract('rest-mcp-file-changed', await refused(call('PUT', '/api/engines/tool-servers', { ...form, expected: 'old', confirmRun: true }), 409))
-      await ok(call('PUT', '/api/engines/tool-servers', { ...form, arguments: [talker, '--token', '•••', 'more'], variables: [{ name: 'API_TOKEN', retain: true }], expected: added.digest, confirmRun: true }))
+      await ok(call('PUT', '/api/engines/tool-servers', { ...form, arguments: [talker, '--token', '•••', 'more'], variables: [{ handle: 'API_TOKEN', retain: true }], expected: added.digest, confirmRun: true }))
       const listed = await ok(get('/api/engines/tool-servers?engine=claude'))
       assert.ok(!JSON.stringify(listed.undo).includes('never-sent'))
       contract('rest-mcp-list-undo', stable({ ...listed, undo: { ...listed.undo, launcher: 'node tiny-mcp.mjs --token •••' } }))

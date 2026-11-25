@@ -58,13 +58,17 @@ function otherProvider(name: string) {
   return store.saveProvider({ name, kind: 'openrouter', apiKey: 'test-only-fake-openrouter-key' })
 }
 
+/** A session's record, in the protocol's names (checked by its `ref`, so a missing `heldUp` never passes on old names). */
 const session = (id: string): Record<string, any> => {
   const s = hub.getSession(id)
   assert.ok(s, `no session ${id}`)
-  return view(s)
+  const v = view(s)
+  assert.equal(v.ref, id, `the session's record is in the protocol's names: ${JSON.stringify(v)}`)
+  return v
 }
-const providerEntry = (id: string): Record<string, any> | undefined => store.listProviders().map(view).find((p) => p.ref === id)
-const blockedKind = (id: string): unknown => view(hub.getSession(id))?.blocked?.kind
+/** A provider as the server keeps it (the server's own names: `id`, `status`). */
+const providerEntry = (id: string): Record<string, any> | undefined => store.listProviders().map(view).find((p) => p.id === id)
+const heldUpCause = (id: string): unknown => view(hub.getSession(id))?.heldUp?.cause
 const until = waiter({ ms: 5000, every: 50 })
 
 describe('what stops a session, on the server\'s real path', () => {
@@ -74,7 +78,7 @@ describe('what stops a session, on the server\'s real path', () => {
       const before = accountCondition()
       const id = randomUUID()
       const cwd = workFolder('b1')
-      hub.upsertSession(id, { cwd, origin: 'hypernova', state: 'working', providerId: provider.id })
+      hub.upsertSession(id, { workFolder: cwd, startedIn: 'this_app', condition: 'busy', backendRef: provider.id })
       const from = told.length
 
       const now = Date.now()
@@ -82,18 +86,18 @@ describe('what stops a session, on the server\'s real path', () => {
       hub.blockSession(id, reading, now)
 
       assert.equal(accountCondition(), before, 'the person\'s own account is untouched')
-      assert.equal(providerEntry(provider.id)?.standing?.condition, 'credit_out', JSON.stringify(providerEntry(provider.id)))
+      assert.equal(providerEntry(provider.id)?.status?.state, 'no_credit', JSON.stringify(providerEntry(provider.id)))
       const toldNoCredit = () =>
         told
           .slice(from)
           .some((m) => m.topic === 'backends.changed' && Array.isArray(m.backends) && m.backends.some((p: any) => p?.ref === provider.id && p?.standing?.condition === 'credit_out'))
       await until('the apps to be sent the provider\'s credit_out standing', toldNoCredit, 2000)
-      assert.equal(session(id).blocked?.kind, 'provider', JSON.stringify(session(id).blocked))
+      assert.equal(session(id).heldUp?.cause, 'backend', JSON.stringify(session(id).heldUp))
 
       hub.sessionHealthy(id, now + 1000, 'openai/gpt-5-mini')
       assert.equal(account.providerStatus(provider.id), null)
-      assert.equal(providerEntry(provider.id)?.standing ?? null, null)
-      assert.equal(session(id).blocked ?? null, null, 'the session isn\'t blocked after a reply')
+      assert.equal(providerEntry(provider.id)?.status ?? null, null)
+      assert.equal(session(id).heldUp ?? null, null, 'the session isn\'t blocked after a reply')
     } finally {
       store.deleteProvider(provider.id)
     }
@@ -102,16 +106,16 @@ describe('what stops a session, on the server\'s real path', () => {
   test('B2: a limit whose reset has passed doesn\'t block; one ahead does', () => {
     const id = randomUUID()
     const cwd = workFolder('b2')
-    hub.upsertSession(id, { cwd, origin: 'terminal', state: 'idle' })
+    hub.upsertSession(id, { workFolder: cwd, startedIn: 'tty', condition: 'resting' })
     try {
       const now = Date.now()
-      hub.setBlocked(id, { kind: 'limit', text: limitText, resetsAt: now - 1000, autoResumeAt: null }, now - MINUTE)
-      assert.equal(session(id).blocked ?? null, null, 'a past reset leaves it unblocked')
+      hub.setBlocked(id, { cause: 'cap_hit', content: limitText, refillTime: now - 1000, wakeTime: null }, now - MINUTE)
+      assert.equal(session(id).heldUp ?? null, null, 'a past reset leaves it unblocked')
 
       const ahead = Date.now() + MINUTE
-      hub.setBlocked(id, { kind: 'limit', text: limitText, resetsAt: ahead, autoResumeAt: null }, Date.now())
-      assert.equal(session(id).blocked?.kind, 'limit')
-      assert.equal(session(id).blocked?.resetsAt, ahead)
+      hub.setBlocked(id, { cause: 'cap_hit', content: limitText, refillTime: ahead, wakeTime: null }, Date.now())
+      assert.equal(session(id).heldUp?.cause, 'cap_hit')
+      assert.equal(session(id).heldUp?.refillTime, ahead)
     } finally {
       // So the limit this began is over for the tests after it.
       hub.setBlocked(id, null)
@@ -124,22 +128,22 @@ describe('what stops a session, on the server\'s real path', () => {
       const cwd = workFolder('b3')
       const words = 'I renamed the loader; next I will update the callers.'
       const id = randomUUID()
-      hub.upsertSession(id, { cwd, origin: 'terminal', state: 'working', lastText: words })
+      hub.upsertSession(id, { workFolder: cwd, startedIn: 'tty', condition: 'busy', latestWords: words })
 
       const failure = { session_id: id, hook_event_name: 'StopFailure', cwd, error: 'rate_limit', error_details: '429', last_assistant_message: limitText }
       await handleHook(failure, {} as never, { on() {} } as never)
 
       const s = session(id)
-      assert.equal(s.state, 'idle')
-      assert.equal(s.blocked?.kind, 'limit', JSON.stringify(s.blocked))
-      assert.equal(typeof s.blocked?.resetsAt, 'number')
-      assert.ok(s.blocked.resetsAt > Date.now(), `resetsAt ${s.blocked.resetsAt} is in the future`)
-      assert.equal(s.lastText, words, 'the error never becomes the session\'s last words')
+      assert.equal(s.condition, 'resting')
+      assert.equal(s.heldUp?.cause, 'cap_hit', JSON.stringify(s.heldUp))
+      assert.equal(typeof s.heldUp?.refillTime, 'number')
+      assert.ok(s.heldUp.refillTime > Date.now(), `refillTime ${s.heldUp.refillTime} is in the future`)
+      assert.equal(s.latestWords, words, 'the error never becomes the session\'s last words')
 
       const helperId = randomUUID()
-      hub.upsertSession(helperId, { cwd, origin: 'terminal', state: 'working', lastText: words })
+      hub.upsertSession(helperId, { workFolder: cwd, startedIn: 'tty', condition: 'busy', latestWords: words })
       await handleHook({ ...failure, session_id: helperId, agent_id: `helper-${randomUUID().slice(0, 8)}` }, {} as never, { on() {} } as never)
-      assert.equal(session(helperId).blocked ?? null, null, 'a helper\'s StopFailure doesn\'t block the session')
+      assert.equal(session(helperId).heldUp ?? null, null, 'a helper\'s StopFailure doesn\'t block the session')
     } finally {
       account.tickAccount(Date.now() + 2 * DAY)
     }
@@ -181,11 +185,11 @@ describe('what stops a session, on the server\'s real path', () => {
         providerAt: now - 30_000,
         providerFrom: 'anthropic',
       })
-      const record = hub.upsertSession(id, { cwd, origin: 'hypernova', state: 'idle', providerId: provider.id })
+      const record = hub.upsertSession(id, { workFolder: cwd, startedIn: 'this_app', condition: 'resting', backendRef: provider.id })
       const read = hub.ensureParsed(record)
 
       assert.equal(account.providerStatus(provider.id), null, 'the new provider has no trouble')
-      assert.equal(session(id).blocked ?? null, null, 'the session isn\'t blocked')
+      assert.equal(session(id).heldUp ?? null, null, 'the session isn\'t blocked')
       for (const [where, events] of [['ensureParsed', read.events], ['eventsFor', hub.eventsFor(id)]] as const) {
         const notice = events.map(view).find((e) => e.id === limitUuid)
         assert.ok(notice, `${where}: the limit's event is there: ${JSON.stringify(events)}`)
@@ -204,24 +208,24 @@ describe('what stops a session, on the server\'s real path', () => {
     const now = Date.now()
 
     const terminalId = randomUUID()
-    hub.upsertSession(terminalId, { cwd, origin: 'terminal', state: 'working', providerId: provider.id })
+    hub.upsertSession(terminalId, { workFolder: cwd, startedIn: 'tty', condition: 'busy', backendRef: provider.id })
 
     const sdkId = randomUUID()
     store.saveManaged({ id: sdkId, cwd, providerId: provider.id, model: null, permissionMode: 'default', createdAt: now - 10 * MINUTE, engine: 'sdk' })
-    hub.upsertSession(sdkId, { cwd, origin: 'hypernova', state: 'idle', providerId: provider.id })
+    hub.upsertSession(sdkId, { workFolder: cwd, startedIn: 'this_app', condition: 'resting', backendRef: provider.id })
 
     const endedId = randomUUID()
     store.saveManaged({ id: endedId, cwd, providerId: provider.id, model: null, permissionMode: 'default', createdAt: now - 20 * MINUTE, engine: 'term' })
-    hub.upsertSession(endedId, { cwd, origin: 'hypernova', state: 'ended', providerId: provider.id })
+    hub.upsertSession(endedId, { workFolder: cwd, startedIn: 'this_app', condition: 'over', backendRef: provider.id })
 
     assert.equal(store.deleteProvider(provider.id), true)
     account.noteProviderRemoved(provider.id, Date.now())
 
     // Who is told.
-    assert.equal(session(terminalId).blocked ?? null, null, 'the terminal session isn\'t blocked')
-    assert.equal(session(sdkId).blocked?.kind, 'provider', JSON.stringify(session(sdkId).blocked))
-    assert.equal(session(sdkId).blocked?.text, store.REMOVED_TEXT)
-    assert.equal(session(endedId).blocked?.kind, 'provider', JSON.stringify(session(endedId).blocked))
+    assert.equal(session(terminalId).heldUp ?? null, null, 'the terminal session isn\'t blocked')
+    assert.equal(session(sdkId).heldUp?.cause, 'backend', JSON.stringify(session(sdkId).heldUp))
+    assert.equal(session(sdkId).heldUp?.content, store.REMOVED_TEXT)
+    assert.equal(session(endedId).heldUp?.cause, 'backend', JSON.stringify(session(endedId).heldUp))
 
     // A deleted provider's errors are still its own.
     assert.equal(store.isSubscription(provider.id), false)
@@ -231,11 +235,11 @@ describe('what stops a session, on the server\'s real path', () => {
     hub.blockSession(terminalId, classifyApiError({ error: 'authentication_failed', status: 401, text: 'API Error: 401 invalid x-api-key', builtIn: false, at: t401 }), t401)
     assert.equal(accountCondition(), before, 'the person\'s account is unchanged')
     assert.equal(account.providerStatus(provider.id), null, 'the deleted provider has no status')
-    assert.equal(session(terminalId).blocked?.kind, 'provider', JSON.stringify(session(terminalId).blocked))
+    assert.equal(session(terminalId).heldUp?.cause, 'backend', JSON.stringify(session(terminalId).heldUp))
 
     // Looking again keeps the removed provider's block.
     hub.reviewBlocked()
-    assert.equal(session(sdkId).blocked?.kind, 'provider', 'still blocked after reviewBlocked')
+    assert.equal(session(sdkId).heldUp?.cause, 'backend', 'still blocked after reviewBlocked')
 
     // No new session on it.
     let refused: unknown
@@ -249,10 +253,10 @@ describe('what stops a session, on the server\'s real path', () => {
     assert.equal(view(refused).code, 'no_provider', String(refused))
 
     // A prompt sent anyway is not sent, and says why.
-    hub.upsertSession(sdkId, { blocked: null })
+    hub.upsertSession(sdkId, { heldUp: null })
     const words = 'Please summarise what changed today'
     await runner.sendPrompt(sdkId, words)
-    await waiter({ ms: 5000, every: 50, detail: () => JSON.stringify(view(hub.getSession(sdkId))?.blocked) })('the SDK session to be blocked by the deleted provider', () => blockedKind(sdkId) === 'provider')
+    await waiter({ ms: 5000, every: 50, detail: () => JSON.stringify(view(hub.getSession(sdkId))?.heldUp) })('the SDK session to be held up by the deleted provider', () => heldUpCause(sdkId) === 'backend')
 
     const events = hub.eventsFor(sdkId).map(view)
     assert.ok(events.length >= 2, JSON.stringify(events))
@@ -261,7 +265,7 @@ describe('what stops a session, on the server\'s real path', () => {
     assert.equal(prompt.text, words)
     assert.equal(notice.kind, 'notice', JSON.stringify(events.slice(-2)))
     assert.equal(notice.text, `Not sent. ${store.REMOVED_TEXT}`)
-    assert.equal(session(sdkId).state, 'idle')
+    assert.equal(session(sdkId).condition, 'resting')
     assert.equal(accountCondition(), before, 'the person\'s account is still unchanged')
   })
 })
