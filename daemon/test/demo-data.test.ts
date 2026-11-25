@@ -28,13 +28,13 @@ const dataOf = (rel: string): unknown => read(join(DATA, rel))
 
 // ── Shapes ───────────────────────────────────────────────────────────────
 // A shape is what examples of a value have in common. An object's keys present in every example are
-// required, the others optional. Objects carrying `kind` (events, triggers, steps) are told apart by
-// it, as the protocol's unions are. A null says nothing about the type next to it.
+// required, the others optional. Objects carrying `category` (events, asks) or `kind` are told apart
+// by it, as the protocol's unions are. A null says nothing about the type next to it.
 type Shape = { types: Set<string>; variants: Map<string, Variant>; items: Shape | null }
 type Variant = { seen: number; keys: Map<string, { count: number; shape: Shape }> }
 const blank = (): Shape => ({ types: new Set(), variants: new Map(), items: null })
 const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
-const variantOf = (o: Record<string, unknown>) => (typeof o.kind === 'string' ? o.kind : '')
+const variantOf = (o: Record<string, unknown>) => (typeof o.category === 'string' ? o.category : typeof o.kind === 'string' ? o.kind : '')
 
 function learn(shape: Shape, v: unknown): Shape {
   shape.types.add(typeOf(v))
@@ -107,23 +107,23 @@ const snapshotShape = () => {
   const s = learn(blank(), fixture('snapshot.json'))
   // Each session and the rest as the feed says them: more examples of the same things.
   const top = s.variants.get('')!.keys
-  learn(top.get('sessions')!.shape.items!, (fixture('ws-session.json') as { session: unknown }).session)
-  learn(top.get('sessions')!.shape.items!, (fixture('ws-session-limited.json') as { session: unknown }).session)
-  learn(top.get('approvals')!.shape.items!, (fixture('ws-approval.json') as { approval: unknown }).approval)
-  learn(top.get('usage')!.shape, { ...(fixture('rest-usage.json') as object), rate: { fiveHour: 0, sevenDay: 0, working: true } })
+  learn(top.get('chats')!.shape.items!, (fixture('ws-session.json') as { chat: unknown }).chat)
+  learn(top.get('chats')!.shape.items!, (fixture('ws-session-limited.json') as { chat: unknown }).chat)
+  learn(top.get('permits')!.shape.items!, (fixture('ws-approval.json') as { permit: unknown }).permit)
+  learn(top.get('allowance')!.shape, { ...(fixture('rest-usage.json') as object), pace: { shortWindow: 0, weeklyWindow: 0, isBusy: true } })
   return s
 }
 
 const allow: Record<string, Allow> = {
   snapshot: {
-    open: ['$.sessions[].term', '$.approvals[].input', '$.approvals[].why'],
-    extra: ['$.sessions[].agent'],
+    open: ['$.chats[].tty', '$.permits[].toolArgs', '$.permits[].because'],
+    extra: ['$.chats[].engine'],
   },
-  events: { open: ['$.events[].input'], extra: ['$.cursor', '$.full'] },
+  events: { open: ['$.posts[].toolArgs'], extra: ['$.pageMark', '$.whole'] },
   agents: {},
   usage: {},
   // docs/PROTOCOL.md, "Activity": codex is absent while no Codex work has been recorded.
-  activity: { extra: ['$.perAgent.codex'] },
+  activity: { extra: ['$.perEngine.codex'] },
   changes: {},
   diff: {},
   todos: {},
@@ -143,9 +143,9 @@ function kindOf(rel: string): { shape: () => Shape; allow: Allow } | null {
   if (name === 'events.json') return one('rest-session-events.json', allow.events!)
   if (name === 'agents.json') return one('rest-agents.json', allow.agents!)
   if (name === 'usage.json') {
-    // The fixture's context is null, so its shape is spelled out here from docs/PROTOCOL.md, "Session usage, the to-do list and Rewind".
-    const example = fixture('rest-session-usage.json') as { usage: object }
-    return { shape: () => learn(blank(), { usage: { ...example.usage, context: { used: 1, window: 1, pct: 1, exact: true } } }), allow: allow.usage! }
+    // The fixture's windowTokens is null, so its shape is spelled out here from docs/PROTOCOL.md, "Session usage, the to-do list and Rewind".
+    const example = fixture('rest-session-usage.json') as { spend: object }
+    return { shape: () => learn(blank(), { spend: { ...example.spend, windowTokens: { consumed: 1, bucket: 1, percentUsed: 1, precise: true } } }), allow: allow.usage! }
   }
   if (name === 'todos.json') return one('rest-session-todos.json', allow.todos!)
   if (name === 'changes.json') return one('rest-changes.json', allow.changes!)
@@ -215,18 +215,18 @@ test('placeholders mean what demo/README.md says', () => {
 
 test('the data agrees with itself: approvals, ids and running workflows point at something', () => {
   for (const rel of files.filter((f) => f.endsWith('snapshot.json'))) {
-    const s = dataOf(rel) as { mac: { projectsRoot: string }; sessions: { id: string; cwd: string; pendingApprovalIds: string[]; state: string }[]; approvals: { id: string; sessionId: string }[]; projects: { name: string }[] }
-    const ids = new Set(s.sessions.map((x) => x.id))
-    assert.equal(ids.size, s.sessions.length, `${rel}: a session id repeats`)
-    for (const a of s.approvals) assert.ok(ids.has(a.sessionId), `${rel}: approval ${a.id} is for no session`)
-    const asked = s.sessions.flatMap((x) => x.pendingApprovalIds)
-    assert.deepEqual(asked.sort(), s.approvals.map((a) => a.id).sort(), `${rel}: pendingApprovalIds and approvals differ`)
-    for (const x of s.sessions) assert.ok(x.cwd.startsWith(s.mac.projectsRoot), `${rel}: ${x.cwd} is outside the projects folder`)
+    const s = dataOf(rel) as { computer: { workspacesBase: string }; chats: { ref: string; workFolder: string; openPermitRefs: string[]; condition: string }[]; permits: { ref: string; chatRef: string }[]; workspaces: { handle: string }[] }
+    const ids = new Set(s.chats.map((x) => x.ref))
+    assert.equal(ids.size, s.chats.length, `${rel}: a session id repeats`)
+    for (const a of s.permits) assert.ok(ids.has(a.chatRef), `${rel}: approval ${a.ref} is for no session`)
+    const asked = s.chats.flatMap((x) => x.openPermitRefs)
+    assert.deepEqual(asked.sort(), s.permits.map((a) => a.ref).sort(), `${rel}: openPermitRefs and permits differ`)
+    for (const x of s.chats) assert.ok(x.workFolder.startsWith(s.computer.workspacesBase), `${rel}: ${x.workFolder} is outside the projects folder`)
   }
   for (const rel of files.filter((f) => f.includes('/sessions/'))) {
     const [server, , id] = rel.split('/')
-    const s = dataOf(`${server}/snapshot.json`) as { sessions: { id: string }[] }
-    assert.ok(s.sessions.some((x) => x.id === id), `${rel}: its session isn't in ${server}'s snapshot`)
+    const s = dataOf(`${server}/snapshot.json`) as { chats: { ref: string }[] }
+    assert.ok(s.chats.some((x) => x.ref === id), `${rel}: its session isn't in ${server}'s snapshot`)
   }
 })
 
