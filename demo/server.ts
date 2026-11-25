@@ -338,7 +338,7 @@ async function serve(name: string, port: number): Promise<void> {
         store.setDeviceCert(device.id, issued.certFingerprint, issued.expiresAt)
         return { certificate: issued.cert.toString('base64'), authority: issued.ca.toString('base64'), certHash: issued.fingerprint }
       } catch (e) {
-        if (e instanceof tls.TlsError) throw new Refusal(e.code === 'no_tls' ? 503 : 400, e.code, e.message)
+        if (e instanceof tls.TlsError) throw new Refusal(e.code === 'needs_https' ? 503 : 400, e.code, e.message)
         throw e
       }
     }
