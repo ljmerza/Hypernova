@@ -120,7 +120,7 @@ test('dialog: a live job gets its terminal when the setting is on', async () => 
   r.fake.set('isLiveTerminal', () => true)
   r.fake.set('agentJobOf', () => 'job1')
   r.fake.set('attachAgentsTerm', async () => 'jt')
-  const ok = await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 7, shownAt: 'then', selection: 0 } })
+  const ok = await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 7, appearTime: 'then', selection: 0 } })
   assert.deepEqual(ok.body, { success: true })
   assert.deepEqual(r.fake.of('answerMenu'), [['jt', '7', { choice: 0, alt: false, cancel: false }]])
 })
