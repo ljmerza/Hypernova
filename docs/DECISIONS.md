@@ -6197,3 +6197,11 @@ Values the server still sent, or read, in the original's words because the table
 6. **Docs:** PROTOCOL.md's fork-owned lines directly; the sealed pieces G-N1 (no word is left over from the earlier
    names) and F-4940 through CHANGE runs docs-protocol-g 3 and docs-protocol-f 3. Every sealed run was audited: paths
    under `/job` only, no `claude`, `/opt`, network tools or real homes.
+7. **Found, left for a decision** (about 40 values, more than this batch was to change unasked): an event's
+   `settledAs: "terminal"` and `mood: "error"` (the app reads `broke` in one place and `error` in another), a notice's
+   `holdup` for every block but a limit (the app reads the `Session.blocked` words), the `model` limit window and block
+   kind, the later list's `held`, `sent`, `failed`, `limited`, `missed`, `idle` and `limit`, a settings file's
+   `condition: "link"`, sixteen of the original's refusal codes with no row (`is_dir`, `not_a_dir`, `unreadable`,
+   `secret`, `no_git`, `unchanged`, `too_long`, `bad_target`, `bad_key_format`, `missing_url`, `mode_unavailable`,
+   `terminal_mode`, `not_available`, `no_transcript`, `fork_failed`, `bad_timeout`), and an answer's `allow`. Also a
+   bug: the session menu's Respawn and Restart treat a `broke` session as busy (`sessions-term.ts` still lists `error`).
