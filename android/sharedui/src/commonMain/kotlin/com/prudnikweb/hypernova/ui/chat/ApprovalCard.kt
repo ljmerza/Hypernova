@@ -593,8 +593,8 @@ private fun ApprovalFolded(item: Item.Approval, resolved: Resolution) {
     val elsewhere = resolved == Resolution.AnsweredOnMac || resolved == Resolution.AnsweredElsewhere || resolved == Resolution.Closed
     val by = when {
         elsewhere -> null
-        item.by == "mac" -> stringResource(Str.by_mac)
-        item.by == "terminal" -> stringResource(Str.by_terminal)
+        item.by == "computer" -> stringResource(Str.by_mac)
+        item.by == "tty" -> stringResource(Str.by_terminal)
         else -> null
     }
     val words = if (by != null) "$base $by" else base

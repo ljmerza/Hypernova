@@ -28,7 +28,7 @@ class ChatRowsChartTest {
     @Test
     fun failedAndRunningToolRowsCarryTheChartToo() {
         val chart = chartForTests("soil-ph")
-        val failed = single(tool("t-chart-3", "Chart", status = "error", output = "bad series").copy(chart = chart)) as Item.Tool
+        val failed = single(tool("t-chart-3", "Chart", status = "broke", output = "bad series").copy(chart = chart)) as Item.Tool
         assertSame(chart, failed.chart)
         assertTrue(failed.failed)
         val running = single(tool("t-chart-4", "Chart", status = "in_flight").copy(chart = chart)) as Item.Tool

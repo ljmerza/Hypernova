@@ -19,37 +19,37 @@ class ChatRowsChange4Test {
             .single() as Item.Approval
     }
 
-    @Test fun toolStatusErrorIsAFailedRow() {
-        val read = single(tool("c4-1", "Grep", status = "error", output = "\n  no such folder: lanterns\n")) as Item.Tool
+    @Test fun toolStatusBrokeIsAFailedRow() {
+        val read = single(tool("c4-1", "Grep", status = "broke", output = "\n  no such folder: lanterns\n")) as Item.Tool
         assertTrue(read.failed)
         assertFalse(read.running)
         assertEquals("no such folder: lanterns", read.error)
     }
 
-    @Test fun bashStatusErrorFailsWithExitCodeOne() {
-        val t = single(tool("c4-2", "Bash", status = "error", input = mapOf("command" to "tar xf kites.tgz"))) as Item.Terminal
+    @Test fun bashStatusBrokeFailsWithExitCodeOne() {
+        val t = single(tool("c4-2", "Bash", status = "broke", input = mapOf("command" to "tar xf kites.tgz"))) as Item.Terminal
         assertEquals(1, t.exitCode)
         assertFalse(t.running)
         assertFalse(t.stopped)
-        assertEquals(9, (single(tool("c4-3", "Bash", status = "error", exitCode = 9)) as Item.Terminal).exitCode)
+        assertEquals(9, (single(tool("c4-3", "Bash", status = "broke", exitCode = 9)) as Item.Terminal).exitCode)
     }
 
     @Test fun failedEditWithDiffIsAToolRow() {
         val d = WDiff("/tmp/owl.txt", 1, 1, listOf(WHunk(1, 1, 1, 1, listOf("-hoot", "+screech"))))
-        val r = single(tool("c4-4", "Edit", status = "error", diff = d, output = "old_string not found"))
+        val r = single(tool("c4-4", "Edit", status = "broke", diff = d, output = "old_string not found"))
         assertTrue(r is Item.Tool)
         assertTrue((r as Item.Tool).failed)
         assertEquals("old_string not found", r.error)
     }
 
-    @Test fun toolStatusBrokeIsAnUnknownStatus() {
-        val read = single(tool("c4-5", "Grep", status = "broke", output = "nope")) as Item.Tool
+    @Test fun toolStatusErrorIsAnUnknownStatus() {
+        val read = single(tool("c4-5", "Grep", status = "error", output = "nope")) as Item.Tool
         assertFalse(read.failed)
         assertFalse(read.running)
         assertNull(read.error)
-        assertEquals(0, (single(tool("c4-6", "Bash", status = "broke")) as Item.Terminal).exitCode)
+        assertEquals(0, (single(tool("c4-6", "Bash", status = "error")) as Item.Terminal).exitCode)
         val d = WDiff("/tmp/owl.txt", 1, 0, listOf(WHunk(1, 0, 1, 1, listOf("+hoot"))))
-        assertTrue(single(tool("c4-7", "Edit", status = "broke", diff = d)) is Item.Diff)
+        assertTrue(single(tool("c4-7", "Edit", status = "error", diff = d)) is Item.Diff)
     }
 
     @Test fun noticeToneError() {
@@ -61,30 +61,30 @@ class ChatRowsChange4Test {
     @Test fun answeredInTheTerminal() {
         assertEquals(Resolution.AnsweredOnMac, card(event = "terminal").resolved)
         assertEquals(Resolution.AnsweredOnMac, card(decision = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(by = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "grant", by = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "refuse", by = "terminal", kind = "proposal").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(by = "tty").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "grant", by = "tty").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "refuse", by = "tty", kind = "proposal").resolved)
     }
 
-    @Test fun ttyAndUnclearAreUnknownWords() {
+    @Test fun eventTtyAndOldSettledWordsAreUnknownWords() {
         assertNotEquals(Resolution.AnsweredOnMac, card(event = "tty").resolved)
         assertEquals(Resolution.Denied, card(event = "tty").resolved)
         assertEquals(Resolution.Denied, card(event = "unclear").resolved)
         assertEquals(Resolution.Denied, card(decision = "tty").resolved)
-        assertEquals(Resolution.Denied, card(decision = "unclear").resolved)
-        assertEquals(Resolution.Denied, card(by = "tty").resolved)
-        assertEquals(Resolution.Allowed, card(decision = "grant", by = "tty").resolved)
-        assertEquals(Resolution.KeptPlanning, card(decision = "unclear", kind = "proposal").resolved)
+        assertEquals(Resolution.Denied, card(decision = "unknown").resolved)
+        assertEquals(Resolution.Denied, card(by = "terminal").resolved)
+        assertEquals(Resolution.Allowed, card(decision = "grant", by = "terminal").resolved)
+        assertEquals(Resolution.KeptPlanning, card(decision = "unknown", kind = "proposal").resolved)
     }
 
     @Test fun timedOut() {
         assertEquals(Resolution.TimedOut, card(event = "timed_out").resolved)
-        assertEquals(Resolution.TimedOut, card(by = "timeout").resolved)
-        assertEquals(Resolution.TimedOut, card(decision = "refuse", by = "timeout").resolved)
-        assertEquals(Resolution.TimedOut, card(decision = "grant", by = "timeout", kind = "inquiry").resolved)
-        // the old event word and the Change 3 `by` word are unknown now
+        assertEquals(Resolution.TimedOut, card(by = "timed_out").resolved)
+        assertEquals(Resolution.TimedOut, card(decision = "refuse", by = "timed_out").resolved)
+        assertEquals(Resolution.TimedOut, card(decision = "grant", by = "timed_out", kind = "inquiry").resolved)
+        // the old event word and the old `by` word (Change 5) are unknown now
         assertEquals(Resolution.Denied, card(event = "timeout").resolved)
-        assertEquals(Resolution.Denied, card(by = "timed_out").resolved)
+        assertEquals(Resolution.Denied, card(by = "timeout").resolved)
     }
 }
