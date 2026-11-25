@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test, type TestContext } from 'node:test'
 import type { AccountInfo, Query, SlashCommand } from '@anthropic-ai/claude-agent-sdk'
-import { openCommandList, type Command, type CommandListHost } from '../../src/commands/list.ts'
+import { openCommandList, serverPrefix, type Command, type CommandListHost } from '../../src/commands/list.ts'
 import { SdkMissingError } from '../../src/sdk.ts'
 import { emptyInit, fakeSdk, untilAborted, type Script } from './fake-sdk.ts'
 import { settle, track } from './helpers.ts'
@@ -243,7 +243,7 @@ describe('rules 4 to 8: the list', () => {
     ])
   })
 
-  test('a command has exactly the keys handle, about, argHint, otherNames, stock, inTty, in that order', LIMIT, async () => {
+  test('a command that is no MCP skill has exactly the keys handle, about, argHint, otherNames, stock, inTty, in that order (no connector key)', LIMIT, async () => {
     const { list } = fakeHost({
       script: {
         init: emptyInit([
@@ -257,6 +257,7 @@ describe('rules 4 to 8: the list', () => {
     assert.equal(result.length, 3)
     for (const command of result) {
       assert.deepEqual(Object.keys(command), ['handle', 'about', 'argHint', 'otherNames', 'stock', 'inTty'])
+      assert.equal('connector' in command, false)
     }
   })
 
@@ -599,5 +600,207 @@ describe('the cache', () => {
     await list.listCommands(FOLDER)
     await list.listCommands(FOLDER)
     assert.equal(fake.started.length, 1)
+  })
+})
+
+describe('Change 3: skills from MCP servers carry their server', () => {
+  const KEYS = ['handle', 'about', 'argHint', 'otherNames', 'stock', 'inTty']
+
+  /** A host whose servers settle as [servers] and whose process lists [first], then [later] on asking again. */
+  function withServers(servers: unknown | (() => Promise<unknown>), first: SlashCommand[], later: SlashCommand[] = []) {
+    return fakeHost({
+      serversSettled:
+        typeof servers === 'function'
+          ? (servers as () => Promise<unknown[]>)
+          : async () => servers as unknown[],
+      script: { init: emptyInit(first), supportedCommands: async () => later },
+    })
+  }
+
+  const connected = (name: string) => ({ name, status: 'connected' })
+  const byHandle = (list: Command[], handle: string): Command => {
+    const found = list.find((c) => c.handle === handle)
+    assert.ok(found, `no ${handle} in the list`)
+    return found
+  }
+
+  test('the prefix is made as Claude Code makes it', () => {
+    assert.equal(serverPrefix('tracker'), 'tracker')
+    assert.equal(serverPrefix('issue tracker'), 'issue_tracker')
+    assert.equal(serverPrefix('docs.v2'), 'docs_v2')
+    assert.equal(serverPrefix('claude.ai Team Drive'), 'claude_ai_Team_Drive')
+    assert.equal(serverPrefix('my_server-2'), 'my_server-2')
+    assert.equal(serverPrefix('a  b..c'), 'a__b__c', 'runs are kept for other servers')
+    assert.equal(serverPrefix('claude.ai  Two  Spaces! '), 'claude_ai_Two_Spaces', 'runs collapse, the end is trimmed')
+    assert.equal(serverPrefix('claude.ai'), 'claude_ai', 'no space after it: not the claude.ai rule')
+    assert.equal(serverPrefix('ünï'), '_n_', 'non-ASCII letters become _')
+  })
+
+  test('an MCP skill has connector after inTty; every other command has no connector key', LIMIT, async () => {
+    const { list } = withServers(
+      [{ name: 'notebook', status: 'connected', serverInfo: {}, config: {}, transport: 'stdio', scope: 'user', source: 'user', tools: [] }],
+      [
+        { name: 'mcp', description: 'Manage MCP servers', argumentHint: '[reconnect|enable|disable [<server>|all]]', builtin: true },
+        cmd('review'),
+        cmd('someplugin:lint'),
+      ],
+      [
+        { name: 'notebook:outline (MCP)', description: 'Outlines a notebook', argumentHint: '' },
+        { name: 'notebook:tidy-cells', description: 'Tidies a notebook’s cells', argumentHint: '' },
+      ],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(names(result), ['mcp', 'review', 'someplugin:lint', 'notebook:outline (MCP)', 'notebook:tidy-cells'])
+    const skill = byHandle(result, 'notebook:tidy-cells')
+    assert.deepEqual(Object.keys(skill), [...KEYS, 'connector'])
+    assert.deepEqual(skill, {
+      handle: 'notebook:tidy-cells',
+      about: 'Tidies a notebook’s cells',
+      argHint: '',
+      otherNames: [],
+      stock: false,
+      inTty: false,
+      connector: 'notebook',
+    })
+    for (const command of result.filter((c) => c !== skill)) {
+      assert.deepEqual(Object.keys(command), KEYS, command.handle)
+      assert.equal('connector' in command, false, command.handle)
+    }
+  })
+
+  test('the connector is the server’s own name, not its prefix', LIMIT, async () => {
+    const servers = [connected('issue tracker'), connected('docs.v2'), connected('claude.ai Team Drive'), connected('tracker')]
+    const { list } = withServers(servers, [
+      cmd('issue_tracker:triage'),
+      cmd('docs_v2:summarise'),
+      cmd('claude_ai_Team_Drive:find-file'),
+      cmd('tracker:open'),
+    ])
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(
+      result.map((c) => c.connector),
+      ['issue tracker', 'docs.v2', 'claude.ai Team Drive', 'tracker'],
+    )
+  })
+
+  test('a prompt (MCP), a built-in with the prefix and a plugin skill of no listed server have none', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('tracker')],
+      [
+        cmd('tracker:status', { builtin: true }),
+        cmd('otherplugin:triage'),
+        cmd('tracker:open'),
+        cmd('Tracker:open'),
+        cmd('trackerx:open'),
+      ],
+      [cmd('tracker:summary (MCP)'), cmd('tracker:summary(MCP)')],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    const withConnector = Object.fromEntries(result.map((c) => [c.handle, 'connector' in c ? c.connector : null]))
+    assert.deepEqual(withConnector, {
+      'tracker:status': null,
+      'otherplugin:triage': null,
+      'tracker:open': 'tracker',
+      'Tracker:open': null,
+      'trackerx:open': null,
+      'tracker:summary (MCP)': null,
+      'tracker:summary(MCP)': 'tracker',
+    })
+  })
+
+  test('only connected servers name skills; entries that are not objects or have no string name are skipped', LIMIT, async () => {
+    const servers = [
+      null,
+      'tracker',
+      42,
+      { status: 'connected' },
+      { name: 7, status: 'connected' },
+      { name: 'pending', status: 'pending' },
+      { name: 'failed', status: 'failed' },
+      { name: 'needs', status: 'needs-auth' },
+      { name: 'cased', status: 'Connected' },
+      { name: 'none' },
+      connected('ok'),
+    ]
+    const { list } = withServers(servers, [
+      cmd('pending:a'),
+      cmd('failed:a'),
+      cmd('needs:a'),
+      cmd('cased:a'),
+      cmd('none:a'),
+      cmd('7:a'),
+      cmd('ok:a'),
+    ])
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(
+      result.filter((c) => 'connector' in c).map((c) => [c.handle, c.connector]),
+      [['ok:a', 'ok']],
+    )
+  })
+
+  test('two servers with the same prefix: the first one names the skill', LIMIT, async () => {
+    const { list } = withServers(
+      [{ name: 'docs v2', status: 'failed' }, connected('docs.v2'), connected('docs v2'), connected('docs_v2')],
+      [cmd('docs_v2:search')],
+    )
+    const [only] = await list.refreshCommands(FOLDER)
+    assert.equal(only!.connector, 'docs.v2')
+  })
+
+  test('a skill in the first list gets its connector, as does one appended later', LIMIT, async () => {
+    const { list } = withServers([connected('tracker')], [cmd('tracker:early')], [cmd('tracker:late')])
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map((c) => [c.handle, c.connector]), [
+      ['tracker:early', 'tracker'],
+      ['tracker:late', 'tracker'],
+    ])
+  })
+
+  test('a name that is only the prefix and ":" has none', LIMIT, async () => {
+    const { list } = withServers([connected('tracker')], [cmd('tracker:'), cmd('tracker'), cmd('tracker:x')])
+    const result = await list.refreshCommands(FOLDER)
+    assert.equal('connector' in byHandle(result, 'tracker:'), false)
+    assert.equal('connector' in byHandle(result, 'tracker'), false)
+    assert.equal(byHandle(result, 'tracker:x').connector, 'tracker')
+  })
+
+  test('serversSettled rejecting, answering a non-list or an empty list: no connector, the list as before', LIMIT, async () => {
+    const first = [cmd('tracker:open'), cmd('review')]
+    const expected = [
+      { handle: 'tracker:open', about: 'What tracker:open does', argHint: '', otherNames: [], stock: false, inTty: false },
+      { handle: 'review', about: 'What review does', argHint: '', otherNames: [], stock: false, inTty: false },
+    ]
+    const answers: Array<unknown | (() => Promise<unknown>)> = [
+      () => Promise.reject(new Error('servers broke')),
+      () => Promise.resolve({ 0: connected('tracker'), length: 1 }),
+      () => Promise.resolve('tracker'),
+      [],
+      [{ name: 'tracker', status: 'pending' }],
+    ]
+    for (const answer of answers) {
+      const { list, record } = withServers(answer, first, [cmd('tracker:late')])
+      const result = await list.refreshCommands(FOLDER)
+      const appended = Array.isArray(answer) && answer.length > 0
+      assert.deepEqual(result, appended ? [...expected, { handle: 'tracker:late', about: 'What tracker:late does', argHint: '', otherNames: [], stock: false, inTty: false }] : expected)
+      for (const command of result) assert.deepEqual(Object.keys(command), KEYS)
+      assert.deepEqual(record.log, [])
+    }
+  })
+
+  test('supportedCommands failing after the servers settled: the first list still gets its connectors', LIMIT, async () => {
+    const { list } = fakeHost({
+      serversSettled: async () => [connected('tracker')],
+      script: { init: emptyInit([cmd('tracker:open')]), supportedCommands: () => Promise.reject(new Error('no answer')) },
+    })
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map((c) => c.connector), ['tracker'])
+  })
+
+  test('the connector is cached with the list', LIMIT, async () => {
+    const { list, fake } = withServers([connected('tracker')], [cmd('tracker:open')])
+    await list.listCommands(FOLDER)
+    const again = await list.listCommands(FOLDER)
+    assert.equal(fake.started.length, 1)
+    assert.equal(again[0]!.connector, 'tracker')
   })
 })

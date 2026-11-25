@@ -17,6 +17,9 @@ export type Command = {
   stock: boolean
   /** One of Claude Code's own that opens a screen of its own in the terminal. */
   inTty: boolean
+  /** Only on a skill that an MCP server offers: that server's own name, exactly as the server list gives it
+   *  (not the prefix Claude Code writes into the command's name). On every other command the key is absent. */
+  connector?: string
 }
 
 export type CommandListHost = {
