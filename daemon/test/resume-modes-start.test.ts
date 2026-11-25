@@ -59,37 +59,37 @@ for (const [what, had, named] of CASES) {
   test(`a session in ${what}, resumed in a shared terminal with no mode asked for, starts in ${named}`, () => {
     const { r, starts } = rig()
     const R = sid()
-    addSession(r, dirs, R, { state: 'ended', permissionMode: had })
+    addSession(r, dirs, R, { condition: 'over', askMode: had })
     r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R })
     assert.equal(modeOf(starts[0].args), named)
-    assert.equal(r.host.getSession(R)!.permissionMode, named, 'its record says the mode it started in')
+    assert.equal(r.host.getSession(R)!.askMode, named, 'its record says the mode it started in')
   })
 
   test(`a session in ${what}, copied (a fork) with no mode asked for, starts in ${named}`, () => {
     const { r, starts } = rig()
     const F = sid()
-    addSession(r, dirs, F, { permissionMode: had })
+    addSession(r, dirs, F, { askMode: had })
     const id = r.sessionsApi.createSharedSession({ cwd: dirs.work, forkFrom: F })
     assert.equal(modeOf(starts[0].args), named)
-    assert.equal(r.host.getSession(id)!.permissionMode, named)
+    assert.equal(r.host.getSession(id)!.askMode, named)
   })
 
   test(`a session in ${what}, resumed as a claude agents job with no mode asked for, starts in ${named}`, async () => {
     const { r } = rig()
     const R = sid()
-    addSession(r, dirs, R, { state: 'ended', permissionMode: had })
+    addSession(r, dirs, R, { condition: 'over', askMode: had })
     const job = (++jobN).toString(16)
     bg({ stdout: `backgrounded · ${job} ·\n`, registry: { pid: ++pidN, sessionId: R, kind: 'bg', jobId: job } })
     const n = bgCalls().length
     assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, resume: R }), R)
     assert.equal(modeOf(bgCalls()[n]!.argv), named)
-    assert.equal(r.host.getSession(R)!.permissionMode, named)
+    assert.equal(r.host.getSession(R)!.askMode, named)
   })
 
   test(`a session in ${what}, ended at a limit and carried on automatically, starts in ${named}`, async () => {
     const { r, starts } = rig()
     const R = sid()
-    const s = addSession(r, dirs, R, { state: 'ended', permissionMode: had })
+    const s = addSession(r, dirs, R, { condition: 'over', askMode: had })
     const deliver = makeDelivery({
       terminalOf: () => null,
       claudeAgentsOn: () => false,
@@ -111,7 +111,7 @@ for (const [what, had, named] of CASES) {
 test('a mode the caller names is the one used, on a resume and on a fork', () => {
   const { r, starts } = rig()
   const R = sid()
-  addSession(r, dirs, R, { state: 'ended', permissionMode: 'bypassPermissions' })
+  addSession(r, dirs, R, { condition: 'over', askMode: 'bypassPermissions' })
   r.sessionsApi.createSharedSession({ cwd: dirs.work, resume: R, permissionMode: 'plan' })
   assert.equal(modeOf(starts[0].args), 'plan')
   r.sessionsApi.createSharedSession({ cwd: dirs.work, forkFrom: R, permissionMode: 'acceptEdits' })
