@@ -5926,3 +5926,39 @@ This fix-up made the source compile and agree with itself, under the one table.
 7. **Not done here:** about 980 type errors and the failures they stand for remain in `daemon/test/` (tests still in
    the old names: the agent settings, rules, env and raw pages, claude-agents, MCP, shells and monitors, carrying-on
    modes, login continuation and the end-to-end tests that read them); they are the next batch's.
+
+## The wire rename's tests, second half, and what they found (batch T2, 2026-11-25)
+
+Batch T2 moved half of the daemon's tests to the wire's names: carrying on and sign-in, turns and prompts, asks and
+menus, and the other end-to-end tests. Each test checks what it checked before; only the names it sends and reads
+changed. Every name comes from the wire mapping.
+
+1. **The app and the daemon disagreed on what a phone sends.** The app (batch B3a) sends a prompt as `content`,
+   `sendRef` and `uploads`. The sending piece still read `text`, `clientId` and `attachments`, so every prompt to an
+   open chat was refused as empty. Three more mismatches like it:
+   - Continue after a limit: the app sends `cause: "cap_hit"`, but the daemon looked for `limit`.
+   - A new project's name: the app sends `createWorkspace.handle`, but the daemon read `name`.
+   - A busy terminal's leftover words: the daemon sent `pending`, but the app reads `unsentText`.
+
+   The table got rows for these, in batch T2's block of the plan's generator. The expected fixtures didn't change.
+   - The words left typed in a terminal are `unsentText` on every refusal.
+   - What held back a model or effort change is `obstacle`. Its words are the error codes the same states already have:
+     `dialog_open`, `tty_occupied`, `unsent_text`, `still_launching` and `permit_open`. It can't be `cause`, because a
+     refusal's `cause` is its code.
+
+   Sealed CHANGE runs, each audited (paths under `/job` only; no `claude`, network tools or real homes) and copied in
+   with only import lines changed:
+   - http-send 4 and 5: these bodies and refusal fields.
+   - http-sessions 3: the queue route's `unsentText`.
+
+   `app-bodies.test.ts` (new, the fork's own) posts the app's exact bodies, and failed before the fix.
+2. **A scheduled message's files were dropped.** The glue in `http.ts` renamed a scheduled message's `uploads` to
+   `attachments` for the sending piece. Once that piece read `uploads` itself, the glue's renaming lost the files. It
+   now passes the body as it comes (caught by the contract test).
+3. **A sign-out block in the wire's words never reached the account.** `own-names.ts` lacked the `Session.blocked.kind`
+   row `logged_out` → `signed_out`. So a session's `heldUp` held the old word, and a block given in the new word was
+   read as no block at all. The row is in.
+4. **A session's upcoming prompts were typed in the reader's names.** The records hold them in the wire's names. The
+   type in `hub.ts` now says so (a type-only change; what is sent was right already).
+5. **`model-confirm.test.ts`** has a 60-second timeout on each test that drives a terminal, so a refused request can no
+   longer hang the run.
