@@ -6184,7 +6184,8 @@ Values the server still sent, or read, in the original's words because the table
    that is neither yes nor no as `unknown`. They are `computer` (as `Account.where`), `tty` (as `Session.origin`),
    `timed_out` (as `Event.resolution`) and `unclear` (as `Account.state`). The approval event's own `settledAs:
    "terminal"` has no row and stays. Sealed CHANGE runs: dhub-approvals 4 (the message), chat-rows-v2 5 (`Items.kt`
-   reads the new words) and oldlook-asks 1 (the folded card's "in the terminal" for an answer at the computer).
+   reads the new words), oldlook-asks 1 (the folded card's "in the terminal" for an answer at the computer) and
+   chat-items 3 (the desktop's older chat-row tests, which run against `Items.kt`; only its tests are copied in).
 3. **A failed tool call showed as fine.** Batch T2 gave `Event.status` `error` the name `broke` and the daemon sends
    it, but `Items.kt` still compared `error` (its Change 4 had kept it when there was no row). chat-rows-v2 5 reads
    `broke`.
