@@ -5880,3 +5880,42 @@ all come from the rename's mapping table, by context.
    other batches'; the screens' tests pass only once all four are merged), the version check against a real old and a
    real new server, and the update button taking a real APK. A refusal's own extra fields for files (`size`, `max`,
    `projectsRoot`) have no row in the table and kept their names.
+
+## The wire rename's first fix-up on the apps: their tests, the words left over, and the version gap's link word (fix-up A, 2026-11-24)
+
+After the four batches merged, the phone's and the desktop's tests failed by the hundred. Most were tests still feeding the
+old names; some were the app comparing a word the table never renamed. Each was checked against `mapping.tsv` and, where
+the two sides disagreed, against what the daemon sends.
+
+1. **Words the app had wrong, now right** (each through a CHANGE run of its sealed job):
+   - an approval's allow went out as `grant`; the table keeps `allow` for `ApprovalAnswer.decision` and the daemon
+     refused `grant` with 400 `verdict_wrong`, so no allow, plan approval or question answer got through (`hub-calls`;
+     `hub-assembly`'s test follows);
+   - a chat's rows read a failed tool and an error notice as `broke`, an approval answered in the terminal as `tty` or
+     `unclear`, a timeout's `by` as `timed_out`; the server still sends `error`, `terminal`, `unknown` and `timeout`
+     there (`chat-rows-v2`; `chat-items`' tests now use the permit kinds `inquiry` and `proposal` and `remember`);
+   - the resume card's `dropped` and `setting` (now `discarded`, `preference`, `e4-cards`), the MCP page's `approval` and
+     `failed` (`permit`, `broke`, `e4-mcp`), a failed sign-in's `failed` (`broke`, `e4-notices`), and "started from this
+     app" as `hypernova` (`this_app`, `session-slash-words`: no session from the app could have its mode changed);
+   - the fork's own: the menu's Remove and Restart read the origin `terminal` (`tty` now), and the rules page's "isn't a
+     list" note named the list by its wire word; it names Claude Code's own key (`allow`, `ask`, `deny`) again.
+2. **The version gap's link word.** The link chip takes the link's problem (`oldlook-prims`): offline because the server
+   is older or newer, it says "Update this server" or "Update the app" in amber instead of "Offline". Home's chip passes
+   it (`home-screen`), as do Settings' server list and page (`e4-settingstab`), the switcher and the new-session picker
+   (each server's status now carries its link's problem, `app-core`). A swiped-away offline card never hides the update
+   note: the note can't be swiped, so a dismissal of the offline card no longer counts while a gap stands (`home-screen`).
+3. **Tests of the gap, end to end.** `FakeDaemon.wire` makes the fake an old server (no `/api/`, only `/v1/health`) or a
+   newer one (its health says 3, with `latestApk`; every other `/api/` request gets 426). The phone
+   (`VersionGapScreensTest`) and the desktop (`VersionGapLinkTest`) show each state, send the server nothing but the
+   version check, offer the update where the phone can take it, come back by themselves, and pair nothing.
+4. **The tap.** `FakeDaemon` writes each request's path as `{"requested": …}`, so `oldnames.py --routes` checks it (a bare
+   string at the top of a line was never checked). `oldnames.py` now also lets through the old-prefix routes the table
+   keeps (`/v1/health`, `/v1/qa`).
+5. **The test data** that had been renamed where it isn't the wire's: Claude Code's own settings text (`hooks`, `env`, a
+   key called `list`), a JSON Schema's `type`, and send-later's `limit` (no row: kept) are back as they were. File
+   refusals' extras are `byteCount`, `upper` and `workspacesBase` on both sides, not the old names B3b's note gives.
+6. **Pictures.** No existing picture changed: every renamed name underneath draws the same. Two are new, Home with
+   each gap at the small text size (`home_version_gap_server`, `home_version_gap_app`); the chip's words wrap in the
+   server key rather than being cut. The tips' pictures are current, so none was cut again.
+7. **Not proven here:** a real old server and a real newer one by hand, the update button taking a real APK, and the
+   session screen's own link word (`linkWord`), which still says Offline for a server out of step.
