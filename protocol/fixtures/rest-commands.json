@@ -36,7 +36,7 @@
       "connector": "issue tracker"
     },
     {
-      "handle": "issue_tracker:digest (MCP)",
+      "handle": "issue tracker:digest (MCP)",
       "about": "A summary of this week’s issues",
       "argHint": "",
       "otherNames": [],
