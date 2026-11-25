@@ -66,7 +66,7 @@ const call = async (method: string, path: string, body?: unknown) => {
 const transcript = (id: string) => {
   const r = hub.getSession(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.cwd, id)
+  const p = hub.transcriptPathFor(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length >= 1
