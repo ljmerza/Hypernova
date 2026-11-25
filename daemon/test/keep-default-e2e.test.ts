@@ -107,7 +107,7 @@ async function say(id: string, marker: string): Promise<string> {
 /** The phone's switch: Switch on Claude Code's question, if it asks. */
 async function phoneSwitch(id: string, model: string): Promise<void> {
   let r = await call('POST', `/api/chats/${id}/llm`, { llm: model })
-  if (r.status === 409 && r.json?.refusal?.cause === 'confirm_switch') r = await call('POST', `/api/chats/${id}/llm`, { llm: model, confirmSwitch: true })
+  if (r.status === 409 && r.json?.refusal?.cause === 'confirm_switch') r = await call('POST', `/api/chats/${id}/llm`, { llm: model, okToSwitch: true })
   assert.equal(r.status, 200, JSON.stringify(r.json))
 }
 const logText = () => {

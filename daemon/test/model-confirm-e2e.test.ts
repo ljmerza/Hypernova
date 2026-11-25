@@ -88,7 +88,7 @@ async function goThrough(id: string, label: string): Promise<void> {
   assert.equal(hub.getSession(id)!.llm, before, `${label}: nothing recorded`)
 
   const t1 = Date.now()
-  const yes = await call('POST', `/api/chats/${id}/llm`, { llm: 'opus', confirmSwitch: true })
+  const yes = await call('POST', `/api/chats/${id}/llm`, { llm: 'opus', okToSwitch: true })
   console.log(`${label}: /model opus, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
   assert.equal(yes.json.chat.llm, 'claude-opus-5-5')
@@ -142,7 +142,7 @@ async function goThroughEffort(id: string, label: string): Promise<void> {
   assert.equal(hub.getSession(id)!.depth, before, `${label}: nothing recorded`)
 
   const t1 = Date.now()
-  const yes = await call('POST', `/api/chats/${id}/depth`, { depth: 'low', confirmSwitch: true })
+  const yes = await call('POST', `/api/chats/${id}/depth`, { depth: 'low', okToSwitch: true })
   console.log(`${label}: /effort low, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
   assert.equal(yes.json.depth, 'low')
