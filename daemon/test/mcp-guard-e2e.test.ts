@@ -39,7 +39,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -50,7 +50,7 @@ after(async () => {
 })
 
 const get = async (path: string) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { headers: { authorization: `Bearer ${TOKEN}` } })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   const body = (await r.json()) as any
   assert.equal(r.status, 200, JSON.stringify(body))
   return body
@@ -84,8 +84,8 @@ const folder = (name: string, json?: string) => {
   if (json !== undefined) writeFileSync(join(dir, '.mcp.json'), json)
   return dir
 }
-const commandsIn = async (dir: string) => (await get(`/v1/commands?project=${encodeURIComponent(dir)}`)).commands as { name: string; builtin: boolean }[]
-const hasOwn = (list: { name: string }[], name: string) => list.some((c) => c.name === name)
+const commandsIn = async (dir: string) => (await get(`/api/shortcuts?workspace=${encodeURIComponent(dir)}`)).shortcuts as { handle: string; stock: boolean }[]
+const hasOwn = (list: { handle: string }[], name: string) => list.some((c) => c.handle === name)
 
 test('the flags name what isn’t approved, and read no .mcp.json whose names can’t be known', async () => {
   writeFileSync(join(CLAUDE, 'settings.json'), JSON.stringify({ enabledMcpjsonServers: ['flags-yes'], disabledMcpjsonServers: ['flags-off'] }))
@@ -126,8 +126,8 @@ test('the "/" list starts an approved project server and lists its prompt, and n
   await settle()
   assert.equal(started('bad'), false, 'opening the list started a server nobody approved')
   assert.equal(started('good'), true, 'an approved server didn’t start')
-  assert.ok(hasOwn(list, 'good:hello (MCP)'), `the approved server's prompt isn't listed: ${list.map((c) => c.name).join(' ')}`)
-  assert.ok(!list.some((c) => c.name.startsWith('bad:')))
+  assert.ok(hasOwn(list, 'good:hello (MCP)'), `the approved server's prompt isn't listed: ${list.map((c) => c.handle).join(' ')}`)
+  assert.ok(!list.some((c) => c.handle.startsWith('bad:')))
   assert.ok(hasOwn(list, 'compact'), 'Claude Code’s own commands are still there')
   writeFileSync(join(CLAUDE, 'settings.json'), '{}')
 })
@@ -169,7 +169,7 @@ test('a folder’s apiKeyHelper doesn’t run for the "/" list or a status, and 
   const config = join(CLAUDE, '.claude.json')
   const status = helperIn('helper-status')
   writeFileSync(config, JSON.stringify({ ...(existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}), projects: { [status]: {} } }))
-  await get(`/v1/agents/mcp/status?agent=claude&fresh=1&folder=${folderId(status)}`)
+  await get(`/api/engines/tool-servers/health?engine=claude&recheck=1&directory=${folderId(status)}`)
   await settle()
   for (const name of ['helper-project', 'helper-local', 'helper-status']) assert.equal(started(name), false, `${name}’s helper ran`)
 })
@@ -191,7 +191,7 @@ test('a status doesn’t start one through a linked file or a big one either', {
   const big = folder('status-big', JSON.stringify({ mcpServers: { statusbig: entry('statusbig') }, pad: 'x'.repeat(300 * 1024) }))
   const config = join(CLAUDE, '.claude.json')
   writeFileSync(config, JSON.stringify({ ...(existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}), projects: { [linked]: {}, [big]: {} } }))
-  for (const dir of [linked, big]) await get(`/v1/agents/mcp/status?agent=claude&fresh=1&folder=${folderId(dir)}`)
+  for (const dir of [linked, big]) await get(`/api/engines/tool-servers/health?engine=claude&recheck=1&directory=${folderId(dir)}`)
   await settle()
   for (const name of ['statuslink', 'statusbig']) assert.equal(started(name), false, `${name} started`)
 })
@@ -200,9 +200,9 @@ test('the model list asks in the home folder, and doesn’t start the .mcp.json 
   writeFileSync(join(HOME, '.mcp.json'), mcpJson('athome'))
   // The lists above brought the model list along: this has to be the model list's own ask.
   forgetModelLists()
-  const { providers } = await get('/v1/models')
+  const { backends: providers } = await get('/api/llms')
   await settle()
   assert.equal(started('athome'), false, 'the model list started a server nobody approved')
-  assert.equal(providers.find((p: any) => p.source === 'claude')?.source, 'claude', JSON.stringify(providers))
+  assert.equal(providers.find((p: any) => p.comesFrom === 'claude')?.comesFrom, 'claude', JSON.stringify(providers))
   rmSync(join(HOME, '.mcp.json'))
 })

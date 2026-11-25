@@ -91,7 +91,7 @@ export function unique<T>(list: readonly T[]): T[] {
   return [...new Set(list)]
 }
 
-/** Two `shownAt` values name the same showing: equal primitives, or equal JSON for anything else. */
+/** Two `appearTime` values name the same showing: equal primitives, or equal JSON for anything else. */
 export function sameShowing(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false

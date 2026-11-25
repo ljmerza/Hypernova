@@ -69,15 +69,15 @@ after(async () => {
 const viewOf = (id: string) => JSON.parse(JSON.stringify(hub.view(hub.getSession(id)!)))
 async function start(prompt: string, blocks: Reply['blocks']): Promise<string> {
   plans.set(prompt, [{ blocks, outputTokens: 40 }, { blocks: [{ text: 'Left it going.' }], outputTokens: 20 }])
-  const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt, permissionMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
   return id
 }
 const monitor = (description: string, command: string, more: object) => ({ tool: 'Monitor', input: { description, command, ...more } })
 /** Its main agent has stopped and [ok] holds. */
-const resting = (id: string, what: string, ok: (s: any) => boolean) => until(what, () => viewOf(id).state === 'idle' && ok(viewOf(id)), 45_000)
+const resting = (id: string, what: string, ok: (s: any) => boolean) => until(what, () => viewOf(id).condition === 'resting' && ok(viewOf(id)), 45_000)
 const registryStatus = (id: string) => {
   const dir = join(claudeDir, 'sessions')
   for (const f of readdirSync(dir)) {
@@ -104,19 +104,19 @@ test('real Claude Code: a Monitor against a plain shell', { skip: realClaude ? f
   const timed = await start('[Hypernova test] a Monitor running out', [monitor('Watcher', 'sleep 90', { timeout_ms: 30_000, persistent: false })])
   await resting(timed, 'the Monitor at rest', (s) => s.monitorsRunning === 1)
   assert.equal(viewOf(timed).shellsRunning, 1)
-  assert.equal(agents.listAgents(timed).shells[0]!.kind, 'monitor')
+  assert.equal(agents.listAgents(timed).processes[0]!.category, 'monitor')
   // The daemon goes by this for "working": with a Monitor running it isn't, so the state stays idle. (From 2.1.329 the
   // registry says "shell" here, a moment after the turn's Stop, which can come first: so wait for it to leave "busy".)
   await until('the registry not busy', () => registryStatus(timed) !== null && registryStatus(timed)!.status !== 'busy', 10_000)
-  assert.equal(viewOf(timed).state, 'idle')
+  assert.equal(viewOf(timed).condition, 'resting')
   await until('it runs out', () => !('monitorsRunning' in viewOf(timed)) && !('shellsRunning' in viewOf(timed)), 60_000)
-  await until('its last turn', () => viewOf(timed).state === 'idle', 30_000)
+  await until('its last turn', () => viewOf(timed).condition === 'resting', 30_000)
 
   // ── A Monitor whose stream ends ──
   const short = await start('[Hypernova test] a Monitor ending', [monitor('Short watcher', 'sleep 20; echo done', { timeout_ms: 60_000, persistent: false })])
   await resting(short, 'the Monitor at rest', (s) => s.monitorsRunning === 1)
   await until('its stream ends', () => !('monitorsRunning' in viewOf(short)), 60_000)
-  assert.equal(agents.listAgents(short).shells[0]!.status, 'done')
+  assert.equal(agents.listAgents(short).processes[0]!.progress, 'finished')
 
   // ── A persistent one: no time of its own, and it goes when its process dies, with no word ──
   const kept = await start('[Hypernova test] a persistent Monitor', [monitor('Kept watcher', 'sleep 90', { persistent: true })])
@@ -127,16 +127,16 @@ test('real Claude Code: a Monitor against a plain shell', { skip: realClaude ? f
   // The second turn's request still holds the first prompt, so that prompt's used-up plan goes first.
   plans.delete('[Hypernova test] a persistent Monitor')
   plans.set('[Hypernova test] another turn', [{ blocks: [{ text: 'Second turn over.' }], outputTokens: 20 }])
-  const sent = await call('POST', `/v1/sessions/${kept}/prompt`, { text: '[Hypernova test] another turn' })
+  const sent = await call('POST', `/api/chats/${kept}/say`, { content: '[Hypernova test] another turn' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
   // The stand-in provider has served the second turn's reply (its plan is used up), and the session is at rest again.
-  await until('the second turn ends', () => plans.get('[Hypernova test] another turn')!.length === 0 && viewOf(kept).state === 'idle', 45_000)
+  await until('the second turn ends', () => plans.get('[Hypernova test] another turn')!.length === 0 && viewOf(kept).condition === 'resting', 45_000)
   await new Promise((r) => setTimeout(r, 3_000))
   assert.equal(viewOf(kept).monitorsRunning, 1, 'still one Monitor after the second turn')
-  assert.equal(agents.listAgents(kept).shells[0]!.status, 'running')
-  assert.equal(agents.listAgents(kept).shells[0]!.kind, 'monitor')
+  assert.equal(agents.listAgents(kept).processes[0]!.progress, 'in_flight')
+  assert.equal(agents.listAgents(kept).processes[0]!.category, 'monitor')
   const proc = registryStatus(kept)!
   process.kill(proc.pid, 'SIGKILL')
   await until('its process gone', () => !('monitorsRunning' in viewOf(kept)) && !('shellsRunning' in viewOf(kept)), 30_000)
-  assert.equal(agents.listAgents(kept).shells[0]!.status, 'unknown')
+  assert.equal(agents.listAgents(kept).processes[0]!.progress, 'unclear')
 })

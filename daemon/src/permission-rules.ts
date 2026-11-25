@@ -182,7 +182,7 @@ export function rulesInEffect(cwd: string, session: { allow: string[] } = { allo
 /** The PermissionSource rows: a source's keys and words as a session's permissions answer sends them. */
 const SOURCE_KEYS: Record<string, string> = { source: 'layer', path: 'settingsAt', state: 'condition' }
 const SOURCE_WORDS: Record<string, string> = { managed: 'org_policy', session: 'chat' }
-const STATE_WORDS: Record<string, string> = { missing: 'absent', ok: 'fine' }
+const STATE_WORDS: Record<string, string> = { missing: 'absent', ok: 'fine', invalid: 'unusable', unreadable: 'cannot_read' }
 const wordIn = (m: Record<string, string>, v: string) => (Object.hasOwn(m, v) ? m[v]! : v)
 
 /**

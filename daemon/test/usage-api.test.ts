@@ -133,15 +133,15 @@ test('a look through the call: the meters and the weeks, the behaviours scan ski
   assert.deepEqual(seen, [{ skipBehaviors: true }])
   assert.equal(existsSync(runFile), false, 'Claude Code was not started in a terminal')
   const u = hub.getUsage()
-  assert.equal(u.source, 'official')
-  assert.equal(u.fiveHour, null)
-  assert.equal(u.sevenDay!.pct, 34)
-  assert.deepEqual(u.models!.map((m) => [m.label, m.pct]), [['Fable', 7]])
-  assert.equal(u.modelsStale, false)
-  assert.deepEqual(u.probe, { ok: true, since: null })
+  assert.equal(u.comesFrom, 'from_anthropic')
+  assert.equal(u.shortWindow, null)
+  assert.equal(u.weeklyWindow!.percentUsed, 34)
+  assert.deepEqual(u.perLlm!.map((m) => [m.caption, m.percentUsed]), [['Fable', 7]])
+  assert.equal(u.perModelOld, false)
+  assert.deepEqual(u.sampler, { success: true, beganTime: null })
   // True as of a minute before it was asked, at the latest.
-  assert.ok(u.modelsObservedAt! <= Date.now() - api.SNAPSHOT_MS)
-  assert.ok(u.observedAt! <= Date.now() - api.SNAPSHOT_MS)
+  assert.ok(u.perModelSeenTime! <= Date.now() - api.SNAPSHOT_MS)
+  assert.ok(u.seenTime! <= Date.now() - api.SNAPSHOT_MS)
 })
 
 test('the wire stays as it was: a look through the call leaves the same fields a look at the screen does', async () => {
@@ -175,7 +175,7 @@ for (const [name, setUp] of [
     setUp()
     assert.equal(await look(), true)
     assert.ok(existsSync(runFile), 'Claude Code was started in the hidden terminal')
-    assert.deepEqual(hub.getUsage().models!.map((m) => m.label), ['Sonnet', 'Fable'])
+    assert.deepEqual(hub.getUsage().perLlm!.map((m) => m.caption), ['Sonnet', 'Fable'])
   })
 }
 
@@ -204,7 +204,7 @@ test('rate limited on both ways: the known weeks and meters stay, marked stale, 
   standIn(answer())
   await look()
   const before = hub.getUsage()
-  assert.deepEqual(before.models!.map((m) => m.label), ['Fable'])
+  assert.deepEqual(before.perLlm!.map((m) => m.caption), ['Fable'])
   standIn({ rate_limits_available: true, rate_limits: null })
   process.env.FAKE_USAGE_SCREEN = screenFile('breakdown-unavailable.txt')
   try {
@@ -213,10 +213,10 @@ test('rate limited on both ways: the known weeks and meters stay, marked stale, 
     process.env.FAKE_USAGE_SCREEN = screenFile('max-fable.txt')
   }
   const u = hub.getUsage()
-  assert.deepEqual(u.models!.map((m) => [m.label, m.pct]), before.models!.map((m) => [m.label, m.pct]))
-  assert.equal(u.modelsObservedAt, before.modelsObservedAt)
-  assert.equal(u.modelsStale, true)
-  assert.ok(u.sevenDay)
+  assert.deepEqual(u.perLlm!.map((m) => [m.caption, m.percentUsed]), before.perLlm!.map((m) => [m.caption, m.percentUsed]))
+  assert.equal(u.perModelSeenTime, before.perModelSeenTime)
+  assert.equal(u.perModelOld, true)
+  assert.ok(u.weeklyWindow)
 })
 
 test('nothing works at all: the last good reading stands', async () => {
@@ -237,16 +237,16 @@ test('nothing works at all: the last good reading stands', async () => {
     process.env.PATH = path
   }
   const u = hub.getUsage()
-  assert.deepEqual(u.models, before.models)
-  assert.deepEqual(u.sevenDay, before.sevenDay)
+  assert.deepEqual(u.perLlm, before.perLlm)
+  assert.deepEqual(u.weeklyWindow, before.weeklyWindow)
 })
 
 test('a status line from the last minute isn\'t overruled by an answer that may be older', async () => {
   // More than the second offerUsage gives readings to be told apart, past the last test's: the hub takes this one on its time alone.
   const now = Date.now() + 2000
-  const reset = hub.getUsage().sevenDay!.resetsAt
-  hub.offerUsage(null, { pct: 50, resetsAt: reset }, now)
+  const reset = hub.getUsage().weeklyWindow!.refillTime
+  hub.offerUsage(null, { percentUsed: 50, refillTime: reset }, now)
   standIn(answer({ seven_day: { utilization: 49, resets_at: iso(reset) } }))
   await look()
-  assert.equal(hub.getUsage().sevenDay!.pct, 50)
+  assert.equal(hub.getUsage().weeklyWindow!.percentUsed, 50)
 })

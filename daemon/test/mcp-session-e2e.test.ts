@@ -73,26 +73,26 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const text = await r.text()
   assert.ok(!text.includes(SECRET), `a secret reached the phone from ${path}`)
   assert.ok(!text.includes(SERVER), `a server's command reached the phone from ${path}`)
   return { status: r.status, json: JSON.parse(text) as any }
 }
 const live = async (id: string, query = '') => {
-  const r = await call('GET', `/v1/sessions/${id}/mcp/live${query}`)
+  const r = await call('GET', `/api/chats/${id}/tool-servers/connected${query}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
   return r.json
 }
-const row = (reply: any, name: string) => reply.servers.find((s: any) => s.name === name)
+const row = (reply: any, name: string) => reply.connections.find((s: any) => s.handle === name)
 const act = async (id: string, action: string, name: string) => {
-  const r = await call('POST', `/v1/sessions/${id}/mcp/live`, { action, name })
+  const r = await call('POST', `/api/chats/${id}/tool-servers/connected`, { intent: action, handle: name })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   return r.json
 }
 const slow = (ms: number) => fetch(`${fake.url}/_fake/faults`, { method: 'POST', headers: { 'x-fake-token': fake.token, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'slow', times: 1, ms }) })
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string, n = 1) => (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length >= n
@@ -144,82 +144,82 @@ test('a shared terminal: each action reaches its own process, Settings’ doesn�
   const reading = live(id)
   let sawMenu = false
   const watch = setInterval(() => {
-    if (hub.getSession(id)?.menu) sawMenu = true
+    if (hub.getSession(id)?.dialog) sawMenu = true
   }, 50)
   reply = await reading
   clearInterval(watch)
   assert.equal(sawMenu, false, 'the daemon’s own look at /mcp was offered to the phones as a question')
   assert.equal(menusQuiet.size, 0)
-  assert.equal(reply.kind, 'terminal')
-  assert.equal(reply.live, true)
-  assert.equal(row(reply, 'tiny').status, 'connected')
+  assert.equal(reply.category, 'tty')
+  assert.equal(reply.fromRunning, true)
+  assert.equal(row(reply, 'tiny').standing, 'linked')
   assert.equal(row(reply, 'tiny').toolCount, 2)
-  assert.equal(row(reply, 'tiny').transport, 'stdio')
-  assert.deepEqual(row(reply, 'tiny').actions, ['reconnect', 'disable'])
-  assert.equal(row(reply, 'broken').status, 'failed')
+  assert.equal(row(reply, 'tiny').connectVia, 'stdio')
+  assert.deepEqual(row(reply, 'tiny').actions, ['reconnect', 'switch_off'])
+  assert.equal(row(reply, 'broken').standing, 'broke')
   const { showsMcpDialog } = await import('../src/mcp-screen.ts')
   await until('the box', async () => !showsMcpDialog((await (await import('../src/terms.ts')).termScreen(termOf(id)!))?.text ?? ''))
 
   // Its tools, read off its own screen.
-  const tools = (await call('GET', `/v1/sessions/${id}/mcp/live/tools?name=tiny`)).json
-  assert.deepEqual(tools.tools.map((t: any) => t.name), ['echo', 'wipe'])
-  assert.equal(tools.tools[0].readOnly, true)
-  assert.equal(tools.tools[1].destructive, true)
+  const tools = (await call('GET', `/api/chats/${id}/tool-servers/connected/tool-list?handle=tiny`)).json
+  assert.deepEqual(tools.functions.map((t: any) => t.handle), ['echo', 'wipe'])
+  assert.equal(tools.functions[0].sideEffectFree, true)
+  assert.equal(tools.functions[1].destructive, true)
 
   // Settings' reconnect runs a process of its own: this session's connection is the same one after it.
-  const settingsReconnect = await call('POST', '/v1/agents/mcp/reconnect', { agent: 'claude', name: 'tiny', folder: reply.folder })
+  const settingsReconnect = await call('POST', '/api/engines/tool-servers/relink', { engine: 'claude', handle: 'tiny', directory: reply.directory })
   assert.equal(settingsReconnect.status, 200, JSON.stringify(settingsReconnect.json))
   assert.deepEqual(under('tiny', pid), [first], 'Settings’ reconnect touched the session')
 
   // The tab's reaches it.
   const again = await act(id, 'reconnect', 'tiny')
-  assert.equal(again.outcome, 'done', JSON.stringify(again))
+  assert.equal(again.ending, 'finished', JSON.stringify(again))
   // 2.1.326 and older: "Successfully reconnected to tiny"; 2.1.327: "Reconnected to tiny".
-  assert.match(again.said, /^(?:Successfully reconnected|Reconnected) to tiny$/)
+  assert.match(again.spokenText, /^(?:Successfully reconnected|Reconnected) to tiny$/)
   await until('a new process', () => under('tiny', pid).length === 1 && under('tiny', pid)[0] !== first)
-  assert.equal(again.server.status, 'connected')
+  assert.equal(again.connector.standing, 'linked')
 
   // Off: its process ends, the folder's list has it, and the state read back says so.
-  const off = await act(id, 'disable', 'tiny')
-  assert.equal(off.outcome, 'done', JSON.stringify(off))
-  assert.equal(off.server.status, 'disabled')
-  assert.deepEqual(off.server.actions, ['enable'])
+  const off = await act(id, 'switch_off', 'tiny')
+  assert.equal(off.ending, 'finished', JSON.stringify(off))
+  assert.equal(off.connector.standing, 'disabled')
+  assert.deepEqual(off.connector.actions, ['switch_on'])
   await until('its process to end', () => under('tiny', pid).length === 0)
   assert.ok(offList().includes('tiny'))
-  const on = await act(id, 'enable', 'tiny')
-  assert.equal(on.outcome, 'done', JSON.stringify(on))
+  const on = await act(id, 'switch_on', 'tiny')
+  assert.equal(on.ending, 'finished', JSON.stringify(on))
   await until('it to run again', () => under('tiny', pid).length === 1)
   assert.ok(!offList().includes('tiny'))
 
   // A failure says so: nothing to read as success.
   const failed = await act(id, 'reconnect', 'broken')
-  assert.equal(failed.outcome, 'failed', JSON.stringify(failed))
-  assert.equal(failed.server.status, 'failed')
+  assert.equal(failed.ending, 'broke', JSON.stringify(failed))
+  assert.equal(failed.connector.standing, 'broke')
 
   // Turned off from elsewhere (as Settings' toggle does): this session keeps it, says so, and only the list changes back.
-  const settingsToggle = await call('POST', '/v1/agents/mcp/toggle', { agent: 'claude', name: 'tiny', folder: reply.folder, enabled: false })
+  const settingsToggle = await call('POST', '/api/engines/tool-servers/switch-on-off', { engine: 'claude', handle: 'tiny', directory: reply.directory, isOn: false })
   assert.equal(settingsToggle.status, 200, JSON.stringify(settingsToggle.json))
   assert.equal(under('tiny', pid).length, 1, 'Settings’ toggle touched the session')
   const offElsewhere = await live(id)
-  assert.equal(row(offElsewhere, 'tiny').status, 'connected')
+  assert.equal(row(offElsewhere, 'tiny').standing, 'linked')
   assert.equal(row(offElsewhere, 'tiny').offForNew, true)
   const tiny = under('tiny', pid)[0]
-  const fixed = await act(id, 'enable', 'tiny')
-  assert.equal(fixed.outcome, 'new_sessions', JSON.stringify(fixed))
+  const fixed = await act(id, 'switch_on', 'tiny')
+  assert.equal(fixed.ending, 'new_chats', JSON.stringify(fixed))
   assert.ok(!offList().includes('tiny'))
   assert.deepEqual(under('tiny', pid), [tiny], 'only the list changed')
 
   // While Claude works: at once, beside the turn, which still finishes.
   const had = (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length
   await slow(20_000)
-  const sent = await call('POST', `/v1/sessions/${id}/prompt`, { text: '[Hypernova test] a slow one' })
+  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] a slow one' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
   await until('the turn', () => transcript(id).includes('a slow one'))
   const inTurn = await live(id)
-  assert.equal(row(inTurn, 'tiny').status, 'connected')
+  assert.equal(row(inTurn, 'tiny').standing, 'linked')
   const before = under('tiny', pid)[0]
   const busy = await act(id, 'reconnect', 'tiny')
-  assert.equal(busy.outcome, 'done', JSON.stringify(busy))
+  assert.equal(busy.ending, 'finished', JSON.stringify(busy))
   await until('a new process', () => under('tiny', pid).length === 1 && under('tiny', pid)[0] !== before)
   await until('the turn’s reply', () => replied(id, had + 1), 60_000)
   assert.ok(!transcript(id).includes('Request interrupted'), 'closing the dialog stopped the turn')
@@ -228,11 +228,11 @@ test('a shared terminal: each action reaches its own process, Settings’ doesn�
   pressKeys(termOf(id)!, 'half a thought')
   await sleep(800)
   const typing = await live(id)
-  assert.equal(typing.unread?.code, 'typing')
-  assert.deepEqual(typing.servers, [])
-  const refused = await call('POST', `/v1/sessions/${id}/mcp/live`, { action: 'reconnect', name: 'tiny' })
+  assert.equal(typing.missedNote?.cause, 'unsent_text')
+  assert.deepEqual(typing.connections, [])
+  const refused = await call('POST', `/api/chats/${id}/tool-servers/connected`, { intent: 'reconnect', handle: 'tiny' })
   assert.equal(refused.status, 409)
-  assert.equal(refused.json.error.code, 'typing')
+  assert.equal(refused.json.refusal.cause, 'unsent_text')
   pressKeys(termOf(id)!, '\x03')
   await sleep(800)
 
@@ -251,17 +251,17 @@ test('a `claude agents` job: through `claude attach`, on the job’s own process
   await until('its server', () => under('tiny', pid).length === 1)
   const first = under('tiny', pid)[0]!
   const reply = await live(id)
-  assert.equal(reply.kind, 'job')
-  assert.equal(reply.live, true)
-  assert.equal(row(reply, 'tiny').status, 'connected')
+  assert.equal(reply.category, 'backgrounded')
+  assert.equal(reply.fromRunning, true)
+  assert.equal(row(reply, 'tiny').standing, 'linked')
   const again = await act(id, 'reconnect', 'tiny')
-  assert.equal(again.outcome, 'done', JSON.stringify(again))
+  assert.equal(again.ending, 'finished', JSON.stringify(again))
   await until('a new process under the job', () => under('tiny', pid).length === 1 && under('tiny', pid)[0] !== first)
-  const off = await act(id, 'disable', 'tiny')
-  assert.equal(off.outcome, 'done', JSON.stringify(off))
+  const off = await act(id, 'switch_off', 'tiny')
+  assert.equal(off.ending, 'finished', JSON.stringify(off))
   await until('it to end', () => under('tiny', pid).length === 0)
-  const on = await act(id, 'enable', 'tiny')
-  assert.equal(on.outcome, 'done', JSON.stringify(on))
+  const on = await act(id, 'switch_on', 'tiny')
+  assert.equal(on.ending, 'finished', JSON.stringify(on))
   settings.claudeAgents = false
 })
 
@@ -271,44 +271,44 @@ test('an SDK session: at rest it says so; in a turn each action reaches that tur
   const idOf = typeof id === 'string' ? id : (id as { id: string }).id
   sendPrompt(idOf, '[Hypernova test] a turn')
   await until('its reply', () => replied(idOf), 60_000)
-  await until('the turn to end', async () => (await live(idOf)).kind === 'rest')
+  await until('the turn to end', async () => (await live(idOf)).category === 'remainder')
 
   const rest = await live(idOf)
-  assert.equal(rest.live, false)
-  assert.deepEqual(row(rest, 'tiny').actions, ['disable'])
-  const refused = await call('POST', `/v1/sessions/${idOf}/mcp/live`, { action: 'reconnect', name: 'tiny' })
+  assert.equal(rest.fromRunning, false)
+  assert.deepEqual(row(rest, 'tiny').actions, ['switch_off'])
+  const refused = await call('POST', `/api/chats/${idOf}/tool-servers/connected`, { intent: 'reconnect', handle: 'tiny' })
   assert.equal(refused.status, 409)
-  assert.equal(refused.json.error.code, 'not_here')
-  const off = await act(idOf, 'disable', 'tiny')
-  assert.equal(off.outcome, 'next_turn', JSON.stringify(off))
+  assert.equal(refused.json.refusal.cause, 'not_here')
+  const off = await act(idOf, 'switch_off', 'tiny')
+  assert.equal(off.ending, 'following_round', JSON.stringify(off))
   assert.ok(offList().includes('tiny'))
-  const on = await act(idOf, 'enable', 'tiny')
-  assert.equal(on.outcome, 'next_turn')
+  const on = await act(idOf, 'switch_on', 'tiny')
+  assert.equal(on.ending, 'following_round')
 
   await slow(25_000)
   const had = (transcript(idOf).match(new RegExp(CANNED, 'g')) ?? []).length
   sendPrompt(idOf, '[Hypernova test] a slow turn')
-  await until('the turn’s process', async () => (await live(idOf)).kind === 'turn', 20_000)
+  await until('the turn’s process', async () => (await live(idOf)).category === 'round', 20_000)
   await until('its server', () => marks().filter((m) => m.label === 'tiny' && m.w === 'start' && alive(m.pid)).length >= 1)
   const inTurn = await live(idOf)
-  assert.equal(inTurn.live, true)
-  assert.equal(row(inTurn, 'tiny').status, 'connected')
+  assert.equal(inTurn.fromRunning, true)
+  assert.equal(row(inTurn, 'tiny').standing, 'linked')
   const pids = marks().filter((m) => m.label === 'tiny' && m.w === 'start' && alive(m.pid)).map((m) => m.pid)
   const again = await act(idOf, 'reconnect', 'tiny')
-  assert.equal(again.outcome, 'done', JSON.stringify(again))
+  assert.equal(again.ending, 'finished', JSON.stringify(again))
   const bad = await act(idOf, 'reconnect', 'broken')
-  assert.equal(bad.outcome, 'failed', JSON.stringify(bad))
+  assert.equal(bad.ending, 'broke', JSON.stringify(bad))
   assert.ok(marks().some((m) => m.label === 'tiny' && m.w === 'start' && !pids.includes(m.pid)), 'a new process for it')
-  const turnedOff = await act(idOf, 'disable', 'tiny')
-  assert.equal(turnedOff.outcome, 'done', JSON.stringify(turnedOff))
-  assert.equal(turnedOff.server.status, 'disabled')
-  await act(idOf, 'enable', 'tiny')
+  const turnedOff = await act(idOf, 'switch_off', 'tiny')
+  assert.equal(turnedOff.ending, 'finished', JSON.stringify(turnedOff))
+  assert.equal(turnedOff.connector.standing, 'disabled')
+  await act(idOf, 'switch_on', 'tiny')
   await until('its reply', () => replied(idOf, had + 1), 60_000)
 })
 
 test('what nothing here reaches: a session gone, an unknown one', { skip, timeout: 60_000 }, async () => {
-  assert.equal((await call('GET', '/v1/sessions/no-such-session/mcp/live')).status, 404)
-  assert.equal((await call('POST', '/v1/sessions/no-such-session/mcp/live', { action: 'reconnect', name: 'tiny' })).status, 404)
-  const noAuth = await fetch(`http://127.0.0.1:${API}/v1/sessions/x/mcp/live`)
+  assert.equal((await call('GET', '/api/chats/no-such-session/tool-servers/connected')).status, 404)
+  assert.equal((await call('POST', '/api/chats/no-such-session/tool-servers/connected', { intent: 'reconnect', handle: 'tiny' })).status, 404)
+  const noAuth = await fetch(`http://127.0.0.1:${API}/api/chats/x/tool-servers/connected`, { headers: { protocol: '2' } })
   assert.equal(noAuth.status, 401)
 })

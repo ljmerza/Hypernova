@@ -23,48 +23,48 @@ const week = t0 + 4 * 24 * 3600_000
 
 test('a /usage screen with the week and no "Current session" row clears the 5-hour window', () => {
   hub.offerScreenUsage({ pct: 14, resetsAt: reset5 }, { pct: 62, resetsAt: week }, t0)
-  assert.equal(hub.getUsage().fiveHour?.pct, 14)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 14)
   // A screen row left out of a call (null alone) says nothing about the window...
   hub.offerScreenUsage(null, { pct: 62, resetsAt: week }, t0 + MIN / 2)
-  assert.equal(hub.getUsage().fiveHour?.pct, 14)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 14)
   // ...the probe's "the week, and no session row" (usage-probe.ts passes noFive) does.
   hub.offerScreenUsage(null, { pct: 62, resetsAt: week }, t0 + 2 * MIN, true)
-  assert.equal(hub.getUsage().fiveHour, null)
-  assert.equal(hub.getUsage().sevenDay?.pct, 62)
-  assert.equal(hub.getUsage().source, 'official')
+  assert.equal(hub.getUsage().shortWindow, null)
+  assert.equal(hub.getUsage().weeklyWindow?.percentUsed, 62)
+  assert.equal(hub.getUsage().comesFrom, 'from_anthropic')
 })
 
 test('an older 5-hour reading (an idle session repainting its status line) does not bring it back', () => {
-  hub.offerUsage({ pct: 14, resetsAt: reset5 }, { pct: 62, resetsAt: week }, t0 + MIN)
-  assert.equal(hub.getUsage().fiveHour, null)
+  hub.offerUsage({ percentUsed: 14, refillTime: reset5 }, { percentUsed: 62, refillTime: week }, t0 + MIN)
+  assert.equal(hub.getUsage().shortWindow, null)
   // Nor one from the same moment.
-  hub.offerUsage({ pct: 14, resetsAt: reset5 }, null, t0 + 2 * MIN)
-  assert.equal(hub.getUsage().fiveHour, null)
+  hub.offerUsage({ percentUsed: 14, refillTime: reset5 }, null, t0 + 2 * MIN)
+  assert.equal(hub.getUsage().shortWindow, null)
 })
 
 test('long after the old reset, nothing rolls into a fresh empty 5-hour window', () => {
   // getUsage() rolls a known window past its reset to 0%: with none known, there is nothing to roll.
-  assert.equal(hub.getUsage().fiveHour, null)
-  assert.equal(hub.getUsage().rate ?? null, null)
+  assert.equal(hub.getUsage().shortWindow, null)
+  assert.equal(hub.getUsage().pace ?? null, null)
 })
 
 test('a status line with the week and no five_hour also says none; the week alone (a forced week) does not', () => {
   // A newer reading brings a 5-hour window back: the data decides, not a list of plans.
-  hub.offerUsage({ pct: 3, resetsAt: reset5 + 5 * 3600_000 }, null, t0 + 10 * MIN)
-  assert.equal(hub.getUsage().fiveHour?.pct, 3)
+  hub.offerUsage({ percentUsed: 3, refillTime: reset5 + 5 * 3600_000 }, null, t0 + 10 * MIN)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 3)
   // A weekly limit Claude Code hit carries only the week: that says nothing about the 5-hour window.
   hub.forceUsage('seven_day', week, t0 + 11 * MIN)
-  assert.equal(hub.getUsage().fiveHour?.pct, 3)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 3)
   // A status line listing the week and no five_hour (services.ts passes noFive): gone again.
-  hub.offerUsage(null, { pct: 63, resetsAt: week }, t0 + 12 * MIN, false, true)
-  assert.equal(hub.getUsage().fiveHour, null)
+  hub.offerUsage(null, { percentUsed: 63, refillTime: week }, t0 + 12 * MIN, false, true)
+  assert.equal(hub.getUsage().shortWindow, null)
 })
 
 test('a reading that names neither window changes nothing', () => {
-  hub.offerUsage({ pct: 4, resetsAt: reset5 + 5 * 3600_000 }, null, t0 + 20 * MIN)
-  assert.equal(hub.getUsage().fiveHour?.pct, 4)
+  hub.offerUsage({ percentUsed: 4, refillTime: reset5 + 5 * 3600_000 }, null, t0 + 20 * MIN)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 4)
   hub.offerScreenUsage(null, null, t0 + 21 * MIN, false)
-  assert.equal(hub.getUsage().fiveHour?.pct, 4)
+  assert.equal(hub.getUsage().shortWindow?.percentUsed, 4)
 })
 
 test('planWindows: a screen without "Current session" has no 5-hour row', () => {

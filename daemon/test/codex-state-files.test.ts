@@ -40,13 +40,13 @@ test('codex-threads.json from before: every record loads, as sessions at rest', 
   assert.equal(getThread('thread-terminal')!.chosen, true)
   restoreCodex()
   const r = getSession('thread-terminal')!
-  assert.equal(r.state, 'ended')
-  assert.equal(r.agent, 'codex')
-  assert.equal(r.title, 'From a terminal')
-  assert.equal(r.permissionMode, 'workspace-write')
-  assert.equal(r.lastActivityAt, 2000, 'restoring isn’t activity')
-  assert.equal(getSession('thread-never')!.origin, 'hypernova')
-  assert.equal(getSession('thread-full')!.permissionMode, 'danger-full-access', 'shown as Codex reported it')
+  assert.equal(r.condition, 'over')
+  assert.equal(r.engine, 'codex')
+  assert.equal(r.heading, 'From a terminal')
+  assert.equal(r.askMode, 'workspace-write')
+  assert.equal(r.recentTime, 2000, 'restoring isn’t activity')
+  assert.equal(getSession('thread-never')!.startedIn, 'this_app')
+  assert.equal(getSession('thread-full')!.askMode, 'danger-full-access', 'shown as Codex reported it')
 })
 
 test('a save keeps what a later version wrote, and the file stays an array of records', () => {

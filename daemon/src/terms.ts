@@ -206,7 +206,7 @@ export const switchTermMode = (id: string, mode: string) => sessions.switchTermM
 export const drawnForTyping = (id: string): Promise<void> => sessions.drawnForTyping(id)
 export const watchMenus = (): Promise<void> => sessions.watchMenus()
 export const menusQuiet: Set<string> = sessions.menusQuiet
-// The routes and carrying on name a pick in the server's words; the terminals piece takes the menu body's (selection, alternate, backOut).
+/** The callers' pick (choice, alt, cancel) in the terminal piece's words (selection, alternate, backOut). */
 export const answerMenu = (id: string, menuId: string, pick: { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }) =>
   sessions.answerMenu(id, menuId, {
     ...(pick.choice !== undefined ? { selection: pick.choice } : {}),

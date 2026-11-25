@@ -215,13 +215,13 @@ describe('rule 7: a stale menu answer is refused', () => {
     const rec = r.fake.addSession({ ref: 's1', dialog: { ref: 'm1', appearTime: 100 } })
     r.fake.set('termOf', () => 't1')
     const gone = { status: 409, code: 'dialog_closed', message: 'That menu isn’t in the terminal any more.' }
-    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', shownAt: 99, selection: 1 } })), gone)
-    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm2', shownAt: 100, selection: 1 } })), gone)
+    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', appearTime: 99, selection: 1 } })), gone)
+    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm2', appearTime: 100, selection: 1 } })), gone)
     rec.dialog = null
-    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', shownAt: 100, selection: 1 } })), gone)
+    assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', appearTime: 100, selection: 1 } })), gone)
     assert.equal(r.fake.of('answerMenu').length, 0)
     rec.dialog = { ref: 'm1', appearTime: 100 }
-    const ok = await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', shownAt: 100, selection: 1 } })
+    const ok = await r.ask('POST', '/api/chats/s1/dialog', { body: { dialogRef: 'm1', appearTime: 100, selection: 1 } })
     assert.equal(ok.status, 200)
     assert.deepEqual(r.fake.of('answerMenu'), [['t1', 'm1', { choice: 1, alt: false, cancel: false }]])
   })

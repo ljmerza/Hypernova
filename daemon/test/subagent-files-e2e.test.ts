@@ -105,13 +105,13 @@ test('a session resumed from another folder: its agents and its saved output are
   const folder = join(dirname(transcriptPath), id)
 
   // The agent: in the session's own subagents folder, and the daemon reads it from there.
-  const r = hub.upsertSession(id, { cwd: other, transcriptPath, origin: 'terminal', state: 'idle' })
+  const r = hub.upsertSession(id, { workFolder: other, transcriptPath, startedIn: 'tty', condition: 'resting' })
   hub.ensureParsed(r)
   const files = readdirSync(join(folder, 'subagents')).filter((f) => /^agent-.+\.jsonl$/.test(f))
   assert.equal(files.length, 1, 'one agent transcript')
   const agentId = files[0]!.slice('agent-'.length, -'.jsonl'.length)
   assert.equal(agents.agentFile(id, agentId), realpathSync(join(folder, 'subagents', files[0]!)))
-  assert.ok(JSON.stringify(agents.agentEvents(id, agentId)?.events ?? []).includes('agent finished'), 'its events are read')
+  assert.ok(JSON.stringify(agents.agentEvents(id, agentId)?.posts ?? []).includes('agent finished'), 'its events are read')
 
   // The large output: Claude Code names the file it saved it in.
   const saved = /saved to: (\S+)/.exec(readFileSync(transcriptPath, 'utf8'))?.[1]?.replace(/\\n.*$/, '')

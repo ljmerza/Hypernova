@@ -110,10 +110,10 @@ async function menu(host: SessionsHost, call: Call, id: string, term: string | n
   if (step !== undefined && !(Number.isInteger(step) && step >= 0 && step <= 20)) throw refuse(400, 'step_mismatch', W.badStep)
   const menuId = asText(body.dialogRef)
   // A notification names the showing it was for: any other showing (or none) is refused before a key is pressed.
-  // The body's `shownAt` has no row in the table and keeps its name; the session's is `dialog.appearTime`.
-  if (body.shownAt !== undefined) {
+  // The body's `appearTime` (was `shownAt`, Change 4), the same word as the session's `dialog.appearTime`.
+  if (body.appearTime !== undefined) {
     const shown = host.getSession(id)?.dialog
-    if (!shown || asText(shown.ref) !== menuId || !sameShowing(shown.appearTime, body.shownAt)) {
+    if (!shown || asText(shown.ref) !== menuId || !sameShowing(shown.appearTime, body.appearTime)) {
       throw refuse(409, 'dialog_closed', W.menuGone)
     }
   }

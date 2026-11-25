@@ -38,7 +38,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   ])
   writeFileMaking(transcriptPath, convo.jsonl)
 
-  const rec = hub.upsertSession(originalId, { cwd, transcriptPath, title, state: 'idle', origin: 'terminal', term: null, pid: null })
+  const rec = hub.upsertSession(originalId, { workFolder: cwd, transcriptPath, heading: title, condition: 'resting', startedIn: 'tty', tty: null, pid: null })
   hub.ensureParsed(rec)
   const original = hub.getSession(originalId)
   assert.ok(original, `${label} setup: the original has a record before the rewind`)
@@ -53,7 +53,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   assert.equal(first.chat.heading, title, `${label}: the first copy's title (as answered) is exactly the original's, not made longer or rewritten`)
   const firstRec = hub.getSession(firstId)
   assert.ok(firstRec, `${label}: the first copy has a record`)
-  assert.equal(firstRec.title, title, `${label}: the first copy's record title is exactly the original's`)
+  assert.equal(firstRec.heading, title, `${label}: the first copy's record title is exactly the original's`)
   const firstRows = userRows(firstRec)
   assert.equal(firstRows.length, 2, `${label}: the first copy's record has two user rows`)
 
@@ -66,11 +66,11 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   assert.equal(second.content, convo.prompts[1]!.text, `${label}: the answer's text is the rewound (second) prompt's text`)
   const secondRec = hub.getSession(secondId)
   assert.ok(secondRec, `${label}: the second copy has a record`)
-  assert.equal(secondRec.title, title, `${label}: the second copy's record title is still exactly the same`)
+  assert.equal(secondRec.heading, title, `${label}: the second copy's record title is still exactly the same`)
   assert.deepEqual(userRows(secondRec).map((r) => r.text), [convo.prompts[0]!.text], `${label}: the second copy's record has one user row, the first prompt's text`)
   assert.equal(hub.getSession(originalId), undefined, `${label}: the original has no record any more`)
   assert.equal(hub.getSession(firstId), undefined, `${label}: the first copy has no record any more`)
-  assert.equal(secondRec.state, 'idle', `${label}: the second copy is idle`)
+  assert.equal(secondRec.condition, 'resting', `${label}: the second copy is resting`)
   assert.equal(wentOn(originalId), secondId, `${label}: wentOn of the original is the second copy`)
   assert.equal(replacedSessions()[originalId], secondId, `${label}: replacedSessions() maps the original to the second copy`)
   return { firstId, askedAfterFirst, askedAfterSecond: asked.slice(askedAfterFirst.length) }

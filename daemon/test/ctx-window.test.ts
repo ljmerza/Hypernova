@@ -22,6 +22,7 @@ const su: Record<string, any> = await import('../src/session-usage.ts')
 const { sessionUsage } = su
 const { handleMessage } = await import('../src/runner/stream.ts')
 const { getSession, upsertSession } = await import('../src/hub.ts')
+const { ownView, patchIn } = await import('../src/own-names.ts')
 type Turn = import('../src/runner/stream.ts').Turn
 type RunnerHost = import('../src/runner/contract.ts').RunnerHost
 
@@ -60,7 +61,7 @@ test('a window is learned from any session’s status line, even one never asked
   statusLine(other, 'claude-opus-9-9', 1_000_000)
   const s = session('claude-opus-9-9', 150_000)
   const u = ask(s)
-  assert.deepEqual(u.context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(u.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   // Remembered in a small file under the support folder, so a restart keeps it.
   const file = join(scratch, 'support', 'context-windows.json')
   assert.ok(existsSync(file), 'the learned windows are kept on disk')
@@ -69,31 +70,31 @@ test('a window is learned from any session’s status line, even one never asked
 
 test('a Fable 5.2 session at 150k reads 15% with its status line missing or stale, never 75%', () => {
   const s = session('claude-fable-5-2', 150_000)
-  assert.deepEqual(ask(s).context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   statusLine(s.sid, 'claude-fable-5-2', 1_000_000, 7 * 3600_000)
-  assert.deepEqual(ask(s).context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   // Its name is known now; its price isn't, so its cost stays unpriced as before.
   const u = ask(s)
-  assert.equal(u.modelName, 'Fable 5.2')
-  assert.equal(u.costUsd, null)
+  assert.equal(u.modelCaption, 'Fable 5.2')
+  assert.equal(u.dollars, null)
   assert.equal(su.callCost('claude-fable-5-2', { input_tokens: 1000 }), null)
 })
 
 test('a learned window is used for another session of the same model; the session’s own fresh status line still wins', () => {
   const a = session('claude-sonnet-9-9', 100_000)
   statusLine(a.sid, 'claude-sonnet-9-9', 1_000_000)
-  assert.deepEqual(ask(a).context, { used: 100_000, window: 1_000_000, pct: 10, exact: true })
+  assert.deepEqual(ask(a).windowTokens, { consumed: 100_000, bucket: 1_000_000, percentUsed: 10, precise: true })
   const b = session('claude-sonnet-9-9', 150_000)
-  assert.deepEqual(ask(b).context, { used: 150_000, window: 1_000_000, pct: 15, exact: false })
+  assert.deepEqual(ask(b).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   statusLine(b.sid, 'claude-sonnet-9-9', 500_000)
-  assert.deepEqual(ask(b).context, { used: 150_000, window: 500_000, pct: 30, exact: true })
+  assert.deepEqual(ask(b).windowTokens, { consumed: 150_000, bucket: 500_000, percentUsed: 30, precise: true })
 })
 
 /** One SDK assistant message through the runner's stream, with the daemon's own records behind it. */
 function sdkReply(id: string, model: string, used: number): void {
   const host = {
-    upsertSession: (sid: string, patch: Record<string, unknown>) => void upsertSession(sid, patch as never),
-    getSession: (sid: string) => getSession(sid),
+    upsertSession: (sid: string, patch: Record<string, unknown>) => void upsertSession(sid, patchIn(patch) as never),
+    getSession: (sid: string) => ownView(getSession(sid)),
     sessionHealthy: () => {},
     feedAssistantBlock: () => {},
     emitEvent: () => {},
@@ -107,18 +108,18 @@ function sdkReply(id: string, model: string, used: number): void {
 
 test('an SDK-run Opus 5.5 session at 300k reads 30% on Home, the same as its strip', () => {
   const s = session('claude-opus-5-5', 300_000)
-  upsertSession(s.sid, { cwd: scratch, origin: 'hypernova', model: 'claude-opus-5-5', transcriptPath: s.path } as never)
+  upsertSession(s.sid, { workFolder: scratch, startedIn: 'this_app', llm: 'claude-opus-5-5', transcriptPath: s.path } as never)
   sdkReply(s.sid, 'claude-opus-5-5', 300_000)
-  assert.equal(getSession(s.sid)?.contextPct, 30)
-  assert.equal(ask(s, 'claude-opus-5-5').context?.pct, 30)
+  assert.equal(getSession(s.sid)?.contextUsedPercent, 30)
+  assert.equal(ask(s, 'claude-opus-5-5').windowTokens?.percentUsed, 30)
 })
 
 test('Home’s record and the session’s usage agree for a learned window and for Fable 5.2', () => {
   for (const [model, used] of [['claude-opus-5-5', 150_000], ['claude-sonnet-9-9', 150_000],['claude-fable-5-2', 150_000], ['claude-haiku-4-5-20251001', 50_000]] as const) {
     const s = session(model, used)
-    upsertSession(s.sid, { cwd: scratch, origin: 'hypernova', model, transcriptPath: s.path } as never)
+    upsertSession(s.sid, { workFolder: scratch, startedIn: 'this_app', llm: model, transcriptPath: s.path } as never)
     sdkReply(s.sid, model, used)
-    assert.equal(getSession(s.sid)?.contextPct, ask(s, model).context?.pct, model)
+    assert.equal(getSession(s.sid)?.contextUsedPercent, ask(s, model).windowTokens?.percentUsed, model)
   }
 })
 
@@ -133,9 +134,9 @@ test('the first look at a transcript over 8 MB gives its last reply’s figure, 
   appendFileSync(path, lines(reply(sid, 'm2', 'claude-opus-5-5', late)))
   const s = { sid, path }
   const first = ask(s)
-  assert.equal(first.context?.used, 150_000, 'the first look is the last reply’s, not an early one’s')
+  assert.equal(first.windowTokens?.consumed, 150_000, 'the first look is the last reply’s, not an early one’s')
   let u = first
   for (let i = 0; i < 5; i++) u = ask(s)
-  assert.equal(u.context?.used, 150_000)
-  assert.deepEqual(u.tokens, { input: 1005, output: 30, cacheRead: 149_995, cacheWrite: 0 })
+  assert.equal(u.windowTokens?.consumed, 150_000)
+  assert.deepEqual(u.units, { promptUnits: 1005, replyUnits: 30, reusedUnits: 149_995, storedUnits: 0 })
 })

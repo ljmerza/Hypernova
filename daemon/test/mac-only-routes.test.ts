@@ -38,7 +38,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -51,7 +51,7 @@ after(async () => {
 async function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
   const r = await fetch(`http://127.0.0.1:${API}${path}`, {
     method,
-    headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { authorization: `Bearer ${TOKEN}`, protocol: '2', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   return { status: r.status, json: await r.json() }
@@ -59,46 +59,46 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
 
 const skip = !LINUX && 'a Mac has these features'
 
-test('POST …/open on Linux: 501 unavailable {feature: "openWindow"} with its sentence; a session with no shared terminal is 409 no_terminal first', { skip }, async () => {
+test('POST …/show-window on Linux: 501 feature_missing {capability: "showWindow"} with its sentence; a session with no shared terminal is 409 no_terminal first', { skip }, async () => {
   // A session in a shared terminal (its holder needn't run: the feature is checked before the terminal is looked up).
-  hub.upsertSession('sess-term', { cwd: scratch, origin: 'terminal', title: 'In a terminal', state: 'idle', term: { id: 'f0f0f0f0f0', mac: 0, phone: 0 } })
-  const r = await call('POST', '/v1/sessions/sess-term/open', {})
+  hub.upsertSession('sess-term', { workFolder: scratch, startedIn: 'tty', heading: 'In a terminal', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
+  const r = await call('POST', '/api/chats/sess-term/show-window', {})
   assert.equal(r.status, 501)
-  assert.equal(r.json.error.code, 'unavailable')
-  assert.equal(r.json.error.feature, 'openWindow')
-  assert.equal(r.json.error.message, UNAVAILABLE.openWindow)
-  assert.match(r.json.error.message, /hn attach/)
+  assert.equal(r.json.refusal.cause, 'feature_missing')
+  assert.equal(r.json.refusal.capability, 'showWindow')
+  assert.equal(r.json.refusal.sentence, UNAVAILABLE.showWindow)
+  assert.match(r.json.refusal.sentence, /hn attach/)
 
-  hub.upsertSession('sess-sdk', { cwd: scratch, origin: 'hypernova', title: 'No terminal', state: 'idle' })
-  const none = await call('POST', '/v1/sessions/sess-sdk/open', {})
+  hub.upsertSession('sess-sdk', { workFolder: scratch, startedIn: 'this_app', heading: 'No terminal', condition: 'resting' })
+  const none = await call('POST', '/api/chats/sess-sdk/show-window', {})
   assert.equal(none.status, 409)
-  assert.equal(none.json.error.code, 'no_terminal')
-  assert.equal((await call('POST', '/v1/sessions/no-such/open', {})).json.error.code, 'no_session')
+  assert.equal(none.json.refusal.cause, 'tty_missing')
+  assert.equal((await call('POST', '/api/chats/no-such/show-window', {})).json.refusal.cause, 'chat_missing')
 
   // The snapshot says so before anyone asks: the phone hides the button.
-  const snap = await call('GET', '/v1/snapshot')
-  assert.equal(snap.json.mac.unavailable.openWindow, UNAVAILABLE.openWindow)
+  const snap = await call('GET', '/api/overview')
+  assert.equal(snap.json.computer.missingFeatures.showWindow, UNAVAILABLE.showWindow)
 })
 
-test('signing in "on the Mac" on Linux: 501 unavailable {feature: "openWindow"}; a bad where is 400', { skip }, async () => {
-  const r = await call('POST', '/v1/account/login', { where: 'mac' })
+test('signing in "on the Mac" on Linux: 501 feature_missing {capability: "showWindow"}; a bad where is 400', { skip }, async () => {
+  const r = await call('POST', '/api/identity/signin', { place: 'computer' })
   assert.equal(r.status, 501)
-  assert.equal(r.json.error.code, 'unavailable')
-  assert.equal(r.json.error.feature, 'openWindow')
-  assert.equal((await call('POST', '/v1/account/login', { where: 'tv' })).json.error.code, 'bad_where')
+  assert.equal(r.json.refusal.cause, 'feature_missing')
+  assert.equal(r.json.refusal.capability, 'showWindow')
+  assert.equal((await call('POST', '/api/identity/signin', { place: 'tv' })).json.refusal.cause, 'place_wrong')
 })
 
 test('the snapshot on Linux: no battery, and the Mac-only features each named', { skip }, async () => {
-  const snap = await call('GET', '/v1/snapshot')
-  assert.equal(snap.json.mac.battery, null)
-  assert.deepEqual(Object.keys(snap.json.mac.unavailable).sort(), ['battery', 'openWindow'])
+  const snap = await call('GET', '/api/overview')
+  assert.equal(snap.json.computer.power, null)
+  assert.deepEqual(Object.keys(snap.json.computer.missingFeatures).sort(), ['power', 'showWindow'])
 })
 
 test('Stay awake is gone: its route is an unknown endpoint and the snapshot has no field for it, which is what an older app reads as a server without it', async () => {
   for (const [method, body] of [['GET', undefined], ['POST', { mode: 'working' }], ['POST', { extend: true }]] as const) {
-    const r = await call(method, '/v1/mac/awake', body)
+    const r = await call(method, '/api/computer/awake', body)
     assert.equal(r.status, 404, `${method} ${JSON.stringify(body)}`)
-    assert.equal(r.json.error.code, 'not_found')
+    assert.equal(r.json.refusal.cause, 'nothing_there')
   }
-  assert.equal('awake' in (await call('GET', '/v1/snapshot')).json.mac, false)
+  assert.equal('awake' in (await call('GET', '/api/overview')).json.computer, false)
 })
