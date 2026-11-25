@@ -63,7 +63,7 @@ resume.useDeliver(async (s, text) => {
 })
 for (const id of ['fired', 'armed', 'missed', 'ready']) {
   store.saveManaged({ id, cwd: scratch, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: t0, engine: 'sdk' })
-  hub.upsertSession(id, { cwd: scratch, origin: 'hypernova', providerId: 'anthropic', state: 'idle' })
+  hub.upsertSession(id, { workFolder: scratch, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
 }
 
 test('after a restart each carries on at most once, and what already did does not', async () => {
@@ -72,7 +72,7 @@ test('after a restart each carries on at most once, and what already did does no
   await resume.tick()
   await resume.tick()
   assert.deepEqual(sent.sort(), ['armed', 'missed'])
-  assert.equal(hub.listSessions().find((s) => s.id === 'ready')?.blocked?.resume?.state, 'ready')
+  assert.equal((hub.listSessions().find((s) => s.ref === 'ready')?.heldUp?.pickUp as { condition: string } | undefined)?.condition, 'due')
   now += 120_000
   await resume.tick()
   assert.equal(sent.length, 2)
