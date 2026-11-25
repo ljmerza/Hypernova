@@ -65,7 +65,7 @@ test('selection: up from below; already on it: just Enter', async () => {
 
 test('alternate: the footer\'s key instead of Enter; asked on a menu with no alternate: Enter', async () => {
   let o = await onScreen(MENU(0, 'Enter to select · s to save for this session · Esc to cancel'), 'save for this session')
-  assert.deepEqual(o.menu.alternate, { enter: 'select', key: 's', label: 'save for this session' })
+  assert.deepEqual(o.menu.alternate, { submitKey: 'select', field: 's', caption: 'save for this session' })
   assert.deepEqual(await api.answerMenu(T, o.menu.ref, { selection: 1, alternate: true }), { ok: true })
   await settled(() => keysSince(o.keys0), '\x1b[Bs')
   await settledDeep(() => picksSince(o.picks0), ['key s'])

@@ -389,7 +389,7 @@ export function openSessions(host: SessionsHost): Sessions {
       heading: mask(menu.heading),
       mainText: Array.isArray(menu.mainText) ? menu.mainText.map(l => mask(l)) : menu.mainText,
       alternatives: Array.isArray(menu.alternatives) ? menu.alternatives.map(o => ({ ...o, caption: mask(o.caption), subline: mask(o.subline) })) : menu.alternatives,
-      alternate: menu.alternate ? { ...menu.alternate, label: mask(menu.alternate.label), enter: mask(menu.alternate.enter) } : menu.alternate,
+      alternate: menu.alternate ? { ...menu.alternate, caption: mask(menu.alternate.caption), submitKey: mask(menu.alternate.submitKey) } : menu.alternate,
       pages: menu.pages ? { ...menu.pages, captions: Array.isArray(menu.pages.captions) ? menu.pages.captions.map(l => mask(l)) : menu.pages.captions } : menu.pages,
     }
     if (menu.permission) {
@@ -593,7 +593,7 @@ export function openSessions(host: SessionsHost): Sessions {
       }
     }
     if (termDrifted(termId)) return gone
-    press(pick.alternate && menu.alternate ? menu.alternate.key : KEY.enter)
+    press(pick.alternate && menu.alternate ? menu.alternate.field : KEY.enter)
 
     // A checklist's row stays with its tick changed.
     const row = menu.alternatives[menu.caret]

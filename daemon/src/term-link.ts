@@ -57,8 +57,8 @@ export type Menu = {
   caret: number
   beyondShown: boolean
   backOut: boolean
-  /** The footer's second way to pick, by key: no rows for its inside, so its words stay. */
-  alternate: { enter: string; key: string; label: string } | null
+  /** The footer's second way to pick, by key (the Session.menu.alt rows): what pressing Enter would do, the key, its words. */
+  alternate: { submitKey: string; field: string; caption: string } | null
   permission: Permission | null
   pages: { captions: string[]; repliedTo: boolean[] } | null
   submit: number | null
@@ -76,7 +76,7 @@ function wireMenu(m: Checklist | ReadMenu, submit: number | null): Menu {
     caret: m.cursor,
     beyondShown: m.more,
     backOut: m.cancel,
-    alternate: m.alt,
+    alternate: m.alt ? { submitKey: m.alt.enter, field: m.alt.key, caption: m.alt.label } : null,
     permission: p ? { function: p.tool, invocation: p.command, inquiry: p.question, because: (p.why as Why | null) ?? null } : null,
     pages: m.steps ? { captions: m.steps.labels, repliedTo: m.steps.answered } : null,
     submit,

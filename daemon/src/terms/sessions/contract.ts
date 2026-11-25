@@ -16,7 +16,7 @@ export type Menu = {
   caret: number                 // the option Enter picks now
   beyondShown: boolean          // the list scrolls past what the screen shows
   backOut: boolean
-  alternate: { enter: string; key: string; label: string } | null   // the footer's second way to pick, by key
+  alternate: { submitKey: string; field: string; caption: string } | null   // the footer's second way to pick, by key
   permission: Permission | null // Claude Code's own permission dialog
   pages: { captions: string[]; repliedTo: boolean[] } | null      // a question form's tabs
   submit: number | null         // a checklist's submit item; null on any other menu

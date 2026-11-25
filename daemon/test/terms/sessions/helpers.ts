@@ -252,7 +252,7 @@ export function ttyOf(termId: string): { ref: string; computerCols: number; hand
 
 /**
  * A menu as the screen reader (or readChecklist) reads it, in the wire's names (the `Session.menu` rows):
- * what the server's host does before it gives a menu to this module. `alt`'s inside keeps its names.
+ * what the server's host does before it gives a menu to this module. `alt`'s inside takes its Change 8 names (`submitKey`, `field`, `caption`).
  */
 export function wireMenu(m: any): any {
   if (!m) return m
@@ -268,7 +268,7 @@ export function wireMenu(m: any): any {
     caret: m.cursor,
     beyondShown: m.more,
     backOut: m.cancel,
-    alternate: m.alt ?? null,
+    alternate: m.alt ? { submitKey: m.alt.enter, field: m.alt.key, caption: m.alt.label } : null,
     permission: m.permission
       ? { function: m.permission.tool, invocation: m.permission.command, inquiry: m.permission.question, because: m.permission.why ?? null }
       : null,
