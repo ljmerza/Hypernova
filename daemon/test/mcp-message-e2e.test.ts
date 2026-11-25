@@ -61,7 +61,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
@@ -98,16 +98,16 @@ test('a shared terminal: a remote server’s refusal reaches the phone’s MCP t
 
   let sawMenu = false
   const watch = setInterval(() => {
-    if (hub.getSession(id)?.menu) sawMenu = true
+    if (hub.getSession(id)?.dialog) sawMenu = true
   }, 50)
-  const r = await fetch(`http://127.0.0.1:${API}/v1/sessions/${id}/mcp/live`, { headers: { authorization: `Bearer ${TOKEN}` } })
+  const r = await fetch(`http://127.0.0.1:${API}/api/chats/${id}/tool-servers/connected`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   clearInterval(watch)
   const text = await r.text()
   assert.equal(r.status, 200, text)
   const reply = JSON.parse(text)
-  const row = reply.servers.find((s: any) => s.name === 'gate')
+  const row = reply.connections.find((s: any) => s.handle === 'gate')
   assert.ok(row, text)
-  assert.equal(row.status, 'needs-auth')
+  assert.equal(row.standing, 'needs-auth')
   // Whole, though the terminal wrapped it, and with the token masked.
   assert.equal(row.serverMessage, `${WORDS} •••`)
   assert.ok(!text.includes(SECRET.slice(0, 12)) && !text.includes(SECRET.slice(-12)), 'a piece of the token reached the phone')
