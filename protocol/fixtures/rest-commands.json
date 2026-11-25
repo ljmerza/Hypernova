@@ -25,6 +25,23 @@
       ],
       "stock": true,
       "inTty": true
+    },
+    {
+      "handle": "issue_tracker:triage",
+      "about": "Sorts the open issues by how urgent they are",
+      "argHint": "",
+      "otherNames": [],
+      "stock": false,
+      "inTty": false,
+      "connector": "issue tracker"
+    },
+    {
+      "handle": "issue_tracker:digest (MCP)",
+      "about": "A summary of this week’s issues",
+      "argHint": "",
+      "otherNames": [],
+      "stock": false,
+      "inTty": false
     }
   ]
 }
