@@ -53,7 +53,7 @@ const out = (decision: object) => ({ hookSpecificOutput: { hookEventName: 'Permi
 function ask(sid: string, command: string, suggestions: unknown[] = NPM, tool = 'Bash', input: object = { command }) {
   const res = { on: () => {}, writableEnded: false }
   const answer = handleHook({ session_id: sid, cwd: join(scratch, 'projects', sid), hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: input, permission_suggestions: suggestions }, {} as never, res as never)
-  const a = hub.pendingApprovals().filter((p) => p.sessionId === sid).at(-1)!
+  const a = hub.pendingApprovals().filter((p) => p.chatRef === sid).at(-1)!
   return { answer, a }
 }
 
@@ -99,41 +99,41 @@ test('the suggestion’s rules and scope: only its allow rules, once each, in it
 // ── The decision Claude Code gets, per scope ─────────────────────────────
 test('the approval carries Claude Code’s rule and scope for the phone’s Always sheet', async () => {
   const { answer, a } = ask('al-carry', 'npm test --prefix daemon')
-  assert.equal(a.canAlways, true)
+  assert.equal(a.canRemember, true)
   assert.deepEqual(a.alwaysRules, ['Bash(npm test *)'])
   assert.equal(a.alwaysScope, 'project')
-  hub.answerApproval(a.id, { decision: 'allow' }, 'phone')
+  hub.answerApproval(a.ref, { verdict: 'allow' }, 'phone')
   assert.deepEqual(await answer, out({ behavior: 'allow' }))
   // No suggestion: no Always, nothing to show.
   const none = ask('al-carry', 'ls', [])
-  assert.equal(none.a.canAlways, false)
+  assert.equal(none.a.canRemember, false)
   assert.deepEqual(none.a.alwaysRules, [])
   assert.equal(none.a.alwaysScope, null)
-  hub.answerApproval(none.a.id, { decision: 'allow' }, 'phone')
+  hub.answerApproval(none.a.ref, { verdict: 'allow' }, 'phone')
   await none.answer
 })
 
 test('Always with no scope: Claude Code’s suggestion exactly as it came (an older phone)', async () => {
   const { answer, a } = ask('al-plain', 'npm test --prefix daemon')
-  assert.equal((await call('POST', `/v1/approvals/${a.id}`, { decision: 'always' })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${a.ref}`, { verdict: 'remember' })).status, 200)
   assert.deepEqual(await answer, out({ behavior: 'allow', updatedPermissions: NPM }))
 })
 
 test('this session: the rule to the session only (nothing saved), and the rules in effect say so', async () => {
   const { answer, a } = ask('al-session', 'npm test --prefix daemon')
-  assert.equal((await call('POST', `/v1/approvals/${a.id}`, { decision: 'always', scope: 'session', rules: ['Bash(npm test *)'] })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${a.ref}`, { verdict: 'remember', reach: 'session', policies: ['Bash(npm test *)'] })).status, 200)
   assert.deepEqual(
     await answer,
     out({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test *' }], behavior: 'allow', destination: 'session' }] }),
   )
-  const r = await call('GET', '/v1/sessions/al-session/permissions')
+  const r = await call('GET', '/api/chats/al-session/rules-in-force')
   assert.equal(r.status, 200)
-  assert.deepEqual(r.json.permissions.sources.find((x: any) => x.source === 'session').allow, ['Bash(npm test *)'])
+  assert.deepEqual(r.json.rulesInForce.settingFiles.find((x: any) => x.layer === 'chat').allow, ['Bash(npm test *)'])
 })
 
 test('this project: the project’s local file (localSettings), with the rule as edited', async () => {
   const { answer, a } = ask('al-project', 'npm test --prefix daemon')
-  assert.equal((await call('POST', `/v1/approvals/${a.id}`, { decision: 'always', scope: 'project', rules: ['Bash(npm test --prefix daemon *)'] })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${a.ref}`, { verdict: 'remember', reach: 'project', policies: ['Bash(npm test --prefix daemon *)'] })).status, 200)
   assert.deepEqual(
     await answer,
     out({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test --prefix daemon *' }], behavior: 'allow', destination: 'localSettings' }] }),
@@ -142,14 +142,14 @@ test('this project: the project’s local file (localSettings), with the rule as
 
 test('everywhere: the user’s settings (userSettings), widened to the whole tool', async () => {
   const { answer, a } = ask('al-everywhere', 'npm test --prefix daemon')
-  assert.equal((await call('POST', `/v1/approvals/${a.id}`, { decision: 'always', scope: 'everywhere', rules: ['Bash'] })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${a.ref}`, { verdict: 'remember', reach: 'everywhere', policies: ['Bash'] })).status, 200)
   assert.deepEqual(await answer, out({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'userSettings' }] }))
 })
 
 test('a scope without rules keeps Claude Code’s; the rest of its suggestion stays, to the session for "this session"', async () => {
   const mixed = [...NPM, { type: 'addDirectories', directories: ['/srv/shared'], destination: 'localSettings' }, { type: 'setMode', mode: 'acceptEdits', destination: 'session' }]
   const one = ask('al-mixed', 'npm test --prefix daemon', mixed)
-  assert.equal((await call('POST', `/v1/approvals/${one.a.id}`, { decision: 'always', scope: 'everywhere' })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${one.a.ref}`, { verdict: 'remember', reach: 'everywhere' })).status, 200)
   assert.deepEqual(
     await one.answer,
     out({
@@ -162,7 +162,7 @@ test('a scope without rules keeps Claude Code’s; the rest of its suggestion st
     }),
   )
   const two = ask('al-mixed', 'npm test --prefix daemon', mixed)
-  assert.equal((await call('POST', `/v1/approvals/${two.a.id}`, { decision: 'always', scope: 'session', rules: ['Bash(npm test *)'] })).status, 200)
+  assert.equal((await call('POST', `/api/permits/${two.a.ref}`, { verdict: 'remember', reach: 'session', policies: ['Bash(npm test *)'] })).status, 200)
   assert.deepEqual(
     await two.answer,
     out({
@@ -179,20 +179,20 @@ test('a scope without rules keeps Claude Code’s; the rest of its suggestion st
 test('an Always that names a bad scope or rule is refused and the ask still waits', async () => {
   const { answer, a } = ask('al-bad', 'npm test --prefix daemon')
   for (const [body, code] of [
-    [{ decision: 'always', scope: 'projectSettings', rules: ['Bash'] }, 'bad_scope'],
-    [{ decision: 'always', rules: ['Bash'] }, 'bad_scope'],
-    [{ decision: 'always', scope: 'project', rules: [] }, 'bad_rule'],
-    [{ decision: 'always', scope: 'project', rules: ['Bash(npm test'] }, 'bad_rule'],
-    [{ decision: 'always', scope: 'project', rules: ['Bash(a)', 'not a rule'] }, 'bad_rule'],
-    [{ decision: 'always', scope: 'project', rules: 'Bash' }, 'bad_rule'],
-    [{ decision: 'always', scope: 'project', rules: Array.from({ length: 21 }, (_, i) => `Bash(x${i})`) }, 'bad_rule'],
+    [{ verdict: 'remember', reach: 'projectSettings', policies: ['Bash'] }, 'bad_scope'],
+    [{ verdict: 'remember', policies: ['Bash'] }, 'bad_scope'],
+    [{ verdict: 'remember', reach: 'project', policies: [] }, 'rule_unreadable'],
+    [{ verdict: 'remember', reach: 'project', policies: ['Bash(npm test'] }, 'rule_unreadable'],
+    [{ verdict: 'remember', reach: 'project', policies: ['Bash(a)', 'not a rule'] }, 'rule_unreadable'],
+    [{ verdict: 'remember', reach: 'project', policies: 'Bash' }, 'rule_unreadable'],
+    [{ verdict: 'remember', reach: 'project', policies: Array.from({ length: 21 }, (_, i) => `Bash(x${i})`) }, 'rule_unreadable'],
   ] as const) {
-    const r = await call('POST', `/v1/approvals/${a.id}`, body)
+    const r = await call('POST', `/api/permits/${a.ref}`, body)
     assert.equal(r.status, 400, JSON.stringify(body))
-    assert.equal(r.json.error.code, code)
+    assert.equal(r.json.refusal.cause, code)
   }
-  assert.ok(hub.pendingApprovals().some((p) => p.id === a.id))
-  hub.answerApproval(a.id, { decision: 'deny' }, 'phone')
+  assert.ok(hub.pendingApprovals().some((p) => p.ref === a.ref))
+  hub.answerApproval(a.ref, { verdict: 'refuse' }, 'phone')
   await answer
 })
 
@@ -206,28 +206,28 @@ test('allow these N: each listed ask allowed as its own Allow; the others wait, 
   const q = ask(sid, '', [], 'AskUserQuestion', { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] })
 
   // Another session's ask, or a question, refuses the lot before any is answered.
-  for (const ids of [[one.a.id, other.a.id], [one.a.id, q.a.id]]) {
-    const r = await call('POST', `/v1/sessions/${sid}/allow`, { ids })
+  for (const ids of [[one.a.ref, other.a.ref], [one.a.ref, q.a.ref]]) {
+    const r = await call('POST', `/api/chats/${sid}/grant-all`, { refs: ids })
     assert.equal(r.status, 400)
-    assert.equal(r.json.error.code, 'bad_ids')
+    assert.equal(r.json.refusal.cause, 'ref_list_wrong')
   }
-  for (const body of [{}, { ids: [] }, { ids: ['x y'] }, { ids: [7] }]) assert.equal((await call('POST', `/v1/sessions/${sid}/allow`, body)).status, 400)
-  assert.equal((await call('POST', '/v1/sessions/no-such-session/allow', { ids: [one.a.id] })).status, 404)
-  assert.ok([one, two, three, other, q].every((x) => hub.pendingApprovals().some((p) => p.id === x.a.id)))
+  for (const body of [{}, { refs: [] }, { refs: ['x y'] }, { refs: [7] }]) assert.equal((await call('POST', `/api/chats/${sid}/grant-all`, body)).status, 400)
+  assert.equal((await call('POST', '/api/chats/no-such-session/grant-all', { refs: [one.a.ref] })).status, 404)
+  assert.ok([one, two, three, other, q].every((x) => hub.pendingApprovals().some((p) => p.ref === x.a.ref)))
 
   // One of them was answered a moment ago elsewhere: it's gone, the rest are allowed.
-  hub.answerApproval(two.a.id, { decision: 'allow' }, 'mac')
-  const r = await call('POST', `/v1/sessions/${sid}/allow`, { ids: [one.a.id, two.a.id, three.a.id, one.a.id] })
+  hub.answerApproval(two.a.ref, { verdict: 'allow' }, 'mac')
+  const r = await call('POST', `/api/chats/${sid}/grant-all`, { refs: [one.a.ref, two.a.ref, three.a.ref, one.a.ref] })
   assert.equal(r.status, 200)
-  assert.deepEqual(r.json, { allowed: [one.a.id, three.a.id], gone: [two.a.id] })
+  assert.deepEqual(r.json, { granted: [one.a.ref, three.a.ref], vanished: [two.a.ref] })
   // Each a plain Allow: no rule is added for any of them.
   assert.deepEqual(await one.answer, out({ behavior: 'allow' }))
   assert.deepEqual(await three.answer, out({ behavior: 'allow' }))
   // Not listed: still waiting for its own answer.
-  assert.ok(hub.pendingApprovals().some((p) => p.id === other.a.id))
-  assert.ok(hub.pendingApprovals().some((p) => p.id === q.a.id))
-  hub.answerApproval(other.a.id, { decision: 'deny' }, 'phone')
+  assert.ok(hub.pendingApprovals().some((p) => p.ref === other.a.ref))
+  assert.ok(hub.pendingApprovals().some((p) => p.ref === q.a.ref))
+  hub.answerApproval(other.a.ref, { verdict: 'refuse' }, 'phone')
   assert.equal((await other.answer as any).hookSpecificOutput.decision.behavior, 'deny')
-  hub.answerApproval(q.a.id, { decision: 'deny' }, 'phone')
+  hub.answerApproval(q.a.ref, { verdict: 'refuse' }, 'phone')
   await q.answer
 })

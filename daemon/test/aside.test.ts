@@ -161,9 +161,9 @@ test("menuWords: a dialog’s title with the line that asks, and its choices", (
 test('menuWords: a secret in a menu’s title, the line that asks or a choice never reaches the phone', () => {
   const TOKEN = 'Qe7Lz2Wx9RtY4uIo1PaS6dFg3HjK8lMn'
   const words = menuWords({
-    title: `Deploy with --token ${TOKEN}`,
-    body: [`Send Authorization: Bearer ${TOKEN} to the server?`],
-    options: [{ label: `Yes, use api_key=${TOKEN}`, detail: null, current: true }, { label: 'No', detail: null, current: false }],
+    heading: `Deploy with --token ${TOKEN}`,
+    mainText: [`Send Authorization: Bearer ${TOKEN} to the server?`],
+    alternatives: [{ caption: `Yes, use api_key=${TOKEN}`, subline: null, selected: true }, { caption: 'No', subline: null, selected: false }],
   })
   assert.ok(!JSON.stringify(words).includes(TOKEN), JSON.stringify(words))
   assert.ok(!JSON.stringify(words).includes(TOKEN.slice(0, 12)), 'not even the part before a cut')
