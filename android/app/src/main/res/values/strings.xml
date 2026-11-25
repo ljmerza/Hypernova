@@ -1050,6 +1050,8 @@
     <string name="pl_title_claude">Claude Code\'s plugins</string>
     <string name="pl_title_codex">Codex\'s plugins</string>
     <string name="pl_seam_installed">Installed</string>
+    <string name="pl_seam_builtin">Built in</string>
+    <string name="pl_builtin_note">This plugin comes with Claude Code. It can\'t be changed here.</string>
     <string name="pl_seam_markets">Marketplaces</string>
     <string name="pl_none">None installed.</string>
     <string name="pl_no_markets">None added.</string>

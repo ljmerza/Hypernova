@@ -3,9 +3,12 @@ package com.prudnikweb.hypernova.data
 import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 
-/** An installed plugin: [scope] is where it's on. [problem]: what the agent says is wrong with it. */
+/**
+ * An installed plugin: [scope] is where it's on. [problem]: what the agent says is wrong with it. [shipped]: it comes with
+ * Claude Code itself (2.1.332 on), and the server refuses every change to it, so the apps show it read-only.
+ */
 @Immutable
-data class PluginRow(val id: String, val name: String, val marketplace: String?, val version: String?, val scope: String, val enabled: Boolean, val hasConfig: Boolean, val mcpServers: List<String>, val source: String?, val problem: String?)
+data class PluginRow(val id: String, val name: String, val marketplace: String?, val version: String?, val scope: String, val enabled: Boolean, val hasConfig: Boolean, val mcpServers: List<String>, val source: String?, val problem: String?, val shipped: Boolean = false)
 
 /** A marketplace: [type] is the agent's word (`github`, `directory`, `local`…), [where] its source, masked. */
 @Immutable
@@ -23,7 +26,7 @@ data class PluginsReply(val agent: String, val plugins: List<PluginRow>, val mar
             agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
             plugins = o.arr("extensions").mapObjects { p ->
                 val id = p.str("ref") ?: return@mapObjects null
-                PluginRow(id, p.str("handle") ?: id, p.str("marketplace"), p.str("release"), p.str("reach") ?: Mcp.USER, p.bool("isOn"), p.bool("hasConfig"), McpWire.strings(p.arr("mcpServers")), p.str("comesFrom"), p.str("issue"))
+                PluginRow(id, p.str("handle") ?: id, p.str("marketplace"), p.str("release"), p.str("reach") ?: Mcp.USER, p.bool("isOn"), p.bool("hasConfig"), McpWire.strings(p.arr("mcpServers")), p.str("comesFrom"), p.str("issue"), p.bool("shipped"))
             },
             marketplaces = o.arr("marketplaces").mapObjects { m ->
                 val name = m.str("handle") ?: return@mapObjects null
