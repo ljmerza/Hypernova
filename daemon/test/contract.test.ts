@@ -1617,7 +1617,7 @@ esac
         const claudeBin = process.env.CLAUDE_BIN
         process.env.CLAUDE_BIN = bin
         process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
-        const open = (v: any) => ({ ...v, running: 0 })
+        const open = (v: any) => ({ ...v, inFlight: 0 })
         contract('rest-agent-version', open(await ok(get('/api/engines/release?engine=claude'))))
         contract('rest-agent-version-refused', await refused(post('/api/engines/release/upgrade', { engine: 'claude' }), 403))
         contract('rest-agent-version-check-first', await refused(post('/api/engines/release/upgrade', { engine: 'claude', confirmRun: true }), 409))
