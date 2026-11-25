@@ -1,5 +1,5 @@
 // The Claude Code permission rules in effect (permission-rules.ts; docs/PROTOCOL.md, "Rules in
-// effect"): `GET /v1/sessions/{id}/permissions` with fixture settings files in a scratch managed
+// effect"): `GET /api/chats/{chat}/rules-in-force` with fixture settings files in a scratch managed
 // folder, Claude folder and project. Highest precedence first; missing, invalid and oversized
 // files said by name; lists and rules cut to size; only the permissions lists ever leave, never
 // `env`, `apiKeyHelper`, hooks or MCP servers (nor a parse error's quote of a broken file).
@@ -35,7 +35,7 @@ const SECRET = 'sk-ant-api03-TOPSECRET-do-not-leak-0123456789'
 function project(name: string, sessionId: string): string {
   const cwd = join(scratch, 'projects', name)
   mkdirSync(join(cwd, '.claude'), { recursive: true })
-  hub.upsertSession(sessionId, { cwd })
+  hub.upsertSession(sessionId, { workFolder: cwd })
   return cwd
 }
 const put = (path: string, v: unknown) => writeFileSync(path, typeof v === 'string' ? v : JSON.stringify(v))
@@ -46,7 +46,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 50; i++) {
     try {
-      if ((await call('GET', '/v1/health')).status === 200) return
+      if ((await call('GET', '/api/health')).status === 200) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -58,7 +58,7 @@ after(async () => {
 
 function call(method: string, path: string, token: string | null = TOKEN): Promise<{ status: number; json: any; text: string }> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (res) => {
       let s = ''
       res.setEncoding('utf8')
       res.on('data', (c) => (s += c))
@@ -87,27 +87,27 @@ test('highest precedence first: managed (its file, then drop-ins A to Z), local,
   put(join(cwd, '.claude', 'settings.json'), { permissions: { allow: ['Edit'], deny: ['Read(./.env)'], additionalDirectories: ['../shared'] } })
   put(userFile, { permissions: { allow: ['WebSearch'], ask: ['Bash(rm:*)'], defaultMode: 'plan' } })
   try {
-    const r = await call('GET', '/v1/sessions/perm-order/permissions')
+    const r = await call('GET', '/api/chats/perm-order/rules-in-force')
     assert.equal(r.status, 200)
-    const s = r.json.permissions.sources
+    const s = r.json.rulesInForce.settingFiles
     assert.deepEqual(
-      s.map((x: any) => [x.source, x.path]),
+      s.map((x: any) => [x.layer, x.settingsAt]),
       [
-        ['managed', join(MANAGED, 'managed-settings.json')],
-        ['managed', join(MANAGED, 'managed-settings.d', '10-a.json')],
-        ['managed', join(MANAGED, 'managed-settings.d', '20-b.json')],
+        ['org_policy', join(MANAGED, 'managed-settings.json')],
+        ['org_policy', join(MANAGED, 'managed-settings.d', '10-a.json')],
+        ['org_policy', join(MANAGED, 'managed-settings.d', '20-b.json')],
         ['local', join(cwd, '.claude', 'settings.local.json')],
         ['project', join(cwd, '.claude', 'settings.json')],
         ['user', userFile],
       ],
     )
-    assert.ok(s.every((x: any) => x.state === 'ok'))
+    assert.ok(s.every((x: any) => x.condition === 'fine'))
     assert.deepEqual(s[0].deny, ['Bash(curl:*)'])
-    assert.deepEqual(s[3], { source: 'local', path: join(cwd, '.claude', 'settings.local.json'), state: 'ok', allow: ['Bash(npm test:*)'], ask: [], deny: [], defaultMode: 'acceptEdits', additionalDirectories: [], clipped: false })
+    assert.deepEqual(s[3], { layer: 'local', settingsAt: join(cwd, '.claude', 'settings.local.json'), condition: 'fine', allow: ['Bash(npm test:*)'], ask: [], deny: [], defaultMode: 'acceptEdits', additionalDirectories: [], clipped: false })
     assert.deepEqual(s[4].additionalDirectories, ['../shared'])
     assert.deepEqual(s[5].ask, ['Bash(rm:*)'])
     assert.equal(s[5].defaultMode, 'plan')
-    assert.equal(r.json.permissions.managedOnly, false)
+    assert.equal(r.json.rulesInForce.managedOnly, false)
   } finally {
     rmSync(MANAGED, { recursive: true, force: true })
   }
@@ -117,10 +117,10 @@ test('a secret in a rule stays on the server: the phone gets a placeholder, and 
   const cwd = project('secret', 'perm-secret')
   const secret = 'abcdef0123456789abcdef0123456789abcdef01'
   put(join(cwd, '.claude', 'settings.json'), { permissions: { allow: [`Bash(curl -H "Authorization: Bearer ${secret}" https://x.test/*)`, 'Bash(npm test:*)'] } })
-  const r = await call('GET', '/v1/sessions/perm-secret/permissions')
+  const r = await call('GET', '/api/chats/perm-secret/rules-in-force')
   assert.equal(r.status, 200)
   assert.ok(!JSON.stringify(r.json).includes(secret), 'the secret left the server')
-  const allow = r.json.permissions.sources.find((x: any) => x.source === 'project').allow
+  const allow = r.json.rulesInForce.settingFiles.find((x: any) => x.layer === 'project').allow
   assert.equal(allow[0], 'Bash(curl -H "Authorization: Bearer <hidden on the server 1>" https://x.test/*)')
   assert.equal(allow[1], 'Bash(npm test:*)')
 })
@@ -130,20 +130,20 @@ test('missing and broken files are said by name; no managed policy, no managed s
   put(join(cwd, '.claude', 'settings.local.json'), '{"permissions": {"allow": [')
   mkdirSync(join(cwd, '.claude', 'settings.json'))
   put(userFile, '[1, 2, 3]')
-  const r = await call('GET', '/v1/sessions/perm-broken/permissions')
+  const r = await call('GET', '/api/chats/perm-broken/rules-in-force')
   assert.equal(r.status, 200)
   assert.deepEqual(
-    r.json.permissions.sources.map((x: any) => [x.source, x.state]),
+    r.json.rulesInForce.settingFiles.map((x: any) => [x.layer, x.condition]),
     [
-      ['local', 'invalid'],
-      ['project', 'unreadable'],
-      ['user', 'invalid'],
+      ['local', 'unusable'],
+      ['project', 'cannot_read'],
+      ['user', 'unusable'],
     ],
   )
   rmSync(userFile)
-  const gone = await call('GET', '/v1/sessions/perm-broken/permissions')
-  assert.equal(gone.json.permissions.sources.at(-1).state, 'missing')
-  for (const x of gone.json.permissions.sources) assert.deepEqual([x.allow, x.ask, x.deny, x.defaultMode], [[], [], [], null])
+  const gone = await call('GET', '/api/chats/perm-broken/rules-in-force')
+  assert.equal(gone.json.rulesInForce.settingFiles.at(-1).condition, 'absent')
+  for (const x of gone.json.rulesInForce.settingFiles) assert.deepEqual([x.allow, x.ask, x.deny, x.defaultMode], [[], [], [], null])
 })
 
 test('secrets in a settings file never leave: env, apiKeyHelper, hooks, MCP servers, other keys, a broken file', async () => {
@@ -160,16 +160,16 @@ test('secrets in a settings file never leave: env, apiKeyHelper, hooks, MCP serv
   put(join(cwd, '.claude', 'settings.json'), `{"env": {"TOKEN": "${SECRET}"}, oops`)
   put(userFile, loaded)
   try {
-    const r = await call('GET', '/v1/sessions/perm-secret/permissions')
+    const r = await call('GET', '/api/chats/perm-secret/rules-in-force')
     assert.equal(r.status, 200)
     assert.ok(!r.text.includes('TOPSECRET'), 'no secret in the response')
     assert.ok(!r.text.includes('ANTHROPIC_API_KEY') && !r.text.includes('apiKeyHelper') && !r.text.includes('mcpServers'))
-    const [local, proj, user] = r.json.permissions.sources
+    const [local, proj, user] = r.json.rulesInForce.settingFiles
     assert.deepEqual(local.allow, ['Bash(ls)'])
     assert.equal(local.defaultMode, null)
     assert.deepEqual(local.additionalDirectories, [])
-    assert.equal(proj.state, 'invalid')
-    assert.deepEqual(Object.keys(user).sort(), ['additionalDirectories', 'allow', 'ask', 'clipped', 'defaultMode', 'deny', 'path', 'source', 'state'])
+    assert.equal(proj.condition, 'unusable')
+    assert.deepEqual(Object.keys(user).sort(), ['additionalDirectories', 'allow', 'ask', 'clipped', 'condition', 'defaultMode', 'deny', 'layer', 'settingsAt'])
   } finally {
     rmSync(userFile)
   }
@@ -180,8 +180,8 @@ test('cut to size: 200 rules a list, 300 characters a rule, strings only, a big 
   const many = Array.from({ length: 250 }, (_, i) => `Bash(cmd${i})`)
   put(join(cwd, '.claude', 'settings.local.json'), { permissions: { allow: many, deny: ['x'.repeat(1000), 7, null, '  ', 'Read'], additionalDirectories: Array.from({ length: 80 }, (_, i) => `/d${i}`) } })
   put(join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Read'] }, pad: 'p'.repeat(rules.FILE_MAX) }))
-  const r = await call('GET', '/v1/sessions/perm-caps/permissions')
-  const [local, proj] = r.json.permissions.sources
+  const r = await call('GET', '/api/chats/perm-caps/rules-in-force')
+  const [local, proj] = r.json.rulesInForce.settingFiles
   assert.equal(local.allow.length, rules.LIST_MAX)
   assert.equal(local.allow[199], 'Bash(cmd199)')
   assert.equal(local.deny.length, 2)
@@ -190,7 +190,7 @@ test('cut to size: 200 rules a list, 300 characters a rule, strings only, a big 
   assert.equal(local.deny[1], 'Read')
   assert.equal(local.additionalDirectories.length, rules.DIRS_MAX)
   assert.equal(local.clipped, true)
-  assert.equal(proj.state, 'too_big')
+  assert.equal(proj.condition, 'too_big')
   assert.deepEqual(proj.allow, [])
 })
 
@@ -198,16 +198,16 @@ test('the session’s own: "this session" answers', async () => {
   const cwd = join(scratch, 'projects', 'own')
   mkdirSync(cwd, { recursive: true })
   saveManaged({ id: 'perm-own', cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
-  hub.upsertSession('perm-own', { cwd })
-  const asked = hub.requestApproval({ sessionId: 'perm-own', kind: 'tool', toolName: 'WebFetch', summary: 'WebFetch: x', input: {}, reason: null, canAlways: false, questions: null, plan: null }, null)
-  const a = hub.pendingApprovals().find((p) => p.sessionId === 'perm-own')!
-  assert.ok(hub.answerApproval(a.id, { decision: 'session' }, 'phone'))
+  hub.upsertSession('perm-own', { workFolder: cwd })
+  const asked = hub.requestApproval({ chatRef: 'perm-own', category: 'call', function: 'WebFetch', gist: 'WebFetch: x', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  const a = hub.pendingApprovals().find((p) => p.chatRef === 'perm-own')!
+  assert.ok(hub.answerApproval(a.ref, { verdict: 'chat' }, 'phone'))
   await asked
-  const r = await call('GET', '/v1/sessions/perm-own/permissions')
-  const own = r.json.permissions.sources.find((x: any) => x.source === 'session')
-  assert.deepEqual(own, { source: 'session', path: null, state: 'ok', allow: ['WebFetch'], ask: [], deny: [], defaultMode: null, additionalDirectories: [], clipped: false })
+  const r = await call('GET', '/api/chats/perm-own/rules-in-force')
+  const own = r.json.rulesInForce.settingFiles.find((x: any) => x.layer === 'chat')
+  assert.deepEqual(own, { layer: 'chat', settingsAt: null, condition: 'fine', allow: ['WebFetch'], ask: [], deny: [], defaultMode: null, additionalDirectories: [], clipped: false })
   // Before the project's files, after the managed policy.
-  assert.deepEqual(r.json.permissions.sources.map((x: any) => x.source), ['session', 'local', 'project', 'user'])
+  assert.deepEqual(r.json.rulesInForce.settingFiles.map((x: any) => x.layer), ['chat', 'local', 'project', 'user'])
 })
 
 test('a managed policy that keeps rules to itself says so', async () => {
@@ -215,12 +215,12 @@ test('a managed policy that keeps rules to itself says so', async () => {
   put(join(MANAGED, 'managed-settings.json'), { allowManagedPermissionRulesOnly: true, permissions: { allow: ['Read'] } })
   try {
     project('only', 'perm-only')
-    const r = await call('GET', '/v1/sessions/perm-only/permissions')
-    assert.equal(r.json.permissions.managedOnly, true)
+    const r = await call('GET', '/api/chats/perm-only/rules-in-force')
+    assert.equal(r.json.rulesInForce.managedOnly, true)
     // From another file, the same words count for nothing.
     rmSync(join(MANAGED, 'managed-settings.json'))
     put(userFile, { allowManagedPermissionRulesOnly: true, permissions: { allowManagedPermissionRulesOnly: true } })
-    assert.equal((await call('GET', '/v1/sessions/perm-only/permissions')).json.permissions.managedOnly, false)
+    assert.equal((await call('GET', '/api/chats/perm-only/rules-in-force')).json.rulesInForce.managedOnly, false)
   } finally {
     rmSync(MANAGED, { recursive: true, force: true })
     rmSync(userFile, { force: true })
@@ -229,8 +229,8 @@ test('a managed policy that keeps rules to itself says so', async () => {
 
 test('a device token is needed; an unknown session is 404; other methods are not this route', async () => {
   project('auth', 'perm-auth')
-  assert.equal((await call('GET', '/v1/sessions/perm-auth/permissions', null)).status, 401)
-  assert.equal((await call('GET', '/v1/sessions/perm-auth/permissions', 'not-a-device-token')).status, 401)
-  assert.equal((await call('GET', '/v1/sessions/perm-nobody/permissions')).status, 404)
-  assert.notEqual((await call('POST', '/v1/sessions/perm-auth/permissions')).status, 200)
+  assert.equal((await call('GET', '/api/chats/perm-auth/rules-in-force', null)).status, 401)
+  assert.equal((await call('GET', '/api/chats/perm-auth/rules-in-force', 'not-a-device-token')).status, 401)
+  assert.equal((await call('GET', '/api/chats/perm-nobody/rules-in-force')).status, 404)
+  assert.notEqual((await call('POST', '/api/chats/perm-auth/rules-in-force')).status, 200)
 })
