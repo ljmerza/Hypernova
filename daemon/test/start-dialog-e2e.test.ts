@@ -47,7 +47,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const call = async (method: string, path: string, body?: object) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, body: body ? JSON.stringify(body) : undefined })
   return { status: r.status, json: (await r.json().catch(() => null)) as any }
 }
 /** The session as a phone has it: the snapshot's row. */

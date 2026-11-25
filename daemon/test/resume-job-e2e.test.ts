@@ -118,7 +118,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   const file = pathOf(id)
   const calls = await providerCalls()
   const t0 = Date.now()
-  const r = await call('POST', `/api/chats/${id}/say`, { text: '[Hypernova test] second words' })
+  const r = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] second words' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   console.log(`writing brought it back in ${Date.now() - t0} ms`)
   assert.equal(r.json.chat.ref, id, 'the same id')
@@ -149,7 +149,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   await until('it to end', () => hub.getSession(plain)?.condition === 'over')
   // It had been in Bypass: writing in it brings it back in Ask, named (DECISIONS, "The turn clock and modes when a session comes back").
   hub.upsertSession(plain, { askMode: 'bypassPermissions' })
-  const p = await call('POST', `/api/chats/${plain}/say`, { text: '[Hypernova test] plain again' })
+  const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Hypernova test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))
   assert.equal(p.json.chat.runsAsJob, undefined)
   await until('its shared terminal', () => holderArgs(plain).some((a) => a.includes('--resume')))
@@ -162,7 +162,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   // ── A job whose folder went says so, and stays where it is ──
   const gone = await removedJob(other, '[Hypernova test] words in a worktree')
   rmSync(other, { recursive: true })
-  const g = await call('POST', `/api/chats/${gone}/say`, { text: '[Hypernova test] too late' })
+  const g = await call('POST', `/api/chats/${gone}/say`, { content: '[Hypernova test] too late' })
   assert.equal(g.status, 409)
   assert.equal(g.json.refusal.cause, 'folder_gone')
   assert.equal(hub.getSession(gone)?.condition, 'over')

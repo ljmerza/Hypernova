@@ -100,7 +100,7 @@ async function followed(old: string, to: string, oldWords: string[], oldTitle: s
   await sleep(1500)
   // The empty conversation: nothing of the old one; the /clear itself is its one line.
   const now = await said(to)
-  console.log('after Clear, the card', JSON.stringify({ title: view(to).heading, state: view(to).condition, events: (await events(to)).map((e) => [e.category, e.content ?? e.slashCall?.name ?? '']) }))
+  console.log('after Clear, the card', JSON.stringify({ title: view(to).heading, state: view(to).condition, events: (await events(to)).map((e) => [e.category, e.content ?? e.slashCall?.handle ?? '']) }))
   assert.deepEqual(now, ['user: /clear'], 'none of the old messages')
   // The card keeps the session's name until its first message names it: not "/clear", nor Claude Code's own
   // name for a session nothing has been said in.
