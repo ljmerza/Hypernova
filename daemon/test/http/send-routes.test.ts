@@ -41,11 +41,11 @@ describe('POST /api/chats (was POST /v1/sessions)', () => {
     assert.deepEqual(await door.send('POST', '/api/chats', { prompt: 'x', workspacePath: p, uploads: ['/etc/passwd'] }), err(410, 'upload_missing', 'An attached file is no longer on the Mac. Attach it again.'))
     for (const n of ['createSharedTerminal', 'createAgentsJob', 'createRun', 'createCodexSession', 'noteInbound']) assert.equal(st.called(n).length, 0, n)
   })
-  test('Claude Code in a shared terminal, with files; noteInbound with via', async () => {
+  test('Claude Code in a shared terminal, with files; noteInbound with inputMethod', async () => {
     const f = st.attachment('pic.png')
     st.addSession({ ref: 'st-new' })
     st.host.createSharedTerminal = (o) => { st.calls.push({ name: 'createSharedTerminal', args: [o] }); return 'st-new' }
-    const r = await door.send('POST', '/api/chats', { prompt: ' do it ', workspacePath: st.projects, llm: 'opus', askMode: 'plan', depth: 'high', uploads: [f], via: 'share' })
+    const r = await door.send('POST', '/api/chats', { prompt: ' do it ', workspacePath: st.projects, llm: 'opus', askMode: 'plan', depth: 'high', uploads: [f], inputMethod: 'share' })
     assert.deepEqual(r, { status: 200, body: { chat: st.host.sessionView('st-new') } })
     assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.projects, providerId: undefined, model: 'opus', permissionMode: 'plan', effort: 'high', prompt: ` do it \n[files: ${f}]` }])
     assert.deepEqual(st.called('noteInbound'), [[{ deviceId: 'dev1', admin: false }, 'share']])
@@ -113,7 +113,7 @@ describe('/say and /proceed (were /prompt and /continue)', () => {
   test('a prompt: trimmed, with files, any method, answer shape', async () => {
     st.addSession({ ref: 's1' }); st.terms.set('s1', 't1')
     const f = st.attachment('a.txt')
-    const r = await door.send('PUT', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', via: 'widget' })
+    const r = await door.send('PUT', '/api/chats/s1/say', { content: '  hello  ', uploads: [f], overwrite: true, sendRef: 'c-1', inputMethod: 'widget' })
     assert.deepEqual(r, { status: 200, body: { chat: st.host.sessionView('s1'), addedToUpcoming: false } })
     assert.deepEqual(st.called('typeInto')[0], ['t1', `hello\n[files: ${f}]`, true, 'c-1'])
     assert.deepEqual(st.called('noteInbound'), [[{ deviceId: 'dev1', admin: false }, 'widget']])
