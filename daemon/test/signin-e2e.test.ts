@@ -77,10 +77,10 @@ for (const method of ['subscription', 'console'] as const) {
   test(`${method}: the phone's sign-in reaches the address and the code prompt`, { skip, timeout: 90_000 }, async () => {
     // A case that failed before its own cancel leaves its sign-in running; the next one starts its own.
     account.cancelLogin()
-    const r0 = await call('POST', '/v1/account/check')
-    assert.equal(r0.json.account.state, 'logged_out', 'the throwaway home is signed out')
+    const r0 = await call('POST', '/api/identity/verify')
+    assert.equal(r0.json.identity.condition, 'signed_out', 'the throwaway home is signed out')
     const earlier = new Set(signInTerms().map((t) => t.id))
-    const r = await call('POST', '/v1/account/login', { method })
+    const r = await call('POST', '/api/identity/signin', { signinWay: method === 'subscription' ? 'plan_signin' : 'console' })
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const states: string[] = []
     const t0 = Date.now()
@@ -89,13 +89,13 @@ for (const method of ['subscription', 'console'] as const) {
     while (Date.now() - t0 < 20_000) {
       await sleep(400)
       const a = account.getAccount()
-      states.push(`${Date.now() - t0}ms ${a.login?.state ?? 'none'} ${a.login?.error ?? ''}`)
+      states.push(`${Date.now() - t0}ms ${a.signinFlow?.condition ?? 'none'} ${a.signinFlow?.trouble ?? ''}`)
       id ??= signInTerms().find((t) => !earlier.has(t.id))?.id ?? null
       if (id) screen = (await termScreen(id)) ?? screen
-      if (a.login?.state !== 'starting') break
+      if (a.signinFlow?.condition !== 'launching') break
     }
     const a = account.getAccount()
-    assert.equal(a.login?.state, 'waiting_code', `${states.join('\n')}\n${screen?.text ?? 'no screen'}`)
+    assert.equal(a.signinFlow?.condition, 'code_awaited', `${states.join('\n')}\n${screen?.text ?? 'no screen'}`)
     assert.ok(id && screen)
     if (dump) {
       mkdirSync(dump, { recursive: true })
@@ -106,15 +106,15 @@ for (const method of ['subscription', 'console'] as const) {
     // 2.1.331. Then the daemon's early "a code from another sign-in" check has nothing to compare with: Claude Code
     // itself turns such a code away.
     const page = method === 'console' ? /^https:\/\/platform\.claude\.com\/oauth\/authorize\?/ : /^https:\/\/claude\.(?:com|ai)\/[\w/]*oauth\/authorize\?/
-    assert.match(a.login!.url!, page)
-    const shortLink = !/[?&]state=/.test(a.login!.url!)
+    assert.match(a.signinFlow!.link!, page)
+    const shortLink = !/[?&]state=/.test(a.signinFlow!.link!)
     if (shortLink) {
-      assert.match(a.login!.url!, new RegExp(page.source + /[\w-]{16,}$/.source), 'the short link, whole')
-      assert.equal(account.signInState(a.login!.url), null)
+      assert.match(a.signinFlow!.link!, new RegExp(page.source + /[\w-]{16,}$/.source), 'the short link, whole')
+      assert.equal(account.signInState(a.signinFlow!.link), null)
     } else {
-      assert.ok(account.signInState(a.login!.url), 'the address carries its state')
+      assert.ok(account.signInState(a.signinFlow!.link), 'the address carries its state')
     }
-    assert.equal(account.readSignIn(screen.text, screen.cols)?.url, a.login!.url)
+    assert.equal(account.readSignIn(screen.text, screen.cols)?.url, a.signinFlow!.link)
     assert.match(screen.text, /Paste code here if prompted > *$/m)
 
     // A line with no "#" is turned away by Claude Code itself (no request leaves the machine). Typed straight
@@ -140,7 +140,7 @@ for (const method of ['subscription', 'console'] as const) {
     // The daemon reads either as the prompt turning a line away and waiting for another, with no answer.
     assert.equal(countNotAccepted(screen.text), 1)
     assert.equal(account.afterCode(screen.text), null)
-    assert.deepEqual([account.getAccount().login?.state, account.getAccount().login?.url], ['waiting_code', a.login!.url])
+    assert.deepEqual([account.getAccount().signinFlow?.condition, account.getAccount().signinFlow?.link], ['code_awaited', a.signinFlow!.link])
     account.cancelLogin()
     await sleep(500)
   })
