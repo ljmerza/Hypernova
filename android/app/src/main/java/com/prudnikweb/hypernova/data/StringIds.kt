@@ -295,6 +295,7 @@ val Str.id: Int
         Str.commands_builtin -> R.string.commands_builtin
         Str.commands_compact_intro -> R.string.commands_compact_intro
         Str.commands_compact_keep -> R.string.commands_compact_keep
+        Str.commands_connector -> R.string.commands_connector
         Str.commands_effort_set -> R.string.commands_effort_set
         Str.commands_hint -> R.string.commands_hint
         Str.commands_loading -> R.string.commands_loading

@@ -207,6 +207,7 @@ enum class Str {
     commands_builtin,
     commands_compact_intro,
     commands_compact_keep,
+    commands_connector,
     commands_effort_set,
     commands_hint,
     commands_loading,
