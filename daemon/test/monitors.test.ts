@@ -45,12 +45,12 @@ function shell(task: string, ago: number): object[] {
 const ended = (task: string) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: iso(0), content: `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>tu-${task}</tool-use-id>\n<status>completed</status>\n<summary>Monitor "Watch ${task}" stream ended</summary>\n</task-notification>` })
 const event = (task: string) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: iso(0), content: `<task-notification>\n<task-id>${task}</task-id>\n<summary>Monitor event: "Watch ${task}"</summary>\n<event>tick 1</event>\n</task-notification>` })
 
-function session(id: string, lines: object[], state = 'idle') {
+function session(id: string, lines: object[], state = 'resting') {
   const dir = join(scratch, 'claude', 'projects', '-tmp-monitors')
   mkdirSync(join(dir, id, 'subagents'), { recursive: true })
   const transcriptPath = join(dir, `${id}.jsonl`)
   writeFileSync(transcriptPath, lines.map(line).join(''))
-  const r = hub.upsertSession(id, { cwd: '/tmp/monitors', transcriptPath, origin: 'terminal', state: state as never })
+  const r = hub.upsertSession(id, { workFolder: '/tmp/monitors', transcriptPath, startedIn: 'tty', condition: state as never })
   hub.ensureParsed(r)
   agents.pollAgents()
   return {
@@ -64,7 +64,7 @@ function session(id: string, lines: object[], state = 'idle') {
 }
 /** The session as a client hears it: what's undefined isn't on the wire. */
 const wire = (id: string) => JSON.parse(JSON.stringify(hub.view(hub.getSession(id)!)))
-const row = (id: string, task: string) => agents.listAgents(id).shells.find((s) => s.id === task)!
+const row = (id: string, task: string) => agents.listAgents(id).processes.find((s) => s.ref === task)!
 const hook = (o: object) => handleHook(o as never, {} as never, {} as never)
 /** Moves the clock on by [by] ms for [run]. */
 function later(by: number, run: () => void): void {
@@ -81,7 +81,7 @@ test('a plain shell alone: counted as a shell, no Monitor on the wire, nothing h
   const id = newId()
   session(id, shell('bdev00001', 60_000))
   const s = wire(id)
-  assert.equal(s.state, 'idle')
+  assert.equal(s.condition, 'resting')
   assert.equal(s.shellsRunning, 1)
   assert.equal('monitorsRunning' in s, false, 'an older client and a session with none see no field')
 })
@@ -91,11 +91,11 @@ test('a Monitor alone: it counts as a Monitor, among the shells so an older clie
   session(id, monitor('bmon00001', 60_000, { timeoutMs: 15 * 60_000, persistent: false }))
   const s = wire(id)
   // The session rests: only the clients' one rule (Session.busy) makes it Working, so an older client is as it was.
-  assert.equal(s.state, 'idle')
+  assert.equal(s.condition, 'resting')
   assert.equal(s.shellsRunning, 1)
   assert.equal(s.monitorsRunning, 1)
-  assert.equal(row(id, 'bmon00001').kind, 'monitor')
-  hub.upsertSession(id, { state: 'ended' })
+  assert.equal(row(id, 'bmon00001').category, 'monitor')
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -107,7 +107,7 @@ test('both: each is counted apart, and the shell outlives the Monitor', () => {
   s.add([ended('bmon00002')])
   assert.equal(wire(id).shellsRunning, 1)
   assert.equal('monitorsRunning' in wire(id), false)
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -118,7 +118,7 @@ test('a Monitor ends: its stream, not its events', () => {
   assert.equal(wire(id).monitorsRunning, 1, 'an event ends nothing')
   s.add([ended('bmon00003')])
   assert.equal('monitorsRunning' in wire(id), false)
-  assert.equal(row(id, 'bmon00003').status, 'done')
+  assert.equal(row(id, 'bmon00003').progress, 'finished')
 })
 
 test('a Monitor past its stated time stops counting by itself, with no word from Claude Code', () => {
@@ -129,7 +129,7 @@ test('a Monitor past its stated time stops counting by itself, with no word from
     agents.pollAgents()
     assert.equal('monitorsRunning' in wire(id), false)
     assert.equal('shellsRunning' in wire(id), false)
-    assert.equal(row(id, 'bmon00004').status, 'stopped')
+    assert.equal(row(id, 'bmon00004').progress, 'halted')
   })
 })
 
@@ -142,7 +142,7 @@ test('Claude Code\'s Stop list no longer naming it ends it; naming it keeps it, 
   assert.equal(wire(id).monitorsRunning, 1)
   await stop([])
   assert.equal('monitorsRunning' in wire(id), false)
-  assert.equal(row(id, 'bmon00005').status, 'done')
+  assert.equal(row(id, 'bmon00005').progress, 'finished')
   s.add([])
 })
 
@@ -155,7 +155,7 @@ test('one only a Stop list names reads as a shell, and its call\'s result, read 
   s.add(monitor('bmon00006', 1000, { timeoutMs: 15 * 60_000 }))
   assert.equal(wire(id).shellsRunning, 1)
   assert.equal(wire(id).monitorsRunning, 1)
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -167,15 +167,15 @@ test('the session ending, however it goes, leaves no Monitor: not known, not cou
     await hook({ session_id: id, cwd: '/tmp/monitors', hook_event_name: 'SessionEnd', reason })
     assert.equal('monitorsRunning' in wire(id), false, reason)
     assert.equal('shellsRunning' in wire(id), false, reason)
-    assert.equal(row(id, 'bmon00007').status, 'unknown', reason)
-    hub.upsertSession(id, { state: 'ended' })
+    assert.equal(row(id, 'bmon00007').progress, 'unclear', reason)
+    hub.upsertSession(id, { condition: 'over' })
     agents.pollAgents()
   }
   // Its record marked ended, with nothing said about the command.
   const id = newId()
   session(id, monitor('bmon00008', 60_000, { persistent: true }))
   assert.equal(wire(id).monitorsRunning, 1)
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
   assert.equal('monitorsRunning' in wire(id), false)
 })
@@ -187,8 +187,8 @@ test('a process newer than the Monitor means it\'s not known any more, so a resu
   agents.noteProcess(id, Date.now() - 1000)
   agents.pollAgents()
   assert.equal('monitorsRunning' in wire(id), false)
-  assert.equal(row(id, 'bmon00009').status, 'unknown')
-  hub.upsertSession(id, { state: 'ended' })
+  assert.equal(row(id, 'bmon00009').progress, 'unclear')
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -205,10 +205,10 @@ test('a persistent Monitor holds its session for 12 hours at most, then it is on
     const s = wire(id)
     assert.equal('monitorsRunning' in s, false, 'no more Working')
     assert.equal(s.shellsRunning, 1, 'it may well still run, so it stays counted')
-    assert.equal(row(id, 'bmon00010').status, 'running')
-    assert.equal(row(id, 'bmon00010').kind, 'monitor')
+    assert.equal(row(id, 'bmon00010').progress, 'in_flight')
+    assert.equal(row(id, 'bmon00010').category, 'monitor')
   })
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -220,7 +220,7 @@ test('a Monitor whose result states no time goes by the same 12 hours', () => {
     agents.pollAgents()
     assert.equal('monitorsRunning' in wire(id), false)
   })
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
 
@@ -236,26 +236,26 @@ test('a daemon restart reads the same answer from the transcript: running, past 
     const code = `
       const hub = await import(${JSON.stringify(join(here, '../src/hub.ts'))})
       const agents = await import(${JSON.stringify(join(here, '../src/agents.ts'))})
-      const r = hub.upsertSession(${JSON.stringify(id)}, { cwd: '/tmp/monitors', transcriptPath: ${JSON.stringify(transcriptPath)}, origin: 'terminal', state: ${JSON.stringify(state)} })
+      const r = hub.upsertSession(${JSON.stringify(id)}, { workFolder: '/tmp/monitors', transcriptPath: ${JSON.stringify(transcriptPath)}, startedIn: 'tty', condition: ${JSON.stringify(state)} })
       hub.ensureParsed(r)
       agents.pollAgents()
-      console.log(JSON.stringify({ s: JSON.parse(JSON.stringify(hub.view(hub.getSession(${JSON.stringify(id)})))), list: agents.listAgents(${JSON.stringify(id)}).shells }))
+      console.log(JSON.stringify({ s: JSON.parse(JSON.stringify(hub.view(hub.getSession(${JSON.stringify(id)})))), list: agents.listAgents(${JSON.stringify(id)}).processes }))
       process.exit(0)
     `
     return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, HYPERNOVA_SUPPORT: join(scratch, 'support-restarted'), HYPERNOVA_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
   }
-  const live = run('idle')
-  const status = (o: { list: { id: string; status: string }[] }, task: string) => o.list.find((x) => x.id === task)!.status
-  assert.equal(status(live, 'bmon00012'), 'running')
-  assert.equal(status(live, 'bmon00013'), 'stopped', 'past its time while the daemon was down')
-  assert.equal(status(live, 'bmon00014'), 'running')
+  const live = run('resting')
+  const status = (o: { list: { ref: string; progress: string }[] }, task: string) => o.list.find((x) => x.ref === task)!.progress
+  assert.equal(status(live, 'bmon00012'), 'in_flight')
+  assert.equal(status(live, 'bmon00013'), 'halted', 'past its time while the daemon was down')
+  assert.equal(status(live, 'bmon00014'), 'in_flight')
   // The running one, then the two the shell mark may say: the persistent one past its 12 hours, and the dev server.
   assert.equal(live.s.monitorsRunning, 1)
   assert.equal(live.s.shellsRunning, 3)
   // Its session gone by then: nothing is left holding it.
-  const gone = run('ended')
+  const gone = run('over')
   assert.equal('monitorsRunning' in gone.s, false)
   assert.equal('shellsRunning' in gone.s, false)
-  hub.upsertSession(id, { state: 'ended' })
+  hub.upsertSession(id, { condition: 'over' })
   agents.pollAgents()
 })
