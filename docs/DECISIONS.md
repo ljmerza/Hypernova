@@ -5962,3 +5962,14 @@ changed. Every name comes from the wire mapping.
    type in `hub.ts` now says so (a type-only change; what is sent was right already).
 5. **`model-confirm.test.ts`** has a 60-second timeout on each test that drives a terminal, so a refused request can no
    longer hang the run.
+6. **Every menu tap was refused.** The routes and carrying on hand a pick to the terminals piece as `choice`, `alt`
+   and `cancel`, but that piece reads `selection`, `alternate` and `backOut`. So every tap came back as
+   `dialog_changed`. `terms.ts` now names the pick the terminals piece's way.
+7. **A failed tool call** went to the chat as `progress: "error"`, which the app doesn't read as failed. New row
+   `Event.status` `error` → `broke` (as `Agent.status`); `posts.ts` sends it, and `posts-words.test.ts` checks it.
+8. **A menu's second way to pick** (`dialog.alternate`) went out as `{enter, key, label}`; the app reads
+   `{submitKey, field, caption}`, the word list's names. New `Session.menu.alt` rows.
+   - `term-link.ts` names them.
+   - Sealed CHANGE run terms-sessions 8 masks and presses them by the new names.
+   - `menu-answer.test.ts` (new) drives a stand-in's menu end to end with the app's exact answer bodies. Its
+     `appearTime` case needs batch T1's http-sessions change (the route still reads `shownAt`).
