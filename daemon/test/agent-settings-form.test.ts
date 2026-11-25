@@ -42,12 +42,12 @@ const put = (text: string, file = claudeFile) => {
   writeFileSync(file, text)
   return sha(text)
 }
-const set = (key: string, value: unknown, expected: string | null, confirm?: boolean, agent = 'claude') => changeFormSetting({ agent, key, value, expected, ...(confirm ? { confirm } : {}) }, models, dirs)
+const set = (key: string, value: unknown, expected: string | null, confirm?: boolean, agent = 'claude') => changeFormSetting({ engine: agent, field: key, setTo: value, expected, ...(confirm ? { sure: confirm } : {}) }, models, dirs)
 const refusal = async (p: Promise<unknown>, code: string) => assert.rejects(p, (e: any) => {
   assert.equal(e.code, code, `refused as ${e.code}: ${e.message}`)
   return true
 })
-const row = async (key: string, agent: 'claude' | 'codex' = 'claude', use: () => Promise<{ value: string; name: string }[] | null> = noModels): Promise<any> => (await settingsForm(agent, use, dirs)).rows.find((r: any) => r.key === key)
+const row = async (key: string, agent: 'claude' | 'codex' = 'claude', use: () => Promise<{ value: string; name: string }[] | null> = noModels): Promise<any> => (await settingsForm(agent, use, dirs)).fields.find((r: any) => r.field === key)
 
 // ── The table: nothing in the shipped schema goes unlooked at ────────────
 
@@ -144,20 +144,20 @@ test('a row’s control comes from the schema alone: a new key needs no code', (
 
 test('the whole catalog from an empty file: unset, its default said, enterprise keys hidden, permissions taken apart', async () => {
   const reply = await settingsForm('claude', noModels, dirs)
-  assert.equal(reply.state, 'missing')
-  assert.equal(reply.hash, null)
-  assert.equal(reply.source.licence, 'Apache-2.0')
-  const keys = reply.rows.map((r: any) => r.key)
+  assert.equal(reply.condition, 'absent')
+  assert.equal(reply.digest, null)
+  assert.equal(reply.comesFrom.licence, 'Apache-2.0')
+  const keys = reply.fields.map((r: any) => r.field)
   assert.equal(new Set(keys).size, keys.length)
-  assert.ok(reply.rows.every((r: any) => r.state === 'unset' && r.value === undefined))
+  assert.ok(reply.fields.every((r: any) => r.condition === 'unset' && r.setTo === undefined))
   assert.ok(!keys.includes('allowManagedHooksOnly'), 'enterprise-only and not in the file: hidden')
   assert.ok(!keys.includes('permissions'))
   for (const k of ['permissions.defaultMode', 'permissions.additionalDirectories', 'permissions.allow', 'modelSettings', 'env']) assert.ok(keys.includes(k), k)
-  const compact: any = reply.rows.find((r: any) => r.key === 'autoCompactEnabled')
-  assert.equal(compact.default, true)
-  assert.equal(compact.control, 'switch')
-  assert.equal(compact.asks, null)
-  assert.equal(compact.title, 'Auto compact')
+  const compact: any = reply.fields.find((r: any) => r.field === 'autoCompactEnabled')
+  assert.equal(compact.fallback, true)
+  assert.equal(compact.widget, 'toggle')
+  assert.equal(compact.wantsConfirm, null)
+  assert.equal(compact.heading, 'Auto compact')
   const size = JSON.stringify(reply).length
   assert.ok(size < 120_000, `the catalog is ${size} bytes`)
 })
@@ -167,15 +167,15 @@ test('what has its own screen points there, and sends nothing of the file', asyn
   const reply = await settingsForm('claude', noModels, dirs)
   assert.ok(!JSON.stringify(reply).includes('sk-ant-api03-planted'))
   assert.ok(!JSON.stringify(reply).includes('Bash(*)'))
-  const screens = Object.fromEntries(reply.rows.filter((r: any) => r.control === 'link').map((r: any) => [r.key, r.screen]))
-  assert.equal(screens.env, 'env')
-  assert.equal(screens['permissions.allow'], 'rules')
-  assert.equal(screens['permissions.ask'], 'rules')
-  assert.equal(screens['permissions.deny'], 'rules')
-  assert.equal(screens.enabledPlugins, 'plugins')
-  assert.equal(screens.enabledMcpjsonServers, 'mcp')
-  assert.equal(screens.modelSettings, 'effort')
-  assert.equal((reply.rows.find((r: any) => r.key === 'env') as any).value, undefined)
+  const screens = Object.fromEntries(reply.fields.filter((r: any) => r.widget === 'jump').map((r: any) => [r.field, r.page]))
+  assert.equal(screens.env, 'variables')
+  assert.equal(screens['permissions.allow'], 'policy_lists')
+  assert.equal(screens['permissions.ask'], 'policy_lists')
+  assert.equal(screens['permissions.deny'], 'policy_lists')
+  assert.equal(screens.enabledPlugins, 'extensions')
+  assert.equal(screens.enabledMcpjsonServers, 'tool_server')
+  assert.equal(screens.modelSettings, 'depth')
+  assert.equal((reply.fields.find((r: any) => r.field === 'env') as any).setTo, undefined)
 })
 
 test('a description loses its links out, and a title reads as words', () => {
@@ -192,16 +192,16 @@ test('a description loses its links out, and a title reads as words', () => {
 test('plain: asks nothing, and only that value’s bytes change, odd spacing and escapes and all', async () => {
   const text = '{\n    "z" :  1.0,\n  "theme": "dark",\n  "unicode": "\\u00e9"\n}\n'
   const r = await set('theme', 'light', put(text))
-  assert.equal(r.changed, true)
+  assert.equal(r.altered, true)
   assert.equal(readFileSync(claudeFile, 'utf8'), text.replace('"dark"', '"light"'))
-  assert.equal(r.hash, sha(readFileSync(claudeFile, 'utf8')))
+  assert.equal(r.digest, sha(readFileSync(claudeFile, 'utf8')))
 })
 
 test('a boolean, a number and a list, each its own bytes, and a new key laid out as the file is', async () => {
   let hash = put('{\n  "a": 1\n}\n')
-  hash = (await set('verbose', true, hash)).hash!
-  hash = (await set('cleanupPeriodDays', 60, hash)).hash!
-  hash = (await set('availableModels', ['opus', 'sonnet'], hash)).hash!
+  hash = (await set('verbose', true, hash)).digest!
+  hash = (await set('cleanupPeriodDays', 60, hash)).digest!
+  hash = (await set('availableModels', ['opus', 'sonnet'], hash)).digest!
   assert.equal(readFileSync(claudeFile, 'utf8'), '{\n  "a": 1,\n  "verbose": true,\n  "cleanupPeriodDays": 60,\n  "availableModels": [\n    "opus",\n    "sonnet"\n  ]\n}\n')
   await set('availableModels', ['opus'], hash)
   assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8')).availableModels, ['opus'])
@@ -212,29 +212,29 @@ test('a key can be taken out, by its bytes, and a key not there is no change', a
   const hash = put('{\n  "a": 1,\n  "verbose": true,\n  "b": 2\n}\n')
   const r = await set('verbose', null, hash)
   assert.equal(readFileSync(claudeFile, 'utf8'), '{\n  "a": 1,\n  "b": 2\n}\n')
-  const again = await set('verbose', null, r.hash)
-  assert.equal(again.changed, false)
+  const again = await set('verbose', null, r.digest)
+  assert.equal(again.altered, false)
 })
 
 test('the schema decides what a value may be, on the server', async () => {
   const hash = put('{}\n')
-  await refusal(set('cleanupPeriodDays', 0, hash), 'bad_value')
-  await refusal(set('cleanupPeriodDays', 1.5, hash), 'bad_value')
-  await refusal(set('verbose', 'yes', hash), 'bad_value')
-  await refusal(set('editorMode', 'emacs', hash), 'bad_value')
-  await refusal(set('fallbackModel', ['a', 'b', 'c', 'd'], hash), 'bad_value')
-  await refusal(set('attribution', { nope: 1 }, hash), 'bad_value')
+  await refusal(set('cleanupPeriodDays', 0, hash), 'setting_wrong')
+  await refusal(set('cleanupPeriodDays', 1.5, hash), 'setting_wrong')
+  await refusal(set('verbose', 'yes', hash), 'setting_wrong')
+  await refusal(set('editorMode', 'emacs', hash), 'setting_wrong')
+  await refusal(set('fallbackModel', ['a', 'b', 'c', 'd'], hash), 'setting_wrong')
+  await refusal(set('attribution', { nope: 1 }, hash), 'setting_wrong')
   assert.equal(readFileSync(claudeFile, 'utf8'), '{}\n')
 })
 
 test('a file’s value that isn’t what the control holds is shown as it is, as JSON', async () => {
   put('{"verbose":"yes","theme":"custom:mine"}')
-  assert.equal((await row('verbose')).control, 'json')
-  assert.equal((await row('verbose')).value, 'yes')
+  assert.equal((await row('verbose')).widget, 'freeform')
+  assert.equal((await row('verbose')).setTo, 'yes')
   const theme = await row('theme')
-  assert.equal(theme.control, 'pick')
-  assert.equal(theme.value, 'custom:mine')
-  assert.ok(!theme.of.some((c: any) => c.value === 'custom:mine'))
+  assert.equal(theme.widget, 'choose_one')
+  assert.equal(theme.setTo, 'custom:mine')
+  assert.ok(!theme.choicesList.some((c: any) => c.setTo === 'custom:mine'))
 })
 
 // ── Loosening ────────────────────────────────────────────────────────────
@@ -242,23 +242,23 @@ test('a file’s value that isn’t what the control holds is shown as it is, as
 test('loosening: permissions.defaultMode asks going up, not coming down, each choice says, and the server wants the flag', async () => {
   const hash = put('{"permissions":{"defaultMode":"default"}}')
   const mode = await row('permissions.defaultMode')
-  const asks = Object.fromEntries(mode.of.map((c: any) => [c.value, c.asks]))
+  const asks = Object.fromEntries(mode.choicesList.map((c: any) => [c.setTo, c.wantsConfirm]))
   assert.equal(asks.plan, null)
   assert.equal(asks.acceptEdits, 'loosens')
   assert.equal(asks.auto, 'loosens')
   await refusal(set('permissions.defaultMode', 'auto', hash), 'confirm_needed')
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"permissions":{"defaultMode":"default"}}', 'nothing written')
   const r = await set('permissions.defaultMode', 'auto', hash, true)
-  assert.equal(r.changed, true)
-  const down = await set('permissions.defaultMode', 'plan', r.hash)
-  assert.equal(down.changed, true, 'tightening asks nothing')
+  assert.equal(r.altered, true)
+  const down = await set('permissions.defaultMode', 'plan', r.digest)
+  assert.equal(down.altered, true, 'tightening asks nothing')
 })
 
 test('taking a key out that means a looser one asks: an unset defaultMode is `default`', async () => {
   const hash = put('{"permissions":{"defaultMode":"plan"}}')
   await refusal(set('permissions.defaultMode', null, hash), 'confirm_needed')
   const r = await set('permissions.defaultMode', null, hash, true)
-  assert.equal(r.changed, true)
+  assert.equal(r.altered, true)
   assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8')), {})
 })
 
@@ -267,7 +267,7 @@ for (const [key, value] of [['sandbox', { enabled: false }], ['skipWebFetchPrefl
     const hash = put('{}\n')
     await refusal(set(key, value, hash), 'confirm_needed')
     assert.equal(readFileSync(claudeFile, 'utf8'), '{}\n')
-    assert.equal((await set(key, value, hash, true)).changed, true)
+    assert.equal((await set(key, value, hash, true)).altered, true)
   })
 }
 
@@ -298,14 +298,14 @@ for (const [key, value] of runsCode) {
       return true
     })
     assert.equal(readFileSync(claudeFile, 'utf8'), '{}\n')
-    assert.equal((await set(key, value, hash, true)).changed, true)
+    assert.equal((await set(key, value, hash, true)).altered, true)
     assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8'))[key], value)
   })
 }
 
 test('confirm is only `true`: a truthy word isn’t it', async () => {
   const hash = put('{}\n')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'hooks', value: {}, expected: hash, confirm: 'yes' }, models, dirs), 'confirm_needed')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'hooks', setTo: {}, expected: hash, sure: 'yes' }, models, dirs), 'confirm_needed')
 })
 
 test('taking out what runs code asks too: a hook may be a guard', async () => {
@@ -319,12 +319,12 @@ test('secret: a helper’s command stays on the server as a whole, even one that
   const text = '{"apiKeyHelper":"/opt/get-key --profile work"}'
   const hash = put(text)
   const r = await row('apiKeyHelper')
-  assert.equal(r.value, PLACEHOLDER)
-  assert.equal(r.hidden, 1)
+  assert.equal(r.setTo, PLACEHOLDER)
+  assert.equal(r.notShown, 1)
   assert.ok(!JSON.stringify(await settingsForm('claude', noModels, dirs)).includes('/opt/get-key'))
   // Sent back as it came, with or without the confirm: nothing changes, and the mask isn't written.
-  assert.equal((await set('apiKeyHelper', PLACEHOLDER, hash)).changed, false)
-  assert.equal((await set('apiKeyHelper', PLACEHOLDER, hash, true)).changed, false)
+  assert.equal((await set('apiKeyHelper', PLACEHOLDER, hash)).altered, false)
+  assert.equal((await set('apiKeyHelper', PLACEHOLDER, hash, true)).altered, false)
   assert.equal(readFileSync(claudeFile, 'utf8'), text)
   // A new one needs the confirm and replaces it.
   await refusal(set('apiKeyHelper', '/opt/other', hash), 'confirm_needed')
@@ -345,9 +345,9 @@ test('secret: inside an object, the JSON tab’s masks hold; left in place it co
   const stored = { Stop: [{ hooks: [{ type: 'command', command: `curl -H "x-api-key: ${token}" https://example.test`, timeout: 5 }] }] }
   const hash = put(JSON.stringify({ hooks: stored }))
   const shown = await row('hooks')
-  assert.ok(shown.hidden >= 1)
+  assert.ok(shown.notShown >= 1)
   assert.ok(!JSON.stringify(shown).includes(token))
-  const sent = structuredClone(shown.value) as typeof stored
+  const sent = structuredClone(shown.setTo) as typeof stored
   // A change beside the secret.
   sent.Stop[0]!.hooks[0]!.timeout = 9
   await set('hooks', sent, hash, true)
@@ -363,7 +363,7 @@ test('secret: a token in a plain string row is masked and kept', async () => {
   const hash = put(text)
   const r = await row('prUrlTemplate')
   assert.ok(!JSON.stringify(r).includes(token))
-  assert.equal((await set('prUrlTemplate', r.value, hash)).changed, false)
+  assert.equal((await set('prUrlTemplate', r.setTo, hash)).altered, false)
   assert.equal(readFileSync(claudeFile, 'utf8'), text)
 })
 
@@ -371,7 +371,7 @@ test('secret: nothing a value holds reaches the log: only the key', async () => 
   const log = join(process.env.HYPERNOVA_LOGS!, 'daemon.log')
   const hash = put('{}\n')
   const r = await set('apiKeyHelper', '/opt/very-secret-helper', hash, true)
-  await set('apiKeyHelper', '/opt/another-secret-helper', r.hash, true)
+  await set('apiKeyHelper', '/opt/another-secret-helper', r.digest, true)
   await new Promise((done) => setTimeout(done, 50))
   const text = existsSync(log) ? readFileSync(log, 'utf8') : ''
   assert.ok(text.includes('apiKeyHelper'), 'the change is logged where the logs go')
@@ -383,12 +383,12 @@ test('secret: nothing a value holds reaches the log: only the key', async () => 
 test('unknown: a key of the file the schema has never heard of asks, shown as it is, and a later Claude Code’s key doesn’t slip through', async () => {
   const hash = put('{"aNewKeyFromLater":{"a":1},"bash":"ok"}')
   const r = await row('aNewKeyFromLater')
-  assert.equal(r.asks, 'unknown')
+  assert.equal(r.wantsConfirm, 'unclear')
   assert.equal(r.notInSchema, true)
-  assert.deepEqual(r.value, { a: 1 })
-  assert.equal(r.control, 'json')
+  assert.deepEqual(r.setTo, { a: 1 })
+  assert.equal(r.widget, 'freeform')
   await refusal(set('aNewKeyFromLater', { a: 2 }, hash), 'confirm_needed')
-  assert.equal((await set('aNewKeyFromLater', { a: 2 }, hash, true)).changed, true)
+  assert.equal((await set('aNewKeyFromLater', { a: 2 }, hash, true)).altered, true)
 })
 
 test('unknown: a key neither in the schema nor the file can’t be made up', async () => {
@@ -421,9 +421,9 @@ test('enterprise: hidden, read-only when the file has it, and refused on the ser
   await refusal(set('allowManagedHooksOnly', true, hash, true), 'managed_only')
   hash = put('{"allowManagedHooksOnly":true,"strictKnownMarketplaces":[]}')
   const r = await row('allowManagedHooksOnly')
-  assert.equal(r.control, 'readonly')
-  assert.equal(r.readOnly, 'managed')
-  assert.equal(r.value, true)
+  assert.equal(r.widget, 'readonly')
+  assert.equal(r.fixed, 'org_policy')
+  assert.equal(r.setTo, true)
   assert.equal(r.removable, false)
   await refusal(set('allowManagedHooksOnly', false, hash, true), 'managed_only')
   await refusal(set('allowManagedHooksOnly', null, hash, true), 'managed_only')
@@ -434,7 +434,7 @@ test('enterprise: hidden, read-only when the file has it, and refused on the ser
 test('permissive: bypass isn’t among the choices and is refused, confirm or not', async () => {
   const hash = put('{"permissions":{"defaultMode":"default"}}')
   const mode = await row('permissions.defaultMode')
-  const values = mode.of.map((c: any) => c.value)
+  const values = mode.choicesList.map((c: any) => c.setTo)
   for (const v of ['bypassPermissions', 'delegate', 'manual']) assert.ok(!values.includes(v), v)
   await refusal(set('permissions.defaultMode', 'bypassPermissions', hash, true), 'value_not_allowed')
   await refusal(set('permissions.defaultMode', 'delegate', hash, true), 'value_not_allowed')
@@ -443,23 +443,23 @@ test('permissive: bypass isn’t among the choices and is refused, confirm or no
 test('permissive: a file holding bypass shows it as it is, can move off, and Undo won’t put it back', async () => {
   const hash = put('{"permissions":{"defaultMode":"bypassPermissions"}}')
   const shown = await row('permissions.defaultMode')
-  assert.equal(shown.value, 'bypassPermissions')
-  assert.ok(!shown.of.some((c: any) => c.value === 'bypassPermissions'))
+  assert.equal(shown.setTo, 'bypassPermissions')
+  assert.ok(!shown.choicesList.some((c: any) => c.setTo === 'bypassPermissions'))
   const r = await set('permissions.defaultMode', 'plan', hash)
-  assert.equal(r.changed, true)
+  assert.equal(r.altered, true)
   assert.equal(r.undo, null, 'no Undo is offered')
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'claude', expected: r.hash, confirm: true }, dirs)), 'undo_refused')
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'claude', expected: r.digest, sure: true }, dirs)), 'undo_refused')
   assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'plan')
 })
 
 test('permissive: skipDangerousModePermissionPrompt can’t be set, only taken out', async () => {
   const hash = put('{"skipDangerousModePermissionPrompt":true}')
   const r = await row('skipDangerousModePermissionPrompt')
-  assert.equal(r.readOnly, 'not_offered')
+  assert.equal(r.fixed, 'not_offered')
   assert.equal(r.removable, true)
   await refusal(set('skipDangerousModePermissionPrompt', false, hash, true), 'value_not_allowed')
   await refusal(set('skipDangerousModePermissionPrompt', true, hash, true), 'value_not_allowed')
-  assert.equal((await set('skipDangerousModePermissionPrompt', null, hash, true)).changed, true)
+  assert.equal((await set('skipDangerousModePermissionPrompt', null, hash, true)).altered, true)
 })
 
 test('permissive: a dangerous key nested in what an object editor sends is refused, whatever the confirm', async () => {
@@ -472,8 +472,8 @@ test('permissive: a dangerous key nested in what an object editor sends is refus
 test('the update channel keeps the list’s words: `rc` isn’t offered or taken', async () => {
   const hash = put('{}\n')
   await refusal(set('autoUpdatesChannel', 'rc', hash), 'value_not_allowed')
-  assert.deepEqual((await row('autoUpdatesChannel')).of.map((c: any) => c.value), ['latest', 'stable'])
-  assert.equal((await row('autoUpdatesChannel')).applies, 'next_update')
+  assert.deepEqual((await row('autoUpdatesChannel')).choicesList.map((c: any) => c.setTo), ['latest', 'stable'])
+  assert.equal((await row('autoUpdatesChannel')).takesEffect, 'next_upgrade')
 })
 
 // ── Nested ───────────────────────────────────────────────────────────────
@@ -485,7 +485,7 @@ test('nested: a part of `permissions` is its own row, beside the rules, and thos
   const doc = JSON.parse(readFileSync(claudeFile, 'utf8'))
   assert.deepEqual(doc.permissions, { allow: ['Bash(ls)'], defaultMode: 'plan', additionalDirectories: ['/data'] })
   assert.ok(readFileSync(claudeFile, 'utf8').startsWith('{\n  "permissions": {\n    "allow": ["Bash(ls)"],\n    "defaultMode": "plan",'))
-  assert.ok(r.changed)
+  assert.ok(r.altered)
 })
 
 test('nested: a permission rule has its own screen and is refused here', async () => {
@@ -510,15 +510,15 @@ test('an object replaces only its own bytes, laid out as the file is', async () 
 test('a JSON editor’s text goes as text: its keys stay in the order typed, and bad JSON says where, not what', async () => {
   const hash = put('{"attribution":{"commit":"a"}}')
   const shown = await row('attribution')
-  assert.equal(shown.text, '{\n  "commit": "a"\n}')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'attribution', valueJson: '{"pr": sk-secret', expected: hash }, models, dirs), 'bad_json')
-  await assert.rejects(changeFormSetting({ agent: 'claude', key: 'attribution', valueJson: '{"pr": sk-secret', expected: hash }, models, dirs), (e: any) => !e.message.includes('sk-secret') && /Line 1, column/.test(e.message))
-  await changeFormSetting({ agent: 'claude', key: 'attribution', valueJson: '{"pr":"p","commit":"c"}', expected: hash }, models, dirs)
+  assert.equal(shown.content, '{\n  "commit": "a"\n}')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'attribution', valueJson: '{"pr": sk-secret', expected: hash }, models, dirs), 'unparsable_text')
+  await assert.rejects(changeFormSetting({ engine: 'claude', field: 'attribution', valueJson: '{"pr": sk-secret', expected: hash }, models, dirs), (e: any) => !e.message.includes('sk-secret') && /Line 1, column/.test(e.message))
+  await changeFormSetting({ engine: 'claude', field: 'attribution', valueJson: '{"pr":"p","commit":"c"}', expected: hash }, models, dirs)
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(claudeFile, 'utf8')).attribution), ['pr', 'commit'])
 })
 
 test('rows come in the groups’ order, each group by key', async () => {
-  const { rows } = await settingsForm('claude', noModels, dirs)
+  const { fields: rows } = await settingsForm('claude', noModels, dirs)
   const order = Object.keys(GROUPS)
   const at = rows.map((r: any) => order.indexOf(r.group))
   assert.deepEqual(at, [...at].sort((a, b) => a - b))
@@ -533,7 +533,7 @@ test('hash: an old hash is refused and nothing is written', async () => {
 
 test('hash: another program’s write in the last instant stands', async () => {
   const hash = put('{"verbose":true}')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'verbose', value: false, expected: hash }, models, dirs, { beforeRename: () => writeFileSync(claudeFile, '{"other":1}') }), 'file_changed')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'verbose', setTo: false, expected: hash }, models, dirs, { beforeRename: () => writeFileSync(claudeFile, '{"other":1}') }), 'file_changed')
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"other":1}')
 })
 
@@ -551,8 +551,8 @@ test('a link is refused, not followed, and a read-only file too', async () => {
   writeFileSync(target, '{}')
   symlinkSync(target, claudeFile)
   const reply = await settingsForm('claude', noModels, dirs)
-  assert.equal(reply.whyNot, 'link')
-  assert.equal(reply.rows.length, 0)
+  assert.equal(reply.whyNot, 'jump')
+  assert.equal(reply.fields.length, 0)
   await refusal(set('verbose', true, sha('{}')), 'file_is_link')
   assert.equal(readFileSync(target, 'utf8'), '{}')
   rmSync(claudeFile)
@@ -565,8 +565,8 @@ test('a link is refused, not followed, and a read-only file too', async () => {
 test('a file that isn’t JSON: no rows, no text, and no write', async () => {
   const hash = put('{"secret": "sk-ant-api03-abc", broken')
   const reply = await settingsForm('claude', noModels, dirs)
-  assert.equal(reply.state, 'malformed')
-  assert.deepEqual(reply.rows, [])
+  assert.equal(reply.condition, 'malformed')
+  assert.deepEqual(reply.fields, [])
   assert.ok(!JSON.stringify(reply).includes('sk-ant'))
   await refusal(set('verbose', true, hash), 'file_malformed')
 })
@@ -575,7 +575,7 @@ test('a file that isn’t there is made with the one key, and Undo takes it away
   const r = await set('verbose', true, null)
   assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8')), { verbose: true })
   assert.ok(r.undo)
-  undoFormChange({ agent: 'claude', expected: r.hash }, dirs)
+  undoFormChange({ engine: 'claude', expected: r.digest }, dirs)
   assert.equal(existsSync(claudeFile), false)
 })
 
@@ -584,43 +584,43 @@ test('a file that isn’t there is made with the one key, and Undo takes it away
 test('Undo: one step, the file as it was byte for byte, and it’s offered with what it takes', async () => {
   const text = '{\n   "verbose" : false,\n "x": 1.0 }\n'
   const r = await set('verbose', true, put(text))
-  assert.deepEqual(r.undo, { key: 'verbose', asks: false })
+  assert.deepEqual(r.undo, { field: 'verbose', wantsConfirm: false })
   const reply = await settingsForm('claude', noModels, dirs)
-  assert.deepEqual(reply.undo, { key: 'verbose', asks: false })
-  undoFormChange({ agent: 'claude', expected: r.hash }, dirs)
+  assert.deepEqual(reply.undo, { field: 'verbose', wantsConfirm: false })
+  undoFormChange({ engine: 'claude', expected: r.digest }, dirs)
   assert.equal(readFileSync(claudeFile, 'utf8'), text)
   assert.equal((await settingsForm('claude', noModels, dirs)).undo, null)
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'claude', expected: sha(text) }, dirs)), 'nothing_to_undo')
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'claude', expected: sha(text) }, dirs)), 'nothing_to_undo')
 })
 
 test('Undo: putting back what runs code wants the confirm too, on the server', async () => {
   const text = '{"apiKeyHelper":"/bin/a"}'
   const r = await set('apiKeyHelper', null, put(text), true)
-  assert.deepEqual(r.undo, { key: 'apiKeyHelper', asks: true })
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'claude', expected: r.hash }, dirs)), 'confirm_needed')
+  assert.deepEqual(r.undo, { field: 'apiKeyHelper', wantsConfirm: true })
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'claude', expected: r.digest }, dirs)), 'confirm_needed')
   assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).apiKeyHelper, undefined)
-  undoFormChange({ agent: 'claude', expected: r.hash, confirm: true }, dirs)
+  undoFormChange({ engine: 'claude', expected: r.digest, sure: true }, dirs)
   assert.equal(readFileSync(claudeFile, 'utf8'), text)
 })
 
 test('Undo: an old hash refuses, and someone else’s write stops it', async () => {
   const r = await set('verbose', true, put('{}'))
   writeFileSync(claudeFile, '{"other":1}')
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'claude', expected: r.hash }, dirs)), 'file_changed')
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'claude', expected: r.digest }, dirs)), 'file_changed')
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"other":1}')
 })
 
 test('Undo: the list’s route won’t put back a form change it has no rule for, and doesn’t offer one', async () => {
   const r = await set('verbose', true, put('{}'))
-  assert.throws(() => undoChange({ agent: 'claude', expected: r.hash }, dirs), (e: any) => e.code === 'undo_refused')
+  assert.throws(() => undoChange({ engine: 'claude', expected: r.digest }, dirs), (e: any) => e.code === 'undo_refused')
   assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8')), { verbose: true })
 })
 
 test('Undo: a list change isn’t the form’s to undo', async () => {
   const hash = put('{}\n')
-  const r = await changeSetting({ agent: 'claude', key: 'showThinkingSummaries', value: true, expected: hash }, noModels, dirs)
+  const r = await changeSetting({ engine: 'claude', field: 'showThinkingSummaries', setTo: true, expected: hash }, noModels, dirs)
   assert.equal((await settingsForm('claude', noModels, dirs)).undo, null)
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'claude', expected: r.hash }, dirs)), 'nothing_to_undo')
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'claude', expected: r.digest }, dirs)), 'nothing_to_undo')
 })
 
 // ── Codex ────────────────────────────────────────────────────────────────
@@ -630,34 +630,34 @@ const toml = (text: string) => put(text, codexFile)
 test('Codex: plain top-level values get controls, a table or a list only that it’s there', async () => {
   const hash = toml('# mine\nmodel_verbosity = "low" # note\nhide_agent_reasoning = true\nmodel_context_window = 1000\nnotify = ["a", "b"]\n\n[mcp_servers.x]\ncommand = "secret-cmd"\n\n[history]\npersistence = "none"\n')
   const reply = await settingsForm('codex', noModels, dirs)
-  assert.equal(reply.hash, hash)
+  assert.equal(reply.digest, hash)
   assert.ok(!JSON.stringify(reply).includes('secret-cmd'))
-  const of = (k: string): any => reply.rows.find((r: any) => r.key === k)
-  assert.equal(of('model_verbosity').value, 'low')
-  assert.equal(of('model_verbosity').control, 'pick')
-  assert.equal(of('hide_agent_reasoning').control, 'switch')
-  assert.equal(of('hide_agent_reasoning').value, true)
-  assert.equal(of('model_context_window').control, 'number')
-  assert.equal(of('model_context_window').value, 1000)
-  assert.equal(of('notify').control, 'readonly')
-  assert.equal(of('notify').state, 'opaque')
-  assert.equal(of('notify').value, undefined)
-  assert.equal(of('history').control, 'readonly')
-  assert.equal(of('mcp_servers').control, 'link')
-  assert.equal(of('mcp_servers').screen, 'mcp')
+  const of = (k: string): any => reply.fields.find((r: any) => r.field === k)
+  assert.equal(of('model_verbosity').setTo, 'low')
+  assert.equal(of('model_verbosity').widget, 'choose_one')
+  assert.equal(of('hide_agent_reasoning').widget, 'toggle')
+  assert.equal(of('hide_agent_reasoning').setTo, true)
+  assert.equal(of('model_context_window').widget, 'number')
+  assert.equal(of('model_context_window').setTo, 1000)
+  assert.equal(of('notify').widget, 'readonly')
+  assert.equal(of('notify').condition, 'opaque')
+  assert.equal(of('notify').setTo, undefined)
+  assert.equal(of('history').widget, 'readonly')
+  assert.equal(of('mcp_servers').widget, 'jump')
+  assert.equal(of('mcp_servers').page, 'tool_server')
 })
 
 test('Codex: a value’s bytes change, comments stay, a number and a boolean too, and a key can be taken out', async () => {
   const text = '# mine\nmodel_verbosity = "low" # note\nhide_agent_reasoning = true\nmodel_context_window = 1000\n\n[history]\npersistence = "none"\n'
   let hash = toml(text)
-  hash = (await set('model_verbosity', 'high', hash, false, 'codex')).hash!
+  hash = (await set('model_verbosity', 'high', hash, false, 'codex')).digest!
   assert.equal(readFileSync(codexFile, 'utf8'), text.replace('"low"', '"high"'))
-  hash = (await set('hide_agent_reasoning', false, hash, false, 'codex')).hash!
-  hash = (await set('model_context_window', 2000, hash, false, 'codex')).hash!
-  hash = (await set('tool_output_token_limit', 5, hash, false, 'codex')).hash!
+  hash = (await set('hide_agent_reasoning', false, hash, false, 'codex')).digest!
+  hash = (await set('model_context_window', 2000, hash, false, 'codex')).digest!
+  hash = (await set('tool_output_token_limit', 5, hash, false, 'codex')).digest!
   const now = readFileSync(codexFile, 'utf8')
   assert.ok(now.includes('hide_agent_reasoning = false\nmodel_context_window = 2000\ntool_output_token_limit = 5\n\n[history]'), now)
-  hash = (await set('model_context_window', null, hash, false, 'codex')).hash!
+  hash = (await set('model_context_window', null, hash, false, 'codex')).digest!
   assert.ok(!readFileSync(codexFile, 'utf8').includes('model_context_window'))
   assert.ok(readFileSync(codexFile, 'utf8').includes('# mine\n'))
   assert.ok(readFileSync(codexFile, 'utf8').includes('persistence = "none"'))
@@ -666,18 +666,18 @@ test('Codex: a value’s bytes change, comments stay, a number and a boolean too
 test('Codex: permissive values stay refused and not offered, a file holding one shows it, loosening confirms, Undo won’t put it back', async () => {
   const hash = toml('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n')
   const policy = await row('approval_policy', 'codex')
-  assert.equal(policy.value, 'never')
-  assert.deepEqual(policy.of.map((c: any) => c.value), ['on-request'])
+  assert.equal(policy.setTo, 'never')
+  assert.deepEqual(policy.choicesList.map((c: any) => c.setTo), ['on-request'])
   const sandbox = await row('sandbox_mode', 'codex')
-  assert.equal(sandbox.value, 'danger-full-access')
-  assert.deepEqual(sandbox.of.map((c: any) => c.value), ['read-only', 'workspace-write'])
+  assert.equal(sandbox.setTo, 'danger-full-access')
+  assert.deepEqual(sandbox.choicesList.map((c: any) => c.setTo), ['read-only', 'workspace-write'])
   await refusal(set('approval_policy', 'never', sha('x'), true, 'codex'), 'file_changed')
   await refusal(set('approval_policy', 'untrusted', hash, true, 'codex'), 'value_not_allowed')
   const r = await set('sandbox_mode', 'read-only', hash, false, 'codex')
   assert.equal(r.undo, null)
-  await refusal(Promise.resolve().then(() => undoFormChange({ agent: 'codex', expected: r.hash, confirm: true }, dirs)), 'undo_refused')
-  await refusal(set('sandbox_mode', 'workspace-write', r.hash, false, 'codex'), 'confirm_needed')
-  await refusal(set('sandbox_mode', 'danger-full-access', r.hash, true, 'codex'), 'value_not_allowed')
+  await refusal(Promise.resolve().then(() => undoFormChange({ engine: 'codex', expected: r.digest, sure: true }, dirs)), 'undo_refused')
+  await refusal(set('sandbox_mode', 'workspace-write', r.digest, false, 'codex'), 'confirm_needed')
+  await refusal(set('sandbox_mode', 'danger-full-access', r.digest, true, 'codex'), 'value_not_allowed')
 })
 
 test('Codex: what runs or reaches out asks, tables are refused, what has its own screen too, and made-up keys aren’t taken', async () => {
@@ -688,35 +688,35 @@ test('Codex: what runs or reaches out asks, tables are refused, what has its own
   await refusal(set('hooks', {}, hash, true, 'codex'), 'read_only_here')
   await refusal(set('mcp_servers', {}, hash, true, 'codex'), 'own_screen')
   await refusal(set('madeUp', 'x', hash, true, 'codex'), 'key_not_editable')
-  await refusal(set('model_context_window', 'many', hash, false, 'codex'), 'bad_value')
+  await refusal(set('model_context_window', 'many', hash, false, 'codex'), 'setting_wrong')
   await refusal(set('hide_agent_reasoning', { a: 1 }, hash, false, 'codex'), 'value_not_allowed')
 })
 
 test('Codex: the model comes from Codex’s own list, and nothing else', async () => {
   const hash = toml('')
   const r = await row('model', 'codex', models)
-  assert.deepEqual(r.of, [{ value: 'gpt-x', label: 'GPT X', asks: null }])
+  assert.deepEqual(r.choicesList, [{ setTo: 'gpt-x', caption: 'GPT X', wantsConfirm: null }])
   await refusal(set('model', 'other', hash, false, 'codex'), 'value_not_allowed')
-  assert.equal((await set('model', 'gpt-x', hash, false, 'codex')).changed, true)
-  assert.equal((await row('model', 'codex', models)).applies, 'new_threads')
+  assert.equal((await set('model', 'gpt-x', hash, false, 'codex')).altered, true)
+  assert.equal((await row('model', 'codex', models)).takesEffect, 'new_threads')
   const again = sha(readFileSync(codexFile, 'utf8'))
-  await refusal(changeFormSetting({ agent: 'codex', key: 'model', value: 'other', expected: again }, noModels, dirs), 'models_unavailable')
+  await refusal(changeFormSetting({ engine: 'codex', field: 'model', setTo: 'other', expected: again }, noModels, dirs), 'models_unavailable')
 })
 
 test('Claude Code: its model is a pick of its own /model list, never free text, and taking it out is Claude Code’s default', async () => {
   const perAgent = async (agent: string) => (agent === 'claude' ? [{ value: 'opus', name: 'Opus 5.5' }, { value: 'sonnet[1m]', name: 'Sonnet 5.5 (1M)' }] : [{ value: 'gpt-x', name: 'GPT X' }])
   const hash = put('{"model":"haiku","verbose":true}')
-  const r = (await settingsForm('claude', perAgent, dirs)).rows.find((x: any) => x.key === 'model')!
-  assert.equal(r.control, 'pick')
-  assert.equal(r.value, 'haiku')
+  const r = (await settingsForm('claude', perAgent, dirs)).fields.find((x: any) => x.field === 'model')!
+  assert.equal(r.widget, 'choose_one')
+  assert.equal(r.setTo, 'haiku')
   assert.equal(r.removable, true)
-  assert.deepEqual(r.of, [{ value: 'opus', label: 'Opus 5.5', asks: null }, { value: 'sonnet[1m]', label: 'Sonnet 5.5 (1M)', asks: null }])
-  for (const value of ['gpt-x', 'my-own-model', 'opus ', 7]) await refusal(changeFormSetting({ agent: 'claude', key: 'model', value, expected: hash }, perAgent, dirs), 'value_not_allowed')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'model', value: 'opus', expected: hash }, noModels, dirs), 'models_unavailable')
+  assert.deepEqual(r.choicesList, [{ setTo: 'opus', caption: 'Opus 5.5', wantsConfirm: null }, { setTo: 'sonnet[1m]', caption: 'Sonnet 5.5 (1M)', wantsConfirm: null }])
+  for (const value of ['gpt-x', 'my-own-model', 'opus ', 7]) await refusal(changeFormSetting({ engine: 'claude', field: 'model', setTo: value, expected: hash }, perAgent, dirs), 'value_not_allowed')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'model', setTo: 'opus', expected: hash }, noModels, dirs), 'models_unavailable')
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"model":"haiku","verbose":true}')
-  const c = await changeFormSetting({ agent: 'claude', key: 'model', value: 'sonnet[1m]', expected: hash }, perAgent, dirs)
+  const c = await changeFormSetting({ engine: 'claude', field: 'model', setTo: 'sonnet[1m]', expected: hash }, perAgent, dirs)
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"model":"sonnet[1m]","verbose":true}')
-  await changeFormSetting({ agent: 'claude', key: 'model', value: null, expected: c.hash }, noModels, dirs)
+  await changeFormSetting({ engine: 'claude', field: 'model', setTo: null, expected: c.digest }, noModels, dirs)
   assert.equal(readFileSync(claudeFile, 'utf8'), '{"verbose":true}')
 })
 
@@ -726,8 +726,8 @@ test('Codex: a token as a plain value is masked, kept, and never written as the 
   const hash = toml(text)
   const r = await row('openai_base_url', 'codex')
   assert.ok(!JSON.stringify(r).includes(token))
-  assert.ok(r.hidden >= 1)
-  assert.equal((await set('openai_base_url', PLACEHOLDER, hash, true, 'codex')).changed, false)
+  assert.ok(r.notShown >= 1)
+  assert.equal((await set('openai_base_url', PLACEHOLDER, hash, true, 'codex')).altered, false)
   assert.equal(readFileSync(codexFile, 'utf8'), text)
 })
 
@@ -735,24 +735,24 @@ test('Codex: a key it doesn’t know in the file: its name at most, and read-onl
   const hash = toml('later_key = "x"\n')
   const r = await row('later_key', 'codex')
   assert.equal(r.notInSchema, true)
-  assert.equal(r.control, 'readonly')
-  assert.equal(r.value, undefined)
+  assert.equal(r.widget, 'readonly')
+  assert.equal(r.setTo, undefined)
   await refusal(set('later_key', 'y', hash, true, 'codex'), 'key_not_editable')
 })
 
 test('Codex: Undo goes back byte for byte', async () => {
   const text = '# keep\nmodel_verbosity = "low"\n'
   const r = await set('model_verbosity', 'high', toml(text), false, 'codex')
-  assert.deepEqual(r.undo, { key: 'model_verbosity', asks: false })
-  undoFormChange({ agent: 'codex', expected: r.hash }, dirs)
+  assert.deepEqual(r.undo, { field: 'model_verbosity', wantsConfirm: false })
+  undoFormChange({ engine: 'codex', expected: r.digest }, dirs)
   assert.equal(readFileSync(codexFile, 'utf8'), text)
 })
 
 test('bad requests stop before anything', async () => {
-  await refusal(changeFormSetting(null, models, dirs), 'bad_request')
-  await refusal(changeFormSetting({ agent: 'nope', key: 'a', value: 1, expected: null }, models, dirs), 'bad_agent')
-  await refusal(changeFormSetting({ agent: 'claude', value: 1, expected: null }, models, dirs), 'bad_request')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'a', expected: null }, models, dirs), 'bad_value')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'a', value: 'x'.repeat(300 * 1024), expected: null }, models, dirs), 'bad_value')
-  await refusal(changeFormSetting({ agent: 'claude', key: 'a', value: 1 }, models, dirs), 'bad_expected')
+  await refusal(changeFormSetting(null, models, dirs), 'malformed_request')
+  await refusal(changeFormSetting({ engine: 'nope', field: 'a', setTo: 1, expected: null }, models, dirs), 'unknown_engine')
+  await refusal(changeFormSetting({ engine: 'claude', setTo: 1, expected: null }, models, dirs), 'malformed_request')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'a', expected: null }, models, dirs), 'setting_wrong')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'a', setTo: 'x'.repeat(300 * 1024), expected: null }, models, dirs), 'setting_wrong')
+  await refusal(changeFormSetting({ engine: 'claude', field: 'a', setTo: 1 }, models, dirs), 'bad_expected')
 })
