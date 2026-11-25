@@ -40,7 +40,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -74,93 +74,93 @@ createInterface({ input: process.stdin }).on('line', (l) => {
 const marks = () => (existsSync(MARKS) ? readFileSync(MARKS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const text = await r.text()
   assert.ok(!text.includes(SECRET), `a secret reached the phone from ${path}: ${text}`)
   return { status: r.status, body: JSON.parse(text) as any }
 }
-const q = (o: Record<string, string>) => `?${new URLSearchParams({ agent: 'claude', ...o })}`
-const list = async () => (await call('GET', `/v1/agents/mcp${q({})}`)).body
+const q = (o: Record<string, string>) => `?${new URLSearchParams({ engine: 'claude', ...o })}`
+const list = async () => (await call('GET', `/api/engines/tool-servers${q({})}`)).body
 const status = async (folder = 'home') => {
-  const r = await call('GET', `/v1/agents/mcp/status${q({ folder, fresh: '1' })}`)
+  const r = await call('GET', `/api/engines/tool-servers/health${q({ directory: folder, recheck: '1' })}`)
   assert.equal(r.status, 200, JSON.stringify(r.body))
-  return Object.fromEntries(r.body.servers.map((s: any) => [s.name, s])) as Record<string, any>
+  return Object.fromEntries(r.body.connectors.map((s: any) => [s.handle, s])) as Record<string, any>
 }
-const page = async (name: string, scope: string, folder?: string) => (await call('GET', `/v1/agents/mcp/server${q({ name, scope, ...(folder ? { folder } : {}) })}`)).body
+const page = async (name: string, scope: string, folder?: string) => (await call('GET', `/api/engines/tool-servers/one${q({ handle: name, reach: scope, ...(folder ? { directory: folder } : {}) })}`)).body
 const config = () => JSON.parse(readFileSync(join(CLAUDE, '.claude.json'), 'utf8'))
 const cli = (cwd: string, ...args: string[]) => execFileSync(bin, args, { cwd, encoding: 'utf8', env: process.env })
 
-const stdioForm = { agent: 'claude', transport: 'stdio', command: process.execPath, args: [SERVER, 'one', '--token', SECRET], env: [{ name: 'API_TOKEN', value: SECRET }] }
+const stdioForm = { engine: 'claude', connectVia: 'stdio', launcher: process.execPath, arguments: [SERVER, 'one', '--token', SECRET], variables: [{ handle: 'API_TOKEN', setTo: SECRET }] }
 
 test('add a stdio server to the user\'s scope: refused without the check, then running, its secrets never back', { skip, timeout: 120_000 }, async () => {
-  const refused = await call('POST', '/v1/agents/mcp/servers', { ...stdioForm, scope: 'user', name: 'tiny' })
+  const refused = await call('POST', '/api/engines/tool-servers', { ...stdioForm, reach: 'user', handle: 'tiny' })
   assert.equal(refused.status, 403)
-  assert.equal(refused.body.error.code, 'confirm_run')
-  const r = await call('POST', '/v1/agents/mcp/servers', { ...stdioForm, scope: 'user', name: 'tiny', confirmRun: true })
+  assert.equal(refused.body.refusal.cause, 'confirm_run')
+  const r = await call('POST', '/api/engines/tool-servers', { ...stdioForm, reach: 'user', handle: 'tiny', confirmRun: true })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.equal(config().mcpServers.tiny.env.API_TOKEN, SECRET)
   assert.deepEqual(config().mcpServers.tiny.args.slice(1), ['one', '--token', SECRET])
 
   const l = await list()
-  assert.ok(l.servers.some((s: any) => s.name === 'tiny' && s.scope === 'user' && s.transport === 'stdio'))
-  assert.equal(l.undo.op, 'add')
+  assert.ok(l.connectors.some((s: any) => s.handle === 'tiny' && s.reach === 'user' && s.connectVia === 'stdio'))
+  assert.equal(l.undo.operation, 'insert')
   const p = await page('tiny', 'user')
   assert.deepEqual(p.envNames, ['API_TOKEN'])
-  assert.deepEqual(p.args.slice(1), ['one', '--token', '•••'])
+  assert.deepEqual(p.arguments.slice(1), ['one', '--token', '•••'])
 
   const live = await status()
-  assert.equal(live.tiny.status, 'connected', JSON.stringify(live.tiny))
-  assert.equal(live.tiny.source, 'user')
-  assert.deepEqual(live.tiny.tools.map((t: any) => t.name), ['echo', 'wipe'])
-  assert.equal(live.tiny.tools[0].readOnly, true)
+  assert.equal(live.tiny.standing, 'linked', JSON.stringify(live.tiny))
+  assert.equal(live.tiny.comesFrom, 'user')
+  assert.deepEqual(live.tiny.functions.map((t: any) => t.handle), ['echo', 'wipe'])
+  assert.equal(live.tiny.functions[0].sideEffectFree, true)
   // It really got its env: the server notes it.
   assert.equal(marks().at(-1).token, SECRET)
 
-  const tools = (await call('GET', `/v1/agents/mcp/tools${q({ name: 'tiny', scope: 'user' })}`)).body
+  const tools = (await call('GET', `/api/engines/tool-servers/tool-list${q({ handle: 'tiny', reach: 'user' })}`)).body
   assert.equal(tools.whyNot, undefined)
-  assert.equal(tools.tools[0].description, 'Says back what it is sent.')
-  assert.deepEqual(tools.tools[0].params.map((x: any) => [x.name, x.required]), [['text', true]])
+  assert.equal(tools.functions[0].about, 'Says back what it is sent.')
+  assert.deepEqual(tools.functions[0].inputs.map((x: any) => [x.handle, x.mandatory]), [['text', true]])
 })
 
 test('disable, enable and reconnect go through Claude Code\'s own writer, per folder', { skip, timeout: 120_000 }, async () => {
-  const off = await call('POST', '/v1/agents/mcp/toggle', { agent: 'claude', name: 'tiny', folder: 'home', enabled: false })
+  const off = await call('POST', '/api/engines/tool-servers/switch-on-off', { engine: 'claude', handle: 'tiny', directory: 'home', isOn: false })
   assert.equal(off.status, 200, JSON.stringify(off.body))
   assert.ok(config().projects[process.env.HOME!].disabledMcpServers.includes('tiny'))
   const before = marks().length
-  assert.equal((await status()).tiny.status, 'disabled')
-  assert.equal((await call('GET', `/v1/agents/mcp/tools${q({ name: 'tiny', scope: 'user' })}`)).body.whyNot, 'disabled')
+  assert.equal((await status()).tiny.standing, 'disabled')
+  assert.equal((await call('GET', `/api/engines/tool-servers/tool-list${q({ handle: 'tiny', reach: 'user' })}`)).body.whyNot, 'disabled')
   assert.equal(marks().length, before, 'an off server was started')
   assert.match(cli(process.env.HOME!, 'mcp', 'get', 'tiny'), /Disabled/i)
-  const on = await call('POST', '/v1/agents/mcp/toggle', { agent: 'claude', name: 'tiny', folder: 'home', enabled: true })
+  const on = await call('POST', '/api/engines/tool-servers/switch-on-off', { engine: 'claude', handle: 'tiny', directory: 'home', isOn: true })
   assert.equal(on.status, 200)
   assert.ok(!config().projects[process.env.HOME!].disabledMcpServers.includes('tiny'))
-  assert.equal((await status()).tiny.status, 'connected')
-  const again = await call('POST', '/v1/agents/mcp/reconnect', { agent: 'claude', name: 'tiny', folder: 'home' })
+  assert.equal((await status()).tiny.standing, 'linked')
+  const again = await call('POST', '/api/engines/tool-servers/relink', { engine: 'claude', handle: 'tiny', directory: 'home' })
   assert.equal(again.status, 200)
-  assert.equal(again.body.server.status, 'connected')
+  assert.equal(again.body.connector.standing, 'linked')
 })
 
 test('edit keeps what the form sent back masked or kept, and Undo puts the old entry back', { skip, timeout: 120_000 }, async () => {
   const p = await page('tiny', 'user')
-  const r = await call('PUT', '/v1/agents/mcp/servers', { agent: 'claude', scope: 'user', name: 'tiny', transport: 'stdio', command: p.command, args: [p.args[0], 'two', '--token', '•••'], env: [{ name: 'API_TOKEN', keep: true }, { name: 'EXTRA', value: 'x' }], expected: p.hash, confirmRun: true })
+  const r = await call('PUT', '/api/engines/tool-servers', { engine: 'claude', reach: 'user', handle: 'tiny', connectVia: 'stdio', launcher: p.launcher, arguments: [p.arguments[0], 'two', '--token', '•••'], variables: [{ handle: 'API_TOKEN', retain: true }, { handle: 'EXTRA', setTo: 'x' }], expected: p.digest, confirmRun: true })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   const e = config().mcpServers.tiny
   assert.deepEqual(e.args.slice(1), ['two', '--token', SECRET])
   assert.deepEqual(e.env, { API_TOKEN: SECRET, EXTRA: 'x' })
-  assert.equal((await status()).tiny.status, 'connected')
+  assert.equal((await status()).tiny.standing, 'linked')
   assert.equal(marks().at(-1).label, 'two')
 
   // An old version's hash is refused.
-  const stale = await call('PUT', '/v1/agents/mcp/servers', { agent: 'claude', scope: 'user', name: 'tiny', transport: 'stdio', command: 'x', expected: p.hash, confirmRun: true })
+  const stale = await call('PUT', '/api/engines/tool-servers', { engine: 'claude', reach: 'user', handle: 'tiny', connectVia: 'stdio', launcher: 'x', expected: p.digest, confirmRun: true })
   assert.equal(stale.status, 409)
-  assert.equal(stale.body.error.code, 'file_changed')
+  assert.equal(stale.body.refusal.cause, 'file_changed')
 
   const l = await list()
-  assert.equal(l.undo.op, 'edit')
+  assert.equal(l.undo.operation, 'reword')
   assert.equal(l.undo.needsCheck, true)
-  assert.ok(l.undo.command.includes('one --token •••'))
-  assert.equal((await call('POST', '/v1/agents/mcp/undo', { agent: 'claude' })).body.error.code, 'confirm_run')
-  assert.equal((await call('POST', '/v1/agents/mcp/undo', { agent: 'claude', confirmRun: true })).status, 200)
+  assert.ok(l.undo.launcher.includes('one --token •••'))
+  assert.equal((await call('POST', '/api/engines/tool-servers/revert', { engine: 'claude' })).body.refusal.cause, 'confirm_run')
+  assert.equal((await call('POST', '/api/engines/tool-servers/revert', { engine: 'claude', confirmRun: true })).status, 200)
   assert.deepEqual(config().mcpServers.tiny.args.slice(1), ['one', '--token', SECRET])
   assert.deepEqual(config().mcpServers.tiny.env, { API_TOKEN: SECRET })
 })
@@ -172,61 +172,61 @@ test('a project\'s server: added, not started until approved, and only once the 
   const known = { ...config(), projects: { ...config().projects, [app]: { hasTrustDialogAccepted: false } } }
   writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify(known))
   const folder = folderId(app)
-  const added = await call('POST', '/v1/agents/mcp/servers', { agent: 'claude', transport: 'stdio', command: process.execPath, args: [SERVER, 'project'], scope: 'project', folder, name: 'shared', confirmRun: true })
+  const added = await call('POST', '/api/engines/tool-servers', { engine: 'claude', connectVia: 'stdio', launcher: process.execPath, arguments: [SERVER, 'project'], reach: 'project', directory: folder, handle: 'shared', confirmRun: true })
   assert.equal(added.status, 200, JSON.stringify(added.body))
   assert.ok(JSON.parse(readFileSync(join(app, '.mcp.json'), 'utf8')).mcpServers.shared)
-  assert.equal((await page('shared', 'project', folder)).approval, 'pending')
+  assert.equal((await page('shared', 'project', folder)).permit, 'awaiting')
   const before = marks().filter((m) => m.label === 'project').length
   const live = await status(folder)
-  assert.equal(live.shared.status, 'waiting')
-  assert.equal(live.tiny.status, 'connected')
+  assert.equal(live.shared.standing, 'queued_up')
+  assert.equal(live.tiny.standing, 'linked')
   assert.equal(marks().filter((m) => m.label === 'project').length, before, 'a server nobody approved was started')
-  assert.equal((await call('GET', `/v1/agents/mcp/tools${q({ name: 'shared', scope: 'project', folder })}`)).body.whyNot, 'approval')
+  assert.equal((await call('GET', `/api/engines/tool-servers/tool-list${q({ handle: 'shared', reach: 'project', directory: folder })}`)).body.whyNot, 'permit')
 
-  assert.equal((await call('POST', '/v1/agents/mcp/approval', { agent: 'claude', name: 'shared', folder, approved: true })).body.error.code, 'confirm_run')
-  assert.equal((await call('POST', '/v1/agents/mcp/approval', { agent: 'claude', name: 'shared', folder, approved: true, confirmRun: true })).body.error.code, 'not_trusted')
+  assert.equal((await call('POST', '/api/engines/tool-servers/trust', { engine: 'claude', handle: 'shared', directory: folder, approved: true })).body.refusal.cause, 'confirm_run')
+  assert.equal((await call('POST', '/api/engines/tool-servers/trust', { engine: 'claude', handle: 'shared', directory: folder, approved: true, confirmRun: true })).body.refusal.cause, 'not_trusted')
   // The owner accepted the question in a session there.
   const trusted = config()
   trusted.projects[app].hasTrustDialogAccepted = true
   writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify(trusted))
-  assert.equal((await call('POST', '/v1/agents/mcp/approval', { agent: 'claude', name: 'shared', folder, approved: true, confirmRun: true })).status, 200)
+  assert.equal((await call('POST', '/api/engines/tool-servers/trust', { engine: 'claude', handle: 'shared', directory: folder, approved: true, confirmRun: true })).status, 200)
   assert.deepEqual(JSON.parse(readFileSync(join(app, '.claude', 'settings.local.json'), 'utf8')).enabledMcpjsonServers, ['shared'])
   assert.match(cli(app, 'mcp', 'get', 'shared'), /Connected/, 'Claude Code itself agrees it is approved')
-  assert.equal((await page('shared', 'project', folder)).approval, 'approved')
-  assert.equal((await status(folder)).shared.status, 'connected')
+  assert.equal((await page('shared', 'project', folder)).permit, 'approved')
+  assert.equal((await status(folder)).shared.standing, 'linked')
 
-  assert.equal((await call('POST', '/v1/agents/mcp/approval', { agent: 'claude', name: 'shared', folder, approved: false })).status, 200)
+  assert.equal((await call('POST', '/api/engines/tool-servers/trust', { engine: 'claude', handle: 'shared', directory: folder, approved: false })).status, 200)
   assert.match(cli(app, 'mcp', 'get', 'shared'), /Rejected/)
-  assert.equal((await status(folder)).shared.status, 'rejected')
+  assert.equal((await status(folder)).shared.standing, 'turned_down')
 
-  assert.equal((await call('POST', '/v1/agents/mcp/reset-choices', { agent: 'claude', folder })).status, 200)
-  assert.equal((await page('shared', 'project', folder)).approval, 'pending')
+  assert.equal((await call('POST', '/api/engines/tool-servers/forget-trust', { engine: 'claude', directory: folder })).status, 200)
+  assert.equal((await page('shared', 'project', folder)).permit, 'awaiting')
   assert.match(cli(app, 'mcp', 'get', 'shared'), /Pending approval/)
 })
 
 test('a local server, and remove with Undo', { skip, timeout: 120_000 }, async () => {
   const app = join(scratch, 'app')
   const folder = folderId(app)
-  const added = await call('POST', '/v1/agents/mcp/servers', { agent: 'claude', transport: 'http', url: `https://mcp.example.invalid/m?key=${SECRET}`, headers: [{ name: 'Authorization', value: `Bearer ${SECRET}` }], scope: 'local', folder, name: 'webby' })
+  const added = await call('POST', '/api/engines/tool-servers', { engine: 'claude', connectVia: 'http', link: `https://mcp.example.invalid/m?key=${SECRET}`, headers: [{ handle: 'Authorization', setTo: `Bearer ${SECRET}` }], reach: 'local', directory: folder, handle: 'webby' })
   assert.equal(added.status, 200, JSON.stringify(added.body))
   assert.equal(config().projects[app].mcpServers.webby.headers.Authorization, `Bearer ${SECRET}`)
   const p = await page('webby', 'local', folder)
   assert.deepEqual(p.headerNames, ['Authorization'])
-  assert.equal(p.url, 'https://mcp.example.invalid/m?key=•••')
+  assert.equal(p.link, 'https://mcp.example.invalid/m?key=•••')
   // The form sends the masked URL and a kept header back: nothing lost.
-  const same = await call('PUT', '/v1/agents/mcp/servers', { agent: 'claude', transport: 'http', url: p.url, headers: [{ name: 'Authorization', keep: true }, { name: 'X-More', value: 'y' }], scope: 'local', folder, name: 'webby', expected: p.hash })
+  const same = await call('PUT', '/api/engines/tool-servers', { engine: 'claude', connectVia: 'http', link: p.link, headers: [{ handle: 'Authorization', retain: true }, { handle: 'X-More', setTo: 'y' }], reach: 'local', directory: folder, handle: 'webby', expected: p.digest })
   assert.equal(same.status, 200, JSON.stringify(same.body))
   assert.equal(config().projects[app].mcpServers.webby.url, `https://mcp.example.invalid/m?key=${SECRET}`)
   assert.equal(config().projects[app].mcpServers.webby.headers.Authorization, `Bearer ${SECRET}`)
 
   const now = await page('webby', 'local', folder)
-  assert.equal((await call('POST', '/v1/agents/mcp/servers/remove', { agent: 'claude', scope: 'local', folder, name: 'webby', expected: 'old' })).body.error.code, 'file_changed')
-  assert.equal((await call('POST', '/v1/agents/mcp/servers/remove', { agent: 'claude', scope: 'local', folder, name: 'webby', expected: now.hash })).status, 200)
+  assert.equal((await call('POST', '/api/engines/tool-servers/drop', { engine: 'claude', reach: 'local', directory: folder, handle: 'webby', expected: 'old' })).body.refusal.cause, 'file_changed')
+  assert.equal((await call('POST', '/api/engines/tool-servers/drop', { engine: 'claude', reach: 'local', directory: folder, handle: 'webby', expected: now.digest })).status, 200)
   assert.equal(config().projects[app].mcpServers.webby, undefined)
   const l = await list()
-  assert.equal(l.undo.op, 'remove')
+  assert.equal(l.undo.operation, 'drop')
   assert.equal(l.undo.needsCheck, false)
-  assert.equal((await call('POST', '/v1/agents/mcp/undo', { agent: 'claude' })).status, 200)
+  assert.equal((await call('POST', '/api/engines/tool-servers/revert', { engine: 'claude' })).status, 200)
   assert.equal(config().projects[app].mcpServers.webby.headers.Authorization, `Bearer ${SECRET}`)
   // The undo record holds an entry whole, so it's kept as a settings backup is.
   assert.equal(existsSync(backupDir()), true)
@@ -270,26 +270,26 @@ test('OAuth: sign in from the phone against a local authorization server, then s
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
   const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`
   try {
-    const added = await call('POST', '/v1/agents/mcp/servers', { agent: 'claude', transport: 'http', url: `${base}/mcp`, scope: 'user', name: 'webauth' })
+    const added = await call('POST', '/api/engines/tool-servers', { engine: 'claude', connectVia: 'http', link: `${base}/mcp`, reach: 'user', handle: 'webauth' })
     assert.equal(added.status, 200, JSON.stringify(added.body))
-    assert.equal((await status()).webauth.status, 'needs-auth')
-    assert.equal((await call('GET', `/v1/agents/mcp/tools${q({ name: 'webauth', scope: 'user' })}`)).body.whyNot, 'needs_auth')
+    assert.equal((await status()).webauth.standing, 'needs-auth')
+    assert.equal((await call('GET', `/api/engines/tool-servers/tool-list${q({ handle: 'webauth', reach: 'user' })}`)).body.whyNot, 'needs_auth')
 
-    const start = await call('POST', '/v1/agents/mcp/login', { agent: 'claude', name: 'webauth', folder: 'home' })
+    const start = await call('POST', '/api/engines/tool-servers/signin', { engine: 'claude', handle: 'webauth', directory: 'home' })
     assert.equal(start.status, 200, JSON.stringify(start.body))
-    assert.equal(start.body.done, false)
-    assert.ok(start.body.url.startsWith(`${base}/authorize`), start.body.url)
+    assert.equal(start.body.finished, false)
+    assert.ok(start.body.link.startsWith(`${base}/authorize`), start.body.link)
     // The browser on the phone: it signs in, and is sent to an address it can't open. That address gets pasted.
-    const page = await fetch(start.body.url, { redirect: 'manual' })
+    const page = await fetch(start.body.link, { redirect: 'manual' })
     const address = page.headers.get('location')!
     assert.match(address, /^http:\/\/(localhost|127\.0\.0\.1)/)
-    assert.equal((await call('POST', '/v1/agents/mcp/login/finish', { agent: 'claude', login: start.body.login, address: 'https://evil.example/?code=x' })).body.error.code, 'bad_address')
-    const done = await call('POST', '/v1/agents/mcp/login/finish', { agent: 'claude', login: start.body.login, address })
+    assert.equal((await call('POST', '/api/engines/tool-servers/signin/complete', { engine: 'claude', signinFlow: start.body.signinFlow, ip: 'https://evil.example/?code=x' })).body.refusal.cause, 'bad_address')
+    const done = await call('POST', '/api/engines/tool-servers/signin/complete', { engine: 'claude', signinFlow: start.body.signinFlow, ip: address })
     assert.equal(done.status, 200, JSON.stringify(done.body))
-    assert.equal((await status()).webauth.status, 'connected')
+    assert.equal((await status()).webauth.standing, 'linked')
 
-    assert.equal((await call('POST', '/v1/agents/mcp/logout', { agent: 'claude', name: 'webauth', folder: 'home' })).status, 200)
-    assert.equal((await status()).webauth.status, 'needs-auth')
+    assert.equal((await call('POST', '/api/engines/tool-servers/signout', { engine: 'claude', handle: 'webauth', directory: 'home' })).status, 200)
+    assert.equal((await status()).webauth.standing, 'needs-auth')
   } finally {
     srv.closeAllConnections()
     srv.close()
