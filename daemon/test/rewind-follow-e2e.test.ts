@@ -76,10 +76,10 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.id === id) as any
-const events = async (id: string) => ((await call('GET', `/v1/sessions/${id}/events`)).json?.events ?? []) as any[]
-const said = async (id: string) => (await events(id)).filter((e) => e.kind === 'user' || e.kind === 'assistant').map((e) => `${e.kind}: ${e.text}`)
-const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.cwd, id)
+const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
+const said = async (id: string) => (await events(id)).filter((e) => e.category === 'user' || e.category === 'assistant').map((e) => `${e.category}: ${e.content}`)
+const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
 const replied = (id: string, words: string) => existsSync(fileOf(id)) && readFileSync(fileOf(id), 'utf8').includes(`Answer to: ${T} ${words}`)
 const screen = async (term: string) => (await termScreen(term))?.text ?? ''
 async function onScreen(term: string, what: string | RegExp, ms = 20_000): Promise<string> {
@@ -97,15 +97,15 @@ async function onScreen(term: string, what: string | RegExp, ms = 20_000): Promi
 async function idle(id: string): Promise<void> {
   await until(`${id.slice(0, 8)} at rest`, () => {
     scanTerms()
-    return termOf(id) != null && view(id)?.state === 'idle'
+    return termOf(id) != null && view(id)?.condition === 'resting'
   })
   await sleep(600)
 }
 /** A session with these messages, each answered, typed into its shared terminal. */
 async function session(words: string[]): Promise<{ id: string; term: string }> {
-  const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt: `${T} ${words[0]}`, permissionMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `${T} ${words[0]}`, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until(`${words[0]}: its reply`, () => replied(id, words[0]))
   await idle(id)
   for (const w of words.slice(1)) {
@@ -138,8 +138,8 @@ let b = { id: '', term: '' }
 test('/rewind in the terminal: the card shows the conversation the terminal is in, never the other session’s', { skip, timeout: 240_000 }, async () => {
   a = await session(['alpha one', 'alpha two', 'alpha three'])
   b = await session(['bravo one', 'bravo two'])
-  const title = view(a.id).title
-  const before = (await events(a.id)).map((e) => e.id)
+  const title = view(a.id).heading
+  const before = (await events(a.id)).map((e) => e.ref)
 
   // Claude Code's own rewind: back to before "alpha two", the conversation only.
   await command(a.term, '/rewind')
@@ -166,9 +166,9 @@ test('/rewind in the terminal: the card shows the conversation the terminal is i
   assert.deepEqual(await said(a.id), [`user: ${T} alpha one`, `assistant: Answer to: ${T} alpha one`, `user: ${T} alpha after rewind`, `assistant: Answer to: ${T} alpha after rewind`])
   const gone = before.slice(2)
   assert.equal(gone.length, 4, 'alpha two and three, and their replies')
-  for (const id of gone) assert.ok(feed.some((m) => m.t === 'event.removed' && m.sessionId === a.id && m.id === id), `${id} taken back from clients`)
-  assert.equal(view(a.id).title, title, 'the title stays')
-  assert.equal(view(a.id).lastText, `Answer to: ${T} alpha after rewind`)
+  for (const id of gone) assert.ok(feed.some((m) => m.topic === 'post.gone' && m.chatRef === a.id && m.ref === id), `${id} taken back from clients`)
+  assert.equal(view(a.id).heading, title, 'the title stays')
+  assert.equal(view(a.id).latestWords, `Answer to: ${T} alpha after rewind`)
   assert.ok(!JSON.stringify(await events(a.id)).includes('bravo'), 'nothing of the other session')
   assert.deepEqual(await said(b.id), [`user: ${T} bravo one`, `assistant: Answer to: ${T} bravo one`, `user: ${T} bravo two`, `assistant: Answer to: ${T} bravo two`], 'the other session as it was')
   // A restarted server reads the file the same way.
@@ -182,7 +182,7 @@ test('/clear, then /resume of the rewound session: the card goes to each convers
   let cleared = ''
   await until('the terminal runs a new session', () => {
     scanTerms()
-    cleared = hub.listSessions().find((s: any) => s.term?.id === a.term)?.id ?? ''
+    cleared = hub.listSessions().find((s: any) => s.tty?.ref === a.term)?.ref ?? ''
     return !!cleared && cleared !== a.id
   })
   await idle(cleared)
@@ -218,5 +218,5 @@ test('/clear, then /resume of the rewound session: the card goes to each convers
     `assistant: Answer to: ${T} alpha resumed`,
   ])
   assert.ok(!JSON.stringify(await events(a.id)).includes('bravo'))
-  assert.equal(view(cleared).term, null, 'the cleared session has no terminal now')
+  assert.equal(view(cleared).tty, null, 'the cleared session has no terminal now')
 })
