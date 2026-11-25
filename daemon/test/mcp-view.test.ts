@@ -42,7 +42,7 @@ before(async () => {
   close = startServers()
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
+      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
     } catch {}
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -60,7 +60,7 @@ beforeEach(() => {
   forgetTools()
 })
 
-const get = (path: string, token: string | null = TOKEN) => fetch(`http://127.0.0.1:${API}${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+const get = (path: string, token: string | null = TOKEN) => fetch(`http://127.0.0.1:${API}${path}`, { headers: token ? { authorization: `Bearer ${token}`, protocol: '2' } : { protocol: '2' } })
 const q = (o: Record<string, string>) => `?${new URLSearchParams(o)}`
 
 const PLANT = 'PLANTEDsecretValue0123456789abcdefABCDEF'
@@ -112,13 +112,13 @@ test('a setup says names, never values', () => {
   assert.ok(!JSON.stringify(s).includes(PLANT))
   assert.ok(!JSON.stringify(s).includes('never-sent'))
   assert.deepEqual(s.envNames, ['API_TOKEN', 'PATHY'])
-  assert.equal(s.transport, 'stdio')
-  assert.equal(s.args!.at(-1), 'plain')
+  assert.equal(s.connectVia, 'stdio')
+  assert.equal(s.arguments!.at(-1), 'plain')
   const h = setupOf({ type: 'http', url: `https://x.example/m?key=${PLANT}`, headers: { Authorization: `Bearer ${PLANT}`, [`sk-ant-api03-${PLANT}`]: 'x' }, oauth: { clientId: 'cid', callbackPort: 1234, clientSecret: PLANT }, timeout: 5000, headersHelper: `get --token ${PLANT}` })
   assert.deepEqual(h.headerNames, ['Authorization'])
-  assert.equal(h.hidden, 1)
+  assert.equal(h.notShown, 1)
   assert.deepEqual(h.oauth, { clientId: 'cid', callbackPort: 1234 })
-  assert.equal(h.timeout, 5000)
+  assert.equal(h.waitLimit, 5000)
   // A helper's a whole command line: the plain masks still hold for what looks random.
   assert.ok(!JSON.stringify(h).includes(PLANT))
 })
@@ -139,58 +139,58 @@ test('the list: each scope, its folder by id and base name, nothing started, no 
   useProbe(async () => {
     throw new Error('the list never starts anything')
   })
-  const r = await get(`/v1/agents/mcp${q({ agent: 'claude' })}`)
+  const r = await get(`/api/engines/tool-servers${q({ engine: 'claude' })}`)
   assert.equal(r.status, 200)
   const text = await r.text()
   assert.ok(!text.includes(PLANT))
   assert.ok(!text.includes(scratch), `a path left: ${text}`)
   assert.ok(!text.includes('owner@example.com'))
   const body = JSON.parse(text)
-  const by = Object.fromEntries(body.servers.map((s: any) => [`${s.scope}:${s.name}`, s]))
-  assert.deepEqual(by['user:globalOne'], { name: 'globalOne', scope: 'user', transport: 'stdio', summary: 'node' })
-  assert.equal(by['settings:fromSettings'].transport, 'stdio')
-  assert.equal(by['local:localOne'].folder, folderId(app))
-  assert.equal(by['local:localOne'].summary, 'sse.example.com')
-  assert.equal(by['project:shared'].approval, 'pending')
-  assert.equal(by['project:web'].summary, 'mcp.example.com')
-  assert.equal(body.folders[0].id, HOME_FOLDER)
-  assert.equal(body.folders[0].name, '~')
-  assert.ok(body.folders.some((f: any) => f.id === folderId(app)))
+  const by = Object.fromEntries(body.connectors.map((s: any) => [`${s.reach}:${s.handle}`, s]))
+  assert.deepEqual(by['user:globalOne'], { handle: 'globalOne', reach: 'user', connectVia: 'stdio', gist: 'node' })
+  assert.equal(by['config_file:fromSettings'].connectVia, 'stdio')
+  assert.equal(by['local:localOne'].directory, folderId(app))
+  assert.equal(by['local:localOne'].gist, 'sse.example.com')
+  assert.equal(by['project:shared'].permit, 'awaiting')
+  assert.equal(by['project:web'].gist, 'mcp.example.com')
+  assert.equal(body.directories[0].ref, HOME_FOLDER)
+  assert.equal(body.directories[0].handle, '~')
+  assert.ok(body.directories.some((f: any) => f.ref === folderId(app)))
 })
 
 test('a server\'s page: where, how, its hash; a value in no reply; refused ways in', async () => {
   const app = project('page')
   writeFileSync(join(app, '.mcp.json'), JSON.stringify({ mcpServers: { shared: planted } }))
   writeFileSync(CONFIG, JSON.stringify({ mcpServers: { globalOne: planted }, projects: { [app]: { mcpServers: { localOne: planted } } } }))
-  const page = async (o: Record<string, string>) => get(`/v1/agents/mcp/server${q({ agent: 'claude', ...o })}`)
+  const page = async (o: Record<string, string>) => get(`/api/engines/tool-servers/one${q({ engine: 'claude', ...o })}`)
   for (const [scope, folder, where] of [['user', undefined, '~/.claude.json'], ['local', folderId(app), `under ${app.split('/').at(-1)}`], ['project', folderId(app), '/.mcp.json']] as const) {
     const name = { user: 'globalOne', local: 'localOne', project: 'shared' }[scope]
-    const r = await page({ name, scope, ...(folder ? { folder } : {}) })
+    const r = await page({ handle: name, reach: scope, ...(folder ? { directory: folder } : {}) })
     assert.equal(r.status, 200, scope)
     const text = await r.text()
     assert.ok(!text.includes(PLANT), scope)
     assert.ok(!text.includes(scratch), scope)
     const b = JSON.parse(text)
-    assert.ok(b.where.includes(where), b.where)
+    assert.ok(b.place.includes(where), b.place)
     assert.deepEqual(b.envNames, ['API_TOKEN', 'PATHY'])
-    assert.equal(b.command, '/usr/bin/node')
-    assert.ok(b.hash)
+    assert.equal(b.launcher, '/usr/bin/node')
+    assert.ok(b.digest)
     assert.equal(b.editable, true)
   }
-  assert.equal((await page({ name: 'nope', scope: 'user' })).status, 404)
-  assert.equal((await page({ name: 'shared', scope: 'project', folder: 'not-a-folder' })).status, 404)
-  assert.equal((await page({ name: '../etc', scope: 'user' })).status, 400)
-  assert.equal((await page({ name: 'x', scope: 'bogus' })).status, 400)
-  assert.equal((await get(`/v1/agents/mcp/server${q({ agent: 'other', name: 'x', scope: 'user' })}`)).status, 400)
+  assert.equal((await page({ handle: 'nope', reach: 'user' })).status, 404)
+  assert.equal((await page({ handle: 'shared', reach: 'project', directory: 'not-a-folder' })).status, 404)
+  assert.equal((await page({ handle: '../etc', reach: 'user' })).status, 400)
+  assert.equal((await page({ handle: 'x', reach: 'bogus' })).status, 400)
+  assert.equal((await get(`/api/engines/tool-servers/one${q({ engine: 'other', handle: 'x', reach: 'user' })}`)).status, 400)
   // A link as .mcp.json isn't followed.
   const linked = project('linked')
   symlinkSync(join(app, '.mcp.json'), join(linked, '.mcp.json'))
   writeFileSync(CONFIG, JSON.stringify({ projects: { [linked]: {} } }))
-  assert.equal((await page({ name: 'shared', scope: 'project', folder: folderId(linked) })).status, 404)
+  assert.equal((await page({ handle: 'shared', reach: 'project', directory: folderId(linked) })).status, 404)
 })
 
 test('only a paired phone, on every route', async () => {
-  for (const path of ['/v1/agents/mcp?agent=claude', '/v1/agents/mcp/status?agent=claude', '/v1/agents/mcp/server?agent=claude&name=a&scope=user']) {
+  for (const path of ['/api/engines/tool-servers?engine=claude', '/api/engines/tool-servers/health?engine=claude', '/api/engines/tool-servers/one?engine=claude&handle=a&reach=user']) {
     assert.equal((await get(path, null)).status, 401, path)
     assert.equal((await get(path, 'wrong')).status, 401, path)
   }
@@ -235,29 +235,29 @@ test('status: a project server nobody approved is named as rejected to the proce
       ],
     } as any)
   })
-  const r = await get(`/v1/agents/mcp/status${q({ agent: 'claude', folder: folderId(app) })}`)
+  const r = await get(`/api/engines/tool-servers/health${q({ engine: 'claude', directory: folderId(app) })}`)
   assert.equal(r.status, 200)
   const text = await r.text()
   assert.ok(!text.includes(PLANT), text)
   const body = JSON.parse(text)
   assert.deepEqual(asked, [['unapproved']])
-  const by = Object.fromEntries(body.servers.map((s: any) => [s.name, s]))
-  assert.equal(by.unapproved.status, 'waiting')
-  assert.equal(by.globalOne.status, 'failed')
-  assert.equal(by.globalOne.setup, undefined)
-  assert.ok(by.globalOne.error.startsWith('boom'))
-  assert.deepEqual(by['plugin:ctx:ctx'].tools, [{ name: 'lookup', readOnly: true }])
-  assert.equal(by['plugin:ctx:ctx'].setup.command, 'npx')
+  const by = Object.fromEntries(body.connectors.map((s: any) => [s.handle, s]))
+  assert.equal(by.unapproved.standing, 'queued_up')
+  assert.equal(by.globalOne.standing, 'broke')
+  assert.equal(by.globalOne.connectInfo, undefined)
+  assert.ok(by.globalOne.trouble.startsWith('boom'))
+  assert.deepEqual(by['plugin:ctx:ctx'].functions, [{ handle: 'lookup', sideEffectFree: true }])
+  assert.equal(by['plugin:ctx:ctx'].connectInfo.launcher, 'npx')
   assert.equal(by['bad name\n'], undefined)
   // A moment later it's the same answer, not a second process.
-  await get(`/v1/agents/mcp/status${q({ agent: 'claude', folder: folderId(app) })}`)
+  await get(`/api/engines/tool-servers/health${q({ engine: 'claude', directory: folderId(app) })}`)
   assert.equal(asked.length, 1)
-  await get(`/v1/agents/mcp/status${q({ agent: 'claude', folder: folderId(app), fresh: '1' })}`)
+  await get(`/api/engines/tool-servers/health${q({ engine: 'claude', directory: folderId(app), recheck: '1' })}`)
   assert.equal(asked.length, 2)
   // A plugin's page comes from the same answer, and can't be changed.
-  const page = (await (await get(`/v1/agents/mcp/server${q({ agent: 'claude', name: 'plugin:ctx:ctx', scope: 'plugin', folder: folderId(app) })}`)).json()) as any
+  const page = (await (await get(`/api/engines/tool-servers/one${q({ engine: 'claude', handle: 'plugin:ctx:ctx', reach: 'plugin', directory: folderId(app) })}`)).json()) as any
   assert.equal(page.editable, false)
-  assert.equal(page.command, 'npx')
+  assert.equal(page.launcher, 'npx')
 })
 
 // ── A tool's detail, from the server itself (mcp-client.ts, mcp-tools.ts) ──
@@ -290,27 +290,27 @@ const { readFileSync, existsSync } = await import('node:fs')
 test('a tool in full: description, annotations, parameters in words, schema; a secret in someone\'s description is masked; its env reached it', async () => {
   const { file, marks } = tinyServer()
   writeFileSync(CONFIG, JSON.stringify({ mcpServers: { tiny: { type: 'stdio', command: process.execPath, args: [file, '--flag', '${TINY_ARG:-fallback}'], env: { API_TOKEN: PLANT } } } }))
-  const r = await get(`/v1/agents/mcp/tools${q({ agent: 'claude', name: 'tiny', scope: 'user' })}`)
+  const r = await get(`/api/engines/tool-servers/tool-list${q({ engine: 'claude', handle: 'tiny', reach: 'user' })}`)
   assert.equal(r.status, 200)
   const text = await r.text()
   assert.ok(!text.includes(PLANT), text)
   const b = JSON.parse(text)
   assert.equal(b.serverName, 'tiny')
-  assert.equal(b.version, '1.2.3')
-  const echo = b.tools.find((t: any) => t.name === 'echo')
-  assert.ok(echo.description.startsWith('Says back.'))
-  assert.deepEqual(echo.annotations, { title: 'Echo', readOnly: true })
-  assert.deepEqual(echo.params.map((p: any) => [p.name, p.type, p.required]), [['text', 'string', true], ['times', 'integer', false], ['how', 'one of', false], ['list', 'array of string', false], ['either', 'string or number', false]])
-  assert.equal(echo.params[0].description, 'What')
-  assert.equal(echo.params[1].default, '1')
-  assert.deepEqual(echo.params[2].choices, ['a', 'b'])
+  assert.equal(b.release, '1.2.3')
+  const echo = b.functions.find((t: any) => t.handle === 'echo')
+  assert.ok(echo.about.startsWith('Says back.'))
+  assert.deepEqual(echo.annotations, { heading: 'Echo', sideEffectFree: true })
+  assert.deepEqual(echo.inputs.map((p: any) => [p.handle, p.variety, p.mandatory]), [['text', 'string', true], ['times', 'integer', false], ['how', 'one of', false], ['list', 'array of string', false], ['either', 'string or number', false]])
+  assert.equal(echo.inputs[0].about, 'What')
+  assert.equal(echo.inputs[1].fallback, '1')
+  assert.deepEqual(echo.inputs[2].choices, ['a', 'b'])
   assert.ok(echo.schema.includes('"required"'))
-  assert.deepEqual(b.tools.find((t: any) => t.name === 'wipe').annotations, { destructive: true })
+  assert.deepEqual(b.functions.find((t: any) => t.handle === 'wipe').annotations, { destructive: true })
   const start = JSON.parse(readFileSync(marks, 'utf8').trim())
   assert.equal(start.token, PLANT)
   assert.deepEqual(start.args, ['--flag', 'fallback'])
   // A moment later, the same answer without starting it again.
-  await get(`/v1/agents/mcp/tools${q({ agent: 'claude', name: 'tiny', scope: 'user' })}`)
+  await get(`/api/engines/tool-servers/tool-list${q({ engine: 'claude', handle: 'tiny', reach: 'user' })}`)
   assert.equal(readFileSync(marks, 'utf8').trim().split('\n').length, 1)
 })
 
@@ -319,10 +319,10 @@ test('a server that\'s off, or that nobody approved, isn\'t started to see its t
   const { file, marks } = tinyServer()
   writeFileSync(join(app, '.mcp.json'), JSON.stringify({ mcpServers: { held: { command: process.execPath, args: [file] } } }))
   writeFileSync(CONFIG, JSON.stringify({ mcpServers: { off: { command: process.execPath, args: [file] } }, projects: { [app]: { disabledMcpServers: ['off'] } } }))
-  const ask = async (o: Record<string, string>) => (await (await get(`/v1/agents/mcp/tools${q({ agent: 'claude', ...o })}`)).json()) as any
-  assert.equal((await ask({ name: 'held', scope: 'project', folder: folderId(app) })).whyNot, 'approval')
-  assert.equal((await ask({ name: 'off', scope: 'user', folder: folderId(app) })).whyNot, 'disabled')
-  assert.equal((await ask({ name: 'plugin:ctx:ctx', scope: 'plugin' })).whyNot, 'no_direct')
+  const ask = async (o: Record<string, string>) => (await (await get(`/api/engines/tool-servers/tool-list${q({ engine: 'claude', ...o })}`)).json()) as any
+  assert.equal((await ask({ handle: 'held', reach: 'project', directory: folderId(app) })).whyNot, 'permit')
+  assert.equal((await ask({ handle: 'off', reach: 'user', directory: folderId(app) })).whyNot, 'disabled')
+  assert.equal((await ask({ handle: 'plugin:ctx:ctx', reach: 'plugin' })).whyNot, 'no_direct')
   assert.equal(existsSync(marks), false)
 })
 
@@ -371,7 +371,7 @@ test('the talk: a server that fails or hangs, and HTTP: JSON and a stream, a sig
     for (const path of ['/json', '/stream']) {
       const facts = factsOf(await talkTo({ type: 'http', url: base + path, headers: { Authorization: 'Bearer ${TINY_HEADER}' } }))
       assert.equal(facts.serverName, 'web')
-      assert.deepEqual(facts.tools.map((t) => t.name), ['fetch'])
+      assert.deepEqual(facts.functions.map((t) => t.handle), ['fetch'])
     }
     assert.equal(seen[0]!.auth, 'Bearer from-env')
     assert.equal(seen.at(-1)!.session, 'sess-1')
@@ -386,10 +386,10 @@ test('the talk: a server that fails or hangs, and HTTP: JSON and a stream, a sig
 
 test('the capped text: many tools, a long description, control characters', () => {
   const f = factsOf({ tools: [...Array(510).keys()].map((i) => ({ name: `t${i}`, description: 'x'.repeat(10000) + '\u0007' })), prompts: [{ name: 'p', arguments: [{ name: 'a' }] }], resources: [{ name: 'r', uri: 'r://1' }, {}], instructions: 7 })
-  assert.equal(f.tools.length, 500)
+  assert.equal(f.functions.length, 500)
   assert.equal(f.moreTools, 10)
-  assert.ok(f.tools[0]!.description!.length <= 4000)
-  assert.equal(f.instructions, undefined)
-  assert.deepEqual(f.prompts, [{ name: 'p', args: ['a'] }])
-  assert.deepEqual(f.resources, [{ name: 'r', uri: 'r://1' }])
+  assert.ok(f.functions[0]!.about!.length <= 4000)
+  assert.equal(f.guidance, undefined)
+  assert.deepEqual(f.drafts, [{ handle: 'p', arguments: ['a'] }])
+  assert.deepEqual(f.resources, [{ handle: 'r', uri: 'r://1' }])
 })
