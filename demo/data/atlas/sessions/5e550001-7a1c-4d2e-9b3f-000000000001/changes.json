@@ -1,73 +1,73 @@
 {
-  "changes": {
-    "git": true,
-    "branch": "feat/streaming-exports",
-    "scope": "session",
-    "files": [
+  "gitStatus": {
+    "isRepo": true,
+    "headName": "feat/streaming-exports",
+    "reach": "chat",
+    "documents": [
       {
-        "path": "src/exports/invoiceCsv.ts",
-        "status": "M",
-        "untracked": false,
-        "add": 18,
-        "del": 10,
-        "binary": false,
-        "touched": true
+        "location": "src/exports/invoiceCsv.ts",
+        "standing": "M",
+        "newFile": false,
+        "plusLines": 18,
+        "minusLines": 10,
+        "nonText": false,
+        "editedHere": true
       },
       {
-        "path": "src/routes/exports.ts",
-        "status": "M",
-        "untracked": false,
-        "add": 4,
-        "del": 2,
-        "binary": false,
-        "touched": true
+        "location": "src/routes/exports.ts",
+        "standing": "M",
+        "newFile": false,
+        "plusLines": 4,
+        "minusLines": 2,
+        "nonText": false,
+        "editedHere": true
       },
       {
-        "path": "src/jobs/monthEnd.ts",
-        "status": "M",
-        "untracked": false,
-        "add": 11,
-        "del": 18,
-        "binary": false,
-        "touched": true
+        "location": "src/jobs/monthEnd.ts",
+        "standing": "M",
+        "newFile": false,
+        "plusLines": 11,
+        "minusLines": 18,
+        "nonText": false,
+        "editedHere": true
       },
       {
-        "path": "test/exports/stream.test.ts",
-        "status": "A",
-        "untracked": true,
-        "add": 146,
-        "del": 0,
-        "binary": false,
-        "touched": true
+        "location": "test/exports/stream.test.ts",
+        "standing": "A",
+        "newFile": true,
+        "plusLines": 146,
+        "minusLines": 0,
+        "nonText": false,
+        "editedHere": true
       },
       {
-        "path": "test/exports/disconnect.test.ts",
-        "status": "A",
-        "untracked": true,
-        "add": 58,
-        "del": 0,
-        "binary": false,
-        "touched": true
+        "location": "test/exports/disconnect.test.ts",
+        "standing": "A",
+        "newFile": true,
+        "plusLines": 58,
+        "minusLines": 0,
+        "nonText": false,
+        "editedHere": true
       },
       {
-        "path": "docs/api/exports.md",
-        "status": "M",
-        "untracked": false,
-        "add": 7,
-        "del": 3,
-        "binary": false,
-        "touched": true
+        "location": "docs/api/exports.md",
+        "standing": "M",
+        "newFile": false,
+        "plusLines": 7,
+        "minusLines": 3,
+        "nonText": false,
+        "editedHere": true
       }
     ],
-    "others": 0,
-    "hidden": 0,
-    "more": false,
-    "totalAdd": 244,
-    "totalDel": 33,
+    "elsewhereCount": 0,
+    "notShown": 0,
+    "beyondShown": false,
+    "plusTotal": 244,
+    "minusTotal": 33,
     "upstream": "origin/feat/streaming-exports",
     "ahead": 0,
-    "behind": 0,
+    "trailing": 0,
     "worktree": null,
-    "dirty": 6
+    "uncommitted": 6
   }
 }

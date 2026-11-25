@@ -1,312 +1,322 @@
 {
-  "mac": {
-    "id": "demo-juniper",
-    "name": "juniper",
-    "daemonVersion": "0.9.2",
-    "claudeVersion": "2.1.318",
-    "projectsRoot": "/home/dev/projects",
-    "app": null,
-    "battery": null,
-    "tz": "America/New_York",
-    "files": {
-      "browseOutsideProjects": false
+  "computer": {
+    "ref": "demo-juniper",
+    "handle": "juniper",
+    "release": "0.9.2",
+    "claudeRelease": "2.1.318",
+    "workspacesBase": "/home/dev/projects",
+    "latestApk": null,
+    "power": null,
+    "timeZone": "America/New_York",
+    "browsing": {
+      "openBeyondWorkspaces": false
     },
-    "debug": {
-      "on": false,
-      "until": null
+    "tracing": {
+      "engaged": false,
+      "endTime": null
     },
-    "update": {
-      "auto": true,
-      "available": false,
-      "reason": null,
-      "state": "idle",
-      "target": null,
-      "last": null,
+    "upgrade": {
+      "automatic": true,
+      "present": false,
+      "cause": null,
+      "condition": "resting",
+      "aim": null,
+      "previous": null,
       "failure": null
     },
-    "platform": "linux",
-    "unavailable": {
-      "battery": "Hypernova shows the battery of a Mac only.",
-      "openWindow": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH."
+    "os": "linux",
+    "missingFeatures": {
+      "power": "Hypernova shows the battery of a Mac only.",
+      "showWindow": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH."
     }
   },
-  "usage": {
-    "fiveHour": {
-      "pct": 12,
-      "resetsAt": "@now+3h12m"
+  "allowance": {
+    "shortWindow": {
+      "percentUsed": 12,
+      "refillTime": "@now+3h12m"
     },
-    "sevenDay": {
-      "pct": 21,
-      "resetsAt": "@now+4d6h"
+    "weeklyWindow": {
+      "percentUsed": 21,
+      "refillTime": "@now+4d6h"
     },
-    "models": [
+    "perLlm": [
       {
-        "label": "Sonnet",
-        "pct": 4,
-        "resetsAt": "@now+4d6h"
+        "caption": "Sonnet",
+        "percentUsed": 4,
+        "refillTime": "@now+4d6h"
       }
     ],
-    "modelsObservedAt": "@now-2m",
-    "modelsStale": false,
-    "probe": {
-      "ok": true,
-      "since": null
+    "perModelSeenTime": "@now-2m",
+    "perModelOld": false,
+    "sampler": {
+      "success": true,
+      "beganTime": null
     },
-    "source": "official",
-    "observedAt": "@now-1m",
-    "rate": {
-      "fiveHour": 0.06,
-      "sevenDay": 0.01,
-      "working": true
+    "comesFrom": "from_anthropic",
+    "seenTime": "@now-1m",
+    "pace": {
+      "shortWindow": 0.06,
+      "weeklyWindow": 0.01,
+      "isBusy": true
     }
   },
-  "sessions": [
+  "chats": [
     {
-      "id": "5e550103-7a1c-4d2e-9b3f-000000000103",
-      "title": "Alert silence windows for maintenance",
-      "cwd": "/home/dev/projects/nightjar",
-      "projectName": "nightjar",
-      "origin": "terminal",
-      "state": "needs_you",
-      "providerId": "anthropic",
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "permissionMode": "acceptEdits",
-      "bypassAvailable": false,
-      "createdAt": "@now-1h25m",
-      "lastActivityAt": "@now-3m",
-      "lastText": "Staging needs a restart to pick up the new alert routes.",
-      "activity": "Bash: kubectl rollout restart deploy/nightjar-staging",
-      "pendingApprovalIds": [
+      "ref": "5e550103-7a1c-4d2e-9b3f-000000000103",
+      "heading": "Alert silence windows for maintenance",
+      "workFolder": "/home/dev/projects/nightjar",
+      "workspaceName": "nightjar",
+      "startedIn": "tty",
+      "condition": "your_turn",
+      "backendRef": "anthropic",
+      "llm": "claude-opus-5-5",
+      "depth": "high",
+      "askMode": "acceptEdits",
+      "canSkipAsking": false,
+      "madeTime": "@now-1h25m",
+      "recentTime": "@now-3m",
+      "latestWords": "Staging needs a restart to pick up the new alert routes.",
+      "busyWith": "Bash: kubectl rollout restart deploy/nightjar-staging",
+      "openPermitRefs": [
         "b7a10000-0000-4000-8000-000000000101"
       ],
-      "stoppedForAway": false,
-      "contextPct": 33,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550103",
-        "mac": 0,
-        "phone": 0
+      "pausedAway": false,
+      "contextUsedPercent": 33,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550103",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": "@now-17m",
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": "@now-17m",
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     },
     {
-      "id": "5e550101-7a1c-4d2e-9b3f-000000000101",
-      "title": "Race in the alert dedup window",
-      "cwd": "/home/dev/projects/nightjar",
-      "projectName": "nightjar",
-      "origin": "terminal",
-      "state": "working",
-      "providerId": "anthropic",
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "permissionMode": "auto",
-      "bypassAvailable": false,
-      "createdAt": "@now-40m",
-      "lastActivityAt": "@now-30s",
-      "lastText": "It only fails when two windows close in the same millisecond.",
-      "activity": "Bash: go test -race -count=50 ./dedup/...",
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 21,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550101",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550101-7a1c-4d2e-9b3f-000000000101",
+      "heading": "Race in the alert dedup window",
+      "workFolder": "/home/dev/projects/nightjar",
+      "workspaceName": "nightjar",
+      "startedIn": "tty",
+      "condition": "busy",
+      "backendRef": "anthropic",
+      "llm": "claude-opus-5-5",
+      "depth": "high",
+      "askMode": "auto",
+      "canSkipAsking": false,
+      "madeTime": "@now-40m",
+      "recentTime": "@now-30s",
+      "latestWords": "It only fails when two windows close in the same millisecond.",
+      "busyWith": "Bash: go test -race -count=50 ./dedup/...",
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 21,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550101",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": "@now-12m",
-      "turn": { "waitedMs": 0, "waitingSince": null, "tokens": 18400, "step": { "tool": "Bash", "command": "cd services/dedup && go vet ./... && go test -race -count=50 -timeout=20m ./dedup/... 2>&1 | tee /tmp/dedup-race.log | tail -n 40", "startedAt": "@now-2m", "running": 2 } },
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": "@now-12m",
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": null,
+        "units": 18400,
+        "currentTool": {
+          "function": "Bash",
+          "invocation": "cd services/dedup && go vet ./... && go test -race -count=50 -timeout=20m ./dedup/... 2>&1 | tee /tmp/dedup-race.log | tail -n 40",
+          "launchTime": "@now-2m",
+          "inFlight": 2
+        }
+      },
       "todo": {
-        "active": "Running the race detector",
-        "done": 2,
-        "total": 4
+        "ongoing": "Running the race detector",
+        "finishedCount": 2,
+        "count": 4
       },
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     },
     {
-      "id": "5e550102-7a1c-4d2e-9b3f-000000000102",
-      "title": "Add carrier rate caching",
-      "cwd": "/home/dev/projects/parcelkit",
-      "projectName": "parcelkit",
-      "origin": "terminal",
-      "state": "working",
-      "providerId": "anthropic",
-      "model": "claude-sonnet-5-5",
-      "effort": "high",
-      "permissionMode": "acceptEdits",
-      "bypassAvailable": false,
-      "createdAt": "@now-1h",
-      "lastActivityAt": "@now-2m",
-      "lastText": "Rates now cache per lane for 15 minutes.",
-      "activity": "Edit: parcelkit/rates/cache.py",
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 29,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550102",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550102-7a1c-4d2e-9b3f-000000000102",
+      "heading": "Add carrier rate caching",
+      "workFolder": "/home/dev/projects/parcelkit",
+      "workspaceName": "parcelkit",
+      "startedIn": "tty",
+      "condition": "busy",
+      "backendRef": "anthropic",
+      "llm": "claude-sonnet-5-5",
+      "depth": "high",
+      "askMode": "acceptEdits",
+      "canSkipAsking": false,
+      "madeTime": "@now-1h",
+      "recentTime": "@now-2m",
+      "latestWords": "Rates now cache per lane for 15 minutes.",
+      "busyWith": "Edit: parcelkit/rates/cache.py",
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 29,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550102",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": "@now-26m",
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": "@now-26m",
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     },
     {
-      "id": "5e550104-7a1c-4d2e-9b3f-000000000104",
-      "title": "Publish the 3.0 migration guide",
-      "cwd": "/home/dev/projects/parcelkit",
-      "projectName": "parcelkit",
-      "origin": "terminal",
-      "state": "idle",
-      "providerId": "anthropic",
-      "model": "claude-sonnet-5-5",
-      "effort": "high",
-      "permissionMode": "default",
-      "bypassAvailable": false,
-      "createdAt": "@now-6h",
-      "lastActivityAt": "@now-5h",
-      "lastText": "The guide is up, with a before and after for each renamed call.",
-      "activity": null,
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 12,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550104",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550104-7a1c-4d2e-9b3f-000000000104",
+      "heading": "Publish the 3.0 migration guide",
+      "workFolder": "/home/dev/projects/parcelkit",
+      "workspaceName": "parcelkit",
+      "startedIn": "tty",
+      "condition": "resting",
+      "backendRef": "anthropic",
+      "llm": "claude-sonnet-5-5",
+      "depth": "high",
+      "askMode": "default",
+      "canSkipAsking": false,
+      "madeTime": "@now-6h",
+      "recentTime": "@now-5h",
+      "latestWords": "The guide is up, with a before and after for each renamed call.",
+      "busyWith": null,
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 12,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550104",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": null,
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": null,
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     }
   ],
-  "replaced": {},
-  "approvals": [
+  "supersededBy": {},
+  "permits": [
     {
-      "id": "b7a10000-0000-4000-8000-000000000101",
-      "sessionId": "5e550103-7a1c-4d2e-9b3f-000000000103",
-      "createdAt": "@now-3m",
-      "expiresAt": "@now+7m",
+      "ref": "b7a10000-0000-4000-8000-000000000101",
+      "chatRef": "5e550103-7a1c-4d2e-9b3f-000000000103",
+      "madeTime": "@now-3m",
+      "lapseTime": "@now+7m",
       "autoDeny": false,
-      "kind": "tool",
-      "toolName": "Bash",
-      "summary": "Bash: kubectl rollout restart deploy/nightjar-staging",
-      "input": {
+      "category": "call",
+      "function": "Bash",
+      "gist": "Bash: kubectl rollout restart deploy/nightjar-staging",
+      "toolArgs": {
         "command": "kubectl rollout restart deploy/nightjar-staging",
         "description": "Restart staging with the new alert routes"
       },
-      "reason": null,
-      "canAlways": true,
+      "cause": null,
+      "canRemember": true,
       "alwaysRules": [
         "Bash(kubectl rollout restart *)"
       ],
       "alwaysScope": "project",
-      "why": null,
-      "canSession": false,
-      "questions": null,
-      "plan": null,
-      "agentId": null,
-      "agentLabel": null
+      "because": null,
+      "canForChat": false,
+      "inquiries": null,
+      "proposal": null,
+      "workerRef": null,
+      "workerCaption": null
     }
   ],
-  "projects": [
+  "workspaces": [
     {
-      "path": "/home/dev/projects/nightjar",
-      "name": "nightjar",
-      "lastActivityAt": "@now-30s",
-      "sessionCount": 34
+      "location": "/home/dev/projects/nightjar",
+      "handle": "nightjar",
+      "recentTime": "@now-30s",
+      "chatCount": 34
     },
     {
-      "path": "/home/dev/projects/parcelkit",
-      "name": "parcelkit",
-      "lastActivityAt": "@now-2m",
-      "sessionCount": 18
+      "location": "/home/dev/projects/parcelkit",
+      "handle": "parcelkit",
+      "recentTime": "@now-2m",
+      "chatCount": 18
     }
   ],
-  "providers": [
+  "backends": [
     {
-      "id": "anthropic",
-      "name": "Claude (your subscription)",
-      "kind": "anthropic",
-      "baseUrl": null,
-      "models": {},
-      "builtIn": true,
-      "hasKey": false,
-      "status": null,
-      "balance": null
+      "ref": "anthropic",
+      "handle": "Claude (your subscription)",
+      "category": "anthropic",
+      "endpoint": null,
+      "llms": {},
+      "shipped": true,
+      "secretStored": false,
+      "standing": null,
+      "credit": null
     }
   ],
-  "account": {
-    "state": "ok",
-    "providerId": "anthropic",
-    "plan": null,
-    "limit": null,
-    "reason": null,
-    "text": null,
-    "since": null,
-    "sessionId": null,
-    "checkedAt": null,
-    "loginExpiresAt": null,
-    "login": null
+  "identity": {
+    "condition": "fine",
+    "backendRef": "anthropic",
+    "tier": null,
+    "cap": null,
+    "cause": null,
+    "content": null,
+    "beganTime": null,
+    "chatRef": null,
+    "verifiedTime": null,
+    "accessLapseTime": null,
+    "signinFlow": null
   },
-  "lan": null,
+  "localNet": null,
   "claude": {
-    "available": true,
-    "version": "2.1.318",
-    "sdk": true,
-    "agents": true,
+    "present": true,
+    "release": "2.1.318",
+    "hasAgentKit": true,
+    "asJobs": true,
     "loginContinue": true,
     "startMode": "default",
-    "update": null
+    "upgrade": null
   },
   "codex": {
-    "available": true,
-    "enabled": false,
-    "connected": false,
-    "version": "0.163.0",
-    "min": "0.163.0",
-    "path": "/usr/local/bin/codex",
-    "problem": null,
-    "account": null,
-    "usage": null,
+    "present": true,
+    "isOn": false,
+    "linked": false,
+    "release": "0.163.0",
+    "lower": "0.163.0",
+    "location": "/usr/local/bin/codex",
+    "issue": null,
+    "identity": null,
+    "allowance": null,
     "startMode": "read-only",
-    "update": null
+    "upgrade": null
   }
 }

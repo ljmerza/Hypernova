@@ -1,31 +1,31 @@
 {
-  "usage": {
-    "model": "claude-opus-5-5",
-    "modelName": "Opus 5.5",
-    "context": {
-      "used": 440000,
-      "window": 1000000,
-      "pct": 44,
-      "exact": true
+  "spend": {
+    "llm": "claude-opus-5-5",
+    "modelCaption": "Opus 5.5",
+    "windowTokens": {
+      "consumed": 440000,
+      "bucket": 1000000,
+      "percentUsed": 44,
+      "precise": true
     },
-    "tokens": {
-      "input": 18420,
-      "output": 96310,
-      "cacheRead": 41280000,
-      "cacheWrite": 612000
+    "units": {
+      "promptUnits": 18420,
+      "replyUnits": 96310,
+      "reusedUnits": 41280000,
+      "storedUnits": 612000
     },
-    "agentTokens": 438000,
-    "costUsd": 18.4,
-    "costExact": false,
-    "fiveHour": {
-      "pct": 24,
-      "resetsAt": "@now+3h12m"
+    "workerUnits": 438000,
+    "dollars": 18.4,
+    "preciseCost": false,
+    "shortWindow": {
+      "percentUsed": 24,
+      "refillTime": "@now+3h12m"
     },
-    "sevenDay": {
-      "pct": 38,
-      "resetsAt": "@now+4d6h"
+    "weeklyWindow": {
+      "percentUsed": 38,
+      "refillTime": "@now+4d6h"
     },
-    "usageSource": "official",
-    "updatedAt": "@now-1m"
+    "allowanceFrom": "from_anthropic",
+    "revisedTime": "@now-1m"
   }
 }

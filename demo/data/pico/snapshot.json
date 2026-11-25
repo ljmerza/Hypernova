@@ -1,242 +1,242 @@
 {
-  "mac": {
-    "id": "demo-pico",
-    "name": "pico",
-    "daemonVersion": "0.9.2",
-    "claudeVersion": "2.1.318",
-    "projectsRoot": "/home/dev/projects",
-    "app": null,
-    "battery": null,
-    "tz": "America/New_York",
-    "files": {
-      "browseOutsideProjects": false
+  "computer": {
+    "ref": "demo-pico",
+    "handle": "pico",
+    "release": "0.9.2",
+    "claudeRelease": "2.1.318",
+    "workspacesBase": "/home/dev/projects",
+    "latestApk": null,
+    "power": null,
+    "timeZone": "America/New_York",
+    "browsing": {
+      "openBeyondWorkspaces": false
     },
-    "debug": {
-      "on": false,
-      "until": null
+    "tracing": {
+      "engaged": false,
+      "endTime": null
     },
-    "update": {
-      "auto": true,
-      "available": false,
-      "reason": null,
-      "state": "idle",
-      "target": null,
-      "last": null,
+    "upgrade": {
+      "automatic": true,
+      "present": false,
+      "cause": null,
+      "condition": "resting",
+      "aim": null,
+      "previous": null,
       "failure": null
     },
-    "platform": "linux",
-    "unavailable": {
-      "battery": "Hypernova shows the battery of a Mac only.",
-      "openWindow": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH."
+    "os": "linux",
+    "missingFeatures": {
+      "power": "Hypernova shows the battery of a Mac only.",
+      "showWindow": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH."
     }
   },
-  "usage": {
-    "fiveHour": {
-      "pct": 6,
-      "resetsAt": "@now+3h12m"
+  "allowance": {
+    "shortWindow": {
+      "percentUsed": 6,
+      "refillTime": "@now+3h12m"
     },
-    "sevenDay": {
-      "pct": 14,
-      "resetsAt": "@now+4d6h"
+    "weeklyWindow": {
+      "percentUsed": 14,
+      "refillTime": "@now+4d6h"
     },
-    "models": [
+    "perLlm": [
       {
-        "label": "Sonnet",
-        "pct": 2,
-        "resetsAt": "@now+4d6h"
+        "caption": "Sonnet",
+        "percentUsed": 2,
+        "refillTime": "@now+4d6h"
       }
     ],
-    "modelsObservedAt": "@now-2m",
-    "modelsStale": false,
-    "probe": {
-      "ok": true,
-      "since": null
+    "perModelSeenTime": "@now-2m",
+    "perModelOld": false,
+    "sampler": {
+      "success": true,
+      "beganTime": null
     },
-    "source": "official",
-    "observedAt": "@now-1m",
-    "rate": {
-      "fiveHour": 0.06,
-      "sevenDay": 0.01,
-      "working": true
+    "comesFrom": "from_anthropic",
+    "seenTime": "@now-1m",
+    "pace": {
+      "shortWindow": 0.06,
+      "weeklyWindow": 0.01,
+      "isBusy": true
     }
   },
-  "sessions": [
+  "chats": [
     {
-      "id": "5e550202-7a1c-4d2e-9b3f-000000000202",
-      "title": "Photo upload retries on bad signal",
-      "cwd": "/home/dev/projects/fieldnotes",
-      "projectName": "fieldnotes",
-      "origin": "terminal",
-      "state": "working",
-      "providerId": "codex",
-      "model": "gpt-5.2-codex",
-      "effort": null,
-      "permissionMode": "workspace-write",
-      "bypassAvailable": false,
-      "createdAt": "@now-30m",
-      "lastActivityAt": "@now-1m",
-      "lastText": "Uploads resume from the last confirmed chunk now.",
-      "activity": "Bash: npx jest upload",
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 18,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550202",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550202-7a1c-4d2e-9b3f-000000000202",
+      "heading": "Photo upload retries on bad signal",
+      "workFolder": "/home/dev/projects/fieldnotes",
+      "workspaceName": "fieldnotes",
+      "startedIn": "tty",
+      "condition": "busy",
+      "backendRef": "codex",
+      "llm": "gpt-5.2-codex",
+      "depth": null,
+      "askMode": "workspace-write",
+      "canSkipAsking": false,
+      "madeTime": "@now-30m",
+      "recentTime": "@now-1m",
+      "latestWords": "Uploads resume from the last confirmed chunk now.",
+      "busyWith": "Bash: npx jest upload",
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 18,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550202",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": "@now-11m",
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": "@now-11m",
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0,
-      "agent": "codex"
+      "engine": "codex"
     },
     {
-      "id": "5e550201-7a1c-4d2e-9b3f-000000000201",
-      "title": "Dark theme for the docs site",
-      "cwd": "/home/dev/projects/tinroof",
-      "projectName": "tinroof",
-      "origin": "terminal",
-      "state": "idle",
-      "providerId": "anthropic",
-      "model": "claude-sonnet-5-5",
-      "effort": "high",
-      "permissionMode": "default",
-      "bypassAvailable": false,
-      "createdAt": "@now-3h",
-      "lastActivityAt": "@now-2h30m",
-      "lastText": "The theme follows the system setting, and every code block passes contrast checks.",
-      "activity": null,
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 14,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550201",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550201-7a1c-4d2e-9b3f-000000000201",
+      "heading": "Dark theme for the docs site",
+      "workFolder": "/home/dev/projects/tinroof",
+      "workspaceName": "tinroof",
+      "startedIn": "tty",
+      "condition": "resting",
+      "backendRef": "anthropic",
+      "llm": "claude-sonnet-5-5",
+      "depth": "high",
+      "askMode": "default",
+      "canSkipAsking": false,
+      "madeTime": "@now-3h",
+      "recentTime": "@now-2h30m",
+      "latestWords": "The theme follows the system setting, and every code block passes contrast checks.",
+      "busyWith": null,
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 14,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550201",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": null,
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": null,
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     },
     {
-      "id": "5e550203-7a1c-4d2e-9b3f-000000000203",
-      "title": "Generate an RSS feed per tag",
-      "cwd": "/home/dev/projects/tinroof",
-      "projectName": "tinroof",
-      "origin": "terminal",
-      "state": "idle",
-      "providerId": "anthropic",
-      "model": "claude-sonnet-5-5",
-      "effort": "high",
-      "permissionMode": "default",
-      "bypassAvailable": false,
-      "createdAt": "@now-1d",
-      "lastActivityAt": "@now-22h",
-      "lastText": "Each tag now has a feed at /tags/<tag>/feed.xml, and the sitemap lists them.",
-      "activity": null,
-      "pendingApprovalIds": [],
-      "stoppedForAway": false,
-      "contextPct": 9,
-      "costUsd": null,
-      "queue": [],
-      "queued": 0,
-      "term": {
-        "id": "t-5e550203",
-        "mac": 0,
-        "phone": 0
+      "ref": "5e550203-7a1c-4d2e-9b3f-000000000203",
+      "heading": "Generate an RSS feed per tag",
+      "workFolder": "/home/dev/projects/tinroof",
+      "workspaceName": "tinroof",
+      "startedIn": "tty",
+      "condition": "resting",
+      "backendRef": "anthropic",
+      "llm": "claude-sonnet-5-5",
+      "depth": "high",
+      "askMode": "default",
+      "canSkipAsking": false,
+      "madeTime": "@now-1d",
+      "recentTime": "@now-22h",
+      "latestWords": "Each tag now has a feed at /tags/<tag>/feed.xml, and the sitemap lists them.",
+      "busyWith": null,
+      "openPermitRefs": [],
+      "pausedAway": false,
+      "contextUsedPercent": 9,
+      "dollars": null,
+      "upcoming": [],
+      "waitingCount": 0,
+      "tty": {
+        "ref": "t-5e550203",
+        "computerCols": 0,
+        "handsetCols": 0
       },
-      "menu": null,
-      "agentsRunning": 0,
-      "blocked": null,
-      "turnStartedAt": null,
+      "dialog": null,
+      "busyWorkerCount": 0,
+      "heldUp": null,
+      "roundLaunchTime": null,
       "todo": null,
-      "endedBy": null,
-      "browsable": true,
-      "outsideProjects": false,
+      "closedBy": null,
+      "canOpenFolder": true,
+      "beyondWorkspaces": false,
       "blockedCalls": 0
     }
   ],
-  "replaced": {},
-  "approvals": [],
-  "projects": [
+  "supersededBy": {},
+  "permits": [],
+  "workspaces": [
     {
-      "path": "/home/dev/projects/tinroof",
-      "name": "tinroof",
-      "lastActivityAt": "@now-2h30m",
-      "sessionCount": 16
+      "location": "/home/dev/projects/tinroof",
+      "handle": "tinroof",
+      "recentTime": "@now-2h30m",
+      "chatCount": 16
     },
     {
-      "path": "/home/dev/projects/fieldnotes",
-      "name": "fieldnotes",
-      "lastActivityAt": "@now-1m",
-      "sessionCount": 11
+      "location": "/home/dev/projects/fieldnotes",
+      "handle": "fieldnotes",
+      "recentTime": "@now-1m",
+      "chatCount": 11
     }
   ],
-  "providers": [
+  "backends": [
     {
-      "id": "anthropic",
-      "name": "Claude (your subscription)",
-      "kind": "anthropic",
-      "baseUrl": null,
-      "models": {},
-      "builtIn": true,
-      "hasKey": false,
-      "status": null,
-      "balance": null
+      "ref": "anthropic",
+      "handle": "Claude (your subscription)",
+      "category": "anthropic",
+      "endpoint": null,
+      "llms": {},
+      "shipped": true,
+      "secretStored": false,
+      "standing": null,
+      "credit": null
     }
   ],
-  "account": {
-    "state": "ok",
-    "providerId": "anthropic",
-    "plan": null,
-    "limit": null,
-    "reason": null,
-    "text": null,
-    "since": null,
-    "sessionId": null,
-    "checkedAt": null,
-    "loginExpiresAt": null,
-    "login": null
+  "identity": {
+    "condition": "fine",
+    "backendRef": "anthropic",
+    "tier": null,
+    "cap": null,
+    "cause": null,
+    "content": null,
+    "beganTime": null,
+    "chatRef": null,
+    "verifiedTime": null,
+    "accessLapseTime": null,
+    "signinFlow": null
   },
-  "lan": null,
+  "localNet": null,
   "claude": {
-    "available": true,
-    "version": "2.1.318",
-    "sdk": true,
-    "agents": true,
+    "present": true,
+    "release": "2.1.318",
+    "hasAgentKit": true,
+    "asJobs": true,
     "loginContinue": true,
     "startMode": "default",
-    "update": null
+    "upgrade": null
   },
   "codex": {
-    "available": true,
-    "enabled": true,
-    "connected": true,
-    "version": "0.163.0",
-    "min": "0.163.0",
-    "path": "/usr/local/bin/codex",
-    "problem": null,
-    "account": null,
-    "usage": null,
+    "present": true,
+    "isOn": true,
+    "linked": true,
+    "release": "0.163.0",
+    "lower": "0.163.0",
+    "location": "/usr/local/bin/codex",
+    "issue": null,
+    "identity": null,
+    "allowance": null,
     "startMode": "read-only",
-    "update": null
+    "upgrade": null
   }
 }

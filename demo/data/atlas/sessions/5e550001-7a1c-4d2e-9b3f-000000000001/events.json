@@ -1,123 +1,123 @@
 {
-  "events": [
+  "posts": [
     {
-      "id": "u-1",
-      "kind": "user",
-      "ts": "@now-48m",
-      "text": "Invoice export falls over past about 50k rows because it builds the whole CSV in memory. Stream it instead. The output must stay byte for byte the same, and cover it with tests. Use a workflow if it helps."
+      "ref": "u-1",
+      "category": "user",
+      "stamp": "@now-48m",
+      "content": "Invoice export falls over past about 50k rows because it builds the whole CSV in memory. Stream it instead. The output must stay byte for byte the same, and cover it with tests. Use a workflow if it helps."
     },
     {
-      "id": "th-1",
-      "kind": "thinking",
-      "ts": "@now-47m",
-      "chars": 2140
+      "ref": "th-1",
+      "category": "reasoning",
+      "stamp": "@now-47m",
+      "letterCount": 2140
     },
     {
-      "id": "toolu_r1",
-      "kind": "tool",
-      "ts": "@now-47m",
-      "toolUseId": "toolu_r1",
-      "name": "Read",
-      "summary": "ledgerline/src/exports/invoiceCsv.ts",
-      "input": {
+      "ref": "toolu_r1",
+      "category": "call",
+      "stamp": "@now-47m",
+      "callRef": "toolu_r1",
+      "handle": "Read",
+      "gist": "ledgerline/src/exports/invoiceCsv.ts",
+      "toolArgs": {
         "file_path": "/home/dev/projects/ledgerline/src/exports/invoiceCsv.ts"
       },
-      "status": "done",
-      "output": "(212 lines)",
-      "exitCode": null,
-      "durationMs": 40,
-      "diff": null,
-      "path": "/home/dev/projects/ledgerline/src/exports/invoiceCsv.ts"
+      "progress": "finished",
+      "printout": "(212 lines)",
+      "exitStatus": null,
+      "tookMs": 40,
+      "patch": null,
+      "location": "/home/dev/projects/ledgerline/src/exports/invoiceCsv.ts"
     },
     {
-      "id": "toolu_g1",
-      "kind": "tool",
-      "ts": "@now-47m",
-      "toolUseId": "toolu_g1",
-      "name": "Grep",
-      "summary": "buildCsv",
-      "input": {
+      "ref": "toolu_g1",
+      "category": "call",
+      "stamp": "@now-47m",
+      "callRef": "toolu_g1",
+      "handle": "Grep",
+      "gist": "buildCsv",
+      "toolArgs": {
         "pattern": "buildCsv",
         "path": "/home/dev/projects/ledgerline/src"
       },
-      "status": "done",
-      "output": "src/exports/invoiceCsv.ts\nsrc/routes/exports.ts\nsrc/jobs/monthEnd.ts",
-      "exitCode": null,
-      "durationMs": 90,
-      "diff": null,
-      "path": null
+      "progress": "finished",
+      "printout": "src/exports/invoiceCsv.ts\nsrc/routes/exports.ts\nsrc/jobs/monthEnd.ts",
+      "exitStatus": null,
+      "tookMs": 90,
+      "patch": null,
+      "location": null
     },
     {
-      "id": "t-1",
-      "kind": "assistant",
-      "ts": "@now-46m",
-      "streaming": false,
-      "text": "The cause is `buildCsv()`: it pulls every row into one array, then joins it. At 50k rows that is about 1.4 GB before the first byte goes out.\n\nI'll run this as a workflow, so each caller moves over on its own:"
+      "ref": "t-1",
+      "category": "assistant",
+      "stamp": "@now-46m",
+      "stillComing": false,
+      "content": "The cause is `buildCsv()`: it pulls every row into one array, then joins it. At 50k rows that is about 1.4 GB before the first byte goes out.\n\nI'll run this as a workflow, so each caller moves over on its own:"
     },
     {
-      "id": "toolu_wf1",
-      "kind": "tool",
-      "ts": "@now-46m",
-      "toolUseId": "toolu_wf1",
-      "name": "Workflow",
-      "summary": "invoice-streaming",
-      "input": {
+      "ref": "toolu_wf1",
+      "category": "call",
+      "stamp": "@now-46m",
+      "callRef": "toolu_wf1",
+      "handle": "Workflow",
+      "gist": "invoice-streaming",
+      "toolArgs": {
         "script": "export const meta = {\n  name: 'invoice-streaming',\n  description: 'Replace the buffered invoice export with a streaming writer',\n  phases: [\n    { title: 'Survey', detail: 'Map the export path and its callers' },\n    { title: 'Implement', detail: 'One agent per module' },\n    { title: 'Verify', detail: 'Golden files, memory ceiling, soak test' },\n  ],\n}"
       },
-      "status": "running",
-      "output": null,
-      "exitCode": null,
-      "durationMs": null,
-      "diff": null,
-      "path": null
+      "progress": "in_flight",
+      "printout": null,
+      "exitStatus": null,
+      "tookMs": null,
+      "patch": null,
+      "location": null
     },
     {
-      "id": "t-2",
-      "kind": "assistant",
-      "ts": "@now-3m",
-      "streaming": false,
-      "text": "Where it stands:\n\n| Check | Result |\n|---|---|\n| Golden CSVs | **38 of 38** identical |\n| Peak memory at 2M rows | 64 MB, was 1.4 GB |\n| Month-end job | Moved to the stream |\n\nThe soak test needs CI's larger runners, so this has to go up first."
+      "ref": "t-2",
+      "category": "assistant",
+      "stamp": "@now-3m",
+      "stillComing": false,
+      "content": "Where it stands:\n\n| Check | Result |\n|---|---|\n| Golden CSVs | **38 of 38** identical |\n| Peak memory at 2M rows | 64 MB, was 1.4 GB |\n| Month-end job | Moved to the stream |\n\nThe soak test needs CI's larger runners, so this has to go up first."
     },
     {
-      "id": "a:b7a10000-0000-4000-8000-000000000001",
-      "kind": "approval",
-      "ts": "@now-3m",
-      "approvalId": "b7a10000-0000-4000-8000-000000000001",
-      "summary": "Bash: git push origin main",
-      "resolution": "deny"
+      "ref": "a:b7a10000-0000-4000-8000-000000000001",
+      "category": "permit",
+      "stamp": "@now-3m",
+      "permitRef": "b7a10000-0000-4000-8000-000000000001",
+      "gist": "Bash: git push origin main",
+      "settledAs": "refuse"
     },
     {
-      "id": "u-2",
-      "kind": "user",
-      "ts": "@now-2m",
-      "text": "Not main. Use a branch."
+      "ref": "u-2",
+      "category": "user",
+      "stamp": "@now-2m",
+      "content": "Not main. Use a branch."
     },
     {
-      "id": "toolu_push",
-      "kind": "tool",
-      "ts": "@now-2m",
-      "toolUseId": "toolu_push",
-      "name": "Bash",
-      "summary": "git push -u origin feat/streaming-exports",
-      "input": {
+      "ref": "toolu_push",
+      "category": "call",
+      "stamp": "@now-2m",
+      "callRef": "toolu_push",
+      "handle": "Bash",
+      "gist": "git push -u origin feat/streaming-exports",
+      "toolArgs": {
         "command": "git push -u origin feat/streaming-exports",
         "description": "Push the branch so CI can run the soak test"
       },
-      "status": "done",
-      "output": "branch 'feat/streaming-exports' set up to track 'origin/feat/streaming-exports'.",
-      "exitCode": 0,
-      "durationMs": 2300,
-      "diff": null,
-      "path": null
+      "progress": "finished",
+      "printout": "branch 'feat/streaming-exports' set up to track 'origin/feat/streaming-exports'.",
+      "exitStatus": 0,
+      "tookMs": 2300,
+      "patch": null,
+      "location": null
     },
     {
-      "id": "t-3",
-      "kind": "assistant",
-      "ts": "@now-1m",
-      "streaming": false,
-      "text": "Done, it's on `feat/streaming-exports` and the soak test has started on CI. **Three checks are still running** here. I'll report when they and the soak are done."
+      "ref": "t-3",
+      "category": "assistant",
+      "stamp": "@now-1m",
+      "stillComing": false,
+      "content": "Done, it's on `feat/streaming-exports` and the soak test has started on CI. **Three checks are still running** here. I'll report when they and the soak are done."
     }
   ],
-  "cursor": "demo-cursor",
-  "full": true
+  "pageMark": "demo-cursor",
+  "whole": true
 }
