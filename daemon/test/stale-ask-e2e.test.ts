@@ -65,9 +65,9 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: an ask's hook would hold the server open for its 10 minutes.
-  for (const a of hub.pendingApprovals()) hub.resolveSession(a.sessionId)
+  for (const a of hub.pendingApprovals()) hub.resolveSession(a.chatRef)
   // A Bash row left running (a case that failed mid-command) is watched for its output for half an hour.
-  for (const s of hub.listSessions()) for (const e of hub.getSession(s.id)?.parse?.byId.values() ?? []) if (e.kind === 'tool' && e.status === 'running') e.status = 'error'
+  for (const s of hub.listSessions()) for (const e of hub.getSession(s.ref)?.parse?.byId.values() ?? []) if (e.kind === 'tool' && e.status === 'running') e.status = 'error'
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -99,8 +99,8 @@ const firedFor = (id: string): string[] =>
     }
   })
 const logOf = (id: string) => readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8').split('\n').filter((l) => /approval (opened|closed)/.test(l) && l.includes(` in ${id.slice(0, 8)}`))
-const waitingIn = (id: string) => hub.pendingApprovals().filter((a) => a.sessionId === id)
-const stateOf = (id: string) => hub.getSession(id)?.state
+const waitingIn = (id: string) => hub.pendingApprovals().filter((a) => a.chatRef === id)
+const stateOf = (id: string) => hub.getSession(id)?.condition
 
 /**
  * Claude Code's own permission dialog on the terminal [tid] shows; the keys answer it, as a person at
@@ -146,12 +146,12 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   plan.set('yes in the terminal', bash('curl -s -m 1 http://127.0.0.1:9/ ; touch yes-marker'))
   const yes = await job('yes in the terminal')
   await until('the approval', () => waitingIn(yes).length === 1)
-  assert.equal(stateOf(yes), 'needs_you')
-  assert.equal(waitingIn(yes)[0]!.why?.category, 'ask_rule')
+  assert.equal(stateOf(yes), 'your_turn')
+  assert.equal(waitingIn(yes)[0]!.because?.category, 'ask_rule')
   await answerInTerminal(await jobTerm(yes), YES)
   await until('the command run', () => existsSync(join(proj, 'yes-marker')))
   await until('the approval gone', () => waitingIn(yes).length === 0, 10_000)
-  await until('the session past needs you', () => stateOf(yes) !== 'needs_you', 20_000)
+  await until('the session past needs you', () => stateOf(yes) !== 'your_turn', 20_000)
   await until('its PostToolUse', () => firedFor(yes).includes('PostToolUse'))
   assert.deepEqual(firedFor(yes).filter((e) => /Tool|Permission/.test(e)), ['PreToolUse', 'PermissionRequest', 'PostToolUse'])
   // A quick command's PostToolUse usually comes first; the dialog's going, two looks on, may.
@@ -168,7 +168,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
     const kinds = lines.map((o) => [o.type, o.subtype, o.data?.type, o.attachment?.type, o.toolUseID ?? o.parentToolUseID, Array.isArray(o.message?.content) ? o.message.content.map((b: { type: string }) => b.type).join('+') : null].filter(Boolean).join(':'))
     return `term ${termOf(slow)}, attached ${slowTerm}, drifted ${attachDrifted(slowTerm, slow)}; fired ${JSON.stringify(firedFor(slow))}; transcript ${JSON.stringify(kinds)}; screen ${JSON.stringify((await termScreen(slowTerm))?.text.split('\n').filter((l) => l.trim()).slice(-8))}`
   }
-  await until('the approval gone while the command still runs', () => waitingIn(slow).length === 0 && stateOf(slow) !== 'needs_you', 6000).catch(async (e) => {
+  await until('the approval gone while the command still runs', () => waitingIn(slow).length === 0 && stateOf(slow) !== 'your_turn', 6000).catch(async (e) => {
     throw new Error(`${(e as Error).message}: ${await said()}`)
   })
   assert.equal(existsSync(join(proj, 'slow-marker')), false, 'the command still runs')
@@ -184,7 +184,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   await until('the approval', () => waitingIn(no).length === 1)
   await answerInTerminal(await jobTerm(no), NO)
   await until('the approval gone', () => waitingIn(no).length === 0, 10_000)
-  await until('the session past needs you', () => stateOf(no) !== 'needs_you', 20_000)
+  await until('the session past needs you', () => stateOf(no) !== 'your_turn', 20_000)
   assert.equal(existsSync(join(proj, 'no-marker')), false)
   assert.deepEqual(firedFor(no).filter((e) => /Tool|Permission/.test(e)), ['PreToolUse', 'PermissionRequest'])
   // Claude Code closing the hook comes at once; the dialog's going, two looks on, can't come first.
@@ -197,7 +197,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   await until('its turn over', () => firedFor(allowed).includes('Stop'))
   assert.deepEqual(firedFor(allowed).filter((e) => /Tool|Permission/.test(e)), ['PreToolUse', 'PostToolUse'])
   assert.deepEqual(logOf(allowed), [])
-  assert.notEqual(stateOf(allowed), 'needs_you')
+  assert.notEqual(stateOf(allowed), 'your_turn')
 
   // ── 4. A real ask (a shared terminal, nobody at it) still shows and waits for the phone ──
   plan.set('the phone answers', bash('curl -s -m 1 http://127.0.0.1:9/ ; touch phone-marker'))
@@ -205,26 +205,26 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   await until('the approval', () => waitingIn(waits).length === 1)
   await sleep(4000)
   assert.equal(waitingIn(waits).length, 1, 'still waiting, nothing settled it')
-  assert.equal(stateOf(waits), 'needs_you')
+  assert.equal(stateOf(waits), 'your_turn')
   assert.equal(existsSync(join(proj, 'phone-marker')), false)
-  const snap = (await call('GET', '/v1/snapshot')).json
-  assert.deepEqual(snap.sessions.find((x: { id: string }) => x.id === waits).pendingApprovalIds, [waitingIn(waits)[0]!.id])
-  assert.equal((await call('POST', `/v1/approvals/${waitingIn(waits)[0]!.id}`, { decision: 'allow' })).status, 200)
+  const snap = (await call('GET', '/api/overview')).json
+  assert.deepEqual(snap.chats.find((x: { ref: string }) => x.ref === waits).openPermitRefs, [waitingIn(waits)[0]!.ref])
+  assert.equal((await call('POST', `/api/permits/${waitingIn(waits)[0]!.ref}`, { verdict: 'allow' })).status, 200)
   await until('the command run', () => existsSync(join(proj, 'phone-marker')))
   assert.match(logOf(waits).at(-1)!, /: phone, allow/)
-  await until('its turn over', () => stateOf(waits) === 'idle')
+  await until('its turn over', () => stateOf(waits) === 'resting')
 
   // ── 5. The owner's 2026-11-11 screen: a job ends its turn with a question in words. `claude agents`
   //       marks it blocked (its own reading, played here by the fake), so it needs you, with no approval ──
   await fakeReply(JSON.stringify({ state: 'blocked', detail: 'asked whether to install', tempo: 'blocked', needs: 'install it now or hold it for later?', output: {} }))
   plan.set('a question in words', { blocks: [{ text: 'The change is ready. Do you want it installed now, or held for later?' }], outputTokens: 20, verdict: 'not_flagged' })
   const asks = await job('a question in words')
-  await until('it to need you', () => stateOf(asks) === 'needs_you')
+  await until('it to need you', () => stateOf(asks) === 'your_turn')
   assert.deepEqual(waitingIn(asks), [])
   assert.deepEqual(logOf(asks), [])
   assert.equal(firedFor(asks).includes('PermissionRequest'), false)
-  await until('its question', () => !!hub.view(hub.getSession(asks)!).question)
+  await until('its question', () => !!hub.view(hub.getSession(asks)!).inquiry)
   // What the panel and the Home card say under "Waiting for your reply" (owner, 2026-11-11: option 1).
-  await until('Claude’s own question', () => hub.view(hub.getSession(asks)!).questionText === 'Do you want it installed now, or held for later?')
+  await until('Claude’s own question', () => hub.view(hub.getSession(asks)!).inquiryWords === 'Do you want it installed now, or held for later?')
   await fakeReply(CANNED)
 })

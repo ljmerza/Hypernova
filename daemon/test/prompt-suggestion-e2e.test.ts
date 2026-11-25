@@ -102,7 +102,7 @@ const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  for (const s of hub.listSessions()) hub.resolveSession(s.id)
+  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -136,15 +136,15 @@ function setUp(): void {
 test('real Claude Code: a shared terminal whose box shows only a prompt suggestion takes a rename and a prompt', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
   setUp()
   settings.claudeAgents = false
-  const r = await call('POST', '/v1/sessions', { projectPath: proj, prompt: '[Hypernova test] one' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] one' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.session.id as string
+  const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
   const tid = termOf(id)!
-  await until('the first turn at rest', () => viewOf(id).state === 'idle', 60_000)
+  await until('the first turn at rest', () => viewOf(id).condition === 'resting', 60_000)
   // Under load the registry can say idle before the box has drawn, and typing is refused until it has.
   await until('its box', async () => boxLines((await screenOf(tid)).split('\n')) != null, 30_000)
-  const two = await call('POST', `/v1/sessions/${id}/prompt`, { text: '[Hypernova test] two' })
+  const two = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] two' })
   assert.equal(two.status, 200, JSON.stringify(two.json))
   await until('the suggestion', async () => (await screenOf(tid)).includes(SUGGESTION), 60_000)
   await sleep(1000)
@@ -152,12 +152,12 @@ test('real Claude Code: a shared terminal whose box shows only a prompt suggesti
   save('box.ansi', await snapshotOf(tid))
 
   // Typed over the suggestion, as at the keyboard: the prompt goes alone, not with the suggestion's words.
-  const sent = await call('POST', `/v1/sessions/${id}/prompt`, { text: '[Hypernova test] three' })
+  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] three' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
   await until('the prompt in the terminal', async () => (await screenOf(tid)).includes('❯ [Hypernova test] three'), 20_000)
-  await until('at rest', () => viewOf(id).state === 'idle', 60_000)
+  await until('at rest', () => viewOf(id).condition === 'resting', 60_000)
   await until('a suggestion again', async () => (await screenOf(tid)).includes(SUGGESTION), 60_000)
-  const renamed = await call('POST', `/v1/sessions/${id}/rename`, { name: 'suggested' })
+  const renamed = await call('POST', `/api/chats/${id}/retitle`, { handle: 'suggested' })
   assert.equal(renamed.status, 200, JSON.stringify(renamed.json))
   await until('the rename in the terminal', async () => (await screenOf(tid)).includes('❯ /rename suggested'), 20_000)
 })
@@ -167,11 +167,11 @@ test('real Claude Code: a claude agents job drawn for another client’s size ta
   settings.claudeAgents = true
   const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] job one', permissionMode: 'default' })
   await until('the daemon to read the list', () => hub.agentJobOf(id) != null, 60_000)
-  await until('the job at rest', () => viewOf(id).state === 'idle', 60_000)
+  await until('the job at rest', () => viewOf(id).condition === 'resting', 60_000)
   for (const t of ['long', 'job three']) {
-    const p = await call('POST', `/v1/sessions/${id}/prompt`, { text: `[Hypernova test] ${t}` })
+    const p = await call('POST', `/api/chats/${id}/say`, { content: `[Hypernova test] ${t}` })
     assert.equal(p.status, 200, JSON.stringify(p.json))
-    await until('at rest', () => viewOf(id).state === 'idle', 60_000)
+    await until('at rest', () => viewOf(id).condition === 'resting', 60_000)
   }
   const first = termOf(id)!
   await until('the suggestion', async () => (await screenOf(first)).includes(SUGGESTION), 60_000)
@@ -187,28 +187,28 @@ test('real Claude Code: a claude agents job drawn for another client’s size ta
   // Before each: a phone looks at the first at 84 by 80, so the session's terminal (84 by 59) holds a frame drawn for a
   // taller one, its box below the last row. (A frame for a wider one only wraps, and the box still reads.)
   const asks: [string, string, object][] = [
-    ['rename', `/v1/sessions/${id}/rename`, { name: 'renamed job' }],
-    ['prompt', `/v1/sessions/${id}/prompt`, { text: '[Hypernova test] after a redraw' }],
-    ['effort', `/v1/sessions/${id}/effort`, { effort: 'high' }],
-    ['mode', `/v1/sessions/${id}/mode`, { permissionMode: 'acceptEdits' }],
-    ['model', `/v1/sessions/${id}/model`, { model: null }],
-    ['aside', `/v1/sessions/${id}/btw`, { question: '[Hypernova test] a side question' }],
+    ['rename', `/api/chats/${id}/retitle`, { handle: 'renamed job' }],
+    ['prompt', `/api/chats/${id}/say`, { content: '[Hypernova test] after a redraw' }],
+    ['effort', `/api/chats/${id}/depth`, { depth: 'high' }],
+    ['mode', `/api/chats/${id}/ask-mode`, { askMode: 'acceptEdits' }],
+    ['model', `/api/chats/${id}/llm`, { llm: null }],
+    ['aside', `/api/chats/${id}/aside`, { inquiry: '[Hypernova test] a side question' }],
   ]
   const said: string[] = []
   for (const [what, path, body] of asks) {
-    await until('at rest', () => viewOf(id).state === 'idle', 60_000)
+    await until('at rest', () => viewOf(id).condition === 'resting', 60_000)
     await lookAt(first, 84, 80)
     const stale = await screenOf(second)
     assert.equal(boxLines(stale.split('\n')), null, `${what}: the session's terminal still had its box, so this proves nothing:\n${stale}`)
     if (what === 'rename') save('job-second-drawn-for-another-size.txt', stale)
     const r = await call('POST', path, body)
-    const line = `${what}: ${r.status} ${r.json?.error?.code ?? ''} ${r.json?.error?.reason ?? ''}`.trim()
+    const line = `${what}: ${r.status} ${r.json?.refusal?.cause ?? ''} ${r.json?.refusal?.obstacle ?? ''}`.trim()
     console.log(line)
     said.push(line)
     // What it opened closes by itself (a model dialog the route answered No to); the side question's answer stays, so it's last.
     await sleep(1500)
   }
-  for (const line of said) assert.doesNotMatch(line, /waiting/, line)
+  for (const line of said) assert.doesNotMatch(line, /dialog_open/, line)
   assert.match(said[0]!, /^rename: 200/)
   assert.match(said[1]!, /^prompt: 200/)
   assert.match(said[3]!, /^mode: 200/)
