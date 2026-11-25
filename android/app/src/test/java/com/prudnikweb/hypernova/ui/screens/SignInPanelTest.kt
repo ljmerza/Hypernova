@@ -126,7 +126,7 @@ class SignInPanelTest {
         click(str(R.string.signin_console))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("signIn(onMac=false, console=true, again=false)"), hub.calls)
-        login("waiting_code", url = page)
+        login("code_awaited", url = page)
         rule.onNodeWithText(str(R.string.signin_open_page)).assertExists()
         codeField.assertExists()
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertDoesNotExist()
@@ -152,7 +152,7 @@ class SignInPanelTest {
         hub.codeAnswer = Result.failure(RuntimeException("That isn't the whole code. Copy it again from the sign-in page."))
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = {}) } }
         rule.waitForIdle()
-        login("waiting_code", url = page)
+        login("code_awaited", url = page)
         codeField.performTextReplacement("half")
         rule.waitForIdle()
         click(str(R.string.send))
@@ -165,7 +165,7 @@ class SignInPanelTest {
         var closed = 0
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = { closed++ }) } }
         rule.waitForIdle()
-        login("waiting_code", url = page)
+        login("code_awaited", url = page)
         click(str(R.string.cancel))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         hub.acct = hub.acct.copy(login = null)
@@ -182,7 +182,7 @@ class SignInPanelTest {
         login("wrapping_up")
         rule.onNodeWithText(str(R.string.signin_finishing)).assertExists()
         // On the server: one line and Cancel, no page and no code here.
-        login("waiting_code", onMac = true)
+        login("code_awaited", onMac = true)
         rule.onNodeWithText(str(R.string.signin_on_mac)).assertExists()
         rule.onNodeWithText(str(R.string.signin_open_page)).assertDoesNotExist()
         click(str(R.string.cancel))
@@ -191,7 +191,7 @@ class SignInPanelTest {
 
     @Test fun thePageOpensAndItsCodeIsPastedAndSent() {
         show()
-        login("waiting_code", url = page)
+        login("code_awaited", url = page)
         rule.onNodeWithText(str(R.string.signin_steps)).assertExists()
         rule.snap("signin_waiting_code")
         // The page opens in the browser.
@@ -215,7 +215,7 @@ class SignInPanelTest {
 
     @Test fun aRefusedCodeSaysSoOverTheField() {
         show()
-        login("waiting_code", url = page, error = "That code was turned down. The sign-in started over.")
+        login("code_awaited", url = page, error = "That code was turned down. The sign-in started over.")
         rule.onNodeWithText("That code was turned down. The sign-in started over.").assertExists()
         rule.onNodeWithText(str(R.string.signin_steps)).assertDoesNotExist()
         codeField.assertExists()
@@ -223,10 +223,10 @@ class SignInPanelTest {
 
     @Test fun aFailedSignInOffersTryAgainTheSameWay() {
         show()
-        login("failed", onMac = true)
+        login("broke", onMac = true)
         rule.onNodeWithText(str(R.string.signin_failed)).assertExists()
         click(str(R.string.try_again))
-        hub.acct = hub.acct.copy(login = Account.Login("failed", null, false, "Signing in timed out.", console = true))
+        hub.acct = hub.acct.copy(login = Account.Login("broke", null, false, "Signing in timed out.", console = true))
         rule.waitForIdle()
         rule.onNodeWithText("Signing in timed out.").assertExists()
         click(str(R.string.try_again))

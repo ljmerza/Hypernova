@@ -159,9 +159,9 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
     val title = when {
         ready && b.kind == Blocked.PROVIDER ->
             stringResource(if (creditBack) R.string.provider_credit_back_title else R.string.provider_back_title, name)
-        ready && b.kind == Blocked.SIGNED_IN && r.why != "dropped" -> stringResource(R.string.resume_ready_login)
+        ready && b.kind == Blocked.SIGNED_IN && r.why != "discarded" -> stringResource(R.string.resume_ready_login)
         ready && r.why == "suspended" -> stringResource(R.string.resume_ready_slept)
-        ready && r.why == "dropped" -> stringResource(R.string.resume_ready_dropped)
+        ready && r.why == "discarded" -> stringResource(R.string.resume_ready_dropped)
         ready -> stringResource(R.string.resume_ready_limit)
         else -> ProviderWords.title(res, name, st)
     }
@@ -223,7 +223,7 @@ private const val OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits"
 private fun whyWords(why: String?): Int? = when (why) {
     "way_off" -> R.string.resume_why_far
     "again_said" -> R.string.resume_why_repeated
-    "setting" -> R.string.resume_why_setting
+    "preference" -> R.string.resume_why_setting
     "quit" -> R.string.resume_why_exited
     else -> null
 }

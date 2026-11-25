@@ -59,7 +59,7 @@ class LiveHubDelegationTest {
         assertEquals(listOf("a1", "a2"), hub.waitingAsks("s1").map { it.id })
 
         assertTrue(rig.call { hub.answerApproval("a1", Answer.Allow) })
-        assertEquals("grant", rig.server.seen("POST", "/api/permits/a1").single().json.getString("verdict"))
+        assertEquals("allow", rig.server.seen("POST", "/api/permits/a1").single().json.getString("verdict"))
         assertEquals(listOf("a2"), hub.pendingApprovals.map { it.id })
 
         val sent = hub.answerSent("a2", Answer.Deny)

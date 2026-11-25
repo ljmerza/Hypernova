@@ -86,7 +86,7 @@ class StatusBarTest {
     @Test fun itsTodosAreCountedAndListed() = runDesktopComposeUiTest(1400, 1000) {
         d.ok(
             "GET", "/api/chats/s1/checklist",
-            JSONObject().put("checklist", JSONArray().put(JSONObject().put("content", "Parse the rows").put("status", "completed")).put(JSONObject().put("content", "Write the file").put("status", "in_progress"))),
+            JSONObject().put("checklist", JSONArray().put(JSONObject().put("content", "Parse the rows").put("standing", "completed")).put(JSONObject().put("content", "Write the file").put("standing", "in_progress"))),
         )
         working()
         up()

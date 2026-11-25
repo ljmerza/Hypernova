@@ -40,7 +40,7 @@ class StatusPanelResetTest {
     }
 
     private fun agent(session: String, n: Int) = WAgent(
-        "a$n", session, null, null, null, null, "Survey part $n", "Explore", null, true, "running", "Read: src/part$n.kt",
+        "a$n", session, null, null, null, null, "Survey part $n", "Explore", null, true, "in_flight", "Read: src/part$n.kt",
         Samples.NOW, null, Samples.NOW, null, null, null,
     )
 

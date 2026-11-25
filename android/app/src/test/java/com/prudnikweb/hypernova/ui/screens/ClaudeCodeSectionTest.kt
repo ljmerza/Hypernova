@@ -191,8 +191,8 @@ class ClaudeCodeSectionTest {
         assertEquals("Read a moment ago", readAgo(words, T, T + 59_000))
         assertEquals("Read 1 minute ago", readAgo(words, T, T + 60_000))
         assertEquals("Read 2 hours ago", readAgo(words, T, T + 125 * 60_000L))
-        assertEquals("Claude Max account", signInWords(words, StatusSignIn("subscription", "Login method", "Claude Max account")))
-        assertEquals("API key · ANTHROPIC_API_KEY", signInWords(words, StatusSignIn("api_key", "API key", "ANTHROPIC_API_KEY")))
-        assertEquals("Not signed in", signInWords(words, StatusSignIn("none", null, null)))
+        assertEquals("Claude Max account", signInWords(words, StatusSignIn("plan_signin", "Login method", "Claude Max account")))
+        assertEquals("API key · ANTHROPIC_API_KEY", signInWords(words, StatusSignIn("secret_key", "API key", "ANTHROPIC_API_KEY")))
+        assertEquals("Not signed in", signInWords(words, StatusSignIn("nothing", null, null)))
     }
 }

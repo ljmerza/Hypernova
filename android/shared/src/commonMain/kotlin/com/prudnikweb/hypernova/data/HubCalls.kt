@@ -777,7 +777,7 @@ class HubCalls(
         /** `takesEffect`: the change starts when the session is resumed (no row in the mapping: kept). */
         const val ON_RESUME = "on_resume"
         /** `ApprovalAnswer.verdict` words. */
-        const val ALLOW = "grant"
+        const val ALLOW = "allow"
         const val ALWAYS = "remember"
         const val SESSION = "chat"
         const val DENY = "refuse"

@@ -39,7 +39,8 @@ internal fun linkWord(state: LinkState): String = stringResource(
     },
 )
 
-private const val FROM_THE_APP = "hypernova"
+/** The server's word (`Session.origin`) for a session this app started on the computer. */
+private const val FROM_THE_APP = "this_app"
 
 private val Session.ended: Boolean get() = phase == Phase.Ended
 

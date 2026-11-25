@@ -108,7 +108,7 @@ class McpScreensTest {
 
     @Test fun theListStandsWithoutItsStatusAndSaysWhy() {
         hub.on("GET /api/engines/tool-servers?", MCP_LIST)
-        hub.fails("GET /api/engines/tool-servers/health", AgentSettingRefused("sdk_missing", "Claude Code’s SDK isn’t installed."))
+        hub.fails("GET /api/engines/tool-servers/health", AgentSettingRefused("agent_kit_absent", "Claude Code’s SDK isn’t installed."))
         list()
         seen("Claude Code’s SDK isn’t installed.")
         seen("github")
@@ -131,7 +131,7 @@ class McpScreensTest {
         // The sheet's row (the list behind it names the folder too).
         rule.onNode(hasText("parser") and hasClickAction()).performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("/health") && it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("/health") && it.second.contains("directory=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -172,14 +172,14 @@ class McpScreensTest {
         rule.onNodeWithText("bug · idea").assertExists()
         rule.onNodeWithText(str(R.string.mcp_schema_show)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("""{"variety":"object"}""").assertExists()
+        rule.onNodeWithText("""{"type":"object"}""").assertExists()
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aServerThatCantBeAskedShowsTheNamesItHasAndSaysWhy() {
         hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
         hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
-        hub.on("GET /api/engines/tool-servers/tool-list", """{"engine":"claude","handle":"github","whyNot":"approval","functions":[],"drafts":[],"resources":[]}""")
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"engine":"claude","handle":"github","whyNot":"permit","functions":[],"drafts":[],"resources":[]}""")
         page()
         seen("create_issue")
         seen(str(R.string.mcp_why_approval))
@@ -297,13 +297,13 @@ class McpScreensTest {
 
     private fun livePage(status: String, extra: String = "") {
         hub.on("GET /api/engines/tool-servers/health", """{"directory":"f1","connectors":[{"handle":"docs","standing":"$status","comesFrom":"project","functions":[]}]}""")
-        hub.on("GET /api/engines/tool-servers/tool-list", """{"handle":"docs","whyNot":"approval","functions":[],"drafts":[],"resources":[]}""")
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"handle":"docs","whyNot":"permit","functions":[],"drafts":[],"resources":[]}""")
         hub.on("GET /api/engines/tool-servers/one", """{"engine":"claude","handle":"docs","reach":"project","directory":"f1","workspace":"parser","place":"parser/.mcp.json","connectVia":"stdio","launcher":"uvx","arguments":["docs-mcp"],"envNames":[],"headerNames":[],"notShown":0,"digest":"h2","editable":true$extra}""")
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun approvingAProjectsServerShowsWhatItRunsOnAConfirm() {
-        livePage("waiting", ""","permit":"pending"""")
+        livePage("queued_up", ""","permit":"awaiting"""")
         hub.on("POST /api/engines/tool-servers/trust", """{"success":true,"permit":"approved"}""")
         page("docs", "project", "f1")
         tap(str(R.string.mcp_approve))
@@ -318,7 +318,7 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun turningOneDownAsksNothing() {
-        livePage("waiting", ""","permit":"pending"""")
+        livePage("queued_up", ""","permit":"awaiting"""")
         hub.on("POST /api/engines/tool-servers/trust", """{"success":true}""")
         page("docs", "project", "f1")
         tap(str(R.string.mcp_reject))
@@ -403,7 +403,7 @@ class McpScreensTest {
     private val codexPage = """{"engine":"codex","handle":"fetch","reach":"user","place":"~/.codex/config.toml","connectVia":"http","link":"https://mcp.example.com/m","envNames":[],"headerNames":["X-Key"],"notShown":0,"bearerEnv":"MY_TOKEN","toolsOff":["wipe"],"startupTimeout":20,"isOn":true,"authStatus":"not_logged_in","digest":"h9","editable":true}"""
 
     @Test fun anOldCodexIsSaidInPlainWordsWithBothVersions() {
-        hub.fails("GET /api/engines/tool-servers?", AgentSettingRefused("codex_too_old", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
+        hub.fails("GET /api/engines/tool-servers?", AgentSettingRefused("codex_outdated", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
         rule.setContent { Harness(spy) { McpServersScreen(hub, "codex", onBack = {}, onOpen = { _, _, _ -> }) } }
         rule.waitForIdle()
         seen("version 0.39.0")

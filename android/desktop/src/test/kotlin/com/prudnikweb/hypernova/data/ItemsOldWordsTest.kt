@@ -106,7 +106,7 @@ class ItemsOldWordsTest {
     // ---------------------------------------------------------------- approval decisions
 
     private val toolApproval = approval("p1")
-    private val planApproval = approval("p1", kind = "plan", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
+    private val planApproval = approval("p1", kind = "proposal", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
 
     private fun decided(eventWord: String? = null, server: Resolved? = null, a: Boolean = true, plan: Boolean = false): Resolution? {
         val approvals = if (a) mapOf("p1" to if (plan) planApproval else toolApproval) else emptyMap()

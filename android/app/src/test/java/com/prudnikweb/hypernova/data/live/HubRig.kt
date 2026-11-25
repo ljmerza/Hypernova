@@ -179,9 +179,9 @@ class HubRig(
      * handles messages in order, so its pong says the rest are done.
      */
     fun sync() {
-        val pongs = daemon.received.count { it.contains("\"pong\"") }
+        val pongs = daemon.received.count { it.contains("\"beat.returned\"") }
         daemon.push(org.json.JSONObject().put("topic", "beat.sent"))
-        until("the pong") { daemon.received.count { it.contains("\"pong\"") } > pongs }
+        until("the pong") { daemon.received.count { it.contains("\"beat.returned\"") } > pongs }
     }
 
     /** Runs a suspending call of the hub's to its end, pumping while its request is out. */

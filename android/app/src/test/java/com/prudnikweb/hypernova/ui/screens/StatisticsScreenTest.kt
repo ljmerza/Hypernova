@@ -61,7 +61,7 @@ class StatisticsScreenTest {
             .put("peakDay", JSONObject().put("date", "2026-10-29").put("timeSpent", 5 * h).put("units", 900_000))
             .put("longestRun", JSONObject().put("ref", "s1").put("heading", "Fix the login").put("workspace", "web").put("timeSpent", 3 * h).put("launchTime", day))
             .put("runOfDays", 4)
-            .put("workspaces", JSONArray().put(JSONObject().put("handle", "web").put("location", "/srv/web").put("timeSpent", 7 * h).put("units", 1_400_000).put("chats", 4)).put(JSONObject().put("handle", "api").put("path", "/srv/api").put("timeSpent", 5 * h).put("units", 1_000_000).put("chats", 2)))
+            .put("workspaces", JSONArray().put(JSONObject().put("handle", "web").put("location", "/srv/web").put("timeSpent", 7 * h).put("units", 1_400_000).put("chats", 4)).put(JSONObject().put("handle", "api").put("location", "/srv/api").put("timeSpent", 5 * h).put("units", 1_000_000).put("chats", 2)))
             .put("trailing30", days)
             .put("perEngine", JSONObject().put("claude", tally))
             .toString()

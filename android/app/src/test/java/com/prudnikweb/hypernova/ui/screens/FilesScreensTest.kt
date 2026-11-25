@@ -68,7 +68,7 @@ class FilesScreensTest {
             when (path) {
                 ROOT -> Result.success(FolderPage(ROOT, listOf(row("src", dir = true), row(".env", size = 23, lock = RowLock.Secret), row("README.md", size = 1_250), row("notes.txt", size = 8, agoMin = 90)), cutShort = true, total = 120))
                 "$ROOT/src" -> Result.success(FolderPage(path, listOf(FolderRow("parser.ts", "$ROOT/src/parser.ts", false, 512, Samples.NOW - 60_000L, "text/plain")), false, 1))
-                else -> Result.failure(refused(403, "outside_projects", "That folder is outside your projects.", projectsRoot = "/home/owner/projects", setting = "browseOutsideProjects"))
+                else -> Result.failure(refused(403, "beyond_workspaces", "That folder is outside your projects.", projectsRoot = "/home/owner/projects", setting = "openBeyondWorkspaces"))
             }
         }
     }

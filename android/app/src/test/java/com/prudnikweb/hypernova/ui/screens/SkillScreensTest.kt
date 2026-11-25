@@ -94,7 +94,7 @@ class SkillScreensTest {
         tap(str(R.string.mcp_folder))
         rule.onNodeWithText("parser").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("/abilities") && it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("/abilities") && it.second.contains("directory=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -108,7 +108,7 @@ class SkillScreensTest {
         rule.onNodeWithText(str(R.string.sk_name_only)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.sk_off)).performClick()
         rule.waitForIdle()
-        assertEquals("off", sent().getString("condition"))
+        assertEquals("inactive", sent().getString("condition"))
         assertFalse(sent().has("directory"))
     }
 }

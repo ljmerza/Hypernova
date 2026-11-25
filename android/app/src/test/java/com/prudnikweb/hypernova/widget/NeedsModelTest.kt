@@ -5,6 +5,7 @@ import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.WApproval
 import com.prudnikweb.hypernova.widget.WidgetModel.Answering
 import com.prudnikweb.hypernova.widget.WidgetModel.Kind
 import org.junit.Assert.assertEquals

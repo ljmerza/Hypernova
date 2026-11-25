@@ -358,13 +358,13 @@ class PairingScreensTest {
     }
 
     @Test fun noCodeShownAndTooManyTriesSayWhatToDo() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "pairing_closed"))
+        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "linking_off"))
         rule.onNodeWithText(str(R.string.pair_closed)).assertExists()
         rule.onNodeWithText(str(R.string.pair_closed_body)).assertExists()
     }
 
     @Test fun tooManyWrongCodesSaysHowLongToWait() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "too_many_tries", retryAfterSeconds = 420))
+        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "attempts_used_up", retryAfterSeconds = 420))
         rule.onNodeWithText(str(R.string.pair_too_many)).assertExists()
         // 420 s: 7 minutes.
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.pair_too_many_body, 7, 7)).assertExists()

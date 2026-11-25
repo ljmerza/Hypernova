@@ -64,7 +64,7 @@ private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base 
         calls += "$method $path ${body ?: ""}".trim()
         return when (path.substringBefore('?')) {
             "/api/engines/release" -> Result.success(version)
-            "/api/engines/release/upgrade" -> Result.success(JSONObject(version.toString()).put("chore", JSONObject().put("condition", "running").put("printout", org.json.JSONArray())))
+            "/api/engines/release/upgrade" -> Result.success(JSONObject(version.toString()).put("chore", JSONObject().put("condition", "in_flight").put("printout", org.json.JSONArray())))
             else -> Result.failure(UnsupportedOperationException())
         }
     }
@@ -113,7 +113,7 @@ class ProvidersScreenTest {
         models = ProviderModels(default = "anthropic/claude-sonnet-5"), builtIn = false, balance = Balance(4.2, 0.31, 37, 50, 1L, null),
     )
     private val gateway = Provider(
-        "prov-gateway", "Gateway", "custom", "https://gateway.example.com", hasKey = true,
+        "prov-gateway", "Gateway", "self_hosted", "https://gateway.example.com", hasKey = true,
         models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false,
         status = ProviderStatus(ProviderStatus.BAD_KEY, "Gateway refused the key.", null),
     )
@@ -159,7 +159,7 @@ class ProvidersScreenTest {
         click("Gateway")
         click(BackendWords.connectOpenRouter)
         click(BackendWords.connectAnotherService)
-        assertEquals(listOf("prov-gateway/custom", "null/openrouter", "null/custom"), edits)
+        assertEquals(listOf("prov-gateway/self_hosted", "null/openrouter", "null/self_hosted"), edits)
     }
 
     @Test fun theAgentsLinkToTheirAccountPagesAndTheirSettings() {
@@ -182,7 +182,7 @@ class ProvidersScreenTest {
         .put("engine", "claude").put("present", true).put("release", "2.1.316").put("inFlight", 1)
         .put("phrase", "the native installer").put("latest", "2.1.320").put("newer", true).put("canUpgrade", canUpdate)
         .put("effect", "Sessions already running stay on the version they started with.")
-        .apply { if (updating) put("chore", JSONObject().put("condition", "running").put("printout", org.json.JSONArray())) }
+        .apply { if (updating) put("chore", JSONObject().put("condition", "in_flight").put("printout", org.json.JSONArray())) }
 
     @Config(qualifiers = "+h1500dp")
     @Test fun anUpdateTheServerFoundShowsWithTheVersionSectionsConfirmAndUpdate() {
@@ -205,7 +205,7 @@ class ProvidersScreenTest {
         rule.waitForIdle()
         val sent = hub.calls.last()
         assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
-        assertEquals(setOf("agent", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
+        assertEquals(setOf("engine", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
         assertTrue(spy.toasts.toString(), spy.toasts.contains(str(R.string.av_updating)))
     }
 
@@ -251,7 +251,7 @@ class ProvidersScreenTest {
     @Config(qualifiers = "+h1400dp")
     @Test fun aNewCustomProviderIsTestedThenSavedWithTheServersVerdict() {
         hub.checkAnswer = Result.success(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
-        editor(null, "custom")
+        editor(null, "self_hosted")
         // Nothing typed: Save says what's missing and asks nothing.
         click(BackendWords.save)
         rule.onNodeWithText(BackendWords.nameMissing).assertExists()
@@ -262,7 +262,7 @@ class ProvidersScreenTest {
         rule.waitForIdle()
         click(BackendWords.testKey)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
-        assertEquals(listOf("checkNewProvider(custom, https://gw.example.com, gw-key-0123, null)"), hub.calls)
+        assertEquals(listOf("checkNewProvider(self_hosted, https://gw.example.com, gw-key-0123, null)"), hub.calls)
         rule.onNodeWithText("Key works. 2 models.").assertExists()
         // The key typed never shows.
         rule.onNode(hasText("gw-key", substring = true)).assertDoesNotExist()
@@ -274,13 +274,13 @@ class ProvidersScreenTest {
         click(BackendWords.save)
         rule.waitUntil(3_000) { back == 1 }
         assertEquals("saveProvider(null)", hub.calls.last())
-        assertEquals(ProviderInput("Local gateway", "custom", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", "")), hub.saved)
+        assertEquals(ProviderInput("Local gateway", "self_hosted", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", "")), hub.saved)
         assertEquals(listOf(BackendWords.doneNote("Key works. 2 models.")), spy.toasts)
     }
 
     @Test fun aRefusalGoesUnderItsFieldAndTheEditorStays() {
         hub.saveAnswer = Result.failure(ProviderRefused("insecure_url", "The key would travel unencrypted. Use the https:// address."))
-        editor("prov-gateway", "custom")
+        editor("prov-gateway", "self_hosted")
         // The saved key is never shown; the field keeps it unless a new one is typed.
         field(BackendWords.keyLabel).assertExists()
         rule.onNode(hasText("gw-key", substring = true)).assertDoesNotExist()
@@ -296,7 +296,7 @@ class ProvidersScreenTest {
 
     @Test fun aKeyLeftBehindByANewHostKeepsTheEditorOpenAndSaysSo() {
         hub.saveAnswer = Result.success(ProviderSaved(gateway.copy(baseUrl = "https://other.example.com", hasKey = false, status = null), null, keyDropped = true))
-        editor("prov-gateway", "custom")
+        editor("prov-gateway", "self_hosted")
         field(BackendWords.addressLabel).performTextReplacement("https://other.example.com")
         click(BackendWords.save)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
@@ -306,7 +306,7 @@ class ProvidersScreenTest {
     }
 
     @Test fun deleteAsksFirstThenGoesBack() {
-        editor("prov-gateway", "custom")
+        editor("prov-gateway", "self_hosted")
         click(BackendWords.deleteProvider)
         rule.onNodeWithText(BackendWords.removeQuestion("Gateway")).assertExists()
         assertTrue(hub.calls.isEmpty())
@@ -319,7 +319,7 @@ class ProvidersScreenTest {
 
     @Test fun aDeleteTheServerRefusesSaysWhyAndStays() {
         hub.deleteAnswer = Result.failure(com.prudnikweb.hypernova.data.HubException("That provider isn’t set up on this server."))
-        editor("prov-gateway", "custom")
+        editor("prov-gateway", "self_hosted")
         click(BackendWords.deleteProvider)
         click(BackendWords.remove)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
