@@ -471,7 +471,7 @@ A Docker Desktop container runs on WSL's kernel, and no phone can reach it eithe
 ## What a Linux server doesn't have
 
 Some of the daemon's features exist only for a Mac; on Linux they report themselves as unavailable.
-The snapshot includes `mac.platform: "linux"` and `mac.unavailable`, which gives each such feature
+The overview includes `computer.os: "linux"` and `computer.missingFeatures`, which gives each such feature
 with a sentence, so clients can hide it and explain why. If a client asks for one anyway, the API
 replies 501 with that sentence
 ([PROTOCOL.md](https://github.com/ljmerza/Hypernova/blob/main/docs/PROTOCOL.md),

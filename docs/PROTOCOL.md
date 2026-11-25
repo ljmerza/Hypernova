@@ -1,16 +1,17 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-# Hypernova protocol (v1)
+# Hypernova protocol (v2)
 
 The contract between the daemon and its clients: the Android app, and the `hypernova` command on the
 server (docs/LINUX.md). It is written so a developer can build another client, such as the desktop
 app in docs/PLATFORMS.md. Where this file and `protocol/fixtures/` disagree, the fixtures are right
 (see Contract fixtures). Reasons for decisions live in docs/DECISIONS.md.
 
-**Names that stay from an earlier life.** There is no Mac app in this repository, but the server
-runs on Linux and on a Mac (docs/INSTALL.md, "On a Mac"). The wire keeps its names: `/v1/mac/*`,
-`Snapshot.mac`, `by: "mac"`, `where: "mac"`, `mac_privacy`. Here `mac` means the server, on either
-system (or, for `by`, the admin-token client). The features only a Mac gives answer `unavailable` on
-Linux (see Mac-only features).
+**The server's names.** This repository has no Mac app, but the server runs both on Linux and on a
+Mac (docs/INSTALL.md, "On a Mac"). On the wire, on either system, the server is the computer:
+`Snapshot.computer`, the routes under `/api/computer/`, `place: "computer"`, `computer_privacy`,
+`closedBy: "computer_restart"`. A single word is left over from the earlier names: in
+`{topic:"permit.settled"}`, `actor: "mac"` names the admin-token client. On Linux, the features that
+only a Mac provides answer `feature_missing` (see Mac-only features).
 
 **The Android app's files.** `data/X.kt` is the data layer, in
 `android/shared/src/commonMain/kotlin/com/prudnikweb/hypernova/data/`, which also builds for the
@@ -22,7 +23,8 @@ the Android app's own.
 ## Contents
 
 1. [Overview](#overview): [architecture](#architecture-in-one-picture), [transport and
-   auth](#transport-and-auth), [errors](#errors), [versioning](#versioning),
+   auth](#transport-and-auth), [errors](#errors), [versioning](#versioning), [the legacy
+   door](#the-legacy-door),
    [fixtures](#contract-fixtures), [pairing](#pairing), [local
    network](#local-network-direct-https), [the route](#the-route)
 2. [Types](#types)
@@ -132,12 +134,13 @@ server's own tools.
 
 **Same API on both.** The LAN listener and the phone API have the same routes. Every other address
 is built from whichever base URL is in use.
-**Device token.** Each `/v1` request carries `Authorization: Bearer <deviceToken>`, apart from
-`GET /v1/health`, `POST /v1/pair` and a terminal's WebSocket (which uses a ticket, see Shared
-terminals). A 401 means not paired: the Android app shows "Unpaired" and stops trying again.
+**Device token.** Each `/api` request carries `Authorization: Bearer <deviceToken>`, apart from
+`GET /api/health`, `POST /api/link-phone` and a terminal's WebSocket (which uses a ticket, see
+Shared terminals). A 401 means not paired: the Android app shows "Unpaired" and stops trying
+again. Every request under `/api/` also carries a `Protocol: 2` header (see Versioning).
 **WebSocket auth.** A browser can't put headers on a WebSocket, so the upgrade request carries the
-same header or, in its place, `?token=<deviceToken>`.
-**Pages outside `/v1`** (pairing, download, previews, the checklist) work without a bearer token; a
+same header or, in its place, `?secret=<deviceToken>`.
+**Pages outside `/api`** (pairing, download, previews, the checklist) work without a bearer token; a
 preview's link and the checklist's each hold a key of their own.
 - **Admin token only over a direct loopback.** A request carrying `X-Forwarded-For` doesn't count as
   local, and the admin token counts for nothing on the LAN listener.
@@ -151,38 +154,92 @@ preview's link and the checklist's each hold a key of their own.
 Any non-2xx JSON answer is:
 
 ```ts
-{ error: { code: string, message: string, ...extra } }
+{ refusal: { cause: string, sentence: string, ...extra } }
 ```
 
-`code` is the stable name a client branches on, `message` is a sentence to show. `extra` are fields
-a route documents (`retryAfterSeconds`, `pending`, `field`…), at the same level as `code`. Every
+`cause` is the stable name a client branches on, `sentence` is a sentence to show. `extra` are fields
+a route documents (`waitSeconds`, `unsentText`, `field`…), at the same level as `cause`. Every
 route may also answer:
 
 | Status and code | When |
 |---|---|
-| 401 `unauthorized` | No or unknown bearer token on a route that needs one |
-| 401 `device_cert_required` | On the LAN listener, a route that needs a certified device, without one |
-| 401 `wrong_device` | On the LAN listener, a token of another device than the certificate's |
-| 400 `bad_json` | A body that isn't valid JSON, on a route that reads JSON (an empty body reads as `{}`) |
-| 404 `not_found` | Unknown endpoint |
-| 500 `error` | Anything unexpected; logged |
-| 501 `unavailable` | A feature this machine doesn't have (see Mac-only features); not logged as a fault |
+| 401 `not_signed` | No or unknown bearer token on a route that needs one |
+| 401 `certificate_needed` | On the LAN listener, a route that needs a certified device, without one |
+| 401 `other_phone` | On the LAN listener, a token of another device than the certificate's |
+| 400 `unparsable_text` | A body that isn't valid JSON, on a route that reads JSON (an empty body reads as `{}`) |
+| 404 `nothing_there` | Unknown endpoint |
+| 500 `failure_inside` | Anything unexpected; logged |
+| 501 `feature_missing` | A feature this machine doesn't have (see Mac-only features); not logged as a fault |
+| 426 `app_too_old`, `server_too_old` | The request's `Protocol` header doesn't match the server's (see Versioning). |
 
 A refusal sent before the body was all read closes the connection after the answer. Rules that apply
 to all file paths are in Files.
 
+A few routes keep their names: the `hypernova` command's `/local/…`, the checklist, `/hooks/…`,
+`/pair`, the previews under `/p/` and `/download/android`. They still answer a refusal in the
+earlier shape, `{error: {code, message}}`, with their earlier codes, so the command, a browser and
+Claude Code read them as they did before.
+
 ### Versioning
 
-- The API is `/v1`, and `GET /v1/health` answers `protocol: 1` (`daemon/src/util.ts`, `PROTOCOL`).
-- JSON is UTF-8 and camelCase. A client must ignore unknown fields and show unknown enum values
-  generically. An unknown WebSocket `t` is ignored.
-- The daemon is the source of truth, and adds without bumping the version: a field may be absent
-  from an older daemon, and a route may answer 404. Where a client must cope with that, the entry
+- Every route is under `/api/`. `GET /api/health` answers `wireVersion: 2` (`daemon/src/http.ts`,
+  `WIRE_VERSION`), and that number goes up only with a breaking change. The earlier protocol, 1
+  (routes under `/v1/` and `/v2/`), is answered only by the legacy door (see The legacy door).
+- **The `Protocol` header.** A client sends `Protocol: 2` with every request it makes under
+  `/api/`, and with the upgrade requests of the live feed and the terminal socket. The daemon
+  checks it before the paired gate, on every `/api/…` route except `GET /api/health`. A header
+  that is missing, isn't a whole number or is below 2 gets 426 `app_too_old`; one above 2 gets 426
+  `server_too_old`. A refused socket upgrade gets the same 426 as a plain HTTP answer, never an
+  upgrade. The body is `{refusal: {cause, sentence, wireVersion: 2}}`; it carries the server's
+  number, so a client can tell which side is behind. The sentences are exact. For `app_too_old`:
+  "This server speaks a newer protocol than this app. Update the app to use it."
+  For `server_too_old`:
+  "This app speaks a newer protocol than this server. Update the server to use it."
+- A client reads 426 `app_too_old` as "Update the app" and `server_too_old` as "Update this
+  server", never as "Unpaired", and it doesn't retry in a loop.
+- JSON is UTF-8 and camelCase. A client ignores fields it doesn't know, and shows enum values it
+  doesn't know in a generic way. A live-feed message whose `topic` is unknown is ignored.
+- Within one protocol number, the daemon adds things without bumping it: an older daemon may lack
+  a field, and a route may answer 404. Where a client has to cope with that, the route or the type
   says so.
-- `Snapshot.mac.daemonVersion` is the daemon's release version. The Android app doesn't read
-  `protocol`: it reads what is there.
-- A change that makes the phone and the daemon no longer fit each other's older version is a
+- `Snapshot.computer.release` is the daemon's release version. Apart from the check above, the
+  Android app doesn't go by `wireVersion`: it reads what is there.
+- A change after which the phone and the daemon no longer fit each other's older version is a
   breaking change in the release's sense (`feat!:`; docs/RELEASING.md, "Versions").
+
+### The legacy door
+
+`daemon/src/legacy-door.ts` answers apps from before the rename (protocol 1). It uses their old
+names on purpose, so that an app that hasn't been updated yet learns why nothing works and how to
+update. It is the only part of the daemon that speaks the old names, and apart from
+`GET /v1/health` it goes in the next release. It answers every path under `/v1/` and `/v2/` except
+`/v1/qa` (the checklist's, which keeps its name), as follows:
+
+- `GET /v1/health`: open and unchanged, `200 {ok: true, protocol: 1, name}`. An older server's
+  updater (`server-update.sh`) and the `hypernova` command wait on it. The app asks it only after
+  `GET /api/health` has answered 401 or 404, to tell an older Hypernova server from something
+  else.
+- `GET /v1/snapshot` and the old live feed (`/v1/ws`): they take a paired device's token as before
+  (with its certificate too, on the LAN listener), and otherwise answer 401 `unauthorized`. What
+  they give is a minimal old snapshot: `mac` with `id`, `name`, `daemonVersion`, `platform` and
+  `app` (`{versionCode, versionName}`, the APK this server offers, or null); `sessions` holding
+  one ended session, id `update-the-app`, with the title
+  "Update the app: this server speaks a newer protocol"; and `approvals`, `projects` and
+  `providers` empty. An old phone shows its Update banner from `mac.app`; an old desktop client
+  shows the session.
+- The old live feed sends that snapshot straight away as `{t:"snapshot"}`, then `{t:"ping"}`
+  every 25 s, and `{t:"app"}` when the offered APK changes. It sends nothing else, and it ignores
+  whatever it receives.
+- `POST /v1/pair`: 503
+  `{error: {code: "app_too_old", message: "This server speaks a newer protocol. Update the app, then pair again."}}`
+  Nothing is paired, and the code isn't used up. The status is 503 because an old pairing screen
+  shows the message of a 5xx but calls any other 4xx an expired code.
+- Every other `/v1/…` or `/v2/…` request, whatever its method, and the old terminal socket
+  `GET /v1/terms/{termId}/ws`: 426
+  `{error: {code: "app_too_old", message: "This server speaks a newer protocol. Update the app to use it."}}`
+  A socket gets this as a plain HTTP answer.
+- On the LAN listener, the old apps' ways in stay open just as their new ones are:
+  `GET /v1/health`, `POST /v1/pair` and `POST /v1/device/cert` (which answers that 426).
 
 ### Contract fixtures
 
@@ -228,19 +285,19 @@ on its own network, nothing public.
      address the code would go to (`PairLink.places`), and sends nothing until the tap. Cancel leaves
      nothing behind and spends nothing. Anything on the phone can open such a link, and its `n`, `u`
      and `lan` are only its claims, so the screen says so.
-3. **Pair.** The client calls `POST /v1/pair`: first to each `lan` address on `lp`, in parallel with
+3. **Pair.** The client calls `POST /api/link-phone`: first to each `lan` address on `lp`, in parallel with
    short timeouts and the certificate pinned to `fp`, keeping the address that answered as its local
    route. Only when none answers (or there is no `lan`) does it try `u` as it is, on a route of its
    own, never another computer's.
 4. **Store.** The client keeps `u` (or, for an older link whose `u` is plain http, the listener
    address that answered: each computer's pairing has its own base URL, which is how the app tells
-   their routes apart), the token and the server's name. The reply's `mac.id` and `mac.name` are only
+   their routes apart), the token and the server's name. The reply's `computer.ref` and `computer.handle` are only
    what the other end says. A pairing takes a paired server's place only if it says the same id (or,
    without ids, the same name) **and** either answered over the listener pinned to that server's
    stored fingerprint, or answered at that server's very base URL. Anything else is added beside it,
    on a base URL of its own when `u` is another server's (`Servers.takesPlaceOf`, `withPairing`).
-5. **Get a device certificate.** Right after pairing, `POST /v1/device/cert`.
-6. **Forget.** `DELETE /v1/devices/me` forgets this device on the server.
+5. **Get a device certificate.** Right after pairing, `POST /api/phones/certificate`.
+6. **Forget.** `DELETE /api/phones/self` forgets this device on the server.
 
 One phone can pair with several servers, each its own device there with its own token and device
 certificate (the app keeps them per computer and shows one at a time, with a switcher:
@@ -297,13 +354,13 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
   link-local (169.254/16, fe80::/10), CGNAT 100.64/10 and IPv6 ULA fc00::/7 is dropped as it is
   accepted, before any TLS.
 - The `lanAccess` setting (default true; `POST /local/settings {lanAccess}`) switches the listener
-  on and off immediately; while it is off, the snapshot has `lan: null`. If the port can't be bound,
-  the daemon logs that and runs without the listener (again `lan: null`).
+  on and off immediately; while it is off, the snapshot has `localNet: null`. If the port can't be
+  bound, the daemon logs that and runs without the listener (again `localNet: null`).
 - An unset `lanAccess` on Linux counts as off (`platform.ts`, `lanByDefault`) inside a container
   or on a cloud VM, when the machine owns a public IPv4 address, and when it sits behind WSL 2's NAT
   on a Windows PC. Behind WSL's NAT (every networking mode except mirrored, as
   `wslinfo --networking-mode` reports it), a phone can reach none of the machine's addresses. So
-  `lan.addresses` is `[]` and pairing links carry an empty `lan=`, even with `lanAccess: true`.
+  `localNet.ips` is `[]` and pairing links carry an empty `lan=`, even with `lanAccess: true`.
 
 **What it holds** (anyone on the network can reach it)
 
@@ -324,7 +381,7 @@ for a terminal and for a preview page), and clients reconnect whenever they need
 - On start-up, if no certificate exists, the daemon generates a self-signed ECDSA P-256 certificate
   (CN `Hypernova <mac id>`, valid 10 years) and keeps using it. It is stored in `<support>/tls/`
   (`server.key`, `server.crt`; files 0600, folder 0700).
-- `fingerprint` is the SHA-256 of the certificate's DER as lowercase hex (64 digits, no colons).
+- `certHash` is the SHA-256 of the certificate's DER as lowercase hex (64 digits, no colons).
 - Clients trust that one certificate and no other. The host names are IP addresses, so the pin takes
   the place of checking a host name.
 - To make its certificates, the daemon calls on the system's own `openssl` (`/usr/bin/openssl`:
@@ -335,44 +392,44 @@ for a terminal and for a preview page), and clients reconnect whenever they need
 - The daemon has its own device CA (`ca.key`, `ca.crt`; ECDSA P-256, 10 years, in the same folder).
 - The listener asks each connection for a client certificate. A request is *certified* when its
   certificate is signed by this CA and is its device's active one, and that device still exists.
-- Otherwise the listener answers only `GET /v1/health`, `POST /v1/pair`, `POST /v1/device/cert` (the
-  way a bearer token gets its first certificate), `GET /download/android` with its APK, and
-  `GET /pair` for a code that is being shown. Anything else gets 401 `device_cert_required`; a
-  WebSocket upgrade is refused with a bare 401.
+- Otherwise the listener answers only `GET /api/health`, `POST /api/link-phone`,
+  `POST /api/phones/certificate` (the way a bearer token gets its first certificate),
+  `GET /download/android` with its APK, and `GET /pair` for a code that is being shown. Anything
+  else gets 401 `certificate_needed`; a WebSocket upgrade is refused with a bare 401.
 - A certified request still needs the bearer token on routes that take one, and the token must
-  belong to the same device (401 `wrong_device`). The certified device can reach the routes that take
+  belong to the same device (401 `other_phone`). The certified device can reach the routes that take
   no token (a terminal ticket's WebSocket, a preview, the checklist).
-- Forgetting a device (`DELETE /v1/devices/me` or `DELETE /local/devices/{id}`) revokes its
+- Forgetting a device (`DELETE /api/phones/self` or `DELETE /local/devices/{id}`) revokes its
   certificate immediately: its record is gone, so its next request gets 401, even on a connection
   that is already open.
 - For each device the daemon stores only its certificate's fingerprint and expiry (`devices.json`),
   never a key that belongs to the phone.
 - A device has one active certificate. A new one replaces the old straight away: the next request
-  made with the old one gets 401 `device_cert_required`, and WebSockets on the listener that were
+  made with the old one gets 401 `certificate_needed`, and WebSockets on the listener that were
   opened with it close with 4002.
 
-**What the snapshot says.** `Snapshot.lan` (see Types): the listener's port, the server's private
-addresses right now, the fingerprint, and `deviceCert`. Addresses are IPv4 in 10/8, 172.16/12 and
+**What the snapshot says.** `Snapshot.localNet` (see Types): the listener's port, the server's private
+addresses right now, the fingerprint, and `hasDeviceCertificate`. Addresses are IPv4 in 10/8, 172.16/12 and
 192.168/16, then IPv6 ULA, in the order to try; never loopback, link-local or 100.64/10 and
 fd7a:115c:a1e0::/48, however the interface writes them (a Tailscale the owner runs on the machine
-for something else stays out). `deviceCert` is true when this device holds an active certificate
+for something else stays out). `hasDeviceCertificate` is true when this device holds an active certificate
 that hasn't run out; `false` for the admin token, for none, and once its 2 years are up. On
-`deviceCert: false`, or a 401 `device_cert_required` while presenting one, the client asks for a new
-one. The interfaces are re-read every 5 s, and a change goes out as `lan`. `GET /local/status`
+`hasDeviceCertificate: false`, or a 401 `certificate_needed` while presenting one, the client asks for a new
+one. The interfaces are re-read every 5 s, and a change goes out as `local_net.changed`. `GET /local/status`
 carries the same `lan`.
 
 **Pairing limits on the listener**
 
-- `POST /v1/pair` is closed while no code is on show (403 `pairing_closed`).
-- One source address gets at most 5 wrong codes in 10 minutes (429 `too_many_tries`, with
-  `retryAfterSeconds`); a correct code isn't counted.
+- `POST /api/link-phone` is closed while no code is on show (403 `linking_off`).
+- One source address gets at most 5 wrong codes in 10 minutes (429 `attempts_used_up`,
+  with `waitSeconds`); a correct code isn't counted.
 - There is no limit over all sources together, so a single peer can't lock everyone else out; no
   number of tries guesses a code of 16 random bytes. The daemon remembers the latest 1024 sources.
 - A source is any private address, the server's own subnet or not: a phone on the owner's VPN
   (192.168.2.x into a 192.168.1.x network, say) pairs like one on the Wi-Fi.
 - A pairing turned away on the listener (no code shown, a wrong or used code, too many tries) is
   logged with its source, at most a line every 10 s (`pairing from <ip> refused: …`).
-- The loopback phone API has none of these limits: a wrong code there is 403 `code_expired`.
+- The loopback phone API has none of these limits: a wrong code there is 403 `pairing_code_spent`.
 
 **What follows the route.** Everything a client builds on the base URL (terminal tickets and their
 sockets, attachments, downloads, previews) goes by the active route. When the daemon hands out a URL
@@ -381,16 +438,16 @@ sockets, attachments, downloads, previews) goes by the active route. When the da
 **The terminal on the local route.** The pinned certificate is one that a WebView's own WebSocket
 can't trust, since a WebView never asks the app about a socket's certificate; nor can that WebSocket
 present the device certificate. For this reason the socket for a ticket,
-`wss://<private address>:47323/v1/terms/{termId}/ws?ticket=…`, is opened by the Android app itself,
+`wss://<private address>:47323/api/ttys/{tty}/live?pass=…`, is opened by the Android app itself,
 using the same pin and device certificate as all its requests. The app then passes frames untouched
 between that socket and the page, both ways (binary as binary, text as text). When the base URL
 isn't the listener, the page opens the socket by itself.
 
-**Previews and the checklist on the local route.** Asked over the listener, `POST /v1/preview` and
-`GET /v1/qa` answer with `https://<private address>:47323/p/<token>/…` and `…/qa?k=<key>`. The app
-opens these in its own WebView, which presents the device certificate as its other requests do and
-pins the daemon's certificate. No bearer token is involved: the link itself is the key, and the page
-of a preview fetches its own files in the same way, using its cookie. Neither is possible in an
+**Previews and the checklist on the local route.** Asked over the listener, `POST /api/share-link`
+and `GET /v1/qa` answer with `https://<private address>:47323/p/<token>/…` and `…/qa?k=<key>`. The
+app opens these in its own WebView, which presents the device certificate as its other requests do
+and pins the daemon's certificate. No bearer token is involved: the link itself is the key, and the
+page of a preview fetches its own files in the same way, using its cookie. Neither is possible in an
 outside browser, so when a link leaves the app it takes the same path and query on the paired base
 URL `u` (the checklist's key and preview tokens aren't tied to a host).
 
@@ -407,15 +464,17 @@ How a client picks between the two ways to reach a server. This is the shared da
 - **Where it looks for Local:** three sources, tried in parallel with short timeouts: the addresses
   from the latest snapshot, the addresses from the pairing link, and the phone's own hotspot
   subnet, probed on the port (a /24 at most). The first mutual-TLS handshake to succeed wins. If
-  Local wins, the address keeps whichever port answered (the snapshot's `lan.port`, not just the
-  pairing link's).
-- **A probe round** tries both together, each with `GET /v1/health`: the local addresses through the
-  pinned client (4 s each, on any network: Wi-Fi, a VPN, this phone's hotspot) and the base URL
-  unchanged (8 s). It picks Local the moment Local answers, and the base URL only after Local has
-  failed. The exception is off the server's subnet (the phone's Wi-Fi address and the server's not
-  in one IPv4 subnet): there, Local timing out doesn't keep the round waiting, so it picks whatever
-  answered and moves to Local if Local answers later. If nothing answers at all, the attempt fails
-  straight away and says what was tried.
+  Local wins, the address keeps whichever port answered (the snapshot's `localNet.listenOn`, not
+  just the pairing link's).
+- **A probe round** tries both together, each with `GET /api/health` (an older server:
+  `GET /v1/health`, see The legacy door): the local addresses through the pinned client (4 s each,
+  on any network: Wi-Fi, a VPN, this phone's hotspot) and the base URL unchanged (8 s). A probe
+  falls back to `GET /v1/health` only when `GET /api/health` answers 401 or 404. It picks Local the
+  moment Local answers, and the base URL only after Local has failed. The exception is off the
+  server's subnet (the phone's Wi-Fi address and the server's not in one IPv4 subnet): there, Local
+  timing out doesn't keep the round waiting, so it picks whatever answered and moves to Local if
+  Local answers later. If nothing answers at all, the attempt fails straight away and says what was
+  tried.
 - **Rounds run** at these times: before each attempt to connect (one already under way is joined,
   and one that settled less than 3 s ago with no failure since is reused); whenever the network
   changes (the default network, its kind, its addresses); when the server reports new addresses;
@@ -428,7 +487,7 @@ How a client picks between the two ways to reach a server. This is the shared da
   it goes behind the other route for 8 s, then 16, 32… up to 2 minutes. It keeps being tried during
   that time, and if nothing else answers it is still the one used. Failures are counted separately
   for every route. A Local that answers while the server refuses this phone's device certificate
-  there is put after the other route for one minute. A 401 `device_cert_required` received after the
+  there is put after the other route for one minute. A 401 `certificate_needed` received after the
   certificate was requested on this connection is never read as an unpairing.
 - **What the user sees:** the Link chip says "Local" or "Remote", Settings draws the route as a
   chip, `Mac.via` is `"local"` or `"remote"`, and everything built from the base URL follows the
@@ -456,43 +515,43 @@ be null. Times are epoch ms unless a comment says otherwise. The golden shapes a
 
 ```ts
 Snapshot = {
-  mac: {                          // the server (the wire name stays)
-    id, name, daemonVersion, claudeVersion, projectsRoot,
-    app: {versionCode, versionName} | null,    // the Android app this server offers (see The app update)
-    battery: Battery | null,                   // null when there's no battery (see Battery)
-    files: {browseOutsideProjects: boolean},   // see Files, The setting
-    update: ServerUpdate,                      // the server updating itself (see The server's own update)
-    debug?: ServerDebug,                       // the server's debug log: on until when (see The server's debug log); absent from an older daemon
-    tz: string,                                // the server's time zone (IANA, "Europe/Moscow")
-    platform?: "darwin" | "linux",             // the server's operating system; missing from an older daemon, which
+  computer: {                          // the server (the wire name stays)
+    ref, handle, release, claudeRelease, workspacesBase,
+    latestApk: {build, release} | null,    // the Android app this server offers (see The app update)
+    power: Battery | null,                   // null when there's no battery (see Battery)
+    browsing: {openBeyondWorkspaces: boolean},   // see Files, The setting
+    upgrade: ServerUpdate,                      // the server updating itself (see The server's own update)
+    tracing?: ServerDebug,                       // the server's debug log: on until when (see The server's debug log); absent from an older daemon
+    timeZone: string,                                // the server's time zone (IANA, "Europe/Moscow")
+    os?: "darwin" | "linux",             // the server's operating system; missing from an older daemon, which
                                                // means a Mac
-    unavailable?: {[feature]: string}          // Mac-only features this server lacks, each with the sentence to
-                                               // show: `battery`, `openWindow` on Linux,
+    missingFeatures?: {[feature]: string}          // Mac-only features this server lacks, each with the sentence to
+                                               // show: `power`, `showWindow` on Linux,
                                                // empty on a Mac (see Mac-only features)
   },
-  usage: Usage,
-  sessions: Session[],            // newest activity first
-  replaced?: {[oldId: string]: string},   // sessions a rewind replaced and what they are now (see Rewind)
-  approvals: Approval[],
-  projects: Project[],
-  providers: Provider[],
-  account: Account,               // see Account
-  lan: {port, addresses: string[], fingerprint, deviceCert: boolean} | null,
+  allowance: Usage,
+  chats: Session[],            // newest activity first
+  supersededBy?: {[oldId: string]: string},   // sessions a rewind replaced and what they are now (see Rewind)
+  permits: Approval[],
+  workspaces: Project[],
+  backends: Provider[],
+  identity: Account,               // see Account
+  localNet: {listenOn, ips: string[], certHash, hasDeviceCertificate: boolean} | null,
                                   // the LAN listener (see Local network); null when it's off
   claude?: {                      // Claude Code on this computer. Absent: an older daemon, where it always was
-    available: boolean,           // found where it's installed (npm's, nvm's and Volta's places too), or its hooks are in
-    version: string | null,
-    sdk?: boolean,                // whether Claude Code's SDK is among the daemon's packages
+    present: boolean,           // found where it's installed (npm's, nvm's and Volta's places too), or its hooks are in
+    release: string | null,
+    hasAgentKit?: boolean,                // whether Claude Code's SDK is among the daemon's packages
                                   // (see Claude Code's SDK); missing from an older daemon, which always
                                   // had it
-    agents?: boolean,             // sessions live in `claude agents` (settings.claudeAgents, see Session menu);
+    asJobs?: boolean,             // sessions live in `claude agents` (settings.claudeAgents, see Session menu);
                                   // absent: an older daemon
     loginContinue?: boolean,      // sessions the lost login stopped carry on by themselves once it's back
                                   // (settings.loginContinue, see After signing in again); absent: an older daemon
     startMode?: string,           // what a client's New session form opens on for Claude Code here: "default",
                                   // "acceptEdits", "plan" or "auto", from its own settings.json (see "What a form
-                                  // opens on", under POST /v1/claude); absent: an older daemon
-    update?: AgentUpdateNotice | null   // a newer Claude Code the last check found (see Updating an agent);
+                                  // opens on", under POST /api/claude-engine); absent: an older daemon
+    upgrade?: AgentUpdateNotice | null   // a newer Claude Code the last check found (see Updating an agent);
                                   // null: none known; absent: an older daemon
   },
   codex?: Codex | null            // Codex as a second agent (see Codex); null when it isn't installed here;
@@ -504,210 +563,210 @@ Snapshot = {
 
 ```ts
 Session = {
-  id: string,                 // Claude Code's session id (a uuid); for a Codex session, its thread's id
+  ref: string,                 // Claude Code's session id (a uuid); for a Codex session, its thread's id
                               // (uuid v7)
-  agent?: "codex",            // marks an OpenAI Codex session (see Codex); missing on Claude Code's
-  switchedFrom?: string,      // when this conversation changed agent: switchedFrom is the session it
-  switchedTo?: string,        // came from, switchedTo the one it went on in (see Switching agents);
-                              // both missing on every other session
-  title: string,              // the custom title, else the AI title, else the first prompt; keys masked
+  engine?: "codex",            // marks an OpenAI Codex session (see Codex); missing on Claude Code's
+  movedFrom?: string,      // when this conversation changed agent: movedFrom is the session it
+  movedTo?: string,        // came from, movedTo the one it went on in (see Switching agents);
+                           // both missing on every other session
+  heading: string,              // the custom title, else the AI title, else the first prompt; keys masked
                               // (see Reading transcripts)
-  cwd: string,
-  projectName: string,        // "Home" for the home folder itself; otherwise the folder's name
-  origin: "hypernova" | "terminal",
-  state: "starting" | "working" | "needs_you" | "idle" | "error" | "ended",
-  providerId: string,
-  model: string | null,       // the model in use now (see A session's model): the id of its latest
+  workFolder: string,
+  workspaceName: string,        // "Home" for the home folder itself; otherwise the folder's name
+  startedIn: "this_app" | "tty",
+  condition: "launching" | "busy" | "your_turn" | "resting" | "broke" | "over",
+  backendRef: string,
+  llm: string | null,       // the model in use now (see A session's model): the id of its latest
                               // reply, a /model since then, the status line's (with "[1m]" on the 1M
                               // window), or before the first reply the one asked for ("opus"); null
                               // until one is known
-  effort: string | null,      // Claude Code's reasoning effort ("low" … "max", see A session's effort): its status
+  depth: string | null,      // Claude Code's reasoning effort ("low" … "max", see A session's effort): its status
                               // line's, else what it was started with or last set to from a client; null when
                               // not known yet (its own default) and for Codex
-  permissionMode: "default" | "acceptEdits" | "plan" | "bypassPermissions" | "auto" | "dontAsk"
+  askMode: "default" | "acceptEdits" | "plan" | "bypassPermissions" | "auto" | "dontAsk"
                 | "read-only" | "workspace-write",
                               // dontAsk: runs only what's allowed, skips everything else without asking;
                               // read-only and workspace-write: the sandbox of a Codex session
                               // (see Codex)
-  browsable: boolean,         // whether a client can browse its folder now (see Files): it is inside the
+  canOpenFolder: boolean,         // whether a client can browse its folder now (see Files): it is inside the
                               // projects folder, or in the home folder while Browse outside projects is
                               // on; false for a folder that no longer exists. It follows the setting as
                               // it changes. The Android app shows the Folder button and file links only
                               // when it's true.
-  outsideProjects: boolean,   // true when its folder lies outside the projects folder but inside the
+  beyondWorkspaces: boolean,   // true when its folder lies outside the projects folder but inside the
                               // home folder and isn't a key place, so Browse outside projects opens it
                               // (whether that's on at the moment or not)
-  bypassAvailable: boolean,   // it can switch to "bypassPermissions": always, for a session the daemon
+  canSkipAsking: boolean,   // it can switch to "bypassPermissions": always, for a session the daemon
                               // runs; in a shared terminal only if Claude Code was started with bypass
                               // allowed (--allow-dangerously-skip-permissions,
                               // --dangerously-skip-permissions or --permission-mode bypassPermissions);
                               // true while in bypass. A session a client starts in a terminal always
                               // allows it.
-  createdAt: number,          // epoch ms
-  lastActivityAt: number,     // epoch ms
-  turnStartedAt: number | null,  // epoch ms: when it went into its turn (from idle, error or ended to starting,
-                              // working or needs_you), as the daemon saw it; null out of a turn ("idle",
-                              // "error", "ended", and a session whose agents alone work). Kept through a stop
+  madeTime: number,          // epoch ms
+  recentTime: number,     // epoch ms
+  roundLaunchTime: number | null,  // epoch ms: when it went into its turn (from resting, broke or over to launching,
+                              // busy or your_turn), as the daemon saw it; null out of a turn ("resting",
+                              // "broke", "over", and a session whose agents alone work). Kept through a stop
                               // for the owner's answer. A session the daemon first sees busy (as after a daemon
                               // restart) counts from Claude Code's registry stamp, statusUpdatedAt, else from
                               // then; a stamp no later than the end of the session's last turn is the old
                               // turn's, and the clock counts from then instead. The session sheet's "This turn" and Home's Working card's "for 12 min";
                               // absent: an older daemon
-  turn?: {                    // what the status bar's opened panel says of the turn under way (the Android app,
+  round?: {                    // what the status bar's opened panel says of the turn under way (the Android app,
                               // StatusModel.kt, barDetails); only in a turn, absent otherwise and from an older daemon
     waitedMs: number,         // the stops for the owner's answer so far in this turn, ended ones. Claude Code's
-                              // spinner doesn't count them, turnStartedAt does. The turn's time as the terminal says
-                              // it: now - turnStartedAt - waitedMs - (now - waitingSince, if a stop goes on)
-    waitingSince: number | null,  // epoch ms: the stop going on (state needs_you); the clock stands still meanwhile
-    tokens: number | null,    // what the main agent has written this turn, as the spinner's "↓ 2.9k tokens": each
+                              // spinner doesn't count them, roundLaunchTime does. The turn's time as the terminal says
+                              // it: now - roundLaunchTime - waitedMs - (now - waitingSince, if a stop goes on)
+    waitingSince: number | null,  // epoch ms: the stop going on (condition your_turn); the clock stands still meanwhile
+    units: number | null,    // what the main agent has written this turn, as the spinner's "↓ 2.9k tokens": each
                               // reply's output tokens from the transcript, the same on an SDK session; a shared
                               // terminal's spinner, read off the screen, where that's ahead (a reply being written,
                               // whose tokens the transcript doesn't have yet; so rounded as the screen shows it, "2.9k"
                               // is 2900; one reading in 5 seconds at most); Codex's own count less where the turn began.
                               // A prompt taken in mid-turn goes on counting, one with a turn of its own starts from 0,
                               // both as the spinner does. Null until there's one
-    step: null | {            // the tool call it's on, the newest started of those running; null between calls.
+    currentTool: null | {            // the tool call it's on, the newest started of those running; null between calls.
                               // A call in the background isn't one (the session sheet's Agents tab has those)
-      tool: string,           // "Bash", "Edit"
-      command: string | null, // its command whole, lines and all, masked (normalize.ts, maskSecrets), at most 2,000
+      function: string,           // "Bash", "Edit"
+      invocation: string | null, // its command whole, lines and all, masked (normalize.ts, maskSecrets), at most 2,000
                               // characters as tool events keep it; null for a tool with none (activity says that one)
-      startedAt: number,      // epoch ms: when it really started (PreToolUse), else when it was logged
-      running: number         // how many commands run at once, this one too: started and not finished. Claude Code
+      launchTime: number,      // epoch ms: when it really started (PreToolUse), else when it was logged
+      inFlight: number         // how many commands run at once, this one too: started and not finished. Claude Code
                               // runs some of one reply in turn (those not read-only, measured on 2.1.317): those not
                               // started aren't counted, though its own row counts all of a run, finished ones too
     }
   },                          // Changes at most as often as tool calls and replies do, so no broadcast per spinner frame
-  lastText: string | null,    // the assistant's latest text, cut to 200 characters
-  activity: string | null,    // what it is doing at the moment, for example "Bash: ./gradlew build"
+  latestWords: string | null,    // the assistant's latest text, cut to 200 characters
+  busyWith: string | null,    // what it is doing at the moment, for example "Bash: ./gradlew build"
   verb?: string,              // Claude Code's own working word for this turn, without its "…" ("Pondering", or one of the
                               // owner's spinnerVerbs, words and all): what its terminal's spinner shows, else one picked
                               // for the turn from the server's list (see Working words). Only in a turn; absent otherwise,
                               // when there's none, for Codex, and from an older daemon. Clients show it with "…" where
                               // they'd say "Thinking"; an older client ignores it
-  todo: null | {active: string | null, done: number, total: number},
-                              // Claude's to-do list in short (the list GET …/todos returns, see Session usage,
+  todo: null | {ongoing: string | null, finishedCount: number, count: number},
+                              // Claude's to-do list in short (the list GET …/checklist returns, see Session usage,
                               // the to-do list and Rewind): the item in progress as it reads while under way
                               // ("Running the tests"; its text without one; at most 120 characters; null when
                               // none is), how many are completed, and how many there are. Worked out again
                               // after each TodoWrite, TaskCreate or TaskUpdate event; null when Claude made no
                               // list. Home's Working card says "Running the tests 3/7" with it. Absent: an
                               // older daemon
-  pendingApprovalIds: string[],
-  stoppedForAway: boolean,    // Codex only: denied by itself after 10 min, so show the Continue button.
+  openPermitRefs: string[],
+  pausedAway: boolean,    // Codex only: denied by itself after 10 min, so show the Continue button.
                               // Never set for Claude Code, whose ask goes back to its terminal instead
                               // (see Approvals).
   blockedCalls: number,       // calls refused without the owner, not yet retried or dismissed (see Blocked calls)
-  agentJob?: string,          // a `claude agents` job's id (settings.claudeAgents, see Session menu); absent otherwise
-  agentRunning?: boolean,     // with agentJob: its process runs (Claude Code's registry has it), idle or not;
+  runsAsJob?: string,          // a `claude agents` job's id (settings.claudeAgents, see Session menu); absent otherwise
+  engineBusy?: boolean,     // with runsAsJob: its process runs (Claude Code's registry has it), idle or not;
                               // false for a job that's done or stopped; absent from an older daemon
-  agentOutdated?: {runs, installed},  // a `claude agents` job whose process runs an older Claude Code than the one
+  engineOutdated?: {tally, present},  // a `claude agents` job whose process runs an older Claude Code than the one
                               // installed ("2.1.312", "2.1.314"): `version` in its registry entry against the file
                               // `claude` resolves to (versions/<version>; else `claude --version`, once per install).
                               // Absent otherwise and for a job with no process. Restart: see Session menu
-  died?: {reason: string | null},  // a `claude agents` job Claude Code marked failed: it died, with why in its
+  died?: {cause: string | null},  // a `claude agents` job Claude Code marked failed: it died, with why in its
                               // words (null when it doesn't say). Until it works again or is deleted; absent
                               // otherwise and from an older daemon. Home's Completed card says it (see Session
                               // menu, "A job that died")
-  question?: string | null,   // a `claude agents` job that ended its turn asking the owner something in words (no
+  inquiry?: string | null,   // a `claude agents` job that ended its turn asking the owner something in words (no
                               // dialog: its input box is open): what it asks, as `claude agents` says it. The
                               // reply is a prompt like any other. Null otherwise; absent from an older daemon
-  questionText?: string,      // while it waits on that reply and nothing else (no approval, no dialog; not a
+  inquiryWords?: string,      // while it waits on that reply and nothing else (no approval, no dialog; not a
                               // sign-in): Claude's question, whole, from its last words: in the last paragraph
                               // that asks something, the sentences from the first that asks to the last, markdown's
                               // marks off; with none that asks, the last paragraph; at most 1,000 characters
                               // (`daemon/src/question-words.ts`). Without Claude's words read, from its last line
-                              // when that wasn't cut, else `question`. Absent otherwise and from an older daemon.
+                              // when that wasn't cut, else `inquiry`. Absent otherwise and from an older daemon.
                               // A client says "Waiting for your reply" with it in place of "Waiting for you" (see
                               // Approvals, "Settled elsewhere")
-  contextPct: number | null,
-  costUsd: number | null,
-  queue: [{id, text, files?: Attachment[], at, clientId: string | null}],
+  contextUsedPercent: number | null,
+  dollars: number | null,
+  upcoming: [{ref, content, documents?: Attachment[], moment, sendRef: string | null}],
                               // prompts waiting for Claude to take them, oldest first: Claude Code's own
                               // queue (typed while it works) or an SDK session's. text: at most 300
                               // characters (then "…"), files kept apart, pasted text in place of its
-                              // tags, a "!" line from a client with its "!". clientId: the client send
+                              // tags, a "!" line from a client with its "!". sendRef: the client send
                               // it came from; null when it was typed in the terminal.
-  queued: number,             // the same as queue.length
-  queueEdit?: true,           // one entry of `queue` can be removed or taken out to edit (see Taking a prompt
+  waitingCount: number,             // the same as upcoming.length
+  upcomingEdit?: true,           // one entry of `upcoming` can be removed or taken out to edit (see Taking a prompt
                               // out of the queue); absent from an older server, and for a terminal whose holder
                               // started before it could
   removeLeavesOpen?: true,    // open in a terminal Hypernova doesn't hold (a live `claude` in a terminal, no
                               // shared terminal, no job, not Codex): Remove from list (DELETE) takes it to
                               // History and leaves that terminal and its claude running (see Session menu).
-                              // Absent otherwise, and from an older server, which refuses with 409 terminal_open
-  held?: [{id, text, files?: Attachment[], at, clientId: string | null, editing?: true}],
+                              // Absent otherwise, and from an older server, which refuses with 409 tty_showing
+  parked?: [{ref, content, documents?: Attachment[], moment, sendRef: string | null, openForChange?: true}],
                               // prompts held until Claude Code's input box is back, oldest first
                               // (see Held prompts); text whole, files apart; editing: the owner has it open
                               // to change, and nothing sends it; absent when none
-  term: {id, mac: number, phone: number, unqueue?: true} | null,  // its shared terminal; mac, phone: how many have it open on
+  tty: {ref, computerCols: number, handsetCols: number, unqueue?: true} | null,  // its shared terminal; mac, phone: how many have it open on
                               // the server (`hn`) and on phones; unqueue: its holder can take the queue out
   shellsRunning?: number,     // background commands it has running now, Monitors among them (see Background
                               // commands); absent while none, and from an older server
   monitorsRunning?: number,   // how many of those are Monitors holding it in Working (see Background commands);
                               // absent while none, and from an older server. A list's mark for plain shells is
                               // shellsRunning - monitorsRunning
-  agentsRunning: number,      // the count of running agents that its main agent started
-                              // (see Agents and workflows). With state it makes the one working rule
-                              // every client uses (the Android app's Session.busy): working when state
-                              // is working or starting, or agentsRunning > 0, or monitorsRunning > 0;
-                              // needs_you outranks it.
-  blocked: null | {           // what stops Claude replying in this session now (see Account); cleared
+  busyWorkerCount: number,      // the count of running agents that its main agent started
+                                // (see Agents and workflows). With condition it makes the one working rule
+                                // every client uses (the Android app's Session.busy): working when
+                                // condition is busy or launching, or busyWorkerCount > 0, or
+                                // monitorsRunning > 0; your_turn outranks it.
+  heldUp: null | {           // what stops Claude replying in this session now (see Account); cleared
                               // by a real reply
-    kind: "limit" | "model" | "no_credit" | "logged_out" | "no_subscription" | "on_hold" | "provider" | "signed_in",
+    cause: "cap_hit" | "model" | "credit_out" | "signed_out" | "plan_absent" | "paused_now" | "backend" | "signed_in",
                                   // signed_in: the login that stopped it is back and it waits for Continue
-                                  // (see After signing in again); only with resume.state "ready"
-    text: string,             // Claude Code's line without request ids, 200 characters at most
-    resetsAt: number | null,  // epoch ms
-    autoResumeAt: number | null, // when it carries on by itself: resume.at while resume.state is "armed";
-                                 // null otherwise
-    resume?: null | Resume    // only for the limit, model and provider kinds: whether it carries on by
+                                  // (see After signing in again); only with pickUp.condition "due"
+    content: string,             // Claude Code's line without request ids, 200 characters at most
+    refillTime: number | null,  // epoch ms
+    wakeTime: number | null, // when it carries on by itself: pickUp.moment while pickUp.condition is
+                             // "scheduled"; null otherwise
+    pickUp?: null | Resume    // only for the limit, model and provider kinds: whether it carries on by
                               // itself (see Auto-continue)
   },
-  endedBy: null | "mac_restart",  // the cause, when it ended without anyone ending it: the server
-                              // restarted or shut down while it was open (see After a restart of the
-                              // Mac); null in any other case, and whenever state isn't "ended"
+  closedBy: null | "computer_restart",  // the cause, when it ended without anyone ending it: the server
+                                        // restarted or shut down while it was open (see After a restart of the
+                                        // Mac); null in any other case, and whenever state isn't "over"
   loginScreen?: boolean,      // its terminal shows Claude Code's own sign-in (see Signing in again); true only while it does.
                               // Says nothing else: the address and the code are never on a session
-  menu: null | {              // set while its terminal shows a menu or dialog where the input box
-                              // would be (none while an approval is open). Never `/mcp`'s own list,
-                              // server page or tools, which the person opened there: no menu in that
-                              // case. Every string inside has been through the secret masking
-                              // (`maskSecrets`, `•••`) except `permission.command`, which is whole, as
-                              // an approval's input is (docs/DECISIONS.md,
-                              // "Terminal menus never carry a secret to the phone"); its `id` is the
-                              // screen's own, unmasked.
-    id,                       // a hash of the title and the option labels; answers refer to it
-    title: string | null,
-    body: string[],
-    options: [{label, detail: string | null, current: boolean,
-               checked?: boolean}],  // a checklist's row: its box ticked ("[✔]") or not ("[ ]") on the screen.
-                              // Only on those rows; absent from an older daemon (POST /v1/sessions/{id}/menu, "Checklists")
-    cursor: number,           // the option that pressing Enter would pick at this point
-    shownAt?: number,         // epoch ms this showing came up on the session, the same while it stays; a
+  dialog: null | {              // set while its terminal shows a menu or dialog where the input box
+                                // would be (none while an approval is open). Never `/mcp`'s own list,
+                                // server page or tools, which the person opened there: no menu in that
+                                // case. Every string inside has been through the secret masking
+                                // (`maskSecrets`, `•••`) except `permission.invocation`, which is whole,
+                                // as an approval's input is (docs/DECISIONS.md,
+                                // "Terminal menus never carry a secret to the phone"); its `ref` is the
+                                // screen's own, unmasked.
+    ref,                       // a hash of the title and the option labels; answers refer to it
+    heading: string | null,
+    mainText: string[],
+    alternatives: [{caption, subline: string | null, selected: boolean,
+               ticked?: boolean}],  // a checklist's row: its box ticked ("[✔]") or not ("[ ]") on the screen.
+                              // Only on those rows; absent from an older daemon (POST /api/chats/{chat}/dialog, "Checklists")
+    caret: number,           // the option that pressing Enter would pick at this point
+    appearTime?: number,         // epoch ms this showing came up on the session, the same while it stays; a
                               // menu that goes and comes back, even with the same words, gets a new one.
-                              // A notification's answer sends it back (POST /v1/sessions/{id}/menu); absent
+                              // A notification's answer sends it back (POST /api/chats/{chat}/dialog); absent
                               // from an older daemon
     submit: number | null,    // a checklist's submit item ("Enable selected", "Submit", "Next"): its place in
-                              // options, the rest of whose rows have `checked`; null on any other menu, absent
+                              // options, the rest of whose rows have `ticked`; null on any other menu, absent
                               // from an older daemon
-    more: boolean,            // there is more than the screen shows, to scroll to
-    cancel: boolean,          // Esc closes it
-    alt: null | {enter, key, label},  // the footer's other way to choose ("s to use this session only")
+    beyondShown: boolean,            // there is more than the screen shows, to scroll to
+    backOut: boolean,          // Esc closes it
+    alternate: null | {submitKey, field, caption},  // the footer's other way to choose ("s to use this session only")
     permission: null | {      // Claude Code's own permission dialog (see Approvals, "In the terminal")
-      tool: string | null,    // its title: "Bash command", "Edit file"
-      command: string | null, // what it would run or change, between its dashed rules, whole and never masked: a
+      function: string | null,    // its title: "Bash command", "Edit file"
+      invocation: string | null, // what it would run or change, between its dashed rules, whole and never masked: a
                               // client masks it wherever it can't show it whole, and offers Allow only beside it whole.
-                              // The session's `activity` for the dialog is masked
-      question: string,       // "Do you want to proceed?"; options start with Yes and have a No
-      why: Why | null         // why it asked: the reason the dialog prints, else (a Bash dialog) the
+                              // The session's `busyWith` for the dialog is masked
+      inquiry: string,       // "Do you want to proceed?"; options start with Yes and have a No
+      because: Why | null         // why it asked: the reason the dialog prints, else (a Bash dialog) the
                               // daemon's reading of the rules; null when neither says (see Approvals,
                               // "Why it asked"); absent from an older daemon
     },
-    steps: null | {           // AskUserQuestion's form asking several questions (an ask handed back to the
+    pages: null | {           // AskUserQuestion's form asking several questions (an ask handed back to the
                               // terminal): its tab row "←  ☐ Versioning  ☒ First version  ✔ Submit  →",
                               // not the title (the question under it is); absent from an older daemon
-      labels: string[],       // each question's header as the row shows it (cut with "…" when narrow)
-      answered: boolean[]     // ☒: it has an answer. Submit is the tab after the last; which is open
+      captions: string[],       // each question's header as the row shows it (cut with "…" when narrow)
+      repliedTo: boolean[]     // ☒: it has an answer. Submit is the tab after the last; which is open
                               // shows only in colour, so it isn't said
     }
   }
@@ -718,51 +777,51 @@ Session = {
 
 ```ts
 Event =
-  | {id, kind: "user", ts, text,
-       files?: Attachment[],       // attached on a client, apart from the text
-       command?: Command,          // for a slash or "!" command; the typed form stays in text
-       clientId?: string}          // if the daemon knows, the client send it came from
-  | {id, kind: "assistant", ts, text, streaming: boolean}
-  | {id, kind: "thinking", ts, chars}
-  | {id, kind: "tool", ts, toolUseId, name,
-       summary,                    // an MCP call's summary is its argument (Reading transcripts)
-       input: object,              // trimmed
-       status: "running" | "done" | "error",
-       output: string | null,      // cut to its last 64 KB
-       exitCode: number | null, durationMs: number | null,
-       diff: Diff | null,
-       path: string | null,        // the file the tool read or wrote
-       chart?: Chart}              // Claude Code's chart tool only, once drawn (Reading transcripts, "Charts");
+  | {ref, category: "user", stamp, content,
+       documents?: Attachment[],       // attached on a client, apart from the text
+       slashCall?: Command,          // for a slash or "!" command; the typed form stays in text
+       sendRef?: string}          // if the daemon knows, the client send it came from
+  | {ref, category: "assistant", stamp, content, stillComing: boolean}
+  | {ref, category: "reasoning", stamp, letterCount}
+  | {ref, category: "call", stamp, callRef, handle,
+       gist,                    // an MCP call's summary is its argument (Reading transcripts)
+       toolArgs: object,              // trimmed
+       progress: "in_flight" | "finished" | "broke",
+       printout: string | null,      // cut to its last 64 KB
+       exitStatus: number | null, tookMs: number | null,
+       patch: Diff | null,
+       location: string | null,        // the file the tool read or wrote
+       graph?: Chart}              // Claude Code's chart tool only, once drawn (Reading transcripts, "Charts");
                                    // absent from an older daemon and on every other tool
-  | {id, kind: "approval", ts, approvalId, summary, resolution: null | "allow" | "deny" | "timeout" | "terminal"}
-  | {id, kind: "result", ts, ok, durationMs, costUsd, turns, error: string | null}
-  | {id, kind: "notice", ts, text, tone: "info" | "warn" | "error",
-       command?: string,           // on a command's output: the id of that command's user event
-       unsent?: Unsent,            // prompts that were queued, then left the queue without reaching Claude
-       blocker?: string}           // the kind of API error that stopped Claude, named as Session.blocked
-                                   // names it (see Account)
+  | {ref, category: "permit", stamp, permitRef, gist, settledAs: null | "grant" | "refuse" | "timed_out" | "terminal"}
+  | {ref, category: "outcome_text", stamp, success, tookMs, dollars, rounds, trouble: string | null}
+  | {ref, category: "heads_up", stamp, content, mood: "plain" | "alert" | "error",
+       slashCall?: string,           // on a command's output: the id of that command's user event
+       notDelivered?: Unsent,            // prompts that were queued, then left the queue without reaching Claude
+       holdup?: string}           // the kind of API error that stopped Claude, named as Session.heldUp
+                                  // names it (see Account)
 ```
 
 ### Chart
 
 ```ts
 Chart = {
-  form: "line" | "columns" | "bars" | "sparks" | "share",
-  title: string | null,       // masked as titles are, at most 120 characters
-  unit: string | null,        // "ms", "%", "$", "req/s": what the values are in, at most 16 characters
-  x: string,                  // the name of the column along the chart
-  labels: string[],           // along the chart (times as written, or names), 1 to 400, masked, at most 80 characters each
-  times: number[] | null,     // each label's time (epoch ms) for line, columns and sparks over times; else null
-  series: [{name: string, values: (number | null)[]}],   // one value per label; null where a series has none
+  shape: "line" | "columns" | "bars" | "sparks" | "share",
+  heading: string | null,       // masked as titles are, at most 120 characters
+  measure: string | null,        // "ms", "%", "$", "req/s": what the values are in, at most 16 characters
+  across: string,                  // the name of the column along the chart
+  captions: string[],           // along the chart (times as written, or names), 1 to 400, masked, at most 80 characters each
+  timestamps: number[] | null,     // each label's time (epoch ms) for line, columns and sparks over times; else null
+  series: [{handle: string, readings: (number | null)[]}],   // one value per label; null where a series has none
   stacked: boolean,           // columns whose values add (combine "sum"), drawn one on another
-  log: boolean,               // a line on a log scale (values at or below zero are null)
-  marks: [{at: number, label: string | null}],   // events on a chart over time: at is a label's index
-  rest: number | null,        // share: the parts left out, summed (drawn as one more part, "rest")
+  ratioScale: boolean,               // a line on a log scale (values at or below zero are null)
+  highlights: [{moment: number, caption: string | null}],   // events on a chart over time: at is a label's index
+  remainder: number | null,        // share: the parts left out, summed (drawn as one more part, "remainder")
   leftOut: number             // series, bars or parts not drawn (the largest are kept, largest first)
 }
 ```
 
-A client draws a chart it can read under the call's tool row, and shows the plain row for a `form`
+A client draws a chart it can read under the call's tool row, and shows the plain row for a `shape`
 it doesn't know or a chart that doesn't hold together (no labels, a series whose values aren't one
 per label).
 
@@ -770,9 +829,9 @@ per label).
 
 ```ts
 Command = {
-  name: string,         // "/effort", "/telegram:access"; "!" for a shell command
-  args: string,         // "ultracode"; "" when there are none; for "!" the command line
-  kind: "local" | "prompt" | "skill" | "bash"   // in that order: one of Claude Code's own; a prompt or plugin command; a
+  handle: string,         // "/effort", "/telegram:access"; "!" for a shell command
+  arguments: string,         // "ultracode"; "" when there are none; for "!" the command line
+  category: "local" | "words_sent" | "ability" | "shell_command"   // in that order: one of Claude Code's own; a prompt or plugin command; a
                                                 // skill; "!" mode
 }
 ```
@@ -781,9 +840,9 @@ Command = {
 
 ```ts
 Unsent = {
-  reason: "returned" | "dropped",   // returned: put back in the terminal's input box; dropped: cleared,
+  cause: "handed_back" | "discarded",   // returned: put back in the terminal's input box; dropped: cleared,
                                     // refused by a hook, or dropped by a Stop in an SDK session
-  prompts: [{text, clientId: string | null}]   // text as session.queue has it, without its @-mentions
+  drafts: [{content, sendRef: string | null}]   // text as chat.upcoming has it, without its @-mentions
 }
 ```
 
@@ -791,8 +850,8 @@ Unsent = {
 
 ```ts
 Diff = {
-  path, added, removed,
-  hunks: [{oldStart, oldLines, newStart, newLines, lines: string[]}]   // every line begins with " ", "+" or "-"
+  location, linesIn, linesOut,
+  chunks: [{beforeFrom, beforeLength, afterFrom, afterLength, textRows: string[]}]   // every line begins with " ", "+" or "-"
 }
 ```
 
@@ -800,50 +859,50 @@ Diff = {
 
 ```ts
 Approval = {
-  id, sessionId, createdAt,
-  expiresAt: number | null,   // createdAt + 10 min, when it leaves the client for nobody answering
+  ref, chatRef, madeTime,
+  lapseTime: number | null,   // madeTime + 10 min, when it leaves the client for nobody answering
                               // (see Approvals); null: never (it waits)
-  autoDeny: boolean,          // at expiresAt Hypernova says no (Codex): only then
+  autoDeny: boolean,          // at lapseTime Hypernova says no (Codex): only then
                               // does a client count down to it
-  kind: "tool" | "question" | "plan",
-  toolName, summary,          // for example "Bash: git push origin main"
-  input: object,              // the tool's input, trimmed
-  reason: string | null,      // Claude Code's reason for asking
-  canAlways: boolean,
+  category: "call" | "inquiry" | "proposal",
+  function, gist,          // for example "Bash: git push origin main"
+  toolArgs: object,              // the tool's input, trimmed
+  cause: string | null,      // Claude Code's reason for asking
+  canRemember: boolean,
   alwaysRules: string[],      // the allow rules in Claude Code's suggestion for Always, as a settings
                               // file writes them ("Bash(npm test *)"); [] when it holds none (a mode,
                               // a folder) or there's no Always
   alwaysScope: "session" | "project" | "everywhere" | null,
                               // where Claude Code's suggestion puts them (localSettings and
                               // projectSettings are "project", userSettings "everywhere")
-  why: Why | null,            // why it asked (see Approvals, "Why it asked"); null for a question, a
+  because: Why | null,            // why it asked (see Approvals, "Why it asked"); null for a question, a
                               // plan, Codex, or when the rules couldn't be read; absent from an older daemon
-  canSession: boolean,        // for WebFetch, WebSearch, Read, Glob, Grep and LS: "all this session" is
+  canForChat: boolean,        // for WebFetch, WebSearch, Read, Glob, Grep and LS: "all this session" is
                               // offered
-  questions: Question[] | null,   // for kind "question" (AskUserQuestion)
-  plan: string | null,        // for kind "plan" (ExitPlanMode's markdown)
-  agentId: string | null,     // set when the one asking is an agent the main agent started, not the main
+  inquiries: Question[] | null,   // for kind "inquiry" (AskUserQuestion)
+  proposal: string | null,        // for kind "proposal" (ExitPlanMode's markdown)
+  workerRef: string | null,     // set when the one asking is an agent the main agent started, not the main
                               // agent
-  agentLabel: string | null   // that agent's name ("Review the parser", "survey:agents")
+  workerCaption: string | null   // that agent's name ("Review the parser", "survey:agents")
 }
 ```
 
 ### Question
 
 ```ts
-Question = { question, header, multiSelect, options: [{label, description}] }
+Question = { inquiry, chip, pickMany, alternatives: [{caption, about}] }
 ```
 
 ### ApprovalAnswer
 
 ```ts
 ApprovalAnswer =
-  | {decision: "allow" | "deny" | "always" | "session", message?: string}
-  | {decision: "always", scope: "session" | "project" | "everywhere", rules?: string[]}
+  | {verdict: "allow" | "refuse" | "remember" | "chat", sentence?: string}
+  | {verdict: "remember", reach: "session" | "project" | "everywhere", policies?: string[]}
                               // where the rule goes and, edited, the rules (1 to 20, "Tool" or
                               // "Tool(pattern)", 2000 characters each); no rules: Claude Code's.
                               // No scope: Claude Code's suggestion as it is (see Approvals)
-  | {decision: "allow", answers: {[questionText]: string}}
+  | {verdict: "allow", responses: {[questionText]: string}}
                               // labels; multi-select joined by ", " (a label with ", " or a quote in it
                               // JSON-quoted, as Claude Code joins them); the Android app sends one for
                               // every question (Claude Code would take fewer)
@@ -853,51 +912,51 @@ ApprovalAnswer =
 
 ```ts
 Usage = {
-  fiveHour: Window | null,
-  sevenDay: Window | null,    // fiveHour null with sevenDay set: Claude Code reports no 5-hour window (a plan
+  shortWindow: Window | null,
+  weeklyWindow: Window | null,    // shortWindow null with weeklyWindow set: Claude Code reports no 5-hour window (a plan
                               // without one, such as Max); clients show no 5-hour window then (see "No 5-hour
                               // window" under Per-model weeks). Both null: nothing read yet
-  models: ModelWindow[],      // from /usage: the separate weeks some models have (Fable, Sonnet); []
+  perLlm: ModelWindow[],      // from /usage: the separate weeks some models have (Fable, Sonnet); []
                               // when there are none or they weren't read; missing from an older daemon
                               // (see Per-model weeks)
-  modelsObservedAt?: number | null,   // when models were last read
-  modelsStale?: boolean,      // the last look failed to read them, so these are the last good ones
-  probe?: {ok: boolean, since: number | null},
-                              // ok is false once 3 looks in a row failed to read /usage, and `since` is
-                              // the first of those (clients say "per-model weeks not read since 14:05");
-                              // true again after the next good look
-  rate?: Rate | null,         // the spending rate, present only while a subscription session or its
+  perModelSeenTime?: number | null,   // when models were last read
+  perModelOld?: boolean,      // the last look failed to read them, so these are the last good ones
+  sampler?: {success: boolean, beganTime: number | null},
+                              // ok is false once 3 looks in a row failed to read /usage, and `beganTime`
+                              // is the first of those (clients say "per-model weeks not read since
+                              // 14:05"); true again after the next good look
+  pace?: Rate | null,         // the spending rate, present only while a subscription session or its
                               // agents are working (a session on another provider doesn't use these
                               // windows); null otherwise; missing from an older daemon. The Android app
                               // reads it but shows nothing from it at present.
-  source: "official" | "none" | "stale",
-                              // "stale": signed out, no plan, or on hold (Account): the last numbers
+  comesFrom: "from_anthropic" | "nothing" | "outdated",
+                              // "outdated": signed out, no plan, or on hold (Account): the last numbers
                               // known, not carried into new windows (the status line stops reporting
                               // limits then)
-  observedAt: number | null   // source and observedAt belong to the official readings (status lines, and
-                              // the usage probe's look at /usage: see Per-model weeks); models have a
-                              // source of their own
+  seenTime: number | null   // source and seenTime belong to the official readings (status lines, and
+                            // the usage probe's look at /usage: see Per-model weeks); models have a
+                            // source of their own
 }
 ```
 
 ### Window
 
 ```ts
-Window = { pct: number, resetsAt: number }   // pct from 0 to 100; resetsAt in epoch ms
+Window = { percentUsed: number, refillTime: number }   // pct from 0 to 100; refillTime in epoch ms
 ```
 
 ### Rate
 
 ```ts
 Rate = {
-  fiveHour: number | null,    // %/min: a least-squares line through roughly the last 10 minutes of
+  shortWindow: number | null,    // %/min: a least-squares line through roughly the last 10 minutes of
                               // official readings (status lines, and the usage probe's, every 2 minutes
                               // while something works); null with fewer than 3 readings or less than 4
                               // minutes of them; 0 when nothing moves. Rounded to 0.01 so that it
                               // doesn't change every few seconds.
-  sevenDay: number | null,    // the same, over roughly the last 30 minutes (at least 12 minutes of
+  weeklyWindow: number | null,    // the same, over roughly the last 30 minutes (at least 12 minutes of
                               // readings)
-  working: boolean            // always true, since a Rate only exists then
+  isBusy: boolean            // always true, since a Rate only exists then
 }
 // the history starts over at a window's reset, and leaves out the forced
 // 100% of a limit Claude Code hit (daemon/src/usage-rate.ts)
@@ -911,26 +970,26 @@ A reading of now, with no time to the limit: an older daemon also sends `fiveHou
 
 ```ts
 ModelWindow = {
-  label: string,              // "Fable", "Sonnet": the name inside "Current week (…)", minus " only"
-  pct: number,                // 0..100, a whole number (Claude Code rounds it down)
-  resetsAt: number | null     // epoch ms, to the minute; null if the screen didn't give one
+  caption: string,              // "Fable", "Sonnet": the name inside "Current week (…)", minus " only"
+  percentUsed: number,                // 0..100, a whole number (Claude Code rounds it down)
+  refillTime: number | null     // epoch ms, to the minute; null if the screen didn't give one
 }
 ```
 
 ### Project
 
 ```ts
-Project = { path, name, lastActivityAt: number | null, sessionCount }
+Project = { location, handle, recentTime: number | null, chatCount }
 ```
 
 ### Listing
 
 ```ts
 Listing = {
-  path,                       // the folder's real path
-  entries: FileEntry[],       // folders first, then files, each by name; 2,000 at most
-  truncated: boolean,         // the folder holds over 2,000: "2,000 of 51,234. Open a subfolder."
-  total: number               // the number of entries in the folder (not counting .DS_Store)
+  location,                       // the folder's real path
+  listing: FileEntry[],       // folders first, then files, each by name; 2,000 at most
+  cutShort: boolean,         // the folder holds over 2,000: "2,000 of 51,234. Open a subfolder."
+  count: number               // the number of entries in the folder (not counting .DS_Store)
 }
 ```
 
@@ -938,12 +997,12 @@ Listing = {
 
 ```ts
 FileEntry = {
-  name, path,
-  kind: "dir" | "file",       // a link to a folder counts as "dir"
-  size, mtime,
-  mime: string | null,        // from its extension; one with no extension from its first bytes (text,
+  handle, location,
+  category: "directory" | "document",       // a link to a folder counts as "directory"
+  byteCount, modifiedTime,
+  mediaType: string | null,        // from its extension; one with no extension from its first bytes (text,
                               // otherwise application/octet-stream)
-  locked?: "secret" | "outside" | "folder"
+  guardedBy?: "private" | "beyond" | "directory"
                               // shown in the listing but can't be opened: a file holding keys (.env,
                               // credentials.json, *.key, *.pem…), a link leading outside the folders a
                               // client may open, or a key place (~/.ssh, ~/Library/Keychains…) or a
@@ -955,23 +1014,24 @@ FileEntry = {
 
 ```ts
 Provider = {
-  id, name,
-  kind: "anthropic" | "openrouter" | "custom",
-  baseUrl: string | null,
-  hasKey: boolean,
-  models: {default?: string, opus?: string, sonnet?: string, haiku?: string},
-  builtIn: boolean,
-  status: null | {            // its trouble, until it replies again or is edited ("limited" also ends at
-                              // its reset, or else 3 hours later, which is never shown; "down" after 10
-                              // minutes); always null for the built-in provider (its trouble is the
-                              // Account's). Clients show a state they don't know in a generic way.
-    state: "no_credit" | "bad_key" | "limited" | "down",
-    text, since,
-    resetsAt: number | null,  // only for "limited", and only if the provider said
-    budget: boolean           // "no_credit" because of a cap someone set (the key's limit, a budget),
-                              // rather than the account's balance
+  ref, handle,
+  category: "anthropic" | "openrouter" | "self_hosted",
+  endpoint: string | null,
+  secretStored: boolean,
+  llms: {main?: string, opus?: string, sonnet?: string, haiku?: string},
+  shipped: boolean,
+  standing: null | {            // its trouble, until it replies again or is edited ("capped" also ends at
+                                // its reset, or else 3 hours later, which is never shown;
+                                // "unreachable_now" after 10 minutes); always null for the built-in
+                                // provider (its trouble is the Account's). Clients show a state they don't
+                                // know in a generic way.
+    condition: "credit_out" | "key_refused" | "capped" | "unreachable_now",
+    content, beganTime,
+    refillTime: number | null,  // only for "capped", and only if the provider said
+    spendCap: boolean           // "credit_out" because of a cap someone set (the key's limit, a budget),
+                                // rather than the account's balance
   },
-  balance: null | Balance,    // OpenRouter only (see Providers)
+  credit: null | Balance,    // OpenRouter only (see Providers)
 }
 ```
 
@@ -979,13 +1039,13 @@ Provider = {
 
 ```ts
 Balance = {
-  remaining: number | null,   // how many USD remain under the key's cap or budget; null for a key
+  leftOver: number | null,   // how many USD remain under the key's cap or budget; null for a key
                               // without a cap (the account's own balance can't be read with it)
-  usedToday: number | null,   // today's spending (UTC), in USD
-  freeLeft: number | null,    // requests to ":free" models left today,
-  freeLimit: number | null,   // out of this many
-  checkedAt: number,          // time of the reading, in epoch ms
-  error: null | "bad_key" | "unreachable"   // the last read failed; the numbers are the last good ones
+  spentToday: number | null,   // today's spending (UTC), in USD
+  freeRemaining: number | null,    // requests to ":free" models left today,
+  freeCap: number | null,   // out of this many
+  verifiedTime: number,          // time of the reading, in epoch ms
+  trouble: null | "key_refused" | "no_route"   // the last read failed; the numbers are the last good ones
 }
 ```
 
@@ -993,11 +1053,11 @@ Balance = {
 
 ```ts
 ProviderInput = {
-  name,                       // trimmed, 40 characters at most, made unique (" 2")
-  kind,
-  baseUrl?,
-  apiKey?,                    // left out or "" means keep the current one (at the same host)
-  models,
+  handle,                       // trimmed, 40 characters at most, made unique (" 2")
+  category,
+  endpoint?,
+  secretKey?,                    // left out or "" means keep the current one (at the same host)
+  llms,
 }
 ```
 
@@ -1005,12 +1065,12 @@ ProviderInput = {
 
 ```ts
 ProviderCheck = {
-  state: "ok" | "bad_key" | "no_credit" | "limited" | "not_found" | "unreachable",
-  text,                       // in words: "Key works. $4.20 left.", "Key works. 12 models.",
+  condition: "fine" | "key_refused" | "credit_out" | "capped" | "nothing_there" | "no_route",
+  content,                       // in words: "Key works. $4.20 left.", "Key works. 12 models.",
                               // "Gateway refused this key.", "Nothing answers at this address."
-  models: string[] | null,    // a custom provider's /v1/models ids (50 at most), when "ok"
-  balance: Balance | null,    // OpenRouter's, when it was read
-  checkedAt
+  llms: string[] | null,    // a custom provider's /v1/models ids (50 at most), when "fine"
+  credit: Balance | null,    // OpenRouter's, when it was read
+  verifiedTime
 }
 ```
 
@@ -1018,12 +1078,12 @@ ProviderCheck = {
 
 ```ts
 ModelList = {
-  providerId,
-  source: "claude" | "builtin" | "openrouter" | "settings",
-  models: ModelOption[],
-  checkedAt: number | null,
-  error: null | "unreachable",
-  setDefault?: {value, model: string | null, name} | null  // the subscription's only: the default the owner set
+  backendRef,
+  comesFrom: "claude" | "stock" | "openrouter" | "config_file",
+  llms: ModelOption[],
+  verifiedTime: number | null,
+  trouble: null | "no_route",
+  setDefault?: {setTo, llm: string | null, handle} | null  // the subscription's only: the default the owner set
                               // in Claude Code's settings (see Models); null: none set. Newer servers only
 }
 ```
@@ -1032,16 +1092,16 @@ ModelList = {
 
 ```ts
 ModelOption = {
-  value: string | null,       // what NewSession.model takes: null is the provider's default (no --model), else an
+  setTo: string | null,       // what NewSession.llm takes: null is the provider's default (no --model), else an
                               // alias (opus, fable) or an id (claude-opus-4-8, openai/gpt-5)
-  name,
-  model: string | null,       // the id it runs, when known
-  description: string | null,
-  context: number | null,     // its context window, in tokens
-  price: {input, output} | null,   // dollars per million tokens, in and out (only from OpenRouter's
+  handle,
+  llm: string | null,       // the id it runs, when known
+  about: string | null,
+  windowTokens: number | null,     // its context window, in tokens
+  cost: {promptRate, replyRate} | null,   // dollars per million tokens, in and out (only from OpenRouter's
                                    // catalogue)
-  older: boolean,             // an earlier version, listed after the current ones
-  slot: "default" | "opus" | "sonnet" | "haiku" | null   // the provider's setting that names it
+  earlierVersions: boolean,             // an earlier version, listed after the current ones
+  seat: "default" | "opus" | "sonnet" | "haiku" | null   // the provider's setting that names it
 }
 ```
 
@@ -1049,49 +1109,49 @@ ModelOption = {
 
 ```ts
 NewSession = {
-  projectPath?: string,
-  newProject?: {name, git?: boolean},   // created under the projects folder; git defaults to true
+  workspacePath?: string,
+  createWorkspace?: {handle, isRepo?: boolean},   // created under the projects folder; git defaults to true
   prompt: string,             // may be empty with attachments
-  providerId?: string,        // Codex: ignored
-  model?: string,             // a ModelOption.value (see Models); Codex: a CodexModel.value
-  permissionMode?: string,    // Codex: read-only (the default) or workspace-write
-  attachments?: string[],     // at most 10
-  agent?: "claude" | "codex", // see Codex
-  effort?: string,            // Claude Code: low, medium, high, xhigh or max (--effort; none: its own default;
-                              // 400 unknown_effort). Codex: one of the model's
-  clientId?: string           // the first send's name
+  backendRef?: string,        // Codex: ignored
+  llm?: string,             // a ModelOption.setTo (see Models); Codex: a CodexModel.setTo
+  askMode?: string,    // Codex: read-only (the default) or workspace-write
+  uploads?: string[],     // at most 10
+  engine?: "claude" | "codex", // see Codex
+  depth?: string,            // Claude Code: low, medium, high, xhigh or max (--effort; none: its own default;
+                              // 400 depth_unknown). Codex: one of the model's
+  sendRef?: string           // the first send's name
 }
 ```
 
 ### Attachment
 
 ```ts
-Attachment = { path: string, name: string, mime: string | null, size: number }
+Attachment = { location: string, handle: string, mediaType: string | null, byteCount: number }
 ```
 
 ### Agent
 
 ```ts
 Agent = {
-  id,                         // "a" and then 16 hex digits
-  sessionId,
-  toolUseId: string | null,   // which Agent call started it, found among the session's events or in
-                              // the transcript belonging to parentAgentId
-  parentAgentId: string | null,
-  workflowId: string | null,  // the workflow run that it is part of, along with its phase there
-  phase: string | null,
-  label: string,              // such as "Review the parser", or for a workflow's agents "survey:agents"
-  type: string,               // "Explore", "general-purpose", "workflow-subagent", "fork"…
-  model: string | null,
-  background: boolean,
-  status: "running" | "done" | "error" | "stopped",
-  activity: string | null,    // while it runs: "Bash: ./gradlew build"
-  startedAt: number,          // epoch ms
-  endedAt: number | null,     // epoch ms
-  lastActivityAt: number,     // epoch ms
-  tokens: number | null,      // as Claude Code counts them (Agents and workflows, "Tokens"); null before its first reply
-  toolUses: number | null,
-  result: string | null       // its report, 600 characters at most, keys masked
+  ref,                         // "a" and then 16 hex digits
+  chatRef,
+  callRef: string | null,   // which Agent call started it, found among the session's events or in
+                            // the transcript belonging to parentWorkerRef
+  parentWorkerRef: string | null,
+  pipelineRef: string | null,  // the workflow run that it is part of, along with its phase there
+  stage: string | null,
+  caption: string,              // such as "Review the parser", or for a workflow's agents "survey:agents"
+  variety: string,               // "Explore", "general-purpose", "workflow-subagent", "fork"…
+  llm: string | null,
+  detached: boolean,
+  progress: "in_flight" | "finished" | "broke" | "halted",
+  busyWith: string | null,    // while it runs: "Bash: ./gradlew build"
+  launchTime: number,          // epoch ms
+  closeTime: number | null,     // epoch ms
+  recentTime: number,     // epoch ms
+  units: number | null,      // as Claude Code counts them (Agents and workflows, "Tokens"); null before its first reply
+  callCount: number | null,
+  finalWords: string | null       // its report, 600 characters at most, keys masked
 }
 ```
 
@@ -1101,36 +1161,36 @@ A background command. Rules: see Background commands.
 
 ```ts
 Shell = {
-  id: string,                 // Claude Code's task id ("b…")
-  sessionId: string,
-  toolUseId: string | null,   // the call that started it, when one is known
-  kind: "shell" | "monitor",
-  command: string | null,     // its first line, masked as a tool row is, 300 characters at most
-  description: string | null, // what the call says it's for, masked
-  status: "running" | "done" | "error" | "stopped" | "unknown",  // unknown: nothing says any more whether it runs
-  startedAt: number,          // first seen, when no call says
-  endedAt: number | null,     // null while running, and while unknown
-  exitCode: number | null     // when Claude Code or its file said one
+  ref: string,                 // Claude Code's task id ("b…")
+  chatRef: string,
+  callRef: string | null,   // the call that started it, when one is known
+  category: "process" | "monitor",
+  invocation: string | null,     // its first line, masked as a tool row is, 300 characters at most
+  about: string | null, // what the call says it's for, masked
+  progress: "in_flight" | "finished" | "broke" | "halted" | "unclear",  // unknown: nothing says any more whether it runs
+  launchTime: number,          // first seen, when no call says
+  closeTime: number | null,     // null while running, and while unknown
+  exitStatus: number | null     // when Claude Code or its file said one
 }
 ```
 
-A client treats a status it doesn't know as `unknown`.
+A client treats a status it doesn't know as `unclear`.
 
 ### Workflow
 
 ```ts
 Workflow = {
-  id,                         // the run id, "wf_…"
-  sessionId,
-  toolUseId: string | null,
-  taskId: string | null,
-  name: string,               // meta.name, from its script
-  summary: string | null,
-  status: "running" | "done" | "error" | "stopped",
-  phases: [{title, detail: string | null}],   // the phases its script declares, then any its agents name
-  agentCount: number, done: number, failed: number,
-  startedAt: number, endedAt: number | null,
-  tokens: number | null, toolUses: number | null
+  ref,                         // the run id, "wf_…"
+  chatRef,
+  callRef: string | null,
+  backgroundRef: string | null,
+  handle: string,               // meta.handle, from its script
+  gist: string | null,
+  progress: "in_flight" | "finished" | "broke" | "halted",
+  stages: [{heading, subline: string | null}],   // the phases its script declares, then any its agents name
+  workerCount: number, finishedCount: number, brokeCount: number,
+  launchTime: number, closeTime: number | null,
+  units: number | null, callCount: number | null
 }
 ```
 
@@ -1138,15 +1198,15 @@ Workflow = {
 
 ```ts
 BlockedCall = {
-  id, sessionId,
-  tool: string,               // "Bash", "Edit", "WebFetch", an MCP tool's full name
-  target: string,             // what it would touch: the command, the file, the address, the query
+  ref, chatRef,
+  function: string,               // "Bash", "Edit", "WebFetch", an MCP tool's full name
+  aim: string,             // what it would touch: the command, the file, the address, the query
                               // (another tool's input as JSON, 300 characters); keys masked as titles are
-  input: object,              // its input as the chat's tool event has it, keys masked
-  reason: "auto_mode" | "away",
-  why: string | null,         // the classifier's reason, at most 200 characters
-  at: number,                 // epoch ms, the newest refusal
-  toolUseId: string | null
+  toolArgs: object,              // its input as the chat's tool event has it, keys masked
+  cause: "auto_mode" | "owner_gone",
+  because: string | null,         // the classifier's reason, at most 200 characters
+  moment: number,                 // epoch ms, the newest refusal
+  callRef: string | null
 }
 ```
 
@@ -1154,16 +1214,16 @@ BlockedCall = {
 
 ```ts
 Aside = {
-  id, question: string,
-  state: "asking" | "answered" | "failed" | "unseen",
+  ref, inquiry: string,
+  condition: "thinking_it_over" | "replied" | "broke" | "unseen",
                               // unseen: no answer could be read (the panel never showed with this question in
                               // 4 minutes, the terminal went, or it showed another session); a client says to
                               // open the terminal
-  answer: string | null,      // answered: the panel's text, the terminal's line breaks inside paragraphs joined back
-  error: string | null,       // failed: Claude Code's own words ("Rate limited")
+  explanation: string | null,      // answered: the panel's text, the terminal's line breaks inside paragraphs joined back
+  trouble: string | null,       // failed: Claude Code's own words ("Rate limited")
   clipped: boolean,           // the answer filled the panel, so it may go on past what the screen showed: the
                               // terminal has it all
-  askedAt: number, at: number
+  posedTime: number, moment: number
 }
 ```
 
@@ -1171,12 +1231,12 @@ Aside = {
 
 ```ts
 RuleFile = {
-  source: "managed" | "session" | "local" | "project" | "user",
-  path: string | null,
-  state: "ok" | "missing" | "unreadable" | "invalid" | "too_big",
+  comesFrom: "org_policy" | "chat" | "local" | "project" | "user",
+  location: string | null,
+  condition: "fine" | "absent" | "cannot_read" | "unusable" | "too_big",
                               // invalid: not JSON, or not an object; too_big: over 512 KB, not read;
                               // unreadable: not a regular file, or no permission. Only an ok source has rules
-  allow: string[], ask: string[], deny: string[],
+  permitList: string[], checkFirst: string[], refuseList: string[],
                               // permissions.allow|ask|deny as written; strings only, 200 a list, 300 characters
                               // a rule (longer ones end in "…")
   defaultMode: string | null, // permissions.defaultMode, a bare word only
@@ -1189,8 +1249,8 @@ RuleFile = {
 
 ```ts
 ServerDebug = {
-  on: boolean,
-  until: number | null,   // epoch ms it turns itself off; null while off
+  engaged: boolean,
+  endTime: number | null,   // epoch ms it turns itself off; null while off
 }
 ```
 
@@ -1198,17 +1258,17 @@ ServerDebug = {
 
 ```ts
 ServerUpdate = {
-  auto: boolean,                 // the setting
-  available: boolean,            // this install can update itself…
-  reason: string | null,         // …else why not, a sentence to show ("Installed from a checkout: …")
-  state: "idle" | "installing",  // an older daemon may say "waiting"; a client reads a state it doesn't know as idle
-  target: string | null,         // the release's tag while installing
-  last: {from, to, at} | null,   // the last update it installed by itself (versions, epoch ms)
+  automatic: boolean,                 // the setting
+  present: boolean,            // this install can update itself…
+  cause: string | null,         // …else why not, a sentence to show ("Installed from a checkout: …")
+  condition: "resting" | "setting_up",  // an older daemon may say "waiting"; a client reads a state it doesn't know as idle
+  aim: string | null,         // the release's tag while installing
+  previous: {startPoint, toward, moment} | null,   // the last update it installed by itself (versions, epoch ms)
   failure: {                     // the last try failed and the server still runs the older version; null otherwise,
-    tag: string,                 //   while installing and with the setting off; absent from an older daemon
-    why: string | null,          //   a sentence, no full stop
-    at: number | null,           //   epoch ms
-    next: number | null,         //   epoch ms of the next try; null: not again
+    marker: string,                 //   while installing and with the setting off; absent from an older daemon
+    because: string | null,          //   a sentence, no full stop
+    moment: number | null,           //   epoch ms
+    remedy: number | null,         //   epoch ms of the next try; null: not again
   } | null,
 }
 ```
@@ -1217,12 +1277,12 @@ ServerUpdate = {
 
 ```ts
 SearchHit = {
-  id: string,            // the session's id, as in the snapshot
+  ref: string,            // the session's id, as in the snapshot
   snippet: string,       // about 120 characters of the message with the first hit, whitespace squeezed,
                          // "…" where it was cut; plain text, never HTML
-  marks: {start: number, end: number}[],  // the words in `snippet`: UTF-16 offsets, end exclusive, in order
-  role: "user" | "assistant",             // who wrote that message
-  matches: number,       // how often the words occur in the conversation, all of them counted
+  highlights: {begin: number, finish: number}[],  // the words in `snippet`: UTF-16 offsets, end exclusive, in order
+  speaker: "user" | "assistant",             // who wrote that message
+  hitCount: number,       // how often the words occur in the conversation, all of them counted
 }
 ```
 
@@ -1230,61 +1290,61 @@ SearchHit = {
 
 This says whether Claude can reply on this server and, if it can't, why. There is one `Account`, for
 the built-in provider (the owner's Claude login); the trouble of any other provider belongs to that
-provider (`Provider.status`). See Account in Behaviours.
+provider (`Provider.standing`). See Account in Behaviours.
 
 ```ts
 Account = {
-  state: "ok" | "limited" | "no_credit" | "logged_out" | "no_subscription" | "on_hold" | "unknown",
-                                // `unknown` is reserved; the daemon doesn't send it yet
-  providerId: "anthropic",
-  plan: string | null,          // `claude auth status`'s subscriptionType in lowercase when known: "pro", "max", "team",
+  condition: "fine" | "capped" | "credit_out" | "signed_out" | "plan_absent" | "paused_now" | "unclear",
+                                // `unclear` is reserved; the daemon doesn't send it yet
+  backendRef: "anthropic",
+  tier: string | null,          // `claude auth status`'s subscriptionType in lowercase when known: "pro", "max", "team",
                                 // "enterprise", or any other name Claude Code gives
-  limit: null | {
-    window: "five_hour" | "seven_day" | "model" | "credits",
-    label: string,              // Claude Code's own words: "session limit", "weekly limit", "Opus limit"
-    resetsAt: number | null,    // epoch ms
-    autoResumeAt: number | null,  // the time Claude Code resumes on its own
+  cap: null | {
+    bucket: "short_window" | "weekly_window" | "model" | "prepaid",
+    caption: string,              // Claude Code's own words: "session limit", "weekly limit", "Opus limit"
+    refillTime: number | null,    // epoch ms
+    wakeTime: number | null,  // the time Claude Code resumes on its own
                                 // ("continuing automatically at 2am")
-    usingCredits: boolean       // over the limit and on usage credits: Claude goes on, paid
+    onCredits: boolean       // over the limit and on usage credits: Claude goes on, paid
   },
-  reason: null | "expired" | "revoked" | "not_logged_in" | "rejected" | "ended" | "trial_ended" | "downgraded"
-        | "org_disabled" | "out_of_credits" | "spend_cap" | "api_credit",
-                                // `downgraded` is reserved; the daemon doesn't send it yet
-  text: string | null,          // Claude Code's line, 200 characters at most, request ids removed; null
+  cause: null | "lapsed" | "withdrawn" | "signed_out" | "turned_down" | "over" | "trial_over" | "lowered"
+        | "org_blocked" | "credit_spent" | "spend_limit" | "prepaid_credit",
+                                // `lowered` is reserved; the daemon doesn't send it yet
+  content: string | null,          // Claude Code's line, 200 characters at most, request ids removed; null
                                 // when a check found it
-  since: number | null,         // start of this episode, in epoch ms
-  sessionId: string | null,     // the first session to run into it
-  checkedAt: number | null,     // the latest `claude auth status`
-  loginExpiresAt?: number | null,
+  beganTime: number | null,         // start of this episode, in epoch ms
+  chatRef: string | null,     // the first session to run into it
+  verifiedTime: number | null,     // the latest `claude auth status`
+  accessLapseTime?: number | null,
                                 // when the stored claude.ai sign-in ends (epoch ms): `claude auth status --json`'s
-                                // `loginExpiresAt` (Claude Code 2.1.318 and later, an ISO date), read at each check.
+                                // `accessLapseTime` (Claude Code 2.1.318 and later, an ISO date), read at each check.
                                 // null: none known (signed out, an API key, a long-lived token, another provider,
                                 // an older Claude Code); absent: an older daemon. Claude Code itself says the
                                 // sign-in may end up to 3 days before it. See "When the sign-in ends", below
-  login: null | { state: "starting" | "waiting_code" | "finishing" | "failed",
-                  url: string | null, where: "phone" | "mac", method: "subscription" | "console",
-                  error: string | null }
+  signinFlow: null | { condition: "launching" | "code_awaited" | "wrapping_up" | "broke",
+                  link: string | null, place: "handset" | "computer", signinWay: "plan_signin" | "console",
+                  trouble: string | null }
 }
 ```
 
 ### Resume
 
-`Session.blocked.resume`: whether a session a limit stopped will carry on by itself. See Auto-continue.
+`Session.heldUp.pickUp`: whether a session a limit stopped will carry on by itself. See Auto-continue.
 
 ```ts
 Resume = {
-  state: "armed" | "off" | "ready",
-                    // armed: `at` is when it carries on by itself; off: it won't do that by
-                    // itself; ready: the cause is over but it didn't carry on, so offer
-                    // Continue (POST …/continue {reason: "limit"})
-  at: number | null,  // for armed, the moment it carries on; for off, the moment the limit
+  condition: "scheduled" | "inactive" | "due",
+                    // armed: `moment` is when it carries on by itself; off: it won't do that
+                    // by itself; ready: the cause is over but it didn't carry on, so offer
+                    // Continue (POST …/proceed {reason: "cap_hit"})
+  moment: number | null,  // for armed, the moment it carries on; for off, the moment the limit
                       // lifts (null: not known); for ready, the moment it lifted
-  by: "claude" | "hypernova",  // carried on by the daemon, or by Claude Code within its terminal
-  canCancel: boolean,  // it is armed, and stopping it from here is possible
-                       // (POST …/auto-continue {on: false})
-  canArm: boolean,     // off, and it can be switched on from here ({on: true})
-  why: null | "cancelled" | "setting" | "far" | "repeated" | "exited" | "slept" | "dropped" | "no_reset" | "back"
-}   // clients show a `why` they don't know in a generic way
+  actor: "claude" | "this_app",  // carried on by the daemon, or by Claude Code within its terminal
+  canAbort: boolean,  // it is armed, and stopping it from here is possible
+                      // (POST …/carry-on {on: false})
+  canSchedule: boolean,     // off, and it can be switched on from here ({on: true})
+  because: null | "called_off" | "preference" | "way_off" | "again_said" | "quit" | "suspended" | "discarded" | "no_refill" | "returned_here"
+}   // clients show a `because` they don't know in a generic way
 ```
 
 ### Codex
@@ -1293,36 +1353,36 @@ Resume = {
 
 ```ts
 Codex = {
-  available: boolean,   // installed, and version >= min: usable here
-  enabled: boolean,     // settings.codex: POST /v1/codex, POST /local/settings {codex}, or the first Codex session
-  connected: boolean,   // the daemon is connected to Codex's shared app-server right now
-  version: string | null, min: string,   // min is "0.163.0", the version these routes were checked against; later
+  present: boolean,   // installed, and version >= min: usable here
+  isOn: boolean,     // settings.codex: POST /api/codex-engine, POST /local/settings {codex}, or the first Codex session
+  linked: boolean,   // the daemon is connected to Codex's shared app-server right now
+  release: string | null, lower: string,   // min is "0.163.0", the version these routes were checked against; later
                                          // ones are accepted (the handshake decides)
-  path: string | null,  // where the codex binary is
-  problem: string | null,   // when it can't be used at present, the problem in words
-  account: null | {signedIn: boolean, type: "chatgpt" | "apiKey" | string | null, planType: string | null},
+  location: string | null,  // where the codex binary is
+  issue: string | null,   // when it can't be used at present, the problem in words
+  identity: null | {loggedIn: boolean, variety: "chatgpt" | "apiKey" | string | null, tier: string | null},
                         // never holds the email; null while off
-  usage: null | {fiveHour: Window | null, sevenDay: Window | null, limited: boolean, observedAt: number | null}
+  allowance: null | {shortWindow: Window | null, weeklyWindow: Window | null, capped: boolean, seenTime: number | null}
                         // Codex's own windows (a plan may have only the week); limited: one of
                         // them is used up
   startMode?: string,   // what a client's New session form opens on for Codex here: "read-only" or
                         // "workspace-write", from its own config.toml (see "What a form opens on", under
-                        // POST /v1/claude); absent: an older daemon
-  update?: AgentUpdateNotice | null   // a newer Codex the last check found (see Updating an agent); null: none
+                        // POST /api/claude-engine); absent: an older daemon
+  upgrade?: AgentUpdateNotice | null   // a newer Codex the last check found (see Updating an agent); null: none
                         // known; absent: an older daemon
 }
 ```
 
 ### AgentUpdateNotice
 
-`Snapshot.claude.update` and `Snapshot.codex.update`: a newer version the server's last check found, the daily one or a tap's.
+`Snapshot.claude.upgrade` and `Snapshot.codex.upgrade`: a newer version the server's last check found, the daily one or a tap's.
 Only news: nothing installs until someone confirms on a client. See Updating an agent.
 
 ```ts
 AgentUpdateNotice = {
   latest: string,           // the newer version, newer than what's installed now
-  canUpdate: boolean,       // an update can run from here (POST /v1/agents/version/update)
-  command: string | null,   // when it can't: what a person runs at a terminal, if there's one to give
+  canUpgrade: boolean,       // an update can run from here (POST /api/engines/release/upgrade)
+  invocation: string | null,   // when it can't: what a person runs at a terminal, if there's one to give
   updating: boolean,        // an update of this agent runs on the server now
 }
 ```
@@ -1330,19 +1390,19 @@ AgentUpdateNotice = {
 ### CodexModel
 
 ```ts
-CodexModel = { value: string, name: string, description: string | null,
-               efforts: string[], defaultEffort: string | null, isDefault: boolean }
+CodexModel = { setTo: string, handle: string, about: string | null,
+               thinkingLevels: string[], usualEffort: string | null, isUsual: boolean }
 ```
 
 ### Battery (Snapshot.mac.battery)
 
-`Snapshot.mac.battery`. See Battery in Behaviours.
+`Snapshot.computer.power`. See Battery in Behaviours.
 
 ```ts
-Battery = { percent: number,             // 0 to 100
-            charging: boolean,
-            onAC: boolean,               // plugged into the power adapter, charging or not
-            minutesLeft: number | null } // when discharging, until empty; when charging, until full; null
+Battery = { charge: number,             // 0 to 100
+            plugged: boolean,
+            onMains: boolean,               // plugged into the power adapter, charging or not
+            runtimeLeft: number | null } // when discharging, until empty; when charging, until full; null
                                          // otherwise, and while macOS is still estimating
 ```
 
@@ -1350,551 +1410,551 @@ Battery = { percent: number,             // 0 to 100
 
 ```ts
 SessionUsage = {
-  model: string | null,         // the latest reply's model as the API calls it ("claude-opus-5-5")
-  modelName: string | null,     // for example "Opus 5.5"; null when Hypernova doesn't know the model
-  context: null | {             // null until the first reply, and again from a compaction to the reply
+  llm: string | null,         // the latest reply's model as the API calls it ("claude-opus-5-5")
+  modelCaption: string | null,     // for example "Opus 5.5"; null when Hypernova doesn't know the model
+  windowTokens: null | {             // null until the first reply, and again from a compaction to the reply
                                 // after it
-    used: number,               // the whole prompt of the latest reply: input + cache reads + cache writes
-    window: number,             // how many tokens the window holds
-    pct: number,                // 0–100
-    exact: boolean },           // true when the window comes from this session's Claude Code status line;
+    consumed: number,               // the whole prompt of the latest reply: input + cache reads + cache writes
+    bucket: number,             // how many tokens the window holds
+    percentUsed: number,                // 0–100
+    precise: boolean },           // true when the window comes from this session's Claude Code status line;
                                 // otherwise it is the one a status line last reported for the model, or
                                 // else the model's usual one (1M for "[1m]" or for a prompt bigger than
                                 // the usual window)
-  tokens: {input, output, cacheRead, cacheWrite},  // over every reply, its agents' included, each message counted once; lines
+  units: {promptUnits, replyUnits, reusedUnits, storedUnits},  // over every reply, its agents' included, each message counted once; lines
                                 // a fork copied from its parent aren't counted
-  agentTokens: number,          // how many of those its agents used
-  costUsd: number | null,       // using the API's list prices; null if no reply's model has a known
+  workerUnits: number,          // how many of those its agents used
+  dollars: number | null,       // using the API's list prices; null if no reply's model has a known
                                 // price, or on another provider (which bills its own way)
-  costExact: boolean,           // true when it is Claude Code's own total_cost_usd from its status line,
+  preciseCost: boolean,           // true when it is Claude Code's own total_cost_usd from its status line,
                                 // at least as recent as the transcript; otherwise it was worked out from
                                 // the tokens
-  fiveHour: Window | null, sevenDay: Window | null,
-  usageSource: "official" | "none" | "stale",   // as in Usage; null and "none" for a session on another provider (it
-                                // doesn't use them)
-  updatedAt: number             // the last write to the transcript (or to an agent's)
+  shortWindow: Window | null, weeklyWindow: Window | null,
+  allowanceFrom: "from_anthropic" | "nothing" | "outdated",   // as in Usage; null and "nothing" for a session on another provider (it
+                                                              // doesn't use them)
+  revisedTime: number             // the last write to the transcript (or to an agent's)
 }
 ```
 
 ### Todo
 
 ```ts
-Todo = { id, text, active: string | null,         // active is the "-ing" form ("Running the tests")
-         status: "pending" | "in_progress" | "completed" }
+Todo = { ref, content, ongoing: string | null,         // active is the "-ing" form ("Running the tests")
+         standing: "pending" | "in_progress" | "completed" }
 ```
 
 ### Note
 
-The body of `{t:"note"}` (see Messages: waiting messages). Notes come from the waiting-message store
-only, so `automationId`, `runId` and `ask` are always null; a client ignores them, and they stay
+The body of `{topic:"notice.raised"}` (see Messages: waiting messages). Notes come from the waiting-message store
+only, so `routineRef`, `executionRef` and `checkFirst` are always null; a client ignores them, and they stay
 until `deferred-link.ts` stops sending them (it's read-only here: see docs/DECISIONS.md).
 
 ```ts
 Note = {
-  id: string,                   // "no_" + a uuid
-  automationId: null,
-  runId: null,
-  name: string,                 // "Waiting message"
-  text: string,                 // none of the message's own words
-  to: "phone",
-  at: number,
-  ask: null,
+  ref: string,                   // "no_" + a uuid
+  routineRef: null,
+  executionRef: null,
+  handle: string,                 // "Waiting message"
+  content: string,                 // none of the message's own words
+  toward: "handset",
+  moment: number,
+  checkFirst: null,
 }
 ```
 
 ### Why
 
-A tool approval's `why`, and a terminal dialog's `menu.permission.why`. Rules: see Approvals, "Why
+A tool approval's `because`, and a terminal dialog's `dialog.permission.because`. Rules: see Approvals, "Why
 it asked".
 
 ```ts
 Why = {
-  kind: "ask_rule" | "hook" | "outside_folder" | "safety" | "classifier" | "mode" | "no_rule" | "other",
-  text: string,                     // the line to show, at most 300 characters
-  rule?: string,                    // the rule it names, as a settings file writes it ("Bash(python:*)")
-  source: "claude" | "hypernova"    // Claude Code said so, or the daemon's own reading of the rules
+  category: "ask_rule" | "trigger_script" | "outside_folder" | "safety" | "classifier" | "level_rule" | "no_rule" | "misc",
+  content: string,                     // the line to show, at most 300 characters
+  policy?: string,                    // the rule it names, as a settings file writes it ("Bash(python:*)")
+  comesFrom: "claude" | "this_app"    // Claude Code said so, or the daemon's own reading of the rules
 }
 ```
 
 ### Folders
 
-The answer to `GET /v1/folders`.
+The answer to `GET /api/directories`.
 
 ```ts
 Folders = {
-  path: string,            // the folder's real path
-  parent: string | null,   // null at "/"
-  home: string,            // the home folder's real path (for "~")
-  folders: [{name: string, path: string}],   // the folders directly in it, by name, at most 2,000
-  truncated: boolean,
-  total: number
+  location: string,            // the folder's real path
+  spawnedBy: string | null,   // null at "/"
+  userDir: string,            // the home folder's real path (for "~")
+  directories: [{handle: string, location: string}],   // the folders directly in it, by name, at most 2,000
+  cutShort: boolean,
+  count: number
 }
 ```
 
 ### Changes
 
-The answer's `changes` in `GET /v1/sessions/{id}/changes`. Rules: see What changed.
+The answer's `gitStatus` in `GET /api/chats/{chat}/git-status`. Rules: see What changed.
 
 ```ts
 Changes = {
-  git: boolean,             // false: the folder isn't in a git repository
-  branch: string | null,
-  scope: "session" | "tree",  // "session": only files this session's own edit tools wrote; "tree": the whole working tree
-  files: ChangedFile[],     // at most 300
-  others: number,           // changed files a "session" list left out; `all=1` brings them in
-  hidden: number,           // changed credential files: counted, never listed
-  more: boolean,            // more files than the list holds
-  totalAdd: number,
-  totalDel: number,
+  isRepo: boolean,             // false: the folder isn't in a git repository
+  headName: string | null,
+  reach: "chat" | "whole_folder",  // "chat": only files this session's own edit tools wrote; "whole_folder": the whole working tree
+  documents: ChangedFile[],     // at most 300
+  elsewhereCount: number,           // changed files a "chat" list left out; `overall=1` brings them in
+  notShown: number,           // changed credential files: counted, never listed
+  beyondShown: boolean,            // more files than the list holds
+  plusTotal: number,
+  minusTotal: number,
   upstream: string | null,  // the branch's upstream ("origin/main"); null with none, on a detached HEAD, or when git was too slow
   ahead: number | null,     // commits against the upstream, as of the last fetch; null without one, when it's gone, or when git was too slow
-  behind: number | null,
-  dirty: number,            // files with uncommitted changes in the folder, whatever the scope (untracked and credential files too)
+  trailing: number | null,
+  uncommitted: number,            // files with uncommitted changes in the folder, whatever the scope (untracked and credential files too)
   worktree: string | null   // git's name for the linked worktree the folder is in (its folder under .git/worktrees); null in the main checkout
 }                           // upstream, ahead, behind, dirty, worktree: absent from an older daemon
 
 ChangedFile = {
-  path: string,             // relative to the session's folder, with "/"
-  status: "M" | "A" | "D",
-  untracked: boolean,
-  add: number | null,       // lines added; null for a binary or a file too big to count (over 1 MB)
-  del: number | null,
-  binary: boolean,
-  touched: boolean          // this session edited it with its own tools (Edit, Write…)
+  location: string,             // relative to the session's folder, with "/"
+  standing: "M" | "A" | "D",
+  newFile: boolean,
+  plusLines: number | null,       // lines added; null for a binary or a file too big to count (over 1 MB)
+  minusLines: number | null,
+  nonText: boolean,
+  editedHere: boolean          // this session edited it with its own tools (Edit, Write…)
 }
 
 FileDiff = {
-  path: string,
-  diff: string,             // unified diff against HEAD, cut at 256 KB on a whole line
-  truncated: boolean,
-  binary: boolean
+  location: string,
+  patch: string,             // unified diff against HEAD, cut at 256 KB on a whole line
+  cutShort: boolean,
+  nonText: boolean
 }
 ```
 
 ### AgentSettingsReply
 
-The answer to `GET /v1/agents/settings`. Rules: see Agent settings.
+The answer to `GET /api/engines/preferences`. Rules: see Agent settings.
 
 ```ts
 AgentSettingsReply = {
-  scope: "user",            // these are the user-level files; a project's own settings can override them
-  claude: AgentSettings<ClaudeSummary> & { mcp: ClaudeMcp, effort?: EffortRows },   // <CLAUDE_DIR>/settings.json; mcp and effort are beside it
+  reach: "user",            // these are the user-level files; a project's own settings can override them
+  claude: AgentSettings<ClaudeSummary> & { mcp: ClaudeMcp, depthPerModel?: EffortRows },   // <CLAUDE_DIR>/settings.json; mcp and effort are beside it
   codex: AgentSettings<CodexSummary>,    // $CODEX_HOME/config.toml, else ~/.codex/config.toml
 }
 
 EffortRows = {              // see Agent settings, "Effort per model"; absent from an older daemon
-  rows: (ShownValue & {     // key: modelSettings.<model>.effortLevel
-    model: string,
-    name: string,           // Claude Code's label; the id itself for a model only the file has
+  fields: (ShownValue & {     // key: modelSettings.<model>.effortLevel
+    llm: string,
+    handle: string,           // Claude Code's label; the id itself for a model only the file has
     editable: boolean,      // false: the file's shape can't be edited in place
   })[],
-  choices: {value: "low" | "medium" | "high" | "xhigh" | null, loosens: false}[],   // null: take it out
+  choices: {setTo: "low" | "medium" | "high" | "xhigh" | null, loosens: false}[],   // null: take it out
 }
 
 AgentSettings = {
-  state: "ok" | "missing" | "malformed" | "unreadable",
-  values: ShownValue[],     // [] unless "ok"
-  summary: … | null,        // null unless "ok"
-  hash: string | null,      // the file's sha256 as it was read, sent back as `expected`; null: no file, or unreadable
-  editable: {key, choices: {value: string | boolean | null, loosens: boolean, label?: string}[]}[],
+  condition: "fine" | "absent" | "malformed" | "cannot_read",
+  readings: ShownValue[],     // [] unless "fine"
+  gist: … | null,        // null unless "fine"
+  digest: string | null,      // the file's sha256 as it was read, sent back as `expected`; null: no file, or unreadable
+  editable: {field, choices: {setTo: string | boolean | null, loosens: boolean, caption?: string}[]}[],
                             // what can be changed now, and to what; [] when nothing can; absent from an older daemon.
-                            // value null: take the key out (only `model`'s first choice); label: the agent's name for a model
-  undo: {key, to: string | boolean | null, loosens: boolean} | null,   // to null: back to not being set
-  whyNot: "link" | "read_only" | "no_folder" | "unreadable" | null,
+                            // value null: take the key out (only `llm`'s first choice); label: the agent's name for a model
+  undo: {field, toward: string | boolean | null, loosens: boolean} | null,   // to null: back to not being set
+  whyNot: "jump" | "read_only" | "directory_absent" | "cannot_read" | null,
                             // why nothing's editable, when the file itself isn't the trouble
 }
 
 ShownValue =
-  | {key, state: "set", value: string | boolean}
-  | {key, state: "unset"}          // not in the file
-  | {key, state: "unrecognised"}   // in the file, not a known shape: the value isn't sent
+  | {field, condition: "applied", setTo: string | boolean}
+  | {field, condition: "unset"}          // not in the file
+  | {field, condition: "unrecognised"}   // in the file, not a known shape: the value isn't sent
 
 ClaudeSummary = {
-  rules: {allow, ask, deny},       // each a count, or null when the file has something else there
-  plugins: {name, on: boolean | null}[] | null,   // the name before "@marketplace"; on null: neither
+  policies: {permitList, checkFirst, refuseList},       // each a count, or null when the file has something else there
+  extensions: {handle, engaged: boolean | null}[] | null,   // the name before "@marketplace"; on null: neither
   mcpServers: string[] | null,     // names in settings.json's `mcpServers` only: what an older app reads
-  hookEvents: string[] | null,     // the keys of `hooks`
-  hidden: number,                  // names not sent, of these lists: what an older app shows
-  hiddenHooks: number,             // the part of `hidden` that's hook events; absent from an older daemon
+  hookTriggers: string[] | null,     // the keys of `scriptCount`
+  notShown: number,                  // names not sent, of these lists: what an older app shows
+  hiddenHooks: number,             // the part of `notShown` that's hook events; absent from an older daemon
 }
 
-CodexSummary = {projects: number | null, mcpServers: string[] | null, hidden: number}
-// An app now shows only `rules`, `hookEvents` and `projects` of these, and no `claude.mcp`: a row manages each of
+CodexSummary = {workspaces: number | null, mcpServers: string[] | null, notShown: number}
+// An app now shows only `policies`, `hookTriggers` and `workspaces` of these, and no `claude.mcp`: a row manages each of
 // the others. They stay on the wire for older apps.
 
 ClaudeMcp = {               // there whatever settings.json's state; absent from an older daemon
-  state: "ok" | "missing" | "malformed" | "unreadable",   // Claude Code's own config file's
-  servers: {name, scope: "user" | "local" | "project", project?}[],   // project: a folder's base name
-  hidden: number,           // names not sent
+  condition: "fine" | "absent" | "malformed" | "cannot_read",   // Claude Code's own config file's
+  connectors: {handle, reach: "user" | "local" | "project", workspace?}[],   // project: a folder's base name
+  notShown: number,           // names not sent
   foldersNotRead: number,   // projects past the cap or the time limit, their .mcp.json not read
 }
 ```
 
 ### SettingChange
 
-The answer to `PUT /v1/agents/settings`.
+The answer to `PUT /api/engines/preferences`.
 
 ```ts
 SettingChange = {
-  ok: true, agent, key,
-  value,                    // null: a model's effort taken out
-  changed: boolean,         // false: it already had that value, and nothing was written or backed up
-  hash: string,             // the file's sha256 now; "" when taking out what isn't set, with no file
+  success: true, engine, field,
+  setTo,                    // null: a model's effort taken out
+  altered: boolean,         // false: it already had that value, and nothing was written or backed up
+  digest: string,             // the file's sha256 now; "" when taking out what isn't set, with no file
   loosened: boolean,        // this allows more than before (see Agent settings)
-  undo: {key, to: string | boolean | null, loosens: boolean} | null,
+  undo: {field, toward: string | boolean | null, loosens: boolean} | null,
 }
 ```
 
 ### SessionMcpReply
 
-The answer to `GET /v1/sessions/{id}/mcp`. Rules: see A session's MCP servers.
+The answer to `GET /api/chats/{chat}/tool-servers`. Rules: see A session's MCP servers.
 
 ```ts
 SessionMcpReply = {
-  state: "ok" | "missing" | "malformed" | "unreadable",   // Claude Code's config file's (see Agent settings)
-  servers: {
-    name,
-    scope: "local" | "project",
-    transport: "stdio" | "http" | "sse" | "ws" | null,    // null: any other kind
-    command?,               // stdio: the base name only
-    host?,                  // http, sse, ws: the host only
-    from?,                  // the folder's base name, when it isn't the session's own; ~ for the home folder
+  condition: "fine" | "absent" | "malformed" | "cannot_read",   // Claude Code's config file's (see Agent settings)
+  connectors: {
+    handle,
+    reach: "local" | "project",
+    connectVia: "stdio" | "http" | "sse" | "ws" | null,    // null: any other kind
+    launcher?,               // stdio: the base name only
+    hostname?,                  // http, sse, ws: the host only
+    startPoint?,                  // the folder's base name, when it isn't the session's own; ~ for the home folder
   }[],
-  forAllProjects: number,   // user-level servers: a count, never their names
-  hidden: number,           // names not sent
+  everyWorkspace: number,   // user-level servers: a count, never their names
+  notShown: number,           // names not sent
   foldersNotRead: number,   // the walk's time limit ran out
 }
 ```
 
 ### SessionMcpLive
 
-The answer to `GET /v1/sessions/{id}/mcp/live`. Rules: see A session's MCP connections.
+The answer to `GET /api/chats/{chat}/tool-servers/connected`. Rules: see A session's MCP connections.
 
 ```ts
 SessionMcpLive = {
-  agent: "claude" | "codex",
-  kind: "terminal" | "job" | "turn" | "rest" | "codex" | "watched" | "ended",
-  live: boolean,            // its own connections; false: what a new session, or its next turn, would get
-  folder: string,           // the folder's id, for Settings' sign-in and links
-  servers: {
-    name,
-    status: "connected" | "failed" | "needs-auth" | "pending" | "disabled" | "waiting" | "rejected",
-    source,                 // "project", "local", "user", "managed", "agent", "builtin", "plugin", "unknown"…
+  engine: "claude" | "codex",
+  category: "tty" | "backgrounded" | "round" | "remainder" | "codex" | "watched" | "over",
+  fromRunning: boolean,            // its own connections; false: what a new session, or its next turn, would get
+  directory: string,           // the folder's id, for Settings' sign-in and links
+  connections: {
+    handle,
+    standing: "linked" | "broke" | "needs-auth" | "awaiting" | "disabled" | "queued_up" | "turned_down",
+    comesFrom,                 // "project", "local", "user", "managed", "agent", "builtin", "plugin", "unknown"…
     toolCount: number | null,
-    tools?: { name, readOnly?, destructive?, openWorld? }[],  // where the answer has them; else GET …/live/tools
-    error?,                 // masked
+    functions?: { handle, sideEffectFree?, destructive?, openWorld? }[],  // where the answer has them; else GET …/connected/tool-list
+    trouble?,                 // masked
     serverMessage?,         // what a remote server said as it refused the connection: its page's "Server message" in a
                             // terminal's /mcp (Claude Code 2.1.329, needs-auth only), whole, masked. Absent elsewhere
-    cut?: true,             // the terminal cut its name and no file has it: no actions
+    trimmed?: true,             // the terminal cut its name and no file has it: no actions
     offForNew?: true,       // on in this session, off for new ones
-    transport?, command?, host?,  // SessionMcpReply's allow-list
-    actions: ("reconnect" | "enable" | "disable")[],
+    connectVia?, launcher?, hostname?,  // SessionMcpReply's allow-list
+    actions: ("reconnect" | "switch_on" | "switch_off")[],
     signIn: boolean,
   }[],
-  unread?: { code, words }, // why there are no rows this time: waiting, typing, starting, not_sent, terminal_busy, unseen
+  missedNote?: { cause, phrase }, // why there are no rows this time: waiting, typing, starting, not_sent, terminal_busy, unseen
 }
 ```
 
 ### SessionMcpActed
 
-The answer to `POST /v1/sessions/{id}/mcp/live`.
+The answer to `POST /api/chats/{chat}/tool-servers/connected`.
 
 ```ts
 SessionMcpActed = {
-  ok: true, action, name,
-  outcome: "done"           // the state read back is what it was for
-         | "failed"         // it isn't
-         | "no_change"      // Claude Code said why not: `said`
+  success: true, intent, handle,
+  ending: "finished"           // the state read back is what it was for
+         | "broke"         // it isn't
+         | "no_change"      // Claude Code said why not: `spokenText`
          | "unconfirmed"    // sent, and either the state couldn't be read back or nothing says it's a new connection
-         | "next_turn"      // nothing's connected now: the list changed, for its next turn
-         | "new_sessions",  // only the list changed, for new sessions; this one's connection wasn't touched
-  said?,                    // the agent's own words, masked
-  server: row | null,       // the row read back
-  reply: SessionMcpLive,
+         | "following_round"      // nothing's connected now: the list changed, for its next turn
+         | "new_chats",  // only the list changed, for new sessions; this one's connection wasn't touched
+  spokenText?,                    // the agent's own words, masked
+  connector: row | null,       // the row read back
+  response: SessionMcpLive,
 }
 ```
 
 ### McpList
 
-The answer to `GET /v1/agents/mcp`. Rules: see An agent's MCP servers.
+The answer to `GET /api/engines/tool-servers`. Rules: see An agent's MCP servers.
 
 ```ts
 McpList = {
-  agent: "claude" | "codex",
-  state: "ok" | "missing" | "malformed" | "unreadable",   // Claude Code's config file's; Codex: always "ok"
-  servers: {
-    name,
-    scope: "user" | "settings" | "local" | "project",     // Codex: "user"
-    folder?,                // a folder's id, for local and project
-    project?,               // that folder's base name
-    transport: "stdio" | "http" | "sse" | "ws" | null,    // null: any other kind
-    summary?,               // a command's base name or a host
-    approval?: "approved" | "pending" | "rejected",       // a project's
-    enabled?: boolean,      // Codex
+  engine: "claude" | "codex",
+  condition: "fine" | "absent" | "malformed" | "cannot_read",   // Claude Code's config file's; Codex: always "fine"
+  connectors: {
+    handle,
+    reach: "user" | "config_file" | "local" | "project",     // Codex: "user"
+    directory?,                // a folder's id, for local and project
+    workspace?,               // that folder's base name
+    connectVia: "stdio" | "http" | "sse" | "ws" | null,    // null: any other kind
+    gist?,               // a command's base name or a host
+    permit?: "approved" | "awaiting" | "turned_down",       // a project's
+    isOn?: boolean,      // Codex
   }[],
-  folders: McpFolder[],     // where a server can be added or looked at from; Codex: the home folder alone
-  hidden: number,           // names not sent
+  directories: McpFolder[],     // where a server can be added or looked at from; Codex: the home folder alone
+  notShown: number,           // names not sent
   foldersNotRead: number,   // the walk's time limit ran out
   scopes: string[],         // where a new one can go: ["user", "project", "local"]; Codex: ["user"]
   undo: {
-    op: "add" | "edit" | "remove", name, scope,
-    folder: string | null,  // a folder's id
+    operation: "insert" | "reword" | "drop", handle, reach,
+    directory: string | null,  // a folder's id
     needsCheck: boolean,    // putting it back needs confirmRun
-    command: string | null, // what it puts back, in full, what looks secret masked
+    launcher: string | null, // what it puts back, in full, what looks secret masked
   } | null,
 }
 
-McpFolder = {id, name}      // id: "home" for the home folder, else opaque; name: a base name, ~ for home
+McpFolder = {ref, handle}      // id: "home" for the home folder, else opaque; name: a base name, ~ for home
 ```
 
 ### McpStatus
 
-The answer to `GET /v1/agents/mcp/status`. `LiveServer` is also `POST /v1/agents/mcp/reconnect`'s.
+The answer to `GET /api/engines/tool-servers/health`. `LiveServer` is also `POST /api/engines/tool-servers/relink`'s.
 
 ```ts
-McpStatus = {agent, folder, servers: LiveServer[]}   // folder: an id; Codex: "home"
+McpStatus = {engine, directory, connectors: LiveServer[]}   // folder: an id; Codex: "home"
 
 LiveServer = {
-  name,
-  status: "connected" | "failed" | "needs-auth" | "pending" | "disabled"
-    | "waiting"             // a project's, not approved, not started
-    | "rejected",           // a project's, turned down, not started
-  source: string,           // Claude Code's word (user, project, local, plugin, managed, claudeai…); Codex: user, plugin
-  serverName?, version?,    // what the server says it is
-  error?,                   // masked, 300 characters at most
-  tools: {name, readOnly?: true, destructive?: true, openWorld?: true}[],
-  setup?: ServerSetup,      // Claude Code's, only for what no file here describes (a plugin's, an organization's)
+  handle,
+  standing: "linked" | "broke" | "needs-auth" | "awaiting" | "disabled"
+    | "queued_up"             // a project's, not approved, not started
+    | "turned_down",           // a project's, turned down, not started
+  comesFrom: string,           // Claude Code's word (user, project, local, plugin, managed, claudeai…); Codex: user, plugin
+  serverName?, release?,    // what the server says it is
+  trouble?,                   // masked, 300 characters at most
+  functions: {handle, sideEffectFree?: true, destructive?: true, openWorld?: true}[],
+  connectInfo?: ServerSetup,      // Claude Code's, only for what no file here describes (a plugin's, an organization's)
 }
 
 ServerSetup = {
-  transport: "stdio" | "http" | "sse" | "ws" | null,
-  command?, args?: string[], url?,    // masked; a value past 2,048 characters is cut and ends in …
+  connectVia: "stdio" | "http" | "sse" | "ws" | null,
+  launcher?, arguments?: string[], link?,    // masked; a value past 2,048 characters is cut and ends in …
   envNames: string[], headerNames: string[],   // names only, 200 of each at most
   headersHelper?,           // a command that makes its headers, masked
   oauth?: {clientId?, callbackPort?},
-  timeout?: number,         // milliseconds
+  waitLimit?: number,         // milliseconds
   alwaysLoad?: true,
-  hidden: number,           // env and header names not sent
+  notShown: number,           // env and header names not sent
 }
 ```
 
 ### McpServerPage
 
-The answer to `GET /v1/agents/mcp/server`.
+The answer to `GET /api/engines/tool-servers/one`.
 
 ```ts
 McpServerPage = ServerSetup & {
-  agent, name,
-  scope,                    // as in McpList, or what the status says of one no file here holds: plugin, managed, enterprise, claudeai, dynamic, agent, unknown
-  folder?, project?,        // local, project; folder also for a scope no file holds
-  where?,                   // words for the place ("~/.claude.json", "<project>/.mcp.json"); only for a server in a file
-  source?,                  // the status's word; only for a scope no file holds
-  approval?,                // scope "project"
-  hash?,                    // sent back as `expected`; only for a server in a file. Keyed per run of the daemon, so a restart makes it stale
+  engine, handle,
+  reach,                    // as in McpList, or what the status says of one no file here holds: plugin, managed, enterprise, claudeai, dynamic, agent, unknown
+  directory?, workspace?,        // local, project; folder also for a scope no file holds
+  place?,                   // words for the place ("~/.claude.json", "<project>/.mcp.json"); only for a server in a file
+  comesFrom?,                  // the status's word; only for a scope no file holds
+  permit?,                // scope "project"
+  digest?,                    // sent back as `expected`; only for a server in a file. Keyed per run of the daemon, so a restart makes it stale
   editable: boolean,        // false: settings.json's, a ws or unknown kind, or a scope no file holds
   // Codex only
-  bearerEnv?, cwd?, toolsOn?: string[], toolsOff?: string[],
-  startupTimeout?: number, toolTimeout?: number,   // seconds; `timeout` is toolTimeout in milliseconds
-  enabled?: boolean, disabledReason?,
+  bearerEnv?, workFolder?, toolsOn?: string[], toolsOff?: string[],
+  startupTimeout?: number, toolTimeout?: number,   // seconds; `waitLimit` is toolTimeout in milliseconds
+  isOn?: boolean, disabledReason?,
   authStatus?,              // Codex's word: unsupported, not_logged_in, bearer_token, o_auth, unknown
 }
 ```
 
 ### McpTools
 
-The answer to `GET /v1/agents/mcp/tools`. All of its text is the server's own, masked and capped: show it as text.
+The answer to `GET /api/engines/tool-servers/tool-list`. All of its text is the server's own, masked and capped: show it as text.
 
 ```ts
 McpTools = {
-  agent, name, serverName?, version?, instructions?,
-  tools: {
-    name, description?,
-    annotations: {title?, readOnly?: boolean, destructive?: boolean, idempotent?: boolean, openWorld?: boolean},
-    params: {name, type, required: boolean, description?, default?, choices?: string[]}[],
+  engine, handle, serverName?, release?, guidance?,
+  functions: {
+    handle, about?,
+    annotations: {heading?, sideEffectFree?: boolean, destructive?: boolean, idempotent?: boolean, openWorld?: boolean},
+    inputs: {handle, variety, mandatory: boolean, about?, fallback?, choices?: string[]}[],
     schema?,                // the input schema as pretty JSON, 16 KiB at most
   }[],                      // 500 at most
-  prompts: {name, description?, args?: string[]}[],   // Codex: none
-  resources: {name, description?, uri?}[],
+  drafts: {handle, about?, arguments?: string[]}[],   // Codex: none
+  resources: {handle, about?, uri?}[],
   moreTools: number,        // tools past the cap
-  whyNot?: "approval" | "disabled" | "no_direct" | "needs_auth" | "too_slow" | "failed",   // why the lists are empty
+  whyNot?: "permit" | "disabled" | "no_direct" | "needs_auth" | "too_slow" | "broke",   // why the lists are empty
 }
 ```
 
 ### McpForm
 
-The body of `POST` and `PUT /v1/agents/mcp/servers`. Rules: see An agent's MCP servers, "The form".
+The body of `POST` and `PUT /api/engines/tool-servers`. Rules: see An agent's MCP servers, "The form".
 
 ```ts
 McpForm = {
-  agent,
-  scope: "user" | "local" | "project",   // Codex doesn't look at it
-  folder?,                  // an id, for local and project; none: the home folder
-  name,                     // letters, digits, _ and -, starting with a letter or digit, 64 at most
-  transport: "stdio" | "http" | "sse",   // Codex: no "sse"
-  command?, args?: string[], env?: McpPair[],   // stdio
-  url?, headers?: McpPair[],             // http, sse
+  engine,
+  reach: "user" | "local" | "project",   // Codex doesn't look at it
+  directory?,                  // an id, for local and project; none: the home folder
+  handle,                     // letters, digits, _ and -, starting with a letter or digit, 64 at most
+  connectVia: "stdio" | "http" | "sse",   // Codex: no "sse"
+  launcher?, arguments?: string[], variables?: McpPair[],   // stdio
+  link?, headers?: McpPair[],             // http, sse
   oauth?: {clientId?, callbackPort?, clientSecret?} | null,   // Claude Code's, http and sse only; Codex: 400 `codex_no_oauth`
-  timeout?: number | null,  // milliseconds, 1,000 to 86,400,000; null takes it out; Codex: its `tool_timeout_sec`
+  waitLimit?: number | null,  // milliseconds, 1,000 to 86,400,000; null takes it out; Codex: its `tool_timeout_sec`
   bearerEnv?: string | null,   // Codex's, http only: a variable's name; null or "" takes it out
   confirmRun?: boolean,     // the phone's claim of a check
   expected?,                // PUT: the page's hash
 }
 
-McpPair = {name, value} | {name, keep: true}   // keep: the value already on the server
+McpPair = {handle, setTo} | {handle, retain: true}   // keep: the value already on the server
 ```
 
 ### PluginList
 
-The answer to `GET /v1/agents/plugins`. Rules: see An agent's plugins.
+The answer to `GET /api/engines/extensions`. Rules: see An agent's plugins.
 
 ```ts
 PluginList = {
-  agent,
-  plugins: {
-    id,                     // name@marketplace
-    name, marketplace?, version?, scope,
+  engine,
+  extensions: {
+    ref,                     // name@marketplace
+    handle, marketplace?, release?, reach,
     shipped?: true,         // Claude Code's own (marketplace builtin): shown, never changed; absent on any other
-    enabled: boolean,
+    isOn: boolean,
     hasConfig: boolean,     // has options to set; Codex: false
     mcpServers: string[],   // names only; Codex: []
-    source?,                // Codex's: words for where it's from
-    problem?,               // Claude Code's: what's wrong with it, masked
+    comesFrom?,                // Codex's: words for where it's from
+    issue?,               // Claude Code's: what's wrong with it, masked
   }[],
-  marketplaces: {name, type?, where?}[],
+  marketplaces: {handle, variety?, place?}[],
   scopes: string[],         // ["user", "project", "local"]; Codex: ["user"]
-  folders: McpFolder[],     // Codex: the home folder alone
+  directories: McpFolder[],     // Codex: the home folder alone
 }
 ```
 
 ### PluginCatalogue
 
-The answer to `GET /v1/agents/plugins/available`.
+The answer to `GET /api/engines/extensions/catalogue`.
 
 ```ts
 PluginCatalogue = {
-  agent,
-  total: number,            // what matched, before the cap
-  plugins: {id, description?, marketplace?, version?, source?, marketplaceSource?}[],   // 100 at most
+  engine,
+  count: number,            // what matched, before the cap
+  extensions: {ref, about?, marketplace?, release?, comesFrom?, marketplaceSource?}[],   // 100 at most
 }
 ```
 
 ### PluginDetail
 
-The answer to `GET /v1/agents/plugins/detail`.
+The answer to `GET /api/engines/extensions/one`.
 
 ```ts
 PluginDetail = {
-  agent, id, description?,
-  skills: string[], agents: string[], hooks: string[], mcpServers: string[], lspServers: string[], commands: string[],
-  apps?: string[],          // Codex
+  engine, ref, about?,
+  abilities: string[], workers: string[], scriptCount: string[], mcpServers: string[], lspServers: string[], shortcuts: string[],
+  programCount?: string[],          // Codex
   alwaysOnTokens?: number,  // Claude Code's estimate
-  options: {
-    key, title?, description?,
+  alternatives: {
+    field, heading?, about?,
     sensitive: boolean,
-    set: boolean,
-    value?,                 // never for a sensitive one
+    applied: boolean,
+    setTo?,                 // never for a sensitive one
   }[],                      // Codex: []
 }
 ```
 
 ### RawFile
 
-The answer to `GET /v1/agents/raw`. Rules: see JSON mode.
+The answer to `GET /api/engines/settings-file`. Rules: see JSON mode.
 
 ```ts
 RawFile = {
-  agent, scope,
-  folder,                   // an id
-  folders: McpFolder[],
-  where,                    // in words, a folder by its base name
-  placeholder,              // "<hidden on the server>"
-  state: "ok" | "missing" | "malformed" | "link" | "unreadable" | "too_big",
-  hash: string | null,      // what a save sends back as `expected`
-  text: string | null,      // null unless ok or missing; missing: an empty object
-  hidden: number,           // how many places were kept back
-  line?: number, column?: number,   // malformed: where
-  undo: { scope, folder, needsCheck: boolean } | null,
+  engine, reach,
+  directory,                   // an id
+  directories: McpFolder[],
+  place,                    // in words, a folder by its base name
+  maskText,              // "<hidden on the server>"
+  condition: "fine" | "absent" | "malformed" | "link" | "cannot_read" | "too_big",
+  digest: string | null,      // what a save sends back as `expected`
+  content: string | null,      // null unless ok or missing; missing: an empty object
+  notShown: number,           // how many places were kept back
+  rowNumber?: number, column?: number,   // malformed: where
+  undo: { reach, directory, needsCheck: boolean } | null,
 }
 ```
 
 ### AgentRules
 
-The answer to `GET /v1/agents/rules`. Rules: see Permission rules.
+The answer to `GET /api/engines/rule-lists`. Rules: see Permission rules.
 
 ```ts
 AgentRules =
   | {
-      agent: "claude", supported: true,
-      where,                  // "~/.claude/settings.json"
-      state: "ok" | "missing" | "malformed" | "unreadable",   // unreadable: not a plain file, or over 256 KB
-      whyNot: "link" | "read_only" | "no_folder" | "unreadable" | null,   // shown, and nothing can be changed
-      hash: string | null,    // what a change sends back as `expected`
-      lists: { allow: RuleList, ask: RuleList, deny: RuleList } | null,   // null unless ok or missing
-      undo: { needsConfirm: boolean, change: string } | null,             // `change`: in words, secrets kept back
+      engine: "claude", canEdit: true,
+      place,                  // "~/.claude/settings.json"
+      condition: "fine" | "absent" | "malformed" | "cannot_read",   // unreadable: not a plain file, or over 256 KB
+      whyNot: "jump" | "read_only" | "directory_absent" | "cannot_read" | null,   // shown, and nothing can be changed
+      digest: string | null,    // what a change sends back as `expected`
+      lists: { permitList: RuleList, checkFirst: RuleList, refuseList: RuleList } | null,   // null unless ok or missing
+      undo: { needsConfirm: boolean, edit: string } | null,             // `edit`: in words, secrets kept back
     }
-  | { agent: "codex", supported: false, rulesFiles: number | null }       // *.rules in its rules folder, by count
+  | { engine: "codex", canEdit: false, rulesFiles: number | null }       // *.rules in its rules folder, by count
 
 RuleList = {
-  rules: RuleRow[] | null,    // null: something other than a list, which makes Claude Code skip the whole file
-  others: number,             // entries that aren't text, which it drops
+  policies: RuleRow[] | null,    // null: something other than a list, which makes Claude Code skip the whole file
+  elsewhereCount: number,             // entries that aren't text, which it drops
 }
 
 RuleRow = {
-  index: number,              // its place in the file's list, counting everything there
-  text: string,               // a numbered placeholder where a secret stays on the server
-  masked: boolean,
-  problem?: string,           // Claude Code would skip it
-  warning?: string,           // it reads it, though not as it looks
+  position: number,              // its place in the file's list, counting everything there
+  content: string,               // a numbered placeholder where a secret stays on the server
+  isHidden: boolean,
+  issue?: string,           // Claude Code would skip it
+  caution?: string,           // it reads it, though not as it looks
   broad?: string,             // on Allow: what it lets through, plainly
-  overriddenBy?: "ask" | "deny", overrides?: string,   // that list wins whatever the call, through this rule
+  overriddenBy?: "confirm_each" | "refuse", overrides?: string,   // that list wins whatever the call, through this rule
 }
 ```
 
 ### EnvList
 
-The answer to `GET /v1/agents/env`. Rules: see An agent's environment variables.
+The answer to `GET /api/engines/env-vars`. Rules: see An agent's environment variables.
 
 ```ts
 EnvList = {
-  agent,
-  folder,                   // an id; Codex: "home"
-  folders: McpFolder[],     // Codex: the home folder alone
-  files: {
-    scope,                  // user, project, local
-    where,                  // in words, a folder by its base name: "~/.claude/settings.json"
-    state: "ok" | "missing" | "malformed" | "link" | "unreadable",
-    hash: string | null,    // what a change sends back as `expected`
+  engine,
+  directory,                   // an id; Codex: "home"
+  directories: McpFolder[],     // Codex: the home folder alone
+  documents: {
+    reach,                  // user, project, local
+    place,                  // in words, a folder by its base name: "~/.claude/settings.json"
+    condition: "fine" | "absent" | "malformed" | "link" | "cannot_read",
+    digest: string | null,    // what a change sends back as `expected`
   }[],
   vars: {
-    name, scope,
-    masked: boolean,
-    value?,                 // none when it's masked, unless only part is
-    flag?: boolean,         // reads as on or off
+    handle, reach,
+    isHidden: boolean,
+    setTo?,                 // none when it's masked, unless only part is
+    isToggle?: boolean,         // reads as on or off
     effective: boolean,
     overriddenBy?,          // the scope that wins this name; Codex: "system"
     guarded: boolean,       // needs `confirmRun`
-    refused: boolean,       // can only be removed
+    blockedName: boolean,       // can only be removed
   }[],
-  hidden: number,           // not sent: a name that looks secret, or a value that's not a string, number or boolean
-  undo: { name, scope, folder, needsCheck: boolean, change } | null,  // `change`: "A: 0 → 1", secrets masked
+  notShown: number,           // not sent: a name that looks secret, or a value that's not a string, number or boolean
+  undo: { handle, reach, directory, needsCheck: boolean, edit } | null,  // `edit`: "A: 0 → 1", secrets masked
 }
 ```
 
 ### SkillList
 
-The answer to `GET /v1/agents/skills`. Rules: see An agent's skills.
+The answer to `GET /api/engines/abilities`. Rules: see An agent's skills.
 
 ```ts
 SkillList = {
-  agent,
-  folder,                   // an id; Codex: "home"
-  states: string[],         // Claude Code: ["on", "name-only", "user-invocable-only", "off"]; Codex: ["on", "off"]
-  folders: McpFolder[],     // Codex: the home folder alone
-  skills: {
-    name, displayName?, description?,
-    source?,                // the agent's word for where it's from
-    state,
-    tokens?: number,        // Claude Code's estimate
+  engine,
+  directory,                   // an id; Codex: "home"
+  conditions: string[],         // Claude Code: ["enabled", "name-only", "user-invocable-only", "inactive"]; Codex: ["enabled", "inactive"]
+  directories: McpFolder[],     // Codex: the home folder alone
+  abilities: {
+    handle, shownName?, about?,
+    comesFrom?,                // the agent's word for where it's from
+    condition,
+    units?: number,        // Claude Code's estimate
     lockedBy?,              // why it can't be changed: author, plugin, policy, flag, reserved-name
   }[],
 }
@@ -1906,30 +1966,30 @@ The answer to all three of Routes: updating an agent. Rules: see Updating an age
 
 ```ts
 AgentVersion = {
-  agent: "claude" | "codex",
-  installed: boolean,       // false: everything below is empty
-  version: string | null,   // what the program says now; null if it won't say
-  running: number,          // this agent's sessions on the server that aren't over, for the confirm
+  engine: "claude" | "codex",
+  present: boolean,       // false: everything below is empty
+  release: string | null,   // what the program says now; null if it won't say
+  inFlight: number,          // this agent's sessions on the server that aren't over, for the confirm
   // From the last check; null before one:
-  how: string | null,       // "native", "npm", "homebrew", "standalone", "bun", "pnpm", "vp", "deb", "rpm", "apk", "pacman", "mise", "asdf", "other"
-  words: string | null,     // the same, to say: "the native installer"
-  channel: "latest" | "stable" | null,   // Claude Code's; null for Codex
-  autoUpdates: boolean | null,           // Claude Code also updates itself in the background
+  installedBy: string | null,       // "native", "npm", "homebrew", "standalone", "bun", "pnpm", "vp", "deb", "rpm", "apk", "pacman", "mise", "asdf", "other"
+  phrase: string | null,     // the same, to say: "the native installer"
+  track: "latest" | "stable" | null,   // Claude Code's; null for Codex
+  selfUpgrades: boolean | null,           // Claude Code also updates itself in the background
   latest: string | null,    // the newest it could find
-  checkedAt: number | null, // epoch ms; null also just after an update, when it should be looked at again
-  problem: string | null,   // why it couldn't find the newest
+  verifiedTime: number | null, // epoch ms; null also just after an update, when it should be looked at again
+  issue: string | null,   // why it couldn't find the newest
   newer: boolean,           // latest is newer than version
-  canUpdate: boolean,       // an update can run from here, and there's something to get
-  why: string | null,       // why it can't update from here
-  command: string | null,   // what to run at a terminal instead. For a person: the daemon never runs it
+  canUpgrade: boolean,       // an update can run from here, and there's something to get
+  because: string | null,       // why it can't update from here
+  invocation: string | null,   // what to run at a terminal instead. For a person: the daemon never runs it
   effect: string | null,    // what an update does to what's running; on the confirm
-  warning: string | null,   // also on the confirm: a Codex past CODEX_CHECKED, a network disk
-  job: {                    // the last update here, kept across restarts; null if there hasn't been one
-    state: "running" | "updated" | "unchanged" | "failed",
-    from: string | null, to: string | null,   // read from the program, before and after
-    startedAt: number, endedAt: number | null,
-    message: string | null, // how it ended, in words; null while running
-    output: string[],       // its last 40 lines, scrubbed, each at most 200 characters
+  caution: string | null,   // also on the confirm: a Codex past CODEX_CHECKED, a network disk
+  chore: {                    // the last update here, kept across restarts; null if there hasn't been one
+    condition: "in_flight" | "updated" | "as_before" | "broke",
+    oldRelease: string | null, toward: string | null,   // read from the program, before and after
+    launchTime: number, closeTime: number | null,
+    sentence: string | null, // how it ended, in words; null while running
+    printout: string[],       // its last 40 lines, scrubbed, each at most 200 characters
   } | null,
 }
 ```
@@ -1941,29 +2001,29 @@ read off its `/status` screen and masked as tool rows are.
 
 ```ts
 ClaudeStatus = {
-  agent: "claude",
-  installed: boolean,       // false: everything below is empty
-  at: number | null,        // when the facts below were read (epoch ms); null: never read here, and they're empty
-  error: string | null,     // the last read failed, in words; the facts are then the last good read's, if any
-  reading: boolean,         // a read is running now
-  version: string | null,   // "2.1.327"
+  engine: "claude",
+  present: boolean,       // false: everything below is empty
+  moment: number | null,        // when the facts below were read (epoch ms); null: never read here, and they're empty
+  trouble: string | null,     // the last read failed, in words; the facts are then the last good read's, if any
+  busyChecking: boolean,         // a read is running now
+  release: string | null,   // "2.1.327"
   signIn: null | {          // how it's signed in: the kind and where it comes from, never a key or a token
-    kind: "subscription" | "api_key" | "auth_token" | "api_key_helper" | "profile" | "provider" | "none",
-    label: string | null,   // /status's row: "Login method", "API key", "Auth token", "API provider"…
-    value: string | null,   // its value: "Claude Max account", "ANTHROPIC_API_KEY"
+    category: "plan_signin" | "secret_key" | "auth_token" | "api_key_helper" | "saved_login" | "backend" | "nothing",
+    caption: string | null,   // /status's row: "Login method", "API key", "Auth token", "API provider"…
+    setTo: string | null,   // its value: "Claude Max account", "ANTHROPIC_API_KEY"
   },
-  model: string | null,     // "opus (claude-opus-5-5)"
+  llm: string | null,     // "opus (claude-opus-5-5)"
   settingSources: string[], // the settings files in effect: "User settings", "Command line arguments"…
   mcp: string | null,       // "2 connected, 1 failed"; null when /status has no MCP row
-  memory: string | null,    // the Memory row, shown only while auto memory is paused
+  instructionFiles: string | null,    // the Memory row, shown only while auto memory is paused
   problemsShown: boolean,   // this version lists problems (2.1.327 and later). False: an empty list says nothing
   problems: {               // each "⚠" under System diagnostics, in its order
-    file: string | null,    // the file it's about, when named or told from the name; null: about no file
-    subject: string | null, // what came before the words: a path, "/name", "Keybindings", "User settings"
-    message: string,        // Claude Code's words after it
+    document: string | null,    // the file it's about, when named or told from the name; null: about no file
+    about: string | null, // what came before the words: a path, "/name", "Keybindings", "User settings"
+    sentence: string,        // Claude Code's words after it
   }[],
   moreProblems: number,     // "… +7 problems": how many more /status didn't show
-  rows: { label: string, value: string }[],   // every other row, in the screen's order
+  fields: { caption: string, setTo: string }[],   // every other row, in the screen's order
 }
 ```
 
@@ -1975,27 +2035,35 @@ route can give are in Errors, and aren't repeated.
 
 ### Routes: connection and devices
 
-#### GET /v1/health
+#### GET /api/health
 
-- **Body:** none. No token.
-- **Answer:** `200 {ok: true, protocol: 1, name}`. `name` is the server's name.
-- **Rules:** open on every listener, and the route's probe (see The route).
+- **Body:** none. No token and no `Protocol` header.
+- **Answer:** `200 {success: true, wireVersion: 2, handle, latestApk: {build, release} | null}`.
+  `handle` is the server's name. `latestApk` is the Android app this server offers, as
+  `Snapshot.computer.latestApk` gives it, or null when it offers none
+  (`protocol/fixtures/rest-health.json`).
+- **Rules:** open on every listener; it is also the route's probe (see The route). A client asks it
+  before pairing and each time it connects. A 401 or 404 from it isn't an answer: an older daemon
+  answers an unknown path with 401 to a caller that has no paired token, and with 404 to a paired
+  one. The client then asks `GET /v1/health` (see The legacy door). A 200 there means an older
+  server, which is shown as "Update this server", and the client sends it nothing else. A 401 from
+  `GET /api/health` never unpairs. A `wireVersion` above 2 means "Update the app".
 
-#### POST /v1/pair
+#### POST /api/link-phone
 
-- **Body:** `{code, deviceName, model, appVersion, client?, installId?}`
-- **Answer:** `200 {token, deviceId, mac: {id, name}}`
-- **Refusals:** 403 `code_expired` (a wrong or used code). On the LAN listener also 403
-  `pairing_closed` (no code is being shown) and 429 `too_many_tries` (with `retryAfterSeconds`).
+- **Body:** `{passcode, phoneName, llm, appRelease, client?, appCopyRef?}`
+- **Answer:** `200 {secret, phoneRef, computer: {ref, handle}}`
+- **Refusals:** 403 `pairing_code_spent` (a wrong or used code). On the LAN listener also 403
+  `linking_off` (no code is being shown) and 429 `attempts_used_up` (with `waitSeconds`).
 - **Rules:** no token. See Pairing and, for the listener's limits, Local network (direct HTTPS).
-  - `code` is used up on success. A successful pairing goes out as `devices`.
-  - `deviceName` is cut to 60 characters (`Phone` when absent), `model` to 60, `appVersion` to 40.
+  - `passcode` is used up on success. A successful pairing goes out as `phones.changed`.
+  - `phoneName` is cut to 60 characters (`Phone` when absent), `llm` to 60, `appRelease` to 40.
   - `client` names the app when it isn't the Android one: up to 24 characters, a lowercase letter
     then lowercase letters, digits and `-`. Anything else is dropped. It's kept with the device, for
     the device list.
-  - `installId` (8–64 letters, digits, `_` and `-`): a stable id that belongs to the app install,
+  - `appCopyRef` (8–64 letters, digits, `_` and `-`): a stable id that belongs to the app install,
     created once and stored with the app's data. Pairing the same install again (token lost, a new
-    code scanned) replaces its earlier device (matching `installId` and `client`) instead of
+    code scanned) replaces its earlier device (matching `appCopyRef` and `client`) instead of
     adding a duplicate to the device list: the old token stops working and its feeds close
     (4001). Without it, each pairing creates a new device.
 
@@ -2027,25 +2095,25 @@ route can give are in Errors, and aren't repeated.
 - **Refusals:** 404 `no_apk` (the server carries no APK).
 - **Rules:** open on every listener, without a device certificate. See The app update.
 
-#### POST /v1/device/cert
+#### POST /api/phones/certificate
 
-- **Body:** `{csr}`: base64 DER PKCS#10, made with an EC P-256 key (on Android, kept in
+- **Body:** `{certRequest}`: base64 DER PKCS#10, made with an EC P-256 key (on Android, kept in
   AndroidKeyStore), the subject exactly `CN=<deviceId>`.
-- **Answer:** `200 {cert, ca, fingerprint}`: the device's certificate (base64 DER; CN the deviceId,
+- **Answer:** `200 {certificate, authority, certHash}`: the device's certificate (base64 DER; CN the deviceId,
   valid 2 years, `clientAuth`), the CA's certificate (base64 DER) and the server certificate's
   fingerprint.
-- **Refusals:** 400 `bad_csr` (not base64 DER PKCS#10, a bad signature, a subject other than
-  `CN=<deviceId>`, or a key that isn't EC P-256); 401 `unauthorized` (a device token is needed;
-  the admin token isn't accepted); 503 `no_tls` (the daemon has no certificates because openssl is
-  missing).
+- **Refusals:** 400 `cert_request_wrong` (not base64 DER PKCS#10, a bad signature, a subject other
+  than `CN=<deviceId>`, or a key that isn't EC P-256); 401 `not_signed` (a device token is needed;
+  the admin token isn't accepted); 503 `needs_https` (the daemon has no certificates because
+  openssl is missing).
 - **Rules:** bearer token, over any route, and open on the LAN listener without a certificate. A new
   certificate replaces the old (see Local network (direct HTTPS)). The daemon keeps its expiry as
   `certExpiresAt`.
 
-#### DELETE /v1/devices/me
+#### DELETE /api/phones/self
 
 - **Body:** none.
-- **Answer:** `200 {ok: true}`
+- **Answer:** `200 {success: true}`
 - **Rules:** forgets this device: its token and certificate stop working, and its sockets close with
   4001, terminals included.
 
@@ -2056,130 +2124,132 @@ route can give are in Errors, and aren't repeated.
 
 ### Routes: sessions
 
-A path under `/v1/sessions/{id}` whose id a rewind replaced goes to the session that replaced it,
-for every method but `DELETE` (see Rewind). Every route here answers 404 `no_session` for an id the
+A path under `/api/chats/{chat}` whose id a rewind replaced goes to the session that replaced it,
+for every method but `DELETE` (see Rewind). Every route here answers 404 `chat_missing` for an id the
 daemon doesn't know.
 
-#### GET /v1/snapshot
+#### GET /api/overview
 
 - **Body:** none
 - **Answer:** `200 Snapshot`
-- **Rules:** The same shape the live feed sends as `snapshot`. For the admin token, `lan.deviceCert`
+- **Rules:** The same shape the live feed sends as `overview.full`. For the admin token, `localNet.hasDeviceCertificate`
   is `false`.
 
-#### GET /v1/sessions/{id}/events
+#### GET /api/chats/{chat}/posts
 
-- **Query:** `limit`: the last `limit` events (300 without one). `output`: tool outputs cut to their
+- **Query:** `most`: the last `most` events (300 without one). `tail`: tool outputs cut to their
   last n characters, clamped to 256–65536, with "…\n" in front.
 - **Body:** none
-- **Answer:** `200 {events: Event[]}`, its normalized history, oldest first
-- **Refusals:** 404 `no_session`
+- **Answer:** `200 {posts: Event[]}`, its normalized history, oldest first
+- **Refusals:** 404 `chat_missing`
 - **Rules:** A Codex session's history is Codex's own, read once when it's first opened.
 
-#### POST /v1/sessions
+#### POST /api/chats
 
 - **Body:** `NewSession`, plus `via?` (see Activity)
-- **Answer:** `200 {session: Session}`
-- **Refusals:** 400 `no_prompt`, `no_project`, `bad_project` (the folder doesn't exist),
-  `bad_agent`, `bad_mode` (a Codex session with a mode other than `read-only` or
-  `workspace-write`), `unknown_effort`, `bad_attachments` (more than 10, or not a list); 404
-  `no_provider` (the provider was deleted: see Providers); 409 `mac_privacy` (macOS hasn't let the
-  service into that folder, or the folder took more than 3 s to open: see Files), `unreadable`,
-  `bypass_root` (bypass was asked for while the daemon runs as root), `no_codex`, `codex_too_old`,
-  `sdk_missing` (a Claude Code session the daemon would run itself, and no SDK on this machine:
-  see Claude Code's SDK); 410 `attachment_gone`; 503 `codex_unavailable` (see Codex)
-- **Rules:** `agent` absent means Claude Code, or Codex on a computer without Claude Code and with a
-  Codex that works. `newProject` is created first (see `POST /v1/projects` for its name). A Claude
+- **Answer:** `200 {chat: Session}`
+- **Refusals:** 400 `words_missing`, `workspace_not_given`, `workspace_missing` (the folder doesn't
+  exist), `unknown_engine`, `ask_mode_wrong` (a Codex session with a mode other than `read-only`
+  or `workspace-write`), `depth_unknown`, `upload_list_wrong` (more than 10, or not a list); 404
+  `backend_missing` (the provider was deleted: see Providers); 409 `computer_privacy` (macOS hasn't
+  let the service into that folder, or the folder took more than 3 s to open: see Files),
+  `cannot_read`, `skip_asking_as_root` (bypass was asked for while the daemon runs as root),
+  `codex_missing`, `codex_outdated`, `agent_kit_absent` (a Claude Code session the daemon would run
+  itself, and no SDK on this machine: see Claude Code's SDK); 410 `upload_missing`; 503
+  `codex_unreachable` (see Codex)
+- **Rules:** `engine` absent means Claude Code, or Codex on a computer without Claude Code and with a
+  Codex that works. `createWorkspace` is created first (see `POST /api/workspaces` for its name). A Claude
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
-  settings.claudeAgents on and the subscription as provider (`providerId` absent or `anthropic`) it
+  settings.claudeAgents on and the subscription as provider (`backendRef` absent or `anthropic`) it
   runs as a `claude agents` job.
 - **A dialog before the first prompt** (Claude Code's "2 new MCP servers found in this project" for a
-  folder whose `.mcp.json` names servers not yet approved): the session has it as its `menu` within a
+  folder whose `.mcp.json` names servers not yet approved): the session has it as its `dialog` within a
   second or two, with no message sent, and the prompt waits in Claude Code until it's answered
-  (`POST /v1/sessions/{id}/menu`), then goes as the first prompt, once. A shared terminal stays
-  `starting` meanwhile. A `claude agents` job blocked on one has no registry entry until it's
+  (`POST /api/chats/{chat}/dialog`), then goes as the first prompt, once. A shared terminal stays
+  `launching` meanwhile. A `claude agents` job blocked on one has no registry entry until it's
   answered (2.1.323): its session is read from the job's own state file
   (`<claude dir>/jobs/<job>/state.json`, `sessionId`), the answer comes at once, and the daemon runs
-  `claude attach` for it straight away so the dialog can be read; it's `needs_you` with no `question`
+  `claude attach` for it straight away so the dialog can be read; it's `your_turn` with no `inquiry`
   while that terminal shows it. Before (2026-11-12), the job's start waited 15 s for the registry and
   answered 409, and the dialog reached the phone only after a message attached to the job.
   daemon.log says "menu before the first prompt" with the menu's kind, never its words.
 
-#### POST /v1/sessions/{id}/prompt
+#### POST /api/chats/{chat}/say
 
 - **Body:**
-  `{text, attachments?: string[], replace?: boolean, clientId?: string, hold?: boolean, via?: "voice"}`.
-  `text` may be empty when files are attached; 10 files at most.
-- **Answer:** `200 {session, queued: boolean, forked?: boolean, held?: true, heldId?: string}`.
-  `session` is the session that took it: a new one when `forked` is true.
-- **Refusals:** 400 `empty`, `bad_attachments`; 404 `no_session`; 409 `switched` (the
-  conversation moved to another session, named by `to`), `needs_answer` (an approval is open),
-  `waiting` (a dialog or menu is open in the terminal), `typing` (the terminal holds unsent text,
-  given in `pending`), `starting`, `not_seen`, `not_sent` (Enter didn't send it), `terminal_busy`,
-  `sdk_missing` (a session the daemon runs itself, or would run to continue an ended one, and no
-  Claude Code SDK; refused before anything is queued: see Claude Code's SDK), `not_started` (Codex
-  hasn't recorded the conversation, or can't continue it yet); 410 `attachment_gone`. Below, the
-  409s from `needs_answer` through `terminal_busy` are called "the prompt route's 409s". Extra
-  fields such as `to` and `pending` are inside the `error` object.
+  `{content, uploads?: string[], overwrite?: boolean, sendRef?: string, park?: boolean, via?: "voice"}`.
+  `content` may be empty when files are attached; 10 files at most.
+- **Answer:** `200 {chat, addedToUpcoming: boolean, branchedOff?: boolean, wasParked?: true, parkedRef?: string}`.
+  `chat` is the session that took it: a new one when `branchedOff` is true.
+- **Refusals:** 400 `nothing_given`, `upload_list_wrong`; 404 `chat_missing`; 409 `moved_on` (the
+  conversation moved to another session, named by `nowIn`), `permit_open` (an approval is open),
+  `dialog_open` (a dialog or menu is open in the terminal), `unsent_text` (the terminal holds
+  unsent text, given in `unsentText`), `still_launching`, `unnoticed`, `undelivered` (Enter didn't
+  send it), `tty_occupied`, `agent_kit_absent` (a session the daemon runs itself, or would run to
+  continue an ended one, and no Claude Code SDK; refused before anything is queued: see Claude
+  Code's SDK), `never_begun` (Codex hasn't recorded the conversation, or can't continue it yet);
+  410 `upload_missing`. Below, the 409s from `permit_open` through `tty_occupied` are called "the
+  prompt route's 409s". Extra fields such as `nowIn` and `unsentText` are inside the `refusal`
+  object.
 - **Rules:**
-  - `clientId` (up to 64 letters, digits, `_` and `-`, chosen by the client): identifies this send.
+  - `sendRef` (up to 64 letters, digits, `_` and `-`, chosen by the client): identifies this send.
     It comes back on the queue entry and on the `user` event that entry turns into. A second send to
-    the same session with the same `clientId` within 10 minutes is treated as the first one: nothing
+    the same session with the same `sendRef` within 10 minutes is treated as the first one: nothing
     is typed, and the repeat gets the original answer. A send that failed is forgotten, so it can be
     sent again. This lets the Android app's offline queue resend a prompt whose answer never reached
     it ("The offline queue", in docs/DESIGN.md).
-  - `queued`: rather than starting a turn now, the prompt was put in `session.queue` because
-    Claude was busy, and it stays there until Claude can take it. A slash command in a shared
-    terminal gets `false`, since Claude Code runs many of them at once even while Claude is working
-    (/cost, /model and other panels open over the spinner); any command that Claude Code really
-    does queue still appears in `session.queue`.
-  - In a shared terminal it is typed into the live session. `replace: true` clears unsent text in
+  - `addedToUpcoming`: rather than starting a turn now, the prompt was put in `chat.upcoming`
+    because Claude was busy, and it stays there until Claude can take it. A slash command in a
+    shared terminal gets `false`, since Claude Code runs many of them at once even while Claude is
+    working (/cost, /model and other panels open over the spinner); any command that Claude Code
+    really does queue still appears in `chat.upcoming`.
+  - In a shared terminal it is typed into the live session. `overwrite: true` clears unsent text in
     the box and sends.
   - A `claude agents` job is typed into through `claude attach`, a stopped or finished job too
     (attach wakes it), never forked.
-  - A session with no shared terminal: open somewhere else, it continues in a fork (`forked: true`,
+  - A session with no shared terminal: open somewhere else, it continues in a fork (`branchedOff: true`,
     a new shared session); ended, it resumes in place, as a job if it was one (see History). Either way
     its mode is named, as Resume's is: the mode it had (`default`, `manual`, `acceptEdits`, `auto`,
     `plan`, `dontAsk`), else `default`, never Bypass and never left to Claude Code's own default
     (since 2026-11-17). An ended session the server runs itself (the SDK) comes back in that mode too.
-  - `hold: true` (without `replace`): held rather than refused while Claude waits on the owner, and
-    rather than queued while Claude works if it's a command or follows one: `held: true`, `heldId`,
-    `queued: true`. See Held prompts.
-  - `text` holding a command with no use for words and a message after it: both, in turn. See A
+  - `park: true` (without `overwrite`): held rather than refused while Claude waits on the owner, and
+    rather than queued while Claude works if it's a command or follows one: `wasParked: true`, `parkedRef`,
+    `addedToUpcoming: true`. See Held prompts.
+  - `content` holding a command with no use for words and a message after it: both, in turn. See A
     command and the words after it.
-  - To a session `/clear` left behind: it goes on in the emptied one, and `session` names that. See
+  - To a session `/clear` left behind: it goes on in the emptied one, and `chat` names that. See
     After /clear.
   - `via: "voice"`: the client dictated it (see Activity).
 
-#### POST /v1/sessions/{id}/interrupt
+#### POST /api/chats/{chat}/halt
 
 - **Body:** `{}`
-- **Answer:** `200 {ok}`
-- **Refusals:** 404 `no_session`; 409 `terminal_session` (it runs in a terminal Hypernova doesn't
+- **Answer:** `200 {success}`
+- **Refusals:** 404 `chat_missing`; 409 `tty_chat` (it runs in a terminal Hypernova doesn't
   hold: press Esc there)
 - **Rules:** Esc in a shared terminal (a live `claude agents` job's through `claude attach`). The
   SDK's interrupt for a session the daemon runs. Codex stops over its app-server, terminal or not.
 
-#### POST /v1/sessions/{id}/menu
+#### POST /api/chats/{chat}/dialog
 
-- **Body:** one of `{menuId, choice: number, alt?: boolean}`, `{menuId, cancel: true}`, or, for a
-  question form with `menu.steps`, `{menuId, move: -1 | 1}` or `{menuId, step: number}` (0–20). Any of
-  them may add `shownAt`, the `menu.shownAt` it was read with.
-- **Answer:** `200 {ok}`
-- **Refusals:** 400 `bad_step`; 404 `no_session`; 409 `menu_gone` (that menu isn't on screen any
-  more), `menu_moved` (the cursor didn't reach the option; a `move` or `step` on a menu with no
-  steps, or past Submit), `no_terminal`, `unsupported_for_agent` (Codex)
-- **Rules:** Answers `session.menu` in its shared terminal: arrow keys to the option, then Enter, or
-  the footer's `alt.key`; `cancel` presses Esc. Claude Code's own permission dialog
-  (`menu.permission`) is answered here too (see Approvals, "In the terminal"). `move` is ← or →: the
-  question before or after. `step` goes straight to that tab, 0 the first question,
-  `steps.labels.length` Submit: ← as many times as there are questions, then → `step` times, since
+- **Body:** one of `{dialogRef, selection: number, alternate?: boolean}`, `{dialogRef, backOut: true}`, or, for a
+  question form with `dialog.pages`, `{dialogRef, shift: -1 | 1}` or `{dialogRef, page: number}` (0–20). Any of
+  them may add `appearTime`, the `dialog.appearTime` it was read with.
+- **Answer:** `200 {success}`
+- **Refusals:** 400 `step_mismatch`; 404 `chat_missing`; 409 `dialog_closed` (that menu isn't on screen any
+  more), `dialog_changed` (the cursor didn't reach the option; a `shift` or `page` on a menu with no
+  steps, or past Submit), `tty_missing`, `engine_cannot` (Codex)
+- **Rules:** Answers `chat.dialog` in its shared terminal: arrow keys to the option, then Enter, or
+  the footer's `alt.key`; `backOut` presses Esc. Claude Code's own permission dialog
+  (`dialog.permission`) is answered here too (see Approvals, "In the terminal"). `shift` is ← or →: the
+  question before or after. `page` goes straight to that tab, 0 the first question,
+  `pages.captions.length` Submit: ← as many times as there are questions, then → `page` times, since
   which tab is open isn't on the plain screen. On "Type something." ↑ goes first, off the text box.
-- **`shownAt`** (the Android app's notifications send it): refused `menu_gone`, with nothing pressed,
-  unless the session's `menu` is still `menuId` in that same showing, so an answer from an earlier
-  showing of the same words never presses a new one. Without it, `menuId` alone is checked, as before.
+- **`appearTime`** (the Android app's notifications send it): refused `dialog_closed`, with nothing pressed,
+  unless the session's `dialog` is still `dialogRef` in that same showing, so an answer from an earlier
+  showing of the same words never presses a new one. Without it, `dialogRef` alone is checked, as before.
   Two showings the watch didn't see apart (no look between them, every 0.8 s) are one.
-- **Checklists** (`menu.submit` set; daemon `term/checklist.ts`): Claude Code's menus whose rows carry
+- **Checklists** (`dialog.submit` set; daemon `term/checklist.ts`): Claude Code's menus whose rows carry
   a tick box, with a submit item of their own under the rows. In 2.1.321, read off its real screens:
   "N new MCP servers found in this project" (a folder's `.mcp.json` names servers nobody approved;
   all ticked to start, "Enable selected", footer "Space to select · Esc to reject all") and
@@ -2189,139 +2259,139 @@ daemon doesn't know.
   auto mode's review of broad allow rules, never seen on a screen. Their keys: ↑ and ↓ move (↑ from
   the first row goes round to the last row, never to the submit item; ↓ from the last row reaches
   the submit item), Enter or Space on a row ticks or unticks it, Enter on the submit item submits,
-  Space there does nothing. A `choice` on a row with `checked` arrows there and presses Enter (Space
+  Space there does nothing. A `selection` on a row with `ticked` arrows there and presses Enter (Space
   would type into "Type something"), and the menu stays: the answer comes once the screen shows the
   row's tick changed (1.2 s at most), with that menu already on the session, read back. A tick
-  doesn't change `menu.id`, so taps one after another all answer the same menu. A `choice` of
+  doesn't change `dialog.ref`, so taps one after another all answer the same menu. A `selection` of
   `submit` submits, as any other option. An older phone shows the rows without their boxes, and a
-  tap still ticks or unticks them; Esc ("reject all") isn't `cancel`.
+  tap still ticks or unticks them; Esc ("reject all") isn't `backOut`.
 
-#### GET /v1/commands
+#### GET /api/shortcuts
 
-- **Query:** `project`: the folder. One that is neither allowed nor existing falls back to the home
+- **Query:** `workspace`: the folder. One that is neither allowed nor existing falls back to the home
   folder, as does none.
 - **Body:** none
 - **Answer:**
-  `200 {commands: [{name, description, argumentHint, aliases: string[], builtin, terminal, connector?}]}`
-- **Refusals:** 409 `error` if Claude Code isn't installed, `sdk_missing` if its SDK is missing
-  (see Claude Code's SDK); 502 `error` if Claude Code returned no list
+  `200 {shortcuts: [{handle, about, argHint, otherNames: string[], stock, inTty, connector?}]}`
+- **Refusals:** 409 `failure_inside` if Claude Code isn't installed, `agent_kit_absent` if its SDK
+  is missing (see Claude Code's SDK); 502 `failure_inside` if Claude Code returned no list
 - **Rules:** for that folder, every slash command and skill that Claude Code makes available (its
   own, the owner's, the project's, plugins', MCP prompts). They come from an SDK process started
   there with hooks off and no prompt, and are cached for 5 minutes per folder.
   **Asking starts no project server nobody approved**: only approved servers start, and for their
   prompts the reply waits up to 3 seconds for any that are still connecting
-  (`name`: `server:prompt (MCP)`, Claude Code's own term). A folder's own `apiKeyHelper` isn't run for this either; the
-  user's is. If a `.mcp.json` has names that can't be read here (it is a link, larger than 256 KB,
-  or unparsable), that process gets no MCP servers at all: see An agent's MCP servers, "Status and
-  tools". Left out: commands tied to a terminal on the server (vim, statusline, …), internal ones,
-  and removed and renamed ones. `terminal` marks one of Claude Code's own commands that opens its
-  own full screen in the terminal, which a client can't operate (/config, /permissions, /resume,
-  /mcp, /status…). The daemon keeps this list by hand in `commands/words.ts`, because Claude Code's
-  list doesn't say how a command draws. A numbered picker like the one /model shows is not one of
-  these: it is answered as `session.menu`.
+  (`handle`: `server:prompt (MCP)`, Claude Code's own term). A folder's own `apiKeyHelper` isn't
+  run for this either; the user's is. If a `.mcp.json` has names that can't be read here (it is a
+  link, larger than 256 KB, or unparsable), that process gets no MCP servers at all: see An
+  agent's MCP servers, "Status and tools". Left out: commands tied to a terminal on the server
+  (vim, statusline, …), internal ones, and removed and renamed ones. `inTty` marks one of Claude
+  Code's own commands that opens its own full screen in the terminal, which a client can't operate
+  (/config, /permissions, /resume, /mcp, /status…). The daemon keeps this list by hand in
+  `commands/words.ts`, because Claude Code's list doesn't say how a command draws. A numbered
+  picker like the one /model shows is not one of these: it is answered as `chat.dialog`.
   **Skills from MCP servers** (Claude Code 2.1.332 and newer, in beta there) come in with the prompts, named
   `prefix:skill`, the prefix being the server's name with every character other than a letter, a digit, `_` or
   `-` made `_` (Claude Code's own rule). `connector`, only on such a skill, is the server's own name as its
   status gives it (`issue tracker` for `issue_tracker:triage`), from the connected servers of that process; every
-  other entry has no `connector` key. A client sends the skill as `/` and its `name`.
+  other entry has no `connector` key. A client sends the skill as `/` and its `handle`.
 
-#### POST /v1/sessions/{id}/btw
+#### POST /api/chats/{chat}/aside
 
-- **Body:** `{question}`: on one line, 2000 characters at most
-- **Answer:** `200 {aside: Aside}`, state `asking`
-- **Refusals:** 400 `empty`, `too_long`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
-  `asking` (the last one is still being answered), `needs_answer`, `waiting` (no input box: its message names what
-  shows, and `showing` says it too: `{kind: "menu", title, options: string[]}` with the question's first line and its
-  choices as read, masked for secrets as a session's menu is, `{kind: "btw", question}` for another side question still being answered, absent when nothing
-  reads), `no_terminal` (a session the
-  daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `terminal_busy`
+- **Body:** `{inquiry}`: on one line, 2000 characters at most
+- **Answer:** `200 {aside: Aside}`, state `thinking_it_over`
+- **Refusals:** 400 `nothing_given`, `too_long`; 404 `chat_missing`; 409 `engine_cannot` (Codex),
+  `thinking_it_over` (the last one is still being answered), `permit_open`, `dialog_open` (no input box: its message names what
+  shows, and `onScreen` says it too: `{category: "dialog", heading, alternatives: string[]}` with the question's first line and its
+  choices as read, masked for secrets as a session's menu is, `{category: "btw", inquiry}` for another side question still being answered, absent when nothing
+  reads), `tty_missing` (a session the
+  daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `tty_occupied`
   (`claude attach` didn't open, or its holder shows another session: nothing is typed there), and
-  the prompt route's `waiting`, `typing` (with `pending`), `starting`, `not_sent`
+  the prompt route's `dialog_open`, `unsent_text` (with `unsentText`), `still_launching`, `undelivered`
 - **Rules:** See Side questions. Typed into the session's shared terminal (a `claude agents` job
   through `claude attach`, which wakes a stopped one) whether Claude works or not: never held and
   never queued, and never a fork or a resume.
 
-#### GET /v1/sessions/{id}/btw
+#### GET /api/chats/{chat}/aside
 
 - **Body:** none
 - **Answer:** `200 {aside: Aside | null}`: the last one as it stands; null when none
-- **Refusals:** 404 `no_session`
-- **Rules:** A client asks again every second or so while it's `asking`.
+- **Refusals:** 404 `chat_missing`
+- **Rules:** A client asks again every second or so while it's `thinking_it_over`.
 
-#### GET /v1/sessions/{id}/permissions
+#### GET /api/chats/{chat}/rules-in-force
 
 - **Body:** none
-- **Answer:** `200 {permissions: {sources: RuleFile[], managedOnly: boolean}}`
-- **Refusals:** 404 `no_session`; 409 `unsupported_for_agent` (Codex: its sandbox decides)
+- **Answer:** `200 {rulesInForce: {settingFiles: RuleFile[], managedOnly: boolean}}`
+- **Refusals:** 404 `chat_missing`; 409 `engine_cannot` (Codex: its sandbox decides)
 - **Rules:** Read-only, read fresh each time, highest precedence first. Takes no path. See Rules in
   effect.
 
-#### POST /v1/sessions/{id}/rename
+#### POST /api/chats/{chat}/retitle
 
-- **Body:** `{name}`: spaces collapsed, trimmed, cut to 80 characters
-- **Answer:** `200 {session}`; a Codex session's also has `kept: "codex" | "hypernova"`
-- **Refusals:** 400 `bad_name`; 404 `no_session`; 409 `not_open` (an ended session that isn't a
-  `claude agents` job: it would be resumed just for that), `no_terminal` (a session the daemon runs
+- **Body:** `{handle}`: spaces collapsed, trimmed, cut to 80 characters
+- **Answer:** `200 {chat}`; a Codex session's also has `kept: "codex" | "hypernova"`
+- **Refusals:** 400 `handle_wrong`; 404 `chat_missing`; 409 `not_open` (an ended session that isn't a
+  `claude agents` job: it would be resumed just for that), `tty_missing` (a session the daemon runs
   itself, or one Hypernova can't type into), and the prompt route's 409s; for Codex 502
-  `codex_refused` and Codex's own errors when it isn't reachable (`codex_off`, …)
+  `codex_said_no` and Codex's own errors when it isn't reachable (`codex_disabled`, …)
 - **Rules:** See Session menu.
 
-#### POST /v1/sessions/{id}/stop
+#### POST /api/chats/{chat}/end
 
 - **Body:** none
-- **Answer:** `200 {session}`
-- **Refusals:** 404 `no_session`; 409 `not_agents` (no `agentJob`), `agents_refused` (with Claude
+- **Answer:** `200 {chat}`
+- **Refusals:** 404 `chat_missing`; 409 `not_job_mode` (no `runsAsJob`), `jobs_refused` (with Claude
   Code's own words)
 - **Rules:** `claude stop <job>`, whatever its state; the conversation is kept. Codex: the
   `interrupt` route's Stop. See Session menu.
 
-#### POST /v1/sessions/{id}/respawn
+#### POST /api/chats/{chat}/relaunch
 
 - **Body:** none
-- **Answer:** `200 {session}`, without `agentOutdated` (the next registry read has the new process)
-- **Refusals:** 404 `no_session`; 409 `not_agents` (no `agentJob`, and every Codex session),
-  `agents_refused` (with Claude Code's own words)
+- **Answer:** `200 {chat}`, without `engineOutdated` (the next registry read has the new process)
+- **Refusals:** 404 `chat_missing`; 409 `not_job_mode` (no `runsAsJob`, and every Codex session),
+  `jobs_refused` (with Claude Code's own words)
 - **Rules:** `claude respawn <job>`, so the job runs the installed Claude Code. Interrupts a job at
   work. See Session menu.
 
-#### POST /v1/sessions/{id}/restart
+#### POST /api/chats/{chat}/reboot
 
 - **Body:** none
-- **Answer:** `200 {session}`: `starting` until the registry has the new process; a job as `respawn`
-- **Refusals:** 404 `no_session`; 409 `terminal_open` (a terminal Hypernova doesn't hold), `not_open`
-  (nothing runs: its next prompt loads them), `busy` (one is under way), `terminal_busy` (the
-  terminal didn't close; nothing changes), `not_agents` (Codex), `agents_refused` (a job, with Claude
+- **Answer:** `200 {chat}`: `still_launching` until the registry has the new process; a job as `respawn`
+- **Refusals:** 404 `chat_missing`; 409 `tty_showing` (a terminal Hypernova doesn't hold), `not_open`
+  (nothing runs: its next prompt loads them), `occupied` (one is under way), `tty_occupied` (the
+  terminal didn't close; nothing changes), `not_job_mode` (Codex), `jobs_refused` (a job, with Claude
   Code's own words). An older daemon answers 404.
 - **Rules:** the same conversation in a new claude, so its MCP servers and settings load afresh. It
   doesn't refuse a session at work: a client asks first. See Session menu. A shared terminal's mode is
   named as Resume's is (the one it had, else `default`, never Bypass). A job's `respawn` takes no mode
   (`claude respawn <id>|--all`); which mode Claude Code brings it back in isn't measured.
 
-#### DELETE /v1/sessions/{id}
+#### DELETE /api/chats/{chat}
 
 - **Body:** none
-- **Answer:** `200 {ok: true, session}`, the session `ended` now, in History; `{t:"session"}` goes out. An
-  older daemon answers `{ok: true}` and sends `session.removed`.
-- **Refusals:** 404 `no_session`; 409 `at_work` (a session that is no job and isn't at rest),
-  `terminal_open` (its shared terminal didn't close; nothing is killed. An older daemon also refuses a
+- **Answer:** `200 {success: true, chat}`, the session `over` now, in History; `{topic:"chat.changed"}` goes out. An
+  older daemon answers `{success: true}` and sends `chat.gone`.
+- **Refusals:** 404 `chat_missing`; 409 `mid_round` (a session that is no job and isn't at rest),
+  `tty_showing` (its shared terminal didn't close; nothing is killed. An older daemon also refuses a
   terminal Hypernova doesn't hold with it: a newer one takes that to History and leaves it open),
-  `agents_refused` (Claude Code's own words; `rm` keeps a worktree with unpushed work). An older daemon
-  answers 409 `not_agents` for a session that is no job, which a client reads as "update that server".
+  `jobs_refused` (Claude Code's own words; `rm` keeps a worktree with unpushed work). An older daemon
+  answers 409 `not_job_mode` for a session that is no job, which a client reads as "update that server".
 - **Rules:** takes it off Home: `claude rm <job>`; for Codex a running turn stops; for any other session,
   only once it's at rest, a terminal Hypernova doesn't hold left open with its claude running. The
   transcript or thread stays and shows in History. See Session menu.
 
-#### POST /v1/sessions/{id}/resume
+#### POST /api/chats/{chat}/pick-up
 
 - **Body:** none
-- **Answer:** `200 {session, forked}`: `starting` (or `idle`) on Home; `forked: true` with a copy's id when
+- **Answer:** `200 {chat, branchedOff}`: `launching` (or `resting`) on Home; `branchedOff: true` with a copy's id when
   Claude Code says it runs somewhere already. For one running, or one that went on with another agent,
   it just answers as it is.
-- **Refusals:** 404 `no_session`; 409 `folder_gone` (the folder it ran in has gone, a removed job's
-  worktree say; it stays in History; `…/prompt` on an ended session says the same), `sdk_missing` (no
+- **Refusals:** 404 `chat_missing`; 409 `folder_gone` (the folder it ran in has gone, a removed job's
+  worktree say; it stays in History; `…/say` on an ended session says the same), `agent_kit_absent` (no
   shared terminals here, through Claude Code or its hooks, and no SDK to run it with), and what starting a
-  session can say (`no_provider`); Codex's own errors when it isn't reachable (`codex_off`, …). An older
-  daemon answers 404 `not_found`.
+  session can say (`backend_missing`); Codex's own errors when it isn't reachable (`codex_disabled`, …). An older
+  daemon answers 404 `nothing_there`.
 - **Rules:** as /resume: no prompt, so no turn, and nothing is typed or sent, so it costs nothing until
   the next message. Resume in the apps (owner, 2026-11-16; DECISIONS, "Resume from History, idle"): History's
   long-press menu, an ended session's screen and the desktop's session pane call it; a tap in History still
@@ -2329,7 +2399,7 @@ daemon doesn't know.
   - **Where it runs:** one that ran as a `claude agents` job (with settings.claudeAgents on, on the
     subscription, its transcript there and stamped as a job's, as writing in it requires) comes back as a job;
     anything else in a new shared terminal, `claude --resume <id>`; with no shared terminals here, the server
-    takes it over through the SDK and it's `idle` at once. Codex's comes back through its own app-server
+    takes it over through the SDK and it's `resting` at once. Codex's comes back through its own app-server
     (`thread/resume`, no turn).
   - **Its mode, always named** (since 2026-11-16): the mode it had (`default`, `manual`, `acceptEdits`,
     `auto`, `plan`, `dontAsk`), else `default`: never Bypass, and never left to Claude Code's own default.
@@ -2338,197 +2408,197 @@ daemon doesn't know.
     starts nothing: it waits and gets the same answer or refusal. A later one answers the session as it is.
   - See History.
 
-#### POST /v1/jobs/respawn
+#### POST /api/background-jobs/relaunch
 
-- **Body:** `{ids?: string[]}`
-- **Answer:** `200 {results: [{id, job, ok, said}]}`
-- **Refusals:** 409 `not_agents` without settings.claudeAgents
+- **Body:** `{refs?: string[]}`
+- **Answer:** `200 {hits: [{ref, chore, success, spokenText}]}`
+- **Refusals:** 409 `not_job_mode` without settings.claudeAgents
 - **Rules:** Restart all. One `claude respawn <job>` after another for every session with
-  `agentOutdated` (with `ids`, only those of them), each one's `claude attach` holder ended first;
+  `engineOutdated` (with `refs`, only those of them), each one's `claude attach` holder ended first;
   never `claude respawn --all`, which restarts current jobs too. A job on the installed Claude Code
-  is passed over. `ok: false` is a refusal, `said` Claude Code's words either way; a restarted one
-  loses `agentOutdated`. It answers once all are done (up to half a minute each), so a client waits
+  is passed over. `success: false` is a refusal, `spokenText` Claude Code's words either way; a restarted one
+  loses `engineOutdated`. It answers once all are done (up to half a minute each), so a client waits
   up to two minutes.
 
-#### GET /v1/sessions/{id}/blocked
+#### GET /api/chats/{chat}/stopped-calls
 
 - **Body:** none
-- **Answer:** `200 {blocked: BlockedCall[]}`, newest first
-- **Refusals:** 404 `no_session`
+- **Answer:** `200 {stoppedCalls: BlockedCall[]}`, newest first
+- **Refusals:** 404 `chat_missing`
 - **Rules:** See Blocked calls.
 
-#### POST /v1/sessions/{id}/blocked/{bid}/retry
+#### POST /api/chats/{chat}/stopped-calls/{call}/again
 
 - **Body:** none
-- **Answer:** `200 {session, queued, blocked: BlockedCall[]}`
-- **Refusals:** 404 `no_session`, `no_blocked`; 409 `retrying` (one is on its way), `no_terminal`
+- **Answer:** `200 {chat, addedToUpcoming, stoppedCalls: BlockedCall[]}`
+- **Refusals:** 404 `chat_missing`, `no_blocked`; 409 `retrying` (one is on its way), `tty_missing`
   (open in a terminal Hypernova doesn't hold), and the prompt route's 409s (the row stays)
 - **Rules:** Allow & retry. See Blocked calls.
 
-#### DELETE /v1/sessions/{id}/blocked/{bid}
+#### DELETE /api/chats/{chat}/stopped-calls/{call}
 
 - **Body:** none
-- **Answer:** `200 {blocked: BlockedCall[]}`
-- **Refusals:** 404 `no_session`, `no_blocked`
+- **Answer:** `200 {stoppedCalls: BlockedCall[]}`
+- **Refusals:** 404 `chat_missing`, `no_blocked`
 - **Rules:** Dismiss. See Blocked calls.
 
 ### Routes: session settings
 
-#### POST /v1/sessions/{id}/mode
+#### POST /api/chats/{chat}/ask-mode
 
-- **Body:** `{permissionMode}`: `default` (also when absent), `acceptEdits`, `plan`, `auto`,
+- **Body:** `{askMode}`: `fallback` (also when absent), `acceptEdits`, `tier`, `automatic`,
   `bypassPermissions`; for Codex `read-only` or `workspace-write`
-- **Answer:** `200 {session, applies?: "now" | "next_turn"}`
-- **Refusals:** 400 `bad_mode`; 404 `no_session`; 409 `waiting` (a dialog is open),
-  `mode_unavailable` (a mode that can't be reached, such as Bypass while `session.bypassAvailable`
-  is false; refused without pressing a key), `terminal_busy` (a job's attach fails to open or
-  shows another session, and no key is pressed; or the terminal didn't respond), `terminal_mode`
-  (a terminal Hypernova doesn't hold: use Shift+Tab in it)
+- **Answer:** `200 {chat, takesEffect?: "immediately" | "following_round"}`
+- **Refusals:** 400 `ask_mode_wrong`; 404 `chat_missing`; 409 `dialog_open` (a dialog is open),
+  `mode_unavailable` (a mode that can't be reached, such as Bypass while `chat.canSkipAsking` is
+  false; refused without pressing a key), `tty_occupied` (a job's attach fails to open or shows
+  another session, and no key is pressed; or the terminal didn't respond), `terminal_mode` (a
+  terminal Hypernova doesn't hold: use Shift+Tab in it)
 - **Rules:**
   - Sessions the daemon runs, and Codex, apply it from the next turn when a turn is in progress (a
-    running query can't switch mode): `applies: "next_turn"`. Otherwise it is `"now"`. The Android
-    app tells the person which.
-  - A shared terminal switches by Shift+Tab, and has no `applies`.
-  - A `claude agents` job (`agentJob`) without a terminal gets one first: `claude attach <job>`
+    running query can't switch mode): `takesEffect: "following_round"`. Otherwise it is
+    `"immediately"`. The Android app tells the person which.
+  - A shared terminal switches by Shift+Tab, and has no `takesEffect`.
+  - A `claude agents` job (`runsAsJob`) without a terminal gets one first: `claude attach <job>`
     (which wakes a stopped one), or the attach holder it has unless that drifted to another job or
     the agent list.
   - The Android app offers the mode picker for such a job, and the model and effort ones.
 
-#### POST /v1/sessions/{id}/model
+#### POST /api/chats/{chat}/llm
 
-- **Body:** `{model: string | null, confirmPaid?: true, confirmSwitch?: true, effort?: string}`.
-  `model` is a `ModelOption.value` (or its `model` id) from `GET /v1/models` for the session's
-  provider, or `null` (also `"default"`) for the provider's default. For Codex, `model` is a
-  `CodexModel.value`. `paid: true` is accepted in place of `confirmPaid`. `confirmSwitch` means the
-  owner chose Switch on Claude Code's "Switch model?" (see A session's model); older servers
-  ignore it. `effort` is for Codex only, and is one of that model's efforts.
-- **Answer:** `200 {model, session, applies: "now" | "next_turn"}`
-- **Refusals:** 400 `unknown_model`, `unknown_effort` (Codex); 404 `no_session`; 405 `method` (not
-  POST); 409 `busy` (with `reason` inside the `error` object: `needs_answer`, `waiting`,
-  `typing` + `pending`, `starting`, `terminal_busy`), `terminal_model` (a terminal Hypernova
-  doesn't hold: type /model in it), `confirm_paid`, `confirm_switch` (Claude Code asked
-  "Switch model?" and got "No, go back"; `title` and `warning`, in Claude Code's words, are inside the `error` object;
-  `protocol/fixtures/rest-session-model-confirm.json`)
+- **Body:** `{llm: string | null, okToPay?: true, confirmSwitch?: true, depth?: string}`. `llm` is
+  a `ModelOption.setTo` (or its `llm` id) from `GET /api/llms` for the session's provider, or
+  `null` (also `"default"`) for the provider's default. For Codex, `llm` is a `CodexModel.setTo`.
+  `paid: true` is accepted in place of `okToPay`. `confirmSwitch` means the owner chose Switch on
+  Claude Code's "Switch model?" (see A session's model); older servers ignore it. `depth` is for
+  Codex only, and is one of that model's efforts.
+- **Answer:** `200 {llm, chat, takesEffect: "immediately" | "following_round"}`
+- **Refusals:** 400 `llm_unknown`, `depth_unknown` (Codex); 404 `chat_missing`; 405 `wrong_verb`
+  (not POST); 409 `occupied` (with `obstacle` inside the `refusal` object: `permit_open`,
+  `dialog_open`, `unsent_text` + `unsentText`, `still_launching`, `tty_occupied`), `tty_llm` (a
+  terminal Hypernova doesn't hold: type /model in it), `paid_needs_ok`, `confirm_switch` (Claude
+  Code asked "Switch model?" and got "No, go back"; `heading` and `caution`, in Claude Code's
+  words, are inside the `refusal` object; `protocol/fixtures/rest-session-model-confirm.json`)
 - **Rules:** See A session's model.
 
-#### POST /v1/sessions/{id}/effort
+#### POST /api/chats/{chat}/depth
 
-- **Body:** `{effort, confirmSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `max`.
+- **Body:** `{depth, confirmSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `upper`.
   `confirmSwitch`: the owner said Switch to Claude Code's "Change effort level?" (see A session's
   effort); a server from before it ignores it.
-- **Answer:** `200 {effort, session, applies: "now" | "next_turn"}`
-- **Refusals:** 400 `unknown_effort`; 404 `no_session`; 405 `method` (not POST); 409 `busy` (with
-  `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`, `terminal_busy`),
-  `terminal_effort` (a terminal Hypernova doesn't hold: type /effort in it), `not_open` (the
-  session has ended), `unsupported_for_agent` (Codex, whose effort goes with `…/model`),
-  `confirm_switch` (Claude Code asked "Change effort level?" and got "No, go back"; `title` and
-  `warning`, as for the model; `protocol/fixtures/rest-session-effort-confirm.json`)
+- **Answer:** `200 {depth, chat, takesEffect: "immediately" | "following_round"}`
+- **Refusals:** 400 `depth_unknown`; 404 `chat_missing`; 405 `wrong_verb` (not POST); 409
+  `occupied` (with `obstacle`: `permit_open`, `dialog_open`, `unsent_text` + `unsentText`,
+  `still_launching`, `tty_occupied`), `tty_depth` (a terminal Hypernova doesn't hold: type /effort
+  in it), `not_open` (the session has ended), `engine_cannot` (Codex, whose effort goes with
+  `…/llm`), `confirm_switch` (Claude Code asked "Change effort level?" and got "No, go back";
+  `heading` and `caution`, as for the model; `protocol/fixtures/rest-session-effort-confirm.json`)
 - **Rules:** See A session's effort.
 
 ### Routes: terminals and held prompts
 
-#### POST /v1/sessions/{id}/terminal
+#### POST /api/chats/{chat}/tty
 
 - **Body:** `{}`
-- **Answer:** `200 {termId, url}`. `url` is a path, `/v1/terms/{termId}/ws?ticket=…`, on the route
+- **Answer:** `200 {ttyRef, link}`. `link` is a path, `/api/ttys/{tty}/live?ticket=…`, on the route
   in use: a single-use, one-minute WebSocket address tied to this device. See Terminal socket.
-- **Refusals:** 409 `no_terminal` (the session isn't in a shared terminal).
+- **Refusals:** 409 `tty_missing` (the session isn't in a shared terminal).
 - **Rules:** a Codex session without a terminal gets one: `codex resume` in a new shared terminal.
 
-#### POST /v1/sessions/{id}/open
+#### POST /api/chats/{chat}/show-window
 
 - **Body:** `{}`
-- **Answer:** `200 {app, already}`: the shared terminal opened in a window on the server, or brought
+- **Answer:** `200 {program, beforehand}`: the shared terminal opened in a window on the server, or brought
   forward.
-- **Refusals:** 409 `no_terminal`; 501 `unavailable` with `feature: "openWindow"` (a server with no
+- **Refusals:** 409 `tty_missing`; 501 `feature_missing` with `capability: "showWindow"` (a server with no
   screen: see Mac-only features).
 - **Rules:** a Codex session without a terminal gets one, as above.
 
-#### PUT /v1/sessions/{id}/held/{heldId}
+#### PUT /api/chats/{chat}/parked/{parked}
 
-- **Body:** `{text}`: the held prompt's new words, trimmed. Its files are kept. It's no longer being
-  edited. Or `{editing: boolean}` alone: the owner opened it to change it, or stopped without changing it.
-- **Answer:** `200 {session}`
-- **Refusals:** 400 `empty`; 404 `no_session`, `no_held` (sent or removed already); 409 `sending`
-  (being typed right now). `no_held` and `sending` also put a notice in the chat saying so.
-- **Older server:** `{editing}` alone is 400 `empty`. A client then edits without the hold, as it did.
+- **Body:** `{content}`: the held prompt's new words, trimmed. Its files are kept. It's no longer being
+  edited. Or `{openForChange: boolean}` alone: the owner opened it to change it, or stopped without changing it.
+- **Answer:** `200 {chat}`
+- **Refusals:** 400 `nothing_given`; 404 `chat_missing`, `parked_missing` (sent or removed already); 409 `sending`
+  (being typed right now). `parked_missing` and `sending` also put a notice in the chat saying so.
+- **Older server:** `{openForChange}` alone is 400 `nothing_given`. A client then edits without the hold, as it did.
 - **Rules:** see Held prompts.
 
-#### DELETE /v1/sessions/{id}/held/{heldId}
+#### DELETE /api/chats/{chat}/parked/{parked}
 
 - **Body:** none.
-- **Answer:** `200 {session}`: the prompt is taken back, never sent.
-- **Refusals:** 404 `no_session`, `no_held`; 409 `sending`. As for PUT, with the notice.
+- **Answer:** `200 {chat}`: the prompt is taken back, never sent.
+- **Refusals:** 404 `chat_missing`, `parked_missing`; 409 `sending`. As for PUT, with the notice.
 - **Rules:** see Held prompts.
 
-#### DELETE /v1/sessions/{id}/queue/{queueId}
+#### DELETE /api/chats/{chat}/upcoming/{entry}
 
 - **Body:** none.
-- **Answer:** `200 {session}`: that entry of `session.queue` is gone, never sent. The others stay, in order.
-- **Refusals:** 404 `no_session`, `no_queued` (Claude has it, with a notice in the chat saying so);
-  409 `typing` (unsent words in the terminal; `pending` has them), `waiting` (a dialog there),
-  `queue_unreadable`, `no_terminal`, `terminal_busy`. Nothing has moved after a 409.
+- **Answer:** `200 {chat}`: that entry of `chat.upcoming` is gone, never sent. The others stay, in order.
+- **Refusals:** 404 `chat_missing`, `no_queued` (Claude has it, with a notice in the chat saying so);
+  409 `unsent_text` (unsent words in the terminal; `unsentText` has them), `dialog_open` (a dialog there),
+  `upcoming_unreadable`, `tty_missing`, `tty_occupied`. Nothing has moved after a 409.
 - **Rules:** see Taking a prompt out of the queue.
 
-#### POST /v1/sessions/{id}/queue/{queueId}/edit
+#### POST /api/chats/{chat}/upcoming/{entry}/reopen
 
 - **Body:** `{}`
-- **Answer:** `200 {session, heldId, text}`: the entry is now the held prompt `heldId`, `editing`, and
-  `text` is its words, whole (`session.queue` cuts them at 300 characters).
+- **Answer:** `200 {chat, parkedRef, content}`: the entry is now the held prompt `parkedRef`, `openForChange`, and
+  `content` is its words, whole (`chat.upcoming` cuts them at 300 characters).
 - **Refusals:** as for DELETE.
-- **Rules:** see Taking a prompt out of the queue. It's finished with `PUT …/held/{heldId}`.
+- **Rules:** see Taking a prompt out of the queue. It's finished with `PUT …/parked/{parked}`.
 
 ### Routes: approvals
 
-#### POST /v1/approvals/{id}
+#### POST /api/permits/{permit}
 
 - **Body:** `ApprovalAnswer`
-- **Answer:** `200 {ok: true}`
-- **Refusals:** 400 `bad_decision` (not `allow`, `deny`, `always` or `session`); 400 `bad_scope`,
-  `bad_rule` (an Always's `scope` and `rules`: see Approvals, "What Always covers"); 409 `resolved`
+- **Answer:** `200 {success: true}`
+- **Refusals:** 400 `verdict_wrong` (not `allow`, `refuse`, `remember` or `chat`); 400 `bad_scope`,
+  `rule_unreadable` (an Always's `reach` and `policies`: see Approvals, "What Always covers"); 409 `settled_already`
   (already answered)
 - **Rules:** see Approvals.
 
-#### POST /v1/sessions/{id}/allow
+#### POST /api/chats/{chat}/grant-all
 
-- **Body:** `{ids: string[]}`, 1 to 50 ids of `[\w-]{1,64}`
-- **Answer:** `200 {allowed: string[], gone: string[]}`: each ask named is answered as its own
-  Allow; an id no longer waiting comes back in `gone`
-- **Refusals:** 400 `bad_ids` (none, over 50, not ids, or one still waiting that is another
-  session's or not a tool's: nothing is answered then); 404 `no_session`
+- **Body:** `{refs: string[]}`, 1 to 50 ids of `[\w-]{1,64}`
+- **Answer:** `200 {granted: string[], vanished: string[]}`: each ask named is answered as its own
+  Allow; an id no longer waiting comes back in `vanished`
+- **Refusals:** 400 `ref_list_wrong` (none, over 50, not ids, or one still waiting that is another
+  session's or not a tool's: nothing is answered then); 404 `chat_missing`
 - **Rules:** see Approvals, "Allow these N".
 
 ### Routes: agents and transcripts
 
-#### GET /v1/sessions/{id}/agents
+#### GET /api/chats/{chat}/workers
 
 - **Body:** none
-- **Answer:** `200 {agents: Agent[], workflows: Workflow[], shells: Shell[]}`: the agents its main
+- **Answer:** `200 {workers: Agent[], pipelines: Workflow[], processes: Shell[]}`: the agents its main
   agent started, the workflows of them and its background commands (all that run or may, and the most
-  recent others up to 30), newest first. An older server has no `shells`: a client takes none.
-- **Refusals:** 404 `no_session`
+  recent others up to 30), newest first. An older server has no `processes`: a client takes none.
+- **Refusals:** 404 `chat_missing`
 - **Rules:** the 60 latest agents, plus any that are still running; older ones only show in their
   workflow's counts. Earlier attempts at a workflow step are left out. See Agents and workflows.
 
-#### GET /v1/sessions/{id}/agents/{agentId}/events
+#### GET /api/chats/{chat}/workers/{worker}/posts
 
-- **Query:** `limit` (1–1000, default 200); `after` (the `cursor` of an earlier answer)
+- **Query:** `most` (1–1000, default 200); `fromMark` (the `cursor` of an earlier answer)
 - **Body:** none
-- **Answer:** `200 {events: Event[], cursor: string, full: boolean, starting?: true}`
-- **Refusals:** 400 `bad_agent` (not `a` and 16 hex digits); 404 `no_session`; 404 `no_agent` (no
+- **Answer:** `200 {posts: Event[], pageMark: string, whole: boolean, launching?: true}`
+- **Refusals:** 400 `unknown_engine` (not `a` and 16 hex digits); 404 `chat_missing`; 404 `engine_missing` (no
   such agent file; its message names the machine: "isn't on the server" on Linux, "on the Mac" on a
   Mac)
 - **Rules:** the agent's own transcript, read the same way as a session's, and read-only. The
   first `user` event is its task and always stays first, whatever the limit; the last `assistant`
   event is its report.
-  - `full: true`: the most recent `limit` events, which replace whatever the client holds.
-  - With `after`: `full: false`. The reply holds just the events that were added or changed since
-    that point, in the order of the transcript. An event whose `id` the client already has replaces
-    that one; a new event is appended. If nothing changed, there are none.
+  - `whole: true`: the most recent `most` events, which replace whatever the client holds.
+  - With `fromMark`: `whole: false`. The reply holds just the events that were added or changed
+    since that point, in the order of the transcript. An event whose `ref` the client already has
+    replaces that one; a new event is appended. If nothing changed, there are none.
   - A cursor from a different read (the file was rewritten, the daemon restarted, or the cache
-    evicted it), a malformed cursor, or more changes than `limit` gives `full: true`.
+    evicted it), a malformed cursor, or more changes than `most` gives `whole: true`.
   - An agent the session has as running, started less than 2 minutes ago, whose file Claude Code
-    hasn't written yet answers `{events: [], cursor: "", full: true, starting: true}`. The Android
+    hasn't written yet answers `{posts: [], pageMark: "", whole: true, launching: true}`. The Android
     app shows "Starting…" and asks again every 1.5 s, keeping nothing of it.
   - The Android app sends its cursor while the agent is running, and fetches the whole transcript
     one last time when the agent finishes.
@@ -2536,198 +2606,199 @@ daemon doesn't know.
 ### Routes: deferred messages
 
 Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
-messages for the `Deferred` type and what each state means. A refusal's `error.code` is one of:
-400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`, `bad_attachments`, `bad_target`
-(neither a session nor a new session, both, or `newSession` not a folder and an agent), `bad_mode`,
-`no_project`, `bad_project` (a folder New session would refuse); 403 `confirm_run` (see the route);
-404 `not_found`; 409 `too_many`, `in_flight`, `bypass_root`; 410 `attachment_gone`.
+messages for the `Deferred` type and what each state means. A refusal's `refusal.cause` is one of:
+400 `chat_unusable`, `words_wrong`, `bad_when`, `in_the_past`, `setting_wrong`, `upload_list_wrong`, `bad_target`
+(neither a session nor a new session, both, or `startChat` not a folder and an agent), `ask_mode_wrong`,
+`workspace_not_given`, `workspace_missing` (a folder New session would refuse); 403 `confirm_run` (see the route);
+404 `nothing_there`; 409 `over_count`, `in_flight`, `skip_asking_as_root`; 410 `upload_missing`.
 
-#### GET /v2/deferred
+#### GET /api/later
 
-- **Query:** `session`: one session's id. Without it, all of them, new-session items included.
-- **Answer:** `200 {items: Deferred[], paused: boolean}`, oldest first.
+- **Query:** `chat`: one session's id. Without it, all of them, new-session items included.
+- **Answer:** `200 {scheduled: Deferred[], onHold: boolean}`, oldest first.
 
-#### POST /v2/deferred
+#### POST /api/later
 
-- **Body:** `{sessionId: string, text: string, when: When, attachments?: string[]}`, or instead of
-  `sessionId` `newSession: {folder, agent, permissionMode, title}`. `attachments` as a prompt's: paths
-  from `POST /v1/attachments`, up to 10 (see Attachments). `text` may be empty when there are files.
-- **Answer:** `200 {item: Deferred}`
+- **Body:** `{chatRef: string, content: string, schedule: When, uploads?: string[]}`, or instead of
+  `chatRef` `startChat: {directory, engine, askMode, heading}`. `uploads` as a prompt's: paths
+  from `POST /api/uploads`, up to 10 (see Attachments). `content` may be empty when there are files.
+- **Answer:** `200 {planned: Deferred}`
 - A session that doesn't exist isn't a refusal here: the item is made, and fails with `session_gone`.
-- **`newSession`** is checked as New session checks a folder and a mode: the folder must exist
-  (`bad_project`), the mode must be one of Claude Code's five or Codex's two (`bad_mode`, which refuses
-  a mode New session itself would pass through, such as `dontAsk`). `permissionMode: null` means the
+- **`startChat`** is checked as New session checks a folder and a mode: the folder must exist
+  (`workspace_missing`), the mode must be one of Claude Code's five or Codex's two (`ask_mode_wrong`, which refuses
+  a mode New session itself would pass through, such as `dontAsk`). `askMode: null` means the
   agent's own default as New session offers it, never Bypass (below). **`bypassPermissions` needs
   `confirmRun: true`** beside it, else 403 `confirm_run`, on POST and PUT alike: the app's Bypass
   think-twice card is what sends it.
 
-#### PUT /v2/deferred/{id}
+#### PUT /api/later/{entry}
 
-- **Body:** `{text?: string, when?: When, attachments?: string[], newSession?: NewSession, confirmRun?: boolean}`.
-  `newSession` changes where a new-session item starts; an item can't change between the two kinds
-  (`bad_target`). `text` alone keeps the files;
-  `attachments` replaces them (the list is what stays, so removing one sends the others) and keeps the
+- **Body:** `{content?: string, schedule?: When, uploads?: string[], startChat?: NewSession, confirmRun?: boolean}`.
+  `startChat` changes where a new-session item starts; an item can't change between the two kinds
+  (`bad_target`). `content` alone keeps the files;
+  `uploads` replaces them (the list is what stays, so removing one sends the others) and keeps the
   words. A path already on the item isn't refused for having gone, so the others can still be removed.
-  Leaving neither words nor files is refused with `bad_text`.
-- **Answer:** `200 {item: Deferred}`. Its failures and hold are cleared and its condition worked out again.
+  Leaving neither words nor files is refused with `words_wrong`.
+- **Answer:** `200 {planned: Deferred}`. Its failures and hold are cleared and its condition worked out again.
 
-#### DELETE /v2/deferred/{id}
+#### DELETE /api/later/{entry}
 
-- **Answer:** `200 {ok: true}`
+- **Answer:** `200 {success: true}`
 
-#### POST /v2/deferred/{id}/retry
+#### POST /api/later/{entry}/again
 
-- **Answer:** `200 {item: Deferred}`: a `held` or `failed` item goes back to trying.
+- **Answer:** `200 {planned: Deferred}`: a `wasParked` or `brokeCount` item goes back to trying.
 
-#### POST /v2/deferred/{id}/send-now
+#### POST /api/later/{entry}/deliver-now
 
-- **Answer:** `200 {item: Deferred}`. A one-time item waits for nothing more: it goes as soon as the
-  session can take it. A repeating item stays on its schedule, and `item` is a new one-time copy.
+- **Answer:** `200 {planned: Deferred}`. A one-time item waits for nothing more: it goes as soon as the
+  session can take it. A repeating item stays on its schedule, and `planned` is a new one-time copy.
 
-#### POST /v2/deferred/paused
+#### POST /api/later/hold-all
 
-- **Body:** `{paused: boolean}`
-- **Answer:** `200 {paused: boolean}`. While paused, what's ready waits; resuming sends it.
+- **Body:** `{onHold: boolean}`
+- **Answer:** `200 {onHold: boolean}`. While paused, what's ready waits; resuming sends it.
 
 ### Routes: account and provider moves
 
-#### POST /v1/account/check
+#### POST /api/identity/verify
 
 - **Body:** `{}`
-- **Answer:** `200 {account: Account}`
+- **Answer:** `200 {identity: Account}`
 - **Rules:** asks `claude auth status` now, at most once in 10 s (sooner: the last answer). See
   Account.
 
-#### POST /v1/account/login
+#### POST /api/identity/signin
 
-- **Body:** `{where?: "phone" | "mac", method?: "subscription" | "console", again?: boolean}` (none:
-  `"phone"`, `"subscription"`, `false`)
-- **Answer:** `200 {account: Account}`
-- **Refusals:** 400 `bad_where`, `bad_method`; 409 `not_needed` (the account is ok, without `again`),
-  `no_claude` (Claude Code isn't installed); 501 `unavailable` `{feature: "openWindow"}` (`where:
+- **Body:** `{place?: "handset" | "computer", signinWay?: "plan_signin" | "console", anew?: boolean}` (none:
+  `"handset"`, `"plan_signin"`, `false`)
+- **Answer:** `200 {identity: Account}`
+- **Refusals:** 400 `place_wrong`, `bad_method`; 409 `needless` (the account is ok, without `anew`),
+  `claude_missing` (Claude Code isn't installed); 501 `feature_missing` `{capability: "showWindow"}` (`where:
   "mac"` on Linux)
-- **Rules:** signs Claude Code back in, inside a login holder; `account.login` tracks it. While a
-  sign-in is running (not `failed`), this request gets that same one, whatever it asks for: cancel
-  it to choose differently. See Signing in again, under Account.
+- **Rules:** signs Claude Code back in, inside a login holder; `identity.signinFlow` tracks it.
+  While a sign-in is running (not `broke`), this request gets that same one, whatever it asks for:
+  cancel it to choose differently. See Signing in again, under Account.
 
-#### POST /v1/account/login/code
+#### POST /api/identity/signin/passcode
 
-- **Body:** `{code}`
-- **Answer:** `200 {ok}`
-- **Refusals:** 400 `bad_code` (incomplete, or from another sign-in's page); 409 `no_login`,
-  `not_ready` (8 s passed without the code prompt appearing, or a code is still being sent or
-  checked)
+- **Body:** `{passcode}`
+- **Answer:** `200 {success}`
+- **Refusals:** 400 `passcode_wrong` (incomplete, or from another sign-in's page); 409
+  `signin_missing`, `unprepared` (8 s passed without the code prompt appearing, or a code is still
+  being sent or checked)
 - **Rules:** types the code from the sign-in page (`<code>#<state>`) into the running sign-in.
 
-#### DELETE /v1/account/login
+#### DELETE /api/identity/signin
 
 - **Body:** none
-- **Answer:** `200 {ok}`
-- **Rules:** stops the sign-in (`login: null`).
+- **Answer:** `200 {success}`
+- **Rules:** stops the sign-in (`signinFlow: null`).
 
-#### POST /v1/sessions/{id}/provider
+#### POST /api/chats/{chat}/backend
 
-- **Body:** `{providerId}`
-- **Answer:** `200 {session, forked: boolean}`
-- **Refusals:** 404 `no_session`, `no_provider`; 405 `method` (not POST); 409 `same_provider`,
-  `busy` (Claude is working or waiting on an approval or dialog, though Claude Code's own dialog
-  in a session stopped by a limit doesn't count; or a move of this session hasn't finished),
-  `terminal_busy`, `unsupported_for_agent` (Codex)
-- **Rules:** continues the conversation on another configured provider. `forked`: in a new session,
-  which `session` is. See Another provider, under Account.
+- **Body:** `{backendRef}`
+- **Answer:** `200 {chat, branchedOff: boolean}`
+- **Refusals:** 404 `chat_missing`, `backend_missing`; 405 `wrong_verb` (not POST); 409
+  `backend_unchanged`, `occupied` (Claude is working or waiting on an approval or dialog, though
+  Claude Code's own dialog in a session stopped by a limit doesn't count; or a move of this session
+  hasn't finished), `tty_occupied`, `engine_cannot` (Codex)
+- **Rules:** continues the conversation on another configured provider. `branchedOff`: in a new session,
+  which `chat` is. See Another provider, under Account.
 
 ### Routes: usage and rewind
 
-#### GET /v1/usage
+#### GET /api/allowance
 
 - **Body:** none
 - **Answer:** `200 Usage`
 
-#### POST /v1/usage/refresh
+#### POST /api/allowance/recheck
 
 - **Body:** `{}`
-- **Answer:** `200 {usage: Usage}`
+- **Answer:** `200 {allowance: Usage}`
 - **Rules:** takes a new look at Claude Code's /usage screen for the per-model weeks, and reads the
   5-hour window and the week. It replies when finished (5–30 s), and joins a look that is already
   running. If one began in the last 30 s, or the account is signed out, it replies at once with
   the usage as it stands. See Per-model weeks.
 
-#### GET /v1/sessions/{id}/usage
+#### GET /api/chats/{chat}/spend
 
 - **Body:** none
-- **Answer:** `200 {usage: SessionUsage}`
-- **Refusals:** 404 `no_session`; 405 `method`
+- **Answer:** `200 {spend: SessionUsage}`
+- **Refusals:** 404 `chat_missing`; 405 `wrong_verb`
 - **Rules:** gives the plan's windows along with the session's model, the fill level of its
   context window, and the tokens used with their cost. See Session usage, the to-do list and Rewind.
 
-#### GET /v1/sessions/{id}/todos
+#### GET /api/chats/{chat}/checklist
 
 - **Body:** none
-- **Answer:** `200 {todos: Todo[], updatedAt: number | null}`
-- **Refusals:** 404 `no_session`; 405 `method`
+- **Answer:** `200 {checklist: Todo[], revisedTime: number | null}`
+- **Refusals:** 404 `chat_missing`; 405 `wrong_verb`
 - **Rules:** whatever state Claude's to-do list was left in by its last TodoWrite or task tool
   calls. Codex sessions get an empty list, as does a session where Claude never made one. See
   Session usage, the to-do list and Rewind.
 
-#### POST /v1/sessions/{id}/rewind
+#### POST /api/chats/{chat}/go-back
 
-- **Body:** `{eventId}`
-- **Answer:** `200 {session: Session, text, files: Attachment[], originalStays: string | null}`
-- **Refusals:** 400 `no_message` (no `eventId`); 404 `no_session`, `no_message` (no such `user`
-  event); 405 `method`; 409 `first_message`, `not_found`, `no_transcript`, `fork_failed`,
-  `sdk_missing` (see Claude Code's SDK), `unsupported_for_agent` (Codex)
-- **Rules:** a copy from just before that `user` event replaces the session on every list. `text`
-  and `files` are the message, for the prompt box. `originalStays`: null, or the words to show when
+- **Body:** `{postRef}`
+- **Answer:** `200 {chat: Session, content, documents: Attachment[], originalStays: string | null}`
+- **Refusals:** 400 `sentence_missing` (no `postRef`); 404 `chat_missing`, `sentence_missing` (no such `user`
+  event); 405 `wrong_verb`; 409 `needs_opening_words`, `nothing_there`, `no_transcript`, `fork_failed`,
+  `agent_kit_absent` (see Claude Code's SDK), `engine_cannot` (Codex)
+- **Rules:** a copy from just before that `user` event replaces the session on every list. `content`
+  and `documents` are the message, for the prompt box. `originalStays`: null, or the words to show when
   the old one couldn't be stopped and stays. An older server has no such field, and always leaves
   it. See Rewind.
 
 ### Routes: Codex and switching
 
-#### GET /v1/codex
+#### GET /api/codex-engine
 
 - **Body:** none
 - **Answer:** `200 {codex: Codex | null}`
 
-#### POST /v1/codex
+#### POST /api/codex-engine
 
-- **Body:** `{enabled: boolean}`
+- **Body:** `{isOn: boolean}`
 - **Answer:** `200 {codex}`
-- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` but no `enabled`:
-  see `POST /v1/claude`); 409 `no_codex` (turning Codex on when it isn't installed or is too old)
+- **Refusals:** 400 `setting_wrong`; 400 `start_mode_moved` (a body with `startMode` but no
+  `isOn`: see `POST /api/claude-engine`); 409 `codex_missing` (turning Codex on when it isn't
+  installed or is too old)
 - **Rules:** Codex on or off for Hypernova. See Codex (a second agent).
 
-#### POST /v1/codex/refresh
+#### POST /api/codex-engine/recheck
 
 - **Body:** `{}`
 - **Answer:** `200 {codex}`
 - **Rules:** Codex's account and limits read now.
 
-#### GET /v1/codex/models
+#### GET /api/codex-engine/llms
 
-- **Query:** `fresh=1` (read now)
+- **Query:** `recheck=1` (read now)
 - **Body:** none
-- **Answer:** `200 {models: CodexModel[]}`
-- **Refusals:** 409 `codex_off`, `no_codex`, `codex_too_old`; 503 `codex_unavailable`
+- **Answer:** `200 {llms: CodexModel[]}`
+- **Refusals:** 409 `codex_disabled`, `codex_missing`, `codex_outdated`; 503 `codex_unreachable`
 - **Rules:** Codex's models for the pickers, read at most once an hour. Which is its default
-  (`isDefault`, with its `defaultEffort`) is `config.toml`'s `model` as Codex's `config/read` says it on
+  (`isUsual`, with its `usualEffort`) is `config.toml`'s `model` as Codex's `config/read` says it on
   every ask, over the connection that's up, since the Default model card or a `/model` in Codex's own
   terminal can change it; Codex's own default when none is set or the one set isn't listed. A config
   that can't be read then keeps the rows as they were.
 
-#### POST /v1/claude
+#### POST /api/claude-engine
 
-- **Body:** `{agents?: boolean, loginContinue?: boolean}`, at least one
+- **Body:** `{asJobs?: boolean, loginContinue?: boolean}`, at least one
 - **Answer:** `200 {claude}` (the snapshot's `claude`)
-- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` and neither of those: an older app's row)
-- **Rules:** `agents`: sessions in `claude agents` on or off (`settings.claudeAgents`, see Session
+- **Refusals:** 400 `setting_wrong`; 400 `start_mode_moved` (a body with `startMode` and neither of those: an older app's row)
+- **Rules:** `asJobs`: sessions in `claude agents` on or off (`settings.claudeAgents`, see Session
   menu). `loginContinue`: sessions the lost login stopped carry on by themselves once it's back, on
   unless set to false (`settings.loginContinue`, see After signing in again). Saved and taken at
-  once, without a restart. Every client hears `{t:"claude"}`.
+  once, without a restart. Every client hears `{topic:"claude.changed"}`.
 - **What a form opens on:** the snapshot's `claude.startMode` and `codex.startMode`, read by the daemon from the agent's
   own user-level file, for that one purpose, through the fixed list (`daemon/src/start-modes.ts`). There's no route to
-  set it: changing it is `PUT /v1/agents/settings` on `permissions.defaultMode` or `sandbox_mode`, the JSON tab, or the
-  file itself. Any of those reaches every client as `{t:"claude"}` or `{t:"codex"}`: at once from a route here, within
-  about 3 seconds from a terminal or by hand. `POST /v1/sessions` still takes the mode each session names and checks it as
+  set it: changing it is `PUT /api/engines/preferences` on `permissions.defaultMode` or `sandbox_mode`, the JSON tab, or the
+  file itself. Any of those reaches every client as `{topic:"claude.changed"}` or `{topic:"codex.changed"}`: at once from a route here, within
+  about 3 seconds from a terminal or by hand. `POST /api/chats` still takes the mode each session names and checks it as
   before, and a form always names one, so `--permission-mode default` holds against whatever the file says.
 
   | | The file says | It opens on |
@@ -2741,133 +2812,135 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
   that device's last mode. v0.27.0's daemon still sends what it kept, and a client opens on that. Decided in
   docs/DECISIONS.md, "One starting mode, the agent's own".
 - **An app from v0.27.0** still sends two fields, and neither writes anything. `startMode` alone, here or on
-  `POST /v1/codex`, is refused with `start_mode_moved`, whose words its row shows. `moveStartMode` alone answers
+  `POST /api/codex-engine`, is refused with `start_mode_moved`, whose words its row shows. `moveStartMode` alone answers
   `200 {claude}` with nothing changed, so it stops trying and forgets its old value. Beside a real field, each is
   ignored as any unknown field is.
 
-#### POST /v1/sessions/{id}/switch/preview
+#### POST /api/chats/{chat}/move-engine/dry-run
 
-- **Body:** `{to: "claude" | "codex", context?: "recent" | "all" | "none"}` (none: `recent`)
-- **Answer:** `200 {text, messages, bytes, maxBytes}`
-- **Refusals:** 400 `bad_agent`, `bad_context`; 404 `no_session`; 409 `same_agent`
+- **Body:** `{toward: "claude" | "codex", windowTokens?: "recent" | "all" | "none"}` (none: `recent`)
+- **Answer:** `200 {content, turnCount, length, byteCap}`
+- **Refusals:** 400 `unknown_engine`, `window_size_wrong`; 404 `chat_missing`; 409 `engine_unchanged`
 - **Rules:** prepares the text that a switch to the other agent would take with it, so the owner
   can review and edit it. `recent`: the latest 20 messages, the owner's and the agent's, with one
   line for each tool in between. `all`: the whole conversation, earlier switches included, oldest
-  first. Past `maxBytes` (96 KB, UTF-8), the oldest messages are dropped first. See Switching
+  first. Past `byteCap` (96 KB, UTF-8), the oldest messages are dropped first. See Switching
   agents.
 
-#### POST /v1/sessions/{id}/switch
+#### POST /api/chats/{chat}/move-engine
 
-- **Body:** `{to, text, model?, effort?, permissionMode?}`. `text` may be edited or empty. `effort`
+- **Body:** `{toward, content, llm?, depth?, askMode?}`. `content` may be edited or empty. `depth`
   counts only for a switch to Codex.
-- **Answer:** `200 {session}`, the new session
-- **Refusals:** 400 `bad_agent`, `bad_mode`; 404 `no_session`; 409 `busy` (working, starting,
-  waiting for an answer, or with a queue: the Android app offers Stop), `switched` (with `to`,
-  where it went), `terminal_session` (a Claude Code open in a terminal Hypernova doesn't hold),
-  `same_agent`, `no_codex`; 413 `context_too_large` (with `maxBytes`). See Switching agents.
+- **Answer:** `200 {chat}`, the new session
+- **Refusals:** 400 `unknown_engine`, `ask_mode_wrong`; 404 `chat_missing`; 409 `occupied`
+  (working, starting, waiting for an answer, or with a queue: the Android app offers Stop),
+  `moved_on` (with `toward`, where it went), `tty_chat` (a Claude Code open in a terminal Hypernova
+  doesn't hold), `engine_unchanged`, `codex_missing`; 413 `window_overflow` (with `byteCap`). See
+  Switching agents.
 
-#### POST /v1/sessions/{id}/auto-continue
+#### POST /api/chats/{chat}/carry-on
 
-- **Body:** `{on: boolean}`
-- **Answer:** `200 {session}`. Already as asked: 200, nothing done.
-- **Refusals:** 400 `bad_on`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
-  `not_limited` (nothing to continue from: no `blocked.resume`, or it is `ready`, or Claude is
-  working again), `not_available` (`canArm` or `canCancel` is false, or Claude Code doesn't offer
-  it for this limit), `needs_answer` (an approval is open), `waiting` (some other menu or dialog
-  in the terminal, or a change already under way), `typing` (the terminal holds unsent text, given
-  in `pending`), `not_confirmed` (Claude Code didn't confirm within 4 s; nothing changed),
-  `terminal_busy`, `no_terminal`
+- **Body:** `{engaged: boolean}`
+- **Answer:** `200 {chat}`. Already as asked: 200, nothing done.
+- **Refusals:** 400 `switch_value_wrong`; 404 `chat_missing`; 409 `engine_cannot` (Codex),
+  `cap_not_hit` (nothing to continue from: no `heldUp.pickUp`, or it is `due`, or Claude is
+  working again), `not_available` (`canSchedule` or `canAbort` is false, or Claude Code doesn't
+  offer it for this limit), `permit_open` (an approval is open), `dialog_open` (some other menu or
+  dialog in the terminal, or a change already under way), `unsent_text` (the terminal holds unsent
+  text, given in `unsentText`), `ok_missing` (Claude Code didn't confirm within 4 s; nothing
+  changed), `tty_occupied`, `tty_missing`
 - **Rules:** sets whether the session continues by itself after its limit. See Auto-continue.
 
-#### POST /v1/sessions/{id}/continue
+#### POST /api/chats/{chat}/proceed
 
-- **Body:** `{reason?: "away" | "limit"}`
-- **Answer:** `200 {session, queued, forked?}`
-- **Refusals:** those of `POST /v1/sessions/{id}/prompt`; 409 `unsupported_for_agent`
-  (`reason: "limit"` on Codex)
-- **Rules:** with no reason, or with `"away"`, it sends
-  "I'm back. Please continue where you left off." A reason of `"limit"` sends the
+- **Body:** `{cause?: "owner_gone" | "cap_hit"}`
+- **Answer:** `200 {chat, addedToUpcoming, branchedOff?}`
+- **Refusals:** those of `POST /api/chats/{chat}/say`; 409 `engine_cannot`
+  (`cause: "cap_hit"` on Codex)
+- **Rules:** with no reason, or with `"owner_gone"`, it sends
+  "I'm back. Please continue where you left off." A reason of `"cap_hit"` sends the
   after-limit continuation (see Auto-continue), or the after-sign-in one (see After signing in
   again) when the login stopped the session. The message shows as a notice row; once its turn
   begins, the session's ready card disappears.
 
 ### Routes: projects, providers and models
 
-#### GET /v1/projects
+#### GET /api/workspaces
 
 - **Body:** none
-- **Answer:** `200 {projects: Project[], root}`
+- **Answer:** `200 {workspaces: Project[], topFolder}`
 
-#### POST /v1/projects
+#### POST /api/workspaces
 
-- **Body:** `{name, git?: boolean}`: `git` defaults to true
-- **Answer:** `200 {project: Project}`
-- **Refusals:** 400 `error` (no name left after cleaning)
+- **Body:** `{handle, isRepo?: boolean}`: `isRepo` defaults to true
+- **Answer:** `200 {workspace: Project}`
+- **Refusals:** 400 `failure_inside` (no name left after cleaning)
 - **Rules:** Creates `<root>/<name>`. The name is trimmed, `/`, `\` and `:` become `-`, leading dots
-  go. A folder already there is kept and answered. `git`: `git init` in a new folder. Goes out as
-  `projects`.
+  go. A folder already there is kept and answered. `isRepo`: `git init` in a new folder. Goes out as
+  `workspaces.changed`.
 
-#### GET /v1/providers
+#### GET /api/backends
 
 - **Body:** none
-- **Answer:** `200 {providers: Provider[]}`
+- **Answer:** `200 {backends: Provider[]}`
 
-#### POST /v1/providers
+#### POST /api/backends
 
 - **Body:** `ProviderInput`
-- **Answer:** `200 {provider, check: ProviderCheck | null, keyDropped: false}`
-- **Refusals:** 400 `bad_kind`, `missing_url`, `bad_url`, `insecure_url`, `bad_key_format`,
-  `bad_name`
+- **Answer:** `200 {backend, trial: ProviderCheck | null, keyLost: false}`
+- **Refusals:** 400 `unknown_category`, `missing_url`, `address_wrong`, `address_not_safe`,
+  `bad_key_format`, `handle_wrong`
 - **Rules:** See Providers. A new key or address is checked before the answer. Goes out as
-  `providers`.
+  `backends.changed`.
 
-#### PUT /v1/providers/{id}
+#### PUT /api/backends/{backend}
 
 - **Body:** `ProviderInput`
-- **Answer:** `200 {provider, check: ProviderCheck | null, keyDropped: boolean}`
-- **Refusals:** the same as `POST /v1/providers`; 404 `no_provider`
-- **Rules:** `keyDropped` means the address moved to another host and no new key was given, so the
+- **Answer:** `200 {backend, trial: ProviderCheck | null, keyLost: boolean}`
+- **Refusals:** the same as `POST /api/backends`; 404 `backend_missing`
+- **Rules:** `keyLost` means the address moved to another host and no new key was given, so the
   stored key was thrown away ("Paste the key for the new address"). For the built-in provider,
-  only its models can be changed. Clears the provider's `status`. Broadcast as `providers`.
+  only its models can be changed. Clears the provider's `standing`. Broadcast as
+  `backends.changed`.
 
-#### DELETE /v1/providers/{id}
+#### DELETE /api/backends/{backend}
 
 - **Body:** none
-- **Answer:** `200 {ok}`
-- **Refusals:** 400 `cannot_delete` (the built-in `anthropic`); 404 `no_provider`
-- **Rules:** See Providers, "A deleted provider". Goes out as `providers`.
+- **Answer:** `200 {success}`
+- **Refusals:** 400 `built_in_stays` (the built-in `anthropic`); 404 `backend_missing`
+- **Rules:** See Providers, "A deleted provider". Goes out as `backends.changed`.
 
-#### POST /v1/providers/check
+#### POST /api/backends/try
 
-- **Body:** `{kind?, baseUrl?, apiKey?, name?, id?}`. `id` names an existing provider; if no key
-  is sent, that provider's stored key is used, and only at the provider's own host.
-- **Answer:** `200 {check: ProviderCheck}`
-- **Refusals:** 400 `bad_kind`, `missing_url`, `bad_url`, `insecure_url`, `bad_key_format`; 404
-  `no_provider`
+- **Body:** `{category?, endpoint?, secretKey?, handle?, ref?}`. `ref` names an existing provider;
+  if no key is sent, that provider's stored key is used, and only at the provider's own host.
+- **Answer:** `200 {trial: ProviderCheck}`
+- **Refusals:** 400 `unknown_category`, `missing_url`, `address_wrong`, `address_not_safe`,
+  `bad_key_format`; 404 `backend_missing`
 - **Rules:** tests an address and a key without storing either (the Check in the editors; see
   Providers).
 
-#### POST /v1/providers/{id}/check
+#### POST /api/backends/{backend}/try
 
 - **Body:** `{}`
-- **Answer:** `200 {provider}`
-- **Refusals:** 409 `no_balance` (a provider without a balance to read)
+- **Answer:** `200 {backend}`
+- **Refusals:** 409 `credit_unknown` (a provider without a balance to read)
 - **Rules:** reads the balance straight away (OpenRouter). It reads at most once every 10 s;
   otherwise it gives the latest reading.
 
-#### GET /v1/models
+#### GET /api/llms
 
-- **Query:** `provider`: only that one
+- **Query:** `backend`: only that one
 - **Body:** none
-- **Answer:** `200 {providers: ModelList[]}`, in the providers' order
+- **Answer:** `200 {backends: ModelList[]}`, in the providers' order
 - **Rules:** The models each provider offers, for the new-session sheet. See Models.
 
 ### Routes: agents' settings
 
-All four take a paired device's token only: the admin token and the local API get 401 `unauthorized`.
+All four take a paired device's token only: the admin token and the local API get 401 `not_signed`.
 An older daemon answers 404 to each. The first three: see Agent settings.
 
-#### GET /v1/agents/settings
+#### GET /api/engines/preferences
 
 - **Body:** none
 - **Answer:** `200 AgentSettingsReply`: a fixed list of Claude Code's and Codex's user-level settings,
@@ -2876,397 +2949,397 @@ An older daemon answers 404 to each. The first three: see Agent settings.
 - **Rules:** waits up to 3 s for Codex's models; without them, Codex's `model` isn't offered. Claude Code's
   are whatever's known at once, never waited for.
 
-#### PUT /v1/agents/settings
+#### PUT /api/engines/preferences
 
-- **Body:** `{agent, key, value, expected}`. `expected` is the reply's `hash`, or null for a file
-  that isn't there yet. `value` may be null only for a model's effort or either agent's `model`, to take it out. Or, for a
-  permission rule, `{agent, rule, expected, confirmed?, asTyped?}`: see Permission rules.
-- **Answer:** `200 SettingChange`. A change goes out as `{t:"agent_settings"}`.
+- **Body:** `{engine, field, setTo, expected}`. `expected` is the reply's `digest`, or null for a file
+  that isn't there yet. `setTo` may be null only for a model's effort or either agent's `model`, to take it out. Or, for a
+  permission rule, `{engine, policy, expected, userSure?, asTyped?}`: see Permission rules.
+- **Answer:** `200 SettingChange`. A change goes out as `{topic:"preferences.changed"}`.
 - **Refusals:** see Agent settings, "Changing one", and Permission rules.
 - **Rules:** one key of the shorter list, or a model's effort. The server flags `loosened`; confirming with
   the owner is the client's part.
 
-#### POST /v1/agents/settings/undo
+#### POST /api/engines/preferences/revert
 
-- **Body:** `{agent, expected, confirmed?}`. `confirmed` counts only for a change to the permission rules.
-- **Answer:** `200 {ok: true, agent, key, hash: string | null, loosened}`; `hash` is null when the
-  change had made the file, and it's gone again. Goes out as `{t:"agent_settings"}`.
-- **Refusals:** 400 `bad_request`, `bad_agent`, `bad_expected`; 403 `confirm_needed` (the rules, when
+- **Body:** `{engine, expected, userSure?}`. `userSure` counts only for a change to the permission rules.
+- **Answer:** `200 {success: true, engine, field, digest: string | null, loosened}`; `digest` is null when the
+  change had made the file, and it's gone again. Goes out as `{topic:"preferences.changed"}`.
+- **Refusals:** 400 `malformed_request`, `unknown_engine`, `bad_expected`; 403 `confirm_needed` (the rules, when
   going back would loosen them); 409 `file_changed`,
-  `nothing_to_undo`, `undo_refused`, `file_is_link`, `file_read_only`, `file_unreadable`, `no_folder`;
+  `nothing_to_undo`, `undo_refused`, `file_is_link`, `file_read_only`, `file_unreadable`, `folder_missing`;
   500 `write_failed`
 - **Rules:** that agent's last change put back, one step. See Agent settings, "Undo".
 
-#### GET /v1/sessions/{id}/mcp
+#### GET /api/chats/{chat}/tool-servers
 
 - **Body:** none
 - **Answer:** `200 SessionMcpReply`: the MCP servers set up for that session's folder, from an
   allow-list, read-only.
-- **Refusals:** 404 `no_session`; 409 `not_claude` (a Codex session)
+- **Refusals:** 404 `chat_missing`; 409 `not_claude` (a Codex session)
 - **Rules:** see A session's MCP servers.
 
-#### GET /v1/sessions/{id}/mcp/live
+#### GET /api/chats/{chat}/tool-servers/connected
 
-- **Query:** `fresh=1`: where the rows come from a process of the daemon's own (`rest`, `watched`, `ended`, a thread not loaded), not its 20 s of memory.
-- **Answer:** `200 SessionMcpLive`. A terminal that can't be read this time is still 200, with `unread` and no rows.
-- **Refusals:** 401 `unauthorized` (a paired phone only); 404 `no_session`. An older daemon answers 404 `not_found`.
+- **Query:** `recheck=1`: where the rows come from a process of the daemon's own (`remainder`, `watched`, `over`, a thread not loaded), not its 20 s of memory.
+- **Answer:** `200 SessionMcpLive`. A terminal that can't be read this time is still 200, with `missedNote` and no rows.
+- **Refusals:** 401 `not_signed` (a paired phone only); 404 `chat_missing`. An older daemon answers 404 `nothing_there`.
 - **Rules:** see A session's MCP connections.
 
-#### GET /v1/sessions/{id}/mcp/live/tools
+#### GET /api/chats/{chat}/tool-servers/connected/tool-list
 
-- **Query:** `name`
-- **Answer:** `200 { name, live, tools: { name, readOnly?, destructive?, openWorld? }[] }`
-- **Refusals:** 400 `bad_name`; 404 `no_session`, `no_server`; 409 as a terminal's `unread` codes.
+- **Query:** `handle`
+- **Answer:** `200 { handle, fromRunning, functions: { handle, sideEffectFree?, destructive?, openWorld? }[] }`
+- **Refusals:** 400 `handle_wrong`; 404 `chat_missing`, `no_server`; 409 as a terminal's `missedNote` codes.
 
-#### POST /v1/sessions/{id}/mcp/live
+#### POST /api/chats/{chat}/tool-servers/connected
 
-- **Body:** `{ action: "reconnect" | "enable" | "disable", name }`
-- **Answer:** `200 SessionMcpActed`, and `{t:"agent_settings"}` to the other phones. A reconnect waits for the server: up to 45 s and a read back.
-- **Refusals:** 400 `bad_action`, `bad_name`; 404 `no_session`, `no_server` (not in this session: one added or approved since it started needs Restart session); 409 `waiting`, `typing`, `starting`, `not_sent`, `terminal_busy`, `unseen`, `no_terminal`, `cut_name`, `needs_approval`, and `not_here` (what nothing here reaches: a terminal not shared, an ended session, a reconnect between turns, Codex with no connection to its app-server).
+- **Body:** `{ intent: "reconnect" | "switch_on" | "switch_off", handle }`
+- **Answer:** `200 SessionMcpActed`, and `{topic:"preferences.changed"}` to the other phones. A reconnect waits for the server: up to 45 s and a read back.
+- **Refusals:** 400 `unknown_intent`, `handle_wrong`; 404 `chat_missing`, `no_server` (not in this session: one added or approved since it started needs Restart session); 409 `dialog_open`, `unsent_text`, `still_launching`, `undelivered`, `tty_occupied`, `unseen`, `tty_missing`, `cut_name`, `permit_needed`, and `not_here` (what nothing here reaches: a terminal not shared, an ended session, a reconnect between turns, Codex with no connection to its app-server).
 - **Rules:** see A session's MCP connections.
 
 ### Routes: agents' MCP servers
 
 All of these take a paired device's token only: the admin token and the local API get 401
-`unauthorized`. An older daemon answers 404 `not_found` to each. Rules: see An agent's MCP servers.
+`not_signed`. An older daemon answers 404 `nothing_there` to each. Rules: see An agent's MCP servers.
 
 Every entry below can also refuse with what's common to them, not repeated:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `bad_agent` | `agent` isn't `claude` or `codex`. It has no default, in the query or the body |
-| 400 | `bad_json`, `bad_request` | A body that isn't JSON, or isn't an object |
-| 404 | `no_folder` | A `folder` the daemon doesn't know (An agent's MCP servers, "Folders"). Not for Codex, which doesn't look at it |
-| 409 | `no_claude`, `no_codex` | That agent isn't installed, for a route that runs it |
-| 409 | `codex_too_old` | The Codex found is older than Hypernova's floor (`CODEX_MIN`, 0.163.0), or won't say its version. With `version` (a string, or null) and `min` beside `code` and `message`. It isn't run, except for `--version` |
+| 400 | `unknown_engine` | `engine` isn't `claude` or `codex`. It has no default, in the query or the body |
+| 400 | `unparsable_text`, `malformed_request` | A body that isn't JSON, or isn't an object |
+| 404 | `folder_missing` | A `directory` the daemon doesn't know (An agent's MCP servers, "Folders"). Not for Codex, which doesn't look at it |
+| 409 | `claude_missing`, `codex_missing` | That agent isn't installed, for a route that runs it |
+| 409 | `codex_outdated` | The Codex found is older than Hypernova's floor (`CODEX_MIN`, 0.163.0), or won't say its version. With `foundRelease` (a string, or null) and `leastRelease` beside `cause` and `sentence`. It isn't run, except for `--version` |
 | 502 | `cli_failed` | The agent's command failed: its own line, cleaned |
-| 502, 504 | `codex_failed`, `codex_refused`; `too_slow` | Codex's short-lived app-server stopped or refused, or took over 30 s |
+| 502, 504 | `codex_failed`, `codex_said_no`; `too_slow` | Codex's short-lived app-server stopped or refused, or took over 30 s |
 
-A change answers once it's done, and goes out as `{t:"agent_settings", agent}`. A refusal doesn't.
+A change answers once it's done, and goes out as `{topic:"preferences.changed", engine}`. A refusal doesn't.
 
-#### GET /v1/agents/mcp
+#### GET /api/engines/tool-servers
 
-- **Query:** `agent`
+- **Query:** `engine`
 - **Body:** none
 - **Answer:** `200 McpList`
 - **Rules:** starts nothing. Claude Code's come from the files; trouble with its config file is
-  `state`, not a refusal.
+  `condition`, not a refusal.
 
-#### GET /v1/agents/mcp/status
+#### GET /api/engines/tool-servers/health
 
-- **Query:** `agent`; `folder` (an id; none: `home`); `fresh=1` (not what's kept)
+- **Query:** `engine`; `directory` (an id; none: `home`); `recheck=1` (not what's kept)
 - **Body:** none
 - **Answer:** `200 McpStatus`
-- **Rules:** starts the servers, as a session there would. Kept 20 seconds per folder unless `fresh=1`,
+- **Rules:** starts the servers, as a session there would. Kept 20 seconds per folder unless `newUnits=1`,
   and forgotten when a route here changes something (for Codex, not a sign-in finishing). See An agent's
   MCP servers, "Status and tools".
 
-#### GET /v1/agents/mcp/server
+#### GET /api/engines/tool-servers/one
 
-- **Query:** `agent`, `name`; for Claude Code `scope`, and `folder` for `local`, `project` or a scope no
+- **Query:** `engine`, `handle`; for Claude Code `reach`, and `directory` for `local`, `workspace` or a scope no
   file holds
 - **Body:** none
 - **Answer:** `200 McpServerPage`
-- **Refusals:** 400 `bad_name`, `bad_scope` (Claude Code; no `scope` is one); 404 `no_server`
+- **Refusals:** 400 `handle_wrong`, `bad_scope` (Claude Code; no `reach` is one); 404 `no_server`
 - **Rules:** never a value of an env var or a header. A scope no file holds asks a process, as the status
   does.
 
-#### GET /v1/agents/mcp/tools
+#### GET /api/engines/tool-servers/tool-list
 
-- **Query:** as `GET /v1/agents/mcp/server`, with `folder` looked at for every scope
+- **Query:** as `GET /api/engines/tool-servers/one`, with `directory` looked at for every scope
 - **Body:** none
 - **Answer:** `200 McpTools`. What can't be had is `whyNot` with empty lists, not a refusal.
-- **Refusals:** 400 `bad_name`, `bad_scope` (Claude Code); 404 `no_server` (Claude Code)
+- **Refusals:** 400 `handle_wrong`, `bad_scope` (Claude Code); 404 `no_server` (Claude Code)
 - **Rules:** starts that one server, unless it's off or nobody approved it. Tools are never called. See
   An agent's MCP servers, "Status and tools".
 
-#### POST /v1/agents/mcp/servers
+#### POST /api/engines/tool-servers
 
 - **Body:** `McpForm`
-- **Answer:** `200 {ok: true, name, scope, hash}`
-- **Refusals:** 400 `bad_scope` (Claude Code), `bad_name`, `bad_transport`, `bad_command`, `bad_args`,
-  `bad_url`, `bad_pairs`, `bad_pair_name`, `bad_pair_value`, `nothing_to_keep`, `masked_unknown`,
+- **Answer:** `200 {success: true, handle, reach, digest}`
+- **Refusals:** 400 `bad_scope` (Claude Code), `handle_wrong`, `bad_transport`, `bad_command`, `bad_args`,
+  `address_wrong`, `bad_pairs`, `bad_pair_name`, `bad_pair_value`, `nothing_to_keep`, `masked_unknown`,
   `bad_oauth`, `bad_timeout`, `too_big`, `bad_bearer` (Codex), `codex_no_oauth` (Codex); 403 `confirm_run`;
-  409 `exists`, `file_is_link`
+  409 `taken_already`, `file_is_link`
 - **Rules:** see An agent's MCP servers, "The form" and "What a change runs".
 
-#### PUT /v1/agents/mcp/servers
+#### PUT /api/engines/tool-servers
 
 - **Body:** `McpForm` with `expected`
-- **Answer:** `200 {ok: true, name, scope, hash}`
-- **Refusals:** as `POST`, without `exists`; 404 `no_server`; 409 `file_changed`
+- **Answer:** `200 {success: true, handle, reach, digest}`
+- **Refusals:** as `POST`, without `taken_already`; 404 `no_server`; 409 `file_changed`
 - **Rules:** a name and a scope can't change. For Claude Code it's a remove and an add, and if the add
   fails the old entry goes back; a form that changes nothing and has no client secret writes nothing.
 
-#### POST /v1/agents/mcp/servers/remove
+#### POST /api/engines/tool-servers/drop
 
-- **Body:** `{agent, scope, folder?, name, expected}`
-- **Answer:** `200 {ok: true, name, scope, hash: null}`
-- **Refusals:** 400 `bad_scope` (Claude Code), `bad_name` (Codex); 404 `no_server`; 409 `file_changed`,
+- **Body:** `{engine, reach, directory?, handle, expected}`
+- **Answer:** `200 {success: true, handle, reach, digest: null}`
+- **Refusals:** 400 `bad_scope` (Claude Code), `handle_wrong` (Codex); 404 `no_server`; 409 `file_changed`,
   `file_is_link`
 - **Rules:** no `confirmRun`: it stops something running, and Undo can put it back.
 
-#### POST /v1/agents/mcp/undo
+#### POST /api/engines/tool-servers/revert
 
-- **Body:** `{agent, confirmRun?}`
-- **Answer:** `200 {ok: true, name, scope, op}`
+- **Body:** `{engine, confirmRun?}`
+- **Answer:** `200 {success: true, handle, reach, operation}`
 - **Refusals:** 403 `confirm_run` (what it puts back runs something: the list's `undo.needsCheck`); 409
   `nothing_to_undo`, `file_changed`
 - **Rules:** the last add, edit or remove, one step, while the entry is what that change left.
 
-#### POST /v1/agents/mcp/toggle
+#### POST /api/engines/tool-servers/switch-on-off
 
-- **Body:** `{agent, name, folder?, enabled}`
-- **Answer:** `200 {ok: true, name, enabled}`
-- **Refusals:** 400 `bad_name`, `bad_request` (`enabled` isn't a boolean); 404 `no_server` (Codex); 409
-  `needs_approval` (Claude Code: a project's, not approved); 502 `not_saved` (Claude Code: it said yes, and its
+- **Body:** `{engine, handle, directory?, isOn}`
+- **Answer:** `200 {success: true, handle, isOn}`
+- **Refusals:** 400 `handle_wrong`, `malformed_request` (`isOn` isn't a boolean); 404 `no_server` (Codex); 409
+  `permit_needed` (Claude Code: a project's, not approved); 502 `not_saved` (Claude Code: it said yes, and its
   file never showed it, also from a second process: the server is as it was, and the message says which way)
 - **Rules:** Claude Code: for that folder, through its own writer, and a 200 means its file says so: the answer waits for
-  that, up to 8 seconds per process. Codex: the server's `enabled`, for everywhere. A session already running keeps what it has.
+  that, up to 8 seconds per process. Codex: the server's `isOn`, for everywhere. A session already running keeps what it has.
 
-#### POST /v1/agents/mcp/reconnect
+#### POST /api/engines/tool-servers/relink
 
-- **Body:** `{agent, name, folder?}`
-- **Answer:** `200 {ok: true, server: LiveServer | null}`, its state from a fresh look; null: it isn't
+- **Body:** `{engine, handle, directory?}`
+- **Answer:** `200 {success: true, connector: LiveServer | null}`, its state from a fresh look; null: it isn't
   in the answer
-- **Refusals:** 400 `bad_name`; 409 `needs_approval` (Claude Code)
+- **Refusals:** 400 `handle_wrong`; 409 `permit_needed` (Claude Code)
 - **Rules:** Claude Code: a new process's reconnect, which doesn't reach a running session. Codex: its
   reload on the daemon's connection, if it has one, then a fresh look.
 
-#### POST /v1/agents/mcp/approval
+#### POST /api/engines/tool-servers/trust
 
-- **Body:** `{agent, name, folder?, approved, confirmRun?}`
-- **Answer:** `200 {ok: true, name, approval: "approved" | "rejected"}`
-- **Refusals:** 400 `bad_name`, `bad_request` (`approved` isn't a boolean); 403 `confirm_run` (yes
+- **Body:** `{engine, handle, directory?, approved, confirmRun?}`
+- **Answer:** `200 {success: true, handle, permit: "approved" | "turned_down"}`
+- **Refusals:** 400 `handle_wrong`, `malformed_request` (`approved` isn't a boolean); 403 `confirm_run` (yes
   without it); 404 `no_server` (not in that folder's `.mcp.json`); 409 `not_trusted` (yes, in a folder
   not yet trusted), `file_is_link`, `file_malformed`, `file_changed`, `not_for_codex`; 500 `write_failed`
 - **Rules:** see An agent's MCP servers, "Approving".
 
-#### POST /v1/agents/mcp/reset-choices
+#### POST /api/engines/tool-servers/forget-trust
 
-- **Body:** `{agent, folder?}`
-- **Answer:** `200 {ok: true}`
+- **Body:** `{engine, directory?}`
+- **Answer:** `200 {success: true}`
 - **Refusals:** 409 `not_for_codex`
 - **Rules:** `claude mcp reset-project-choices` in that folder: every yes and no there goes, and each
   server asks again.
 
-#### POST /v1/agents/mcp/login
+#### POST /api/engines/tool-servers/signin
 
-- **Body:** `{agent, name, folder?}`
-- **Answer:** `200 {ok: true, done: false, login, url}`, the page to open; or
-  `200 {ok: true, done: true, words?}` when there's no sign-in to do
-- **Refusals:** 400 `bad_name`; 409 `no_terminal`; 504 `too_slow` (no page within 30 s)
+- **Body:** `{engine, handle, directory?}`
+- **Answer:** `200 {success: true, finished: false, signinFlow, link}`, the page to open; or
+  `200 {success: true, finished: true, phrase?}` when there's no sign-in to do
+- **Refusals:** 400 `handle_wrong`; 409 `tty_missing`; 504 `too_slow` (no page within 30 s)
 - **Rules:** see An agent's MCP servers, "Signing in".
 
-#### POST /v1/agents/mcp/login/finish
+#### POST /api/engines/tool-servers/signin/complete
 
-- **Body:** `{agent, login, address}`
-- **Answer:** `200 {ok: true}`
+- **Body:** `{engine, signinFlow, ip}`
+- **Answer:** `200 {success: true}`
 - **Refusals:** 400 `bad_address` (not http or https on `localhost`, `127.0.0.1` or `[::1]`); 404
-  `no_login`; 409 `still_waiting` (not finished after 30 s; the sign-in stays open)
+  `signin_missing`; 409 `still_waiting` (not finished after 30 s; the sign-in stays open)
 - **Rules:** see An agent's MCP servers, "Signing in".
 
-#### POST /v1/agents/mcp/login/cancel
+#### POST /api/engines/tool-servers/signin/abandon
 
-- **Body:** `{agent, login}`
-- **Answer:** `200 {ok: true}`, also for a sign-in that's already gone
+- **Body:** `{engine, signinFlow}`
+- **Answer:** `200 {success: true}`, also for a sign-in that's already gone
 
-#### POST /v1/agents/mcp/logout
+#### POST /api/engines/tool-servers/signout
 
-- **Body:** `{agent, name, folder?}`
-- **Answer:** `200 {ok: true}`
-- **Refusals:** 400 `bad_name`
+- **Body:** `{engine, handle, directory?}`
+- **Answer:** `200 {success: true}`
+- **Refusals:** 400 `handle_wrong`
 - **Rules:** the agent's own logout: its stored sign-in goes.
 
 ### Routes: agents' plugins
 
 The same token rule and the same common refusals as Routes: agents' MCP servers. Rules: see An agent's
 plugins. A POST to a route Claude Code has and Codex doesn't is 409 `not_for_codex`; to no route at all,
-404 `not_found`. A change goes out as `{t:"agent_settings", agent}`.
+404 `nothing_there`. A change goes out as `{topic:"preferences.changed", engine}`.
 
-#### GET /v1/agents/plugins
+#### GET /api/engines/extensions
 
-- **Query:** `agent`; `folder` (Claude Code's; a project's or local install shows from its folder)
+- **Query:** `engine`; `directory` (Claude Code's; a project's or local install shows from its folder)
 - **Body:** none
 - **Answer:** `200 PluginList`
 
-#### GET /v1/agents/plugins/available
+#### GET /api/engines/extensions/catalogue
 
-- **Query:** `agent`; `folder` (Claude Code's); `q` (in the id and description); `marketplace`
+- **Query:** `engine`; `directory` (Claude Code's); `find` (in the id and description); `marketplace`
 - **Body:** none
 - **Answer:** `200 PluginCatalogue`
 - **Rules:** searched on the server, the whole list kept 5 minutes.
 
-#### GET /v1/agents/plugins/detail
+#### GET /api/engines/extensions/one
 
-- **Query:** `agent`, `plugin`; `folder` (Claude Code's)
+- **Query:** `engine`, `extension`; `directory` (Claude Code's)
 - **Body:** none
 - **Answer:** `200 PluginDetail`
 - **Refusals:** 400 `bad_plugin`; 404 `no_plugin` (Codex)
 
-#### POST /v1/agents/plugins/install
+#### POST /api/engines/extensions/add
 
-- **Body:** `{agent, plugin, scope, folder?, confirmRun, acceptCommand?}`
-- **Answer:** `200 {ok: true, id, message?}`; or `200 {ok: false, needsAccept: {command, sha256}}`: send
+- **Body:** `{engine, extension, reach, directory?, confirmRun, acceptCommand?}`
+- **Answer:** `200 {success: true, ref, sentence?}`; or `200 {success: false, needsAccept: {invocation, sha256}}`: send
   it again with `acceptCommand`, that hash (Claude Code)
 - **Refusals:** 400 `bad_plugin` (Codex also without `@marketplace`), `bad_scope` (Claude Code),
   `bad_accept` (Claude Code); 403 `confirm_run`
 - **Rules:** see An agent's plugins, "What needs the claim".
 
-#### POST /v1/agents/plugins/update
+#### POST /api/engines/extensions/upgrade
 
-- **Body:** `{agent, plugin, scope?, folder?, confirmRun, acceptCommand?}`. `scope` is `user` if it's
+- **Body:** `{engine, extension, reach?, directory?, confirmRun, acceptCommand?}`. `reach` is `user` if it's
   not there. A new version can bring new hooks.
-- **Answer:** `200 {ok: true, id, message?, newVersion?}`, or `needsAccept` as for install
+- **Answer:** `200 {success: true, ref, sentence?, newVersion?}`, or `needsAccept` as for install
 - **Refusals:** 400 `bad_plugin`, `bad_scope`, `bad_accept`; 403 `confirm_run`; 409 `not_for_codex`
 
-#### POST /v1/agents/plugins/uninstall
+#### POST /api/engines/extensions/drop
 
-- **Body:** `{agent, plugin, scope, folder?, keepData?}`. Codex looks at `plugin` alone.
-- **Answer:** `200 {ok: true, id, message?}`
+- **Body:** `{engine, extension, reach, directory?, keepData?}`. Codex looks at `extension` alone.
+- **Answer:** `200 {success: true, ref, sentence?}`
 - **Refusals:** 400 `bad_plugin`, `bad_scope` (Claude Code)
 
-#### POST /v1/agents/plugins/toggle
+#### POST /api/engines/extensions/switch-on-off
 
-- **Body:** `{agent, plugin, scope, folder?, enabled}`. Codex looks at `plugin` and `enabled`.
-- **Answer:** `200 {ok: true, id, enabled, message?}`
-- **Refusals:** 400 `bad_plugin`, `bad_scope` (Claude Code), `bad_request` (`enabled` isn't a boolean);
+- **Body:** `{engine, extension, reach, directory?, isOn}`. Codex looks at `extension` and `isOn`.
+- **Answer:** `200 {success: true, ref, isOn, sentence?}`
+- **Refusals:** 400 `bad_plugin`, `bad_scope` (Claude Code), `malformed_request` (`isOn` isn't a boolean);
   409 `not_for_codex` (Codex: a name with a dot in it, which its key can't hold)
 
-#### POST /v1/agents/plugins/configure
+#### POST /api/engines/extensions/options
 
-- **Body:** `{agent, plugin, folder?, values: {key: value}}`
-- **Answer:** `200 {ok: true, id}`
+- **Body:** `{engine, extension, directory?, readings: {key: value}}`
+- **Answer:** `200 {success: true, ref}`
 - **Refusals:** 400 `bad_plugin`, `bad_values` (none, a key that isn't one, or a value that isn't one
   line of 8,192 characters at most); 409 `not_for_codex`
 - **Rules:** values go over stdin, never on a command line.
 
-#### POST /v1/agents/plugins/prune
+#### POST /api/engines/extensions/tidy
 
-- **Body:** `{agent, scope, folder?}`
-- **Answer:** `200 {ok: true, message?}`
+- **Body:** `{engine, reach, directory?}`
+- **Answer:** `200 {success: true, sentence?}`
 - **Refusals:** 400 `bad_scope`; 409 `not_for_codex`
 
-#### POST /v1/agents/plugins/marketplaces/add
+#### POST /api/engines/extensions/stores/new
 
-- **Body:** `{agent, source, scope?, folder?, confirmRun}`. `source`: `owner/repo`, a URL or a path, never
-  reading as an option. `scope` is `user` if it's not there. Codex looks at `source` and `confirmRun`.
-- **Answer:** `200 {ok: true, name?, message?}`; Codex: `200 {ok: true}`
-- **Refusals:** 400 `bad_source`, `bad_scope` (Claude Code); 403 `confirm_run`
+- **Body:** `{engine, comesFrom, reach?, directory?, confirmRun}`. `comesFrom`: `owner/repo`, a URL or a path, never
+  reading as an option. `reach` is `user` if it's not there. Codex looks at `comesFrom` and `confirmRun`.
+- **Answer:** `200 {success: true, handle?, sentence?}`; Codex: `200 {success: true}`
+- **Refusals:** 400 `origin_wrong`, `bad_scope` (Claude Code); 403 `confirm_run`
 
-#### POST /v1/agents/plugins/marketplaces/remove
+#### POST /api/engines/extensions/stores/drop
 
-- **Body:** `{agent, name, folder?}`
-- **Answer:** `200 {ok: true, name, message?}`
+- **Body:** `{engine, handle, directory?}`
+- **Answer:** `200 {success: true, handle, sentence?}`
 - **Refusals:** 400 `bad_marketplace`
 
-#### POST /v1/agents/plugins/marketplaces/update
+#### POST /api/engines/extensions/stores/refresh
 
-- **Body:** `{agent, name?, folder?, confirmRun?}`. No `name`: all of them. `confirmRun` is Codex's only: there this also
+- **Body:** `{engine, handle?, directory?, confirmRun?}`. No `handle`: all of them. `confirmRun` is Codex's only: there this also
   updates the plugins installed from it.
-- **Answer:** `200 {ok: true}`
+- **Answer:** `200 {success: true}`
 - **Refusals:** 400 `bad_marketplace`; 403 `confirm_run` (Codex)
 
 ### Routes: JSON mode
 
 A paired phone only. Rules: see JSON mode. An older daemon answers 404.
 
-#### GET /v1/agents/raw
+#### GET /api/engines/settings-file
 
-Query: `agent`, `scope`, `folder` (else the home folder). Answers `RawFile`. 400 `bad_scope`, 404 `no_folder`, 409 `not_for_codex`.
+Query: `engine`, `reach`, `directory` (else the home folder). Answers `RawFile`. 400 `bad_scope`, 404 `folder_missing`, 409 `not_for_codex`.
 
-#### POST /v1/agents/raw
+#### POST /api/engines/settings-file
 
-`{agent, scope, folder?, text, expected, confirmRun?}`. Answers `{ok, changed, hash, changes: [{path, take}]}`, `take` being `plain` or `check`. 400 `bad_json`, `not_an_object`, `bad_text` (over 256 KB), `placeholder_unknown`, `bad_scope`. 403 `raw_refused`, `confirm_run`. 409 `file_changed`, `file_is_link`, `file_unreadable`, `file_malformed`, `not_for_codex`. Sends `agent_settings`.
+`{engine, reach, directory?, content, expected, confirmRun?}`. Answers `{success, altered, digest, gitStatus: [{location, accept}]}`, `accept` being `plain` or `trial`. 400 `unparsable_text`, `not_an_object`, `words_wrong` (over 256 KB), `placeholder_unknown`, `bad_scope`. 403 `raw_refused`, `confirm_run`. 409 `file_changed`, `file_is_link`, `file_unreadable`, `file_malformed`, `not_for_codex`. Sends `preferences.changed`.
 
-#### POST /v1/agents/raw/undo
+#### POST /api/engines/settings-file/revert
 
-`{agent, confirmRun?}`. The file as it was before the last save, byte for byte, while it's what that save left. Going back is judged as a change: 403 `confirm_run`, 409 `undo_refused`, `nothing_to_undo`, `file_changed`.
+`{engine, confirmRun?}`. The file as it was before the last save, byte for byte, while it's what that save left. Going back is judged as a change: 403 `confirm_run`, 409 `undo_refused`, `nothing_to_undo`, `file_changed`.
 
 ### Routes: permission rules
 
 A paired device only. Rules: see Permission rules. An older daemon answers 404.
 
-#### GET /v1/agents/rules
+#### GET /api/engines/rule-lists
 
-Query: `agent`. Answers `AgentRules`, a 200 whatever state the file is in.
+Query: `engine`. Answers `AgentRules`, a 200 whatever state the file is in.
 
 ### Routes: agents' environment variables
 
 A paired phone only. Rules: see An agent's environment variables. An older daemon answers 404.
 
-#### GET /v1/agents/env
+#### GET /api/engines/env-vars
 
-Query: `agent`, `folder` (Claude Code; else the home folder). Answers `EnvList`. 404 `no_folder`.
+Query: `engine`, `directory` (Claude Code; else the home folder). Answers `EnvList`. 404 `folder_missing`.
 
-#### POST /v1/agents/env
+#### POST /api/engines/env-vars
 
-`{agent, scope, folder?, name, value | flip: true, expected, confirmRun?}`. `expected`: the file's `hash`, null for a file not there yet. Answers `{ok, name, scope, hash, masked, value?, flag?}`. 400 `bad_name`, `bad_value` (control characters, over 8 KB), `masked_value`, `bad_scope`. 403 `confirm_run`, `env_refused`. 409 `file_changed`, `file_is_link`, `file_malformed`, `file_unreadable`, `unsupported_shape`, `not_a_flag`. Sends `agent_settings`.
+`{engine, reach, directory?, handle, setTo | flip: true, expected, confirmRun?}`. `expected`: the file's `digest`, null for a file not there yet. Answers `{success, handle, reach, digest, isHidden, setTo?, isToggle?}`. 400 `handle_wrong`, `setting_wrong` (control characters, over 8 KB), `masked_value`, `bad_scope`. 403 `confirm_run`, `env_refused`. 409 `file_changed`, `file_is_link`, `file_malformed`, `file_unreadable`, `unsupported_shape`, `not_a_flag`. Sends `preferences.changed`.
 
-#### POST /v1/agents/env/remove
+#### POST /api/engines/env-vars/drop
 
-`{agent, scope, folder?, name, expected, confirmRun?}`. A table left empty goes too. 404 `no_variable`. Otherwise as above.
+`{engine, reach, directory?, handle, expected, confirmRun?}`. A table left empty goes too. 404 `no_variable`. Otherwise as above.
 
-#### POST /v1/agents/env/undo
+#### POST /api/engines/env-vars/revert
 
-`{agent, confirmRun?}`. The last change, one step, while the file is what it left. 403 `confirm_run`. 409 `nothing_to_undo`, `file_changed`, `undo_refused`.
+`{engine, confirmRun?}`. The last change, one step, while the file is what it left. 403 `confirm_run`. 409 `nothing_to_undo`, `file_changed`, `undo_refused`.
 
 ### Routes: agents' skills
 
 The same token rule and the same common refusals as Routes: agents' MCP servers. Rules: see An agent's
 skills.
 
-#### GET /v1/agents/skills
+#### GET /api/engines/abilities
 
-- **Query:** `agent`; `folder` (Claude Code's; none: `home`)
+- **Query:** `engine`; `directory` (Claude Code's; none: `home`)
 - **Body:** none
 - **Answer:** `200 SkillList`
 - **Rules:** Claude Code's asks a process in that folder, under the same care as the status. No answer
   from it is an empty list.
 
-#### POST /v1/agents/skills
+#### POST /api/engines/abilities
 
-- **Body:** `{agent, folder?, name, state}`
-- **Answer:** `200 {ok: true, name, state}`. Goes out as `{t:"agent_settings", agent}`.
-- **Refusals:** 400 `bad_skill`, `bad_state` (not one of that agent's `states`)
+- **Body:** `{engine, directory?, handle, condition}`
+- **Answer:** `200 {success: true, handle, condition}`. Goes out as `{topic:"preferences.changed", engine}`.
+- **Refusals:** 400 `bad_skill`, `bad_state` (not one of that agent's `conditions`)
 
 ### Routes: updating an agent
 
-A paired phone only, each of them: anything else is 401 `unauthorized`. An older server answers 404 `not_found`, and the app says to update the server first. 400 `bad_agent` on any but `claude` and `codex`. Rules: see Updating an agent.
+A paired phone only, each of them: anything else is 401 `not_signed`. An older server answers 404 `nothing_there`, and the app says to update the server first. 400 `unknown_engine` on any but `claude` and `codex`. Rules: see Updating an agent.
 
-#### GET /v1/agents/version
+#### GET /api/engines/release
 
-- **Query:** `agent`
+- **Query:** `engine`
 - **Answer:** `200 AgentVersion`
 - **Rules:** runs `--version` and asks nobody outside the server.
 
-#### POST /v1/agents/version/check
+#### POST /api/engines/release/look
 
-- **Body:** `{agent}`
+- **Body:** `{engine}`
 - **Answer:** `200 AgentVersion`
-- **Rules:** no confirm: it installs nothing. Within 5 minutes of the last one it answers from that one. Not installed answers `installed: false`.
+- **Rules:** no confirm: it installs nothing. Within 5 minutes of the last one it answers from that one. Not installed answers `present: false`.
 
-#### POST /v1/agents/version/update
+#### POST /api/engines/release/upgrade
 
-- **Body:** `{agent, confirmRun}`. Nothing else is read: the command is the daemon's.
-- **Answer:** `200 AgentVersion`, at once, with `job.state: "running"`
-- **Refusals:** 403 `confirm_run`; 409 `no_claude` or `no_codex`, `update_running`, `check_first`, `cant_update` (with `command`)
+- **Body:** `{engine, confirmRun}`. Nothing else is read: the command is the daemon's.
+- **Answer:** `200 AgentVersion`, at once, with `chore.condition: "in_flight"`
+- **Refusals:** 403 `confirm_run`; 409 `claude_missing` or `codex_missing`, `upgrade_under_way`, `check_first`, `cant_update` (with `invocation`)
 
 ### Routes: Claude Code's status
 
-A paired phone only, each of them: anything else is 401 `unauthorized`. An older server answers 404 `not_found`, and the app
-says to update the server. 400 `bad_agent` on any `agent` but `claude`: Codex has no `/status`. Rules: see Claude Code's status.
+A paired phone only, each of them: anything else is 401 `not_signed`. An older server answers 404 `nothing_there`, and the app
+says to update the server. 400 `unknown_engine` on any `engine` but `claude`: Codex has no `/status`. Rules: see Claude Code's status.
 
-#### GET /v1/agents/status
+#### GET /api/engines/health-report
 
-- **Query:** `agent` (`claude`; may be left out)
+- **Query:** `engine` (`claude`; may be left out)
 - **Answer:** `200 ClaudeStatus`
 - **Rules:** answers from a read younger than 5 minutes (a failed one: 1 minute), else reads now and answers when it's done
-  (about 6 s; at most about a minute). No Claude Code: `installed: false`, and nothing runs.
+  (about 6 s; at most about a minute). No Claude Code: `present: false`, and nothing runs.
 
-#### POST /v1/agents/status/read
+#### POST /api/engines/health-report/refresh
 
-- **Body:** `{agent}`
+- **Body:** `{engine}`
 - **Answer:** `200 ClaudeStatus`
 - **Rules:** reads now, unless a read is running (it answers with that one) or the last began under 5 seconds ago.
 
@@ -3274,38 +3347,38 @@ says to update the server. 400 `bad_agent` on any `agent` but `claude`: Codex ha
 
 A file path has to be one that a client may browse (see Files: the projects folder and, when Browse
 outside projects is on, sessions' own folders inside the home folder) or one of this device's
-attachments. Any other path gives 403 `outside_projects`, or `locked_folder` for a key place. There
-are two exceptions, both only for `GET /v1/file` without `download=1`; they are described under
-Files, "Agents' plans" and "A session's pictures".
+attachments. Any other path gives 403 `beyond_workspaces`, or `folder_shut` for a key place. There
+are two exceptions, both only for `GET /api/document` without `download=1`; they are described
+under Files, "Agents' plans" and "A session's pictures".
 
-#### GET /v1/files
+#### GET /api/listing
 
-- **Query:** `path` (a full folder path; none: the projects folder)
+- **Query:** `location` (a full folder path; none: the projects folder)
 - **Body:** none
 - **Answer:** `200 Listing`
 - **Refusals:** see Files, "Errors".
-- **Rules:** up to 2,000 entries, folders before files (`truncated`, `total`). The folder is read
+- **Rules:** up to 2,000 entries, folders before files (`cutShort`, `count`). The folder is read
   away from the daemon's main thread, so a folder of 50,000 files doesn't hold up approvals or
   health checks.
 
-#### GET /v1/folders
+#### GET /api/directories
 
-- **Query:** `path` (a full path, `~` or `~/…`; none: the home folder); `hidden=1` (include
+- **Query:** `location` (a full path, `~` or `~/…`; none: the home folder); `dotfiles=1` (include
   dot-folders)
 - **Body:** none
 - **Answer:** `200 Folders`
-- **Refusals:** 400 `bad_path` (not a full path), `not_a_dir`; 403 `outside_projects` (with
-  `projectsRoot` and `setting: "browseOutsideProjects"`), `locked_folder`, `mac_privacy`,
-  `unreadable`; 404 `not_found`
+- **Refusals:** 400 `location_wrong` (not a full path), `not_a_dir`; 403 `beyond_workspaces` (with
+  `workspacesBase` and `preference: "browseOutsideProjects"`), `folder_shut`, `computer_privacy`,
+  `cannot_read`; 404 `nothing_there`
 - **Rules:** see Files, "The folder browser".
 
-#### GET /v1/file
+#### GET /api/document
 
-- **Query:** `path` (a full file path, or `~/…` for one in the home folder, since 2026-11-09; an
+- **Query:** `location` (a full file path, or `~/…` for one in the home folder, since 2026-11-09; an
   older server judges `~/…` as written, so it's refused); `download=1` (to save rather than view)
 - **Body:** none
 - **Answer:** `200` the file's bytes with its Content-Type, or `206` for a `Range`
-- **Refusals:** see Files, "Errors"; 416 with `Content-Range: bytes */<size>` for a range past its
+- **Refusals:** see Files, "Errors"; 416 with `Content-Range: length */<byteCount>` for a range past its
   end
 - **Rules:** for viewing, up to 20 MB (30 MB for the client's own attachment), with
   `Content-Disposition: inline`. With `download=1`, up to 500 MB, streamed, with
@@ -3314,51 +3387,51 @@ Files, "Agents' plans" and "A session's pictures".
   `Range: bytes=…` gets 206, so an interrupted download can resume. With `If-Range` (the `ETag` or
   `Last-Modified`), a file that has changed since is sent whole.
 
-#### HEAD /v1/file
+#### HEAD /api/document
 
-- **Query:** as `GET /v1/file`
+- **Query:** as `GET /api/document`
 - **Body:** none
 - **Answer:** the headers `GET` would send, no body (the size before a big download on mobile data)
-- **Refusals:** as `GET /v1/file`
+- **Refusals:** as `GET /api/document`
 
-#### GET /v1/mac/files
+#### GET /api/computer/browsing
 
 - **Body:** none
-- **Answer:** `200 {files: {browseOutsideProjects: boolean}}`
+- **Answer:** `200 {browsing: {openBeyondWorkspaces: boolean}}`
 - **Rules:** see Files, "The setting".
 
-#### POST /v1/mac/files
+#### POST /api/computer/browsing
 
-- **Body:** `{browseOutsideProjects: boolean}`
-- **Answer:** `200 {files: {browseOutsideProjects: boolean}}`
-- **Refusals:** 400 `bad_value`
-- **Rules:** saved, and goes out at once as `{t:"files"}`, then a `{t:"session"}` for each session
-  whose `browsable` changed. See Files, "The setting".
+- **Body:** `{openBeyondWorkspaces: boolean}`
+- **Answer:** `200 {browsing: {openBeyondWorkspaces: boolean}}`
+- **Refusals:** 400 `setting_wrong`
+- **Rules:** saved, and goes out at once as `{topic:"browsing.changed"}`, then a `{topic:"chat.changed"}` for each session
+  whose `canOpenFolder` changed. See Files, "The setting".
 
-#### POST /v1/attachments
+#### POST /api/uploads
 
-- **Query:** `name` (the file's name; none: `file`)
+- **Query:** `handle` (the file's name; none: `file`)
 - **Body:** the file's bytes, any Content-Type, at most 30 MB
-- **Answer:** `200 {attachment: Attachment}`
-- **Refusals:** 400 `empty_file`; 400 `aborted` (the upload stopped); 413 `too_large`
+- **Answer:** `200 {upload: Attachment}`
+- **Refusals:** 400 `file_blank`; 400 `called_off` (the upload stopped); 413 `oversized`
 - **Rules:** see Attachments.
 
-#### POST /v1/client-logs
+#### POST /api/phone-logs
 
 - **Body:** a client's debug log as text, `Content-Type: text/plain`, at most 6 MB. No query or header
   says anything about where it goes.
-- **Answer:** `200 {log: {path, name, size, at}}`: where this server kept it
-- **Refusals:** 400 `empty_log`; 400 `aborted` (the upload stopped); 401 `unauthorized` (not a paired
-  device, the admin token included); 413 `too_large`; 415 `not_text`; 429 `too_many_logs`, with
-  `retryAfterSeconds`
+- **Answer:** `200 {journal: {location, handle, byteCount, moment}}`: where this server kept it
+- **Refusals:** 400 `empty_log`; 400 `called_off` (the upload stopped); 401 `not_signed` (not a paired
+  device, the admin token included); 413 `oversized`; 415 `binary_file`; 429 `too_many_logs`, with
+  `waitSeconds`
 - **Rules:** see Client logs. There is no route that reads one back.
 
-#### POST /v1/preview
+#### POST /api/share-link
 
-- **Body:** `{path}` or `{port}`
-- **Answer:** `200 {url}`: a signed URL, valid for 12 hours
-- **Refusals:** for `path`: 403 `outside_projects` (also a folder too broad to share, such as the
-  home folder), 403 `secret_file`, 404 `not_found`. For `port`: 400 `preview` (not 1–65535, or one
+- **Body:** `{location}` or `{listenOn}`
+- **Answer:** `200 {link}`: a signed URL, valid for 12 hours
+- **Refusals:** for `location`: 403 `beyond_workspaces` (also a folder too broad to share, such as the
+  home folder), 403 `private_file`, 404 `nothing_there`. For `listenOn`: 400 `share_link_refused` (not 1–65535, or one
   of the daemon's own loopback ports)
 - **Rules:** see Artifacts and previews.
 
@@ -3372,83 +3445,83 @@ Files, "Agents' plans" and "A session's pictures".
   `too_large` past 200 MB; 502 (plain text) when nothing answers on a `{port}` preview's port
 - **Rules:** see Artifacts and previews.
 
-#### GET /v1/sessions/{id}/changes
+#### GET /api/chats/{chat}/git-status
 
-- **Query:** `all=1` (the whole working tree, whatever this session touched)
+- **Query:** `everything=1` (the whole working tree, whatever this session touched)
 - **Body:** none
-- **Answer:** `200 {changes: Changes}`
-- **Refusals:** 404 `no_session`
+- **Answer:** `200 {gitStatus: Changes}`
+- **Refusals:** 404 `chat_missing`
 - **Rules:** see What changed.
 
-#### GET /v1/sessions/{id}/changes/diff
+#### GET /api/chats/{chat}/git-status/patch
 
-- **Query:** `path` (relative to the session's folder)
+- **Query:** `location` (relative to the session's folder)
 - **Body:** none
 - **Answer:** `200 FileDiff`
-- **Refusals:** 400 `bad_path`; 403 `outside` (a path or link leading out of the folder), `secret`;
-  404 `no_session`, `no_folder` (the folder is gone), `no_git`, `unchanged` (the file has no
-  changes); 500 `git_failed`
+- **Refusals:** 400 `location_wrong`; 403 `beyond_reach` (a path or link leading out of the folder), `private`;
+  404 `chat_missing`, `folder_missing` (the folder is gone), `no_git`, `as_before` (the file has no
+  changes); 500 `git_broke`
 - **Rules:** see What changed.
 
 ### Routes: activity and history search
 
-#### GET /v2/activity
+#### GET /api/stats
 
-- **Query:** `period`: `day`, `week`, `month`, `year` or `lifetime`. No `period`: `week`.
+- **Query:** `span`: `today`, `last7`, `last30`, `sinceJanuary` or `lifetime`. No `span`: `last7`.
 - **Body:** none.
 - **Answer:** `200 ActivityReport` (see Activity).
 - **Refusals:** 400 `bad_period` (any other value).
 
-#### GET /v1/history/search
+#### GET /api/past/find
 
-- **Query:** `q`: the words.
+- **Query:** `find`: the words.
 - **Body:** none.
-- **Answer:** `200 {results: SearchHit[], partial: boolean}`: the sessions whose conversations have
+- **Answer:** `200 {hits: SearchHit[], incomplete: boolean}`: the sessions whose conversations have
   every word of `q` inside, newest first, 50 at most.
 - **Refusals:** 400 `bad_query` (fewer than 2 characters once trimmed, or more than 200).
 - **Rules:** see History search. An older daemon answers 404.
 
 ### Routes: the server's own update
 
-#### GET /v1/mac/update
+#### GET /api/computer/upgrade
 
 - **Body:** none.
-- **Answer:** `200 {update: ServerUpdate}`. See The server's own update.
+- **Answer:** `200 {upgrade: ServerUpdate}`. See The server's own update.
 
-#### POST /v1/mac/update
+#### POST /api/computer/upgrade
 
-- **Body:** `{autoUpdate: boolean}`
-- **Answer:** `200 {update: ServerUpdate}`
-- **Refusals:** 400 `bad_value`.
-- **Rules:** saved at once. Turned on, the releases are looked at now. Goes out as `update`.
+- **Body:** `{selfUpgrade: boolean}`
+- **Answer:** `200 {upgrade: ServerUpdate}`
+- **Refusals:** 400 `setting_wrong`.
+- **Rules:** saved at once. Turned on, the releases are looked at now. Goes out as `upgrade.changed`.
 
 ### Routes: the server's debug log
 
-#### GET /v1/mac/debug
+#### GET /api/computer/tracing
 
 - **Body:** none.
-- **Answer:** `200 {debug: ServerDebug}`. See The server's debug log.
+- **Answer:** `200 {tracing: ServerDebug}`. See The server's debug log.
 
-#### POST /v1/mac/debug
+#### POST /api/computer/tracing
 
-- **Body:** `{on: boolean}`
-- **Answer:** `200 {debug: ServerDebug}`
-- **Refusals:** 400 `bad_value`.
+- **Body:** `{engaged: boolean}`
+- **Answer:** `200 {tracing: ServerDebug}`
+- **Refusals:** 400 `setting_wrong`.
 - **Rules:** at once, and kept. On is for 24 hours from now, also when it was on already. Goes out as
-  `debug`. No route reads the log itself.
+  `tracing.changed`. No route reads the log itself.
 
 ### Routes: Mac-only
 
-There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"battery"}`.
-`/v1/mac/files` and `/v1/mac/update` work on Linux too and are under their own areas.
+There is no battery route: the battery comes in `Snapshot.computer.power` and `{topic:"power.changed"}`.
+`/api/computer/browsing` and `/api/computer/upgrade` work on Linux too and are under their own areas.
 
 ### Local API
 
 `http://127.0.0.1:47322`, with `Authorization: Bearer <admin token>`. The admin token is in
 `<support>/admin-token` (0600); the `hypernova` command reads it.
 
-- Every route of the phone API (`/v1/*`) answers here too with the admin token. On such a request
-  `who` and `by` values say `mac`.
+- Every route of the phone API (`/api/*`) answers here too with the admin token. On such a request
+  `who` and `actor` values say `mac`.
 - `/hooks/<secret>` takes the hook secret in its path instead (see Hooks).
 - `/qa` takes its key or the admin token (see below).
 
@@ -3507,10 +3580,10 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 | `lanAccess` | Starts or stops the LAN listener at once |
 | `browseOutsideProjects` | See Files, The setting. Every client hears of it, with the sessions it opens or closes |
 | `codex` | Turns Codex on or off for Hypernova, together with the shell's `codex` function (see Codex). |
-| `claudeAgents` | Sessions in `claude agents`, as `POST /v1/claude`. Every client hears `claude` |
-| `loginContinue` | Sessions the lost login stopped carry on by themselves once it's back, as `POST /v1/claude`. Every client hears `claude` |
+| `claudeAgents` | Sessions in `claude agents`, as `POST /api/claude-engine`. Every client hears `claude.changed` |
+| `loginContinue` | Sessions the lost login stopped carry on by themselves once it's back, as `POST /api/claude-engine`. Every client hears `claude.changed` |
 | `releaseCheck` | The app's GitHub releases (see The app update, "Where the offered APK comes from"). Turned on, a look now |
-| `autoUpdate` | The server updating itself, on unless set to false (see The server's own update; `hypernova auto-update`). Turned on, a look now; every client hears `update` |
+| `autoUpdate` | The server updating itself, on unless set to false (see The server's own update; `hypernova auto-update`). Turned on, a look now; every client hears `upgrade.changed` |
 
 - **Answer:** `200` the settings.
 
@@ -3591,58 +3664,58 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 
 ### Live feed
 
-`GET /v1/ws`: the server pushes everything, and there are no subscriptions. Messages are JSON
-objects with a `t` field. On the WebSocket's auth, see Transport and auth.
+`GET /api/live`: the server pushes everything, and there are no subscriptions. Messages are JSON
+objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
 
-- **Auth:** a device token, by header or `?token=`. The admin token works over a direct loopback.
+- **Auth:** a device token, by header or `?secret=`. The admin token works over a direct loopback.
   Anything else gets a plain 401 on the upgrade. On the LAN listener the certificate must be a certified
   device's, and the token that device's own.
-- **First message:** always `snapshot`.
-- **Keep-alive:** `ping` every 25 s. The Android app calls a socket that has been silent for 70 s
+- **First message:** always `overview.full`.
+- **Keep-alive:** `beat.sent` every 25 s. The Android app calls a socket that has been silent for 70 s
   dead.
-- **Reconnecting:** a client gets a fresh `snapshot` each time. The Android app tries once at once,
+- **Reconnecting:** a client gets a fresh `overview.full` each time. The Android app tries once at once,
   then every 30 s (27 to 30 s with its spread: `data/Retry.kt`).
 - **Close codes:** 4001 `unpaired` (the device was forgotten); 4002 `certificate replaced`
   (reconnect with the new certificate).
 - **Who counts:** every feed is in `connectedClients`.
 
-#### `{t:"snapshot"}`
+#### `{topic:"overview.full"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"snapshot", snapshot: Snapshot}`
+- **Shape:** `{topic:"overview.full", overview: Snapshot}`
 - **When:** right after connecting, always the first message.
 
-#### `{t:"ping"}`
+#### `{topic:"beat.sent"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"ping"}`
+- **Shape:** `{topic:"beat.sent"}`
 - **When:** every 25 s.
 
-#### `{t:"pong"}`
+#### `{topic:"beat.returned"}`
 
 - **Direction:** client → daemon
-- **Shape:** `{t:"pong"}`
-- **When:** the Android app answers each `ping`. The daemon reads nothing from it, so a client may
+- **Shape:** `{topic:"beat.returned"}`
+- **When:** the Android app answers each `beat.sent`. The daemon reads nothing from it, so a client may
   leave it out.
 
-#### `{t:"devices"}`
+#### `{topic:"phones.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"devices"}`, nothing else in it.
+- **Shape:** `{topic:"phones.changed"}`, nothing else in it.
 - **When:** a device paired.
 
-#### `{t:"lan"}`
+#### `{topic:"local_net.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"lan", lan: {port, addresses, fingerprint} | null}`. No `deviceCert`: it didn't
+- **Shape:** `{topic:"local_net.changed", localNet: {listenOn, ips, certHash} | null}`. No `hasDeviceCertificate`: it didn't
   change.
 - **When:** the server's private addresses changed (they're re-read every 5 s, so a change shows
   within that), or the LAN listener was turned on or off. See Local network (direct HTTPS).
 
-#### `{t:"app"}`
+#### `{topic:"latest_apk.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"app", app: {versionCode, versionName} | null}`, as `Snapshot.mac.app` would say it
+- **Shape:** `{topic:"latest_apk.changed", latestApk: {build, release} | null}`, as `Snapshot.computer.latestApk` would say it
   now.
 - **When:** the APK the server hands out changed (a GitHub release fetched, an admin's APK, a dev
   build, or none any more). Looked at every 5 s and at once after a release is fetched; said only
@@ -3650,23 +3723,23 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Client:** updates its offer without reconnecting (see The app update). An older app ignores it
   and keeps the offer it read at connect.
 
-#### `{t:"update"}`
+#### `{topic:"upgrade.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"update", update: ServerUpdate}`
+- **Shape:** `{topic:"upgrade.changed", upgrade: ServerUpdate}`
 - **When:** the server's own update changed: the setting turned on or off, its install begun, a try
   that failed (see The server's own update). An older app ignores it.
 
-#### `{t:"debug"}`
+#### `{topic:"tracing.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"debug", debug: ServerDebug}`
+- **Shape:** `{topic:"tracing.changed", tracing: ServerDebug}`
 - **When:** the server's debug log was turned on or off from anywhere, or ran out. An older app ignores it.
 
-#### `{t:"agent_settings"}`
+#### `{topic:"preferences.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"agent_settings", agent}`, with `agent` `"claude"` or `"codex"`. The values don't
+- **Shape:** `{topic:"preferences.changed", engine}`, with `engine` `"claude"` or `"codex"`. The values don't
   travel here.
 - **When:** a phone changed or undid one of that agent's settings (see Agent settings), or called a
   route that changes its MCP servers, plugins or skills (see An agent's MCP servers, An agent's plugins,
@@ -3675,200 +3748,211 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 ### Messages: sessions and events
 
-#### `{t:"session"}`
+#### `{topic:"chat.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"session", session: Session}`
+- **Shape:** `{topic:"chat.changed", chat: Session}`
 - **When:** A session was added or changed. A session that ends comes as this message with
-  `state: "ended"`.
+  `condition: "over"`.
 
-#### `{t:"session.removed"}`
+#### `{topic:"chat.gone"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"session.removed", id, replacedBy?: string}`
+- **Shape:** `{topic:"chat.gone", ref, replacedBy?: string}`
 - **When:** A session that no longer exists anywhere (a Codex thread `codex delete` took, a shell job
   that left `claude agents`; an older daemon: one deleted from the menu), or, with `replacedBy`, one a
-  rewind replaced (see Rewind). Removed from the menu it's a `{t:"session"}`, ended.
+  rewind replaced (see Rewind). Removed from the menu it's a `{topic:"chat.changed"}`, ended.
 - **Client:** With `replacedBy`, what names the old id goes to that one.
 
-#### `{t:"job.died"}`
+#### `{topic:"job.died"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"job.died", sessionId, job, reason: string | null, at}`
+- **Shape:** `{topic:"job.died", chatRef, chore, cause: string | null, moment}`
 - **When:** A `claude agents` job died (a crash, an error exit, its process gone mid-turn, an API
-  error that ended it), once per death. Its `session` (with `died`) comes first. `reason` is Claude
-  Code's, masked, at most 120 characters; `at` epoch ms. See Session menu, "A job that died".
+  error that ended it), once per death. Its `chat.changed` (with `died`) comes first. `cause` is Claude
+  Code's, masked, at most 120 characters; `moment` epoch ms. See Session menu, "A job that died".
 - **Client:** A client that doesn't know it ignores it.
 
-#### `{t:"event"}`
+#### `{topic:"post.added"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"event", sessionId, event: Event}`
-- **When:** an event is new or has changed. A later event that carries the same `id`
+- **Shape:** `{topic:"post.added", chatRef, post: Event}`
+- **When:** an event is new or has changed. A later event that carries the same `ref`
   supersedes the earlier version. While streaming, `assistant` text gets longer; after a command's
-  skill body has been read, that command's event is sent once more with `command.kind: "skill"`.
+  skill body has been read, that command's event is sent once more with
+  `slashCall.category: "ability"`.
 
-#### `{t:"event.removed"}`
+#### `{topic:"post.gone"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"event.removed", sessionId, id}`
+- **Shape:** `{topic:"post.gone", chatRef, ref}`
 - **When:** An event the daemon made is taken back (the notice that an ask is waiting in the
-  terminal, once it's answered; see Approvals). Gone from `events` too.
+  terminal, once it's answered; see Approvals). Gone from `posts` too.
 - **Client:** A client that doesn't know it keeps the event until it loads the session again.
 
 ### Messages: projects and providers
 
-#### `{t:"projects"}`
+#### `{topic:"workspaces.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"projects", projects: Project[]}`
+- **Shape:** `{topic:"workspaces.changed", workspaces: Project[]}`
 - **When:** A project was created.
 
-#### `{t:"providers"}`
+#### `{topic:"backends.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"providers", providers: Provider[]}`
+- **Shape:** `{topic:"backends.changed", backends: Provider[]}`
 - **When:** A provider was saved or deleted, or its status or balance changed.
 
 ### Messages: usage and account
 
-#### `{t:"usage"}`
+#### `{topic:"allowance.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"usage", usage: Usage}`
+- **Shape:** `{topic:"allowance.changed", allowance: Usage}`
 - **When:** the usage changed: a status line's reading, a look of the usage probe, a limit. See
   Per-model weeks.
 
-#### `{t:"account"}`
+#### `{topic:"identity.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"account", account: Account}`
+- **Shape:** `{topic:"identity.changed", identity: Account}`
 - **When:** the account changed, once per change, however many sessions brought it. See Account.
-- **Client:** notifies once per `since`.
+- **Client:** notifies once per `beganTime`.
 
-#### `{t:"claude"}`
+#### `{topic:"claude.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"claude", claude}` (as the snapshot's `claude` says it)
+- **Shape:** `{topic:"claude.changed", claude}` (as the snapshot's `claude` says it)
 - **When:** sessions in `claude agents`, or carrying on after signing in, were turned on or off
-  (`POST /v1/claude`, or `POST /local/settings {claudeAgents, loginContinue}`); and when its `update`
+  (`POST /api/claude-engine`, or `POST /local/settings {claudeAgents, loginContinue}`); and when its `upgrade`
   changed: a check found a newer version, an update started or ended, or Claude Code updated itself
   (see Updating an agent).
 
-#### `{t:"codex"}`
+#### `{topic:"codex.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"codex", codex: Codex | null}`
+- **Shape:** `{topic:"codex.changed", codex: Codex | null}`
 - **When:** something about Codex changed: it was switched on or off, connected or disconnected,
   or its account or usage windows changed. Sent once for each change; a window that resets is
-  reported at that moment. Also sent when its `update` changed, as with `{t:"claude"}`. See Codex
-  (a second agent).
+  reported at that moment. Also sent when its `upgrade` changed, as with
+  `{topic:"claude.changed"}`. See Codex (a second agent).
 
 ### Messages: Mac-only
 
-#### `{t:"battery"}`
+#### `{topic:"power.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"battery", battery: Battery | null}`
-- **When:** the Mac's battery percentage moved by 1 or more, `charging` or `onAC` changed, or a
+- **Shape:** `{topic:"power.changed", power: Battery | null}`
+- **When:** the Mac's battery percentage moved by 1 or more, `plugged` or `onMains` changed, or a
   battery appeared or went away. A change in the minutes left, on its own, sends nothing; the
   snapshot holds the latest value. See Battery.
 
 ### Messages: waiting messages
 
-#### `{t:"note"}`
+#### `{topic:"notice.raised"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"note", note: Note}`
+- **Shape:** `{topic:"notice.raised", notice: Note}`
 - **When:** a waiting message can't go (held or failed): a banner in the open app, else a notification (see Deferred messages).
 
-#### `{t:"deferred"}`
+#### `{topic:"later.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"deferred", items: Deferred[]}`
-- **When:** any deferred message changed; `items` is the whole list.
+- **Shape:** `{topic:"later.changed", scheduled: Deferred[]}`
+- **When:** any deferred message changed; `scheduled` is the whole list.
 
 ### Messages: approvals
 
-#### `{t:"approval"}`
+#### `{topic:"permit.opened"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"approval", approval: Approval}`
-- **When:** a new approval request. Also in `Snapshot.approvals`.
+- **Shape:** `{topic:"permit.opened", permit: Approval}`
+- **When:** a new approval request. Also in `Snapshot.permits`.
 
-#### `{t:"approval.resolved"}`
+#### `{topic:"permit.settled"}`
 
 - **Direction:** daemon → client
 - **Shape:**
-  `{t:"approval.resolved", id, sessionId, decision: "allow" | "deny" | "unknown", by: "phone" | "mac" | "terminal" | "timeout"}`
-- **When:** an approval stopped waiting. `by: "phone"` a paired device answered, `"mac"` the admin
-  token. `by: "terminal"`: it was answered in the terminal, and the daemon can't tell how, so
-  `decision` is `"unknown"`. `by: "timeout"`: nobody answered for 10 minutes: `decision` is
-  `"unknown"` for an ask handed back to Claude Code's dialog, `"deny"` for Codex.
+  `{topic:"permit.settled", ref, chatRef, verdict: "grant" | "refuse" | "unknown", actor: "handset" | "mac" | "terminal" | "timeout"}`
+- **When:** an approval stopped waiting. `actor: "handset"` a paired device answered, `"mac"` the admin
+  token. `actor: "terminal"`: it was answered in the terminal, and the daemon can't tell how, so
+  `verdict` is `"unknown"`. `actor: "timeout"`: nobody answered for 10 minutes: `verdict` is
+  `"unknown"` for an ask handed back to Claude Code's dialog, `"refuse"` for Codex.
 
 ### Messages: agents
 
-#### `{t:"agent"}`
+#### `{topic:"worker.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"agent", agent: Agent}`
-- **When:** an agent began or changed (the same `id` supersedes). Status changes are sent at once;
+- **Shape:** `{topic:"worker.changed", worker: Agent}`
+- **When:** an agent began or changed (the same `ref` supersedes). Status changes are sent at once;
   what an agent is doing and its tokens are sent at most once a second per session.
 - **Client:** a client that doesn't know it ignores it. `superseded: true`: a retried workflow
   step's earlier attempt, taken off the board (see Agents and workflows, "Retries and runs started
   again").
 
-#### `{t:"workflow"}`
+#### `{topic:"pipeline.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"workflow", workflow: Workflow}`
-- **When:** a workflow started or changed (same `id` replaces), at the same pace as `agent`.
+- **Shape:** `{topic:"pipeline.changed", pipeline: Workflow}`
+- **When:** a workflow started or changed (same `ref` replaces), at the same pace as `worker.changed`.
 - **Client:** a client that doesn't know it ignores it.
 
-#### `{t:"shell"}`
+#### `{topic:"process.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"shell", shell: Shell}`
-- **When:** a background command started or changed (same `id` replaces). See Background commands.
+- **Shape:** `{topic:"process.changed", process: Shell}`
+- **When:** a background command started or changed (same `ref` replaces). See Background commands.
 - **Client:** a client that doesn't know it ignores it.
 
 ### Messages: files
 
-#### `{t:"files"}`
+#### `{topic:"browsing.changed"}`
 
 - **Direction:** daemon → client
-- **Shape:** `{t:"files", files: {browseOutsideProjects: boolean}}`
+- **Shape:** `{topic:"browsing.changed", browsing: {openBeyondWorkspaces: boolean}}`
 - **When:** Browse outside projects was switched on or off (see Files, "The setting"). Every
-  session whose `browsable` changed is then sent as a `{t:"session"}`.
+  session whose `canOpenFolder` changed is then sent as a `{topic:"chat.changed"}`.
 
 ### Terminal socket
 
-`GET /v1/terms/{termId}/ws?ticket=…&cols=…&rows=…`, the `url` from
-`POST /v1/sessions/{id}/terminal`, on the route in use. See Shared terminals for the rules.
+`GET /api/ttys/{tty}/live?pass=…&width=…&height=…`, the `url` from
+`POST /api/chats/{chat}/tty`, on the route in use. See Shared terminals for the rules.
 
 - **Auth:** the ticket: single-use, one minute, tied to the device that asked. No bearer token. Over
   the LAN listener the ticket must be the certified device's own. A bad one gets a plain 401 on the
   upgrade.
-- **`cols`, `rows`:** the view's size; 60 and 30 when absent.
+- **`width`, `height`:** the view's size; 60 and 30 when absent.
 - **Frames:** binary frames are terminal bytes both ways, keystrokes from the client. Text frames
   are JSON.
 - **Close codes:** 1000 `ended` (the terminal ended); 1011 `unavailable` (the holder can't be
   reached); 4001 `unpaired`; 4002 `certificate replaced`; 4008 `behind` (the client fell 8 MB
   behind: reconnect for a fresh snapshot).
-- **From the client,** only `resize` and `scroll` pass; other text frames are dropped.
-- **From the holder,** its own JSON messages pass on as they are, but a `moved` with a `to`: the
-  relay follows to that holder, and the client just gets the new `hello` and `snapshot`.
+- **From the client,** `{topic:"tty.sized", width, height}` and `{topic:"scroll", data}` pass
+  through and reach the holder as its `resize` and its keys. Binary frames (typing) pass as they
+  are; any other text frame is dropped.
+- **From the holder,** each of its JSON messages reaches the client with its `t` renamed to
+  `topic`. The tags `hello`, `state`, `snapshot`, `exit`, `moved`, `resize` and `scroll` become
+  `tty.opened`, `tty.status`, `tty.screen`, `tty.closed`, `tty.relocated`, `tty.sized` and
+  `scroll`. In those messages, `cols`, `rows`, `title`, `phone` and `code` become `width`,
+  `height`, `heading`, `handsetCols` and `exitStatus`, and every other key passes unchanged. A
+  message with any other tag has only its `t` renamed. When a `tty.relocated` carries a `to`, the
+  relay follows it to that holder, and the client only receives the new `tty.opened` and
+  `tty.screen`.
+- **The holders' own socket** keeps its names (`daemon/src/terms/holders/`), so a holder that an
+  earlier version of the daemon started can still be taken over.
 
-#### `{t:"resize"}`
+#### `{topic:"tty.sized"}`
 
 - **Direction:** client → holder
-- **Shape:** `{t:"resize", cols, rows}`
+- **Shape:** `{topic:"tty.sized", width, height}`
 - **Client:** taking the size follows Shared terminals, "Size".
 
-#### `{t:"scroll"}`
+#### `{topic:"scroll"}`
 
 - **Direction:** client → daemon
-- **Shape:** `{t:"scroll", data}`. `data`: up to 4096 characters of mouse-wheel turns as SGR reports
+- **Shape:** `{topic:"scroll", data}`. `data`: up to 4096 characters of mouse-wheel turns as SGR reports
   (buttons 64 to 95), PgUp, PgDn or Ctrl+End, and nothing else; anything more is dropped.
 - **When:** a finger scrolling an app that keeps its own history (Claude Code's fullscreen view, in
   the alternate screen). In the normal screen a client scrolls its own copy of the history and sends
@@ -3876,39 +3960,39 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Client:** it reaches the holder as `keys`, so scrolling doesn't take the terminal's size as
   typing does.
 
-#### `{t:"hello"}`
+#### `{topic:"tty.opened"}`
 
 - **Direction:** holder → client
 - **Shape:**
-  `{t:"hello", v: 1, id, caps: ["replace", "mode", "queued", "unqueue"], unicode, cols, rows, title, childPid, tty, phone, started, sessionId?}`
-- **When:** on joining, before `snapshot`.
+  `{topic:"tty.opened", v: 1, id, caps: ["replace", "mode", "queued", "unqueue"], unicode, width, height, heading, childPid, tty, handsetCols, started, sessionId?}`
+- **When:** on joining, before `tty.screen`.
 - **Client:** takes the width rules of `unicode` before it draws the snapshot (see Shared terminals,
   Widths).
 
-#### `{t:"state"}`
+#### `{topic:"tty.status"}`
 
 - **Direction:** holder → client
-- **Shape:** `{t:"state", cols, rows, title, childPid, tty, phone, started, sessionId?}`
+- **Shape:** `{topic:"tty.status", width, height, heading, childPid, tty, handsetCols, started, sessionId?}`
 - **When:** any of those changed.
 
-#### `{t:"snapshot"}` (terminal)
+#### `{topic:"tty.screen"}` (terminal)
 
 - **Direction:** holder → client
-- **Shape:** `{t:"snapshot", data}`: the screen and scrollback, serialized, before any newer output.
+- **Shape:** `{topic:"tty.screen", data}`: the screen and scrollback, serialized, before any newer output.
   Scrollback is 2000 lines for a phone, 5000 for others.
-- **When:** after `hello`, when the client asked for it. The relay always does.
+- **When:** after `tty.opened`, when the client asked for it. The relay always does.
 
-#### `{t:"moved"}`
+#### `{topic:"tty.relocated"}`
 
 - **Direction:** holder → client
-- **Shape:** `{t:"moved", to: string | null, text: string | null}`
+- **Shape:** `{topic:"tty.relocated", to: string | null, text: string | null}`
 - **When:** the conversation went on in holder `to` (see Switching agents). With a `to` the relay
   handles it, as above; with `to` null, show `text` and close.
 
-#### `{t:"exit"}`
+#### `{topic:"tty.closed"}`
 
 - **Direction:** holder → client
-- **Shape:** `{t:"exit", code, signal, note?, fallback?, text?}`
+- **Shape:** `{topic:"tty.closed", exitStatus, signal, note?, fallback?, text?}`
 - **When:** the child process exited. `fallback`: claude never started, so `hn run` falls back to
   plain claude. `text` goes to the control client only: the screen as claude left it, after its
   final output has been drawn, with wrapped lines joined.
@@ -3927,7 +4011,7 @@ now. Clients reach it only through the daemon: see Terminal socket.
 
 #### Phone view
 
-- **Opening:** the client takes a ticket from `POST /v1/sessions/{id}/terminal` and connects
+- **Opening:** the client takes a ticket from `POST /api/chats/{chat}/tty` and connects
   through the Terminal socket, using the route that is currently in use. When that is the local
   route, the app opens the socket for the terminal page (see Local network (direct HTTPS)).
 - **Each snapshot** (opening, reconnecting) starts at the latest: the page's history at its end and,
@@ -3940,7 +4024,7 @@ now. Clients reach it only through the daemon: see Terminal socket.
   Code draws a job for the last of its `claude attach` clients to attach or resize, so without it a window elsewhere at
   another size scrambles the phone's screen (docs/DECISIONS.md, "The terminal view kept in step"). A window there that
   resizes while the phone watches takes the drawing back until the phone's size next changes or it reopens the view.
-- **In order:** the page takes output, the server's size (`hello`, `state`) and a snapshot in the order they came: a size
+- **In order:** the page takes output, the server's size (`tty.opened`, `tty.status`) and a snapshot in the order they came: a size
   or a snapshot's reset waits for the output before it, and output after it waits behind it.
 - **A tap on a web address** stays on the phone: it opens as one in the chat does (http and https
   only; docs/DECISIONS.md, "xterm.js add-ons"), and claude sees no click.
@@ -4005,22 +4089,22 @@ For the daemon and `hn`, not for a client.
   showing no box. A plain `claude` owns its terminal's size and is never resized for this. Any holder
   gets it, one started before this included: it's the daemon's doing, over the fixed protocol.
 - **Reasons when it doesn't:** `no_input` (a dialog or menu is up), `busy_input` (the box holds
-  unsent text, given in `text`), `not_started`, `not_seen`, and `not_sent` (the box still held
+  unsent text, given in `text`), `never_begun`, `unnoticed`, and `undelivered` (the box still held
   text after Enter).
 - **The spinner's tokens:** `spinnerOf` (`term-link.ts`, `termkeep/screen.ts`) reads the turn's time and tokens from the lines above the
   box, "✢ Moonwalking… (8m 16s · ↓ 2.9k tokens)", "✢ Brewing… (running PostToolUse hook · 27s · ↓ 3.8k tokens)" (2.1.317;
   `daemon/test/fixtures/spinner-screens`). A part that doesn't read is left out, whatever the wording does next. Only
-  the tokens are used (`Session.turn.tokens`), the time only to tell a reading from before the turn changed. The word
+  the tokens are used (`Session.round.units`), the time only to tell a reading from before the turn changed. The word
   before the `…` is `Session.verb` (see Working words).
 - **While Claude works:** the input box stays, below the spinner. Enter puts the prompt in Claude
   Code's queue (the box still empties), and `pasted` reports `queued: true`; Claude receives the
   prompt at the end of its current step (see Reading transcripts). The daemon also checks Claude
-  Code's registry itself just before typing, and the prompt route replies `queued` in either
-  case, with one exception: slash commands. Claude Code runs many of those straight away, even
-  over the spinner, so for a command the route replies `false`, and `session.queue` lists the ones
-  that really are queued.
+  Code's registry itself just before typing, and the prompt route replies `addedToUpcoming` in
+  either case, with one exception: slash commands. Claude Code runs many of those straight away,
+  even over the spinner, so for a command the route replies `false`, and `chat.upcoming` lists the
+  ones that really are queued.
 - **Text already in the box** stops a prompt from going in, except in two cases: the client
-  asked to `replace` it, or it is the rest of that same client's previous prompt, which Claude
+  asked to `overwrite` it, or it is the rest of that same client's previous prompt, which Claude
   Code returns to the box after an interruption. In those cases Ctrl+C empties the box first,
   but only while Claude is idle (no "esc to interrupt" in the footer), and never when the box is
   already empty.
@@ -4048,7 +4132,7 @@ The PTY's size follows whoever used it most recently, as in tmux. For a terminal
 means attaching, resizing or typing; for a phone, it means typing or resizing, or attaching at a
 time when no terminal window is open. A phone that only watches shows the whole window's screen,
 shrunk to fit. Every resize makes Claude Code redraw. A pinch on the phone sends the resulting
-size once, as a `resize`, 300 ms after the fingers lift, not at each step of the gesture
+size once, as a `tty.sized` message, 300 ms after the fingers lift, not at each step of the gesture
 (docs/DECISIONS.md, "Pinch to zoom the terminal").
 
 #### Widths
@@ -4058,7 +4142,7 @@ size once, as a `resize`, 300 ms after the fingers lift, not at each step of the
   characters narrow): an emoji is 2, and so is a whole sequence (❤️, 👨‍👩‍👧, 👋🏽, 🇫🇷). That is
   as close as xterm.js gets to Claude Code's own count (`Bun.stringWidth`), and a snapshot only
   lines up where the two copies agree.
-- A holder's `hello` says `unicode` before its `snapshot`, and the page takes those rules.
+- A holder's `tty.opened` says `unicode` before its `tty.screen`, and the page takes those rules.
 - A holder started before this has no `unicode` and keeps xterm's default widths (`6`) until its
   session ends: holders outlive a daemon update, and the page draws its snapshot by the rules it was
   kept by. A holder that couldn't load the add-on says `6` too.
@@ -4084,13 +4168,13 @@ attached terminal. The holder answers them only when no terminal is attached.
 
 Codex holders are marked `meta.agent: "codex"`. They run
 `codex --remote unix://<id>.cx.sock --cd <folder>`, so Codex's TUI reaches Codex's app-server
-through the holder's own socket. Every frame passes through the holder untouched; leaving aside
-its temporary title threads, it learns the thread from the replies to `thread/start`,
-`thread/resume` and `thread/fork`. The holder uses that thread as its `sessionId`, which appears
-in its `hello`/`state` and its meta file. A new thread becomes a Codex session (origin
-`terminal`), which is followed once Codex has recorded it. Prompts from clients go over the
-app-server instead of being typed into the TUI, and show up in it live; `paste` and `mode` reply
-`no_input`. A Codex holder started from a phone accepts Codex's "Trust this folder?".
+through the holder's own socket. Every frame passes through the holder untouched; leaving aside its
+temporary title threads, it learns the thread from the replies to `thread/start`, `thread/resume`
+and `thread/fork`. The holder uses that thread as its `sessionId`, which appears in its
+`tty.opened`/`tty.status` messages and its meta file. A new thread becomes a Codex session (origin
+`tty`), which is followed once Codex has recorded it. Prompts from clients go over the app-server
+instead of being typed into the TUI, and show up in it live; `paste` and `mode` reply `no_input`. A
+Codex holder started from a phone accepts Codex's "Trust this folder?".
 
 #### `hn`
 
@@ -4109,10 +4193,10 @@ app-server instead of being typed into the TUI, and show up in it live; `paste` 
 A prompt sent while Claude waits on the owner is held on the daemon and typed in once Claude Code's
 input box is back, so a client's message box can always send (`daemon/src/held.ts`).
 
-- **Asked for:** `POST /v1/sessions/{id}/prompt` with `hold: true` (not with `replace`). Where it
-  would be 409 `needs_answer` (an approval, a question or a plan is open for the session) or
-  `waiting` (a dialog or menu in the terminal instead of the input box), it's held:
-  `200 {session, queued: true, held: true, heldId}`.
+- **Asked for:** `POST /api/chats/{chat}/say` with `park: true` (not with `overwrite`). Where it
+  would be 409 `permit_open` (an approval, a question or a plan is open for the session) or
+  `dialog_open` (a dialog or menu in the terminal instead of the input box), it's held:
+  `200 {chat, addedToUpcoming: true, wasParked: true, parkedRef}`.
 - **Commands while Claude works:** a command Claude Code would queue (`waitsInQueue`: anything
   starting "/name", a skill too, but not the ones below or `/model`, `/effort`, `/cost`, `/config`,
   `/help`, `/fast`, which run at once: measured on 2.1.318) is held while Claude works or anything waits in
@@ -4125,27 +4209,27 @@ input box is back, so a client's message box can always send (`daemon/src/held.t
 - **Never held:** one of Claude Code's own commands it runs at once, while Claude works (`/btw`,
   `/status`, `/stop`… `commands/words.ts`, `isImmediateCommand`, from 2.1.314's command table): typed now,
   or the route's own 409.
-- **Being edited** (`editing`): `PUT …/held/{heldId}` with `{editing: true}`, or a prompt taken out of the
-  queue. It isn't sent, nor anything behind it, however ready the session is, until `{text}` or
-  `{editing: false}`, or the session ends and its grace runs out (Dropped, below). Nothing times it out: a
+- **Being edited** (`openForChange`): `PUT …/parked/{parked}` with `{openForChange: true}`, or a prompt taken out of the
+  queue. It isn't sent, nor anything behind it, however ready the session is, until `{content}` or
+  `{openForChange: false}`, or the session ends and its grace runs out (Dropped, below). Nothing times it out: a
   client that vanished leaves it open, shown as being edited, for any client to finish. It's kept across
   daemon restarts.
-- **Without `hold`** nothing changes. `clientId` works as for any send: a repeat gets the first
+- **Without `park`** nothing changes. `sendRef` works as for any send: a repeat gets the first
   answer, and the `user` event or queue entry it becomes carries it.
-- **Shown:** `session.held` (absent when none), and a `session` message whenever it changes.
+- **Shown:** `chat.parked` (absent when none), and a `chat.changed` message whenever it changes.
 - **Sent** oldest first, one at a time, as soon as the session is ready: no approval open for it, no
-  `menu`, not `needs_you` or `starting`, and a shared terminal Hypernova holds (or a `claude agents`
+  `dialog`, not `your_turn` or `launching`, and a shared terminal Hypernova holds (or a `claude agents`
   job, through `claude attach`). How the ask was answered doesn't matter (a client, a notification,
   the terminal, a Codex auto-deny). The daemon looks when an approval is resolved or the session
   changes, and every 3 s. It's typed the way a prompt is (Shared terminals, "Typing a prompt"):
-  while Claude works, Claude Code queues it (`session.queue`). Never a fork or a resume.
+  while Claude works, Claude Code queues it (`chat.upcoming`). Never a fork or a resume.
 - **Not taken** (Claude asks again, unsent text in the box, the terminal busy or starting): it stays
   first in line and is tried again 1.5 s later at the soonest.
-- **In the box but not sent** (`not_seen`, `not_sent`): it leaves the line with a notice,
-  `unsent.reason: "returned"`.
-- **Dropped:** when the conversation went on in another session, or the session has been `ended` for
+- **In the box but not sent** (`unnoticed`, `undelivered`): it leaves the line with a notice,
+  `notDelivered.cause: "handed_back"`.
+- **Dropped:** when the conversation went on in another session, or the session has been `over` for
   30 s (it may be resumed at once), every held prompt goes, with a notice,
-  `unsent.reason: "dropped"`, naming them so a client takes their text back. A session that no
+  `notDelivered.cause: "discarded"`, naming them so a client takes their text back. A session that no
   longer exists drops them silently.
 - **Kept** in `<support>/held.json` (0600) across daemon restarts:
   `{sessionId: [{id, prompt, at, clientId, editing?}]}`, `prompt` as Claude Code gets it (attachments as
@@ -4158,9 +4242,9 @@ input box is back, so a client's message box can always send (`daemon/src/held.t
 A message after a command never becomes that command's arguments, and is never lost. Each runs as its
 own turn, in order.
 
-- **One send holding both:** `text` starting with a command that has no use for words, then words on
+- **One send holding both:** `content` starting with a command that has no use for words, then words on
   the same line or the next (`splitCommand`: `/clear`, `/reset`, `/new`, `/context`, `/usage`, `/cost`,
-  `/stats`, `/reload-skills`). It's the command, then the words as a message with the send's `clientId`, held
+  `/stats`, `/reload-skills`). It's the command, then the words as a message with the send's `sendRef`, held
   or typed by the rules above. Claude Code itself would record the words in `<command-args>` and drop them:
   no turn, and the session's title the two together (measured on 2.1.318). A send with files isn't one, as
   its @-mentions come first.
@@ -4178,19 +4262,19 @@ own turn, in order.
 job's). The daemon knows it by the SessionEnd hook's `reason: "clear"` and the holder or job then running
 another session (`cleared.ts`).
 
-- For 10 minutes, a prompt to the old session, now ended, goes to the new one, and the answer's `session`
+- For 10 minutes, a prompt to the old session, now ended, goes to the new one, and the answer's `chat`
   is that one, so a client that follows its answer moves there. Without this it resumed the old
   conversation in a new terminal. The window isn't kept across a daemon restart.
 - After that, writing to the old session resumes it from History, as writing to any ended session does.
 - The held line moves with it. A client's screen stays on the old session until something it sends is
   answered with the new one.
-- **`/clear` sent alone** (`hold: true`, as a client's box and the session pop-up's Clear send it) is noted
+- **`/clear` sent alone** (`park: true`, as a client's box and the session pop-up's Clear send it) is noted
   before it's typed, so the move is taken for /clear's even when the terminal is on the next session before
-  the typing returns and no SessionEnd hook says so (hooks off). The answer's `session` is the one the
+  the typing returns and no SessionEnd hook says so (hooks off). The answer's `chat` is the one the
   terminal or job went on in, once it has moved (up to 8 s); held behind a turn, it's the old one.
 - **What the emptied session shows** (measured on Claude Code 2.1.322, a shared terminal and a `claude agents`
   job, `clear-e2e.test.ts`): Claude Code logs `/clear` as its first line, so its chat is that one command and
-  nothing of the old conversation; the old session is `ended`, in History, with its title and conversation
+  nothing of the old conversation; the old session is `over`, in History, with its title and conversation
   whole. The new card keeps the old one's title until its first message names it: a title read only from
   `/clear`, `/reset` or `/new` names nothing (`namingTitle`), and Claude Code's own name for an empty session
   (the folder and two letters, `proj-a0`, from its registry) doesn't replace it.
@@ -4201,24 +4285,24 @@ another session (`cleared.ts`).
 
 #### Taking a prompt out of the queue
 
-One entry of `session.queue`, removed or opened to edit, when `queueEdit` says it can be.
+One entry of `chat.upcoming`, removed or opened to edit, when `upcomingEdit` says it can be.
 
 - **A session the daemon runs, or Codex:** its line is the daemon's own, so the entry just leaves it.
 - **Claude Code's queue has no way to reach one entry.** Up in an empty box gives back all of it, one
   line each, and logs `popAll` per entry (measured on 2.1.316 and 2.1.318). So under the holder's own
   typing lock (`{t:"unqueue"}`): Up, then Ctrl+U until the box is empty (Ctrl+C would stop Claude). What came
   out is read from the transcript, with no notice to anyone (`popCatch`), and what stays is typed back in, in
-  order, under the same `clientId`s. New queue ids, the same text.
+  order, under the same `sendRef`s. New queue ids, the same text.
 - **Remove:** all but that entry goes back.
 - **Edit:** what was ahead of it goes back. It and what was behind it go to the front of the held line,
-  it with `editing`, and what's behind waits behind it, so nothing overtakes it.
+  it with `openForChange`, and what's behind waits behind it, so nothing overtakes it.
 - **Meanwhile:** a prompt sent while the queue is out is held behind it, and the held line waits.
 - **A step ended first:** an entry Claude took isn't given back. If it's the one asked for, the answer is
   404 `no_queued` and the chat says "That message had already gone to Claude, so it wasn’t changed."
 - **Back in the box refused** (a dialog came up, say): what's left goes to the front of the held line.
   Nothing is lost.
 - **Won't start:** unsent words in the box (Up would move the cursor, not fetch the queue), a dialog, or an
-  entry whose text wasn't logged (`queue_unreadable`: it couldn't be typed back). Nothing moves.
+  entry whose text wasn't logged (`upcoming_unreadable`: it couldn't be typed back). Nothing moves.
 - **Not covered:** pictures pasted in the terminal into a queued prompt aren't logged, so they don't come
   back with it. A client's own attachments do, as their @-mentions are text.
 - **Order at the turn's end:** two messages queued together reach Claude in one request, as two user
@@ -4226,22 +4310,22 @@ One entry of `session.queue`, removed or opened to edit, when `queueEdit` says i
 
 ### Approvals
 
-One pending approval per tool call. A client sees it as `{t:"approval"}` and in
-`Snapshot.approvals`. An ask in a terminal session is also on the terminal, and the first answer
+One pending approval per tool call. A client sees it as `{topic:"permit.opened"}` and in
+`Snapshot.permits`. An ask in a terminal session is also on the terminal, and the first answer
 wins: when the terminal answers, the daemon sees its dialog close (or, where it can't see the
-terminal, the tool finish) and sends `approval.resolved` with `by: "terminal"` (see "Settled
+terminal, the tool finish) and sends `permit.settled` with `actor: "terminal"` (see "Settled
 elsewhere").
 
-Answers (`ApprovalAnswer.decision`, `POST /v1/approvals/{id}`):
+Answers (`ApprovalAnswer.verdict`, `POST /api/permits/{permit}`):
 
-- `allow`, `deny`: this call only.
-- `always`: allows and adds a permission rule (see "What Always covers"). A client asks first: the
+- `allow`, `refuse`: this call only.
+- `remember`: allows and adds a permission rule (see "What Always covers"). A client asks first: the
   Android app's Always sheet, or a confirm with the whole command where there's no rule to show; the
   desktop's confirm, with the rule and where it goes. Notifications and the widget offer Allow and Deny only
-  for a tool. A notification also answers a plan (`allow`, or `deny` with the card's message), a
-  question of one pick (`answers` with that one label), and a terminal's menu (`POST
-  /v1/sessions/{id}/menu` with `shownAt`), each naming what it answers, so one that moved on is refused.
-- `session` (only where `canSession`): allows that tool for the rest of the session. This covers
+  for a tool. A notification also answers a plan (`allow`, or `refuse` with the card's message), a
+  question of one pick (`responses` with that one label), and a terminal's menu (`POST
+  /api/chats/{chat}/dialog` with `shownAt`), each naming what it answers, so one that moved on is refused.
+- `chat` (only where `canForChat`): allows that tool for the rest of the session. This covers
   this approval, other approvals for the same tool already waiting in that session (they resolve
   as allowed), and future ones, which the daemon answers itself without asking, subagents'
   included. Claude Code is given a session-only rule,
@@ -4254,22 +4338,22 @@ The daemon never says no for Claude Code (docs/DECISIONS.md, "Never auto-deny").
 depends on who runs the session:
 
 - **Claude Code in a terminal:** the hook answers with no decision, so Claude Code asks in its own
-  dialog in the session's terminal. The approval's event gets `resolution: "terminal"`, and
-  `approval.resolved` goes out with `by: "timeout"`, `decision: "unknown"`. An `info` notice says
+  dialog in the session's terminal. The approval's event gets `settledAs: "terminal"`, and
+  `permit.settled` goes out with `actor: "timeout"`, `verdict: "unknown"`. An `plain` notice says
   so: one per session however many asks go back, its agents' included, updated in place. It reads
   "Still waiting for your answer below." once a client has the dialog as a card, else "Still waiting
   for your answer: the question is now in the session's terminal. Open the terminal to answer it."
-  It goes, with `event.removed`, once they are answered: their tools finish, the turn or the asking
+  It goes, with `post.gone`, once they are answered: their tools finish, the turn or the asking
   agent moves on, the session ends, or the dialog the daemon watched closed (gone for two looks in a
   row).
 - **A `claude agents` job** with no shared terminal on it, or one that drifted, gets `claude attach`
   at the first ask handed back (one holder for all of them), so its dialog comes as a card.
 - **Codex** has no dialog to fall back to: its ask is cancelled with a no (`autoDeny: true`), the
-  session gets `stoppedForAway: true` and an `away` blocked call, and a client shows **Continue**
-  (`POST /v1/sessions/{id}/continue`). The notice reads "Paused: nobody answered for 10 minutes, so
+  session gets `pausedAway: true` and an `owner_gone` blocked call, and a client shows **Continue**
+  (`POST /api/chats/{chat}/proceed`). The notice reads "Paused: nobody answered for 10 minutes, so
   Hypernova said no and stopped Codex until you're back."
 - **A session the daemon runs through the SDK** (`runner.ts`) has no dialog either: the ask stays
-  pending (`expiresAt: null`) and the session stays `needs_you`, with its card, for as long as it
+  pending (`lapseTime: null`) and the session stays `your_turn`, with its card, for as long as it
   takes. There is no notice.
 
 A client counts down ("auto-deny in 9m") only where `autoDeny` is true.
@@ -4278,24 +4362,24 @@ A client counts down ("auto-deny in 9m") only where `autoDeny` is true.
 
 Claude Code's own permission dialog, after the 10 minutes or brought up with no hook asking (an ask
 rule over auto mode: "Ask rule Bash(python:*) overrides auto mode for this command"), is the
-session's `menu` with `permission`, wherever its terminal is shared: a holder, or a `claude agents`
+session's `dialog` with `permission`, wherever its terminal is shared: a holder, or a `claude agents`
 job's `claude attach`. Never one that drifted to another job or the agent list.
 
-- While it shows, the session is `needs_you`, whatever Claude Code's registry says, and held prompts
+- While it shows, the session is `your_turn`, whatever Claude Code's registry says, and held prompts
   wait.
 - A permission dialog's menu id names its command, so two dialogs are two menus.
 - A subagent's ask shows in its session's terminal as the same dialog, its title saying whose ("Bash
-  command · from the Explore agent", kept in `permission.tool`). The "1 of 3" Claude Code puts at
+  command · from the Explore agent", kept in `permission.function`). The "1 of 3" Claude Code puts at
   the title's right while several asks are open is left out.
 - A client draws it as an approval card where the asks go (the command, Deny and Allow, the dialog's
   other options as it words them) and as Deny and Allow on the Home card. A tap answers it through
-  `POST /v1/sessions/{id}/menu`: Allow is its first option (Yes), Deny its last No.
+  `POST /api/chats/{chat}/dialog`: Allow is its first option (Yes), Deny its last No.
 
 #### Settled elsewhere
 
-An ask leaves `Snapshot.approvals` and the session's `pendingApprovalIds`, with `approval.resolved`
-(`by: "terminal"`, `decision: "unknown"`), as soon as Claude Code shows it was decided without the
-phone, and the session stops being `needs_you` for it. Measured on Claude Code 2.1.322 in auto mode, a
+An ask leaves `Snapshot.permits` and the session's `openPermitRefs`, with `permit.settled`
+(`actor: "terminal"`, `verdict: "unknown"`), as soon as Claude Code shows it was decided without the
+phone, and the session stops being `your_turn` for it. Measured on Claude Code 2.1.322 in auto mode, a
 `claude agents` job and a shared terminal (`daemon/test/stale-ask-e2e.test.ts`):
 
 | What happened | The hooks Claude Code fired | What closes the ask |
@@ -4322,12 +4406,12 @@ phone, and the session stops being `needs_you` for it. Measured on Claude Code 2
 - **A background agent's ask has no dialog anywhere** (seen in a job in the default mode: the agent's
   own view says "Running 1 shell command"): only the hook answers it, so it waits for the phone, or its
   10 minutes.
-- **A job that ended its turn with a question in words** is `needs_you` with `question` and no
-  approval: `claude agents` lists it blocked. Its `questionText` is Claude's question: the Android app
+- **A job that ended its turn with a question in words** is `your_turn` with `inquiry` and no
+  approval: `claude agents` lists it blocked. Its `inquiryWords` is Claude's question: the Android app
   and the desktop client's working panel say "Waiting for your reply" with it (two lines folded, whole
   opened; TalkBack "Waiting for your reply: …"), and Home's card shows it on its activity line under
   its ASK tag. An approval, a question card or Claude Code's own dialog keep "Waiting for you"; an
-  older daemon sends no `questionText`, and the client says what it said before.
+  older daemon sends no `inquiryWords`, and the client says what it said before.
 
 #### In the log
 
@@ -4353,7 +4437,7 @@ Allow & retry`.
 
 #### What Always covers
 
-`always` allows and adds a rule, as Claude Code's own "Yes, and don't ask again" does: the hook's
+`remember` allows and adds a rule, as Claude Code's own "Yes, and don't ask again" does: the hook's
 allow (or the SDK's answer) carries it in `updatedPermissions`, and Claude Code adds it to the
 session and saves it in the settings file its destination names. The daemon never writes a settings
 file.
@@ -4364,10 +4448,10 @@ offers them editable, with quick widenings, and where they go. A command's prefi
 Claude Code 2.1.314's own suggestions write one, `Bash(npm test *)`: a space, then `*`. The older
 `Bash(npm test:*)` in a file still reads as a prefix.
 
-The answer then says `scope` and `rules` (`daemon/src/always.ts`), and Claude Code gets one
+The answer then says `reach` and `policies` (`daemon/src/always.ts`), and Claude Code gets one
 `addRules` with them:
 
-| `scope` | `destination` | The file Claude Code writes |
+| `reach` | `destination` | The file Claude Code writes |
 |---|---|---|
 | `session` | `session` | none: until the session ends |
 | `project` | `localSettings` | `<cwd>/.claude/settings.local.json`, which Claude Code keeps out of git |
@@ -4379,9 +4463,9 @@ The answer then says `scope` and `rules` (`daemon/src/always.ts`), and Claude Co
     "behavior": "allow", "destination": "localSettings"}]}}}
 ```
 
-- `rules`: 1 to 20, at most 2,000 characters each, and they need a `scope` (400 `bad_scope` for
-  `rules` without one or a scope that isn't above; 400 `bad_rule` for none, too many, or one that
-  isn't a rule). A `scope` with no `rules` (or null) takes Claude Code's suggested ones to that
+- `policies`: 1 to 20, at most 2,000 characters each, and they need a `reach` (400 `bad_scope` for
+  `policies` without one or a scope that isn't above; 400 `rule_unreadable` for none, too many, or one that
+  isn't a rule). A `reach` with no `policies` (or null) takes Claude Code's suggested ones to that
   scope.
 - A rule is `Tool` or `Tool(pattern)`, read as Claude Code reads one: the tool a name (`Bash`,
   `mcp__github__create_issue`), the pattern closing the rule, its `(`, `)` and `\` escaped with a
@@ -4390,7 +4474,7 @@ The answer then says `scope` and `rules` (`daemon/src/always.ts`), and Claude Co
   session for `session`, so "this session" saves nothing. A mode other than `plan`, `default`,
   `manual`, `dontAsk`, `acceptEdits` or `auto` is taken out of any allow the hook gives, so an Always
   can't set Bypass anywhere.
-- Without `scope` (an older client, or a suggestion with no rule to show), Claude Code's suggestion
+- Without `reach` (an older client, or a suggestion with no rule to show), Claude Code's suggestion
   goes as it came.
 - Rules an Always added for the session show in the rules in effect as the session's own.
 - Claude Code may still drop a rule it doesn't let a hook add (its own checks: a skill that asks
@@ -4399,25 +4483,25 @@ The answer then says `scope` and `rules` (`daemon/src/always.ts`), and Claude Co
 
 #### Allow these N
 
-`POST /v1/sessions/{id}/allow {ids}`: when a session has two or more tool asks waiting (parallel
+`POST /api/chats/{chat}/grant-all {refs}`: when a session has two or more tool asks waiting (parallel
 agents), a client lists each command and allows them with one confirmation. Each is answered as its
 own Allow, and no rule is added. A question or a plan needs its own answer, and a deny is always one
-at a time, on its card. An id no longer waiting comes back in `gone`.
+at a time, on its card. An id no longer waiting comes back in `vanished`.
 
 #### Why it asked
 
-`Approval.why` and `menu.permission.why` are a `Why` (`daemon/src/why.ts`). The kinds:
+`Approval.because` and `dialog.permission.because` are a `Why` (`daemon/src/why.ts`). The kinds:
 
-| `kind` | When |
+| `category` | When |
 |---|---|
 | `ask_rule` | an ask rule matches |
-| `hook` | a hook asked for confirmation |
+| `trigger_script` | a hook asked for confirmation |
 | `outside_folder` | the call reaches a path outside the project's folders |
 | `safety` | one of Claude Code's own checks |
 | `classifier` | auto mode's classifier |
-| `mode` | plan mode |
+| `level_rule` | plan mode |
 | `no_rule` | no allow rule matches (every part of a command needs one) |
-| `other` | anything else |
+| `misc` | anything else |
 
 What Claude Code says comes first, then the daemon's reading:
 
@@ -4426,21 +4510,21 @@ What Claude Code says comes first, then the daemon's reading:
    "Permission rule X requires confirmation for this command.", "Hook X requires confirmation for
    this command…", "Path is outside allowed working directories" or "…, which is outside the allowed
    working directories", a safety check's own words. The daemon reads the lines under the command.
-   `source: "claude"`.
+   `comesFrom: "claude"`.
 2. **The SDK** (a session the daemon runs) hands canUseTool `matchedAskRule`, `decisionReasonType`
    (`rule`, `hook`, `workingDir`, `safetyCheck`, `classifier`, `mode`, …), `decisionReason` and
-   `blockedPath`. `source: "claude"`.
+   `blockedPath`. `comesFrom: "claude"`.
 3. **The PermissionRequest hook carries no reason** (2.1.316: the common fields, `tool_name`,
    `tool_input`, `permission_suggestions`, an MCP tool's `mcp_server`). Its suggestion to add a
    folder (`addDirectories`) is offered only for a call outside the project's folders:
-   `outside_folder`, `source: "claude"`.
+   `outside_folder`, `comesFrom: "claude"`.
 4. **Otherwise the daemon's reading** of the rules in effect for the session's folder (the same
    sources as Rules in effect, `managedOnly` honoured, the session's own included; read fresh per
-   ask, never sent), `source: "hypernova"`, in this order: the first ask rule that matches
+   ask, never sent), `comesFrom: "this_app"`, in this order: the first ask rule that matches
    (`ask_rule`, with where it's written); a file tool's path outside the folder and its
    `additionalDirectories` (`outside_folder`); an allow rule that matches anyway (`safety`: one of
-   Claude Code's own checks, most likely); plan mode (`mode`); auto or bypass mode with no ask rule
-   (`other`); else `no_rule`. For a terminal dialog only a Bash one, once per dialog.
+   Claude Code's own checks, most likely); plan mode (`level_rule`); auto or bypass mode with no ask rule
+   (`misc`); else `no_rule`. For a terminal dialog only a Bash one, once per dialog.
 
 Matching is simplified:
 
@@ -4454,27 +4538,27 @@ Matching is simplified:
 - Only a rule string leaves the daemon, never a settings file's other keys.
 
 The Android app shows it on the Always sheet and in the session sheet's Permissions tab, never on
-the chat's approval card (its `reason` is unchanged) nor on Home.
+the chat's approval card (its `cause` is unchanged) nor on Home.
 
 ### Blocked calls
 
 A session's calls refused without the owner (the Android app's session sheet). Routes:
-`GET /v1/sessions/{id}/blocked`, `POST …/blocked/{bid}/retry`, `DELETE …/blocked/{bid}`. Type:
+`GET /api/chats/{chat}/stopped-calls`, `POST …/stopped-calls/{call}/again`, `DELETE …/stopped-calls/{call}`. Type:
 `BlockedCall`.
 
 - `auto_mode`: Claude Code's auto mode classifier refused it (its PermissionDenied hook, see Hooks,
   or the tool result "Permission for this action was denied by the Claude Code auto mode classifier.
   Reason: …" in the transcript, which stays the fallback; one row for both).
-- `away`: nobody answered a Codex approval for 10 minutes (see Approvals; Claude Code's goes back to
+- `owner_gone`: nobody answered a Codex approval for 10 minutes (see Approvals; Claude Code's goes back to
   its terminal instead).
 - Don't ask mode, deny rules and the owner's own no aren't listed (a retry can't get past them).
 - The same call refused again is one row, the newest refusal's. A call that runs later leaves the
   list by itself. Refusals more than a day old read from a transcript aren't listed. 20 per session
   at most.
-- `Session.blockedCalls` counts them, and a `session` message goes out when it changes.
+- `Session.blockedCalls` counts them, and a `chat.changed` message goes out when it changes.
 - **Allow & retry:** the owner's approval is typed into the session the prompt route's way, never a
   fork, naming the call whole, so auto mode's classifier takes it as his consent: "I approve this
-  call that auto mode blocked. Run it again now, exactly as it was:" (an `away` one: "I'm back, and
+  call that auto mode blocked. Run it again now, exactly as it was:" (an `owner_gone` one: "I'm back, and
   I approve the call you were waiting on. …"), then `<tool>: <target>`. If Claude Code asks about
   the same call within 10 minutes, the daemon answers yes once without asking.
 - Retry and Dismiss keep the call's tool_use ids in `<support>/blocked-settled.json`, so reading the
@@ -4484,15 +4568,15 @@ A session's calls refused without the owner (the Android app's session sheet). R
 
 Claude Code's permission rules for a session, read-only (`permission-rules.ts`; the Android app's
 session sheet, Permissions tab): why a call asked or didn't. Route:
-`GET /v1/sessions/{id}/permissions`. Type: `RuleFile`.
+`GET /api/chats/{chat}/rules-in-force`. Type: `RuleFile`.
 
-`sources`, highest precedence first, as Claude Code 2.1.314 reads them (its own code):
+`settingFiles`, highest precedence first, as Claude Code 2.1.314 reads them (its own code):
 
-1. **`managed`**: the managed policy, `managed-settings.json` in `/etc/claude-code` (Linux) or
+1. **`org_policy`**: the managed policy, `managed-settings.json` in `/etc/claude-code` (Linux) or
    `/Library/Application Support/ClaudeCode` (macOS), then each `*.json` in `managed-settings.d/`
    beside it, A to Z, not dotfiles (20 at most). Left out when there's no such file. Server-managed
    settings, MDM and the Windows policy key aren't files the daemon reads.
-2. **`session`**: rules Hypernova gave the session itself, no file (`path: null`): the tools allowed
+2. **`chat`**: rules Hypernova gave the session itself, no file (`settingsAt: null`): the tools allowed
    "for this session" from a client and the rules an Always
    added for this session only (see Approvals, "What Always covers"). Left out when none.
 3. **`local`**: `<cwd>/.claude/settings.local.json`.
@@ -4515,7 +4599,7 @@ list or the owner's `spinnerVerbs`. `Session.verb` carries it, so the clients sa
 (`spinner-words.ts`, `spinner-link.ts`; docs/DECISIONS.md, "Claude Code's own working words").
 
 - **Read off the screen.** Every screen the menu watcher reads (`watchMenus`, every 800 ms) of a session that's
-  `working` gives its word: the line just above the input box that starts with one of the spinner's six glyphs
+  `busy` gives its word: the line just above the input box that starts with one of the spinner's six glyphs
   (`·`, `✢`, `*`, `✶`, `✻`, `✽`), a space, the word, `…`, then nothing or ` (` and the hook, time and tokens.
   Measured on 2.1.326 and 2.1.327 in a throwaway home (`test/fixtures/spinner-screens/verb-*.txt`): one word for the
   whole turn, through tool calls, a new one each turn; the owner's words are drawn as written ("Odd's verb 9…").
@@ -4541,7 +4625,7 @@ list or the owner's `spinnerVerbs`. `Session.verb` carries it, so the clients sa
 ### Side questions
 
 Claude Code's `/btw <question>` ("Ask a quick side question without interrupting the main
-conversation"). Routes: `POST` and `GET /v1/sessions/{id}/btw`. Type: `Aside`.
+conversation"). Routes: `POST` and `GET /api/chats/{chat}/aside`. Type: `Aside`.
 
 - Claude Code runs it at once, beside a turn that's running, and draws the answer in a panel in
   place of the input box. It keeps the answer in memory only, so it never reaches the transcript.
@@ -4580,7 +4664,7 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
   drew last can't show it); every way out puts it away with Space while it shows and checks it went. A question that
   finds no input box draws the terminal for its own size, then: a panel that's done (left by an older server or typed
   elsewhere) is put away and the question typed, its answer taken when it was this session's own unread one; a panel
-  still answering is refused as `waiting` naming its question; a menu as `waiting` naming its question and choices.
+  still answering is refused as `dialog_open` naming its question; a menu as `dialog_open` naming its question and choices.
 - Measured on 2.1.326 (`term-sync-e2e.test.ts`): Space closes the panel; a panel asked while another
   `claude attach` client draws the job is unreadable in Hypernova's holder until it's drawn for its own size.
 - Not confirmed: that the panel replaces the input box rather than sitting over it (the daemon takes
@@ -4657,11 +4741,11 @@ on a tool or an approval in a live session still counts as working, for up to 2 
 
 An agent that starts a background command and waits for it ends its turn: SubagentStop fires, Claude
 Code marks it `completed` with the command keeping it alive, and wakes it when the command ends (in
-the same file). It hasn't finished, so its `status` stays `running`, and `activity` says why:
+the same file). It hasn't finished, so its `progress` stays `in_flight`, and `busyWith` says why:
 "Waiting for its background command" ("… its 2 background commands", "Waiting for the agents it
 started", or "Waiting for its background work" when mixed or when only Claude Code's word is to go
 on). There is no new status and no change on the wire: everything that counts running agents counts
-it (`agentsRunning`, Home, the widget).
+it (`busyWorkerCount`, Home, the widget).
 
 - **What counts as waiting.** Read from the agent's own file (Claude Code 2.1.316's shapes): its
   turn has ended (its last reply's `stop_reason: "end_turn"`, the SubagentStop hook or its
@@ -4678,7 +4762,7 @@ it (`agentsRunning`, Home, the widget).
     TaskStop's result on that id, or "not running"; or for a shell, a Stop or SubagentStop
     `background_tasks` that no longer names it (work that began in the last 2 s is believed anyway,
     as the list came first).
-  - The list's contents were read from the 2.1.316 binary: the session's tasks that are `running` or
+  - The list's contents were read from the 2.1.316 binary: the session's tasks that are `in_flight` or
     `pending` and not foreground, so a subagent's shells are named (recorded on 2.1.317 since,
     Background commands). Were that wrong, Claude Code's word below still holds the agent.
 - **Claude Code's word on it.** The main transcript gets a `<task-notification>` with
@@ -4690,13 +4774,13 @@ it (`agentsRunning`, Home, the widget).
   daemon doesn't know ends it unless its file shows it waiting. Each wait and the real end each
   count, told apart by their `duration_ms`.
 - **How it ends.** Woken, it's simply at work again (the notification in its file, then its next
-  hook). Its report handed back ends it `done`, at once and whatever it left running. Its turn
-  ending with nothing outstanding ends it `done`, as usual, and so does Claude Code's "finished".
+  hook). Its report handed back ends it `finished`, at once and whatever it left running. Its turn
+  ending with nothing outstanding ends it `finished`, as usual, and so does Claude Code's "finished".
 - **The main turn's Stop** doesn't end it: `background_tasks` doesn't name a waiting agent, since
   Claude Code counts it as completed, only its shells (the same reading of the binary).
-- **The cap.** A waiting agent whose file has had no write for 2 hours ends, `done` with its report
-  in hand or last words, `stopped` if Claude Code said it hadn't reported yet (it then has no
-  `result`). A Monitor due to run longer extends that to its end plus 10 minutes, a persistent one
+- **The cap.** A waiting agent whose file has had no write for 2 hours ends, `finished` with its report
+  in hand or last words, `halted` if Claude Code said it hadn't reported yet (it then has no
+  `finalWords`). A Monitor due to run longer extends that to its end plus 10 minutes, a persistent one
   to 12 hours at most. Its next hook or notification still brings it back or says how it really
   ended, so a wrong end corrects itself, and the count can't stay up for good. Its session ending
   ends it as for any agent; a limit on its session doesn't by itself (it needs no model while it
@@ -4720,8 +4804,8 @@ every reply.
 - An agent followed from its last 256 KB counts only the output in them.
 - When it ends, Claude Code's own total (its task notification's `subagent_tokens`, the SDK's
   `total_tokens`, a run summary's `tokens`) replaces it.
-- How long it has run is a client's own: now (or `endedAt`) less `startedAt`.
-- A workflow's `tokens` while it runs is the sum of its agents' (sent again only when one of them
+- How long it has run is a client's own: now (or `closeTime`) less `launchTime`.
+- A workflow's `units` while it runs is the sum of its agents' (sent again only when one of them
   changes status, so a client adds up its agents' newer counts itself).
 
 #### Ends nobody announces
@@ -4731,53 +4815,53 @@ exited on a SessionEnd for any reason except `clear` or `resume` (after those th
 carries on), or when the process has vanished: absent from Claude Code's registry and not running,
 so a read that lands while its file is half-written ends nothing. The folders get one last read,
 and a run summary written while it exited still counts. After that, each running agent's file is
-read to the end, and the agent ends `done` if its final word was its report, or `stopped` if not.
-Any running workflow ends `stopped`, and the calls that launched these agents and workflows stop
+read to the end, and the agent ends `finished` if its final word was its report, or `halted` if not.
+Any running workflow ends `halted`, and the calls that launched these agents and workflows stop
 too.
 
 A workflow marked running, with none of its agents running and nothing moving (journal, folder,
-agents), becomes `stopped` after a quiet spell: 2 minutes if the session has ended, 2 hours if it's
+agents), becomes `halted` after a quiet spell: 2 minutes if the session has ended, 2 hours if it's
 live. When an Agent call returns an error or an interruption (Esc), its foreground agent is
-`stopped` (there will be no notification), even if the agent's meta file is only read afterwards.
+`halted` (there will be no notification), even if the agent's meta file is only read afterwards.
 
 On top of these come the following, so that agents that are gone never stay in the count:
 
-- **TaskStop** on an agent running in the background ends it as `stopped` straight away.
+- **TaskStop** on an agent running in the background ends it as `halted` straight away.
 - **The main turn's Stop** carries the list of background tasks still running
   (`background_tasks`). If the daemon still has a background agent of the main agent as running
-  and the list has dropped it, that agent has ended. It ends `done` when the final word in its
-  file is its report and `stopped` when it isn't; a later notification still reports how it
+  and the list has dropped it, that agent has ended. It ends `finished` when the final word in its
+  file is its report and `halted` when it isn't; a later notification still reports how it
   actually ended. This leaves out a
   workflow's agents and agents started by another agent (the list only covers the main agent's
   tasks), an agent waiting on its own background work, one started within the last 2 s, and
   everything when the Stop has no list (older Claude Code).
 - **An API error** as the last line of an agent's file (a 429, the usage limit, an overloaded API)
-  ends the agent as `stopped` once the file has had no writes for 2 minutes, even if the agent is
+  ends the agent as `halted` once the file has had no writes for 2 minutes, even if the agent is
   waiting on a tool. Claude Code only writes one after its own retries are spent.
-- **While its session is stopped** (`blocked` by a limit, a sign-out, credit running out or the
+- **While its session is stopped** (`heldUp` by a limit, a sign-out, credit running out or the
   provider failing; a model's own week doesn't count), any of its agents that has been silent for
-  a minute ends `stopped` along with it.
-- **SubagentStop**, an optional hook (see Hooks), ends a running agent as `done` and takes its
+  a minute ends `halted` along with it.
+- **SubagentStop**, an optional hook (see Hooks), ends a running agent as `finished` and takes its
   `last_assistant_message` as the report, unless the agent is waiting on background work of its own.
   An agent that had already ended keeps the way it ended.
 
-An agent that was ended by a guess goes back to `running` at its next hook, or when SendMessage
+An agent that was ended by a guess goes back to `in_flight` at its next hook, or when SendMessage
 wakes it.
 
 #### Retries and runs started again
 
-A workflow step run again under the same journal `key` is a retry. The earlier attempt ends
-`stopped` (unless Claude Code already reported how it ended), drops out of its workflow's counts,
-and is left out of `…/agents`. Its `agent` message has `superseded: true`, and clients remove it
-from their board (an older app just ignores the field).
+A workflow step run again under the same journal `key` is a retry. The earlier attempt ends `halted`
+(unless Claude Code already reported how it ended), drops out of its workflow's counts, and is left
+out of `…/workers`. Its `worker.changed` message has `superseded: true`, and clients remove it from
+their board (an older app just ignores the field).
 
 A Workflow call that resumes a run from where it stopped (`resumeFromRunId`; its result gives the
-same `runId`) reopens that run, `running` again under the new call. The workflow's `toolUseId` and
-`taskId` change to the new call's, and the previous call is stopped if it is still running. The
-run takes on the totals Claude Code reports next, and its folder is read again from scratch for
-agents it launches from then on. Its journal carries on, so steps run again count as retries. A
-run summary dated before the new call belongs to the earlier attempt and doesn't end the run; one
-written after the new call does.
+same `executionRef`) reopens that run, `in_flight` again under the new call. The workflow's
+`callRef` and `backgroundRef` change to the new call's, and the previous call is stopped if it is
+still running. The run takes on the totals Claude Code reports next, and its folder is read again
+from scratch for agents it launches from then on. Its journal carries on, so steps run again count
+as retries. A run summary dated before the new call belongs to the earlier attempt and doesn't end
+the run; one written after the new call does.
 
 #### Foreground agents
 
@@ -4789,24 +4873,24 @@ call holds up the turn just as any other tool does, so a prompt typed meanwhile 
 #### History
 
 A session a client opens later is read once, from its meta files, journals and run summaries. Full
-agent transcripts are read only for `…/agents/{agentId}/events`. They are cached (8 of them, each
+agent transcripts are read only for `…/workers/{worker}/posts`. They are cached (8 of them, each
 for 10 minutes after its last request) and then followed, so a cursor receives only changes. No
 path is built until the agent id or run id has been validated (`a` plus 16 hex digits; `wf_…`),
 and the file has to lie within the session's own subagents folder.
 
 #### The working rule
 
-`agentsRunning` is the session's count of running agents, and is never below 1 while a workflow is
+`busyWorkerCount` is the session's count of running agents, and is never below 1 while a workflow is
 running: between its phases, or before the meta file of its first agent has been read, none of its
 agents is working, but the session is still busy with it. After the main turn ends, Claude Code
-stays busy while agents run; meanwhile the daemon keeps the session `idle` (its main agent is)
+stays busy while agents run; meanwhile the daemon keeps the session `resting` (its main agent is)
 until a new turn begins (a prompt, a tool call by the main agent, or a task notification that
 starts a turn).
 
 The same rule is used by every client; in the Android app it is `Session.busy`, which sits behind
 its Home seam, card and notification, and the widget. As long as it hasn't ended, a session counts
-as *working* if `state` is `working` or `starting`, or if `agentsRunning > 0` or
-`monitorsRunning > 0`. `needs_you` (an open approval, or a dialog in its terminal) outranks
+as *working* if `condition` is `busy` or `launching`, or if `agentsRunning > 0` or
+`monitorsRunning > 0`. `your_turn` (an open approval, or a dialog in its terminal) outranks
 working. So a session whose main
 agent is idle but which has 2 agents running counts as working ("2 AGENTS"), not idle, and is
 counted once among working sessions. There is no "Finished" notification for a turn that ends
@@ -4816,11 +4900,11 @@ last agent's report or the Monitor's final word. A plain background shell plays 
 
 #### Approvals from an agent
 
-Approvals from an agent carry `agentId` and `agentLabel`. Neither a prompt nor the main turn's Stop
-resolves them, since they belong to the agent, which is still waiting; the session ending does.
-The Android app shows one in its session at once but notifies only if it is still pending 10 s
-later (agents often resolve their own or ask again differently); the main agent's approvals notify
-at once.
+Approvals from an agent carry `workerRef` and `workerCaption`. Neither a prompt nor the main turn's
+Stop resolves them, since they belong to the agent, which is still waiting; the session ending does.
+The Android app shows one in its session at once but notifies only if it is still pending 10 s later
+(agents often resolve their own or ask again differently); the main agent's approvals notify at
+once.
 
 #### Hooks for agents
 
@@ -4870,34 +4954,34 @@ optional here.
 | `-p` killed by SIGTERM | killed | a `killed` notification |
 | Claude Code killed (`kill -9`, a crash) | **lives on, orphaned** | nothing, ever |
 | `claude stop` on a job | **lives on, orphaned** | nothing; SessionEnd `other` |
-| `--resume` after any of these | as above | `stopped`, "didn't finish before the previous session ended", for each with no end in the transcript, also the one that's still alive, and also one its own `killed` notification ended |
+| `--resume` after any of these | as above | `halted`, "didn't finish before the previous session ended", for each with no end in the transcript, also the one that's still alive, and also one its own `killed` notification ended |
 | `claude respawn` on a job | taken over: counted, ends with a notification | nothing about it until it ends ("exit code -1") |
 | "Move to background and exit" | taken over by a new session id | the new transcript is a fork that replays the start |
 | `/clear` | goes on, same process, under the new session id | SessionEnd `clear`; the new session's Stop names it; nothing in its transcript |
 
 **What the daemon does with that** (`daemon/src/agents/shells/`)
 
-- Each is `running`, `done`, `error`, `stopped` or `unknown`. `unknown` says nothing can tell any more
-  whether it runs. It's never counted as running and has no `endedAt`.
+- Each is `in_flight`, `finished`, `broke`, `halted` or `unclear`. `unclear` says nothing can tell any more
+  whether it runs. It's never counted as running and has no `closeTime`.
 - A notification or `TaskStop` is Claude Code's word, and always stands. "Didn't finish before the
-  previous session ended" isn't that word (measured: the command was alive as it was written): `unknown`,
+  previous session ended" isn't that word (measured: the command was alive as it was written): `unclear`,
   unless its file says how it ended.
 - Stop's list: named, it's running, whatever the daemon thought (a job's new process took it over),
   unless Claude Code's word already ended it. Not named, and it started more than 2 s ago: it has ended,
-  how from its file, else `done` until its notification says otherwise. Named and never read of (a
+  how from its file, else `finished` until its notification says otherwise. Named and never read of (a
   subagent's whose file wasn't followed, a command moved to the background from a `!`): added, its
-  `startedAt` when first seen. After `/clear`, its session's earlier start is kept (the same task id on
+  `launchTime` when first seen. After `/clear`, its session's earlier start is kept (the same task id on
   another session's board).
 - Its output file's last 128 bytes, read only when its size changed, only for that last line. Nothing
   else of the file is read, and nothing of it is sent or logged. The path comes from a transcript, so
   it must be absolute, with no `..`, a plain file named `<id>.output`. A command's own last line that
   looks the same reads as an end; the next Stop's list corrects it.
-- A Monitor past its `timeoutMs` (plus 5 s) is `stopped`; a persistent one has no such time.
+- A Monitor past its `timeoutMs` (plus 5 s) is `halted`; a persistent one has no such time.
 - The session's process gone (SessionEnd but for `clear` or `resume`, or gone from the registry and
-  no longer running) or the session ended: what's still running becomes `unknown`. A process newer than
-  the command (the registry's `startedAt`), with no list naming it since, makes it `unknown` too: so a
+  no longer running) or the session ended: what's still running becomes `unclear`. A process newer than
+  the command (the registry's `launchTime`), with no list naming it since, makes it `unclear` too: so a
   resumed transcript brings no old "running" back. A command this very process started goes back to
-  `running` if the process turns up again after one read of the registry missed it.
+  `in_flight` if the process turns up again after one read of the registry missed it.
 - A daemon restart reads it all again from the transcripts, in order. Commands aren't logged.
 - `shellsRunning` counts every one running, Monitors too, so an older client reads as it did. Plain
   shells change no session's state, and a turn isn't "working" because of them: such
@@ -4909,21 +4993,21 @@ told apart from a shell by its call's result, as Stop's list gives it as a shell
 named reads as a shell until that result is read.
 
 - **Measured, on Claude Code 2.1.318:** with a Monitor running and its main agent at rest, the registry
-  says `status: "shell"`, not `busy`, so `state` stays `idle`: only `monitorsRunning` says it's at work,
+  says `status: "shell"`, not `busy`, so `condition` stays `resting`: only `monitorsRunning` says it's at work,
   and an older client sees what it saw before. Each event, and running out of time, starts a turn; the
   list at that turn's Stop no longer names one that has ended (`monitors-e2e.test.ts`).
 - **What ends the hold:** as any background command: its stream's notification, `TaskStop`, a Stop's list
   no longer naming it, past its `timeoutMs` (plus 5 s), its session ending or its process going (then
-  `unknown`), a process newer than it. A restart reads the same from the transcript.
+  `unclear`), a process newer than it. A restart reads the same from the transcript.
 - **A persistent one, or one stating no time,** holds for 12 hours at most from its start, the waiting
   agents' cap. Past that it may still run: it stays in `shellsRunning` and leaves `monitorsRunning`, so
   the session goes to Completed with "1 shell", and its row in the sheet still says Monitor, running.
-- **What it holds, as agents do:** the Finished notification, Remove from list (409 `at_work`),
+- **What it holds, as agents do:** the Finished notification, Remove from list (409 `mid_round`),
   and a restart's or a rewind's asking first. **What it doesn't:** the usage spend rate and the probe (`anythingWorking`, as a Monitor
   spends nothing until it wakes Claude), `backgroundRunning` (the main agent's state: a Monitor doesn't
   keep Claude Code `busy`).
 
-**Not known, and said so:** a command the session lost touch with is `unknown` for good, unless a later
+**Not known, and said so:** a command the session lost touch with is `unclear` for good, unless a later
 list names it or a notification ends it. An orphan that finishes writes nothing, so the daemon can't
 tell it from one still running. Masked as a tool row is, through `maskSecrets`: its first line, 300
 characters at most. **SDK sessions** go through the same links, and `task_updated`; not measured there.
@@ -4935,71 +5019,71 @@ the items the daemon reads (`commandExecution`) belong to a turn. Its sessions l
 
 OpenAI's Codex runs alongside Claude Code (`daemon/src/codex/`, wired in through
 `daemon/src/codex-link.ts`). Where Codex isn't present, the snapshot's `codex` is `null` and
-sessions have no `agent` field. Types: `Codex`, `CodexModel`.
+sessions have no `engine` field. Types: `Codex`, `CodexModel`.
 
 #### The connection
 
 Codex runs its own shared app-server, and the daemon connects to it as a client. Its socket comes
 from `codex app-server daemon version`; when it isn't running, `daemon start` starts it.
-Hypernova never shuts it down. The daemon is connected only while `enabled`, and retries after
+Hypernova never shuts it down. The daemon is connected only while `isOn`, and retries after
 1 s, 2 s … up to a minute between tries.
 
 Codex is turned on or off with `POST /local/settings {codex: boolean}` or
-`POST /v1/codex {enabled: boolean}`. The first `POST /v1/sessions` with `agent: "codex"` also turns
-it on. Turning it on adds the shell's `codex` function, and with it the shell block on a server
-where Claude Code's integration never added one. Turning it off removes the function.
+`POST /api/codex-engine {isOn: boolean}`. The first `POST /api/chats` with `engine: "codex"` also
+turns it on. Turning it on adds the shell's `codex` function, and with it the shell block on a
+server where Claude Code's integration never added one. Turning it off removes the function.
 
 #### Which agent leads
 
-One rule holds in all clients: Claude Code leads when `snapshot.claude.available`; otherwise Codex
-does, when `codex.available`. In the Android app, anything that shows usage on its own follows the
+One rule holds in all clients: Claude Code leads when `overview.claude.present`; otherwise Codex
+does, when `codex.present`. In the Android app, anything that shows usage on its own follows the
 leading agent; the other agent, while it is in use, gets its own usage card on Home
-("Claude usage", "Codex usage"). A new session without `agent` goes to Claude Code, or to Codex if
+("Claude usage", "Codex usage"). A new session without `engine` goes to Claude Code, or to Codex if
 Claude Code isn't installed.
 
 A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`; docs/DECISIONS.md,
 "Only an agent that's set up can be picked"), read from what the snapshot already has: Claude Code installed,
-its `account` not `logged_out` or `no_subscription` unless another provider can run it; Codex non-null,
-`available`, no `problem`, and `account.signedIn` not `false` (off, with no account read, counts). The other
+its `identity` not `signed_out` or `plan_absent` unless another provider can run it; Codex non-null,
+`present`, no `issue`, and `identity.loggedIn` not `false` (off, with no account read, counts). The other
 is dimmed with a line saying why; with neither, Start stays off.
 
 #### A Codex session
 
-A Codex thread is a session with `Session.agent: "codex"`, `providerId: "codex"`, and
-`permissionMode` set to its sandbox, `read-only` or `workspace-write`; Codex asks for anything
-beyond it ("on request"). `POST /v1/sessions` with `agent: "codex"` creates the thread and starts
+A Codex thread is a session with `Session.engine: "codex"`, `backendRef: "codex"`, and
+`askMode` set to its sandbox, `read-only` or `workspace-write`; Codex asks for anything
+beyond it ("on request"). `POST /api/chats` with `engine: "codex"` creates the thread and starts
 its first turn straight away. A thread is never resumed before Codex has recorded it (its first
 turn, or a switch's context), because Codex rejects that. If Codex rejects `thread/start`, the
-reply is 502 `codex_refused`, with Codex's message.
+reply is 502 `codex_said_no`, with Codex's message.
 
-- **Prompts** (`POST /v1/sessions/{id}/prompt`, `continue`): a turn or, while one is running, a
-  place in `session.queue` behind it (Codex itself would blend it into the running turn).
-  Attachments are sent as pictures or as file mentions.
+- **Prompts** (`POST /api/chats/{chat}/say`, `continue`): a turn or, while one is running, a place
+  in `chat.upcoming` behind it (Codex itself would blend it into the running turn). Attachments are
+  sent as pictures or as file mentions.
 - **Stop** (`interrupt`) works like an SDK session's Stop: the turn ends, and the queue is
-  discarded with an `unsent` notice.
-- **Mode and model.** `mode` takes `read-only` or `workspace-write`. `model` takes one of
-  `GET /v1/codex/models` (null means the default), with an optional `effort` that the model
-  offers (otherwise 400 `unknown_model` or `unknown_effort`). Both apply from the next turn
-  (`applies: "next_turn"` during a turn).
+  discarded with a `notDelivered` notice.
+- **Mode and model.** `…/ask-mode` takes `read-only` or `workspace-write`. `…/llm` takes one of
+  `GET /api/codex-engine/llms` (null means the default), with an optional `depth` that the model
+  offers (otherwise 400 `llm_unknown` or `depth_unknown`). Both apply from the next turn
+  (`takesEffect: "following_round"` during a turn).
 - **Events** are the same `Event` kinds as for Claude: the owner's messages; replies (streaming); a
-  `thinking` row for reasoning; tools (`Bash` for a command; `Read`, `Grep`, `Glob` for one Codex
+  `reasoning` row for reasoning; tools (`Bash` for a command; `Read`, `Grep`, `Glob` for one Codex
   recognised; `Edit` or `Write` per changed file, with its diff; `mcp__server__tool`; `WebSearch`);
-  and a `result` per turn ("Stopped." for a stopped one). The history is Codex's own, read once, the
-  first time a session is opened (`GET …/events`).
+  and an `outcome_text` per turn ("Stopped." for a stopped one). The history is Codex's own, read
+  once, the first time a session is opened (`GET …/posts`).
 - **Approvals.** Codex's commands, file changes, questions and requests for broader access
   ("the network", "more folders", for this turn) come in as `Approval`s. They get the usual
-  answers, `allow` or `deny`, with no `always` or `session`. Every client on the thread receives
+  answers, `allow` or `refuse`, with no `remember` or `chat`. Every client on the thread receives
   each request from Codex, and the first answer wins. A terminal and a phone therefore race, just
-  as with Claude, and the card on the side that loses resolves `by: "terminal"`. A secret
+  as with Claude, and the card on the side that loses resolves `actor: "terminal"`. A secret
   question, or a form the client can't show, gives a notice telling the person to answer in the
   terminal. With no answer within 10 minutes, the answer is no and the turn stops.
-- **Usage.** `GET /v1/sessions/{id}/usage` gives Codex's context and tokens and its own windows,
-  with no price. The meter is the snapshot's `codex.usage`.
-- **Not for Codex.** `rewind`, `provider`, `auto-continue`, `menu`, `effort`, `permissions` and a
-  `continue` after a limit answer 409 `unsupported_for_agent` (its effort goes with `model`).
-  `agents` and `todos` are empty. Rename, Stop and Remove from list: see Session menu.
-- **Terminals.** `POST /v1/sessions/{id}/terminal` and `open` start `codex resume` in a shared
-  terminal if the session has none (409 `not_started` before Codex has recorded the thread). For
+- **Usage.** `GET /api/chats/{chat}/spend` gives Codex's context and tokens and its own windows,
+  with no price. The meter is the snapshot's `codex.allowance`.
+- **Not for Codex.** `…/go-back`, `…/backend`, `…/carry-on`, `…/dialog`, `…/depth`, `…/rules-in-force` and a
+  `…/proceed` after a limit answer 409 `engine_cannot` (its effort goes with `…/llm`).
+  `workers` and `checklist` are empty. Rename, Stop and Remove from list: see Session menu.
+- **Terminals.** `POST /api/chats/{chat}/tty` and `open` start `codex resume` in a shared
+  terminal if the session has none (409 `never_begun` before Codex has recorded the thread). For
   the Codex holder and the shell's `codex`, see Shared terminals.
 
 ### Switching agents
@@ -5008,21 +5092,21 @@ reply is 502 `codex_refused`, with Codex's message.
 owner chooses what to hand over, then reviews and edits that text and confirms. The other agent
 then opens a session of its own in the same folder, with that text as background, and does
 nothing until the next message (`daemon/src/codex/switchover.ts`, wired up in
-`daemon/src/switch-link.ts`). Routes: `POST /v1/sessions/{id}/switch/preview` and
-`POST /v1/sessions/{id}/switch`.
+`daemon/src/switch-link.ts`). Routes: `POST /api/chats/{chat}/move-engine/dry-run` and
+`POST /api/chats/{chat}/move-engine`.
 
 - The Android app shows the draft in an editable field with its size.
 - **To Codex:** a new thread whose history gets the text as background (no turn is run), in mode
   `read-only` unless asked otherwise.
 - **To Claude Code:** a new session with the text passed in `--append-system-prompt` (or as the
   SDK's appended system prompt), and passed again at every resume.
-- **The two are linked:** the old session gets `switchedTo` and the new one `switchedFrom`.
-  Prompts sent to the old one get 409 `switched` with `to`. The Android app puts the new one on
+- **The two are linked:** the old session gets `movedTo` and the new one `movedFrom`.
+  Prompts sent to the old one get 409 `moved_on` with `nowIn`. The Android app puts the new one on
   Home, with the earlier one beneath it under "Continued from", and keeps the old one off Home.
-- **A terminal follows:** if the old session's shared terminal is open on the server or a phone,
-  the new session gets a terminal too, and the old holder sends `{t:"moved", to}` to its windows
-  and phones (see Shared terminals). If nobody is watching, it simply ends. A Codex source is
-  left alone afterwards (`ended`).
+- **A terminal follows:** if the old session's shared terminal is open on the server or a phone, the
+  new session gets a terminal too, and the old holder sends `{topic:"tty.relocated", to}` to its
+  windows and phones (see Shared terminals). If nobody is watching, it simply ends. A Codex source
+  is left alone afterwards (`over`).
 
 ### Providers
 
@@ -5032,20 +5116,20 @@ process, a provider profile becomes the following:
 | Field | Environment |
 |---|---|
 | `anthropic` (built in) | nothing: the owner's normal Claude Code login |
-| `baseUrl` | `ANTHROPIC_BASE_URL` |
-| `apiKey` | `ANTHROPIC_AUTH_TOKEN`, with `ANTHROPIC_API_KEY=""` |
-| `models.default` | `ANTHROPIC_MODEL` |
+| `endpoint` | `ANTHROPIC_BASE_URL` |
+| `secretKey` | `ANTHROPIC_AUTH_TOKEN`, with `ANTHROPIC_API_KEY=""` |
+| `llms.main` | `ANTHROPIC_MODEL` |
 | `models.opus/sonnet/haiku` | `ANTHROPIC_DEFAULT_OPUS_MODEL` / `_SONNET_` / `_HAIKU_` |
 
-- OpenRouter's preset sets `baseUrl = https://openrouter.ai/api`. Any endpoint that is
+- OpenRouter's preset sets `endpoint = https://openrouter.ai/api`. Any endpoint that is
   compatible with Anthropic's API can be used with "Custom": LiteLLM, a local gateway, or another
   vendor's Anthropic-compatible API, for example.
 - Keys are kept in `<support>/providers.json` (0600) and never returned to clients, which get
-  only `hasKey`.
+  only `secretStored`.
 - Usage meters exist only for the built-in provider. Other providers have no 5-hour or weekly
-  windows; what they report is credit, rate limits, keys and outages (`Provider.status`, see
+  windows; what they report is credit, rate limits, keys and outages (`Provider.standing`, see
   Account). In the usage strip of a session on another provider there is no
-  `fiveHour`/`sevenDay` (`SessionUsage`, `usageSource: "none"`).
+  `shortWindow`/`weeklyWindow` (`SessionUsage`, `allowanceFrom: "nothing"`).
 
 #### Addresses and keys
 
@@ -5058,27 +5142,27 @@ process, a provider profile becomes the following:
 - Allowed: `https:`, or `http:` only to this computer (`localhost`, `*.localhost`, loopback,
   `host.docker.internal`), a private network (10/8, 172.16/12, 192.168/16, link-local,
   `fc00::/7`), CGNAT 100.64/10, `*.ts.net`, or a `.local` name. Anything else gives 400
-  `insecure_url` ("The key would travel unencrypted").
-- An address may not contain credentials (400 `bad_url`).
+  `address_not_safe` ("The key would travel unencrypted").
+- An address may not contain credentials (400 `address_wrong`).
 - A key is trimmed, limited to 1000 characters, and must be printable ASCII (400
   `bad_key_format`), since a newline pasted in would break every request.
 - A stored key never goes with the address to a different host: an edit that changes the host
-  without supplying a new key removes the key (`keyDropped`).
-- Names are at most 40 characters (400 `bad_name`), spaces collapsed, and unique ("OpenRouter 2").
+  without supplying a new key removes the key (`keyLost`).
+- Names are at most 40 characters (400 `handle_wrong`), spaces collapsed, and unique ("OpenRouter 2").
 
 #### Check
 
 The check is in `daemon/src/providers-check.ts`. Saving a changed key or address runs a test, and
-the save replies only after it (up to 8 s), with the outcome as `check`. To test without saving,
-use `POST /v1/providers/check`.
+the save replies only after it (up to 8 s), with the outcome as `trial`. To test without saving,
+use `POST /api/backends/try`.
 
-- A custom provider is checked with `GET {baseUrl}/v1/models`, sending the key both as
-  `x-api-key` and as `Authorization: Bearer`. This is free and involves no model. The reply
-  decides the result: `ok`, with its model ids, for 200; `bad_key` for 401/403 (on save this also
-  becomes the provider's `status`); `no_credit` for 402; `limited` for 429; and `not_found` for
-  404/405, meaning something replies, but not as an Anthropic-compatible API. Any other reply, or
-  none at all, means `unreachable`.
-- OpenRouter is checked by the balance read below (`ok` with its `balance`, `bad_key`, or
+- A custom provider is checked with `GET {endpoint}/v1/models`, sending the key both as `x-api-key`
+  and as `Authorization: Bearer`. This is free and involves no model. The reply decides the result:
+  `fine`, with its model ids, for 200; `key_refused` for 401/403 (on save this also becomes the
+  provider's `standing`); `credit_out` for 402; `capped` for 429; and `nothing_there` for 404/405,
+  meaning something replies, but not as an Anthropic-compatible API. Any other reply, or none at
+  all, means `no_route`.
+- OpenRouter is checked by the balance read below (`fine` with its `credit`, `key_refused`, or
   "Saved. Couldn't reach OpenRouter to check the key.").
 - Redirects are never followed, and the key and the reply are never logged or stored.
 
@@ -5087,11 +5171,11 @@ use `POST /v1/providers/check`.
 `DELETE` is permanent, and a deleted provider never falls back to the subscription: an id that no
 longer exists means a removed provider, not `anthropic`.
 
-- Starting a session on it gives 404 `no_provider` (`POST /v1/sessions`, and also for a resume or
+- Starting a session on it gives 404 `backend_missing` (`POST /api/chats`, and also for a resume or
   a move back).
 - An SDK session's next prompt is not sent (notice "Not sent. Its provider was removed…").
 - SDK sessions and ended sessions on it carry
-  `blocked: {kind: "provider", text: "Its provider was removed. Move this session to another provider."}`
+  `heldUp: {cause: "backend", content: "Its provider was removed. Move this session to another provider."}`
   until they are moved.
 - A terminal that's still open keeps its original provider until it ends, and the errors it runs
   into (a key refused, credit used up) belong to no one: neither the Account nor a provider
@@ -5101,68 +5185,68 @@ longer exists means a removed provider, not `anthropic`.
 
 `daemon/src/balance.ts`; OpenRouter only.
 
-- Request: `GET {baseUrl}/v1/key`, authenticated with the stored key and sent only to the address
+- Request: `GET {endpoint}/v1/key`, authenticated with the stored key and sent only to the address
   saved for that provider (which gets the key from Claude Code anyway). Redirects are refused, and
   there is an 8-second limit.
-- From OpenRouter's key answer: `remaining` is `effective_budget.remaining_usd`, or else
-  `limit_remaining`; `usedToday` is `usage_daily`; `freeLeft` and `freeLimit` come from
+- From OpenRouter's key answer: `leftOver` is `effective_budget.remaining_usd`, or else
+  `limit_remaining`; `spentToday` is `usage_daily`; `freeRemaining` and `freeCap` come from
   `free_model_daily_requests`. Nothing else in the answer is kept, not even its `label`. Neither the
   key nor the answer is logged, and a balance is held in memory only. The account's own balance
   (`/credits`) would need a management key, and is never claimed.
 - The balance is read at these times. One is when a key is saved: the save waits for the read
   before replying, so the editor can show "Key works · $4.20 left". Another is on
-  `POST …/check`. A third is while a session on that provider is working, as soon as the previous
+  `POST …/try`. A third is while a session on that provider is working, as soon as the previous
   reading is 5 minutes old. The last is when the provider runs out of credit: the balance is read
   immediately, then every 2 minutes for 30 minutes, then every 15 minutes, until credit comes
   back or a day has passed. Reads are never closer together than a minute (10 s for `/check`).
-- A 401 gives `status: "bad_key"` ("… refused the key").
-- More than a cent remaining after a `no_credit` that began before the read ends the status
-  (credit has returned, and its sessions turn ready; see Auto-continue). `remaining: null` can't
+- A 401 gives `standing: "key_refused"` ("… refused the key").
+- More than a cent remaining after a `credit_out` that began before the read ends the status
+  (credit has returned, and its sessions turn ready; see Auto-continue). `leftOver: null` can't
   show this, so the status stays until a reply or an edit.
 
 ### Models
 
-`GET /v1/models` (`daemon/src/models.ts`) gives, for each provider, what a session can be started
+`GET /api/llms` (`daemon/src/models.ts`) gives, for each provider, what a session can be started
 on, for a model picker. Each list is everything the provider offers; grouping and searching are
 up to the client. Types: `ModelList`, `ModelOption`.
 
-- **Claude (the subscription), `source: "claude"`:** Claude Code's own list, in the form its
-  `/model` picker shows for this account's plan. It starts with `default` (as `value: null`),
-  followed by the aliases (`opus`, `fable`, `sonnet`, `haiku`) and after them older versions by
-  id (`older: true`). The daemon gets the list from the `initialize` reply of an SDK process
+- **Claude (the subscription), `comesFrom: "claude"`:** Claude Code's own list, in the form its
+  `/model` picker shows for this account's plan. It starts with `default` (as `setTo: null`),
+  followed by the aliases (`opus`, `fable`, `sonnet`, `haiku`) and after them older versions by id
+  (`earlierVersions: true`). The daemon gets the list from the `initialize` reply of an SDK process
   launched in the home folder with hooks off and no prompt, so no model is reached; the "/" list
   uses the same request, and its replies include the list too. It is cached for an hour.
 - **Until Claude Code has answered** (it isn't installed, or it timed out after 15 s), the list
-  is `source: "builtin"` with `error: "unreachable"`, holding Default, Opus 5.5, Fable 5.1,
+  is `comesFrom: "stock"` with `trouble: "no_route"`, holding Default, Opus 5.5, Fable 5.1,
   Sonnet 5.5 and Haiku 5.5.
 - **The default's name:** Claude Code writes the default's model into its description
   ("Opus 5.5 · Best for…"); the daemon removes that part, and clients name the default's model
-  from `model`.
-- **OpenRouter, `source: "openrouter"`:** first the provider's own models (always its `default`
-  slot, as `value: null`, then `opus`, `sonnet` and `haiku` as those aliases), then its
-  catalogue. The catalogue comes from `GET {baseUrl}/v1/models` at the provider's own address,
+  from `llm`.
+- **OpenRouter, `comesFrom: "openrouter"`:** first the provider's own models (always its `default`
+  slot, as `setTo: null`, then `opus`, `sonnet` and `haiku` as those aliases), then its
+  catalogue. The catalogue comes from `GET {endpoint}/v1/models` at the provider's own address,
   without the key (it's public), never through a redirect, in 8 s at most. It is sorted newest
   first and holds only models whose `supported_parameters` contain `tools` (Claude Code doesn't
   work without tools), with no `:batch` copies and 800 at most; a model already named in the
   settings isn't repeated. Only `id`, `name` (without its "Vendor: " prefix), `created`,
   `context_length` and `pricing` are read. It is cached for six hours. When a read fails, the
-  list stays as it was (or holds just the settings' models) with `error: "unreachable"`, and
+  list stays as it was (or holds just the settings' models) with `trouble: "no_route"`, and
   another attempt follows five minutes later.
-- **Any other provider, `source: "settings"`:** the models named in its settings, as above.
+- **Any other provider, `comesFrom: "config_file"`:** the models named in its settings, as above.
 - **The default the owner set,** `setDefault`, on the subscription's list only: `model` in Claude
   Code's user `settings.json`, which the Default model card and a `/model` typed in a session write,
-  read again on every ask. `value` as saved; `model` and `name` from Claude Code's list when it has
-  that value (or that id), else `model` is the value when it's a `claude-…` id (null otherwise) and
-  `name` the value. Null when none is set or it isn't a model's shape. A new session started on
+  read again on every ask. `setTo` as saved; `llm` and `handle` from Claude Code's list when it has
+  that value (or that id), else `llm` is the value when it's a `claude-…` id (null otherwise) and
+  `handle` the value. Null when none is set or it isn't a model's shape. A new session started on
   Default (no `--model`) runs it. The list's own Default row stays Claude Code's built-in default: a
   running session's picker uses the same list, where Default is `/model default`, which takes the
   setting out. Not read: a project's own `.claude/settings.json` and the `ANTHROPIC_MODEL` variable.
 - **The Android app** fetches when the new-session sheet opens, once its own ten-minute cache
   there has run out (the owner's default can change without notice). It shows a model that has a
-  week of its own (`Usage.models`, "Fable", "Sonnet"; matched on the first word of its name)
+  week of its own (`Usage.perLlm`, "Fable", "Sonnet"; matched on the first word of its name)
   together with that week's meter. Its Default row and model chip take their name from
   `setDefault` if there is one, and still send no model. Codex's chip and DEFAULT mark follow the
-  `isDefault` of `GET /v1/codex/models`, fetched under the same cache rule.
+  `isUsual` of `GET /api/codex-engine/llms`, fetched under the same cache rule.
 
 ### Agent settings
 
@@ -5190,10 +5274,10 @@ agents' settings. Types: `AgentSettingsReply`, `SettingChange`.
 
 Every string value also has to be 80 characters at most and come through `maskSecrets` unchanged. A
 name in a summary has to look like a name (64 characters at most: letters, digits, `_`, `.`, `-`) and
-pass the same check, with 200 per list at most; the others are only counted in `hidden`.
+pass the same check, with 200 per list at most; the others are only counted in `notShown`.
 
-**A file's trouble is a state.** `missing`: it isn't there (the agent's defaults). `malformed`: not JSON
-or TOML, or not an object. `unreadable`: anything else, also a folder or a pipe in its place, or a file over
+**A file's trouble is a state.** `absent`: it isn't there (the agent's defaults). `malformed`: not JSON
+or TOML, or not an object. `cannot_read`: anything else, also a folder or a pipe in its place, or a file over
 4 MiB. Always a 200, each agent on its own, and never a parse error, which could quote the file.
 
 `config.toml` is read by `daemon/src/toml-reader.ts`, a small reader of the whole syntax rather than a
@@ -5219,9 +5303,9 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 - **Only those keys.** The file also holds the account's details, OAuth data and history. It's read per
   request, 16 MiB at most, and nothing of it is kept. Only the keys of those `mcpServers` tables are read:
   never a server's command, args, env, url or headers. Names pass the check above; a bad one is counted in
-  `hidden`. 200 names at most in all.
+  `notShown`. 200 names at most in all.
 - **Folders.** A base name only, never a path, 64 characters at most (letters, digits, spaces, `_`, `.`,
-  `+`, `-`) and through `maskSecrets`, else its servers are in `hidden`. The home folder, whose name is the
+  `+`, `-`) and through `maskSecrets`, else its servers are in `notShown`. The home folder, whose name is the
   username, is `~`.
 - **`.mcp.json`.** 256 KiB per file, 200 folders per request and 2 seconds in all (`foldersNotRead` counts
   the rest). A link, a folder, a pipe, an unreadable file or bad JSON is skipped, costing that folder alone.
@@ -5230,15 +5314,15 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 
 #### Changing one
 
-`PUT /v1/agents/settings` takes these keys and values:
+`PUT /api/engines/preferences` takes these keys and values:
 
 | Agent | Key | Accepted |
 |---|---|---|
-| Claude Code | `model` | a value Claude Code's own `/model` picker lists (`GET /v1/models`'s subscription list, its Default left out; the built-in aliases until Claude Code has answered), or null to take it out |
+| Claude Code | `model` | a value Claude Code's own `/model` picker lists (`GET /api/llms`'s subscription list, its Default left out; the built-in aliases until Claude Code has answered), or null to take it out |
 | | `permissions.defaultMode` | `plan`, `default`, `dontAsk`, `acceptEdits`, `auto` |
 | | `showThinkingSummaries` | boolean |
 | | `autoUpdatesChannel` | `latest`, `stable` |
-| Codex | `model` | one `GET /v1/codex/models` lists; with no list, not offered, and 409 `models_unavailable`. Or null to take it out, which needs no list |
+| Codex | `model` | one `GET /api/codex-engine/llms` lists; with no list, not offered, and 409 `models_unavailable`. Or null to take it out, which needs no list |
 | | `model_reasoning_effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | | `approval_policy` | `on-request` |
 | | `sandbox_mode` | `read-only`, `workspace-write` |
@@ -5248,21 +5332,21 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 advance). The server flags it and logs it; confirming with the owner is the client's part.
 
 **Each agent's default model** (docs/DECISIONS.md, "A default model for each agent"): `model` in `editable` has a
-choice with `value: null` first, then the agent's list, each with its `label`. Null takes `model` out of the file, so
+choice with `setTo: null` first, then the agent's list, each with its `caption`. Null takes `model` out of the file, so
 the agent chooses, as `/model`'s Default does. A `/model` typed in a Claude Code session writes the same key, with no
-`{t:"agent_settings"}`, so a client reads again before showing the choice; a switch through `…/model` has it put back
+`{topic:"preferences.changed"}`, so a client reads again before showing the choice; a switch through `…/llm` has it put back
 (A session's model, "The default model stays"). Nothing here loosens anything.
 
 | Status | Code | When (nothing is written in any of them) |
 |---|---|---|
-| 401 | `unauthorized` | No device token, also the admin token and the local API |
-| 400 | `bad_request`, `bad_agent`, `bad_expected` | Not that shape |
+| 401 | `not_signed` | No device token, also the admin token and the local API |
+| 400 | `malformed_request`, `unknown_engine`, `bad_expected` | Not that shape |
 | 403 | `key_not_editable` | Any key off the list: `hooks`, `env`, a nested path, `__proto__`, a view-only key |
 | 403 | `value_not_allowed` | Any value off the list: a permissive one, the wrong type, an array, an object |
 | 409 | `file_changed` | The file isn't what `expected` says, also when looked at again just before the rename |
 | 409 | `file_malformed` | Not JSON or TOML, or not an object |
 | 409 | `unsupported_shape` | The key isn't a plain value on one line (a TOML table, dotted key, inline table, array, number or multi-line string; a JSON object or array), or the file isn't UTF-8 |
-| 409 | `file_is_link`, `file_read_only`, `file_unreadable`, `no_folder` | As they say. A link is refused, not followed; no folder is created |
+| 409 | `file_is_link`, `file_read_only`, `file_unreadable`, `folder_missing` | As they say. A link is refused, not followed; no folder is created |
 | 409 | `models_unavailable` | That agent's list of models can't be had |
 | 500 | `write_failed` | The write itself failed; the file is as it was |
 
@@ -5270,15 +5354,15 @@ Words a client shows, and never a quote of the file or of what it sent.
 
 #### Effort per model
 
-`claude.effort`, beside the fixed list so an older app sees nothing new (docs/DECISIONS.md, "Effort per
+`claude.depthPerModel`, beside the fixed list so an older app sees nothing new (docs/DECISIONS.md, "Effort per
 model"). A row for each model of Claude Code's own list and for any other the file already has a level
-for, each with the key `modelSettings.<model>.effortLevel`. `state` is as in `values`: anything but the four
+for, each with the key `modelSettings.<model>.effortLevel`. `condition` is as in `readings`: anything but the four
 words is `unrecognised`, its value kept on the server. The whole of it is left out when the file is a link,
 read-only, malformed, not UTF-8 or unreadable, or its folder isn't there.
 
-`PUT /v1/agents/settings` takes such a key for Claude Code with `value` one of the four words, or null to
+`PUT /api/engines/preferences` takes such a key for Claude Code with `setTo` one of the four words, or null to
 take it out (a table left empty goes too; the file's top level stays). `expected`, the reply, the backup,
-`{t:"agent_settings"}` and Undo are as for every other key; `undo.to` of null means not set. Off that shape,
+`{topic:"preferences.changed"}` and Undo are as for every other key; `undo.toward` of null means not set. Off that shape,
 or a model id with characters outside letters, digits, `.`, `_`, `:` and `-`, or a name every object already
 has: 403 `key_not_editable`. Another word: 403 `value_not_allowed`, and null on any other key is the same.
 Nothing here loosens anything, so no confirm.
@@ -5295,7 +5379,7 @@ holds the one key, mode 0600. One log line: `agent settings: <agent> <key> <old>
 
 #### Undo
 
-`POST /v1/agents/settings/undo` restores the backup, or removes a file the change made, if the file is still
+`POST /api/engines/preferences/revert` restores the backup, or removes a file the change made, if the file is still
 what that change wrote. One step. 409 `file_changed` otherwise, `nothing_to_undo` with nothing to undo, and
 `undo_refused` when what was there is something a phone can't set: a permissive value, `rc`, a word this
 server doesn't know. Those stay in the backup, for doing by hand.
@@ -5304,16 +5388,16 @@ server doesn't know. Those stay in the backup, for doing by hand.
 
 `ui/settings/AgentSettings.kt`. A key it has no words for shows its raw name. A row in `editable` opens a
 picker of its choices; one whose choice `loosens` confirms first. `model` isn't in that list: it's the Default model
-card first on the page, by the choice's `label` with the value under it, the agent's default when it isn't set, and a
+card first on the page, by the choice's `caption` with the value under it, the agent's default when it isn't set, and a
 tap reads the settings again before its picker ticks one. A server that sends no `model` for Claude Code has no card. On a 404 to the GET it
 says the server needs updating; on a 404 to a change, the same, and its rows stay view-only. The MCP row groups
 `claude.mcp`: "On this server" (user), then each project's by name (local and project), with 12 names per
-group, 12 projects and "n more". An older daemon's reply has no `mcp`: the row shows `summary.mcpServers`. An
+group, 12 projects and "n more". An older daemon's reply has no `mcp`: the row shows `gist.mcpServers`. An
 older app ignores `mcp` and reads that list as before.
 
 ### A session's MCP servers
 
-`GET /v1/sessions/{id}/mcp` (`daemon/src/agent-settings.ts`; docs/DECISIONS.md, "A session's MCP servers"). The
+`GET /api/chats/{chat}/tool-servers` (`daemon/src/agent-settings.ts`; docs/DECISIONS.md, "A session's MCP servers"). The
 Home card's menu, MCP servers. Read-only. Type: `SessionMcpReply`.
 
 **Which servers**, as Claude Code 2.1.316's binary finds them for a folder:
@@ -5323,20 +5407,20 @@ Home card's menu, MCP servers. Read-only. Type: `SessionMcpReply`.
 - **Local:** the config file's `projects[<path>].mcpServers` for that exact folder and, since Claude Code files
   it there, for the repository's root (the main checkout's, from a linked worktree). A folder's own entry
   below a root is listed too, though Claude Code 2.1.316 reads the root's.
-- **Not the user-level ones:** `forAllProjects` counts them, with settings.json's. Plugins' servers aren't
+- **Not the user-level ones:** `everyWorkspace` counts them, with settings.json's. Plugins' servers aren't
   known here.
 
 A name set in both scopes is listed in each. Whether a server is connected isn't known to the daemon, so
 nothing here says it: this is what's set up, and a project's server may still be waiting for approval.
 
 **Each detail from an allow-list.** Never args, env, headers, `headersHelper`, OAuth settings or a whole URL.
-`command` passes as a name does, is left out when it says the username, and is cut to its base name. `host`
+`launcher` passes as a name does, is left out when it says the username, and is cut to its base name. `hostname`
 comes from a parsed `http(s)` or `ws(s)` URL, with no port, path, query or credentials, in a host's shape and
 through `maskSecrets`, else it's left out. `.mcp.json` follows Agent settings' rules: 256 KiB, no links, a regular
 file. Each read is per request and nothing is kept.
 
 The Android app (`ui/home/SessionMcp.kt`): a sheet from the Home card's menu, for a Claude session with a folder,
-and not from the chat's session sheet, whose MCP tab is A session's MCP connections. Empty: "No MCP servers for this folder". On a 404 other than `no_session`
+and not from the chat's session sheet, whose MCP tab is A session's MCP connections. Empty: "No MCP servers for this folder". On a 404 other than `chat_missing`
 it says the server needs updating. A Codex session has no such item: its binary names a trusted repository's own
 `.codex/config.toml` for a project's MCP servers, not `~/.codex/config.toml`, and this doesn't read that file.
 
@@ -5344,27 +5428,27 @@ it says the server needs updating. A Codex session has no such item: its binary 
 
 `daemon/src/mcp-session.ts`, `mcp-screen.ts`; docs/DECISIONS.md, "The session sheet's MCP tab", with what was measured. The session sheet's MCP tab. "An agent's MCP servers" below asks a process of its own and doesn't reach a running session; this is that session's own.
 
-| `kind` | What it is | How it's asked | Actions |
+| `category` | What it is | How it's asked | Actions |
 |---|---|---|---|
-| `terminal` | A shared terminal | `/mcp` typed, read off the screen, closed with Esc while its dialog shows | `/mcp reconnect\|enable\|disable <name>` typed, at once while Claude works too |
-| `job` | A `claude agents` job | The same through `claude attach`, as a prompt goes | The same, on the job's process |
-| `turn` | An SDK session in a turn | `mcpServerStatus()` on that turn's process | `reconnectMcpServer()`, `toggleMcpServer()` on it |
-| `rest` | An SDK session between turns | It has no process: a process of the daemon's own, `live: false` | The folder's list, `next_turn`. No reconnect |
-| `codex` | A Codex thread | `mcpServerStatus/list` with its `threadId` on the daemon's connection; not loaded or no connection: Codex's own list, `live: false` | `enabled` in its one list, and `config/mcpServer/reload`. Reconnect is that reload, offered only for what's down |
-| `watched` | A terminal not shared | A process of the daemon's own, `live: false` | None: 409 `not_here` |
-| `ended` | Ended | The same | None: 409 `not_here` |
+| `tty` | A shared terminal | `/mcp` typed, read off the screen, closed with Esc while its dialog shows | `/mcp reconnect\|enable\|disable <name>` typed, at once while Claude works too |
+| `backgrounded` | A `claude agents` job | The same through `claude attach`, as a prompt goes | The same, on the job's process |
+| `round` | An SDK session in a turn | `mcpServerStatus()` on that turn's process | `reconnectMcpServer()`, `toggleMcpServer()` on it |
+| `remainder` | An SDK session between turns | It has no process: a process of the daemon's own, `fromRunning: false` | The folder's list, `following_round`. No reconnect |
+| `codex` | A Codex thread | `mcpServerStatus/list` with its `threadId` on the daemon's connection; not loaded or no connection: Codex's own list, `fromRunning: false` | `isOn` in its one list, and `config/mcpServer/reload`. Reconnect is that reload, offered only for what's down |
+| `watched` | A terminal not shared | A process of the daemon's own, `fromRunning: false` | None: 409 `not_here` |
+| `over` | Ended | The same | None: 409 `not_here` |
 
-**A look.** One at a time per terminal, and `watchMenus` leaves it alone meanwhile. Nothing's typed over words in the box or a dialog: `unread`, or that refusal. A list too long for the screen is paged through. A project's servers it never started (`/mcp` doesn't list them) come from `heldBack` as `waiting` or `rejected`, with no actions. A name the screen cut is made whole from the files, else `cut`.
+**A look.** One at a time per terminal, and `watchMenus` leaves it alone meanwhile. Nothing's typed over words in the box or a dialog: `missedNote`, or that refusal. A list too long for the screen is paged through. A project's servers it never started (`/mcp` doesn't list them) come from `heldBack` as `queued_up` or `turned_down`, with no actions. A name the screen cut is made whole from the files, else `trimmed`.
 
-**A server's message.** Claude Code 2.1.329 shows a remote server's refusal, its JSON-RPC error's message, as "Server message" on that server's page, and only where it needs sign-in; the list doesn't have it. So a look, and the read-back after an action, open the page of each row that needs sign-in (at most 6) with Enter, read it and go back with Esc, nothing else pressed there; a tools look and a list with none open no page for it. Its wrapped lines are joined whole (a word longer than the column is broken mid-word, so a line that reaches the edge goes on with no space), masked, at most 600 characters (Claude Code itself cuts at about 500 with "…"). It's `serverMessage` on the row. A `turn`, `rest`, `codex`, `watched` or `ended` row has none: the SDK's `mcpServerStatus()` doesn't carry it (measured on 2.1.329: a needs-auth row with no error), nor does Codex.
+**A server's message.** Claude Code 2.1.329 shows a remote server's refusal, its JSON-RPC error's message, as "Server message" on that server's page, and only where it needs sign-in; the list doesn't have it. So a look, and the read-back after an action, open the page of each row that needs sign-in (at most 6) with Enter, read it and go back with Esc, nothing else pressed there; a tools look and a list with none open no page for it. Its wrapped lines are joined whole (a word longer than the column is broken mid-word, so a line that reaches the edge goes on with no space), masked, at most 600 characters (Claude Code itself cuts at about 500 with "…"). It's `serverMessage` on the row. A `round`, `remainder`, `codex`, `watched` or `over` row has none: the SDK's `mcpServerStatus()` doesn't carry it (measured on 2.1.329: a needs-auth row with no error), nor does Codex.
 
-**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options and its server message, a tool's name and hints. A page's command, URL, file and issue lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `menu` either (`mcpOwnMenu`): the phones aren't offered it as a question.
+**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options and its server message, a tool's name and hints. A page's command, URL, file and issue lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `dialog` either (`mcpOwnMenu`): the phones aren't offered it as a question.
 
 **What it leaves.** A typed action is a local command in the transcript, as in a terminal, so it shows in the chat and the model sees it under Claude Code's caveat. A look writes nothing to the transcript. Each goes in that terminal's ↑ history, and anyone at the terminal sees `/mcp` flick.
 
-**Signing in** is `POST /v1/agents/mcp/login` with the reply's `folder`, then a reconnect here, since a session takes a new sign-in only when it reconnects.
+**Signing in** is `POST /api/engines/tool-servers/signin` with the reply's `directory`, then a reconnect here, since a session takes a new sign-in only when it reconnects.
 
-The Android app: `ui/session/McpTab.kt`, `SheetTab.Mcp`, the sheet's tab after Agents. It looks as it opens and at Check again, and tools when they're opened. Shared with Settings: `ui/mcp/McpParts.kt`. A 404 `not_found` says the server needs updating, with no retry.
+The Android app: `ui/session/McpTab.kt`, `SheetTab.Mcp`, the sheet's tab after Agents. It looks as it opens and at Check again, and tools when they're opened. Shared with Settings: `ui/mcp/McpParts.kt`. A 404 `nothing_there` says the server needs updating, with no retry.
 
 ### An agent's MCP servers
 
@@ -5377,12 +5461,12 @@ servers. Types: `McpList`, `McpStatus`, `McpServerPage`, `McpTools`, `McpForm`.
 
 A folder on the wire is an id and a base name, never its path: `home` is the home folder. It must be one the
 daemon knows: the home folder, Claude Code's projects, the daemon's projects, a session's, or a parent of one.
-Else 404 `no_folder`. Where a body or query has no folder, it's the home folder.
+Else 404 `folder_missing`. Where a body or query has no folder, it's the home folder.
 
 #### What may leave
 
 Values of env vars and headers never do: their names only, and a name that looks like a secret isn't sent
-(Claude Code's are counted in `hidden`). The form says `{name, keep: true}` to leave a value as it is. Arguments, commands and URLs come through a
+(Claude Code's are counted in `notShown`). The form says `{handle, retain: true}` to leave a value as it is. Arguments, commands and URLs come through a
 mask (`•••`), by the flag before them, a secret-named `NAME=value`, a `user:pass@`, a secret-named query value, a
 `Bearer …`, or a random-looking run. It's a heuristic: a secret with no sign of being one shows. Of Claude Code's
 config file only `mcpServers` and a project's MCP keys are read, per request, and nothing is kept.
@@ -5391,16 +5475,16 @@ config file only `mcpServers` and a project's MCP keys are read, per request, an
 
 **The status comes from a process in that folder,** with no prompt and hooks off, which costs no tokens and
 starts each server as a session would. A process under the SDK would treat every project server as approved, so
-each one not approved is named to it as rejected and doesn't start; the reply lists those as `waiting` or
-`rejected`. Names come from the `.mcp.json` of the folder's real path and each parent. If one of those can't be read here (a link, over 256 KB, unparsable,
+each one not approved is named to it as rejected and doesn't start; the reply lists those as `queued_up` or
+`turned_down`. Names come from the `.mcp.json` of the folder's real path and each parent. If one of those can't be read here (a link, over 256 KB, unparsable,
 too slow), Claude Code may still read it, so that process is told to read no MCP config at all: the reply then lacks that file's servers and the user's. Its flag settings also name the user's own `apiKeyHelper`, or none, so a folder's doesn't run. It waits up to 12 s for a server still `pending`. Nothing here reaches a running session, which holds
 its own connections.
 
 **A tool's detail comes from the server itself** (`mcp-client.ts`, for stdio, Streamable HTTP and SSE): it's
 started as Claude Code would, asked for its lists, and stopped, kept a minute per version of its entry, forgotten
-at any change. Never for one that's off (`whyNot: "disabled"`) or not approved (`approval`). A scope no file holds
+at any change. Never for one that's off (`whyNot: "disabled"`) or not approved (`permit`). A scope no file holds
 is `no_direct`: its env isn't in a file this reads, so the status's names are all there is. `needs_auth`,
-`too_slow` and `failed` are how the talk went.
+`too_slow` and `broke` are how the talk went.
 
 #### The form
 
@@ -5411,10 +5495,10 @@ Code's to expand; the whole entry 64 KiB. What the form doesn't speak of carries
 
 **What's still masked stands for the real value.** An argument the same as one the page gave out, a command or URL
 holding a mask, each means what's on the server. A mask this server didn't give out is 400 `masked_unknown`, never
-written as three dots. `keep` with no value there is 400 `nothing_to_keep`.
+written as three dots. `retain` with no value there is 400 `nothing_to_keep`.
 
 For Codex an `oauth` that says anything is 400 `codex_no_oauth`, with nothing written (one that's empty or all nulls is
-ignored), and `timeout` is written as `tool_timeout_sec`, in seconds, kept on a `PUT` that doesn't speak of it. What's in a
+ignored), and `waitLimit` is written as `tool_timeout_sec`, in seconds, kept on a `PUT` that doesn't speak of it. What's in a
 server's table that `codex mcp list --json` doesn't show (an `oauth` table from `codex mcp add`, a tool's `approval_mode`) is
 kept through a `PUT`, a remove and Undo, and never leaves. A `PUT` to `stdio` drops `oauth`.
 
@@ -5428,7 +5512,7 @@ form is on `claude mcp add-json`'s command line for a moment.
 
 Adding or changing a stdio server, approving a project's, and an Undo that puts one back all run a program on the
 server, sooner or later. **The server can't see who pressed what: `confirmRun` is the client's claim of a confirm**, and
-it refuses with 403 `confirm_run` without it. It asks when `command`, `args` or `env`
+it refuses with 403 `confirm_run` without it. It asks when `launcher`, `arguments` or `variables`
 would change, or when a server becomes stdio; not for an http or sse server, a remove, a toggle or a reconnect.
 
 Writes go one at a time. Claude Code's go through its own commands (`claude mcp add-json`, `remove`, `login`, `logout`,
@@ -5449,21 +5533,21 @@ servers. It's a session there that asks. No needs neither `confirmRun` nor trust
 #### Signing in
 
 `mcp login <name> --no-browser` needs a terminal to take the pasted address, so one runs on the server that nobody
-sees. `login` answers the page to open, and an id. The browser ends at a localhost address that doesn't load on a
+sees. `…/signin` answers the page to open, and an id. The browser ends at a localhost address that doesn't load on a
 phone; the client sends that address to `login/finish`, and it's typed in. Only a local address goes in. A sign-in left
-open is ended at the next `login` after 10 minutes. Tokens stay with the agent. Where `node-pty` can't load: 409
-`no_terminal`.
+open is ended at the next `…/signin` after 10 minutes. Tokens stay with the agent. Where `node-pty` can't load: 409
+`tty_missing`.
 
 #### For Codex
 
-The same routes with `agent=codex`, from `codex mcp list --json`, filtered here since it holds values, and a short-lived
+The same routes with `engine=codex`, from `codex mcp list --json`, filtered here since it holds values, and a short-lived
 `codex app-server` of its own: `mcpServerStatus/list` for status and tools, `config/value/write` for changes, so no secret
-goes on a command line and the file's comments stay. One scope, the user's `config.toml`: `scope` is `user`, `folder` is
+goes on a command line and the file's comments stay. One scope, the user's `config.toml`: `reach` is `user`, `directory` is
 `home`, and a trusted repository's own `.codex/config.toml` isn't read or written. A plugin's server shows in the
-status, and on its page as `scope: "plugin"`, not editable.
+status, and on its page as `reach: "plugin"`, not editable.
 
-`POST .../approval` and `.../reset-choices` are 409 `not_for_codex`. `transport: "sse"` is 400 `bad_transport`. A form's
-`bearerEnv` is a variable's name, else 400 `bad_bearer`. `oauth` and `timeout` are checked and then not used, as Codex's
+`POST .../approval` and `.../reset-choices` are 409 `not_for_codex`. `connectVia: "sse"` is 400 `bad_transport`. A form's
+`bearerEnv` is a variable's name, else 400 `bad_bearer`. `oauth` and `waitLimit` are checked and then not used, as Codex's
 table has no place for them here. Fields the form doesn't have carry over on an edit: `enabled`, the timeouts, the tool
 lists, and for the same type `env_vars`, `cwd`, `env_http_headers`, `bearer_token_env_var` and the helper. Its answer has
 no prompts. `authStatus` is passed on as Codex says it.
@@ -5471,7 +5555,7 @@ no prompts. `authStatus` is passed on as Codex says it.
 #### The Android app
 
 `ui/settings/McpScreens.kt`, `Route.McpServers`: Agents & providers › an agent's Settings › MCP servers, then a server's
-page, then the form. A 404 `not_found` is an older server, which it says needs updating; any other 404 is about the thing
+page, then the form. A 404 `nothing_there` is an older server, which it says needs updating; any other 404 is about the thing
 asked for. Calls go through `Hub.agentExt`, so a refusal's words are the server's.
 
 ### An agent's plugins
@@ -5488,20 +5572,20 @@ Installing or updating a plugin and adding a marketplace are someone else's code
 their new versions. Not for Claude Code, where it only fetches: what's installed stays until the plugin is updated. Not enable,
 disable, uninstall or removing a marketplace, which run nothing at that moment. A plugin's code runs from the next session on.
 
-A plugin that installs by running a command (Claude Code's): the answer is `{ok: false, needsAccept: {command, sha256}}`,
+A plugin that installs by running a command (Claude Code's): the answer is `{success: false, needsAccept: {invocation, sha256}}`,
 with nothing done. The client shows the command, confirms, and sends the hash back as `acceptCommand`, 64 hex digits, else
 400 `bad_accept`. Only tested with a stand-in. A `needsAccept` answer
-goes out as `{t:"agent_settings"}` like any other.
+goes out as `{topic:"preferences.changed"}` like any other.
 
 #### Where it runs
 
-A `user` scope runs in the home folder, anything else in `folder` (none: home), so a project's or local install shows from
-its folder. `scope` is `user`, `project` or `local`.
+A `user` scope runs in the home folder, anything else in `directory` (none: home), so a project's or local install shows from
+its folder. `reach` is `user`, `project` or `local`.
 
 #### Options
 
 Claude Code's: `claude plugin configure --json` to read and `--values-stdin` to write. A sensitive option is write-only: it says
-it's `set`, and `value` is never there. Text from `claude plugin details` is parsed: if its wording changes the lists come back
+it's `applied`, and `setTo` is never there. Text from `claude plugin details` is parsed: if its wording changes the lists come back
 empty, rather than wrong.
 
 #### Claude Code's own plugins
@@ -5514,7 +5598,7 @@ read-only by the owner's choice (docs/DECISIONS.md, "Claude Code 2.1.332: built-
 
 #### For Codex
 
-One scope; it needs `plugin@marketplace` to install, else 400 `bad_plugin`; no `update`, `configure` or `prune` (409
+One scope; it needs `plugin@marketplace` to install, else 400 `bad_plugin`; no `…/upgrade`, `…/options` or `…/tidy` (409
 `not_for_codex`). On and off is the `plugins.<id>.enabled` key through its writer, so a change there can fail as the app-server
 does, not `cli_failed`. What a plugin brings comes from its own `plugin/read`, with apps too; 404 `no_plugin` when its
 marketplace isn't listed.
@@ -5527,13 +5611,13 @@ marketplace isn't listed.
 
 (`daemon/src/agent-extras.ts`; docs/DECISIONS.md, "Skills from the phone".) Routes: see Routes: agents' skills. Type: `SkillList`.
 
-**Claude Code: four states, per folder.** `on`; `name-only`, listed without its description, so it costs almost no context;
-`user-invocable-only`, hidden from Claude while `/name` still works; `off`, hidden from both. The list is Claude Code's own
+**Claude Code: four states, per folder.** `enabled`; `name-only`, listed without its description, so it costs almost no context;
+`user-invocable-only`, hidden from Claude while `/name` still works; `inactive`, hidden from both. The list is Claude Code's own
 `/skills` menu, from a process in that folder (`get_skills_dialog`, marked internal in its protocol, so a later version may
-change it; a state it doesn't name reads `on`). A change goes through `claude edit-skill-overrides`, into the folder's
+change it; a state it doesn't name reads `enabled`). A change goes through `claude edit-skill-overrides`, into the folder's
 `.claude/settings.local.json`. `lockedBy` is passed on as Claude Code says it; the server doesn't refuse a change because of it.
 
-**Codex: on or off, everywhere,** through `skills/list` and `skills/config/write`, into `config.toml`. `folder` isn't looked at.
+**Codex: on or off, everywhere,** through `skills/list` and `skills/config/write`, into `config.toml`. `directory` isn't looked at.
 
 A skill's own file isn't shown or changed here.
 
@@ -5545,13 +5629,13 @@ The Android app: `ui/settings/SkillScreens.kt`, `Route.Skills`: Agents & provide
 
 **Claude Code: the `env` table of `settings.json`, in each scope:** user, project (`.claude/settings.json` in the folder), local (`.claude/settings.local.json`). Local beats project beats user, and any of them beats the shell (measured on 2.1.316). A row says where it's from, and `overriddenBy` when another scope wins that name, compared in capitals as Claude Code does. The home folder's project file is the user's own, so it isn't listed twice. Managed settings aren't read, so an organization's value wouldn't show.
 
-**Codex: `shell_environment_policy.set` in `config.toml`.** It reaches the commands Codex runs, not Codex itself or its MCP servers. One scope. Read and written by its app-server: `hash` is its layer's `version`, sent back as `expectedVersion`.
+**Codex: `shell_environment_policy.set` in `config.toml`.** It reaches the commands Codex runs, not Codex itself or its MCP servers. One scope. Read and written by its app-server: `digest` is its layer's `version`, sent back as `expectedVersion`.
 
 **When it applies, measured.** Claude Code: a new session reads them; one already running (a real one with a stand-in API, its Bash tool) saw a new or changed value at its next command, and **kept a deleted one** until it restarted. Codex: a new process reads them; a running app-server's `command/exec` didn't see the change.
 
-**What leaves.** A value under a secret-named name, or that looks like one, doesn't: `masked` is true and there's no `value`, or, for a URL, `value` with only the secret part masked. A flag's value (`1`, `0`, `true`, `false`, `yes`, `no`, `on`, `off`, in any of their cases) is shown under any name, and a count under a `*_TOKENS` name. A name that itself looks like a secret, or isn't a variable's name, isn't sent (`hidden`).
+**What leaves.** A value under a secret-named name, or that looks like one, doesn't: `isHidden` is true and there's no `setTo`, or, for a URL, `setTo` with only the secret part masked. A flag's value (`1`, `0`, `true`, `false`, `yes`, `no`, `on`, `off`, in any of their cases) is shown under any name, and a count under a `*_TOKENS` name. A name that itself looks like a secret, or isn't a variable's name, isn't sent (`notShown`).
 
-**A flag** has `flag`, and `POST` with `flip: true` swaps it, keeping the form the file has (`1`/`0`, `True`/`False`, a JSON `true`). 409 `not_a_flag` otherwise. The app sends `1` for a name added with no value.
+**A flag** has `isToggle`, and `POST` with `flip: true` swaps it, keeping the form the file has (`1`/`0`, `True`/`False`, a JSON `true`). 409 `not_a_flag` otherwise. The app sends `1` for a name added with no value.
 
 **Guarded names** (`guardOf`): setting or removing one needs `confirmRun`, else 403 `confirm_run`, whose message is the exact change (`PATH: /a → /b`) with secrets masked. **Refused names** can't be set at all, 403 `env_refused`, confirmed or not; they can be removed, and Undo won't put one back. The lists: docs/SECURITY-MODEL.md, 20.
 
@@ -5563,9 +5647,9 @@ The Android app: `ui/settings/EnvScreens.kt`, `Route.AgentEnv`: Agents & provide
 
 Claude Code's three `settings*.json` files, named by scope (user, project, local). No other file can be asked for, and `~/.claude.json` stays closed. **Not Codex** (409 `not_for_codex`): its `config.toml` has inline tables the TOML reader doesn't look inside, so a secret in one couldn't be masked, and its writer changes one key at a time.
 
-**What leaves.** The file's own text, with `placeholder` (`<hidden on the server>`) spliced in by position over: a top-level `env` value the environment list would mask; every value in any other `env` or `headers` table; a string under a secret-named key; a string that looks like a secret, an element of a list whose flag before it says so (`--token`, `x`). A key that looks like a secret becomes `<hidden on the server 1>`, with everything under it. Everything else is byte for byte. A file that doesn't parse sends no text, because nothing could be masked in it: `state: malformed` with `line` and `column`.
+**What leaves.** The file's own text, with `maskText` (`<hidden on the server>`) spliced in by position over: a top-level `env` value the environment list would mask; every value in any other `env` or `headers` table; a string under a secret-named key; a string that looks like a secret, an element of a list whose flag before it says so (`--token`, `across`). A key that looks like a secret becomes `<hidden on the server 1>`, with everything under it. Everything else is byte for byte. A file that doesn't parse sends no text, because nothing could be masked in it: `condition: malformed` with `rowNumber` and `column`.
 
-**On save,** in this order, nothing written unless all pass: it parses (400 `bad_json`, "Line 3, column 8: …", never quoting the text) and is one object; `expected` is the file's hash (409 `file_changed`); each placeholder is where a hidden value is stored, and goes back as it (400 `placeholder_unknown`, naming the path; in a list, by index); the change is allowed. Then a single atomic write of what was sent, with the secrets back, keeping everything typed as typed, unknown keys too. Saving exactly what was shown is `changed: false` and leaves the file alone.
+**On save,** in this order, nothing written unless all pass: it parses (400 `unparsable_text`, "Line 3, column 8: …", never quoting the text) and is one object; `expected` is the file's hash (409 `file_changed`); each placeholder is where a hidden value is stored, and goes back as it (400 `placeholder_unknown`, naming the path; in a list, by index); the change is allowed. Then a single atomic write of what was sent, with the secrets back, keeping everything typed as typed, unknown keys too. Saving exactly what was shown is `altered: false` and leaves the file alone.
 
 **What's allowed.** The old and new documents are compared key by key. A change that would turn on bypass is refused, 403 `raw_refused`, with the key named, confirmed or not; the same key unchanged isn't a change, and moving off one is fine. A change that runs code or widens a permission needs `confirmRun`, else 403 `confirm_run`, whose message lists each path with its new value, secrets kept back. Any key not on the plain list counts, so a key this daemon has never heard of asks.
 
@@ -5573,36 +5657,36 @@ The Android app: `ui/settings/RawScreens.kt`, `Route.AgentRaw`, from the List an
 
 ### Permission rules
 
-(`daemon/src/agent-rules.ts`, `daemon/src/rule-text.ts`; docs/DECISIONS.md, "Permission rules, edited"; the risk: docs/SECURITY-MODEL.md, 25.) Routes: `GET /v1/agents/rules`, and `PUT /v1/agents/settings` with `rule`. Type: `AgentRules`.
+(`daemon/src/agent-rules.ts`, `daemon/src/rule-text.ts`; docs/DECISIONS.md, "Permission rules, edited"; the risk: docs/SECURITY-MODEL.md, 25.) Routes: `GET /api/engines/rule-lists`, and `PUT /api/engines/preferences` with `policy`. Type: `AgentRules`.
 
-Claude Code's `permissions.allow`, `ask` and `deny` in the user-level `settings.json`, and nothing else of any file. For the rules in effect in one session, project ones included, read-only: "Rules in effect". Codex has no such lists: `supported: false`, and how many `*.rules` files are in its rules folder, never what's in them.
+Claude Code's `permissions.allow`, `ask` and `deny` in the user-level `settings.json`, and nothing else of any file. For the rules in effect in one session, project ones included, read-only: "Rules in effect". Codex has no such lists: `canEdit: false`, and how many `*.rules` files are in its rules folder, never what's in them.
 
 **What leaves.** Each rule through `maskedRule`, with a numbered `<hidden on the server 1>` over each secret: what a tool row masks (`Secrets.maskCommand`), plus a URL's parameters and secret-named flags. If the pieces don't line up, the whole rule is one placeholder.
 
-**A change.** `{agent: "claude", expected, confirmed?, asTyped?, rule}`, `rule` being one of:
+**A change.** `{engine: "claude", expected, userSure?, asTyped?, policy}`, `policy` being one of:
 
-| `rule` | What it does |
+| `policy` | What it does |
 |---|---|
-| `{op: "add", list, text}` | Trimmed, then put at the end of `list`. Already there: `changed: false` |
-| `{op: "edit", list, index, text}` | A placeholder goes back as the secret it stands for. The same rule: `changed: false` |
-| `{op: "delete", list, index}` | Takes it out; a list left empty stays as `[]` |
-| `{op: "move", list, index, to}` | Takes it out of `list` and adds it to `to`, unless `to` has it |
+| `{operation: "insert", pile, content}` | Trimmed, then put at the end of `pile`. Already there: `altered: false` |
+| `{operation: "reword", pile, position, content}` | A placeholder goes back as the secret it stands for. The same rule: `altered: false` |
+| `{operation: "delete", pile, position}` | Takes it out; a list left empty stays as `[]` |
+| `{operation: "shift", pile, position, toward}` | Takes it out of `pile` and adds it to `toward`, unless `toward` has it |
 
-`list` and `to` are `allow`, `ask` or `deny`. `index` is `RuleRow.index`, which means what the client saw because `expected` is the file's hash. The answer is `SettingChange`, with `key: "permissions.rules"` and `value: null`. Only that element's bytes change; the rest is compared afterwards, with the backup, one-step Undo, `{t:"agent_settings"}` and log line as for any key. The log says which list and what was done, never the rule.
+`pile` and `toward` are `grant`, `confirm_each` or `refuse`. `position` is `RuleRow.position`, which means what the client saw because `expected` is the file's hash. The answer is `SettingChange`, with `field: "permissions.rules"` and `setTo: null`. Only that element's bytes change; the rest is compared afterwards, with the backup, one-step Undo, `{topic:"preferences.changed"}` and log line as for any key. The log says which list and what was done, never the rule.
 
-**What loosens,** decided here: anything added to Allow; any edit; a delete from Ask or Deny; a move from Deny to Ask, or to Allow from either. Without `confirmed: true` it's 403 `confirm_needed`, whose message says what it does, naming a broad rule's reach (`broadWords`), and a client shows those words on a plain confirm. Everything else tightens, and asks nothing. Undo is judged the same way, from the two files: `undo.needsConfirm` says so in advance.
+**What loosens,** decided here: anything added to Allow; any edit; a delete from Ask or Deny; a move from Deny to Ask, or to Allow from either. Without `userSure: true` it's 403 `confirm_needed`, whose message says what it does, naming a broad rule's reach (`broadWords`), and a client shows those words on a plain confirm. Everything else tightens, and asks nothing. Undo is judged the same way, from the two files: `undo.needsConfirm` says so in advance.
 
 | Status | Code | When (nothing is written in any of them) |
 |---|---|---|
-| 400 | `bad_request`, `bad_expected` | Not that shape |
-| 400 | `bad_rule` | Claude Code would skip it, or an edit would repeat a rule in that list. For the first, `asTyped: true` keeps it as typed, and its row then has `problem` |
-| 400 | `bad_value` | Over 8 KB, or control characters other than a tab or a new line |
+| 400 | `malformed_request`, `bad_expected` | Not that shape |
+| 400 | `rule_unreadable` | Claude Code would skip it, or an edit would repeat a rule in that list. For the first, `asTyped: true` keeps it as typed, and its row then has `issue` |
+| 400 | `setting_wrong` | Over 8 KB, or control characters other than a tab or a new line |
 | 400 | `masked_value`, `placeholder_unknown` | It has `•••` in it, or a placeholder this rule never gave out |
-| 403 | `confirm_needed` | It loosens, without `confirmed` |
+| 403 | `confirm_needed` | It loosens, without `userSure` |
 | 409 | `not_for_codex` | Codex |
-| 409 | `file_changed` | The file isn't what `expected` says, also just before the rename; or `index` isn't a rule |
-| 409 | `unsupported_shape` | `list` or `to` isn't a list in the file |
-| 409 | `file_malformed`, `file_is_link`, `file_read_only`, `file_unreadable`, `no_folder` | As for any key |
+| 409 | `file_changed` | The file isn't what `expected` says, also just before the rename; or `position` isn't a rule |
+| 409 | `unsupported_shape` | `pile` or `toward` isn't a list in the file |
+| 409 | `file_malformed`, `file_is_link`, `file_read_only`, `file_unreadable`, `folder_missing` | As for any key |
 | 500 | `write_failed` | The write failed; the file is as it was |
 
 **What's judged** (`judgeRule`): Claude Code's own check, `Tke` in 2.1.317, held to `claude doctor` by `test/rules-e2e.test.ts`. A bad rule in the file is skipped by Claude Code on its own and the rest of the file holds, but a list that isn't a list makes it skip the whole file. Measured results: docs/DECISIONS.md, "Permission rules, edited", 5.
@@ -5612,7 +5696,7 @@ The apps: `sharedui`'s `ui/settings/AgentRulesParts.kt`, framed by `ui/settings/
 
 (`daemon/src/agent-settings-form.ts`, `agent-settings-classes.ts`; docs/DECISIONS.md, "Every setting, from the agents' own schemas"; the risk: docs/SECURITY-MODEL.md, 25.) Every one of an agent's user-level settings as rows, generated from the schema shipped in `daemon/src/schemas/`. A new setting needs no client code. Fixtures: `rest-settings-form*`. All three want a paired device. **An older daemon answers 404** to each, and the screen says it's older.
 
-**`GET /v1/agents/settings/form?agent=claude|codex`**
+**`GET /api/engines/preferences/all-fields?engine=claude|codex`**
 
 ```
 FormReply = {
@@ -5648,19 +5732,19 @@ FormRow = {
 
 Enterprise-only keys are left out unless the file has them, then `readonly`. Codex's tables and lists are `readonly`, `opaque`, with no value: the TOML reader can't see inside to mask.
 
-**`PUT /v1/agents/settings/form`** `{ agent, key, value | valueJson, expected, confirm? }`. `value: null` takes the key out. `valueJson` is a JSON editor's text, so its keys stay in the order typed. Answer: `{ ok, agent, key, changed, hash, undo }`, and `agent_settings` is broadcast when it changed.
+**`PUT /api/engines/preferences/all-fields`** `{ engine, field, setTo | valueJson, expected, sure? }`. `setTo: null` takes the key out. `valueJson` is a JSON editor's text, so its keys stay in the order typed. Answer: `{ success, engine, field, altered, digest, undo }`, and `preferences.changed` is broadcast when it changed.
 
 | Refused | Status | When |
-| `confirm_needed` | 403 | It runs code, loosens or changes what's reached, and `confirm` isn't `true`. Its message: the key, a blank line, what it does. Never the value |
+| `confirm_needed` | 403 | It runs code, loosens or changes what's reached, and `sure` isn't `true`. Its message: the key, a blank line, what it does. Never the value |
 | `value_not_allowed` | 403 | Not what this offers, or `classify()` calls it refused, nested too. The confirm doesn't help |
 | `managed_only`, `own_screen`, `read_only_here`, `key_not_editable` | 403 | Those rows, or a key in neither the schema nor the file |
-| `bad_value`, `bad_json`, `placeholder_unknown` | 400 | Not what the schema takes; not JSON, with its line and column; a mask where nothing's hidden |
-| `file_changed`, `file_is_link`, `file_read_only`, `file_malformed`, `unsupported_shape`, `no_folder` | 409 | As "Agent settings", "Changing one" |
+| `setting_wrong`, `unparsable_text`, `placeholder_unknown` | 400 | Not what the schema takes; not JSON, with its line and column; a mask where nothing's hidden |
+| `file_changed`, `file_is_link`, `file_read_only`, `file_malformed`, `unsupported_shape`, `folder_missing` | 409 | As "Agent settings", "Changing one" |
 | `models_unavailable` | 409 | Either agent's `model` with no list of its models. Claude Code's `model` is a pick of its own `/model` list, never free text |
 
-A value left as its `placeholder` is `changed: false`, and nothing is written.
+A value left as its `maskText` is `altered: false`, and nothing is written.
 
-**`POST /v1/agents/settings/form/undo`** `{ agent, expected, confirm? }`. The form's last change, the file back byte for byte, if it's still what that wrote. Judged as a change: `confirm_needed` if putting it back would be; `undo_refused` (409) if it would restore a permissive value, with the backup staying on the server; `nothing_to_undo` for a change the list made. The list's own Undo refuses a form change of a key it has no rule for.
+**`POST /api/engines/preferences/all-fields/revert`** `{ engine, expected, sure? }`. The form's last change, the file back byte for byte, if it's still what that wrote. Judged as a change: `confirm_needed` if putting it back would be; `undo_refused` (409) if it would restore a permissive value, with the backup staying on the server; `nothing_to_undo` for a change the list made. The list's own Undo refuses a form change of a key it has no rule for.
 
 Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsForm*.kt` in `sharedui` (the rows), `ui/settings/SettingsFormScreen.kt` on the phone (`Route.AgentForm`), `ui/AgentFormPane.kt` on the desktop.
 
@@ -5683,9 +5767,9 @@ Agents & providers › an agent's Settings › Version, one server at a time. Wh
 - **A look that finds no newest version** (the release file can't be reached, Codex's doctor doesn't say, a Codex older than `CODEX_MIN`) changes nothing a client sees: the last check stays as it was. The daemon's log gets one line with a word for why (`release_list`, `no_latest`, `not_checkable`, `error`) and nothing the program printed. The next try is the next day: there's no retry.
 - **It never updates anything.** The update needs a client's confirm, as before.
 
-**The notice.** `Snapshot.claude.update` and `Snapshot.codex.update` (AgentUpdateNotice) say what the last check found when it's newer than what's installed now: Claude Code's installed version follows its own updates (`installedClaudeVersion`), Codex's is the snapshot's `codex.version`. A check from a tap, the daily look, and an update starting or ending each send `{t:"claude"}` or `{t:"codex"}` when the notice changed, and each 30-minute tick sends one when an agent updated itself since. There's no new message and nothing to poll. An older server sends no `update`, and an older app ignores it.
+**The notice.** `Snapshot.claude.upgrade` and `Snapshot.codex.upgrade` (AgentUpdateNotice) say what the last check found when it's newer than what's installed now: Claude Code's installed version follows its own updates (`installedClaudeVersion`), Codex's is the snapshot's `codex.release`. A check from a tap, the daily look, and an update starting or ending each send `{topic:"claude.changed"}` or `{topic:"codex.changed"}` when the notice changed, and each 30-minute tick sends one when an agent updated itself since. There's no new message and nothing to poll. An older server sends no `upgrade`, and an older app ignores it.
 
-**What the app shows.** Agents & providers shows the notice in that agent's section: `Version 2.1.320 is available.`, then **Update to 2.1.320** where it can update from here, `Updating to 2.1.320…` while it runs, or the command to copy. Update reads `GET /v1/agents/version` first (only `--version` runs), then opens the same confirm as the Version section and sends the same `POST /v1/agents/version/update {confirmRun: true}`. If that fresh read can't update from here, it opens the agent's Settings, whose Version section says why. The Settings tab has a small dot in the accent while any server's agent has a notice; Settings shows every paired server, so the dot does too.
+**What the app shows.** Agents & providers shows the notice in that agent's section: `Version 2.1.320 is available.`, then **Update to 2.1.320** where it can update from here, `Updating to 2.1.320…` while it runs, or the command to copy. Update reads `GET /api/engines/release` first (only `--version` runs), then opens the same confirm as the Version section and sends the same `POST /api/engines/release/upgrade {confirmRun: true}`. If that fresh read can't update from here, it opens the agent's Settings, whose Version section says why. The Settings tab has a small dot in the accent while any server's agent has a notice; Settings shows every paired server, so the dot does too.
 
 **What runs, by install.** Only ever `claude update` or `codex update`, with no argument, from the home folder, with the program's own bin folder first on `PATH`, so npm's update reaches the `npm` of the Node it's under. Never `sudo`.
 
@@ -5703,15 +5787,15 @@ Agents & providers › an agent's Settings › Version, one server at a time. Wh
 | Codex, "manual or unknown", or a later word | | Says why, and points at its guide |
 | Codex older than `CODEX_MIN` | | Neither `doctor` nor `update` runs, as 0.39.0 takes both for a prompt. npm's: `npm install -g @openai/codex@latest` |
 
-**An update** needs `confirmRun`, as a plugin's does: the phone shows what changes and what happens to what's running on a confirm. The server sees only the claim. It needs a check first, so the confirm has something to say. One at a time per program: 409 `update_running`, whichever phone asks.
+**An update** needs `confirmRun`, as a plugin's does: the phone shows what changes and what happens to what's running on a confirm. The server sees only the claim. It needs a check first, so the confirm has something to say. One at a time per program: 409 `upgrade_under_way`, whichever phone asks.
 
-It runs apart from any connection and from the daemon: its own process group, its output to `<support>/agent-updates/<agent>.log` (0600), which is read for `job.output` and deleted at the end. So leaving, a dropped connection or the daemon restarting doesn't stop it (the service's `KillMode=process`), and a new daemon finds it by its pid in `<support>/agent-updates.json` and waits. After 15 minutes the group gets SIGTERM, then SIGKILL.
+It runs apart from any connection and from the daemon: its own process group, its output to `<support>/agent-updates/<agent>.log` (0600), which is read for `chore.printout` and deleted at the end. So leaving, a dropped connection or the daemon restarting doesn't stop it (the service's `KillMode=process`), and a new daemon finds it by its pid in `<support>/agent-updates.json` and waits. After 15 minutes the group gets SIGTERM, then SIGKILL.
 
-**How it ended is what the version says, read back,** not the updater's words or exit code. `updated`: it moved. `unchanged`: it exited 0 and didn't. `failed`: it exited otherwise and didn't move, or the program won't say its version now, or it ran out of time. A move with a bad exit is `updated`, and says so. `message` quotes the line that tells most. When it starts and after it ends, `{t:"claude"}` or `{t:"codex"}` carries the state and its notice (the version moves too after it), then `{t:"agent_settings", agent}`. There's no message of its own: the app asks again every 2.5 s while its page is open and an update is running.
+**How it ended is what the version says, read back,** not the updater's words or exit code. `updated`: it moved. `as_before`: it exited 0 and didn't. `broke`: it exited otherwise and didn't move, or the program won't say its version now, or it ran out of time. A move with a bad exit is `updated`, and says so. `sentence` quotes the line that tells most. When it starts and after it ends, `{topic:"claude.changed"}` or `{topic:"codex.changed"}` carries the state and its notice (the version moves too after it), then `{topic:"preferences.changed", engine}`. There's no message of its own: the app asks again every 2.5 s while its page is open and an update is running.
 
 Output goes through `scrubText` (`daemon/src/debug-scrub.ts`), as the debug log does: colours, keys, tokens, URLs past their host and paths go. So does the daemon's log line.
 
-**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Agents & providers; an older app ignores `update`.
+**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Agents & providers; an older app ignores `upgrade`.
 
 ### Claude Code's status
 
@@ -5738,7 +5822,7 @@ a server reads at most every 5 minutes for it). Nothing reads on a timer.
 **What's read.** The Status tab's rows as label and value, a long value carried on under it joined to it, and each `⚠`
 item under "System diagnostics". 2.1.327 lists there what's broken in agent, skill, command and style files, keybinding
 errors and settings it ignores (at most 10, then `… +N problems`), after the installer's own warnings (which 2.1.326 shows
-too). Each problem's `file`: a path when it starts with one; `/name` (a command or skill) told from Claude Code's folder,
+too). Each problem's `document`: a path when it starts with one; `/name` (a command or skill) told from Claude Code's folder,
 `skills/<name>/SKILL.md` then `commands/<a>/<b>.md` for `/a:b`, else null; `Keybindings` is `keybindings.json` and
 `User settings` is `settings.json` there. On 2.1.326 and older `problemsShown` is false: the app says problems aren't shown
 by that version, never that there are none.
@@ -5758,25 +5842,25 @@ away, it stays away until the problems change.
 
 ### Session menu
 
-The Home card's long-press menu in the Android app. Routes: `POST /v1/sessions/{id}/rename`, `stop`,
-`respawn` and `restart`, `DELETE /v1/sessions/{id}`, `POST /v1/jobs/respawn`.
+The Home card's long-press menu in the Android app. Routes: `POST /api/chats/{chat}/retitle`, `stop`,
+`respawn` and `restart`, `DELETE /api/chats/{chat}`, `POST /api/background-jobs/relaunch`.
 
-A session has `agentJob` (the job id) when it is a `claude agents` job (settings.claudeAgents). With
+A session has `runsAsJob` (the job id) when it is a `claude agents` job (settings.claudeAgents). With
 that setting the daemon lists every job `claude agents --json --all` shows, finished ones too
-(`idle`, on Home rather than History; one blocked on the owner is `needs_you`; one resumed with no prompt,
-which that list calls blocked, is `idle`), so Home has every row `claude agents` has but for what was
+(`resting`, on Home rather than History; one blocked on the owner is `your_turn`; one resumed with no prompt,
+which that list calls blocked, is `resting`), so Home has every row `claude agents` has but for what was
 removed here and a rewind's replaced original. Home also has what that list's screen doesn't: a plain
 `claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. `hypernova setup`
 turns the setting on while settings.json doesn't say, never over a `false`, and a client turns it on
-or off (`POST /v1/claude {agents}`); the daemon takes it without a restart (each poll reads it).
+or off (`POST /api/claude-engine {asJobs}`); the daemon takes it without a restart (each poll reads it).
 
 - **Rename:** Claude Code's `/rename <name>`, typed into its terminal (a `claude agents` job through
   `claude attach`, which wakes a stopped one).
 - **Stop:** the Android app offers it while the job works, waits on the owner, or idles with
-  `agentRunning`; not for one done or stopped (`false`). An older daemon doesn't send
-  `agentRunning`.
+  `engineBusy`; not for one done or stopped (`false`). An older daemon doesn't send
+  `engineBusy`.
 - **Restart (`respawn`):** Claude Code updates itself, and a job keeps its binary until then. The
-  Android app offers it, asked first, only with `session.agentOutdated`.
+  Android app offers it, asked first, only with `chat.engineOutdated`.
 - **Restart session (`restart`):** so its MCP servers and settings load afresh. A shared terminal
   closes and the same conversation opens in a new one with `claude --resume <id>`: the same id, one
   card, the transcript untouched, its mode (never bypass), the model it was started on and its effort
@@ -5784,20 +5868,20 @@ or off (`POST /v1/claude {agents}`); the daemon takes it without a restart (each
   the background end. A job goes as `respawn`, which the Android app keeps using for jobs, so an older
   server restarts them too.
 - **Remove from list (`DELETE`):** takes it off Home, into History. A job's `claude rm`, or, for a session
-  that is no job, once it's at rest (`idle`, `ended` or `error`, no agents at work), its shared terminal
-  closed first; then `{t:"session"}`, ended. Nothing kills a terminal Hypernova doesn't hold: one at rest
+  that is no job, once it's at rest (`resting`, `over` or `broke`, no agents at work), its shared terminal
+  closed first; then `{topic:"chat.changed"}`, ended. Nothing kills a terminal Hypernova doesn't hold: one at rest
   goes to History with that terminal and its claude left running, untouched (`removeLeavesOpen` says a
   server does this; `deleted-sessions.json` keeps `open: true` beside its claude's pid). While that claude
   rests it stays in History, its hooks ignored; a new prompt typed there (its `UserPromptSubmit` hook), or
   Claude Code's registry saying it's `busy` or `waiting` again, brings it back to Home. Either way
   the transcript stays, and `<support>/deleted-sessions.json` (the name is from when it hid a session
   everywhere; lines from then show in History too) keeps it ended after a restart (`deleted.ts`). Late
-  hooks about it and the claude on its way out are ignored. A prompt typed into it, `…/resume`, or a
+  hooks about it and the claude on its way out are ignored. A prompt typed into it, `…/pick-up`, or a
   claude started since (`claude --resume`, `--bg`, /resume in the agent view) makes it an
   ordinary session again and takes its line out. A `claude rm` in a terminal goes to History too. **No
   route deletes a transcript or a thread for good.**
 - **Stop, remove and restart of a job:** the `claude attach` holder ends first.
-- **Restart all (`POST /v1/jobs/respawn`):** Home shows "N jobs run an older Claude Code" with
+- **Restart all (`POST /api/background-jobs/relaunch`):** Home shows "N jobs run an older Claude Code" with
   Restart all (asked first: a job at work is interrupted), swiped away until another job falls
   behind.
 
@@ -5805,14 +5889,14 @@ or off (`POST /v1/claude {agents}`); the daemon takes it without a restart (each
 
 `daemon/src/codex/core.ts`. It takes rename and stop over Codex's app-server, with or without a
 terminal. The Android app offers Rename always, Remove from list while it's on Home, Stop while it works
-or waits on the owner, never Restart (409 `not_agents`, for `respawn` and `restart` alike).
+or waits on the owner, never Restart (409 `not_job_mode`, for `respawn` and `restart` alike).
 
 - **Rename:** Codex's `thread/name/set {threadId, name}`, so `codex resume` shows it too.
   `kept: "codex"`. `kept: "hypernova"`: the name is in `codex-threads.json` only, for a thread Codex
   never wrote down or a Codex that doesn't know the call.
 - **Stop:** the `interrupt` route's Stop (the turn ends, the queue comes back named).
 - **Remove from list:** its shared terminal ends and a running turn is stopped; the thread stays in Codex
-  (`codex resume` finds it) and in `codex-threads.json`, and the session is ended, in History. `…/resume`
+  (`codex resume` finds it) and in `codex-threads.json`, and the session is ended, in History. `…/pick-up`
   follows it again (`thread/resume`), with no turn. History lists the threads Hypernova knows, not the
   whole of `codex resume`'s list.
 - Codex's `thread/deleted` (a `codex delete` elsewhere) makes the daemon forget the session the same
@@ -5827,7 +5911,7 @@ gone mid-turn, an API error, Claude giving up), with the reason in `detail` (see
 2.1.316). The daemon reads it for each job the list doesn't show `working` or `blocked` (again only
 when the file changes) and takes `failed` from either.
 
-- The session has `died: {reason}` while the job is failed; it goes when the job works again.
+- The session has `died: {cause}` while the job is failed; it goes when the job works again.
 - `job.died` goes out when a job last seen alive is failed now, once. Each job's last state is kept
   in `<support>/job-states.json`, so a restart of the daemon doesn't repeat an old death and does
   say one that came while it was down; a job first seen already failed says nothing.
@@ -5841,7 +5925,7 @@ when the file changes) and takes `failed` from either.
 
 ### A session's model
 
-`Session.model` is the model the session is using now. It is kept up to date for every client (the
+`Session.llm` is the model the session is using now. It is kept up to date for every client (the
 chip, the usage strip):
 
 - **Every reply:** the model named on the main agent's most recent reply. If the session began with
@@ -5852,34 +5936,34 @@ chip, the usage strip):
   repaints immediately (`model.id`, polled every 3 s); it is used when the value changes and is more
   recent than the transcript's last word. The `[1m]` from the status line is kept: replies never
   carry it, and a model with it and the same model without it count as one model.
-- Each change is sent as a `session` message.
+- Each change is sent as a `chat.changed` message.
 
-**Switching it:** `POST /v1/sessions/{id}/model`. To change provider instead, move the session
-(`…/provider`). The new model appears on the session straight away (the option's id, when known) and
+**Switching it:** `POST /api/chats/{chat}/llm`. To change provider instead, move the session
+(`…/backend`). The new model appears on the session straight away (the option's id, when known) and
 is broadcast. What happens next depends on the kind of session:
 
 - **A shared terminal:** `/model <value>` (for example `/model default`) is typed in the same way as
   a prompt. Claude Code takes it even mid-work and applies it from its next request. This gives
-  `applies: "next_turn"` if the session is working or starting, and `"now"` otherwise. If it can't
-  be typed, the answer is 409 `busy`, with `reason` one of `needs_answer` (an approval is open),
-  `waiting` (a dialog or menu), `typing` (unsent text, returned in `pending`), `starting` or
-  `terminal_busy`.
-- **A `claude agents` job** (`agentJob`), a stopped or finished one too: through
+  `takesEffect: "following_round"` if the session is working or starting, and `"immediately"`
+  otherwise. If it can't be typed, the answer is 409 `occupied`, with `obstacle` one of
+  `permit_open` (an approval is open), `dialog_open` (a dialog or menu), `unsent_text` (unsent text,
+  returned in `unsentText`), `still_launching` or `tty_occupied`.
+- **A `claude agents` job** (`runsAsJob`), a stopped or finished one too: through
   `claude attach <job>`, as the effort route does (it wakes a stopped job), then `/model` typed as
   above. Never typed into an attach holder that shows another job or the agent list
   (`attachDrifted`): a fresh attach takes over, and one that shows another session too, or an attach
-  that doesn't open, is 409 `busy` with `reason: "terminal_busy"`, nothing typed and nothing
+  that doesn't open, is 409 `occupied` with `obstacle: "tty_occupied"`, nothing typed and nothing
   recorded (the session keeps the model it had). The Android app offers the model picker for such a
   job, as the mode and effort ones.
 - **A session the daemon runs (Agent SDK):** the next query uses the new model
-  (`applies: "next_turn"` during a turn, otherwise `"now"`).
-- **A terminal Hypernova doesn't hold:** 409 `terminal_model`.
-- **An ended session:** it resumes on that model (`applies: "next_turn"`). For a session the daemon
-  didn't start, the model is held in memory until it resumes. A `claude agents` job is the
-  exception: it goes via `claude attach` (above), as its resume would.
+  (`takesEffect: "following_round"` during a turn, otherwise `"immediately"`).
+- **A terminal Hypernova doesn't hold:** 409 `tty_llm`.
+- **An ended session:** it resumes on that model (`takesEffect: "following_round"`). For a session
+  the daemon didn't start, the model is held in memory until it resumes. A `claude agents` job is
+  the exception: it goes via `claude attach` (above), as its resume would.
 
-Off the subscription a session costs money, so switching requires `confirmPaid: true` (without it,
-409 `confirm_paid`). A free model (price 0) is the exception.
+Off the subscription a session costs money, so switching requires `okToPay: true` (without it, 409
+`paid_needs_ok`). A free model (price 0) is the exception.
 
 **The default model stays** (`daemon/src/keep-default.ts`; docs/DECISIONS.md, "A switch from
 Hypernova keeps the default model"). Claude Code's interactive `/model` saves its pick as `model` in
@@ -5905,45 +5989,45 @@ and on a `claude agents` job's attach alike:
   Code's answer line is under the command). None: as above.
 - It shows and `confirmSwitch` isn't set: answered "No, go back" at once (arrows to it, checked,
   then Enter), so the terminal is never left waiting, read again until it has closed, nothing
-  recorded, and 409 `confirm_switch` with `title` ("Switch model?") and `warning` (its paragraphs,
-  wrapped lines joined) read off the screen. `message` carries the same words for a client that
+  recorded, and 409 `confirm_switch` with `heading` ("Switch model?") and `caution` (its paragraphs,
+  wrapped lines joined) read off the screen. `sentence` carries the same words for a client that
   doesn't know the code.
 - It shows and `confirmSwitch: true`: answered Yes, and only once it has closed is the model
   recorded and the answer 200. No dialog this time (the cache went cold): as above.
-- It didn't close: 409 `busy` with `reason: "waiting"`; someone at the computer answered first:
-  `reason: "terminal_busy"`; Yes didn't take: `reason: "terminal_busy"`. Nothing recorded in each.
+- It didn't close: 409 `occupied` with `obstacle: "dialog_open"`; someone at the computer answered first:
+  `obstacle: "tty_occupied"`; Yes didn't take: `obstacle: "tty_occupied"`. Nothing recorded in each.
 - While the daemon answers it, the menu watch leaves the terminal alone (`menusQuiet`).
-- **The clients:** the session's model picker stays open for the answer and shows `title` and
-  `warning` over its list, wrapped, with Switch (the same request with `confirmSwitch: true`) and
-  Keep (nothing more is sent; the picker closes). A client from before the code shows `message` as
+- **The clients:** the session's model picker stays open for the answer and shows `heading` and
+  `caution` over its list, wrapped, with Switch (the same request with `confirmSwitch: true`) and
+  Keep (nothing more is sent; the picker closes). A client from before the code shows `sentence` as
   any refusal.
 
 ### A session's effort
 
 Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`claude --help` of
-2.1.314). Codex's is its models' own and goes with `…/model` (see Codex).
+2.1.314). Codex's is its models' own and goes with `…/llm` (see Codex).
 
-- **Starting with one:** `NewSession.effort`. A shared terminal and a `claude agents` job get
+- **Starting with one:** `NewSession.depth`. A shared terminal and a `claude agents` job get
   `--effort <level>`; a session the daemon runs passes it as the Agent SDK's `effort` with every
-  query. None: nothing is passed, Claude Code's own default. Anything else is 400 `unknown_effort`,
+  query. None: nothing is passed, Claude Code's own default. Anything else is 400 `depth_unknown`,
   before anything starts.
 - **The Android app** remembers the last one started with, as it does the model. It offers an effort
-  on the Claude subscription only (`providerId` null or `anthropic`): none is sent for OpenRouter or
+  on the Claude subscription only (`backendRef` null or `anthropic`): none is sent for OpenRouter or
   a custom provider, and their sessions' sheet has no Effort row.
 - **Resuming:** a shared terminal started again on a conversation (`--resume`, or `--session-id` for
-  one never written down) gets `--effort` with the effort it last had (`Session.effort`, else what
+  one never written down) gets `--effort` with the effort it last had (`Session.depth`, else what
   it was started with or set to), on the subscription only; none known, none passed. An ended
   terminal session the daemon goes on with itself (no shared terminals) keeps that effort for the
   SDK's `effort`, which goes with every query, resumes included.
-- **`Session.effort`** is what Claude Code's status line last said (`effort.level`, read every 3 s
+- **`Session.depth`** is what Claude Code's status line last said (`effort.level`, read every 3 s
   with the model; it reports the default too, and a /effort typed in the terminal), else what the
   session was started with or last set to from a client. A status line written before a client's
   last change doesn't take it back. Null until one is known, and for Codex.
 
-**Changing it:** `POST /v1/sessions/{id}/effort`. The session shows it at once, then:
+**Changing it:** `POST /api/chats/{chat}/depth`. The session shows it at once, then:
 
 - **A shared terminal:** `/effort <level>` is typed into it as `/model` is (see A session's model):
-  `applies: "next_turn"` while it is working or starting, else `"now"`; the same 409 `busy` reasons.
+  `takesEffect: "following_round"` while it is working or starting, else `"immediately"`; the same 409 `occupied` reasons.
 - **Claude Code asks first** ("Change effort level?", the same dialog as "Switch model?", handled the
   same way: see A session's model, "Claude Code asks first"). Claude Code 2.1.321 shows it after
   `/effort` while the prompt cache may be warm, only on a model whose effort isn't per turn: measured
@@ -5952,20 +6036,20 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
   "This conversation is cached for the current effort level. Switching to low means the full history
   gets re-read.", with "1. Yes, switch to low" and "2. No, go back" (the level as typed, lower case).
   Unconfirmed, it's answered "No, go back" (Claude Code then says "Kept effort level as high"),
-  nothing is recorded, and 409 `confirm_switch` carries `title` and `warning`; with `confirmSwitch:
+  nothing is recorded, and 409 `confirm_switch` carries `heading` and `caution`; with `confirmSwitch:
   true` it's answered Yes and only then recorded. The same `busy` reasons when it stays up, is
   answered at the computer first, or doesn't take Yes. A shared terminal and a `claude agents` job alike.
 - **The clients:** the session sheet's effort picker and the "/" list's `/effort` helper stay open for
-  the answer and show `title` and `warning`, wrapped, with Switch (the same request with
+  the answer and show `heading` and `caution`, wrapped, with Switch (the same request with
   `confirmSwitch: true`) and Keep (nothing more is sent). A client from before the code shows
-  `message`, which carries Claude Code's words, as any refusal.
-- **A `claude agents` job** (`agentJob`): through `claude attach <job>`, as the mode route does (a
+  `sentence`, which carries Claude Code's words, as any refusal.
+- **A `claude agents` job** (`runsAsJob`): through `claude attach <job>`, as the mode route does (a
   stopped job wakes); never typed into an attach holder that shows another job or the agent list
-  (`attachDrifted`): a fresh attach takes over, and one that shows another session too is 409 `busy`
-  with `reason: "terminal_busy"`, nothing typed.
-- **A session the daemon runs:** its next query takes it (`applies: "next_turn"` while a turn runs,
-  else `"now"`).
-- **A terminal Hypernova doesn't hold:** 409 `terminal_effort`.
+  (`attachDrifted`): a fresh attach takes over, and one that shows another session too is 409 `occupied`
+  with `obstacle: "tty_occupied"`, nothing typed.
+- **A session the daemon runs:** its next query takes it (`takesEffect: "following_round"` while a turn runs,
+  else `"immediately"`).
+- **A terminal Hypernova doesn't hold:** 409 `tty_depth`.
 - **An ended session:** 409 `not_open`.
 
 There is no way back to "default" from here: the Android app offers the five levels.
@@ -6003,24 +6087,24 @@ only when there is nothing else: the StopFailure hook lacks `rate_limit_info`, s
 
 #### What each says
 
-| Claude Code says | Built-in provider: the account, and the session's `blocked` | Another provider |
+| Claude Code says | Built-in provider: the account, and the session's `heldUp` | Another provider |
 |---|---|---|
-| `rate_limit` with `apiError: "usage_limit_reached"`, or `rate_limit_info.status: "rejected"`, or a quota line ("You've hit your session limit · resets 2am (Europe/Moscow)") | `limited`; `limit.window` from `rateLimitType` (`five_hour`, `seven_day`; `seven_day_opus`, `_sonnet`, `_overage_included` → `model`; `overage` → `credits`), `resetsAt` from `resetsAt` (else the line's "resets …"); blocked `limit` (`model` for a model's limit) | `status: "limited"` (until its `resetsAt` or the line's "resets …", else 3 hours), blocked `provider` |
-| the same with `overageDisabledReason: "out_of_credits"`, or "You're out of usage credits" (even while it ran on credits) | `no_credit` (`out_of_credits`), window `credits`; blocked `no_credit` | |
-| the same with a spend cap (`org_level_disabled_until`, `org_spend_cap_reached`, "…spend limit") | `no_credit` (`spend_cap`) | |
-| the same with `isUsingOverage`, while the credits take it (`overageStatus` `allowed` or `allowed_warning`, or none) | `limited` with `usingCredits`; not blocked | |
+| `rate_limit` with `apiError: "usage_limit_reached"`, or `rate_limit_info.status: "rejected"`, or a quota line ("You've hit your session limit · resets 2am (Europe/Moscow)") | `capped`; `cap_hit.bucket` from `rateLimitType` (`short_window`, `weekly_window`; `seven_day_opus`, `_sonnet`, `_overage_included` → `model`; `overage` → `prepaid`), `refillTime` from `refillTime` (else the line's "resets …"); blocked `cap_hit` (`model` for a model's limit) | `status: "capped"` (until its `refillTime` or the line's "resets …", else 3 hours), blocked `backend` |
+| the same with `overageDisabledReason: "out_of_credits"`, or "You're out of usage credits" (even while it ran on credits) | `credit_out` (`credit_spent`), window `prepaid`; blocked `credit_out` | |
+| the same with a spend cap (`org_level_disabled_until`, `org_spend_cap_reached`, "…spend limit") | `credit_out` (`spend_limit`) | |
+| the same with `isUsingOverage`, while the credits take it (`overageStatus` `allowed` or `allowed_warning`, or none) | `capped` with `onCredits`; not blocked | |
 | `model_requires_usage_credits`, `long_context_credits_required`, "Fable 5 requires usage credits." | unchanged; blocked `model` | |
-| a 429 marked transient, "…(not your usage limit)", or one naming no quota | unchanged; a `warn` notice (Claude Code retries) | |
-| `authentication_failed` ("Please run /login · API Error: 403 …", "Not logged in", "Login expired", "OAuth token revoked", "Failed to authenticate…") | `logged_out`: `expired`, `revoked`, `not_logged_in`, else `rejected` (the plan may have ended); a check; blocked `logged_out` | `status: "bad_key"`, blocked `provider` |
-| `oauth_org_not_allowed` | `no_subscription` (`org_disabled`); a check | `bad_key` |
-| `account_on_hold` | `on_hold` (its text keeps the appeal link); blocked `on_hold` | |
+| a 429 marked transient, "…(not your usage limit)", or one naming no quota | unchanged; a `alert` notice (Claude Code retries) | |
+| `authentication_failed` ("Please run /login · API Error: 403 …", "Not logged in", "Login expired", "OAuth token revoked", "Failed to authenticate…") | `signed_out`: `lapsed`, `withdrawn`, `signed_out`, else `turned_down` (the plan may have ended); a check; blocked `signed_out` | `standing: "key_refused"`, blocked `backend` |
+| `oauth_org_not_allowed` | `plan_absent` (`org_blocked`); a check | `key_refused` |
+| `account_on_hold` | `paused_now` (its text keeps the appeal link); blocked `paused_now` | |
 | "Claude Opus is not available with the Claude Pro plan…" | unchanged; blocked `model`; a check (the plan) | |
-| `billing_error`, "Credit balance is too low" | `no_credit` (`api_credit`); blocked `no_credit` | `status: "no_credit"` |
-| a 402, "Insufficient credits" | | `status: "no_credit"` |
-| OpenRouter's `limit_source` in the body: `openrouter_credits`; `openrouter_key_limit`, `openrouter_guardrail_budget` or `openrouter_workspace_budget` (402 or 403); `openrouter_in_flight_budget` | | `no_credit`; `no_credit` with `budget` (never `bad_key`); `limited` for a minute (or its retry-after) |
-| a 429 from another provider | | `limited`, `resetsAt` from `rate_limit_info.resetsAt`, else `X-RateLimit-Reset` in the body (OpenRouter puts its headers there; ms or s), else "retry after N" or "try again in N seconds\|minutes\|hours", else null |
-| the old "Claude AI usage limit reached\|<epoch>" | `limited`, `five_hour` | |
-| `server_error`, `overloaded`, the network, anything else | unchanged: an `error` notice (`overloaded`: `warn`) | `overloaded`, a 5xx, a connection error: `status: "down"` (ends with a reply, an edit, or after 10 minutes), blocked `provider`; anything else: a notice |
+| `billing_error`, "Credit balance is too low" | `credit_out` (`prepaid_credit`); blocked `credit_out` | `standing: "credit_out"` |
+| a 402, "Insufficient credits" | | `standing: "credit_out"` |
+| OpenRouter's `limit_source` in the body: `openrouter_credits`; `openrouter_key_limit`, `openrouter_guardrail_budget` or `openrouter_workspace_budget` (402 or 403); `openrouter_in_flight_budget` | | `credit_out`; `credit_out` with `spendCap` (never `key_refused`); `capped` for a minute (or its retry-after) |
+| a 429 from another provider | | `capped`, `refillTime` from `rate_limit_info.resetsAt`, else `X-RateLimit-Reset` in the body (OpenRouter puts its headers there; ms or s), else "retry after N" or "try again in N seconds\|minutes\|hours", else null |
+| the old "Claude AI usage limit reached\|<epoch>" | `capped`, `short_window` | |
+| `server_error`, `overloaded`, the network, anything else | unchanged: an `error` notice (`overloaded`: `alert`) | `overloaded`, a 5xx, a connection error: `standing: "unreachable_now"` (ends with a reply, an edit, or after 10 minutes), blocked `backend`; anything else: a notice |
 
 #### Limit notices
 
@@ -6032,8 +6116,8 @@ with the endings that only make sense in a terminal removed: " · esc to cancel"
 
 | Line | Effect |
 |---|---|
-| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | Sets `limit.autoResumeAt` to that time (or else to `resetsAt`) and sets the session's resume. |
-| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | Sets both `limit.autoResumeAt` and the session's resume to null. |
+| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | Sets `cap.wakeTime` to that time (or else to `refillTime`) and sets the session's resume. |
+| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | Sets both `cap.wakeTime` and the session's resume to null. |
 | "Usage limit has reset · press enter to continue", "Automatic continue did not run …" | The session's resume becomes ready. |
 | "Usage limit reset · continuing automatically" (or "… available again · continuing now") | The limit is over. |
 
@@ -6042,13 +6126,13 @@ See Auto-continue.
 #### Episodes
 
 - An episode is one state, one window and one reset; resets within 2 minutes of each other count as
-  one. However many sessions hit the same limit, a single `{t:"account"}` goes out, holding the
-  first session's `since`, `sessionId` and text. The other sessions only add what it lacked (the
-  reset).
-- A different state or window opens a new episode with a fresh `since`. Clients send one
-  notification per `since`.
+  one. However many sessions hit the same limit, a single `{topic:"identity.changed"}` goes out,
+  holding the first session's `beganTime`, `chatRef` and text. The other sessions only add what it
+  lacked (the reset).
+- A different state or window opens a new episode with a fresh `beganTime`. Clients send one
+  notification per `beganTime`.
 - Signing out during a limit leaves the limit underneath. On signing back in, the limit returns with
-  its `since` unchanged (so there is no second notification), provided its reset hasn't passed.
+  its `beganTime` unchanged (so there is no second notification), provided its reset hasn't passed.
 - Episodes are stored in `<support>/account.json` (0600), so they survive a restart.
 - Information that is out of date is ignored. That covers a limit whose reset has passed; an error
   from before the account last succeeded (a sign-in, or a reply to a request sent after the error);
@@ -6065,7 +6149,7 @@ The account clears on:
 
 - the built-in provider genuinely replying to a request that was sent once the episode had begun.
   When the limit belongs to one model, only that model's reply can clear it. A limit Claude is
-  running past on usage credits (`usingCredits`) never clears through replies, since replies are
+  running past on usage credits (`onCredits`) never clears through replies, since replies are
   exactly what the credits pay for;
 - "Login successful" (/login), which ends a sign-out;
 - the "Usage limit reset" notice;
@@ -6074,18 +6158,18 @@ The account clears on:
 - a check (below).
 
 A provider's status clears on a reply from that provider, or when the provider is edited or deleted.
-In addition, `limited` ends at its reset, or 3 hours after it started if there is no reset; `down`
-ends after 10 minutes; `no_credit` ends once the balance shows credit; and `bad_key` ends once a
-balance read succeeds (see Providers).
+In addition, `capped` ends at its reset, or 3 hours after it started if there is no reset;
+`unreachable_now` ends after 10 minutes; `credit_out` ends once the balance shows credit; and
+`key_refused` ends once a balance read succeeds (see Providers).
 
 #### Sessions
 
-An API error that halts a session sets the session's `blocked` and leaves it `idle` rather than
-`error`. This holds for SDK sessions too: there is no failed result row. Since the error arrives as
-a `notice` with `blocker` and never as an `assistant` event, `lastText` still holds Claude's own
+An API error that halts a session sets the session's `heldUp` and leaves it `resting` rather than
+`broke`. This holds for SDK sessions too: there is no failed result row. Since the error arrives as
+a `heads_up` with `holdup` and never as an `assistant` event, `latestWords` still holds Claude's own
 words.
 
-`blocked` is removed by a genuine reply in that session, or as soon as it stops being true: when its
+`heldUp` is removed by a genuine reply in that session, or as soon as it stops being true: when its
 reset has gone by; when the account or provider works again; for a 5-hour or weekly limit, when a
 later request on the account has succeeded; or, for a limit or credit, when the account has been ok
 since the moment that stopped the session (its reset, or "Usage limit reset").
@@ -6093,81 +6177,81 @@ since the moment that stopped the session (its reset, or "Usage limit reset").
 #### Usage
 
 When a request is rejected for the 5-hour or weekly window, that window is set to full
-(`pct: 100`) and given the rejection's reset. No status line from the same window can lower it
-again, and after a restart it is restored from `account.json`. In
-the states `logged_out`, `no_subscription` and `on_hold`, `Usage.source` is `"stale"` and the last
-known numbers are kept.
+(`percentUsed: 100`) and given the rejection's reset. No status line from the same window can lower
+it again, and after a restart it is restored from `account.json`. In the states `signed_out`,
+`plan_absent` and `paused_now`, `Usage.comesFrom` is `"outdated"` and the last known numbers are
+kept.
 
 #### The check
 
 The check runs `claude auth status --json` (10 s limit) and reads only `loggedIn`, `authMethod`,
-`apiProvider`, `subscriptionType` and `loginExpiresAt`. The email address and organisation it prints
-as well are never stored, logged or sent.
+`apiProvider`, `subscriptionType` and `accessLapseTime`. The email address and organisation it
+prints as well are never stored, logged or sent.
 
 A check is triggered by the daemon starting, by a sign-in or plan error, by a sign-in (made here, or
-with /login in a terminal) and by `POST /v1/account/check`. One also runs after a 30-minute stretch
-in which the status line has carried no limits from any built-in-provider session that wrote one
-recently. While the account is neither ok nor limited, the check repeats every 30 minutes. In any
-state, one runs once a day has gone by since the last check started, and one runs once after
-`loginExpiresAt` has passed, unless a check has started since. The last two are decided on the
+with /login in a terminal) and by `POST /api/identity/verify`. One also runs after a 30-minute
+stretch in which the status line has carried no limits from any built-in-provider session that wrote
+one recently. While the account is neither ok nor limited, the check repeats every 30 minutes. In
+any state, one runs once a day has gone by since the last check started, and one runs once after
+`accessLapseTime` has passed, unless a check has started since. The last two are decided on the
 account's 30-second tick, without a timer of their own.
 
 #### When the sign-in ends
 
-`Account.loginExpiresAt`: Claude Code 2.1.318 added the date a stored claude.ai sign-in ends to
-`claude auth status --json` (`loginExpiresAt`, an ISO date in UTC, or `null`). Its code takes it from
+`Account.accessLapseTime`: Claude Code 2.1.318 added the date a stored claude.ai sign-in ends to
+`claude auth status --json` (`accessLapseTime`, an ISO date in UTC, or `null`). Its code takes it from
 the stored refresh token's end, only for a claude.ai sign-in to Anthropic's own API, and says the
 sign-in may end up to 3 days before it ("ends between <date − 3 days> and <date>"); renewing the token
 doesn't move it, signing in again does. Each check sets it: the date when signed in with
 `authMethod` `claude.ai` and a first-party `apiProvider`, else `null`; a check that fails keeps it.
 Kept in `account.json` and through a limit or a sign-out an API error reported; a check that finds
-it signed out clears it. A different date is a different `Account`, so `{t:"account"}` goes out.
+it signed out clears it. A different date is a different `Account`, so `{topic:"identity.changed"}` goes out.
 Only the date reaches a client, never the token. Clients show it in Settings, and on Home within 10
 days of it (Claude Code's own warning window), amber in the last 2.
 
-- Signed out: `logged_out` (`not_logged_in`).
+- Signed out: `signed_out` (`signed_out`).
 - Signed in with Claude but without a plan, when there was reason to look (a refused login, a
-  sign-in a moment ago): `no_subscription` (`ended`).
-- Signed in, with a plan: `plan` is filled in. This ends a sign-out or a missing plan that a check
+  sign-in a moment ago): `plan_absent` (`over`).
+- Signed in, with a plan: `tier` is filled in. This ends a sign-out or a missing plan that a check
   found, or any state after a sign-in Claude Code reported ("Login successful"). It doesn't end one
   reported by an API error: the check only reads the token on the server, the API may still reject
   it, and a failed sign-in leaves the token in place.
 
-`plan` is also filled in from the SDK's `accountInfo()`, from the process that the "/" list
+`tier` is also filled in from the SDK's `accountInfo()`, from the process that the "/" list
 launches.
 
 #### Signing in again
 
-`POST /v1/account/login` runs `claude auth login` in a dedicated holder, with `login.state`
-`starting`. The holder is not a session; it is 500 columns wide so the address stays on one line,
-and `hn ls` shows it. `method` picks the kind of sign-in: `subscription` uses `--claudeai` and
-`console` uses `--console`, which is the command's own flag for API billing (from its `--help`,
-Claude Code 2.1.317). Both end at the same plain prompt, but each at its own page (claude.com and
-platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex, Foundry) has no flag: use a
-provider, or a terminal.
+`POST /api/identity/signin` runs `claude auth login` in a dedicated holder, with
+`signinFlow.condition` `still_launching`. The holder is not a session; it is 500 columns wide so the
+address stays on one line, and `hn ls` shows it. `signinWay` picks the kind of sign-in:
+`plan_signin` uses `--claudeai` and `console` uses `--console`, which is the command's own flag for
+API billing (from its `--help`, Claude Code 2.1.317). Both end at the same plain prompt, but each at
+its own page (claude.com and platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex,
+Foundry) has no flag: use a provider, or a terminal.
 
-`again: true` is for signing in while signed in, as a /login is, to change account. The account being
+`anew: true` is for signing in while signed in, as a /login is, to change account. The account being
 fine then says nothing about this sign-in, so it isn't what ends it: a refused code starts it over
-as below, and a code turned away or the time running out is `failed`, as when signed out.
+as below, and a code turned away or the time running out is `broke`, as when signed out.
 
-**The address.** It is read from the sign-in screen into `login.url` (an `https://` link on
+**The address.** It is read from the sign-in screen into `signinFlow.link` (an `https://` link on
 claude.ai, claude.com or anthropic.com, reassembled if it wraps), and the state becomes
-`waiting_code`. Every sign-in has a distinct address (its `state` and PKCE challenge). The first
+`code_awaited`. Every sign-in has a distinct address (its `state` and PKCE challenge). The first
 complete address, including its `state`, is kept. Just two kinds of later reading can replace it:
 one that extends it, and one for a new sign-in, taken from an address that runs to the end of its
 line the way Claude Code prints it. A new sign-in here means a `state` that is not a prefix of the
 shown one, nor the shown one a prefix of it. A truncated reading never replaces it, since opening a
-window on the holder narrows the screen. With `where: "mac"`, once the address is read it is also
-opened in a terminal window on the server, as `POST /v1/sessions/{id}/open` does.
+window on the holder narrows the screen. With `place: "computer"`, once the address is read it is
+also opened in a terminal window on the server, as `POST /api/chats/{chat}/show-window` does.
 
 **The code.** The client opens the page, and the page displays a code (`<code>#<state>`).
-`POST /v1/account/login/code` checks that it is a code and that it belongs to this page: a code
-ending in a different sign-in's `state` gets 400 `bad_code`, because Claude Code would abort the
-sign-in on it. Next, the code prompt ("Paste code here if prompted >") is given at most 8 s to show
-up. Once it has, the code is compared with the address on that same screen and then entered there
-as raw keystrokes followed by Enter; this differs from the way prompts are typed, and the code is
-never logged. The state becomes
-`finishing`. While Claude Code is checking the code, a further code gets 409 `not_ready`.
+`POST /api/identity/signin/passcode` checks that it is a code and that it belongs to this page: a
+code ending in a different sign-in's `state` gets 400 `passcode_wrong`, because Claude Code would
+abort the sign-in on it. Next, the code prompt ("Paste code here if prompted >") is given at most
+8 s to show up. Once it has, the code is compared with the address on that same screen and then
+entered there as raw keystrokes followed by Enter; this differs from the way prompts are typed, and
+the code is never logged. The state becomes `wrapping_up`. While Claude Code is checking the code, a
+further code gets 409 `unprepared`.
 
 **Claude Code's own /login.** The interactive one a session's terminal shows when /login is typed
 there, or on a first run. As read from Claude Code 2.1.317 (`daemon/test/fixtures/login-screens/`):
@@ -6176,8 +6260,8 @@ to sign in?"), then the address and "Paste code here if prompted >", which has n
 menu. A first run has the same screens with no dialog round them and no footer, after a theme picker,
 and Esc does nothing on them; in /login's dialog Esc ends it from any step ("Login interrupted").
 While any of them shows, the session has `loginScreen: true`, read with the menus (`watchMenus`), with
-`menu` still set on the menu steps. The phone doesn't type a /login: it goes to `POST
-/v1/account/login` instead. `POST /v1/sessions/{id}/interrupt` is the Esc that closes this screen.
+`dialog` still set on the menu steps. The phone doesn't type a /login: it goes to `POST
+/api/identity/signin` instead. `POST /api/chats/{chat}/halt` is the Esc that closes this screen.
 
 **The answer.** Instead of the interactive /login screen, `claude auth login` shows a plain one-line
 prompt, and it has no error page (Claude Code 2.1.300; the same prompt on 2.1.317 and 2.1.322).
@@ -6189,7 +6273,7 @@ after its `>`, taking only words that contain a space (where a terminal does ech
 the code), and from the lines underneath:
 
 - A code missing one of its two halves gives "Invalid code…", and the prompt waits for a new one
-  (the state becomes `waiting_code`, with `error`).
+  (the state becomes `code_awaited`, with `trouble`).
 - A code Anthropic's server rejects ends the command ("Login failed: …", exit 1).
 - So does a request that never got an answer, in the same words: measured on 2.1.322 and 2.1.323
   against a stand-in server on loopback, `Login failed: getaddrinfo EAI_AGAIN platform.claude.com`, `…
@@ -6212,16 +6296,17 @@ the code), and from the lines underneath:
 - Nothing changes after a rejected code ("Login failed", or, after a code the daemon typed, a failed
   exit with nothing readable), so the daemon runs no check. Unless the account starts working again
   in the meantime (a /login in a terminal, a reply), the daemon immediately begins a new sign-in in
-  a new holder at a new address: `starting`, then `waiting_code`, with an `error` telling the person
-  to open the page again, since the old page's codes are used up. It does this at most three times
-  in a row; a fourth rejected code ends it.
-- If the daemon entered the code and the reply is something else again, the state becomes `failed`
-  and `error` holds what Claude Code printed. There is no retry, since a fresh attempt would fail
+  a new holder at a new address: `launching`, then `code_awaited`, with a `trouble` telling the
+  person to open the page again, since the old page's codes are used up. It does this at most three
+  times in a row; a fourth rejected code ends it.
+- If the daemon entered the code and the reply is something else again, the state becomes `broke`
+  and `trouble` holds what Claude Code printed. There is no retry, since a fresh attempt would fail
   identically.
 - Otherwise, a check runs when the holder exits. It ends a sign-out that the API reported only after
-  "Login successful". No longer signed out: `login: null`. Still signed out: `failed`, with `error`.
-- Once 10 minutes pass, the holder is ended (`failed`, timed out); each new sign-in starts those
-  10 minutes again. Calling `DELETE` also ends it (`login: null`). When the daemon starts, it ends
+  "Login successful". No longer signed out: `signinFlow: null`. Still signed out: `broke`, with
+  `trouble`.
+- Once 10 minutes pass, the holder is ended (`broke`, timed out); each new sign-in starts those 10
+  minutes again. Calling `DELETE` also ends it (`signinFlow: null`). When the daemon starts, it ends
   any holder left running from before it restarted.
 
 **The log.** Each step of a sign-in is a line in `daemon.log`, by the holder's id and words of the
@@ -6236,7 +6321,7 @@ typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <r
 
 #### Another provider
 
-`POST /v1/sessions/{id}/provider`:
+`POST /api/chats/{chat}/backend`:
 
 - An SDK session switches with its next prompt, and its model reverts to the provider's default.
 - An idle shared terminal started from a client restarts on the same conversation (`--resume`) with
@@ -6244,21 +6329,21 @@ typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <r
   treated as ending when the old claude ends. Until 15 s after the new claude starts, SessionEnd
   hooks (which SIGHUP triggers) are ignored, and so, by pid when that is known, is the old claude's
   registry entry. Background agents it was running end with it. If the new claude fails to start,
-  the session is `ended`.
+  the session is `over`.
 - Sessions begun from a server-side terminal, or currently open in one not held by Hypernova: the
-  move creates a fork (`forked: true`), and the fork is what to use from then on. On servers without
-  shared terminals, an SDK session is forked when its first prompt arrives.
+  move creates a fork (`branchedOff: true`), and the fork is what to use from then on. On servers
+  without shared terminals, an SDK session is forked when its first prompt arrives.
 - An ended session resumes on the new provider.
 
-The session's `blocked` is cleared. A resumed session stays on the provider its record names. A
+The session's `heldUp` is cleared. A resumed session stays on the provider its record names. A
 session stopped by a limit can move even while its terminal shows Claude Code's limit dialog. It is
-still `busy` while an approval or any other dialog is open, and while a move has not yet finished,
-which lasts until 15 s after the new claude starts.
+still `occupied` while an approval or any other dialog is open, and while a move has not yet
+finished, which lasts until 15 s after the new claude starts.
 
 ### Auto-continue
 
 Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). It is exposed as
-`Session.blocked.resume` (type: `Resume`).
+`Session.heldUp.pickUp` (type: `Resume`).
 
 - **Who decides.** For its own terminal sessions on the subscription, Claude Code decides. Unless
   its setting `autoContinueAtUsageLimit` is false, it carries on 30–90 s after the reset, at most
@@ -6267,9 +6352,9 @@ Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). 
 - **What the daemon carries on** is what Claude Code can't:
   - SDK sessions, 30–90 s after the subscription's 5-hour or weekly window resets. A single model's
     limit doesn't count, and the same setting, the 24 hours and the two re-arms apply.
-  - A session on another provider that is `limited`, with a reset that provider gave (+5–20 s).
-  - A session whose Claude Code exited while waiting (`off`, `exited`); switched on, it carries on
-    in a new shared terminal.
+  - A session on another provider that is `capped`, with a reset that provider gave (+5–20 s).
+  - A session whose Claude Code exited while waiting (`inactive`, `quit`); switched on, it carries
+    on in a new shared terminal.
 - **Its text.** On the subscription, Claude Code's own words: "Your claude.ai usage limit has reset.
   Continue the task you were working on when the limit was reached; do not repeat work that is
   already complete." For other providers: "The rate limit has passed. Continue the task you were
@@ -6277,27 +6362,28 @@ Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). 
   Continue's ("You can carry on now. …"), appears in the chat as a notice row ("Continued by itself
   after the limit", "Continued after the limit"), never as a bubble from the owner.
 - **Never by itself:** out of credit, a rejected key, and every other case apart from a sign-out
-  (`resume: null`; sign-outs have rules of their own, see After signing in again). When no reset is
-  given for a rate limit, or a provider is `down`, the result is `off` with `no_reset`; it can't be
-  armed, and the card offers Try again. In an observed terminal (not shared) the state is displayed,
-  yet both switches are off.
-- **Firing.** It fires at `at` if the session is idle with no approval, menu or dialog open, and
+  (`pickUp: null`; sign-outs have rules of their own, see After signing in again). When no reset is
+  given for a rate limit, or a provider is `unreachable_now`, the result is `inactive` with
+  `no_refill`; it can't be armed, and the card offers Try again. In an observed terminal (not
+  shared) the state is displayed, yet both switches are off.
+- **Firing.** It fires at `moment` if the session is idle with no approval, menu or dialog open, and
   otherwise 20 s later:
   - account or provider still limited, now with a reset further off: postponed to that new time;
   - if by then it's out of credit or the key is rejected: never;
-  - more than 30 minutes late (the server was asleep, the daemon down): `ready`, `slept`;
-  - unsent text in the terminal: `ready`, `dropped` (it never types over it);
-  - limited again within 15 minutes of resuming: re-armed, at most twice, then `off`, `repeated`.
+  - more than 30 minutes late (the server was asleep, the daemon down): `due`, `suspended`;
+  - unsent text in the terminal: `due`, `discarded` (it never types over it);
+  - limited again within 15 minutes of resuming: re-armed, at most twice, then `inactive`,
+    `again_said`.
 - **Ready.** Once whatever stopped it is over and nothing is armed, the block stays with
-  `state: "ready"`. `why` keeps `cancelled`, `slept`, `dropped`, `repeated` or `exited`, and is
-  `"back"` when a provider recovered (credit again, a working key, a finished limit). Even if the
-  session's block had already cleared, one is created by Claude Code's "has reset · press enter" and
-  "did not run" notices. A prompt, a turn or a reply removes it, as do the session moving provider
-  and 12 hours passing.
-- **The switch in a terminal** (`by: "claude"`): one per session at a time. Three things must be
+  `condition: "due"`. `because` keeps `called_off`, `suspended`, `discarded`, `again_said` or
+  `quit`, and is `"returned_here"` when a provider recovered (credit again, a working key, a
+  finished limit). Even if the session's block had already cleared, one is created by Claude Code's
+  "has reset · press enter" and "did not run" notices. A prompt, a turn or a reply removes it, as do
+  the session moving provider and 12 hours passing.
+- **The switch in a terminal** (`actor: "claude"`): one per session at a time. Three things must be
   true for it to work. Claude must be idle (the session not working or starting, Claude Code's
-  registry not saying busy, no spinner; otherwise 409 `not_limited`, because it has just resumed
-  and no key is pressed). No approval or other dialog may be open. The input box must be empty or
+  registry not saying busy, no spinner; otherwise 409 `cap_not_hit`, because it has just resumed and
+  no key is pressed). No approval or other dialog may be open. The input box must be empty or
   contain only Claude Code's "continue".
   - The current state (armed or not) is what the most recent limit line printed over the input box
     says. After a cancel, the earlier armed notice is still visible in the conversation, so an "esc
@@ -6309,27 +6395,27 @@ Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). 
     menu offers the other option, it is already set that way: the menu is closed with Esc, and the
     switch matches it.
   - The change is confirmed by Claude Code's notice, or by a limit line appearing on screen that was
-    absent before, within 4 s; if neither comes, 409 `not_confirmed`. The log entry leaves out what
-    the screen showed.
-- **Continue after a limit in a terminal** (`POST …/continue {reason: "limit"}`): Claude Code's own
+    absent before, within 4 s; if neither comes, 409 `ok_missing`. The log entry leaves out what the
+    screen showed.
+- **Continue after a limit in a terminal** (`POST …/proceed {cause: "cap_hit"}`): Claude Code's own
   "continue" sitting in the box (its "press enter to continue" after the server slept past the
   reset) is deleted with Backspace and the continuation is typed in its place. Any other text in the
-  box gives 409 `typing`, as with a prompt.
+  box gives 409 `unsent_text`, as with a prompt.
 - Stored in `<support>/resume.json` (0600), so a restart keeps whatever is armed, off or ready.
 
 #### After signing in again
 
-A session the lost login stopped (`blocked.kind: "logged_out"`) carries on by itself once the account
-is back, with `settings.loginContinue` on (the default; `POST /v1/claude`, Settings → the server's
+A session the lost login stopped (`heldUp.cause: "signed_out"`) carries on by itself once the account
+is back, with `settings.loginContinue` on (the default; `POST /api/claude-engine`, Settings → the server's
 page, or Settings' switch for all servers, which sets each connected one). The same machinery as a
-limit's (`daemon/src/resume/`), with an entry marked `login`; `blocked.resume` stays null until
-there's a `ready` to show.
+limit's (`daemon/src/resume/`), with an entry marked `login`; `heldUp.pickUp` stays null until
+there's a `due` to show.
 
-- **Back means:** the account isn't signed out any more and says `ok`: "Login successful" from a
+- **Back means:** the account isn't signed out any more and says `fine`: "Login successful" from a
   sign-in (the phone's, or `/login` in a terminal), a check that finds one, or a reply to a request
   sent after the sign-out began. A sign-in that failed changes nothing, so nothing moves.
 - **Still under a limit** (`Account`, signing in during a limit brings it back): nothing moves until
-  the account is `ok`, at its reset. One whose reset was over 24 hours off when it came back says to
+  the account is `fine`, at its reset. One whose reset was over 24 hours off when it came back says to
   Continue then, as a limit's own carrying on wouldn't have run. On usage credits: no wait. On hold,
   out of credit or no plan: it waits on.
 - **What moves:** only sessions with such a block from this sign-out (no earlier than a minute before
@@ -6339,7 +6425,7 @@ there's a `ready` to show.
   doesn't count): that one's entry goes. Codex has its own login and isn't covered.
 - **When:** the first 5 s after the sign-in, the next 4 s apart, oldest stop first. At its moment
   it's checked again: signed out again or a limit since, it goes back to waiting; written in since,
-  it's left; an approval, menu or dialog open (`needs_you`), 20 s later.
+  it's left; an approval, menu or dialog open (`your_turn`), 20 s later.
 - **What it types:** "Your Claude Code login is back. Continue the task you were working on when the
   login was lost. Any agents you started that failed because of it have stopped: continue them with
   SendMessage, or run them again if you can't; do not repeat work that is already complete." It's a
@@ -6357,7 +6443,7 @@ there's a `ready` to show.
 - **While it waits its moment** nothing shows: its block is over and the session is idle.
 - **A `claude agents` job** says `state: "blocked"` and `needs: "login required — run /login · API
   Error: …"` in its state file until its next prompt (Claude Code 2.1.317). Once the account isn't
-  signed out it's idle here, not `needs_you`.
+  signed out it's idle here, not `your_turn`.
 - **Sub agents.** A sub agent the login stopped ends as failed; nothing in Claude Code resumes it by
   itself. Only its session can, which is why the words above ask. What Claude Code does, as measured:
   docs/DECISIONS.md, "Carrying on after signing in again".
@@ -6388,26 +6474,26 @@ Copies, for every kind of session alike, and the copy replaces the original (`re
 `rewound.ts`; docs/DECISIONS.md, "A rewind replaces the session"). Claude Code's own `/rewind` typed
 in a terminal is another thing: Reading transcripts, "A rewind in the terminal". A client asks for it from a
 message's menu or from the session pop-up's Rewind…, which lists the owner's messages to pick from: the same
-route and the same `eventId` either way.
+route and the same `postRef` either way.
 
 - **The copy.** With the Agent SDK's `forkSession`, the transcript is copied into a new session,
   stopping at the entry that precedes the message (its `parentUuid`). Where the daemon logged a
   prompt itself under its own id, that prompt is found by its words, taking the same occurrence of
-  the same text. No claude process runs for this and
-  nothing is typed in a terminal. The copy belongs to the daemon: a shared terminal resumes it with
-  its first prompt where the server runs those, otherwise the SDK does. From the original it takes
-  the title exactly, along with the folder, permission mode, model, effort, provider, `createdAt`,
-  carried-over context, switch-of-agents link, "this session" rules and `costUsd`, while
-  `lastActivityAt` becomes now. Claude Code's file checkpoints are not copied, and files Claude
-  changed are left as they are. Since nothing comes before the first message, asking for it gives
-  409 `first_message` and touches nothing.
+  the same text. No claude process runs for this and nothing is typed in a terminal. The copy
+  belongs to the daemon: a shared terminal resumes it with its first prompt where the server runs
+  those, otherwise the SDK does. From the original it takes the title exactly, along with the
+  folder, permission mode, model, effort, provider, `madeTime`, carried-over context,
+  switch-of-agents link, "this session" rules and `dollars`, while `recentTime` becomes now. Claude
+  Code's file checkpoints are not copied, and files Claude changed are left as they are. Since
+  nothing comes before the first message, asking for it gives 409 `needs_opening_words` and touches
+  nothing.
 - **The original stops**, the way Stop and Delete stop one: its holder first (`endTermAndWait`),
   then `claude stop` for a `claude agents` job with a process, or the SDK's interrupt. Its asks are
-  resolved (`approval.resolved`), its agents end.
-- **It's off every list:** `{t:"session.removed", id, replacedBy}`, no card, no History, no search,
+  resolved (`permit.settled`), its agents end.
+- **It's off every list:** `{topic:"chat.gone", ref, replacedBy}`, no card, no History, no search,
   no restart's discovery, nothing a late hook or `claude agents --all` says about it.
   `<support>/rewound.json` (0600), `{oldId: {to, at, pid}}`, is what hides it. The snapshot's
-  `replaced: {oldId: newId}` (each old id to the session it is now) tells a client that was away.
+  `supersededBy: {oldId: newId}` (each old id to the session it is now) tells a client that was away.
 - **The old transcript stays on disk**, untouched, at `~/.claude/projects/<folder>/<oldId>.jsonl`,
   and the daemon's log has a line naming both ids in full and that path ("rewound <old> to before
   <uuid> as <new> its transcript stays at <path>"). To bring it back: drop its entry from
@@ -6415,8 +6501,8 @@ route and the same `eventId` either way.
   folder: a claude started after the rewind makes it an ordinary session again (`stoppedProcess`
   tells it from the one stopped). A session the daemon ran through the SDK isn't read from the
   registry, so only the file brings that kind back.
-- **The old id is followed:** `/v1/sessions/{oldId}…` is about the session it is now, except
-  `DELETE`, which is 404 `no_session`.
+- **The old id is followed:** `/api/chats/{oldId}…` is about the session it is now, except
+  `DELETE`, which is 404 `chat_missing`.
 - **A stop that fails** (the terminal didn't close, `claude stop` failed, an open terminal no holder
   has, or 20 s went by, under the Android app's 30 s): the answer is still 200, `originalStays` says
   why, and the original stays as it is, with nothing in `rewound.json`.
@@ -6430,12 +6516,12 @@ Only two figures come from Claude Code's status line (as of 2.1.302, `rate_limit
 models can be seen only on its `/usage` screen: "Current week (Sonnet only)" (on Max and Team plans)
 and a "Current week (<model>)" for every model that has a limit of its own, Fable 5.1 for example.
 The daemon takes them from that screen (`daemon/src/usage-probe.ts`, `usage-screen.ts`) and puts
-them in `Usage.models`.
+them in `Usage.perLlm`.
 
 Official readings also come from the first two rows of the screen: "Current session", which is the
 5-hour window, and "Current week (all models)". They matter because a status line only updates while
 its session's main agent is in conversation with Claude. When agents work in the background, or the
-main session is waiting on them, no readings come, and the spend pace (`Usage.rate`) would go flat.
+main session is waiting on them, no readings come, and the spend pace (`Usage.pace`) would go flat.
 The probe's looks fill that gap.
 
 - **The probe** is Claude Code started in a hidden shared terminal, 100 × 50, in a folder of its own,
@@ -6483,49 +6569,50 @@ The probe's looks fill that gap.
   minutes of the window's known reset, the known one is kept. A row with no reset, or with a reset
   that is impossible for such a window (further off than the window's length), borrows the known
   window's reset as long as that window is still running; otherwise the row isn't offered.
-  `Usage.source` is `"official"`, and `observedAt` moves forward with them just as it does with a
-  status line.
+  `Usage.comesFrom` is `"from_anthropic"`, and `seenTime` moves forward with them just as it does
+  with a status line.
 - **No 5-hour window** (docs/DECISIONS.md, "The 5-hour window only when reported"): a look whose
   screen has the all-models week and no "Current session" row, or a status line whose `rate_limits`
-  has `seven_day` and no `five_hour`, says there is none: `Usage.fiveHour` becomes `null`, unless
+  has `seven_day` and no `five_hour`, says there is none: `Usage.shortWindow` becomes `null`, unless
   the account is stopped at a 5-hour limit now. A 5-hour reading no newer than that one (an idle
   session's status line still carrying the old window) is passed over; a newer one brings the window
   back. A weekly limit Claude Code hit, which carries only the week, says nothing about it. The log
   line says "no 5-hour window".
 - **When**, while any client is connected (the admin-token feed counts):
   - Every 2 minutes while some session on the subscription is working or its agents are running
-    (that is what `Usage.rate` is based on). Sessions on other providers don't use up these
+    (that is what `Usage.pace` is based on). Sessions on other providers don't use up these
     windows. Not while at a 5-hour or weekly limit, whose meter is full and has no pace. So three
     looks within four minutes give a pace.
   - idle, every 15 minutes while a phone is connected, else hourly;
-  - On `POST /v1/usage/refresh`, which the Android app sends when the chat's usage breakdown is
-    opened, at most once every 5 minutes. The app doesn't wait for the answer, which arrives as
-    `usage` either way.
-  - 5 s after the account becomes `limited` (the start of a new episode).
+  - On `POST /api/allowance/recheck`, which the Android app sends when the chat's usage breakdown is
+    opened, at most once every 5 minutes. The app doesn't wait for the answer, which arrives as an
+    `allowance.changed` message either way.
+  - 5 s after the account becomes `capped` (the start of a new episode).
   - After each look that failed to read the screen, the interval doubles (up to 4 hours) until a
-    look succeeds. After three failures in a row, `Usage.probe` reports it (`ok: false`, `since`)
-    and `modelsStale` becomes true.
+    look succeeds. After three failures in a row, `Usage.sampler` reports it (`success: false`,
+    `beganTime`) and `perModelOld` becomes true.
   - None while the account is signed out, has no plan or is on hold, and never two at once. The
     probe's own Claude Code is never counted as working: its folder is hidden, so it never becomes
     a session.
   - Cost: one look takes about 4.5 s of wall time and 2.4 s of CPU, nearly all of it spent
     launching Claude Code. At the 2-minute pace that is around 2% of a single core whenever work is
     going on. Each look leaves one more `/usage` entry in the prompt history of the probe's folder.
-- **The result:** a successful look replaces `models` completely (a missing row means that week no
-  longer exists) and sends `usage` with `modelsObservedAt` (the time of reading) and
-  `modelsStale: false`. A failed look changes nothing. A screen may be present yet show
+- **The result:** a successful look replaces `perLlm` completely (a missing row means that week no
+  longer exists) and sends an `allowance.changed` message with `perModelSeenTime` (the time of
+  reading) and `perModelOld: false`. A failed look changes nothing. A screen may be present yet show
   "Per-model breakdown unavailable (…)" (rate limited) or "Partial usage data". In that case the
-  rows survive: the last good ones remain, together with their `modelsObservedAt`; `modelsStale` is
-  set to true; and the following look comes 2 minutes later rather than 15. Once a week's reset has passed,
-  it shows 0% with the next reset (a week on), the same as `sevenDay`, until the next look.
+  rows survive: the last good ones remain, together with their `perModelSeenTime`; `perModelOld` is
+  set to true; and the following look comes 2 minutes later rather than 15. Once a week's reset has
+  passed, it shows 0% with the next reset (a week on), the same as `weeklyWindow`, until the next
+  look.
 - **Status-line files** (`<support>/statusline/<session>.json`, one per session that the status line
   has reported at any time) are cleared out at start and every 6 hours after that, for any session
   that has gone 7 days without being seen.
 - **Clients** draw each model week as one more meter next to the 5-hour window and the week. The
   client doesn't wait for the next look when Claude Code hits a model limit ("Fable limit",
-  `Account.limit.window` `"model"`): it shows that model's week as full straight away and keeps it
+  `Account.cap.bucket` `"model"`): it shows that model's week as full straight away and keeps it
   so until the limit resets. Limit and week are paired by their first word. A daemon that sends no
-  `models` means there are none.
+  `perLlm` means there are none.
 - **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand after
   the layout 2.1.326 uses for the tab (a real screen needs a subscription). The real screen ought
   to be captured into `max-fable.txt` with hooks off, in a scratch folder where the model is never
@@ -6533,22 +6620,22 @@ The probe's looks fill that gap.
 
 ### Dictation
 
-Speech to text isn't on the server: `/v1/stt*` answer 404, and the snapshot's `stt` and `{t:"stt"}` are
-gone. A client dictates with what its own device has, and `via: "voice"` only counts that (see
+Speech to text isn't on the server: no route, field or message is left of it. A client dictates
+with what its own device has, and `via: "voice"` only counts that (see
 Activity).
 
 ### Attachments
 
-A client uploads each file as soon as it is picked, with `POST /v1/attachments`, and then sends the
-paths it got back along with the prompt in `attachments`, 10 at most (more gives 400
-`bad_attachments`; one that has gone gives 410 `attachment_gone`).
+A client uploads each file as soon as it is picked, with `POST /api/uploads`, and then sends the
+paths it got back along with the prompt in `uploads`, 10 at most (more gives 400
+`upload_list_wrong`; one that has gone gives 410 `upload_missing`).
 
 - **Kept** in `<support>/attachments/<12 hex>/<name>` (folder 0700, file 0600), removed after 30
   days, as long as Claude Code keeps transcripts. A message still waiting to be sent keeps its files
   past that (see Deferred messages), until it's sent or cancelled.
 - **The name:** its last path part; quotes, `:`, control and text-direction characters become `-`;
   leading dots and spaces go; at most 120 characters, keeping an extension of up to 12; an empty one
-  is `file`.
+  is `document`.
 - **To Claude Code** they are passed as @-mentions placed before the text:
   `@"<path>" @"<path>"\n\n<text>`; with no text, `@"<path>" ` (with a trailing space). Claude Code
   opens any file mentioned this way on its own, with no permission prompt, even when it lies outside
@@ -6567,11 +6654,11 @@ paths it got back along with the prompt in `attachments`, 10 at most (more gives
   document. Should Claude try again with pages, that request is left as it is, which means a PDF
   too long to read whole can't set off a loop.
 - **Reading a transcript,** the daemon separates these mentions from the prompt again: the `user`
-  event gets just the text, plus `files`.
+  event gets just the text, plus `documents`.
 - **Files already on the server** (the phone's Attach, Files, On the server): no upload and no field
-  of their own. The phone puts their mentions in `text` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
+  of their own. The phone puts their mentions in `content` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
   or `@"<path>" ` with no words), each a path the files routes listed and with no `"`, line break or
-  control character in it; uploads keep going in `attachments`, and their mentions land ahead of these.
+  control character in it; uploads keep going in `uploads`, and their mentions land ahead of these.
   The daemon passes them on as it does any text, so an older daemon reads them the same way. They
   aren't under the attachments folder, so reading a transcript leaves them in the `user` event's text.
 
@@ -6589,7 +6676,7 @@ A client's debug log (Settings → Debug logging; docs/DECISIONS.md, "A debug lo
 when its owner taps Send logs and picks that server. Lets him say "check the logs" to an agent there.
 
 - **What's sent:** one text file: a heading, the crash file if there is one, then the log, oldest first
-  (about 5 MB of log and 64 KB of crashes at most). It goes by `POST /v1/client-logs` over that server's
+  (about 5 MB of log and 64 KB of crashes at most). It goes by `POST /api/phone-logs` over that server's
   own link, the route every other request takes, with the device's token and, on the local route, its
   certificate. **Nothing is sent by itself**, at any time.
 - **Kept** in `<support>/client-logs/<device>/<time>-<6 hex>.log`, folders 0700, files 0600. The server
@@ -6598,7 +6685,7 @@ when its owner taps Send logs and picks that server. Lets him say "check the log
 - **Untrusted text:** the daemon stores the bytes. It never parses or runs them, never serves them and
   never writes them to its own log, which only says one came in, from which device and how big.
 - **One way:** no route reads one back, or lists them. A `GET` is an unknown route.
-- **Limits:** 6 MB (413 `too_large`, by its length or as it passes that), plain text only (415 `not_text`,
+- **Limits:** 6 MB (413 `oversized`, by its length or as it passes that), plain text only (415 `binary_file`,
   before anything else is read), 10 tries a device an hour (429 `too_many_logs`, kept in memory only).
 - **Removed:** past the newest 5 per device, at each save; past 30 days, at the daemon's start and every 6
   hours, a stopped upload's leftovers too. Forgetting a device leaves its logs until then.
@@ -6611,14 +6698,14 @@ What a log holds and what keeps secrets out: `docs/SECURITY-MODEL.md`, "Client d
 
 ### Files
 
-Clients can browse folders (`GET /v1/files`), view a file (`GET /v1/file`), and save or share a file
-(`GET /v1/file?download=1`). All of them use the device token (`daemon/src/files/`, wired in through
-`daemon/src/files.ts`).
+Clients can browse folders (`GET /api/listing`), view a file (`GET /api/document`), and save or
+share a file (`GET /api/document?download=1`). All of them use the device token
+(`daemon/src/files/`, wired in through `daemon/src/files.ts`).
 
 #### What may be browsed
 
-- The projects folder (`Snapshot.mac.projectsRoot`), always.
-- When **Browse outside projects** is on (the setting `browseOutsideProjects`, off unless turned
+- The projects folder (`Snapshot.computer.workspacesBase`), always.
+- When **Browse outside projects** is on (the setting `openBeyondWorkspaces`, off unless turned
   on): every session's own folder inside the home folder and everything below it, and the home
   folder as well. This is read-only: it can be listed, viewed and downloaded, but never written to.
 - Never any folder outside the home folder (a session started in `/`, `/etc` or `/tmp` stays closed
@@ -6630,17 +6717,17 @@ Every path is resolved before anything else: links are followed, `..` is folded 
 each name takes the disk's own spelling, so that neither a link inside a session's folder nor a
 different letter case can reach a key place. Only then is it checked.
 
-`Session.browsable` says whether that session's folder can be browsed right now; it follows the
-setting live. `Session.outsideProjects` says its folder is inside the home folder but outside the
-projects folder, that is, a place the setting would open. With `browsable`, the Android app shows
-the Folder button, the files-changed chips and links in tool rows. If only `outsideProjects` is set,
-the Folder button appears muted; its page gives the reason and suggests two next steps,
+`Session.canOpenFolder` says whether that session's folder can be browsed right now; it follows the
+setting live. `Session.beyondWorkspaces` says its folder is inside the home folder but outside the
+projects folder, that is, a place the setting would open. With `canOpenFolder`, the Android app
+shows the Folder button, the files-changed chips and links in tool rows. If only `beyondWorkspaces`
+is set, the Folder button appears muted; its page gives the reason and suggests two next steps,
 **Open projects** and **Turn on in Settings**.
 
 On a Mac, folders in places that macOS protects (Desktop, Documents, Downloads, Pictures, Movies,
 Music, iCloud Drive and other cloud storage, `/Volumes`) aren't examined until a client asks for
 them, because examining one would pop up a dialog on the server. Such a folder is assumed to be
-there, and its listing replies `mac_privacy` when macOS refuses the service.
+there, and its listing replies `computer_privacy` when macOS refuses the service.
 
 #### The key places
 
@@ -6664,18 +6751,19 @@ doesn't matter:
   whatever location they sit.
 
 In a listing of the folder that contains one, a key place appears as a locked row
-(`locked: "folder"`). Listing, reading or downloading one always fails (403 `locked_folder`), and
-previews never serve a file from inside one. There are two exceptions, both view-only, described
+(`guardedBy: "directory"`). Listing, reading or downloading one always fails (403 `folder_shut`),
+and previews never serve a file from inside one. There are two exceptions, both view-only, described
 below: "Agents' plans" and "A session's pictures".
 
 #### The setting
 
-The routes are `GET /v1/mac/files` and `POST /v1/mac/files {browseOutsideProjects: boolean}`. The
-setting also appears as `mac.files` in the snapshot and as `files` in `/local/status`, and the admin
-token sets it with `POST /local/settings {browseOutsideProjects}`. A change is saved and sent at once
-as `{t:"files", files}`, and every session whose `browsable` flips is sent as `{t:"session"}`. Before
-turning it on (but not when turning it off), the Android app asks for confirmation and explains what
-it opens.
+The routes are `GET /api/computer/browsing` and
+`POST /api/computer/browsing {openBeyondWorkspaces: boolean}`. The setting also appears as
+`computer.browsing` in the snapshot and as `files` in `/local/status`, and the admin token sets it
+with `POST /local/settings {openBeyondWorkspaces}`. A change is saved and sent at once as
+`{topic:"browsing.changed", browsing}`, and every session whose `canOpenFolder` flips is sent as
+`{topic:"chat.changed"}`. Before turning it on (but not when turning it off), the Android app asks
+for confirmation and explains what it opens.
 
 #### Files with keys
 
@@ -6688,29 +6776,29 @@ These never leave the server, wherever they are, ignoring case: `.env` and `.env
 (and their `.pub`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`, `*.ovpn`,
 `*.ppk`, and everything in `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker` and `.config/gcloud`.
 
-Listings do show them (`locked: "secret"`; a folder of them is `locked: "folder"`), yet none of them
-is ever read, previewed or downloaded. Links are judged by their destination, and one leading outside
-what a client may open shows as `locked: "outside"`. Opening a file uses the very path that passed
-the check; a link placed there later is never followed (404 `not_found`).
+Listings do show them (`guardedBy: "private"`; a folder of them is `guardedBy: "directory"`), yet
+none of them is ever read, previewed or downloaded. Links are judged by their destination, and one
+leading outside what a client may open shows as `guardedBy: "beyond"`. Opening a file uses the very
+path that passed the check; a link placed there later is never followed (404 `nothing_there`).
 
 #### Agents' plans
 
 The one way into a key place, for viewing alone: a regular file named `*.md` (any case) whose real
-path is in or under `~/.codex/plans/` or `<CLAUDE_DIR>/plans/`, `GET /v1/file` without `download=1`.
+path is in or under `~/.codex/plans/` or `<CLAUDE_DIR>/plans/`, `GET /api/document` without `download=1`.
 The rule is `isReadablePlan` in `daemon/src/files/keep-back.ts` (`isAgentPlan` through
 `secretfiles.ts`), and `findFile` in `daemon/src/files/core.ts` checks that it's a regular file.
 "Browse outside projects" has no say in it, on or off, and neither does the session's folder.
 
-- The answer carries `X-Hypernova-View-Only: 1`, and a `too_large` refusal `viewOnly: true`, so a
+- The answer carries `Watch-Only: 1`, and a `oversized` refusal `viewOnly: true`, so a
   client doesn't offer Share, Save or Open with. The viewer's limit applies as for any file.
-- Still 403 `locked_folder`: `download=1`, every listing (`/v1/files`, `/v1/folders`) of the plans
+- Still 403 `folder_shut`: `download=1`, every listing (`/api/listing`, `/api/directories`) of the plans
   folder, of a folder inside it and of the folder above it, a preview, and everything else in those
   folders, such as `auth.json`, `config.toml`, credentials, sessions and databases.
 - It's judged on the real path. A link named `x.md`, a folder link in `plans`, or a `plans` that is
   itself a link opens only if what it leads to is a plan by this rule, and `..` is folded first. A
   link from elsewhere that leads to a plan opens that plan; one that leads anywhere else in the
   folder doesn't. A `.md` that `isSecretFile` turns away (`.env.md`, `plans/.ssh/x.md`) stays closed.
-- A plan that isn't there is 404 `not_found`, as any file gone.
+- A plan that isn't there is 404 `nothing_there`, as any file gone.
 - Everything else in the daemon still counts these files as in a key place: `checkPath`,
   `allowedPath`, `workPath`, `reach` and `keyPlace` are unchanged.
 
@@ -6722,7 +6810,7 @@ project, where a project's rules apply). Codex 0.164.0's binary names no plans f
 
 The second way into a key place, for viewing alone (2026-11-09; docs/DECISIONS.md, "Image paths in the
 chat open the viewer"): a picture in a session's own temporary folder, `<CLAUDE_DIR>/jobs/<id>/tmp/`, at
-any depth below `tmp`, by `GET /v1/file` without `download=1`. The rule is `findFile` in
+any depth below `tmp`, by `GET /api/document` without `download=1`. The rule is `findFile` in
 `daemon/src/files/core.ts` (`sessionPicture`), tried after an attachment and a plan and before the
 ordinary rule. All of these must hold, on the real path (links followed, `..` folded):
 
@@ -6736,61 +6824,61 @@ ordinary rule. All of these must hold, on the real path (links followed, `..` fo
 
 What it answers and what stays the same:
 
-- `X-Hypernova-View-Only: 1`, and a `too_large` refusal (over 20 MB) carries `viewOnly: true`, as for a
+- `Watch-Only: 1`, and a `oversized` refusal (over 20 MB) carries `viewOnly: true`, as for a
   plan.
-- Anything that fails a test above is judged by the ordinary rule, so it's 403 `locked_folder` like the
+- Anything that fails a test above is judged by the ordinary rule, so it's 403 `folder_shut` like the
   rest of `~/.claude`, with no word about why: a `.png` that isn't a picture, a picture anywhere else in
   `~/.claude`, `.credentials.json` however it's asked for. A link in `tmp` is judged by where it leads:
-  outside the allowed folders it's `outside_projects`, elsewhere in a key place `locked_folder`. A
-  picture-named path that isn't there is 404 `not_found`.
-- Still 403 `locked_folder`: `download=1`, a preview, and every listing (`/v1/files`, `/v1/folders`) of
+  outside the allowed folders it's `beyond_workspaces`, elsewhere in a key place `folder_shut`. A
+  picture-named path that isn't there is 404 `nothing_there`.
+- Still 403 `folder_shut`: `download=1`, a preview, and every listing (`/api/listing`, `/api/directories`) of
   `tmp`, of a folder inside it and of every folder above it. `checkPath`, `allowedPath`, `reach` and
   `keyPlace` are unchanged.
 - A moved Claude Code folder (`CLAUDE_CONFIG_DIR`) moves this with it: `~/.claude/jobs/…` then isn't it.
 
 #### Viewing and downloading
 
-Limits apply to `GET /v1/file`: 500 MB is a safe default, and the owner can change it. The Android
-app saves a download straight to a file rather than to memory, and resumes an interrupted one with
-`Range` (and `If-Range`).
+Limits apply to `GET /api/document`: 500 MB is a safe default, and the owner can change it. The
+Android app saves a download straight to a file rather than to memory, and resumes an interrupted
+one with `Range` (and `If-Range`).
 
 #### Errors
 
-An error's body is `{error: {code, message, …}}`. The `message` is written in words, never Node's own
-text.
+An error's body is `{refusal: {cause, sentence, …}}`. The `sentence` is written in words, never
+Node's own text.
 
-| Status | `code` | When | A client's next step |
+| Status | `cause` | When | A client's next step |
 |---|---|---|---|
-| 403 | `outside_projects` | Outside the folders listed above. Carries `projectsRoot`, plus `setting: "browseOutsideProjects"` when turning that setting on would open it (a session's folder in the home folder) | **Open projects**, and with `setting` also **Turn on in Settings** |
-| 403 | `locked_folder` | Inside a key place, or the key place itself, however it was reached | Nothing: it remains on the server |
-| 403 | `secret_file` | A file holding keys, or a folder within `.ssh` or similar | Nothing: it remains on the server |
-| 413 | `too_large` | past the limit; carries `size` and `max` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
-| 404 | `not_found` | No longer there (within a folder a client may open) | Go up one folder |
-| 404 | `attachment_gone` | One of the client's attachments, deleted after 30 days | None |
+| 403 | `beyond_workspaces` | Outside the folders listed above. Carries `workspacesBase`, plus `preference: "browseOutsideProjects"` when turning that setting on would open it (a session's folder in the home folder) | **Open projects**, and with `preference` also **Turn on in Settings** |
+| 403 | `folder_shut` | Inside a key place, or the key place itself, however it was reached | Nothing: it remains on the server |
+| 403 | `private_file` | A file holding keys, or a folder within `.ssh` or similar | Nothing: it remains on the server |
+| 413 | `oversized` | past the limit; carries `byteCount` and `upper` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
+| 404 | `nothing_there` | No longer there (within a folder a client may open) | Go up one folder |
+| 404 | `upload_missing` | One of the client's attachments, deleted after 30 days | None |
 | 400 | `not_a_dir` / `is_dir` | A folder was requested as a file, or a file as a folder | Open it as the other kind |
-| 403 | `mac_privacy` | Mac only: macOS's Files and Folders protection blocked the service (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
-| 403 | `unreadable` | The service can't read the folder or file | None |
-| 500 | `error` | any other failure to open it | "Try again" |
+| 403 | `computer_privacy` | Mac only: macOS's Files and Folders protection blocked the service (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
+| 403 | `cannot_read` | The service can't read the folder or file | None |
+| 500 | `failure_inside` | any other failure to open it | "Try again" |
 
 "Try again" is only worth offering when the server couldn't be reached (no network, a timeout, a
 5xx).
 
-`POST /v1/sessions` checks its folder the same way first, and answers 409 `mac_privacy` (also when
-the check hasn't come back within 3 s, which means macOS is asking on the server) or `unreadable`
-before anything is started.
+`POST /api/chats` checks its folder the same way first, and answers 409 `computer_privacy` (also
+when the check hasn't come back within 3 s, which means macOS is asking on the server) or
+`cannot_read` before anything is started.
 
 #### The folder browser
 
-`GET /v1/folders` (`listFolders`) is the new-session sheet's way to pick any folder for a session.
+`GET /api/directories` (`listFolders`) is the new-session sheet's way to pick any folder for a session.
 Names only: never a file, a size or a date.
 
 - Inside the projects folder always; anywhere else, `/` included, while Browse outside projects is
   on (docs/DECISIONS.md, "Choosing a session's folder anywhere").
-- Never a key place or a folder of keys (`.ssh` and the like), asked for (403 `locked_folder`) or as
+- Never a key place or a folder of keys (`.ssh` and the like), asked for (403 `folder_shut`) or as
   a row (left out).
 - A link is a row when it leads to a folder, judged by where it leads.
-- Dot-folders only with `hidden=1`.
-- A session can start in any existing folder the browser picks (`POST /v1/sessions {projectPath}`).
+- Dot-folders only with `dotfiles=1`.
+- A session can start in any existing folder the browser picks (`POST /api/chats {workspacePath}`).
 
 #### The projects folder on first run
 
@@ -6798,65 +6886,67 @@ If it is the default `~/Projects` and that folder doesn't exist, the daemon pick
 places, the one that holds the most git repositories: `~/Developer`, `~/Programming`, `~/code`,
 `~/Code`, `~/src`, `~/dev`, `~/repos`, `~/GitHub`, `~/git`, `~/workspace`, and, when not on a Mac,
 `~/Documents/GitHub`. It never picks a place macOS protects, such as Documents. If none of them
-qualifies, it creates `~/Projects`. `POST /local/settings {projectsRoot}` changes it, to a folder
+qualifies, it creates `~/Projects`. `POST /local/settings {workspacesBase}` changes it, to a folder
 that exists.
 
 ### Artifacts and previews
 
-`POST /v1/preview {path}` returns a signed URL, good for 12 hours, that needs no header, so a
-WebView can load it: `<base>/p/<token>/<file name>`. `<base>` is the route the request came in on
+`POST /api/share-link {location}` returns a signed URL, good for 12 hours, that needs no header, so
+a WebView can load it: `<base>/p/<token>/<file name>`. `<base>` is the route the request came in on
 (on the local network, a link meant for the app's own WebView: see Local network (direct HTTPS)).
 When asked with the admin token, it is the loopback phone API.
 
 - Relative links in an HTML file work: the token maps to the file's folder. Absolute paths a
-  previewed page asks for carry the `hn_preview` cookie, which serves them outside `/v1/`.
+  previewed page asks for carry the `hn_preview` cookie, which serves them outside `/api/`.
 - The link has no token in it, so dotfiles (`.env`, `.git`), files with keys and anything inside a
   key place (see Files) are never served from it; asking for them gives 404. What decides for each
   file is where it leads, checked within the preview's folder (for a folder, its `index.html`; for a
   link, its target), and the file is sent from exactly the path that was checked.
 - The source of a preview must be a file a client may open or one of that client's attachments; a
   folder too broad to share (the home folder) can never be one.
-- With `{port}`, the same is done for a dev server the agent launched (`npm run dev` on 5173, for
-  instance), by proxying `http://127.0.0.1:<port>/`. `Host`, `Authorization` and `Cookie` are not
-  passed on.
-- `GET /v1/file` is another way to get a picture or a text file, without a preview.
+- With `{listenOn}`, the same is done for a dev server the agent launched (`npm run dev` on 5173,
+  for instance), by proxying `http://127.0.0.1:<port>/`. `Host`, `Authorization` and `Cookie` are
+  not passed on.
+- `GET /api/document` is another way to get a picture or a text file, without a preview.
 
 The Android app titles a preview with what was tapped (`localhost:5173`, or the file's name) and the
 page's own `<title>` under it when it has one, never the server's address the URL goes through. A
-502, 503 or 504 from a `{port}` preview reads "Port 5173 isn't answering on your server. Start its dev
+502, 503 or 504 from a `{listenOn}` preview reads "Port 5173 isn't answering on your server. Start its dev
 server again.".
 
 ### What changed
 
-`GET /v1/sessions/{id}/changes` gives the files that differ from the latest commit, within the
+`GET /api/chats/{chat}/git-status` gives the files that differ from the latest commit, within the
 session's folder only. It works this out with `git status` and `git diff` limited to that folder,
 and never writes anything (`daemon/src/changes.ts`).
 
-- `scope: "session"`: only files written by the session's own edit tools (Edit, Write…), with
-  `others` giving the number of the rest; `all=1` includes those. `"tree"`: the whole working tree
-  (when nothing is known to have been touched, for example after edits made through Bash).
+- `reach: "chat"`: only files written by the session's own edit tools (Edit, Write…), with
+  `elsewhereCount` giving the number of the rest; `everything=1` includes those. `"whole_folder"`:
+  the whole working tree (when nothing is known to have been touched, for example after edits made
+  through Bash).
 - `git: false`: the folder isn't a repository.
-- `hidden` counts changed credential files (`secretfiles.ts`), which are never listed.
-- 300 files at most (`more`).
+- `notShown` counts changed credential files (`secretfiles.ts`), which are never listed.
+- 300 files at most (`beyondShown`).
 
-The git line beside them (`upstream`, `ahead`, `behind`, `dirty`, `worktree`): `ahead` and `behind`
+The git line beside them (`upstream`, `ahead`, `trailing`, `uncommitted`, `worktree`): `ahead` and `trailing`
 are as of the last fetch, and nothing is fetched. Read with `for-each-ref`'s `upstream:track` and
 `rev-parse --git-dir --git-common-dir`, 3 s at most (then left out; the files still come), kept 5 s
 per folder and branch.
 
 The Commit button has no endpoint. The Android app sends a prompt asking Claude to commit
-(`POST /v1/sessions/{id}/prompt`), and the button is disabled while a turn runs, so the repository's
+(`POST /api/chats/{chat}/say`), and the button is disabled while a turn runs, so the repository's
 own conventions are followed.
 
 ### The app update
 
-`Snapshot.mac.app` identifies the APK the server offers (`{versionCode, versionName}`), and `app`
-repeats it whenever it changes. An update is a `versionCode` above the running app's. "Get the update"
-happens inside the app (`data/AppUpdater.kt`, with its rules in `data/UpdatePolicy.kt`), never in a
-browser, because a browser can't verify the listener's own certificate; only the app
-pins it. The Android app shows it as a banner once per version, a notification when the app is
-closed, a card in Settings, and Settings → About's "Update available · 0.6.0" row with **Update**.
-Its steps are shown as: downloading (with a percent), checking, Allow, Install, Try again.
+`Snapshot.computer.latestApk` identifies the APK the server offers (`{build, release}`), and a
+`latest_apk.changed` message repeats it whenever it changes. An update is a `build` above the
+running app's. "Get the update" happens inside the app (`data/AppUpdater.kt`, with its rules in
+`data/UpdatePolicy.kt`), never in a browser, because a browser can't verify the listener's own
+certificate; only the app pins it. The Android app shows it as a banner once per version, a
+notification when the app is closed, a card in Settings, and Settings → About's
+"Update available · 0.6.0" row with **Update**. Its steps are shown as: downloading (with a
+percent), checking, Allow, Install, Try again.
 
 1. **Allowed to install, once.** If Hypernova lacks "Install unknown apps"
    (`canRequestPackageInstalls`; the app declares `REQUEST_INSTALL_PACKAGES`), the banner and the
@@ -6912,7 +7002,7 @@ the daemon fetches itself (`daemon/src/releases.ts`):
 5. **Published** in place: the old `hypernova.json` goes, the APK is renamed into
    place, then the new note (`{versionCode, versionName, sha256, tag, source: "github"}`) is renamed
    into place; each rename is atomic in the same folder, so no note ever names another build's file.
-   Then `app` goes out.
+   Then `latest_apk.changed` goes out.
 
 The setting `releaseCheck` (default on; `POST /local/settings {releaseCheck}` or `settings.json`)
 turns it off; turned on, it looks at once. `HYPERNOVA_GITHUB_API` points it at another API (tests
@@ -6923,19 +7013,19 @@ anything of the server's as the download address.
 
 Off by default, and off by itself within 24 hours (docs/DECISIONS.md, "The server's debug log"; what it
 writes: docs/LINUX.md, "The debug log"; docs/SECURITY-MODEL.md). State: `ServerDebug`, as
-`Snapshot.mac.debug` and the `debug` message; absent from an older daemon, where a client offers no switch.
-Changed by `POST /v1/mac/debug {on}`, `hypernova debug on|off`, or `POST /local/settings {debugLog,
+`Snapshot.computer.tracing` and the `tracing.changed` message; absent from an older daemon, where a client offers no switch.
+Changed by `POST /api/computer/tracing {engaged}`, `hypernova debug on|off`, or `POST /local/settings {debugLog,
 debugHours?}`, where `debugHours` is more than 0 and up to 24 (default 24; else 400 `bad_value`, and nothing
 in that request changes). `settings.debugUntil` keeps it through a restart. The lines stay on the server.
 
 ### The server's own update
 
-On unless the owner turns it off (`autoUpdate`; docs/DECISIONS.md, "Servers update themselves"):
-`POST /v1/mac/update {autoUpdate}`, `hypernova auto-update on|off`, or
-`POST /local/settings {autoUpdate}`. The release check above hands each release it reads to
+On unless the owner turns it off (`selfUpgrade`; docs/DECISIONS.md, "Servers update themselves"):
+`POST /api/computer/upgrade {selfUpgrade}`, `hypernova auto-update on|off`, or
+`POST /local/settings {selfUpgrade}`. The release check above hands each release it reads to
 `daemon/src/server-update.ts` after the APK's part (it looks while `releaseCheck` is off too, for
 this alone), so clients are offered the release's app before the server restarts. State:
-`ServerUpdate`, as `Snapshot.mac.update` and the `update` message.
+`ServerUpdate`, as `Snapshot.computer.upgrade` and the `upgrade.changed` message.
 
 1. **Only an install the installer manages:** Linux, not in a container, this daemon running from
    `<app>/daemon` (`HYPERNOVA_APP`, else `<support>/app`), which `hypernova setup` put there from a
@@ -6943,11 +7033,11 @@ this alone), so clients are offered the release's app before the server restarts
    it installs from a git checkout: `scripts/install-linux.sh` in a clone; an
    install from before the marker has none), started by its systemd user service (`INVOCATION_ID`,
    and `hypernova.service` running this daemon's `main.ts`), with `systemd-run` there. Anything else
-   is `available: false` with its reason, in the log once. A Mac is that too, on purpose: it has never
-   updated itself, so its `reason` says to run the install's `curl` line again by hand
+   is `present: false` with its reason, in the log once. A Mac is that too, on purpose: it has never
+   updated itself, so its `cause` says to run the install's `curl` line again by hand
    (docs/INSTALL.md, "On a Mac").
 2. **Newer only.** The release's tag (`vX.Y.Z`) must be a higher version than the daemon's
-   (`daemonVersion`); an equal, older or other tag installs nothing.
+   (`release`); an equal, older or other tag installs nothing.
 3. **The package, checked.** The note's `serverSha256` (the release's
    `hypernova-server-<tag>-linux.tar.gz`; a release with none installs nothing, logged); the package
    (128 MB at most, its listed size) into `<support>/updates/`, its SHA-256 counted on the way,
@@ -6965,31 +7055,31 @@ this alone), so clients are offered the release's app before the server restarts
    it. The unit writes `<support>/updates/result.json` `{tag, code, at}`: 0 updated, 3 no copy could
    be kept, 4 went back, else the install's own exit (the server as it was).
 6. **After.** The waiting install is kept in `<support>/server-update.json`. The new daemon, at
-   start, finds itself its version, logs "this server updated itself from A to B", sets `last` and
+   start, finds itself its version, logs "this server updated itself from A to B", sets `previous` and
    looks at the releases 5 s after start (rather than 30 s). The old daemon, or one restarted on it,
    reads a failed result (or an install not back within an hour) as a failure.
 7. **Failures** (a download, a checksum, the package, the install) leave the running server as it
-   was, are logged and in `failure` (`update` goes out), and wait before the same release is tried
+   was, are logged and in `failure` (`upgrade.changed` goes out), and wait before the same release is tried
    again: 1 hour, 6, 24, then not again until the setting is turned off and on or a newer release
    comes.
 8. **Across the restart.** The daemon is down for a second or two (the long steps are before the
    swap). Sessions go on in their holders or Claude Code's own background daemon, and a hook that
    can't connect fails at once without blocking them. An ask a hook was holding isn't denied: its
    connection drops and Claude Code's own dialog, on the terminal's screen all along, is what's
-   left. The new daemon has no approval for it; the session has `menu.permission` (Approvals, "In
+   left. The new daemon has no approval for it; the session has `dialog.permission` (Approvals, "In
    the terminal") once the dialog is read: a holder's at the next looks, a `claude agents` job's
    after `claude attach`, which the daemon runs 4 s and 20 s after every start for a job the
    registry says is `waiting` with no ask held. A job's `needs` then starts with Claude Code's
    "PermissionRequest hook failed: socket hang up · ", which is left out. Codex keeps its request
    and sends it again when the daemon rejoins the thread.
 
-**The Android app** shows the switch only from a daemon that sends `mac.update`, with its line: what
-it does, or `reason`, or what it's doing, or what failed, and `last`. When the daemon's version
+**The Android app** shows the switch only from a daemon that sends `computer.upgrade`, with its line: what
+it does, or `cause`, or what it's doing, or what failed, and `previous`. When the daemon's version
 changes between two snapshots, its connection log says so ("the server updated: A → B"). A `failure`
 is a banner on screen and a notification off it, per server, once when a release first fails and
-once when `next` is null, a tap opening that server's section of Settings; the notification goes
-once `state` is idle with no `failure`. An approval a snapshot no longer has, its session still
-`needs_you`, is said again as waiting.
+once when `remedy` is null, a tap opening that server's section of Settings; the notification goes
+once `condition` is idle with no `failure`. An approval a snapshot no longer has, its session still
+`your_turn`, is said again as waiting.
 
 ### Reading transcripts
 
@@ -7017,7 +7107,7 @@ provider, in a session where Claude changed no files:
   conversation from the newest entry back through the parents, so it leaves them out.
 - **The daemon follows the parents too.** When a `user` line goes on from an earlier entry than the
   last one, and a message of the owner's stood after that entry, every event after it is taken out:
-  `{t:"event.removed"}` for each, gone from `events`, and the card's `lastText` is the last reply left.
+  `{topic:"post.gone"}` for each, gone from `posts`, and the card's `latestWords` is the last reply left.
   The title stays. Lines that point back with no message of the owner's in between (results of tool
   calls made in parallel, hook lines) change nothing. A restarted daemon reading the file gets the
   same.
@@ -7050,10 +7140,10 @@ subagents' entries in each agent's own file, which is read separately.
 #### Agent and Workflow calls
 
 When a call is launched in the background, its result's `status` reads `async_launched` or
-`remote_launched`; such a call is kept `running`, and carries no output, until its agent or workflow
-finishes. Claude Code's launch note is internal, so it isn't shown. The call then becomes `done`, or
-`error` if it failed, and its summary becomes the output. For a Workflow call, `summary` is the
-workflow's name.
+`remote_launched`; such a call is kept `in_flight`, and carries no output, until its agent or
+workflow finishes. Claude Code's launch note is internal, so it isn't shown. The call then becomes
+`finished`, or `broke` if it failed, and its summary becomes the output. For a Workflow call, `gist`
+is the workflow's name.
 
 #### Slash commands
 
@@ -7070,23 +7160,23 @@ as well. The tags sit inside a user entry, or inside a `system` entry with subty
 - Anything that isn't a complete record (say, tags the owner pasted into a prompt) is treated as a
   normal prompt and shown as typed. A complete record whose name has no "/" means the model loaded a
   skill on its own, and it is hidden.
-- Every command becomes one `user` event. Its `text` is the command as typed, name plus args
+- Every command becomes one `user` event. Its `content` is the command as typed, name plus args
   (`"/effort ultracode"`), so a client spots what it sent just as it spots a prompt; the event also
-  gets `command`. Its `kind` is `local` for Claude Code's own commands (the record begins with the
-  name), and `prompt` for prompt commands and plugin commands (the record begins with the message,
-  and Claude replies).
+  gets `slashCall`. Its `category` is `local` for Claude Code's own commands (the record begins with
+  the name), and `words_sent` for prompt commands and plugin commands (the record begins with the
+  message, and Claude replies).
 - Args are kept exactly as typed, tokens and all. Clients never log them, and titles mask them (see
   "Titles").
 
 **Skills:** after a skill's record, Claude Code writes a meta user entry whose parent is the record
 and whose text begins "Base directory for this skill:". When the daemon reads that entry, the
-command's `kind` becomes `skill` and its event goes out again, with the same `id`. A skill the model
-runs through its own tool comes from a tool use and changes nothing here.
+command's `category` becomes `ability` and its event goes out again, with the same `ref`. A skill
+the model runs through its own tool comes from a tool use and changes nothing here.
 
 **Their output**, what a command printed (`<local-command-stdout>`, `<local-command-stderr>`, in a
-user or system entry whose parent is the command), becomes a `notice` whose `command` is the
+user or system entry whose parent is the command), becomes a `heads_up` whose `slashCall` is the
 command's event id. Its tone is `error` if there is stderr or the output begins "Command failed",
-and `info` otherwise. Colour codes are removed, and long output keeps its last 8,000 characters. No
+and `plain` otherwise. Colour codes are removed, and long output keeps its last 8,000 characters. No
 event is sent when a command prints nothing, and the output that repeats the summary after a manual
 /compact is dropped. A few commands leave no trace at all: an unknown command (it leaves only a
 warning), a full-screen view, or a picker that Esc closed. So clients must not wait indefinitely for
@@ -7095,11 +7185,11 @@ an echo.
 #### "!" mode
 
 A final text block that is exactly `<bash-input>ls</bash-input>` becomes a `user` event with the
-text `"!ls"` and `command: {name: "!", args: "ls", kind: "bash"}`. If more text follows the tag, it
-is a prompt instead. Its output (`<bash-stdout>`, `<bash-stderr>`, `<bash-exit-code>`) becomes a
-notice carrying `command`: stdout first, then stderr and `exit N` (only when it isn't 0), each on
-lines of their own. HTML entities are decoded, and long output keeps its last 4,000 characters. The
-tone is `error` on failure or a non-zero exit, and `info` otherwise.
+text `"!ls"` and `slashCall: {handle: "!", arguments: "ls", category: "shell_command"}`. If more
+text follows the tag, it is a prompt instead. Its output (`<bash-stdout>`, `<bash-stderr>`,
+`<bash-exit-code>`) becomes a notice carrying `slashCall`: stdout first, then stderr and `exit N`
+(only when it isn't 0), each on lines of their own. HTML entities are decoded, and long output keeps
+its last 4,000 characters. The tone is `error` on failure or a non-zero exit, and `plain` otherwise.
 
 #### Pasted text
 
@@ -7118,8 +7208,8 @@ own lines, and a one-line paste stays inline wherever spaces separate it from ty
 owner typed or pasted in are escaped by Claude Code (`<\pasted_content`) and are not touched, and
 neither is anything malformed (a missing closing tag, or ids that differ).
 
-Events, `session.queue`, `unsent` and titles carry the text with its tags taken out, so a client can
-match its own copy of a long prompt by its text.
+Events, `chat.upcoming`, `notDelivered` and titles carry the text with its tags taken out, so a
+client can match its own copy of a long prompt by its text.
 
 #### The prompt queue
 
@@ -7129,7 +7219,7 @@ first.
 
 `queue-operation` entries are written the moment the queue changes (`operation`, `timestamp`,
 `content`, no uuid). A step's own lines appear only once the step is over, which can be minutes
-later (after a compaction, for instance). That is why these entries are what keeps `session.queue`
+later (after a compaction, for instance). That is why these entries are what keeps `chat.upcoming`
 up to date:
 
 - **`enqueue`** adds the prompt to the queue. Its `content` is the prompt as typed, with @-mentions
@@ -7140,8 +7230,8 @@ up to date:
   - An SDK prompt has no `content`, and neither does a prompt queued at a moment when no model turn
     is running: as a session starts, as a turn finishes, or behind a "!" line that is running. Such
     a prompt still keeps its position in the queue. If a client's send is being typed into that
-    terminal, the send lends the entry its text and `clientId`, and the entry shows in
-    `session.queue`; a prompt typed straight into the terminal stays unseen until it runs. Its text
+    terminal, the send lends the entry its text and `sendRef`, and the entry shows in
+    `chat.upcoming`; a prompt typed straight into the terminal stays unseen until it runs. Its text
     is named only by a `remove` or `popAll` of that one entry alone. A prompt leaving the queue
     whose text matches no entry is taken to be the oldest of these (see `dequeue`).
 - **`remove`** with `reason: "absorbed_mid_turn"` (`content`, `commandUuid`): Claude has received
@@ -7150,11 +7240,11 @@ up to date:
   `origin.kind: "human"`; `commandMode: "prompt"`), which places it after whatever Claude wrote
   before it. Those lines often arrive just after the `remove`. If they are delayed (for minutes,
   after a compaction), the daemon shows the prompt from the queue entry after 3 s, under that id,
-  and the attachment then adds nothing. The prompt stays in `session.queue` until its event has gone
+  and the attachment then adds nothing. The prompt stays in `chat.upcoming` until its event has gone
   out (3 s at most), so there is no moment when it is missing.
   - The reasons `cleared_on_cancel` and `dropped_by_hook` mean the prompt never reached Claude: a
-    notice of tone `warn`, carrying `unsent`, reports it. Any other reason is about agents and
-    tasks.
+    notice of tone `alert`, carrying `notDelivered`, reports it. Any other reason is about agents
+    and tasks.
 - **`dequeue`** (no other fields): the oldest queued prompt begins the next turn. It leaves the
   queue together with its user entry, which comes after (task notifications produce a run of
   dequeues, followed by their entries).
@@ -7169,20 +7259,20 @@ up to date:
     different text. A hidden one takes no entry, since its own enqueue normally had content, which
     the queue skipped. Pictures in a prompt read as `[image]` there, and the matching ignores them.
 - **`popAll`** (`content`): the prompts go back to the input box so the owner can edit them (with
-  the Up arrow, or with Esc while no turn is running). A notice of tone `info`, carrying `unsent`,
-  reports it. Entries without text are included only when the entries that have text don't account
-  for the whole of `content`.
+  the Up arrow, or with Esc while no turn is running). A notice of tone `plain`, carrying
+  `notDelivered`, reports it. Entries without text are included only when the entries that have text
+  don't account for the whole of `content`.
 
 **Matching.** Entries are paired by text; between two identical prompts, the earlier goes first. A
 prompt sent from a client claims its entry, and the prompt's `user` event then has the send's
-`clientId`:
+`sendRef`:
 
 - The send that claims an entry is the earliest of the daemon's sends typed into that terminal
   within 60 seconds whose text is identical (whitespace and a leading "!" don't count). An entry
   without text is claimed by the earliest send recorded no later than the entry's timestamp: the
   daemon records each send just before typing it, Claude Code timestamps an entry when Enter is
   pressed, and both use one shared clock. Being claimed gives the entry the send's text and
-  `clientId`.
+  `sendRef`.
 - A send that ran straight away, or that failed, is forgotten. Because a queued send's entry is
   logged as Enter goes in, the send can be claimed only in the 5 s after the holder answers; a
   prompt that someone types in the terminal later on never gets its name.
@@ -7192,10 +7282,10 @@ prompt sent from a client claims its entry, and the prompt's `user` event then h
   text): the oldest typed at or before it.
 - A loan is only a guess. If the send's own entry is later logged with its text, then another prompt
   (a task notification, for instance) was queued without text while the send was being typed, and
-  started a turn. The text and `clientId` then move over to the send's own entry, and the borrowing
+  started a turn. The text and `sendRef` then move over to the send's own entry, and the borrowing
   entry goes back to being a textless entry nobody sees.
-- In both cases each prompt leaves by its text: a client's event gets its `clientId`, and a prompt
-  typed in the terminal gets none. A "!" line claimed this way appears in `session.queue` with its
+- In both cases each prompt leaves by its text: a client's event gets its `sendRef`, and a prompt
+  typed in the terminal gets none. A "!" line claimed this way appears in `chat.upcoming` with its
   "!", so it is drawn as one; one typed in the terminal appears without the "!" until it runs.
 - The `source_uuid` serves as a queued prompt's id, and the user entry for that prompt holds the
   same value. The prompt is therefore shown once, whichever of the two arrives first.
@@ -7210,14 +7300,14 @@ prompt sent from a client claims its entry, and the prompt's `user` event then h
 A `Read` shows only its line count ("57 lines"). Reading a background command's output file
 (`…/tasks/<id>.output`) is the exception: there the last 4 KB read are kept, which helps with a dev
 server's address, for instance. A `Bash` command running in the background has no output yet
-(`toolUseResult.stdout` is empty and `backgroundTaskId` is set). Its `output` is the line of its
+(`toolUseResult.stdout` is empty and `backgroundTaskId` is set). Its `printout` is the line of its
 result that gives its ID and output file ("Command running in background with ID: b8f…. Output is
 being written to: …"), preceded by whatever it had printed when it was sent to the background after
 a timeout.
 
 #### An MCP call's summary
 
-For a tool named `mcp__<server>__<tool>`, Claude Code's or Codex's, `summary` is what it was called
+For a tool named `mcp__<server>__<tool>`, Claude Code's or Codex's, `gist` is what it was called
 with (`normalize.ts`, `eventSummary`):
 
 - Its first argument among `entity_id`, `query`, `url`, `path`, `file_path`, `name`, `id`, `title`
@@ -7232,7 +7322,7 @@ with (`normalize.ts`, `eventSummary`):
 
 So `mcp__home-assistant__ha_get_state {entity_id: "light.kitchen"}` is `"light.kitchen"`. An older
 daemon sends `"home-assistant · ha_get_state"`; a client shows neither that nor the server alone as
-the call's target. Approvals' `summary` (`"mcp__…: home-assistant · ha_get_state"`) and agents'
+the call's target. Approvals' `gist` (`"mcp__…: home-assistant · ha_get_state"`) and agents'
 activity don't follow this rule.
 
 #### Charts
@@ -7248,12 +7338,12 @@ before the call), `x`, `y` and `by` (column names), `form` (`line`, `columns`, `
 itself is never in the transcript. The tool's not offered to a throwaway Claude Code with no
 account, so a real call hasn't been recorded: the test fixtures are written as other tool calls are.
 
-The daemon (`daemon/src/charts.ts`) gives the call's event a `chart` (Chart, above) when Claude
+The daemon (`daemon/src/charts.ts`) gives the call's event a `graph` (Chart, above) when Claude
 Code drew it (a result that isn't an error and doesn't start "Not drawn") and its table can be
 read:
 
 - **The table:** the call's whole input (the daemon keeps it until the result comes; the event's own
-  `input` is trimmed), or the output of the tool named by `data`'s id, or the newest tool output
+  `toolArgs` is trimmed), or the output of the tool named by `data`'s id, or the newest tool output
   before the call since the owner's last message. An output the daemon cut ("…" first), a `Read`
   (only its line count) or data over 64 KiB isn't read.
 - **What it reads:** JSON records, a list of records inside JSON (the one with the named columns when
@@ -7279,15 +7369,15 @@ in the transcript.
 #### Warnings and API errors
 
 - `system` entries with subtype `informational` and level `warning` or `error` ("Unknown command:
-  /effot. Did you mean /effort?") become notices of tone `warn` or `error`.
+  /effot. Did you mean /effort?") become notices of tone `alert` or `error`.
 - Claude Code writes its usage-limit lines at level `notice` ("Usage limit reached · continuing
   automatically at 2am · esc to cancel"). These, and no other `notice` lines or levels, are shown,
-  as notices of tone `info` (see Account).
+  as notices of tone `plain` (see Account).
 - A `compact_boundary` becomes the notice "Conversation compacted".
 - An `assistant` entry with `isApiErrorMessage` (model `"<synthetic>"`) holds Claude Code's error
-  rather than Claude's words. It becomes a `notice` (tone `warn` for a limit, `error` otherwise),
-  with `blocker` when it stopped Claude. It never becomes an `assistant` event and never `lastText`
-  (see Account).
+  rather than Claude's words. It becomes a `heads_up` (tone `alert` for a limit, `error` otherwise),
+  with `holdup` when it stopped Claude. It never becomes an `assistant` event and never
+  `latestWords` (see Account).
 
 #### Titles
 
@@ -7335,27 +7425,27 @@ Ordinary prose therefore keeps its words, for instance "the auth flow", "Bearer 
 any line, because each repetition in the rules after a name, a URL, curl or `-u` is bounded.
 
 Agents' reports get the same masking, and so does the Android widget (a single rule; WidgetModel.kt,
-Secrets). Events hold the text exactly as typed. `lastText` only ever holds Claude's text.
+Secrets). Events hold the text exactly as typed. `latestWords` only ever holds Claude's text.
 
 #### Agent SDK sessions
 
-No transcript is read for these sessions. What a client sent still gets the same `command` on its
+No transcript is read for these sessions. What a client sent still gets the same `slashCall` on its
 `user` event. For `"/name args"` the kind is `local` when the name is one of Claude Code's own
-(known from the commands list once `GET /v1/commands` has fetched it), and `prompt` otherwise;
-`"!line"` gives `bash`.
+(known from the commands list once `GET /api/shortcuts` has fetched it), and `words_sent` otherwise;
+`"!line"` gives `shell_command`.
 
-Each prompt runs in its own claude process, so a prompt sent during a run waits in `session.queue`
-until the whole reply is done. Its `user` event arrives when it begins, with its `clientId`. Like a
+Each prompt runs in its own claude process, so a prompt sent during a run waits in `chat.upcoming`
+until the whole reply is done. Its `user` event arrives when it begins, with its `sendRef`. Like a
 terminal, Stop discards what is waiting rather than running it next. A single notice, "Stopped. 1
-queued message wasn’t sent.", lists the discarded prompts in `unsent`, and the Android app restores
-their text to its message box.
+queued message wasn’t sent.", lists the discarded prompts in `notDelivered`, and the Android app
+restores their text to its message box.
 
 ### History search
 
 History finds a session by its title, project and last line on the client alone. From 3 characters,
 once typing has paused for 300 ms, the Android app also asks the server for the words inside the
 conversations (`daemon/src/search.ts`) and shows both, each session once, by day. See
-`GET /v1/history/search` and `SearchHit`.
+`GET /api/past/find` and `SearchHit`.
 
 - **What matches:** every word of `q` (split on spaces, at most 8 of 64 characters each) somewhere
   in the conversation, not necessarily in one message; any case. The snippet is from the first
@@ -7364,19 +7454,19 @@ conversations (`daemon/src/search.ts`) and shows both, each session once, by day
   chat shows them; a prompt queued while Claude worked) and Claude's replies. Never tool calls or
   their output, a command's output, Claude Code's notes (`<system-reminder>`…), meta entries,
   compaction summaries, API errors or subagents' lines (they read as `normalize.ts` reads them).
-- **Whose:** the Claude Code sessions the daemon lists (the snapshot's `sessions`, Home and History
+- **Whose:** the Claude Code sessions the daemon lists (the snapshot's `chats`, Home and History
   alike), whose transcript is in Claude Code's own `projects` folder; nothing else is read. Codex's
   sessions aren't searched (no transcript there).
 - **Bounded:** each transcript is read in 1 MB steps, in its first 64 MB only, lines over 8 MB
   (pictures pasted into a prompt) skipped; tool results and tool-call-only lines are never parsed. A
-  search stops after 2.5 s with `partial: true`, and when the client hangs up or the same device
+  search stops after 2.5 s with `incomplete: true`, and when the client hangs up or the same device
   asks again. One search runs at a time.
 - **Cache:** the text read from each transcript is kept in memory (24 million characters at most,
   the least recently searched dropped first) with its size, mtime and inode. A transcript that grew
   is read on from where it ended; one rewritten or smaller is read afresh. So a search cut short
   goes further the next time, and typing on searches the text already read.
 - **The Android app** shows "Searching inside conversations…" while it waits, a hit's snippet in
-  place of its last line with the words in the accent, and "Partial results…" with `partial`. A 404
+  place of its last line with the words in the accent, and "Partial results…" with `incomplete`. A 404
   (an older daemon) turns the full-text search off for that server until History is opened again;
   offline, or any other failure, leaves its own filter alone. Home's search asks the same route the
   same way and keeps the hits on its own sessions, History only those on its ended ones. Tests:
@@ -7388,47 +7478,47 @@ How much work the agents did on this server over a period, for the app's activit
 Claude Code's part comes from the transcripts it writes, so every session counts however it started.
 Codex's and a few counts only the daemon sees are reported to the ledger as they happen.
 
-`GET /v2/activity` answers:
+`GET /api/stats` answers:
 
 ```ts
 ActivityReport = {
-  period: "day" | "week" | "month" | "year" | "lifetime",
-  periodStart: number, periodEnd: number, lookedAt: number,   // epoch ms; periodEnd is now
+  span: "today" | "last7" | "last30" | "sinceJanuary" | "lifetime",
+  periodStart: number, periodEnd: number, computedTime: number,   // epoch ms; periodEnd is now
   firstWorkDay: string | null,      // "YYYY-MM-DD"
   localCountsSince: number,         // from when the daemon-only counts began
-  effort: {summedMs: number, elapsedMs: number, helperMs: number},
-  usage: {fresh: number, written: number, cacheRead: number, cacheStored: number},   // tokens
-  newSessions: number, helpersStarted: number,
-  asked: {all: number, viaApp: number, dictated: number},
-  toolRuns: {all: number, top: [{tool: string, runs: number}]},   // 8 at most, then "Other"; MCP tools as "MCP"
+  timeUse: {summedMs: number, elapsedMs: number, helperMs: number},
+  unitTotals: {newUnits: number, outUnits: number, reusedUnits: number, cacheStored: number},   // tokens
+  newChats: number, helpersStarted: number,
+  prompted: {overall: number, viaApp: number, spoken: number},
+  toolRuns: {overall: number, leaders: [{function: string, tally: number}]},   // 8 at most, then "Other"; MCP tools as "MCP"
   distinctFilesChanged: number,
-  decisions: {all: number, onPhone: number, onServer: number},
+  decisions: {overall: number, onPhone: number, onServer: number},
   limitsReached: {shortWindow: number, weeklyWindow: number, modelWindow: number},
-  peakDay: {date: string, ms: number, tokens: number} | null,
-  longestRun: {id: string, title: string, project: string, ms: number, startedAt: number} | null,
+  peakDay: {date: string, timeSpent: number, units: number} | null,
+  longestRun: {ref: string, heading: string, workspace: string, timeSpent: number, launchTime: number} | null,
   runOfDays: number,
-  projects: [{name: string, path: string, ms: number, tokens: number, sessions: number}],   // by time, 8 at most
-  trailing30: [{date: string, ms: number, codexMs: number, elapsedMs: number, tokens: number, sessions: number, asked: number}],
+  workspaces: [{handle: string, location: string, timeSpent: number, units: number, chats: number}],   // by time, 8 at most
+  trailing30: [{date: string, timeSpent: number, codexTimeSpent: number, elapsedMs: number, units: number, chats: number, prompted: number}],
                                     // the last 30 calendar days, oldest first, whatever the period
-  perAgent: {
-    claude: {ms: number, tokens: number, sessions: number, asked: number, toolRuns: number},
-    codex?: {ms: number, tokens: number, sessions: number, asked: number, toolRuns: number}   // absent until Codex has done any work
+  perEngine: {
+    claude: {timeSpent: number, units: number, chats: number, prompted: number, toolRuns: number},
+    codex?: {timeSpent: number, units: number, chats: number, prompted: number, toolRuns: number}   // absent until Codex has done any work
   },
-  older?: {from: string, firstCountedDay: string, sessions: number, toolRuns: number}   // see below
+  earlierVersions?: {startDay: string, firstCountedDay: string, chats: number, toolRuns: number}   // see below
 }
 ```
 
-- **Periods** are local calendar days on the server: `day` from today's midnight, `week` the last seven
-  calendar days, `month` the last thirty, `year` from January 1, `lifetime` from the first day worked.
-- **`effort`**: `summedMs` adds every session's busy time, two sessions at once counting twice;
+- **Periods** are local calendar days on the server: `today` from today's midnight, `last7` the last seven
+  calendar days, `last30` the last thirty, `sinceJanuary` from January 1, `lifetime` from the first day worked.
+- **`timeUse`**: `summedMs` adds every session's busy time, two sessions at once counting twice;
   `elapsedMs` is the time at least one was busy; `helperMs` adds what sessions' sub-agents did.
-- **`asked`**: `all` is the prompts the owner sent, from anywhere; `viaApp` those a paired device sent,
-  of which `dictated` were spoken (`via: "voice"` on `POST /v1/sessions` or `POST /v1/sessions/{id}/prompt`).
+- **`prompted`**: `overall` is the prompts the owner sent, from anywhere; `viaApp` those a paired device sent,
+  of which `spoken` were spoken (`via: "voice"` on `POST /api/chats` or `POST /api/chats/{chat}/say`).
   The admin token's aren't `viaApp`.
 - **`decisions`**: approvals answered through Hypernova, split by a paired device (`onPhone`) or the
   admin token (`onServer`).
-- **`older`** covers days before the daemon first counted anything, from `<claude config>/stats-cache.json`:
-  only `sessions` and `toolRuns`, kept apart from every other number. It's absent when it adds nothing.
+- **`earlierVersions`** covers days before the daemon first counted anything, from `<claude config>/stats-cache.json`:
+  only `chats` and `toolRuns`, kept apart from every other number. It's absent when it adds nothing.
 - **Kept.** The ledger keeps finished days in `<support>/activity.json`, so a period can reach back after
   Claude Code deletes old transcripts. On its first start it reads `<support>/stats.json` and
   `<support>/codex-stats.json` to continue from earlier versions' counts, and leaves those two files as
@@ -7441,66 +7531,66 @@ it then, or used to start a new session (below, "A new session"). It holds one m
 there are no steps. Kept in `<support>/deferred.json`.
 
 ```ts
-When = {kind: "idle"}                                  // when this session next finishes what it's doing
-     | {kind: "limit"}                                 // when the usage limit stopping work resets
-     | {kind: "at", at: number}                        // once, at an epoch-ms time
-     | {kind: "repeat", days: number[], time: "HH:MM"} // days 0 (Sunday) to 6, local time
+When = {category: "idle"}                                  // when this session next finishes what it's doing
+     | {category: "limit"}                                 // when the usage limit stopping work resets
+     | {category: "once", moment: number}                        // once, at an epoch-ms time
+     | {category: "weekly", weekPattern: number[], clock: "HH:MM"} // days 0 (Sunday) to 6, local time
 
 Deferred = {
-  id: string,
-  sessionId: string | null,      // null: it starts a new session instead
-  newSession: {folder: string, agent: "claude" | "codex", permissionMode: string | null, title: string | null} | null,
-  lastSessionId: string | null,  // the session it last started, when it starts one
-  text: string,                  // its words, apart from its files; "" for a message of files alone
-  files: Attachment[],           // [] with no files
-  when: When,
-  status: "waiting" | "ready" | "held" | "sent" | "failed",
-  why: string | null,            // a short code for held and failed: see below
-  createdAt: number, updatedAt: number,
-  nextAt: number | null,         // the next time it could go, when one is known
-  lastSentAt: number | null, timesSent: number, failuresInARow: number
+  ref: string,
+  chatRef: string | null,      // null: it starts a new session instead
+  startChat: {directory: string, engine: "claude" | "codex", askMode: string | null, heading: string | null} | null,
+  lastChatRef: string | null,  // the session it last started, when it starts one
+  content: string,                  // its words, apart from its files; "" for a message of files alone
+  documents: Attachment[],           // [] with no files
+  schedule: When,
+  progress: "queued_up" | "due" | "parked" | "delivered" | "broke",
+  because: string | null,            // a short code for held and failed: see below
+  madeTime: number, revisedTime: number,
+  dueTime: number | null,         // the next time it could go, when one is known
+  deliveredTime: number | null, timesSent: number, failuresInARow: number
 }
 ```
 
-- **`waiting`**: its condition hasn't happened. **`ready`**: it has, and the message goes as soon as the
-  session can take it (not during a turn, an open approval or question, or a limit). **`held`**: something
-  needs the owner first: `needs_person`, `limited`, `missed` (an `at` more than 12 hours overdue after
+- **`queued_up`**: its condition hasn't happened. **`due`**: it has, and the message goes as soon as the
+  session can take it (not during a turn, an open approval or question, or a limit). **`parked`**: something
+  needs the owner first: `needs_person`, `capped`, `missed` (an `once` more than 12 hours overdue after
   the server was off), `unknown_delivery` (the server stopped during a send and can't know),
-  `repeat_stopped` (a repeat failed three times running). `held` for `needs_person` or `limited` goes by
-  itself once cleared. **`failed`**: `session_gone` or `delivery_failed` (after four tries).
-  **`sent`**: one-time only, kept for 24 hours.
+  `repeat_stopped` (a repeat failed three times running). `parked` for `needs_person` or `capped` goes by
+  itself once cleared. **`broke`**: `session_gone` or `delivery_failed` (after four tries).
+  **`delivered`**: one-time only, kept for 24 hours.
 - **Sending** is the prompt route's own: a session that has ended resumes, and permission modes and
   approvals are untouched: a message never gets past an approval and never changes how a session may
   act. It's never sent as a fork of a session open in a terminal Hypernova doesn't hold.
 - **Files** go as a prompt's do: the same @-mentions before the words (see Attachments), so the prompt
   is the one a normal send with those files would have typed. The server keeps them as those mentions
-  in the item's text and clients never see one: every answer and `{t:"deferred"}` carries `text` and
-  `files` apart. A file that has gone by then stops the message going rather than letting it go
-  without: delivery is refused and tried again as any failed delivery is, ending in `failed` with
-  `delivery_failed` (or `held` with `repeat_stopped` for a repeat) while the file stays gone.
+  in the item's text and clients never see one: every answer and `{topic:"later.changed"}` carries `content` and
+  `documents` apart. A file that has gone by then stops the message going rather than letting it go
+  without: delivery is refused and tried again as any failed delivery is, ending in `broke` with
+  `delivery_failed` (or `parked` with `repeat_stopped` for a repeat) while the file stays gone.
 - **Limits** per session and overall: 20 unfinished per session, 200 altogether. Text is 1 to 100,000
   characters, counting the mentions of its files.
-- **Notifications.** An item that becomes `held` or `failed` sends a `{t:"note"}` once, with none of its
+- **Notifications.** An item that becomes `parked` or `broke` sends a `{topic:"notice.raised"}` once, with none of its
   words.
 
-**A new session.** An item may instead name a `newSession`: when its condition is met, the server starts a
-session there with the text as its first message, through `POST /v1/sessions`'s own path: the same folder
+**A new session.** An item may instead name a `startChat`: when its condition is met, the server starts a
+session there with the text as its first message, through `POST /api/chats`'s own path: the same folder
 and mode checks, a shared terminal or a `claude agents` job or the SDK as settings say. It's an ordinary
-session, with nothing marking it. Its conditions are `at`, `repeat` and `limit`: `idle` has no session to
+session, with nothing marking it. Its conditions are `once`, `weekly` and `limit`: `idle` has no session to
 wait for (`bad_when`). Its failure code for a folder that's gone is `folder_gone`.
 
 - **With nobody watching.** This is an agent starting on its own, so it takes only what's already
   approved (docs/DECISIONS.md, "What an automation may start"; `approvedMcp` in `mcp-view.ts`): a server
   in a `.mcp.json` not yet approved or turned down is off for this session and nothing stops to ask; a
   `.mcp.json` that can't be read means no MCP servers at all (`--strict-mcp-config`). What was held back
-  is said in the session's chat every time, and in a `{t:"note"}` when the words change. Codex reads MCP
+  is said in the session's chat every time, and in a `{topic:"notice.raised"}` when the words change. Codex reads MCP
   servers from its own user file only, so there's nothing of a folder's to hold back there.
-- **Its mode.** `permissionMode` null is the agent's own default for a new form (`start-modes.ts`, the
+- **Its mode.** `askMode` null is the agent's own default for a new form (`start-modes.ts`, the
   mode the form opens on), so it can never become Bypass unless the owner chose Bypass for this item.
 - **Each firing starts its own session:** a repeat keeps no conversation between runs, and
-  `lastSessionId` names the newest.
-- **Limits:** one at a time across new-session items; held `limited` while a limit stops the account
-  (`account.state` limited or out of credit, not a single model's limit or usage credits still paying)
+  `lastChatRef` names the newest.
+- **Limits:** one at a time across new-session items; held `capped` while a limit stops the account
+  (`identity.condition` limited or out of credit, not a single model's limit or usage credits still paying)
   and released at the reset. A Codex item under a Codex limit is held the same way when it comes to go.
 
 ### Notifications
@@ -7513,9 +7603,9 @@ all servers only"). What the feed sends doesn't change.
 - **Which ones.** A master switch, and a switch per group, one set for all servers, all on until the
   owner says otherwise. The master off is nothing from any server; otherwise each group's switch
   decides, whichever server a notification is from.
-- **The groups.** Needs your answer (`approval`s: tool, question, plan). Finished. Waiting for you.
-  Errors (`job.died` too). Limits and account (`account`, and a low `battery`).
-  Waiting messages (`note`s). Updates (`app`, a `failure` in `update`, and the app having replaced
+- **The groups.** Needs your answer (`permit.opened`s: tool, question, plan). Finished. Waiting for you.
+  Errors (`job.died` too). Limits and account (`identity.changed`, and a low `power.changed`).
+  Waiting messages (`notice.raised`s). Updates (`latest_apk.changed`, a `failure` in `upgrade.changed`, and the app having replaced
   itself).
 - **Only alerts follow them.** Cards, the session screen, the widget and the banners in the open app
   show everything. Nothing silenced is said later, except a new app version with Updates off.
@@ -7527,36 +7617,34 @@ all servers only"). What the feed sends doesn't change.
 
 The daemon is a command-line program. It runs on a Linux server or PC (docs/LINUX.md) or on a Mac
 (docs/INSTALL.md, "On a Mac"). On Linux the features that need a Mac are absent, and rather than
-failing, the daemon reports it (`daemon/src/platform.ts`): `Snapshot.mac.platform` is `"linux"`
-(`"darwin"` on a Mac), and `Snapshot.mac.unavailable` lists each missing feature with a single
-sentence a client can display. On a Mac that is `{}`, so the routes below behave there as their own
-entries describe. Daemons from before this send neither field.
+failing, the daemon reports it (`daemon/src/platform.ts`): `Snapshot.computer.os` is `"linux"`
+(`"darwin"` on a Mac), and `Snapshot.computer.missingFeatures` lists each missing feature with a
+single sentence a client can display. On a Mac that is `{}`, so the routes below behave there as
+their own entries describe. Daemons from before this send neither field.
 
 The Mac's side has run on GitHub's Mac runners, not yet on a person's own Mac: what a real battery,
 reboot and macOS's privacy prompts do is written from the code and from before the Mac app left
 this repository.
 
-A Mac doesn't update itself: `Snapshot.mac.update` says `available: false` and why (see The server's
+A Mac doesn't update itself: `Snapshot.computer.upgrade` says `present: false` and why (see The server's
 own update).
 
 | Key | Missing | Sentence |
 |---|---|---|
-| `battery` | The Mac's battery; `mac.battery` is `null` | "Hypernova shows the battery of a Mac only." |
-| `openWindow` | A terminal window opened on the server's own screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
+| `power` | The Mac's battery; `computer.power` is `null` | "Hypernova shows the battery of a Mac only." |
+| `showWindow` | A terminal window opened on the server's own screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
 
 Clients that know a key hide that feature, or show it disabled with its sentence. A client that
 doesn't know the field still works, because every route gives a plain answer when asked anyway:
 
-- `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` give 501 `unavailable`
-  with `{feature: "openWindow"}`. Sign-in with `where: "phone"` still works.
+- `POST /api/chats/{chat}/show-window` and `POST /api/identity/signin {place: "computer"}` give 501
+  `feature_missing` with `{capability: "showWindow"}`. Sign-in with `place: "handset"` still works.
 
-The sentences in `unavailable` are in English, as all the daemon's messages are. For a key it
+The sentences in `missingFeatures` are in English, as all the daemon's messages are. For a key it
 recognises, a client is free to word the sentence its own way.
 
-Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: `Snapshot.mac.awake`,
-`/v1/mac/awake` and `{t:"awake"}`, `{t:"mac_sleep_soon"}` and `{t:"mac_backpack_ending"}` are gone.
-An older app reads the missing field as a server too old to say and shows nothing for it; asked
-anyway, the route is 404 `not_found`.
+Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: no field, route or
+message is left of it.
 
 ### Battery
 
@@ -7573,8 +7661,8 @@ Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
   failed read leaves the previous reading in place; if `pmset` is missing altogether, the battery is
   `null` permanently. pmset's line has this shape:
   `-InternalBattery-0 (id=…)\t84%; discharging; 5:12 remaining present: true`. From it come
-  `percent`; `charging`, true for "charging" and "finishing charge" (false for "charged" and for "AC
-  attached; not charging", where optimised charging is holding it back); and `onAC`, from "Now
+  `charge`; `plugged`, true for "charging" and "finishing charge" (false for "charged" and for "AC
+  attached; not charging", where optimised charging is holding it back); and `onMains`, from "Now
   drawing from 'AC Power'". `present: false` gives `null`.
 - **Minutes left:** the time comes from the battery's own estimate, ioreg's `AvgTimeToEmpty` when
   discharging and `AvgTimeToFull` when charging (65535 means no estimate yet and gives `null`;
@@ -7585,22 +7673,22 @@ Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
   over. pmset's own time is macOS's power-source estimate, capped at 20 hours (observed on macOS 26
   before the fork). It is used only when ioreg's numbers are absent, and then "(no estimate)",
   "0:00" and "20:00" (the cap) all mean no time.
-- **Sent** as `{t:"battery"}`; `Snapshot.mac.battery` always has the latest reading.
+- **Sent** as `{topic:"power.changed"}`; `Snapshot.computer.power` always has the latest reading.
 
 ### After a restart of the Mac
 
 Restarting or shutting down the server kills every shared terminal, so every conversation open in
 one stops at once without anyone ending it (and the daemon is often killed without stopping cleanly
-too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to Linux as well.
+too). The wire value `closedBy: "computer_restart"` applies to Linux as well.
 
 - **The record of open sessions:** the file `<support>/open-sessions.json` (0600), shaped
   `{at, open: [sessionId], cut: {sessionId: bootAt}}`, is rewritten whenever the list changes.
-  `open` lists the sessions that aren't `ended` (leaving out the daemon's own SDK sessions), plus
+  `open` lists the sessions that aren't `over` (leaving out the daemon's own SDK sessions), plus
   each session that ended, for one more minute. During a shutdown the system ends every claude a few
   seconds ahead of the daemon, and those endings must not be taken for the owner quitting.
 - **What happens at start:** when the file was last written before the server booted, up to 10
-  sessions from `open` are marked **cut short** (`endedBy: "mac_restart"`), namely the most recent
-  of those active in the 48 hours before the boot and not since. The boot time comes from the
+  sessions from `open` are marked **cut short** (`closedBy: "computer_restart"`), namely the most
+  recent of those active in the 48 hours before the boot and not since. The boot time comes from the
   system's uptime; in tests `HYPERNOVA_BOOTED_AT` (epoch ms) replaces it. Restarting only the daemon
   marks none, since terminals survive it. At the very first start there is no file yet, so the
   daemon takes as open the client-started shared-terminal sessions whose last activity falls in the
@@ -7608,7 +7696,7 @@ too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to 
 - A session stays marked for 48 hours counted from the boot, and daemon restarts don't clear it (it
   is kept in `cut`). The mark is dropped early if the session is used again: a prompt resumes it in
   place, as `claude --resume` in a fresh shared terminal with an unchanged session id. Otherwise it
-  expires at 48 hours, and clients are sent the `session` once more.
+  expires at 48 hours, and clients are sent the `chat.changed` message once more.
 - The Android app keeps a cut-short session on Home, not in History. Opening it shows the whole
   history from its transcript; writing in it resumes it.
 - What is left over from before the boot doesn't count as running: a holder's meta (`createdAt`) or
@@ -7622,31 +7710,31 @@ too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to 
   never one that a rewind replaced. `resume-offer.ts` decides as Claude Code 2.1.316 does. Excluded
   are an agent's or a teammate's transcript, its service's own, one from `-p` or the Agent SDK, a
   /loop session, a file with no message, and one that carried on in another session. After that a
-  single new `{t:"snapshot"}` goes to every phone, rather than one message per session; the snapshot
-  costs about 800 bytes per session. As before, anything among the first 300 stays the way /resume
-  shows it. The daemon reads each transcript from the start until it knows the folder and the first
-  prompt; past 256 KB the folder alone is enough, and it reads 8 MB at most, since a first prompt
-  carrying pasted pictures can be a single line several megabytes long. From the end of the file it
-  takes the title, Claude's last reply (`lastText`, so that a card shows where things stopped before
-  anyone opens it) and the folder, if the start didn't supply it.
-- **Opening one starts nothing** (`…/events` reads its transcript). **Writing in it resumes it**
-  (`…/prompt`): the same id, in a new shared terminal, back on Home; 409 `folder_gone` when the folder it
+  single new `{topic:"overview.full"}` goes to every phone, rather than one message per session; the
+  snapshot costs about 800 bytes per session. As before, anything among the first 300 stays the way
+  /resume shows it. The daemon reads each transcript from the start until it knows the folder and
+  the first prompt; past 256 KB the folder alone is enough, and it reads 8 MB at most, since a first
+  prompt carrying pasted pictures can be a single line several megabytes long. From the end of the
+  file it takes the title, Claude's last reply (`latestWords`, so that a card shows where things
+  stopped before anyone opens it) and the folder, if the start didn't supply it.
+- **Opening one starts nothing** (`…/posts` reads its transcript). **Writing in it resumes it**
+  (`…/say`): the same id, in a new shared terminal, back on Home; 409 `folder_gone` when the folder it
   ran in has gone, and it stays in History. In the Android app the box's hint says so on an ended session.
 - **What was a job comes back as a job.** Writing in an ended session that was a `claude agents` job,
-  with settings.claudeAgents and on the subscription, starts it as `…/resume` does (`claude --bg --resume
+  with settings.claudeAgents and on the subscription, starts it as `…/pick-up` does (`claude --bg --resume
   <id> --name <its title>`, the same id and transcript, and `claude agents` lists it) and types the words
   in through `claude attach`, so they're never on a command line. How it's known: Claude Code stamps
   `sessionKind: "bg"` on each message a job writes (as seen on 2.1.316, not documented), and the daemon
-  reads the transcript for that as it's written in (`ranAsJob`). `agentJob` won't do, as it goes with
+  reads the transcript for that as it's written in (`ranAsJob`). `runsAsJob` won't do, as it goes with
   `claude rm`. The stamp stays through a `claude rm` and on the lines of a job later resumed in a plain
   terminal; a `--fork-session` copy has none, and nor does a session whose only time as a job took no
   prompt. No stamp, or a Claude Code that stops stamping: a shared terminal, as for anything else.
-  `forked: true`, a copy's id, when Claude Code says it runs somewhere already. A `claude --bg` that
+  `branchedOff: true`, a copy's id, when Claude Code says it runs somewhere already. A `claude --bg` that
   fails is a 409 that says so; one that started but whose `claude attach` didn't open is 409
-  `terminal_busy`, a job by now, so writing again attaches rather than starting another. Not for a held
+  `tty_occupied`, a job by now, so writing again attaches rather than starting another. Not for a held
   prompt, which only goes into a terminal. A session on another provider or carrying a switch's context
   goes in a shared terminal.
-- **`POST /v1/sessions/{id}/resume`** resumes with no prompt, so no turn, for a client that wants that.
+- **`POST /api/chats/{chat}/pick-up`** resumes with no prompt, so no turn, for a client that wants that.
   With settings.claudeAgents and on the subscription it's a job again (`claude --bg --resume <id>
   --name <its title>`, and `claude agents` lists it), as /resume in the agent view; else a new shared
   terminal; with no shared terminals, the daemon's own at its next prompt.
@@ -7658,7 +7746,7 @@ too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to 
 
 Anthropic's Agent SDK (`@anthropic-ai/claude-agent-sdk`) is what the daemon uses to drive Claude
 Code in three cases: sessions the daemon runs itself (where shared terminals aren't possible, or
-Claude Code's hooks aren't installed); the "/" list (`GET /v1/commands`, which also brings Claude
+Claude Code's hooks aren't installed); the "/" list (`GET /api/shortcuts`, which also brings Claude
 Code's model list); and Rewind (`forkSession`). The SDK belongs to Anthropic ("All rights
 reserved"), so it isn't shipped. Installing fetches the version the daemon's lockfile pins, together
 with everything else `npm ci` installs (docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has
@@ -7666,21 +7754,21 @@ followed since before the fork"). It is loaded the first time one of those three
 (`daemon/src/sdk.ts`). The daemon starts and serves without it, and Codex, shared terminals,
 approvals, usage and all the rest keep working.
 
-- **Said:** `Snapshot.claude.sdk` (`false` while it is missing) and `/local/status`'s
+- **Said:** `Snapshot.claude.hasAgentKit` (`false` while it is missing) and `/local/status`'s
   `claude.sdk: {installed, version, wanted}`, where `wanted` is the version this daemon pins, from
   its `sdk-version` line or its lockfile. It is checked again at most every 5 s, so an SDK fetched
   while the daemon is running gets used without a restart.
-- **When the SDK is missing:** a request that needs it gets 409 `sdk_missing`, whose message says
-  how to get it: "Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it
-  installs the daemon’s packages with npm." On a Mac the message says "this Mac".
-  `GET /v1/commands`, `POST /v1/sessions/{id}/rewind`, and `POST /v1/sessions` or `…/prompt` for a
+- **When the SDK is missing:** a request that needs it gets 409 `agent_kit_absent`, whose message
+  says how to get it: "Claude Code’s SDK isn’t installed on this server. Run hypernova setup again:
+  it installs the daemon’s packages with npm." On a Mac the message says "this Mac".
+  `GET /api/shortcuts`, `POST /api/chats/{chat}/go-back`, and `POST /api/chats` or `…/say` for a
   session the daemon would run itself give this answer before anything is created or queued. A
   prompt that reaches such a session by another path (auto-continue) isn't sent: the session
   receives an error notice "Not sent. <the message>" and stays idle. The model list falls back to
   the built-in one.
 - **What a client should do:** display the message. Until the server has the SDK, there is no point
-  in the client retrying. While `claude.sdk` is `false`, a client that understands it may hide
-  Rewind and the "/" list.
+  in the client retrying. While `claude.hasAgentKit` is `false`, a client that understands it may
+  hide Rewind and the "/" list.
 
 ### Hooks
 
@@ -7701,7 +7789,7 @@ removes precisely those entries and no others.
 | PermissionRequest | 660 | yes | An approval (see Approvals). For a plan approval, the answer echoes the plan back as `updatedInput`, because an interactive plan dialog closes only that way. |
 | PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments); for everything else it only observes. |
 | PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionStart, SessionEnd | 10 | yes | Observes |
-| StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `idle` with `blocked` (see Account); because its message is Claude Code's error, `lastText` is left unchanged. |
+| StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `resting` with `heldUp` (see Account); because its message is Claude Code's error, `latestWords` is left unchanged. |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
 
