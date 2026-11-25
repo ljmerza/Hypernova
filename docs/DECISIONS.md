@@ -6095,3 +6095,44 @@ with the owner's, the Plugins page would have offered Remove and Update on them,
    `PluginRow` and words were moved to the new shape by hand. The run's tool calls were checked: paths under `/job`
    only, no network tools or real home folders; the only `claude` in a command was a test's variable of that name.
 5. **Not proven:** a real phone; the telemetry plugin (point 1).
+## The wire rename in the docs (batch B4, 2026-11-25)
+
+The docs said the old wire after the rename's code was merged. `docs/PROTOCOL.md` now describes the renamed one, and
+the other docs that named a wire route or key follow it.
+
+1. **Which parts of PROTOCOL.md are sealed.** Only the pieces the sealed jobs `docs-protocol-a` to `-g` wrote: their
+   paragraphs, bullets and table rows, and job a's comments on the type definitions (about 1,850 lines). The rest is
+   the fork's own: headings, the types' code, most tables, and prose written since. Every piece still in the file was
+   found there word for word first, so each job's `work/` was in step with the repository; pieces that later jobs had
+   replaced (7 of job a's, 37 of job b's) were moved out of `work/` before its run.
+2. **How the names were chosen.** Every name in backticks, in the type definitions and in the comments was looked
+   up in the wire plan's `mapping.tsv` by where it stands: the type or route section, a route's body, answer or
+   refusals, a message, a dotted path. Where the table had no row for that place, or several, it was settled by
+   hand, and the daemon's code was read where the table and a word disagreed (the approval answer's `allow`, a
+   live MCP row's `pending`, the terminal socket's other keys pass unchanged). 3,984 names changed: 2,491 keys,
+   508 values, 414 refusal codes, 310 routes, 107 message topics and 111 `t` keys (now `topic`), 43 query
+   parameters. 429 places were kept on purpose: Claude Code's and Codex's own names (transcripts, hooks, settings,
+   the registry, the SDK), the holders' own socket, the files on disk, the pairing link's fields (DECIDED item 9),
+   the routes that keep their names (`/local/…`, the checklist, hooks, `/pair`, previews, the download).
+3. **Sealed runs.** One CHANGE run per job, one after another: each was given, per piece, the names that change
+   with a few of its own words around each, `mapping.tsv` and the fixtures for reference, and a note where a fact
+   changed (the probe now asks `GET /api/health` first; `closedBy: "computer_restart"` no longer keeps the old
+   name). Job g also wrote the new parts from behaviour notes: the server's names, the kept routes' refusal shape,
+   the 426 row, Versioning, a Legacy door section, `GET /api/health` and the terminal socket's relay. Every run's
+   tool calls were checked: files only under `/job`, no `claude`, `/opt`, network tools or real home folders run
+   (the documents name `claude`, so it appears in the text a command writes). The writers changed only the pieces
+   listed (746 names in 265 pieces); 11 of them reworded a word or two around a name, the rest match the planned
+   text. Copied in by piece; the changed line ranges all fall inside the pieces they belong to.
+4. **The proof.** A script in the batch's scratch folder (`check_doc.py`) reads every route and name the doc gives:
+   each `/api/` route is a new route of `mapping.tsv` and is matched by the daemon's own route code; no old route or
+   message shape outside the Legacy door section; no name that the table renames everywhere, unless its list of
+   third parties' names (`check_doc_allow.tsv`, with a reason for each) has it for that section; every route heading
+   a route of the table; and the plan's `oldnames.py` over the doc's JSON examples. It passes.
+5. **The other docs.** `CLAUDE.md` no longer says the daemon keeps `/v1/mac/*`; DEV-SETUP, RELEASING and LINUX
+   name the overview's `claude.present`, the `latest_apk.changed` topic, `computer.os` and `computer.missingFeatures`.
+   INSTALL, README and the rest of them name no wire route or key: `/v1/health` (the updater and the command) and
+   `/download/android/Hypernova.apk` stay where they are.
+6. **Found, not changed (code is outside this batch):** a live MCP look's `missedNote.cause` still carries the
+   terminal's old busy words (`waiting`, `typing`, `not_sent`…), as `mcp-session.ts` passes them on; the dictation
+   marker `via: "voice"` has no row and keeps its name. Code comments, SECURITY-MODEL and DESIGN still name old
+   routes in passing.
