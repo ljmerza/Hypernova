@@ -144,7 +144,7 @@ function phone(tid: string, cols: number, rows: number) {
         snapshots++
         put(async () => {
           term.reset()
-          await write(m.data)
+          await write(m.contents)
         })
       }
     },
