@@ -182,11 +182,16 @@ internal fun FollowChatTail(
         if (!latestFollowing() || now.isEmpty()) return@LaunchedEffect
         val m = latestModel
         val live = (now.getOrNull(m.liveAt) as? Item.Approval)?.takeIf { latestShows(it) }
+        // toShow names the ask by its approval's id when it has one; its row is found by its own key.
         val ask = Asks.toShow(live, shownAsk.value)
-        if (ask != null) {
+        var at = -1
+        if (ask != null && live != null) {
             shownAsk.value = ask
             withFrameNanos { }
-            val row = latestModel.rows.indexOfFirst { it.has(ask) }.coerceAtLeast(0) + latestAbove()
+            at = latestModel.rows.indexOfFirst { it.has(live.key) }
+        }
+        if (at >= 0) {
+            val row = at + latestAbove()
             if (latestReduced) list.scrollToItem(row) else list.animateScrollToItem(row)
         } else {
             followTail(list, latestFps, latestReduced)

@@ -388,6 +388,28 @@ class ChatTest {
         assertEquals("grant", d.calls("POST", "/api/permits/p1").last().json.getString("verdict"))
     }
 
+    /**
+     * A question arriving while the chat follows its end is shown where it is, and following goes on (owner, 2026-11-25:
+     * "even when an accept card is given it jumped to somewhere random instead of to the latest"). Its row is keyed
+     * `approval-q9`, its approval's id is `q9`: looking its row up by the id found none, and the chat went to its top.
+     */
+    @Test fun aQuestionArrivingAtTheEndIsShownWhereItIsAndFollowingGoesOn() = runDesktopComposeUiTest(1200, 800) {
+        history(long(120))
+        d.ok("POST", "/api/permits/q9")
+        up()
+        inChat("Reply number 120", substring = true).assertIsDisplayed()
+        d.push(msg("permit.opened") { put("permit", question("q9")) })
+        until("it arrived") { Core.live?.transcript("s1")?.any { it is Item.Approval && it.approvalId == "q9" } == true }
+        waitUntil("shown", 10_000) { runCatching { inChat("Which format?").assertIsDisplayed() }.isSuccess }
+        inChat("Prompt number 1").assertDoesNotExist()
+        inChat(Ui.jump_latest.text()).assertDoesNotExist()
+        d.push(msg("permit.settled") { put("ref", "q9").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
+        d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
+        until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
+        waitUntil("followed", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
+        inChat(Ui.jump_latest.text()).assertDoesNotExist()
+    }
+
     @Test fun aQuestionInWordsIsRepliedToInTheBox() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name) { put("inquiry", "Which branch?") }))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))

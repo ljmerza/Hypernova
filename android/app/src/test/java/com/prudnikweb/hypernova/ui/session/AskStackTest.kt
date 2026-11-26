@@ -52,8 +52,14 @@ class AskStackTest {
         assertEquals("a", Asks.front(asks.dropLast(1), "c").key)
     }
 
+    @Test fun aToolsApprovalIsFollowedToItsEndNeverShownFromItsStart() {
+        // Its buttons are its end (owner, 2026-11-25: "the accept card is too big and doesn't scroll all the way down").
+        assertNull(Asks.toShow(Item.Approval("a:ap1", "Bash", "ls", "", approvalId = "ap1"), null))
+        assertNull(Asks.toShow(Item.Approval("a:ap1", "Edit", "f.kt", "", approvalId = "ap1"), "ap0"))
+    }
+
     @Test fun anAsksStartIsShownOnceThenTheChatFollowsItsEnd() {
-        val a = Item.Approval("approval-ap1", "Bash", "ls", "", approvalId = "ap1")
+        val a = Item.Approval("approval-ap1", "ExitPlanMode", "", "", approvalId = "ap1", kind = ApprovalKind.Plan)
         assertEquals("ap1", Asks.toShow(a, null))
         // Shown already (the list ran again: the bar's height, a tick): no jump back to its start.
         assertNull(Asks.toShow(a, "ap1"))

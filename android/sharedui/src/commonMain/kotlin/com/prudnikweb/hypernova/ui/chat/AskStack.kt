@@ -53,12 +53,14 @@ internal object Asks {
 
     /**
      * The ask the chat scrolls to the start of, once: [last] (the newest thing in the chat) if it's
-     * an ask still waiting that isn't [shown] already (by its approval's id, so its event arriving
-     * after the approval itself isn't a new one). Null otherwise: the chat just follows its end.
+     * a question or plan still waiting that isn't [shown] already (by its approval's id, so its event
+     * arriving after the approval itself isn't a new one). Null otherwise: the chat just follows its
+     * end. A tool's approval is followed to its end, where its buttons are (owner, 2026-11-25: "the
+     * accept card is too big and doesn't scroll all the way down").
      */
     fun toShow(last: Item?, shown: String?): String? {
         val a = last as? Item.Approval ?: return null
-        if (a.resolved != null) return null
+        if (a.resolved != null || a.kind == ApprovalKind.Tool) return null
         return (a.approvalId ?: a.key).takeIf { it != shown }
     }
 
