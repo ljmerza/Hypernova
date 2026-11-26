@@ -678,11 +678,11 @@ class SettingsCallsTest {
         connect()
         daemon.ok("POST", "/api/later", JSONObject().put("planned", JSONObject()))
         daemon.ok("POST", "/api/workspaces", JSONObject().put("workspace", JSONObject().put("location", "/p/new")))
-        val whenJson = """{"category":"limit"}"""
+        val whenJson = """{"category":"cap_hit"}"""
         assertTrue(rig.call { rig.hub.addDeferredNewSession("/p/a", "codex", "read-only", "Do it.", whenJson, listOf("/a/one.png")) }.isSuccess)
         val body = last("POST", "/api/later").json
         assertEquals("Do it.", body.getString("content"))
-        assertEquals("limit", body.getJSONObject("schedule").getString("category"))
+        assertEquals("cap_hit", body.getJSONObject("schedule").getString("category"))
         assertEquals(listOf("/a/one.png"), List(body.getJSONArray("uploads").length()) { body.getJSONArray("uploads").getString(it) })
         val ns = body.getJSONObject("startChat")
         assertEquals(listOf("/p/a", "codex", "read-only"), listOf(ns.getString("directory"), ns.getString("engine"), ns.getString("askMode")))

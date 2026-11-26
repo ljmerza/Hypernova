@@ -65,7 +65,7 @@ test('change 2: a changes answer and a diff answer have exactly the new keys and
   assert.equal(none.reach, 'whole_folder')
 })
 
-test('change 2: refusals carry the new error codes (kept where the table has no row)', async () => {
+test('change 2: refusals carry the new error codes', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb)
   const { diffOf } = openChanges(host)
@@ -76,10 +76,26 @@ test('change 2: refusals carry the new error codes (kept where the table has no 
   assert.deepEqual(await codeOf(sb.path('gone'), 'a.txt'), [404, 'folder_missing'])
   assert.deepEqual(await codeOf(repo, '/etc/passwd'), [400, 'location_wrong'])
   assert.deepEqual(await codeOf(repo, '../outside.txt'), [403, 'beyond_reach'])
-  assert.deepEqual(await codeOf(repo, '.env'), [403, 'secret'])
-  assert.deepEqual(await codeOf(repo, 'sub/c.txt'), [404, 'unchanged'])
+  assert.deepEqual(await codeOf(repo, '.env'), [403, 'private_file'])
+  assert.deepEqual(await codeOf(repo, 'sub/c.txt'), [404, 'nothing_changed'])
   sb.scenario({})
-  assert.deepEqual(await codeOf(repo, 'a.txt'), [404, 'no_git'])
+  assert.deepEqual(await codeOf(repo, 'a.txt'), [404, 'not_a_repo'])
   sb.noGit()
   assert.deepEqual(await codeOf(repo, 'a.txt'), [500, 'git_broke'])
+})
+
+test('change 3: each of the three refusals comes with its new code, status and sentence unchanged', async () => {
+  sb = new Sandbox()
+  const repo = recordedRepo(sb)
+  const { diffOf } = openChanges(host)
+  const refusalOf = async (cwd: string, rel: string) => {
+    try { await diffOf(cwd, rel) } catch (e) { assert.ok(e instanceof ChangeError); return [e.status, e.code, e.message] }
+    assert.fail('expected a refusal')
+  }
+  assert.deepEqual(await refusalOf(repo, '.env'),
+    [403, 'private_file', 'That file holds credentials; it stays on the server.'])
+  assert.deepEqual(await refusalOf(repo, 'sub/c.txt'), [404, 'nothing_changed', 'That file has no changes.'])
+  assert.deepEqual(await refusalOf(repo, 'no-such.txt'), [404, 'nothing_changed', 'That file has no changes.'])
+  sb.scenario({})
+  assert.deepEqual(await refusalOf(repo, 'a.txt'), [404, 'not_a_repo', 'This folder is not a git repository.'])
 })

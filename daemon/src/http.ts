@@ -90,11 +90,12 @@ import { groupedHex, openPairing } from './http/pairing.ts'
 import { DEDUP_WINDOW_MS, openSending } from './http/send.ts'
 import { openSessionRoutes } from './http/sessions.ts'
 import { openSettings } from './http/settings.ts'
+import { nameKeptIn } from './own-names.ts'
 
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
 /** The store's provider refusals keep their codes (the hypernova command reads them); phones get the error.code rows' words. */
-const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing' }
+const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing', bad_key_format: 'key_shape_wrong', missing_url: 'endpoint_missing' }
 function providerCause<T>(f: () => T): T {
   try {
     return f()
@@ -255,8 +256,8 @@ const settingsPiece = openSettings({
   editProvider: (body, id) => as(providerCause(() => store.editProvider(body, id))),
   deleteProvider: (id) => store.deleteProvider(id),
   findProvider: (id) => as(store.findProvider(id)),
-  cleanBaseUrl: (raw) => store.cleanBaseUrl(raw),
-  cleanKey: (raw) => store.cleanKey(raw) ?? null,
+  cleanBaseUrl: (raw) => providerCause(() => store.cleanBaseUrl(raw)),
+  cleanKey: (raw) => providerCause(() => store.cleanKey(raw) ?? null),
   openRouterUrl: store.OPENROUTER_URL,
   checkProvider: (o) => as(checkProvider(as(o))),
   hasBalance: (p) => hasBalance(as(p)),
@@ -421,7 +422,8 @@ const sessionRoutes = openSessionRoutes({
   interruptRun: (id) => runner.interrupt(id),
   setRunMode: (id, mode) => runner.setMode(id, as(mode)),
   ensureCodexHistory: (id) => codex.ensureCodexHistory(id),
-  renameCodex: (id, name) => codex.renameCodex(id, name),
+  // Where Codex's new name is kept, in the wire's words: codex stays, hypernova is this_app (the rename answer's rows).
+  renameCodex: async (id, name) => nameKeptIn(await codex.renameCodex(id, name)),
   interruptCodex: (id) => codex.interruptCodex(id),
   removeCodex: (id) => codex.removeCodex(id),
   openCodexTerminal: (id) => terms.openCodexTerminal(id),

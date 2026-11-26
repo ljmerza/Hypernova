@@ -52,14 +52,14 @@ class ChatRowsChange4Test {
         assertTrue(single(tool("c4-7", "Edit", status = "error", diff = d)) is Item.Diff)
     }
 
-    @Test fun noticeToneError() {
-        assertEquals(Tone.Error, (single(notice("c4-8", "disk is full", "error")) as Item.Notice).tone)
-        assertEquals(Tone.Info, (single(notice("c4-9", "disk is full", "broke")) as Item.Notice).tone)
+    @Test fun noticeToneBroke() {
+        assertEquals(Tone.Error, (single(notice("c4-8", "disk is full", "broke")) as Item.Notice).tone)
+        assertEquals(Tone.Info, (single(notice("c4-9", "disk is full", "error")) as Item.Notice).tone)
         assertEquals(Tone.Warn, (single(notice("c4-10", "disk is nearly full", "alert")) as Item.Notice).tone)
     }
 
     @Test fun answeredInTheTerminal() {
-        assertEquals(Resolution.AnsweredOnMac, card(event = "terminal").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(event = "tty").resolved)
         assertEquals(Resolution.AnsweredOnMac, card(decision = "terminal").resolved)
         assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear").resolved)
         assertEquals(Resolution.AnsweredOnMac, card(by = "tty").resolved)
@@ -67,9 +67,9 @@ class ChatRowsChange4Test {
         assertEquals(Resolution.AnsweredOnMac, card(decision = "refuse", by = "tty", kind = "proposal").resolved)
     }
 
-    @Test fun eventTtyAndOldSettledWordsAreUnknownWords() {
-        assertNotEquals(Resolution.AnsweredOnMac, card(event = "tty").resolved)
-        assertEquals(Resolution.Denied, card(event = "tty").resolved)
+    @Test fun eventTerminalAndOldSettledWordsAreUnknownWords() {
+        assertNotEquals(Resolution.AnsweredOnMac, card(event = "terminal").resolved)
+        assertEquals(Resolution.Denied, card(event = "terminal").resolved)
         assertEquals(Resolution.Denied, card(event = "unclear").resolved)
         assertEquals(Resolution.Denied, card(decision = "tty").resolved)
         assertEquals(Resolution.Denied, card(decision = "unknown").resolved)

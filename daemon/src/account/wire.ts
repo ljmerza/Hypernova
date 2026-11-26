@@ -24,7 +24,7 @@ export const CAUSE: Record<AccountReason, AccountCause> = {
 }
 
 export const BUCKET: Record<LimitWindow, CapBucket> = {
-  five_hour: 'short_window', seven_day: 'weekly_window', model: 'model', credits: 'prepaid',
+  five_hour: 'short_window', seven_day: 'weekly_window', model: 'llm_window', credits: 'prepaid',
 }
 
 export const SIGNIN_CONDITION: Record<SignInState, SignInCondition> = {

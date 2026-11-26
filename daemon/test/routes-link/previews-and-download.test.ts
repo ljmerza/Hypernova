@@ -198,7 +198,7 @@ test('a session is not started in a project folder the server cannot read', { sk
   try {
     const res = await call('POST', '/api/chats', { prompt: 'list what is in here', workspacePath: locked })
     assert.equal(res.status, 409, res.text)
-    assert.equal(res.json?.refusal?.cause, 'unreadable', res.text)
+    assert.equal(res.json?.refusal?.cause, 'opening_refused', res.text)
   } finally {
     chmodSync(locked, 0o755)
   }

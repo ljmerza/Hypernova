@@ -122,7 +122,8 @@ class CodexActionsTest {
         val p = rig.call { rig.hub.switchPreview("cx1", AgentKind.CLAUDE, "recent") }.getOrThrow()
         val b = last("POST", "/api/chats/cx1/move-engine/dry-run").json
         assertEquals("claude", b.getString("toward"))
-        assertEquals("recent", b.getString("windowTokens"))
+        assertEquals("latest", b.getString("carryOver"))
+        assertFalse("the old key", b.has("windowTokens"))
         assertEquals(SwitchPreview("User: [Hypernova test] make notes.txt\nCodex: Made notes.txt", 2, 59, 98_304), p)
         daemon.on("POST", "/api/chats/cx1/move-engine/dry-run") { refusal(409, "engine_unchanged", "It already runs on Codex.") }
         assertEquals("It already runs on Codex.", rig.call { rig.hub.switchPreview("cx1", AgentKind.CODEX, "all") }.exceptionOrNull()!!.message)

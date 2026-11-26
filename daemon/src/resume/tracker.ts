@@ -85,7 +85,7 @@ export const WIRE = {
   },
   kind: {
     limit: 'cap_hit',
-    model: 'model',
+    model: 'llm_capped',
     no_credit: 'credit_out',
     logged_out: 'signed_out',
     no_subscription: 'plan_absent',
@@ -102,7 +102,7 @@ export const WIRE = {
     terminal_busy: 'tty_occupied',
     waiting: 'dialog_open',
     typing: 'unsent_text',
-    not_available: 'not_available',
+    not_available: 'cannot_carry_on',
   },
   /** The account's condition words, new → today's. */
   account: {

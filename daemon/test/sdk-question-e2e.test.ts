@@ -105,7 +105,7 @@ test('an SDK session’s question, answered from the phone, reaches Claude as th
   assert.deepEqual(ask.inquiries.map((q: any) => q.question), QUESTIONS.map((q) => q.question))
 
   // As the phone sends it: each answer by its question's words, a multiple choice joined with commas.
-  const r = await call('POST', `/api/permits/${ask.ref}`, { verdict: 'allow', responses: { [QUESTIONS[0].question]: 'Blue', [QUESTIONS[1].question]: 'Home, Settings' } })
+  const r = await call('POST', `/api/permits/${ask.ref}`, { verdict: 'grant', responses: { [QUESTIONS[0].question]: 'Blue', [QUESTIONS[1].question]: 'Home, Settings' } })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('Claude Code’s answer to the question', () => results.length > 0)
   const got = results[0]

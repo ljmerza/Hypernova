@@ -345,7 +345,7 @@ class ChatTest {
         onNode(hasText("Always", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).assertDoesNotExist()
         inPane(Ui.allow.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("allow", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
+        assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
     }
 
     private fun question(id: String) = approval(id, "s1", kind = "inquiry") {
@@ -370,7 +370,7 @@ class ChatTest {
         inChat(DesktopStrings.text(Str.send_answer)).performClick()
         until("the answer") { d.count("POST", "/api/permits/q1") == 1 }
         val body = d.calls("POST", "/api/permits/q1").last().json
-        assertEquals("allow", body.getString("verdict"))
+        assertEquals("grant", body.getString("verdict"))
         assertEquals("Parquet", body.getJSONObject("responses").getString("Which format?"))
     }
 
@@ -385,7 +385,7 @@ class ChatTest {
         inChat("Stream it").assertIsDisplayed()
         inChat(DesktopStrings.text(Str.approve_plan)).performClick()
         until("the answer") { d.count("POST", "/api/permits/p1") == 1 }
-        assertEquals("allow", d.calls("POST", "/api/permits/p1").last().json.getString("verdict"))
+        assertEquals("grant", d.calls("POST", "/api/permits/p1").last().json.getString("verdict"))
     }
 
     @Test fun aQuestionInWordsIsRepliedToInTheBox() = runDesktopComposeUiTest(1200, 900) {

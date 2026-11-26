@@ -34,7 +34,7 @@ test('POST: chat_unusable without a startChat; content as it is without files', 
   assert.deepEqual(err(await r.ask('POST', '/api/later', { body: { chatRef: '', content: 'a' } })), bad)
   assert.deepEqual(err(await r.ask('POST', '/api/later', { body: { chatRef: 5, content: 'a' } })), bad)
   assert.deepEqual(err(await r.ask('POST', '/api/later', { body: { sessionId: 's1', content: 'a' } })), bad)
-  const ok = await r.ask('POST', '/api/later', { body: { chatRef: 's1', content: '  as is  ', schedule: { category: 'idle' } } })
+  const ok = await r.ask('POST', '/api/later', { body: { chatRef: 's1', content: '  as is  ', schedule: { category: 'resting' } } })
   assert.deepEqual(ok.body, { planned: { ref: 'd1', chatRef: 's1', startChat: null, content: '  as is  ', schedule: { kind: 'idle' }, documents: [] } })
   const fresh = await r.ask('POST', '/api/later', { body: { startChat: { directory: '/w' }, content: 'go', schedule: 'now' } })
   assert.deepEqual(fresh.body.planned, { ref: 'd2', chatRef: null, startChat: { checked: { folder: '/w' } }, content: 'go', schedule: 'now', documents: [] })
@@ -81,7 +81,7 @@ test('DELETE, again, deliver-now', async () => {
 
 test('the store’s refusals by code under their new codes, any other with its own words; other errors pass through', async () => {
   const table: [string, number, string, string][] = [
-    ['bad_target', 400, 'bad_target', 'Name the session it’s for, or a folder to start one in.'],
+    ['bad_target', 400, 'destination_wrong', 'Name the session it’s for, or a folder to start one in.'],
     ['bad_text', 400, 'words_wrong', 'Write the message: 1 to 100,000 characters.'],
     ['bad_when', 400, 'bad_when', 'That isn’t a time or condition it can wait for.'],
     ['in_the_past', 400, 'in_the_past', 'That time has already passed.'],

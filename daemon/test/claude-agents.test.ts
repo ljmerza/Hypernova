@@ -766,7 +766,7 @@ test('the mode route on a claude agents job with no terminal: claude attach, the
   // Bypass: the job wasn't started with it allowed, so nothing is pressed.
   const by = await post('/api/chats/agents-mode-1/ask-mode', { askMode: 'bypassPermissions' })
   assert.equal(by.status, 409)
-  assert.equal(by.json.refusal.cause, 'mode_unavailable')
+  assert.equal(by.json.refusal.cause, 'ask_mode_not_offered')
   assert.equal(attaches('mode0000'), 1, 'the same holder, not a second attach')
   assert.equal(shiftTabs('mode0000', 1), 2)
 })

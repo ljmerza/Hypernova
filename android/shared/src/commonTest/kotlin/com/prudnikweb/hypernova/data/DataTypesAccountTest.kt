@@ -75,10 +75,22 @@ class DataTypesAccountTest {
         assertTrue(Account(state = Account.LOGGED_OUT).stopsNewSessions(0L))
         assertTrue(Account(state = Account.NO_CREDIT).stopsNewSessions(0L))
         assertTrue(Account(state = Account.LIMITED, limit = limit()).stopsNewSessions(0L))
-        assertFalse(Account(state = Account.LIMITED, limit = limit(window = "model")).stopsNewSessions(0L))
+        assertFalse(Account(state = Account.LIMITED, limit = limit(window = "llm_window")).stopsNewSessions(0L))
         assertFalse(Account(state = Account.LIMITED, limit = limit(credits = true)).stopsNewSessions(0L))
         assertFalse(Account(state = Account.LIMITED, limit = limit(resetsAt = 5L)).stopsNewSessions(5L))
         assertFalse(Account(state = Account.LIMITED).stopsNewSessions(0L))
+    }
+
+    @Test fun modelWindowInNewWord() {
+        // Change 5: a model's own limit window is "llm_window"; "model" is now any other window.
+        val llm = Account(state = Account.LIMITED, limit = limit(window = "llm_window", resetsAt = 100L))
+        assertFalse(llm.stopsNewSessions(50L))
+        val old = Account(state = Account.LIMITED, limit = limit(window = "model", resetsAt = 100L))
+        assertTrue(old.stopsNewSessions(50L))
+        assertFalse(old.stopsNewSessions(100L)) // over at its reset, as any window
+        assertSame(anthropic, listOf(anthropic).healthyOther(llm, "x", 50L))
+        assertNull(listOf(anthropic).healthyOther(old, "x", 50L))
+        assertEquals("capped:llm_window:100:null", llm.episode)
     }
 
     @Test fun episode() {
@@ -122,7 +134,7 @@ class DataTypesAccountTest {
         assertNull(list.healthyOther(limited, "x", 50L))
         // The limit is over at its resetsAt.
         assertSame(anthropic, list.healthyOther(limited, "x", 100L))
-        val model = Account(state = Account.LIMITED, limit = limit(window = "model"))
+        val model = Account(state = Account.LIMITED, limit = limit(window = "llm_window"))
         assertSame(anthropic, list.healthyOther(model, "x", 0L))
         val credits = Account(state = Account.LIMITED, limit = limit(credits = true))
         assertSame(anthropic, list.healthyOther(credits, "x", 0L))

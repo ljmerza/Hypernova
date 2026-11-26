@@ -186,7 +186,7 @@ test('a real holder: its hello says its widths, and its snapshot lines up with t
           return []
         }
       })
-      const snapshot = parsed.find((m) => m.topic === 'tty.screen')?.data as string | undefined
+      const snapshot = parsed.find((m) => m.topic === 'tty.screen')?.contents as string | undefined
       if (snapshot?.includes('END')) got = { hello: parsed.find((m) => m.topic === 'tty.opened'), snapshot }
       else await sleep(50)
     }

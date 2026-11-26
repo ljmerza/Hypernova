@@ -63,7 +63,7 @@ export function queuedOut(q: unknown): unknown {
 export type OwnBlock = { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null; resume?: unknown }
 /** A session's heldUp, as the records keep and send it (Session.blocked rows). */
 export type HeldUp = { cause: string; content: string; refillTime: number | null; wakeTime: number | null; pickUp?: unknown }
-const CAUSE: Record<string, string> = { limit: 'cap_hit', logged_out: 'signed_out', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now' }
+const CAUSE: Record<string, string> = { limit: 'cap_hit', model: 'llm_capped', logged_out: 'signed_out', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now' }
 const PICKUP_KEYS: Record<string, string> = { state: 'condition', at: 'moment', by: 'actor', canCancel: 'canAbort', canArm: 'canSchedule', why: 'because' }
 const PICKUP_STATE: Record<string, string> = { armed: 'scheduled', off: 'inactive', ready: 'due' }
 const PICKUP_BY: Record<string, string> = { hypernova: 'this_app' }
@@ -240,3 +240,6 @@ export function answerOut(a: { verdict: string; sentence?: string; responses?: R
   if (a.always !== undefined) out.always = a.always
   return out
 }
+
+/** Where a Codex session's new name is kept (the rename answer's persisted), in the wire's words: codex stays, hypernova is this_app. */
+export const nameKeptIn = (where: string): string => (where === 'hypernova' ? 'this_app' : where)

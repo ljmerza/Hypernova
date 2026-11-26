@@ -497,13 +497,13 @@ class SessionRoutesTest {
         e as com.prudnikweb.hypernova.data.SwitchAsked
         assertEquals("Switch model?", e.title)
         assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read."), e.warning)
-        assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/llm").body).has("confirmSwitch"))
+        assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/llm").body).has("okToSwitch"))
         assertEquals("the chip doesn't move", "claude-opus-5-5", rig.hub.session("s1")!!.model)
         // Switch: the same request, confirmed, and only its answer moves the chip.
         daemon.ok("POST", "/api/chats/s1/llm", JSONObject().put("llm", "claude-sonnet-5-5").put("takesEffect", "immediately"))
         rig.call { rig.hub.setModel("s1", "sonnet", confirmSwitch = true) }.getOrThrow()
         val b = JSONObject(last("POST", "/api/chats/s1/llm").body)
-        assertEquals(true, b.getBoolean("confirmSwitch"))
+        assertEquals(true, b.getBoolean("okToSwitch"))
         assertEquals("sonnet", b.getString("llm"))
         assertEquals("claude-sonnet-5-5", rig.hub.session("s1")!!.model)
     }
@@ -517,12 +517,12 @@ class SessionRoutesTest {
         e as com.prudnikweb.hypernova.data.SwitchAsked
         assertEquals("Change effort level?", e.title)
         assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read."), e.warning)
-        assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/depth").body).has("confirmSwitch"))
+        assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/depth").body).has("okToSwitch"))
         // Switch: the same request, confirmed.
         daemon.ok("POST", "/api/chats/s1/depth", JSONObject().put("depth", "low").put("takesEffect", "immediately"))
         assertFalse(rig.call { rig.hub.setEffort("s1", "low", confirmSwitch = true) }.getOrThrow())
         val b = JSONObject(last("POST", "/api/chats/s1/depth").body)
-        assertEquals(true, b.getBoolean("confirmSwitch"))
+        assertEquals(true, b.getBoolean("okToSwitch"))
         assertEquals("low", b.getString("depth"))
     }
 

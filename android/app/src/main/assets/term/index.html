@@ -288,7 +288,8 @@
     // unknown and ignored.
     switch (m.topic) {
       case 'tty.screen': {
-        const snap = typeof m.data === 'string' ? m.data : ''
+        // Change 4: the screen is in `contents`; a screen with only the old `data` is empty.
+        const snap = typeof m.contents === 'string' ? m.contents : ''
         const s = session
         inOrder(() => {
           term.reset()

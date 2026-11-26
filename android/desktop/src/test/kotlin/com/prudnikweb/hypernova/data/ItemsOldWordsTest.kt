@@ -84,7 +84,7 @@ class ItemsOldWordsTest {
     @Test fun newTones() {
         assertEquals(Tone.Warn, (one(notice("n", tone = "alert")) as Item.Notice).tone)
         assertEquals(Tone.Info, (one(notice("n", tone = "plain")) as Item.Notice).tone)
-        assertEquals(Tone.Error, (one(notice("n", tone = "error")) as Item.Notice).tone)
+        assertEquals(Tone.Error, (one(notice("n", tone = "broke")) as Item.Notice).tone)
     }
 
     @Test fun oldTonesAreUnknownTones() {

@@ -70,7 +70,7 @@ class DataTypesSessionTest {
     @Test fun constants() {
         assertEquals("computer_restart", MAC_RESTART)
         assertEquals("cap_hit", Blocked.LIMIT)
-        assertEquals("model", Blocked.MODEL)
+        assertEquals("llm_capped", Blocked.MODEL)
         assertEquals("credit_out", Blocked.NO_CREDIT)
         assertEquals("signed_out", Blocked.LOGGED_OUT)
         assertEquals("plan_absent", Blocked.NO_SUBSCRIPTION)
@@ -114,6 +114,24 @@ class DataTypesSessionTest {
         assertTrue(Account(state = "fine").ok)
         assertFalse(oldOk.needsYou)
         assertFalse(oldOk.eclipsed)
+    }
+
+    @Test fun modelLimitBlockInNewWord() {
+        // Change 5: a model's own limit is the block kind "llm_capped"; "model" is now an unknown kind.
+        val capped = Blocked("llm_capped", "")
+        assertFalse(capped.needsYou)
+        // Held until its reset, whatever the account.
+        val open = s().copy(blocked = capped)
+        assertSame(capped, open.activeBlock(bad, emptyList(), 100L))
+        val later = Blocked("llm_capped", "", resetsAt = 101L)
+        assertSame(later, s().copy(blocked = later).activeBlock(Account.Ok, emptyList(), 100L))
+        val reset = Blocked("llm_capped", "", resetsAt = 100L)
+        assertNull(s().copy(blocked = reset).activeBlock(bad, emptyList(), 100L))
+        // The old word: the owner's to fix, follows the account, resetsAt ignored.
+        val old = Blocked("model", "", resetsAt = 1L)
+        assertTrue(old.needsYou)
+        assertSame(old, s().copy(blocked = old).activeBlock(bad, emptyList(), 100L))
+        assertNull(s().copy(blocked = Blocked("model", "")).activeBlock(Account.Ok, emptyList(), 100L))
     }
 
     @Test fun goesOn() {

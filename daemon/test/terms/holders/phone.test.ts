@@ -149,7 +149,7 @@ test('a phone passes only bytes, resize and scrolling to the holder; the holder 
   assert.equal(phone.sent[n].binary, false)
   assert.equal(phone.sent[n + 1].binary, true)
   assert.deepEqual([...(phone.sent[n + 1].data as Buffer)], [0x1b, 0x5b, 0x48, 0xe2, 0x9c])
-  assert.deepEqual(JSON.parse(String(phone.sent[n + 2].data)), { topic: 'tty.relocated', to: null, text: 'went elsewhere' })
+  assert.deepEqual(JSON.parse(String(phone.sent[n + 2].data)), { topic: 'tty.relocated', toward: null, content: 'went elsewhere' })
 
   // The phone closes: the holder connection closes, later messages are dropped.
   phone.close(1000, 'bye')
@@ -173,7 +173,7 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   const hello = p1.json()[0]
   assert.equal(hello.topic, 'tty.opened')
   assert.equal(hello.id, s.id)
-  assert.match(p1.json().find(m => m.topic === 'tty.screen').data, /READY phoned/)
+  assert.match(p1.json().find(m => m.topic === 'tty.screen').contents, /READY phoned/)
   assert.ok(await until(() => holders.info(s.id)?.state?.phone === 1))
   assert.ok(await until(() => { const r = readRec(s.rec); return !!r && r.sizes.some(z => z[0] === 60 && z[1] === 20) }))
 
@@ -204,8 +204,8 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   assert.deepEqual(p2.closed, { code: 1000, reason: 'ended' })
   const exit = p1.json().find(m => m.topic === 'tty.closed')
   assert.equal(exit.exitStatus, 3)
-  assert.equal(exit.code, undefined)
-  assert.equal(exit.text, undefined) // the last screen goes to the control connection only
+  assert.equal(exit.content, undefined) // the last screen goes to the control connection only
+  assert.equal(exit.text, undefined)
 })
 
 test('a move is followed to the new holder without closing the phone', async () => {
@@ -227,7 +227,7 @@ test('a move is followed to the new holder without closing the phone', async () 
   const hellos = phone.json().filter(m => m.topic === 'tty.opened')
   assert.equal(hellos[1].id, b.id)
   assert.ok(await until(() => phone.json().filter(m => m.topic === 'tty.screen').length === 2))
-  assert.match(phone.json().filter(m => m.topic === 'tty.screen')[1].data, /READY mover-b/)
+  assert.match(phone.json().filter(m => m.topic === 'tty.screen')[1].contents, /READY mover-b/)
   assert.equal(phone.json().some(m => m.topic === 'tty.relocated' || m.t === 'moved'), false)
   // A ends (300 ms after the move): the phone stays open, on B, at the size it last asked for.
   assert.ok(await until(() => !holders.has(a.id)))

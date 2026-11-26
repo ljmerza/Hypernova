@@ -53,9 +53,9 @@ class ChatRowsChange5Test {
         assertTrue(single(tool("c5-7", "Write", status = "error", diff = d)) is Item.Diff)
     }
 
-    @Test fun noticeToneErrorIsKept() {
-        assertEquals(Tone.Error, (single(notice("c5-8", "kiln overheated", "error")) as Item.Notice).tone)
-        assertEquals(Tone.Info, (single(notice("c5-9", "kiln overheated", "broke")) as Item.Notice).tone)
+    @Test fun noticeToneBrokeIsTheErrorTone() {
+        assertEquals(Tone.Error, (single(notice("c5-8", "kiln overheated", "broke")) as Item.Notice).tone)
+        assertEquals(Tone.Info, (single(notice("c5-9", "kiln overheated", "error")) as Item.Notice).tone)
     }
 
     @Test fun settledUnclearOrTtyIsAnsweredOnTheComputer() {
@@ -83,13 +83,13 @@ class ChatRowsChange5Test {
         assertEquals(Resolution.AllowedAlways, card(decision = "remember", by = "timeout").resolved)
     }
 
-    @Test fun eventResolutionWordsAreUnchanged() {
-        assertEquals(Resolution.AnsweredOnMac, card(event = "terminal").resolved)
+    @Test fun eventResolutionWordsAreTheirOwn() {
+        assertEquals(Resolution.AnsweredOnMac, card(event = "tty").resolved)
         assertEquals(Resolution.TimedOut, card(event = "timed_out").resolved)
-        assertEquals(Resolution.Denied, card(event = "tty").resolved)
+        assertEquals(Resolution.Denied, card(event = "terminal").resolved)
         assertEquals(Resolution.Denied, card(event = "timeout").resolved)
         // the settled permit's word still wins over the event's
         assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear", event = "grant").resolved)
-        assertEquals(Resolution.Denied, card(decision = "unknown", event = "terminal").resolved)
+        assertEquals(Resolution.Denied, card(decision = "unknown", event = "tty").resolved)
     }
 }

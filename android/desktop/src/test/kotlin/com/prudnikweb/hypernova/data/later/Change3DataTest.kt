@@ -53,9 +53,9 @@ class Change3RenameTest {
               "startChat": null,
               "lastChatRef": null,
               "content": "Try again later.",
-              "schedule": { "category": "limit" },
-              "progress": "held",
-              "because": "limited",
+              "schedule": { "category":"cap_hit" },
+              "progress":"stalled",
+              "because":"capped",
               "madeTime": 31,
               "revisedTime": 32,
               "dueTime": null,
@@ -68,16 +68,16 @@ class Change3RenameTest {
               "ref": "e4",
               "chatRef": "chat-9",
               "content": "Once it's done.",
-              "schedule": { "category": "idle" },
-              "progress": "failed",
-              "because": "session_gone"
+              "schedule": { "category":"resting" },
+              "progress":"broke",
+              "because":"chat_gone"
             },
             {
               "ref": "e5",
               "chatRef": "chat-9",
               "content": "Done.",
-              "schedule": { "category": "idle" },
-              "progress": "sent"
+              "schedule": { "category":"resting" },
+              "progress":"delivered"
             }
           ],
           "onHold": false
@@ -132,11 +132,11 @@ class Change3RenameTest {
     fun oldStatusWordsAreUnknown() {
         // An unknown status word skips the element, as "bogus" always did.
         val json = listOf(
-            el("waiting", """{"category":"idle"}"""),
-            el("ready", """{"category":"idle"}"""),
-            el("bogus", """{"category":"idle"}"""),
-            el("queued_up", """{"category":"idle"}"""),
-            el("due", """{"category":"idle"}"""),
+            el("waiting", """{"category":"resting"}"""),
+            el("ready", """{"category":"resting"}"""),
+            el("bogus", """{"category":"resting"}"""),
+            el("queued_up", """{"category":"resting"}"""),
+            el("due", """{"category":"resting"}"""),
         ).joinToString(",", "[", "]")
         assertEquals(listOf(LaterStatus.Waiting, LaterStatus.Ready), parseWaitingItems(json).map { it.status })
     }
@@ -159,21 +159,21 @@ class Change3RenameTest {
     @Test
     fun oldKeysAreNotRead() {
         val old = """[
-            {"id":"a","sessionId":"s","text":"t","when":{"kind":"idle"},"status":"queued_up"},
-            {"ref":"b","chatRef":"s","content":"t","schedule":{"kind":"idle"},"progress":"queued_up"},
+            {"id":"a","sessionId":"s","text":"t","when":{"kind":"resting"},"status":"queued_up"},
+            {"ref":"b","chatRef":"s","content":"t","schedule":{"kind":"resting"},"progress":"queued_up"},
             {"ref":"c","chatRef":"s","content":"t","schedule":{"category":"once","at":5},"progress":"queued_up"},
             {"ref":"d","chatRef":"s","content":"t","schedule":{"category":"weekly","days":[1],"time":"09:00"},"progress":"queued_up"},
-            {"ref":"e","content":"t","schedule":{"category":"idle"},"progress":"queued_up","newSession":{"directory":"/x","engine":"claude"}},
-            {"ref":"f","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"folder":"/x","engine":"claude"}},
-            {"ref":"g","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","agent":"claude"}},
-            {"ref":"ok","chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"queued_up"}]"""
+            {"ref":"e","content":"t","schedule":{"category":"resting"},"progress":"queued_up","newSession":{"directory":"/x","engine":"claude"}},
+            {"ref":"f","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"folder":"/x","engine":"claude"}},
+            {"ref":"g","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"directory":"/x","agent":"claude"}},
+            {"ref":"ok","chatRef":"s","content":"t","schedule":{"category":"resting"},"progress":"queued_up"}]"""
         assertEquals(listOf("ok"), parseWaitingItems(old).map { it.id })
     }
 
     @Test
     fun oldOptionalKeysAreIgnored() {
-        val json = """[{"ref":"x","chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"held",
-            "why":"limited","createdAt":1,"updatedAt":2,"nextAt":3,"lastSentAt":4,"lastSessionId":"s2",
+        val json = """[{"ref":"x","chatRef":"s","content":"t","schedule":{"category":"resting"},"progress":"stalled",
+            "why":"capped","createdAt":1,"updatedAt":2,"nextAt":3,"lastSentAt":4,"lastSessionId":"s2",
             "startChat":{"directory":"/x","engine":"claude","permissionMode":"plan","title":"T"}}]"""
         val it = parseWaitingItems(json).single()
         assertNull(it.why)
@@ -185,7 +185,7 @@ class Change3RenameTest {
     @Test
     fun wireWordsAreTheNewOnes() {
         assertEquals(
-            listOf("queued_up", "due", "held", "sent", "failed"),
+            listOf("queued_up", "due", "stalled", "delivered", "broke"),
             LaterStatus.entries.map { it.wire },
         )
         assertNull(LaterStatus.fromWire("waiting"))
@@ -203,8 +203,8 @@ class Change3RenameTest {
         assertEquals(setOf("category", "weekPattern", "clock"), weekly.keySet())
         assertEquals("weekly", weekly.getString("category"))
         assertEquals("21:00", weekly.getString("clock"))
-        assertEquals("idle", JSONObject(SendWhen.WhenFinished.toJson()).getString("category"))
-        assertEquals("limit", JSONObject(SendWhen.WhenLimitResets.toJson()).getString("category"))
+        assertEquals("resting", JSONObject(SendWhen.WhenFinished.toJson()).getString("category"))
+        assertEquals("cap_hit", JSONObject(SendWhen.WhenLimitResets.toJson()).getString("category"))
         listOf("kind", "at", "days", "time").forEach { k ->
             assertFalse(once.has(k)); assertFalse(weekly.has(k))
         }

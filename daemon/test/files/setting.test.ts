@@ -156,7 +156,7 @@ test('folderReadable: readable, a file, gone, mode 000', withHost(async s => {
     const closed = path.join(s.projects, 'closed')
     fs.mkdirSync(closed)
     fs.chmodSync(closed, 0o000)
-    assert.deepEqual(await f.folderReadable(closed), { code: 'unreadable', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
+    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
   }
   assert.equal(timeouts(), before)
 }))

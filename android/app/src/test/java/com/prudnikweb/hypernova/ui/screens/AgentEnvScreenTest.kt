@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val ENV = """{"engine":"claude","directory":"home","directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],"notShown":1,"undo":null,
- "documents":[{"reach":"user","place":"~/.claude/settings.json","condition":"fine","digest":"h-user"},{"reach":"local","place":"~/.claude/settings.local.json","condition":"absent","digest":null},{"reach":"project","place":"parser/.claude/settings.json","condition":"link","digest":null}],
+ "documents":[{"reach":"user","place":"~/.claude/settings.json","condition":"fine","digest":"h-user"},{"reach":"local","place":"~/.claude/settings.local.json","condition":"absent","digest":null},{"reach":"project","place":"parser/.claude/settings.json","condition":"points_elsewhere","digest":null}],
  "vars":[{"handle":"DISABLE_TELEMETRY","reach":"user","isHidden":false,"setTo":"1","isToggle":true,"effective":true,"guarded":false,"blockedName":false},
  {"handle":"BASH_MAX_OUTPUT_LENGTH","reach":"user","isHidden":false,"setTo":"30000","effective":false,"overriddenBy":"local","guarded":false,"blockedName":false},
  {"handle":"BASH_MAX_OUTPUT_LENGTH","reach":"local","isHidden":false,"setTo":"40000","effective":true,"guarded":false,"blockedName":false},
@@ -65,6 +65,13 @@ class AgentEnvScreenTest {
         seen(str(R.string.env_refused))
         seen(str(R.string.env_file_trouble, "parser/.claude/settings.json"))
         rule.onRoot().snap("agent_env")
+    }
+
+    /** The server's own environment sets it (overriddenBy "process_env", the wire rename's batch wire-last). */
+    @Test fun aValueTheServersOwnEnvironmentSetsSaysSo() {
+        hub.on("GET /api/engines/env-vars", ENV.replace("\"overriddenBy\":\"local\"", "\"overriddenBy\":\"process_env\""))
+        open()
+        seen(str(R.string.env_overridden, str(R.string.env_scope_system)))
     }
 
     @Config(qualifiers = "+h1800dp")

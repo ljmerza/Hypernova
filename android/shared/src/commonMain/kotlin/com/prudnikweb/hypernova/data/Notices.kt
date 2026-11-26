@@ -134,7 +134,7 @@ object AccountWords {
     // The server's words for a limit's window (protocol 2: Account.limit.window / Account.window).
     private const val WINDOW_FIVE_HOUR = "short_window"
     private const val WINDOW_SEVEN_DAY = "weekly_window"
-    private const val WINDOW_MODEL = "model"
+    private const val WINDOW_MODEL = "llm_window"
     private const val WINDOW_CREDITS = "prepaid"
 
     private const val HIT_YOUR = "hit your "

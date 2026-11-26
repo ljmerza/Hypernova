@@ -95,7 +95,7 @@ describe('the effort', () => {
     st.addSession({ ref: 's1', condition: 'launching' }); st.terms.set('s1', 't1'); rec('s1', { effort: 'low' })
     let r = await door.send('POST', '/api/chats/s1/depth', { depth: 'turbo' })
     assert.deepEqual(r, { status: 400, body: { refusal: { cause: 'depth_unknown', sentence: 'Claude Code’s effort is low, medium, high, xhigh or max.' } } })
-    r = await door.send('POST', '/api/chats/s1/depth', { depth: 'xhigh', confirmSwitch: true })
+    r = await door.send('POST', '/api/chats/s1/depth', { depth: 'xhigh', okToSwitch: true })
     assert.equal(r.status, 200)
     assert.deepEqual(r.body, { depth: 'xhigh', chat: st.host.sessionView('s1'), takesEffect: 'following_round' })
     assert.deepEqual(st.called('typeAsking')[0], ['t1', 'effort', '/effort xhigh', true])

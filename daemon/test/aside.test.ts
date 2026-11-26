@@ -13,7 +13,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'hn-aside-'))
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-const { menuWords, panelOf, readAside, reflow } = await import('../src/aside.ts')
+const { menuWords, panelOf, readAside, reflow, askAside, ASIDE_MAX } = await import('../src/aside.ts')
 const { menuOf } = await import('../src/term-link.ts')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
@@ -169,4 +169,8 @@ test('menuWords: a secret in a menu’s title, the line that asks or a choice ne
   assert.ok(!JSON.stringify(words).includes(TOKEN.slice(0, 12)), 'not even the part before a cut')
   assert.match(words.title, /^Deploy with --token •••/)
   assert.equal(words.options[1], 'No')
+})
+
+test('a side question past its length is refused question_overlong (batch wire-last)', async () => {
+  await assert.rejects(askAside('no-such-session', 'a '.repeat(ASIDE_MAX)), (e: { status?: number; code?: string }) => e.status === 400 && e.code === 'question_overlong')
 })

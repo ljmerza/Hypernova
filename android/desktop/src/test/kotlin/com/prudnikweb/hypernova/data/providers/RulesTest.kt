@@ -100,8 +100,8 @@ class RulesTest {
         assertEquals(EditorPart.Name, editorPartFor("handle_wrong"))
         assertEquals(EditorPart.Address, editorPartFor("address_wrong"))
         assertEquals(EditorPart.Address, editorPartFor("address_not_safe"))
-        assertEquals(EditorPart.Address, editorPartFor("missing_url"))
-        assertEquals(EditorPart.Key, editorPartFor("bad_key_format"))
+        assertEquals(EditorPart.Address, editorPartFor("endpoint_missing"))
+        assertEquals(EditorPart.Key, editorPartFor("key_shape_wrong"))
         assertEquals(EditorPart.Elsewhere, editorPartFor("something_else"))
         assertEquals(EditorPart.Elsewhere, editorPartFor(""))
         assertEquals(EditorPart.Elsewhere, editorPartFor(null))
@@ -112,6 +112,14 @@ class RulesTest {
         assertEquals(EditorPart.Elsewhere, editorPartFor("bad_name"))
         assertEquals(EditorPart.Elsewhere, editorPartFor("bad_url"))
         assertEquals(EditorPart.Elsewhere, editorPartFor("insecure_url"))
+    }
+
+    @Test
+    fun wireLastRefusalCodes() {
+        assertEquals(EditorPart.Address, editorPartFor("endpoint_missing"))
+        assertEquals(EditorPart.Key, editorPartFor("key_shape_wrong"))
+        assertEquals(EditorPart.Elsewhere, editorPartFor("missing_url"))
+        assertEquals(EditorPart.Elsewhere, editorPartFor("bad_key_format"))
     }
 
     private fun backend(id: String = "b", kind: BackendKind = BackendKind.OpenRouter) =

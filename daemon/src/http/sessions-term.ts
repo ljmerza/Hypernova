@@ -151,23 +151,23 @@ async function claudeMode(host: SessionsHost, call: Call, rec: SessionRec, term:
     return refuse(409, code, words)
   }
   const bypass = mode === 'bypassPermissions'
-  // `mode_unavailable` and `terminal_mode` have no row in the table: kept (NOTES.md, "Not in the table").
+  // `mode_unavailable` → `ask_mode_not_offered` and `terminal_mode` → `runs_in_tty` (batch wire-last, Change 5).
   if (jobUnopened) throw refused('tty_occupied', W.jobUnopened)
   if (term) {
     // Never press keys into a terminal that shows another session.
     if (host.attachDrifted(term, id)) throw refused('tty_occupied', W.drifted)
-    if (bypass && host.getSession(id)?.canSkipAsking === false) throw refused('mode_unavailable', W.noBypass)
+    if (bypass && host.getSession(id)?.canSkipAsking === false) throw refused('ask_mode_not_offered', W.noBypass)
     const r = await host.switchTermMode(term, mode)
     if (!r.ok) {
       if (r.reason === 'no_input') throw refused('dialog_open', W.waitingMode)
-      if (r.reason === 'unavailable') throw refused('mode_unavailable', bypass ? W.noBypass : W.modeUnavailable)
+      if (r.reason === 'unavailable') throw refused('ask_mode_not_offered', bypass ? W.noBypass : W.modeUnavailable)
       throw refused('tty_occupied', W.terminalBusy)
     }
     host.upsertSession(id, { askMode: typeof r.mode === 'string' && r.mode !== '' ? r.mode : mode })
     answer(call.res, 200, { chat: host.sessionView(id) })
     return
   }
-  if (!host.isSdk(id)) throw refused('terminal_mode', W.terminalMode)
+  if (!host.isSdk(id)) throw refused('runs_in_tty', W.terminalMode)
   const applies = await host.setRunMode(id, mode)
   answer(call.res, 200, { chat: host.sessionView(id), takesEffect: applies })
 }
@@ -176,8 +176,8 @@ async function claudeMode(host: SessionsHost, call: Call, rec: SessionRec, term:
 
 export type MenuVerb = 'rename' | 'stop' | 'respawn' | 'restart' | 'delete'
 
-/** At rest, in the wire's `Session.state` words (idle → resting, ended → over; `error` has no row and stays). */
-const AT_REST: ReadonlySet<string> = new Set(['resting', 'over', 'error'])
+/** At rest, in the wire's `Session.state` words (idle → resting, ended → over, error → broke). */
+const AT_REST: ReadonlySet<string> = new Set(['resting', 'over', 'broke'])
 
 export async function sessionMenu(host: SessionsHost, call: Call, id: string, verb: MenuVerb): Promise<void> {
   const rec = host.getSession(id)
@@ -237,9 +237,9 @@ async function rename(host: SessionsHost, call: Call, rec: SessionRec, job: stri
   const name = cleanName(body.handle)
   if (name === '') throw refuse(400, 'handle_wrong', W.badName)
   if (codex) {
-    const kept = await host.renameCodex(id, name)
-    // `kept` has no row in the table: kept (NOTES.md, "Not in the table").
-    answer(call.res, 200, { chat: host.sessionView(id), kept })
+    // Whether Codex saved the new name: `kept` → `persisted` (batch wire-last, Change 5).
+    const persisted = await host.renameCodex(id, name)
+    answer(call.res, 200, { chat: host.sessionView(id), persisted })
     return
   }
   if (host.isSdk(id)) throw refuse(409, 'tty_missing', W.renameNoTerminal)

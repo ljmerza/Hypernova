@@ -424,7 +424,7 @@ export function rawRead(scopeValue: unknown, folder: string, folderLabel: string
   try {
     cur = readCurrent(file)
   } catch (e) {
-    return { ...base, condition: (e as { code?: string }).code === 'file_is_link' ? 'link' : 'cannot_read', digest: null, content: null, notShown: 0 }
+    return { ...base, condition: (e as { code?: string }).code === 'file_is_link' ? 'points_elsewhere' : 'cannot_read', digest: null, content: null, notShown: 0 }
   }
   if (!cur) return { ...base, condition: 'absent', digest: null, content: '{\n}\n', notShown: 0 }
   if (cur.bytes.length > RAW_MAX) return { ...base, condition: 'too_big', digest: cur.hash, content: null, notShown: 0 }

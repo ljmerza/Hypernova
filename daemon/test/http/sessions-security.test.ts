@@ -8,13 +8,13 @@ beforeEach(async () => { r = await rig() })
 afterEach(async () => { await r.close() })
 
 describe('rule 1: an approval is answered only by a valid decision', () => {
-  test('rule 1: a verdict outside allow/refuse/remember/chat answers nothing', async () => {
-    for (const verdict of [undefined, 'yes', 'ALLOW', 1, null, ['allow'], 'deny', 'always', 'session']) {
+  test('rule 1: a verdict outside grant/refuse/remember/chat answers nothing', async () => {
+    for (const verdict of [undefined, 'yes', 'GRANT', 1, null, ['grant'], 'allow', 'deny', 'always', 'session']) {
       const res = await r.ask('POST', '/api/permits/a1', { body: { verdict }, as: 'phone1' })
-      assert.deepEqual(err(res), { status: 400, code: 'verdict_wrong', message: 'Answer with allow, deny, always or session.' })
+      assert.deepEqual(err(res), { status: 400, code: 'verdict_wrong', message: 'Answer with grant, refuse, remember or chat.' })
     }
     // the old key isn't read
-    assert.equal(err(await r.ask('POST', '/api/permits/a1', { body: { decision: 'allow' }, as: 'phone1' })).code, 'verdict_wrong')
+    assert.equal(err(await r.ask('POST', '/api/permits/a1', { body: { decision: 'grant' }, as: 'phone1' })).code, 'verdict_wrong')
     assert.equal(r.fake.of('answerApproval').length, 0)
     assert.equal(r.fake.of('noteDecision').length, 0)
   })
@@ -40,7 +40,7 @@ describe('rule 1: an approval is answered only by a valid decision', () => {
   })
 
   test('rule 1: by is mac only for the admin token', async () => {
-    await r.ask('POST', '/api/permits/a1', { body: { verdict: 'allow' }, as: 'admin' })
+    await r.ask('POST', '/api/permits/a1', { body: { verdict: 'grant' }, as: 'admin' })
     await r.ask('POST', '/api/permits/a2', { body: { verdict: 'refuse' }, as: 'phone1' })
     await r.ask('POST', '/api/permits/a3', { body: { verdict: 'chat' } })
     assert.deepEqual(r.fake.of('answerApproval').map(a => [a[0], a[2]]), [['a1', 'mac'], ['a2', 'phone'], ['a3', 'phone']])
@@ -51,9 +51,9 @@ describe('rule 1: an approval is answered only by a valid decision', () => {
   test('rule 1: a second answer is 409 settled_already and is not counted', async () => {
     let answered = false
     r.fake.set('answerApproval', () => { if (answered) return false; answered = true; return true })
-    const first = await r.ask('POST', '/api/permits/a1', { body: { verdict: 'allow' }, as: 'phone1' })
+    const first = await r.ask('POST', '/api/permits/a1', { body: { verdict: 'grant' }, as: 'phone1' })
     assert.equal(first.status, 200)
-    const second = await r.ask('POST', '/api/permits/a1', { body: { verdict: 'allow' }, as: 'phone1' })
+    const second = await r.ask('POST', '/api/permits/a1', { body: { verdict: 'grant' }, as: 'phone1' })
     assert.deepEqual(second.body, { refusal: { cause: 'settled_already', sentence: 'This was already answered.' } })
     assert.deepEqual(err(second), { status: 409, code: 'settled_already', message: 'This was already answered.' })
     assert.equal(r.fake.of('noteDecision').length, 1)
@@ -200,7 +200,7 @@ describe('rule 6: never pressed into a terminal that shows another session', () 
     r.fake.addSession({ ref: 's1', canSkipAsking: false })
     r.fake.set('termOf', () => 't1')
     const res = await r.ask('POST', '/api/chats/s1/ask-mode', { body: { askMode: 'bypassPermissions' } })
-    assert.deepEqual(err(res), { status: 409, code: 'mode_unavailable', message: 'This session wasn’t started with “bypass permissions”, so it can’t switch to it.' })
+    assert.deepEqual(err(res), { status: 409, code: 'ask_mode_not_offered', message: 'This session wasn’t started with “bypass permissions”, so it can’t switch to it.' })
     assert.equal(r.fake.of('switchTermMode').length, 0)
     // canSkipAsking missing is not "exactly false": the terminal is asked
     r.fake.sessions.get('s1')!.canSkipAsking = undefined

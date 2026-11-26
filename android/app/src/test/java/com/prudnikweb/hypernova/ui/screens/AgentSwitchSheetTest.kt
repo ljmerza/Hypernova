@@ -51,7 +51,7 @@ class AgentSwitchSheetTest {
     @Test fun theRecentPartIsReadAsItOpensAndSwitchSendsItWithCodexsDefaults() {
         val hub = FeatureHub()
         sheet(hub)
-        assertEquals(listOf("switchPreview(${Samples.MID}, codex, recent)"), hub.calls)
+        assertEquals(listOf("switchPreview(${Samples.MID}, codex, latest)"), hub.calls)
         rule.onNode(hasText("User: fix the parser\nClaude: Trimmed its input.")).assertExists()
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.cx_messages, 2, 2)).assertExists()
         rule.snap("switch_to_codex")
@@ -69,7 +69,7 @@ class AgentSwitchSheetTest {
         rule.onNodeWithText(str(R.string.cx_carry_none)).performClick()
         rule.waitForIdle()
         assertEquals(
-            listOf("switchPreview(${Samples.MID}, codex, recent)", "switchPreview(${Samples.MID}, codex, all)", "switchPreview(${Samples.MID}, codex, none)"),
+            listOf("switchPreview(${Samples.MID}, codex, latest)", "switchPreview(${Samples.MID}, codex, whole)", "switchPreview(${Samples.MID}, codex, nothing)"),
             hub.calls,
         )
     }
@@ -116,7 +116,7 @@ class AgentSwitchSheetTest {
         val hub = FeatureHub()
         hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.MID) it.copy(agent = AgentKind.CODEX, mode = AgentKind.READ_ONLY, model = "gpt-test") else it }
         sheet(hub, to = AgentKind.CLAUDE)
-        assertEquals("switchPreview(${Samples.MID}, claude, recent)", hub.calls.single())
+        assertEquals("switchPreview(${Samples.MID}, claude, latest)", hub.calls.single())
         switchPill().performClick()
         rule.waitForIdle()
         assertEquals("switchAgent(${Samples.MID}, claude, 47, null, null, default)", hub.calls.last())

@@ -268,7 +268,7 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
 private fun rawStateWords(f: RawFile?): String = when {
     f == null -> stringResource(R.string.raw_err)
     f.state == RawFile.MALFORMED -> stringResource(R.string.raw_malformed, f.line ?: 1, f.column ?: 1)
-    f.state == "link" -> stringResource(R.string.raw_link)
+    f.state == "points_elsewhere" -> stringResource(R.string.raw_link)
     f.state == "too_big" -> stringResource(R.string.raw_too_big)
     else -> stringResource(R.string.raw_err)
 }

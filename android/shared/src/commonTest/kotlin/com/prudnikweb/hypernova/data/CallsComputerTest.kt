@@ -103,6 +103,26 @@ class CallsComputerTest {
     }
 
     @Test
+    fun switchPreviewSendsCarryOverInItsNewWords() {
+        val sent = listOf(
+            "recent" to "latest", "all" to "whole", "none" to "nothing",
+            "latest" to "latest", "whole" to "whole", "nothing" to "nothing",
+        )
+        for ((choice, word) in sent) {
+            callsTest { rig ->
+                rig.answer("""{"content":"","turnCount":0,"length":0,"byteCap":1}""")
+                rig.calls.switchPreview("s1", "claude", choice).getOrThrow()
+                val req = rig.take()
+                val sentText = req.body.clone().readUtf8()
+                callsAssertRequest(req, "POST", "/api/chats/s1/move-engine/dry-run", """{"toward":"claude","carryOver":"$word"}""")
+                val body = JSONObject(sentText)
+                assertFalse("$choice: no windowTokens", body.has("windowTokens"))
+                assertFalse("$choice: no context", body.has("context"))
+            }
+        }
+    }
+
+    @Test
     fun switchAgentAppliesTheNewSessionAndGivesItsId() = callsTest { rig ->
         rig.answer("""{"chat":${CallsData.session("s7", "Codex now", ""","engine":"codex"""")}}""")
         assertEquals("s7", rig.calls.switchAgent("s1", "codex", "go", null, "high", null).getOrThrow())

@@ -239,7 +239,7 @@ class WidgetSyncTest {
         z2.ok("POST", "/api/permits/a1")
         tap(Taps.answer(r, allow = true))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("allow", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
+        assertEquals("grant", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         // Its Deny and Allow go once the computer has it, before its word arrives (drawn at once, past
         // the gap); the session still waits on the owner until the computer says otherwise.
         until("the approval gone") { shown.groups.single().rows.none { it.askId == "a1" } }

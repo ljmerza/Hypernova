@@ -375,7 +375,7 @@ class FileViewTest {
 
     @Test
     fun reallyAFolder() {
-        show("/p/src", { Result.failure(refused("is_dir")) })
+        show("/p/src", { Result.failure(refused("folder_not_file")) })
         rule.onNodeWithText("This turned out to be a folder").assertExists()
         rule.onNodeWithText("View as folder").performClick()
         assertEquals(listOf("/p/src"), openedOther)
@@ -383,8 +383,22 @@ class FileViewTest {
 
     @Test
     fun reallyAFolderWithNoWayToOpenIt() {
-        show("/p/src", { Result.failure(refused("is_dir")) }, onOpenOther = null)
+        show("/p/src", { Result.failure(refused("folder_not_file")) }, onOpenOther = null)
         rule.onNodeWithText("View as folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun oldFolderCodeIsUnknown() {
+        show("/p/src", { Result.failure(refused("is_dir", 400, message = "Old folder kind")) })
+        rule.onNodeWithText("This turned out to be a folder").assertDoesNotExist()
+        rule.onNodeWithText("View as folder").assertDoesNotExist()
+        rule.onNodeWithText("Old folder kind").assertExists()
+    }
+
+    @Test
+    fun newCodesInTheViewer() {
+        show("/p/.env", { Result.failure(refused("opening_refused", 403)) })
+        rule.onNodeWithText("No permission to read this").assertExists()
     }
 
     @Test

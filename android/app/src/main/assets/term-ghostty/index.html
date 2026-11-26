@@ -238,7 +238,8 @@
       case 'tty.screen':
         // RIS: the screen, the history and the modes back to how they start.
         write('\x1bc\x1b[3J')
-        write(typeof m.data === 'string' ? m.data : '')
+        // Change 4: the screen is in `contents`; a screen with only the old `data` is empty.
+        write(typeof m.contents === 'string' ? m.contents : '')
         fresh()
         break
       case 'tty.opened':

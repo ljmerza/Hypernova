@@ -151,8 +151,8 @@ test('ask-mode: the terminal’s refusals, each logged with only the id’s star
   r.fake.set('termOf', () => 't1')
   const cases: [string | undefined, string, unknown][] = [
     ['no_input', 'acceptEdits', { status: 409, code: 'dialog_open', message: 'Claude is showing something in the terminal. Answer it first, then change the mode.' }],
-    ['unavailable', 'bypassPermissions', { status: 409, code: 'mode_unavailable', message: BYPASS }],
-    ['unavailable', 'auto', { status: 409, code: 'mode_unavailable', message: 'This session can’t switch to that mode.' }],
+    ['unavailable', 'bypassPermissions', { status: 409, code: 'ask_mode_not_offered', message: BYPASS }],
+    ['unavailable', 'auto', { status: 409, code: 'ask_mode_not_offered', message: 'This session can’t switch to that mode.' }],
     ['timeout', 'plan', BUSY],
     [undefined, 'plan', BUSY],
   ]
@@ -164,10 +164,10 @@ test('ask-mode: the terminal’s refusals, each logged with only the id’s star
   assert.equal(r.fake.of('upsertSession').length, 0)
 })
 
-test('ask-mode: no terminal and not the server’s run is terminal_mode; the server’s run applies', async () => {
+test('ask-mode: no terminal and not the server’s run is runs_in_tty; the server’s run applies', async () => {
   r.fake.addSession({ ref: 's1' })
-  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/ask-mode', { body: { askMode: 'plan' } })), { status: 409, code: 'terminal_mode', message: 'Change the mode in the terminal: Shift+Tab cycles through them.' })
-  assert.deepEqual(r.fake.of('log'), [['mode change refused', 's1', 'plan', 'terminal_mode']])
+  assert.deepEqual(err(await r.ask('POST', '/api/chats/s1/ask-mode', { body: { askMode: 'plan' } })), { status: 409, code: 'runs_in_tty', message: 'Change the mode in the terminal: Shift+Tab cycles through them.' })
+  assert.deepEqual(r.fake.of('log'), [['mode change refused', 's1', 'plan', 'runs_in_tty']])
   r.fake.set('isSdk', () => true)
   r.fake.set('setRunMode', async () => 'next_turn')
   const ok = await r.ask('POST', '/api/chats/s1/ask-mode', { body: { askMode: 'plan' } })

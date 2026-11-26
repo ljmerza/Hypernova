@@ -148,7 +148,7 @@ fun canSendNow(item: WaitingItem): Boolean = when (item.status) {
     LaterStatus.Waiting, LaterStatus.Ready -> true
     LaterStatus.Held, LaterStatus.Failed -> when (item.why) {
         LaterWhy.FolderGone -> false
-        // A new-session item has no session to lose, so session_gone doesn't stop it.
+        // A new-session item has no session to lose, so chat_gone (SessionGone) doesn't stop it.
         LaterWhy.SessionGone -> item.isNewSession
         else -> true
     }

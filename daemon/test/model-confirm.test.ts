@@ -113,7 +113,7 @@ test('POST …/model on a shared terminal where Claude Code asks: answered "No, 
   assert.equal(store.getManaged(id)?.model, null)
 
   // The owner says Switch: the same request, confirmed.
-  const yes = await post(`/api/chats/${id}/llm`, { llm: 'opus', confirmSwitch: true })
+  const yes = await post(`/api/chats/${id}/llm`, { llm: 'opus', okToSwitch: true })
   assert.equal(yes.status, 200, JSON.stringify(yes.json))
   assert.deepEqual(answers(), ['no opus', 'yes opus'])
   assert.deepEqual([yes.json.llm, yes.json.chat.llm, store.getManaged(id)?.model], ['claude-opus-5-5', 'claude-opus-5-5', 'opus'])
@@ -168,7 +168,7 @@ test('POST …/effort on a shared terminal where Claude Code asks: answered "No,
   assert.equal(hub.getSession(id)!.depth, 'high')
   assert.equal(store.getManaged(id)?.effort, 'high')
 
-  const yes = await post(`/api/chats/${id}/depth`, { depth: 'low', confirmSwitch: true })
+  const yes = await post(`/api/chats/${id}/depth`, { depth: 'low', okToSwitch: true })
   assert.equal(yes.status, 200, JSON.stringify(yes.json))
   assert.deepEqual(answers(), ['no effort:low', 'yes effort:low'])
   assert.deepEqual([yes.json.depth, yes.json.chat.depth, store.getManaged(id)?.effort], ['low', 'low', 'low'])

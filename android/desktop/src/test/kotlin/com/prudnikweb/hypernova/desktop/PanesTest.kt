@@ -188,7 +188,7 @@ class PanesTest {
         inPane("$ $command").assertIsDisplayed()
         inPane(Ui.allow.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("allow", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
+        assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
         assertEquals("the other one's still waiting", 0, d.count("POST", "/api/permits/a4"))
     }
 
@@ -520,7 +520,7 @@ class PanesTest {
         inPane(Ui.allow.text()).assertIsFocused()
         key(Key.Enter)
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("allow", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
+        assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
     }
 
     @Test fun theArrowsStillWorkAfterAnAnswerTookThePillsAway() = runDesktopComposeUiTest(1200, 800) {

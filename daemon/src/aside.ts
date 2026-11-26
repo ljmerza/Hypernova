@@ -96,7 +96,7 @@ function keptOf(id: string): Kept | null {
  * Ask session [id] `/btw <question>`: typed into its shared terminal at once, whether Claude works
  * or not (never held, never queued: that's the point of it), never a fork or a resume. Resolves
  * once it's typed, with the aside `asking`; its answer is read off the screen after that.
- * Throws [AsideError]: 400 `empty`, `too_long`; 404 `no_session`; 409 `unsupported_for_agent`
+ * Throws [AsideError]: 400 `nothing_given`, `question_overlong`; 404 `no_session`; 409 `unsupported_for_agent`
  * (Codex), `asking` (the last one is still being answered), `needs_answer`, `no_terminal`,
  * `terminal_busy` (no `claude attach`, or a holder that shows another session), and the prompt
  * route's `waiting`, `typing` (with `pending`), `starting`, `not_sent`.
@@ -104,7 +104,7 @@ function keptOf(id: string): Kept | null {
 async function ask(id: string, question: string, o: { answerMs?: number; pollMs?: number } = {}): Promise<Kept> {
   const q = question.replace(/\s+/g, ' ').trim()
   if (!q) throw new AsideError(400, 'nothing_given', 'Write a question first.')
-  if (q.length > ASIDE_MAX) throw new AsideError(400, 'too_long', 'That’s too long for a side question.')
+  if (q.length > ASIDE_MAX) throw new AsideError(400, 'question_overlong', 'That’s too long for a side question.')
   const rec = getSession(id)
   if (!rec) throw new AsideError(404, 'chat_missing', 'That session no longer exists.')
   if (isCodex(id)) throw new AsideError(409, 'engine_cannot', 'Codex sessions can’t do this.')

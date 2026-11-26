@@ -282,8 +282,8 @@ export function openPairing(host: PairingHost): Pairing {
 
     const token = host.randomToken(32)
     const deviceId = host.randomToken(8)
-    // `client` has no row in the wire's table, so it keeps its name (NOTES.md, "Not in the table").
-    const client = typeof body.client === 'string' && CLIENT_RE.test(body.client) ? body.client : undefined
+    // The body's `appKind` (wire row `client` → `appKind`); the device record keeps `client`. An old `client` is not read.
+    const client = typeof body.appKind === 'string' && CLIENT_RE.test(body.appKind) ? body.appKind : undefined
     const appVersion = typeof body.appRelease === 'string' ? cut(body.appRelease, 40) : undefined
     const installId = typeof body.appCopyRef === 'string' && INSTALL_ID_RE.test(body.appCopyRef) ? body.appCopyRef : undefined
 

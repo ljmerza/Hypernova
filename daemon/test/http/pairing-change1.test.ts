@@ -17,7 +17,7 @@ test('change 1: pairing with a body in the new names pairs and answers in the ne
   try {
     const { code } = await s.p.startPairing()
     const r = await call(s.port, 'POST', '/api/link-phone', {
-      body: { passcode: code, phoneName: 'Pixel of Ana', llm: 'Pixel 9', appRelease: '1.2.3', client: 'android', appCopyRef: 'abcdEFGH_-12' },
+      body: { passcode: code, phoneName: 'Pixel of Ana', llm: 'Pixel 9', appRelease: '1.2.3', appKind: 'android', appCopyRef: 'abcdEFGH_-12' },
     })
     assert.equal(r.status, 200)
     // The shape of wire/after/rest-pair.json, exactly.

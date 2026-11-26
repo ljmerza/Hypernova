@@ -654,8 +654,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       : options.find(x => x.setTo === wanted || x.llm === wanted)
     if (!opt) throw refuse(400, 'llm_unknown', providerNoModel(provider.handle))
     const free = !!opt.cost && opt.cost.input === 0 && opt.cost.output === 0
-    // `okToPay` is the model body's row for `confirmPaid`; `paid` has no row and keeps its name.
-    if (provider.ref !== 'anthropic' && !free && b.okToPay !== true && b.paid !== true) {
+    // `okToPay` is the model body's row for `confirmPaid`, and since Change 7 for `paid` too: the one yes.
+    if (provider.ref !== 'anthropic' && !free && b.okToPay !== true) {
       throw refuse(409, 'paid_needs_ok', confirmPaid(provider.handle))
     }
     // 4.
@@ -670,7 +670,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     let applies: Applies
     guardTerm(id, term, agentsJob)
     if (term) {
-      await typeChange(id, term, 'model', `/model ${value ?? 'default'}`, b.confirmSwitch === true)
+      await typeChange(id, term, 'model', `/model ${value ?? 'default'}`, b.okToSwitch === true)
       keep()
       applies = appliesByState(id)
     } else if (host.isSdk(id)) {
@@ -968,8 +968,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     }
     if (raw.trim() === '' && files.length === 0) throw refuse(400, 'nothing_given', W.empty)
     const text = host.withAttachments(raw.trim(), files)
-    // The say body's `sendRef` (Change 4); the proceed body has no row for it and keeps `clientId`.
-    const clientId = validClientId(kind === 'prompt' ? body.sendRef : body.clientId)
+    // Both bodies name the send `sendRef` (the say body since Change 4, the proceed body since Change 7).
+    const clientId = validClientId(body.sendRef)
     const replace = body.overwrite === true
     const hold = body.park === true
     const r: Sent = await dedupSend<Sent>(id, clientId, async () => {
@@ -1017,8 +1017,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       answer(call.res, 200, { llm: r.model, chat: r.session, takesEffect: WIRE_APPLIES[r.applies] ?? r.applies })
       return
     }
-    // `confirmSwitch` has no row in the effort body: it keeps its name.
-    const r = await setEffort(id, body.depth, body.confirmSwitch === true, term ?? null, job)
+    // The effort body's yes to Claude Code's question is `okToSwitch` (Change 7).
+    const r = await setEffort(id, body.depth, body.okToSwitch === true, term ?? null, job)
     answer(call.res, 200, { depth: r.effort, chat: r.session, takesEffect: WIRE_APPLIES[r.applies] ?? r.applies })
   }
 

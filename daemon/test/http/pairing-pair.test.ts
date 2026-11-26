@@ -7,7 +7,7 @@ test('pairing: a live code pairs, adds the device, says so and answers secret, p
   const s = await scene()
   try {
     const { code } = await s.p.startPairing()
-    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, phoneName: 'Pixel of Ana', llm: 'Pixel 9', appRelease: '1.2.3', client: 'android', appCopyRef: 'abcdEFGH_-12' } })
+    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, phoneName: 'Pixel of Ana', llm: 'Pixel 9', appRelease: '1.2.3', appKind: 'android', appCopyRef: 'abcdEFGH_-12' } })
     assert.equal(r.status, 200)
     assert.deepEqual(Object.keys(r.json).sort(), ['computer', 'phoneRef', 'secret'])
     assert.match(r.json.secret, /^[A-Za-z0-9_-]{43}$/) // randomToken(32)
@@ -147,7 +147,7 @@ test('rule 5: the same install replaces its old device (same installId and clien
     const noInstall = { id: 'old4', name: 'P', model: '', createdAt: 1, lastSeenAt: 1, client: 'android' }
     s.h.devices.push(old, otherClient, otherInstall, noInstall)
     const { code } = await s.p.startPairing()
-    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client: 'android', appCopyRef: 'install-0001', phoneName: 'N', llm: 'M' } })
+    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: 'android', appCopyRef: 'install-0001', phoneName: 'N', llm: 'M' } })
     assert.equal(r.status, 200)
     assert.deepEqual(s.h.removed, ['old1'])
     assert.deepEqual(s.h.forgotten, ['old1'])
@@ -168,11 +168,11 @@ test('rule 5: absent client equals absent client; different client, installId or
     assert.equal(s.h.devices.length, 2)
 
     ;({ code } = await s.p.startPairing())
-    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client: 'desktop', appCopyRef: 'same-install' } })
+    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: 'desktop', appCopyRef: 'same-install' } })
     ;({ code } = await s.p.startPairing())
-    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client: 'android', appCopyRef: 'another-install' } })
+    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: 'android', appCopyRef: 'another-install' } })
     ;({ code } = await s.p.startPairing())
-    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client: 'android' } })
+    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: 'android' } })
     assert.deepEqual(s.h.removed, ['a'])
     assert.equal(s.h.devices.length, 5)
   } finally { await s.done() }
@@ -190,11 +190,11 @@ test('rule 5: an installId of a bad shape is ignored; a client of a bad shape is
     assert.deepEqual(s.h.removed, [])
     for (const client of ['Android', '1abc', 'a'.repeat(25), 'an_droid', 7]) {
       const { code } = await s.p.startPairing()
-      await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client } })
+      await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: client } })
       assert.ok(!('client' in s.h.devices.at(-1)!), String(client))
     }
     const { code } = await s.p.startPairing()
-    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, client: 'a'.repeat(24), appCopyRef: 'y'.repeat(64) } })
+    await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code, appKind: 'a'.repeat(24), appCopyRef: 'y'.repeat(64) } })
     assert.equal(s.h.devices.at(-1)!.client, 'a'.repeat(24))
     assert.equal(s.h.devices.at(-1)!.installId, 'y'.repeat(64))
   } finally { await s.done() }

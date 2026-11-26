@@ -226,7 +226,7 @@ class HubCalls(
 
     suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean = false): Result<Boolean> =
         act(Str.err_effort, { SwitchAsked.of(it) }) {
-            val answer = api.post(sessionPath(sessionId, "/depth"), JSONObject().put("depth", effort).putOn("confirmSwitch", confirmSwitch))
+            val answer = api.post(sessionPath(sessionId, "/depth"), JSONObject().put("depth", effort).putOn("okToSwitch", confirmSwitch))
             state.sessionFrom(answer)
             answer.applies() == NEXT_TURN
         }
@@ -236,7 +236,7 @@ class HubCalls(
         try {
             val answer = api.post(
                 sessionPath(sessionId, "/llm"),
-                body("llm" to model).putOn("okToPay", confirmPaid).putOn("confirmSwitch", confirmSwitch),
+                body("llm" to model).putOn("okToPay", confirmPaid).putOn("okToSwitch", confirmSwitch),
             )
             val now = modelNow(sessionId, answer, model)
             val applies = answer.applies()
@@ -490,7 +490,7 @@ class HubCalls(
     }
 
     suspend fun switchPreview(sessionId: String, to: String, context: String): Result<SwitchPreview> = act(Str.cx_err_preview) {
-        CodexWire.preview(api.post(sessionPath(sessionId, "/move-engine/dry-run"), JSONObject().put("toward", to).put("windowTokens", context)))
+        CodexWire.preview(api.post(sessionPath(sessionId, "/move-engine/dry-run"), JSONObject().put("toward", to).put("carryOver", carryOverWord(context))))
     }
 
     suspend fun switchAgent(sessionId: String, to: String, text: String, model: String?, effort: String?, mode: String?): Result<String> =
@@ -777,9 +777,13 @@ class HubCalls(
         /** `takesEffect`: the change starts when the session is resumed (no row in the mapping: kept). */
         const val ON_RESUME = "on_resume"
         /** `ApprovalAnswer.verdict` words. */
-        const val ALLOW = "allow"
+        const val ALLOW = "grant"
         const val ALWAYS = "remember"
         const val SESSION = "chat"
         const val DENY = "refuse"
+
+        /** The preview body's `carryOver`: an old word (`recent`, `all`, `none`) goes out as its new one; anything else as is. */
+        private val CARRY_OVER = mapOf("recent" to "latest", "all" to "whole", "none" to "nothing")
+        fun carryOverWord(choice: String): String = CARRY_OVER[choice] ?: choice
     }
 }

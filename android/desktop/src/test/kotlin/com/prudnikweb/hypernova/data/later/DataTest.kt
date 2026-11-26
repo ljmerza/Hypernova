@@ -41,8 +41,8 @@ class ParseTest {
     @Test
     fun parsesEveryKindOfWhen() {
         val json = "[" + listOf(
-            el("queued_up", null, """{"category":"idle"}"""),
-            el("queued_up", null, """{"category":"limit"}"""),
+            el("queued_up", null, """{"category":"resting"}"""),
+            el("queued_up", null, """{"category":"cap_hit"}"""),
             el("queued_up", null, """{"category":"once","moment":1762164000000}"""),
             el("queued_up", null, """{"category":"weekly","weekPattern":[1,2,3,4,5],"clock":"09:30"}"""),
         ).joinToString(",") + "]"
@@ -61,12 +61,12 @@ class ParseTest {
     @Test
     fun parsesEveryStatusAndReason() {
         val cases = listOf(
-            "queued_up" to null, "due" to null, "sent" to null,
-            "held" to "needs_person", "held" to "limited", "held" to "missed",
-            "held" to "repeat_stopped", "held" to "unknown_delivery",
-            "failed" to "session_gone", "failed" to "delivery_failed",
+            "queued_up" to null, "due" to null, "delivered" to null,
+            "stalled" to "needs_person", "stalled" to "capped", "stalled" to "lapsed",
+            "stalled" to "repeat_stopped", "stalled" to "unknown_delivery",
+            "broke" to "chat_gone", "broke" to "delivery_failed",
         )
-        val json = cases.joinToString(",", "[", "]") { (s, w) -> el(s, w, """{"category":"idle"}""") }
+        val json = cases.joinToString(",", "[", "]") { (s, w) -> el(s, w, """{"category":"resting"}""") }
         val items = parseWaitingItems(json)
         assertEquals(cases.size, items.size)
         cases.zip(items).forEach { (case, it) ->
@@ -78,7 +78,7 @@ class ParseTest {
     @Test
     fun readsEveryField() {
         val json = """[{"ref":"x","chatRef":"s9","content":"Hello\nthere","schedule":{"category":"once","moment":5},
-            "progress":"held","because":"repeat_stopped","madeTime":1,"revisedTime":2,"dueTime":3,
+            "progress":"stalled","because":"repeat_stopped","madeTime":1,"revisedTime":2,"dueTime":3,
             "deliveredTime":4,"timesSent":6,"failuresInARow":3}]"""
         val it = parseWaitingItems(json).single()
         assertEquals(
@@ -89,12 +89,12 @@ class ParseTest {
 
     @Test
     fun skipsBadElements() {
-        val good = el("queued_up", null, """{"category":"idle"}""")
+        val good = el("queued_up", null, """{"category":"resting"}""")
         val json = "[" + listOf(
             "42",
             "null",
             """{"ref":"no-when","chatRef":"s","content":"t","progress":"queued_up"}""",
-            el("bogus", null, """{"category":"idle"}"""),
+            el("bogus", null, """{"category":"resting"}"""),
             el("queued_up", null, """{"category":"soon"}"""),
             el("queued_up", null, """{"category":"once"}"""),
             el("queued_up", null, """{"category":"once","moment":"tomorrow"}"""),
@@ -102,7 +102,7 @@ class ParseTest {
             el("queued_up", null, """{"category":"weekly","weekPattern":[],"clock":"09:00"}"""),
             el("queued_up", null, """{"category":"weekly","weekPattern":[1],"clock":"25:00"}"""),
             el("queued_up", null, """{"category":"weekly","weekPattern":[1],"clock":"9am"}"""),
-            """{"ref":5,"chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"queued_up"}""",
+            """{"ref":5,"chatRef":"s","content":"t","schedule":{"category":"resting"},"progress":"queued_up"}""",
             good,
         ).joinToString(",") + "]"
         val items = parseWaitingItems(json)
@@ -112,7 +112,7 @@ class ParseTest {
 
     @Test
     fun unknownReasonIsKeptAsNull() {
-        val items = parseWaitingItems("[" + el("held", "something_new", """{"category":"idle"}""") + "]")
+        val items = parseWaitingItems("[" + el("stalled", "something_new", """{"category":"resting"}""") + "]")
         assertNull(items.single().why)
     }
 
@@ -133,13 +133,13 @@ class ToJsonTest {
     @Test
     fun idle() {
         val o = obj(SendWhen.WhenFinished)
-        assertEquals("idle", o.getString("category")); assertEquals(1, o.length())
+        assertEquals("resting", o.getString("category")); assertEquals(1, o.length())
     }
 
     @Test
     fun limit() {
         val o = obj(SendWhen.WhenLimitResets)
-        assertEquals("limit", o.getString("category")); assertEquals(1, o.length())
+        assertEquals("cap_hit", o.getString("category")); assertEquals(1, o.length())
     }
 
     @Test

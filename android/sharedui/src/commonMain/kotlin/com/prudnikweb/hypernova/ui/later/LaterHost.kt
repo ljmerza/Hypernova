@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.data.Hub
@@ -99,6 +100,13 @@ internal fun rememberWaitingLater(hub: Hub, sessionId: String): List<WaitingItem
 }
 
 /** Each message's files, by its id, from the server's `documents`. The words and times are the controls' own parser's ([parseWaitingItems]). */
+/**
+ * The account's limit that holds a new session back now: one the account is resting under, not a model's own (the
+ * server's window "llm_window": another model can start) and not one paid on credits. Null when none holds.
+ */
+internal fun limitThatHolds(account: Account, now: Long): Account.Limit? =
+    account.resting(now)?.takeIf { it.window != "llm_window" && !it.usingCredits }
+
 fun parseLaterFiles(json: String): Map<String, List<Attachment>> = try {
     val items = JSONArray(json)
     buildMap {
@@ -299,7 +307,7 @@ fun StartLaterSheet(hub: Hub, post: suspend (String) -> Result<Unit>, onSent: ()
     val scope = LocalAppScope.current
     var refused by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
-    val limit = hub.account.resting(now)?.takeIf { it.window != "model" && !it.usingCredits }
+    val limit = limitThatHolds(hub.account, now)
     GlassSheet(LaterWords.startLater(), onDismiss) {
         LaterTimes {
             LaterRefusal(refused)
@@ -371,7 +379,7 @@ fun ScheduledBody(
             else {
                 val session = item.sessionId?.let(h::session)
                 val block = session?.let { activeBlock(h, it) }
-                val limit = if (item.isNewSession) h.account.resting(now)?.takeIf { it.window != "model" && !it.usingCredits } else null
+                val limit = if (item.isNewSession) limitThatHolds(h.account, now) else null
                 LaterItemSheet(
                     h, item, filesByHub.first { it.first === h }.second[id].orEmpty(),
                     sessionBusy = session != null && (session.state == SessionState.Working || h.sending(session.id)),

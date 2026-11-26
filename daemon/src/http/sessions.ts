@@ -267,9 +267,10 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
       const body = obj(await call.body())
       const to = body.toward
       if (to !== 'claude' && to !== 'codex') throw refuse(400, 'unknown_engine', W.badSwitchAgent)
-      const context = body.windowTokens === undefined ? 'recent' : body.windowTokens
-      if (context !== 'recent' && context !== 'all' && context !== 'none') throw refuse(400, 'window_size_wrong', W.badContext)
-      send(await host.previewSwitch(id, to, context))
+      // The wire's `carryOver` words (was `windowTokens`, Change 5); previewSwitch gets the old words, as before.
+      const word = body.carryOver === undefined ? 'latest' : body.carryOver
+      if (typeof word !== 'string' || !Object.hasOwn(CARRY_OVER, word)) throw refuse(400, 'carry_over_wrong', W.badContext)
+      send(await host.previewSwitch(id, to, CARRY_OVER[word]!))
       return true
     }
     case '/move-engine':
@@ -418,19 +419,25 @@ async function permissions(host: SessionsHost, call: Call, id: string): Promise<
   answer(call.res, 200, { rulesInForce: { ...r, settingFiles } })
 }
 
+/** The carry-over preview's `carryOver` words (the `switch/preview body.context` value rows) → previewSwitch's words. */
+const CARRY_OVER: Readonly<Record<string, string>> = { latest: 'recent', whole: 'all', nothing: 'none' }
+
 // ---- Approvals ----
 
-/** The verdicts in the wire's words (`ApprovalAnswer.decision` rows: deny → refuse, always → remember, session → chat). */
-const VERDICTS: ReadonlySet<string> = new Set(['allow', 'refuse', 'remember', 'chat'])
+/**
+ * The verdicts in the wire's words (`ApprovalAnswer.decision` rows: allow → grant, deny → refuse, always → remember,
+ * session → chat), and the word the host gets for each: `grant` reaches it as `allow` (Change 5).
+ */
+const VERDICTS: Readonly<Record<string, ApprovalAnswer['verdict']>> = { grant: 'allow', refuse: 'refuse', remember: 'remember', chat: 'chat' }
 /** A malformed Always choice's codes (the approvals piece's), and the wire's code for each. */
 const CHOICE_CODES: Readonly<Record<string, string>> = { bad_scope: 'bad_scope', bad_rule: 'rule_unreadable', rule_unreadable: 'rule_unreadable' }
 
 async function approve(host: SessionsHost, call: Call, id: string): Promise<void> {
   const body = obj(await call.body())
   const verdict = body.verdict
-  if (typeof verdict !== 'string' || !VERDICTS.has(verdict)) throw refuse(400, 'verdict_wrong', W.badDecision)
+  if (typeof verdict !== 'string' || !Object.hasOwn(VERDICTS, verdict)) throw refuse(400, 'verdict_wrong', W.badDecision)
   const a: ApprovalAnswer = {
-    verdict: verdict as ApprovalAnswer['verdict'],
+    verdict: VERDICTS[verdict]!,
     sentence: body.sentence,
     responses: body.responses,
   }

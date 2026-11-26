@@ -105,7 +105,7 @@ class StateSessionListTest {
         assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "over", "heldUp" to limit)).activity)
         // A provider block with no reset holds; so does a model block with none.
         assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t")))
-        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t")))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t")))
         // Its provider, by name and as itself.
         val providers = arr(StateKit.anthropic(), provider("ds", "DeepSeek", default = "deepseek-v4"))
         val h = StateHarness()
@@ -129,7 +129,7 @@ class StateSessionListTest {
     @Test fun aBlockNoLongerHoldsOnceItsResetPassed() {
         val passed = obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1)
         assertEquals(line("x"), one(session("s", "resting", "heldUp" to passed, "latestWords" to "x")).activity)
-        assertEquals(line("x"), one(session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t", "refillTime" to BASE - 1), "latestWords" to "x")).activity)
+        assertEquals(line("x"), one(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t", "refillTime" to BASE - 1), "latestWords" to "x")).activity)
         // An armed or ready resume still holds.
         assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1, "pickUp" to obj("condition" to "scheduled"))))
         assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1, "pickUp" to obj("condition" to "due"))))
@@ -252,5 +252,43 @@ class StateSessionListTest {
         assertEquals("any pending approval of the session", "3", h.state.approval("b")!!.id)
         assertNull(h.state.approval("c"))
         assertNull("not a stored session", h.state.approval("x"))
+    }
+
+    /**
+     * Change 5: a model's own limit is `llm_capped` on the wire (the host's [Blocked.MODEL]). It holds until its reset
+     * passes, as a limit does, and only then gives way at the next rebuild. The old word `model` is an unknown kind
+     * now, so it holds as any other block does, even past its reset.
+     */
+    @Test fun change5ModelLimitIsLlmCappedAndHeldUntilItsReset() {
+        assertEquals("llm_capped", Wire.session(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t"))).blocked!!.kind)
+        assertEquals(Blocked.MODEL, Wire.session(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t"))).blocked!!.kind)
+
+        // `llm_capped` and a limit behave alike: held before the reset, let go once a rebuild sees it passed.
+        for (kind in listOf("llm_capped", Blocked.LIMIT)) {
+            val h = StateHarness()
+            val s = session("s", "resting", "heldUp" to obj("cause" to kind, "content" to "t", "refillTime" to BASE + 10_000), "latestWords" to "x")
+            h.snap(snapshot(listOf(s)))
+            assertEquals(kind, blockedLine(h, s), h.state.session("s")!!.activity)
+            h.advance(5_000)
+            h.msg("""{"topic":"chat.changed","chat":$s}""")
+            assertEquals(kind, blockedLine(h, s), h.state.session("s")!!.activity)
+            h.slept += 10_000
+            h.msg("""{"topic":"chat.changed","chat":$s}""")
+            assertEquals(kind, line("x"), h.state.session("s")!!.activity)
+        }
+        // An armed resume keeps it held past its reset, as for a limit.
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t", "refillTime" to BASE - 1, "pickUp" to obj("condition" to "scheduled")), "latestWords" to "x"))
+
+        // `model` is no longer a model's limit: an unknown block kind, held even past its reset.
+        val old = session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t", "refillTime" to BASE - 1), "latestWords" to "x")
+        assertTrue(Wire.session(old).blocked!!.kind != Blocked.MODEL)
+        assertBlocked(old)
+        assertTrue(one(old).activity != line("x"))
+        val h = StateHarness()
+        val later = session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t", "refillTime" to BASE + 1000), "latestWords" to "x")
+        h.snap(snapshot(listOf(later)))
+        h.slept += 5_000
+        h.msg("""{"topic":"chat.changed","chat":$later}""")
+        assertEquals(blockedLine(h, later), h.state.session("s")!!.activity)
     }
 }

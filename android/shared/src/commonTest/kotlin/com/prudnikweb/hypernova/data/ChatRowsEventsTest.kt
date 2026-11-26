@@ -46,7 +46,7 @@ class ChatRowsEventsTest {
 
     @Test fun noticeRowsAndTones() {
         assertEquals(Item.Notice("n-1", "careful", Tone.Warn, null, "quota"), one(notice("n-1", "careful", "alert", blocker = "quota")))
-        assertEquals(Tone.Error, (one(notice("n-2", "bad", "error")) as Item.Notice).tone)
+        assertEquals(Tone.Error, (one(notice("n-2", "bad", "broke")) as Item.Notice).tone)
         assertEquals(Tone.Info, (one(notice("n-3", "fyi", "chirpy")) as Item.Notice).tone)
         assertEquals(Tone.Info, (one(notice("n-4", "fyi", "plain")) as Item.Notice).tone)
     }
@@ -93,7 +93,7 @@ class ChatRowsEventsTest {
 
     @Test fun commandOutputFoldedInOrder() {
         val u = user("u-7", command = CommandRun("cost", "", "stock"))
-        val r = rows(listOf(u, notice("n-7a", "first", "plain", command = "u-7"), assistant("a-7", "between"), notice("n-7b", "second", "error", command = "u-7")))
+        val r = rows(listOf(u, notice("n-7a", "first", "plain", command = "u-7"), assistant("a-7", "between"), notice("n-7b", "second", "broke", command = "u-7")))
         assertEquals(listOf("u-7", "a-7"), keys(r))
         assertEquals(
             listOf(CommandOutput("n-7a", "first", Tone.Info), CommandOutput("n-7b", "second", Tone.Error)),

@@ -168,7 +168,7 @@ test('POST /api/backends/try: the order of its refusals and what it checks', asy
     assert.deepEqual(reply.body, err('backend_missing', 'That provider isn’t set up on this Mac.'))
     reply = await r.ask('POST', '/api/backends/try', { token: D, body: { category: 'self_hosted', endpoint: '   ' } })
     assert.equal(reply.status, 400)
-    assert.deepEqual(reply.body, err('missing_url', 'A custom provider needs a base URL.'))
+    assert.deepEqual(reply.body, err('endpoint_missing', 'A custom provider needs a base URL.'))
     reply = await r.ask('POST', '/api/backends/try', { token: D, body: { category: 'self_hosted', endpoint: 'ftp://x' } })
     assert.deepEqual(reply.body, err('bad_url', 'That isn’t an address.'), 'cleanBaseUrl’s refusal passes')
     // Only the wire's words are kinds: the store's `custom` is no kind on the wire.

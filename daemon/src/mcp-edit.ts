@@ -156,7 +156,7 @@ export function formConfig(body: Record<string, unknown>, original: RawConfig | 
     }
   }
   if (body.waitLimit !== undefined && body.waitLimit !== null) {
-    if (typeof body.waitLimit !== 'number' || !Number.isInteger(body.waitLimit) || body.waitLimit < 1000 || body.waitLimit > 86_400_000) refuse('bad_timeout', 'A timeout is at least a second.')
+    if (typeof body.waitLimit !== 'number' || !Number.isInteger(body.waitLimit) || body.waitLimit < 1000 || body.waitLimit > 86_400_000) refuse('wait_limit_wrong', 'A timeout is at least a second.')
     config.timeout = body.waitLimit
   } else if (body.waitLimit === null) delete config.timeout
   if (JSON.stringify(config).length > ENTRY_MAX) refuse('too_big', 'That server’s settings are too long.')

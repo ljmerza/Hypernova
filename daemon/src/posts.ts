@@ -19,10 +19,14 @@ const KEYS: Record<string, string> = {
 /** Event values, by the (reader's) key that holds them. */
 const VALUES: Record<string, Record<string, string>> = {
   kind: { approval: 'permit', notice: 'heads_up', result: 'outcome_text', thinking: 'reasoning', tool: 'call' },
-  resolution: { allow: 'grant', deny: 'refuse', timeout: 'timed_out' },
+  resolution: { allow: 'grant', deny: 'refuse', timeout: 'timed_out', terminal: 'tty' },
   status: { done: 'finished', running: 'in_flight', error: 'broke' },
-  tone: { info: 'plain', warn: 'alert' },
-  blocker: { limit: 'cap_hit' },
+  tone: { info: 'plain', warn: 'alert', error: 'broke' },
+  // A notice's block: the Session.blocked words (batch wire-last); `signed_in` is the fork's own and stays.
+  blocker: {
+    limit: 'cap_hit', model: 'llm_capped', no_credit: 'credit_out', logged_out: 'signed_out',
+    no_subscription: 'plan_absent', on_hold: 'paused_now', provider: 'backend',
+  },
 }
 /** An event's `command` (a slash command it ran): the Command rows. */
 const COMMAND_KEYS: Record<string, string> = { args: 'arguments', kind: 'category', name: 'handle' }

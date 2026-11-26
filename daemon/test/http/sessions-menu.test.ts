@@ -21,7 +21,7 @@ test('menu paths: chat_missing, and other methods aren’t this route’s', asyn
   assert.deepEqual(err(await r.ask('PUT', '/api/chats/none')), UNKNOWN)
 })
 
-test('retitle: the handle cleaned and cut; handle_wrong; Codex keeps; the server’s run; not_open', async () => {
+test('retitle: the handle cleaned and cut; handle_wrong; Codex persisted; the server’s run; not_open', async () => {
   r.fake.addSession({ ref: 's1' })
   const badName = { status: 400, code: 'handle_wrong', message: 'Give it a name.' }
   for (const body of [{}, { handle: '   \n\t ' }, { handle: { a: 1 } }, { name: 'old key' }]) {
@@ -41,7 +41,7 @@ test('retitle: the handle cleaned and cut; handle_wrong; Codex keeps; the server
   assert.deepEqual(r.fake.of('promptSession'), [['s1', `/rename ${want}`, { noFork: true }]])
   r.fake.addSession({ ref: 'cx', backendRef: 'codex' })
   r.fake.set('renameCodex', async () => 'kept-it')
-  assert.deepEqual((await r.ask('POST', '/api/chats/cx/retitle', { body: { handle: 'Codex one' } })).body, { chat: view('cx'), kept: 'kept-it' })
+  assert.deepEqual((await r.ask('POST', '/api/chats/cx/retitle', { body: { handle: 'Codex one' } })).body, { chat: view('cx'), persisted: 'kept-it' })
   assert.deepEqual(r.fake.of('renameCodex'), [['cx', 'Codex one']])
 })
 
@@ -71,7 +71,7 @@ test('Codex end interrupts; Codex DELETE closes its terminal then removes it', a
 })
 
 test('DELETE not a job: at rest, terminal closes first; tty_showing when it doesn’t', async () => {
-  r.fake.addSession({ ref: 's1', condition: 'error', pid: 9 })
+  r.fake.addSession({ ref: 's1', condition: 'broke', pid: 9 })
   r.fake.set('termOf', () => 't1')
   r.fake.set('endTermAndWait', async () => false)
   assert.deepEqual(err(await r.ask('DELETE', '/api/chats/s1')), { status: 409, code: 'tty_showing', message: 'Its terminal didn’t close. Try again, or close it on the server.' })

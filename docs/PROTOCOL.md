@@ -712,7 +712,7 @@ Session = {
                                 // monitorsRunning > 0; your_turn outranks it.
   heldUp: null | {           // what stops Claude replying in this session now (see Account); cleared
                               // by a real reply
-    cause: "cap_hit" | "model" | "credit_out" | "signed_out" | "plan_absent" | "paused_now" | "backend" | "signed_in",
+    cause: "cap_hit" | "llm_capped" | "credit_out" | "signed_out" | "plan_absent" | "paused_now" | "backend" | "signed_in",
                                   // signed_in: the login that stopped it is back and it waits for Continue
                                   // (see After signing in again); only with pickUp.condition "due"
     content: string,             // Claude Code's line without request ids, 200 characters at most
@@ -793,9 +793,9 @@ Event =
        location: string | null,        // the file the tool read or wrote
        graph?: Chart}              // Claude Code's chart tool only, once drawn (Reading transcripts, "Charts");
                                    // absent from an older daemon and on every other tool
-  | {ref, category: "permit", stamp, permitRef, gist, settledAs: null | "grant" | "refuse" | "timed_out" | "terminal"}
+  | {ref, category: "permit", stamp, permitRef, gist, settledAs: null | "grant" | "refuse" | "timed_out" | "tty"}
   | {ref, category: "outcome_text", stamp, success, tookMs, dollars, rounds, trouble: string | null}
-  | {ref, category: "heads_up", stamp, content, mood: "plain" | "alert" | "error",
+  | {ref, category: "heads_up", stamp, content, mood: "plain" | "alert" | "broke",
        slashCall?: string,           // on a command's output: the id of that command's user event
        notDelivered?: Unsent,            // prompts that were queued, then left the queue without reaching Claude
        holdup?: string}           // the kind of API error that stopped Claude, named as Session.heldUp
@@ -897,12 +897,12 @@ Question = { inquiry, chip, pickMany, alternatives: [{caption, about}] }
 
 ```ts
 ApprovalAnswer =
-  | {verdict: "allow" | "refuse" | "remember" | "chat", sentence?: string}
+  | {verdict: "grant" | "refuse" | "remember" | "chat", sentence?: string}
   | {verdict: "remember", reach: "session" | "project" | "everywhere", policies?: string[]}
                               // where the rule goes and, edited, the rules (1 to 20, "Tool" or
                               // "Tool(pattern)", 2000 characters each); no rules: Claude Code's.
                               // No scope: Claude Code's suggestion as it is (see Approvals)
-  | {verdict: "allow", responses: {[questionText]: string}}
+  | {verdict: "grant", responses: {[questionText]: string}}
                               // labels; multi-select joined by ", " (a label with ", " or a quote in it
                               // JSON-quoted, as Claude Code joins them); the Android app sends one for
                               // every question (Claude Code would take fewer)
@@ -1300,7 +1300,7 @@ Account = {
   tier: string | null,          // `claude auth status`'s subscriptionType in lowercase when known: "pro", "max", "team",
                                 // "enterprise", or any other name Claude Code gives
   cap: null | {
-    bucket: "short_window" | "weekly_window" | "model" | "prepaid",
+    bucket: "short_window" | "weekly_window" | "llm_window" | "prepaid",
     caption: string,              // Claude Code's own words: "session limit", "weekly limit", "Opus limit"
     refillTime: number | null,    // epoch ms
     wakeTime: number | null,  // the time Claude Code resumes on its own
@@ -1868,7 +1868,7 @@ RawFile = {
   directories: McpFolder[],
   place,                    // in words, a folder by its base name
   maskText,              // "<hidden on the server>"
-  condition: "fine" | "absent" | "malformed" | "link" | "cannot_read" | "too_big",
+  condition: "fine" | "absent" | "malformed" | "points_elsewhere" | "cannot_read" | "too_big",
   digest: string | null,      // what a save sends back as `expected`
   content: string | null,      // null unless ok or missing; missing: an empty object
   notShown: number,           // how many places were kept back
@@ -1922,7 +1922,7 @@ EnvList = {
   documents: {
     reach,                  // user, project, local
     place,                  // in words, a folder by its base name: "~/.claude/settings.json"
-    condition: "fine" | "absent" | "malformed" | "link" | "cannot_read",
+    condition: "fine" | "absent" | "malformed" | "points_elsewhere" | "cannot_read",
     digest: string | null,    // what a change sends back as `expected`
   }[],
   vars: {
@@ -1931,7 +1931,7 @@ EnvList = {
     setTo?,                 // none when it's masked, unless only part is
     isToggle?: boolean,         // reads as on or off
     effective: boolean,
-    overriddenBy?,          // the scope that wins this name; Codex: "system"
+    overriddenBy?,          // the scope that wins this name; Codex: "process_env"
     guarded: boolean,       // needs `confirmRun`
     blockedName: boolean,       // can only be removed
   }[],
@@ -2051,19 +2051,19 @@ route can give are in Errors, and aren't repeated.
 
 #### POST /api/link-phone
 
-- **Body:** `{passcode, phoneName, llm, appRelease, client?, appCopyRef?}`
+- **Body:** `{passcode, phoneName, llm, appRelease, appKind?, appCopyRef?}`
 - **Answer:** `200 {secret, phoneRef, computer: {ref, handle}}`
 - **Refusals:** 403 `pairing_code_spent` (a wrong or used code). On the LAN listener also 403
   `linking_off` (no code is being shown) and 429 `attempts_used_up` (with `waitSeconds`).
 - **Rules:** no token. See Pairing and, for the listener's limits, Local network (direct HTTPS).
   - `passcode` is used up on success. A successful pairing goes out as `phones.changed`.
   - `phoneName` is cut to 60 characters (`Phone` when absent), `llm` to 60, `appRelease` to 40.
-  - `client` names the app when it isn't the Android one: up to 24 characters, a lowercase letter
+  - `appKind` names the app when it isn't the Android one: up to 24 characters, a lowercase letter
     then lowercase letters, digits and `-`. Anything else is dropped. It's kept with the device, for
     the device list.
   - `appCopyRef` (8–64 letters, digits, `_` and `-`): a stable id that belongs to the app install,
     created once and stored with the app's data. Pairing the same install again (token lost, a new
-    code scanned) replaces its earlier device (matching `appCopyRef` and `client`) instead of
+    code scanned) replaces its earlier device (matching `appCopyRef` and `appKind`) instead of
     adding a duplicate to the device list: the old token stops working and its feeds close
     (4001). Without it, each pairing creates a new device.
 
@@ -2299,7 +2299,7 @@ daemon doesn't know.
 
 - **Body:** `{inquiry}`: on one line, 2000 characters at most
 - **Answer:** `200 {aside: Aside}`, state `thinking_it_over`
-- **Refusals:** 400 `nothing_given`, `too_long`; 404 `chat_missing`; 409 `engine_cannot` (Codex),
+- **Refusals:** 400 `nothing_given`, `question_overlong`; 404 `chat_missing`; 409 `engine_cannot` (Codex),
   `thinking_it_over` (the last one is still being answered), `permit_open`, `dialog_open` (no input box: its message names what
   shows, and `onScreen` says it too: `{category: "dialog", heading, alternatives: string[]}` with the question's first line and its
   choices as read, masked for secrets as a session's menu is, `{category: "btw", inquiry}` for another side question still being answered, absent when nothing
@@ -2329,7 +2329,7 @@ daemon doesn't know.
 #### POST /api/chats/{chat}/retitle
 
 - **Body:** `{handle}`: spaces collapsed, trimmed, cut to 80 characters
-- **Answer:** `200 {chat}`; a Codex session's also has `kept: "codex" | "hypernova"`
+- **Answer:** `200 {chat}`; a Codex session's also has `persisted: "codex" | "this_app"`
 - **Refusals:** 400 `handle_wrong`; 404 `chat_missing`; 409 `not_open` (an ended session that isn't a
   `claude agents` job: it would be resumed just for that), `tty_missing` (a session the daemon runs
   itself, or one Hypernova can't type into), and the prompt route's 409s; for Codex 502
@@ -2450,10 +2450,10 @@ daemon doesn't know.
   `bypassPermissions`; for Codex `read-only` or `workspace-write`
 - **Answer:** `200 {chat, takesEffect?: "immediately" | "following_round"}`
 - **Refusals:** 400 `ask_mode_wrong`; 404 `chat_missing`; 409 `dialog_open` (a dialog is open),
-  `mode_unavailable` (a mode that can't be reached, such as Bypass while `chat.canSkipAsking` is
-  false; refused without pressing a key), `tty_occupied` (a job's attach fails to open or shows
-  another session, and no key is pressed; or the terminal didn't respond), `terminal_mode` (a
-  terminal Hypernova doesn't hold: use Shift+Tab in it)
+  `ask_mode_not_offered` (a mode that can't be reached, such as Bypass while
+  `chat.canSkipAsking` is false; refused without pressing a key), `tty_occupied` (a job's attach
+  fails to open or shows another session, and no key is pressed; or the terminal didn't respond),
+  `runs_in_tty` (a terminal Hypernova doesn't hold: use Shift+Tab in it)
 - **Rules:**
   - Sessions the daemon runs, and Codex, apply it from the next turn when a turn is in progress (a
     running query can't switch mode): `takesEffect: "following_round"`. Otherwise it is
@@ -2466,12 +2466,11 @@ daemon doesn't know.
 
 #### POST /api/chats/{chat}/llm
 
-- **Body:** `{llm: string | null, okToPay?: true, confirmSwitch?: true, depth?: string}`. `llm` is
-  a `ModelOption.setTo` (or its `llm` id) from `GET /api/llms` for the session's provider, or
-  `null` (also `"default"`) for the provider's default. For Codex, `llm` is a `CodexModel.setTo`.
-  `paid: true` is accepted in place of `okToPay`. `confirmSwitch` means the owner chose Switch on
-  Claude Code's "Switch model?" (see A session's model); older servers ignore it. `depth` is for
-  Codex only, and is one of that model's efforts.
+- **Body:** `{llm: string | null, okToPay?: true, okToSwitch?: true, depth?: string}`. `llm` is a
+  `ModelOption.setTo` (or its `llm` id) from `GET /api/llms` for the session's provider, or `null`
+  (also `"default"`) for the provider's default. For Codex, `llm` is a `CodexModel.setTo`.
+  `okToSwitch` means the owner chose Switch on Claude Code's "Switch model?" (see A session's
+  model); older servers ignore it. `depth` is for Codex only, and is one of that model's efforts.
 - **Answer:** `200 {llm, chat, takesEffect: "immediately" | "following_round"}`
 - **Refusals:** 400 `llm_unknown`, `depth_unknown` (Codex); 404 `chat_missing`; 405 `wrong_verb`
   (not POST); 409 `occupied` (with `obstacle` inside the `refusal` object: `permit_open`,
@@ -2483,8 +2482,8 @@ daemon doesn't know.
 
 #### POST /api/chats/{chat}/depth
 
-- **Body:** `{depth, confirmSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `upper`.
-  `confirmSwitch`: the owner said Switch to Claude Code's "Change effort level?" (see A session's
+- **Body:** `{depth, okToSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `upper`.
+  `okToSwitch`: the owner said Switch to Claude Code's "Change effort level?" (see A session's
   effort); a server from before it ignores it.
 - **Answer:** `200 {depth, chat, takesEffect: "immediately" | "following_round"}`
 - **Refusals:** 400 `depth_unknown`; 404 `chat_missing`; 405 `wrong_verb` (not POST); 409
@@ -2607,7 +2606,7 @@ daemon doesn't know.
 
 Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
 messages for the `Deferred` type and what each state means. A refusal's `refusal.cause` is one of:
-400 `chat_unusable`, `words_wrong`, `bad_when`, `in_the_past`, `setting_wrong`, `upload_list_wrong`, `bad_target`
+400 `chat_unusable`, `words_wrong`, `bad_when`, `in_the_past`, `setting_wrong`, `upload_list_wrong`, `destination_wrong`
 (neither a session nor a new session, both, or `startChat` not a folder and an agent), `ask_mode_wrong`,
 `workspace_not_given`, `workspace_missing` (a folder New session would refuse); 403 `confirm_run` (see the route);
 404 `nothing_there`; 409 `over_count`, `in_flight`, `skip_asking_as_root`; 410 `upload_missing`.
@@ -2623,7 +2622,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
   `chatRef` `startChat: {directory, engine, askMode, heading}`. `uploads` as a prompt's: paths
   from `POST /api/uploads`, up to 10 (see Attachments). `content` may be empty when there are files.
 - **Answer:** `200 {planned: Deferred}`
-- A session that doesn't exist isn't a refusal here: the item is made, and fails with `session_gone`.
+- A session that doesn't exist isn't a refusal here: the item is made, and fails with `chat_gone`.
 - **`startChat`** is checked as New session checks a folder and a mode: the folder must exist
   (`workspace_missing`), the mode must be one of Claude Code's five or Codex's two (`ask_mode_wrong`, which refuses
   a mode New session itself would pass through, such as `dontAsk`). `askMode: null` means the
@@ -2635,7 +2634,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 
 - **Body:** `{content?: string, schedule?: When, uploads?: string[], startChat?: NewSession, confirmRun?: boolean}`.
   `startChat` changes where a new-session item starts; an item can't change between the two kinds
-  (`bad_target`). `content` alone keeps the files;
+  (`destination_wrong`). `content` alone keeps the files;
   `uploads` replaces them (the list is what stays, so removing one sends the others) and keeps the
   words. A path already on the item isn't refused for having gone, so the others can still be removed.
   Leaving neither words nor files is refused with `words_wrong`.
@@ -2744,7 +2743,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 - **Body:** `{postRef}`
 - **Answer:** `200 {chat: Session, content, documents: Attachment[], originalStays: string | null}`
 - **Refusals:** 400 `sentence_missing` (no `postRef`); 404 `chat_missing`, `sentence_missing` (no such `user`
-  event); 405 `wrong_verb`; 409 `needs_opening_words`, `nothing_there`, `no_transcript`, `fork_failed`,
+  event); 405 `wrong_verb`; 409 `needs_opening_words`, `nothing_there`, `history_unsaved`, `branch_off_failed`,
   `agent_kit_absent` (see Claude Code's SDK), `engine_cannot` (Codex)
 - **Rules:** a copy from just before that `user` event replaces the session on every list. `content`
   and `documents` are the message, for the prompt box. `originalStays`: null, or the words to show when
@@ -2818,12 +2817,12 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 
 #### POST /api/chats/{chat}/move-engine/dry-run
 
-- **Body:** `{toward: "claude" | "codex", windowTokens?: "recent" | "all" | "none"}` (none: `recent`)
+- **Body:** `{toward: "claude" | "codex", carryOver?: "latest" | "whole" | "nothing"}` (none: `latest`)
 - **Answer:** `200 {content, turnCount, length, byteCap}`
-- **Refusals:** 400 `unknown_engine`, `window_size_wrong`; 404 `chat_missing`; 409 `engine_unchanged`
+- **Refusals:** 400 `unknown_engine`, `carry_over_wrong`; 404 `chat_missing`; 409 `engine_unchanged`
 - **Rules:** prepares the text that a switch to the other agent would take with it, so the owner
-  can review and edit it. `recent`: the latest 20 messages, the owner's and the agent's, with one
-  line for each tool in between. `all`: the whole conversation, earlier switches included, oldest
+  can review and edit it. `latest`: the latest 20 messages, the owner's and the agent's, with one
+  line for each tool in between. `whole`: the whole conversation, earlier switches included, oldest
   first. Past `byteCap` (96 KB, UTF-8), the oldest messages are dropped first. See Switching
   agents.
 
@@ -2844,7 +2843,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 - **Answer:** `200 {chat}`. Already as asked: 200, nothing done.
 - **Refusals:** 400 `switch_value_wrong`; 404 `chat_missing`; 409 `engine_cannot` (Codex),
   `cap_not_hit` (nothing to continue from: no `heldUp.pickUp`, or it is `due`, or Claude is
-  working again), `not_available` (`canSchedule` or `canAbort` is false, or Claude Code doesn't
+  working again), `cannot_carry_on` (`canSchedule` or `canAbort` is false, or Claude Code doesn't
   offer it for this limit), `permit_open` (an approval is open), `dialog_open` (some other menu or
   dialog in the terminal, or a change already under way), `unsent_text` (the terminal holds unsent
   text, given in `unsentText`), `ok_missing` (Claude Code didn't confirm within 4 s; nothing
@@ -2888,8 +2887,8 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 
 - **Body:** `ProviderInput`
 - **Answer:** `200 {backend, trial: ProviderCheck | null, keyLost: false}`
-- **Refusals:** 400 `unknown_category`, `missing_url`, `address_wrong`, `address_not_safe`,
-  `bad_key_format`, `handle_wrong`
+- **Refusals:** 400 `unknown_category`, `endpoint_missing`, `address_wrong`, `address_not_safe`,
+  `key_shape_wrong`, `handle_wrong`
 - **Rules:** See Providers. A new key or address is checked before the answer. Goes out as
   `backends.changed`.
 
@@ -2915,8 +2914,8 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 - **Body:** `{category?, endpoint?, secretKey?, handle?, ref?}`. `ref` names an existing provider;
   if no key is sent, that provider's stored key is used, and only at the provider's own host.
 - **Answer:** `200 {trial: ProviderCheck}`
-- **Refusals:** 400 `unknown_category`, `missing_url`, `address_wrong`, `address_not_safe`,
-  `bad_key_format`; 404 `backend_missing`
+- **Refusals:** 400 `unknown_category`, `endpoint_missing`, `address_wrong`, `address_not_safe`,
+  `key_shape_wrong`; 404 `backend_missing`
 - **Rules:** tests an address and a key without storing either (the Check in the editors; see
   Providers).
 
@@ -3059,7 +3058,7 @@ A change answers once it's done, and goes out as `{topic:"preferences.changed", 
 - **Answer:** `200 {success: true, handle, reach, digest}`
 - **Refusals:** 400 `bad_scope` (Claude Code), `handle_wrong`, `bad_transport`, `bad_command`, `bad_args`,
   `address_wrong`, `bad_pairs`, `bad_pair_name`, `bad_pair_value`, `nothing_to_keep`, `masked_unknown`,
-  `bad_oauth`, `bad_timeout`, `too_big`, `bad_bearer` (Codex), `codex_no_oauth` (Codex); 403 `confirm_run`;
+  `bad_oauth`, `wait_limit_wrong`, `too_big`, `bad_bearer` (Codex), `codex_no_oauth` (Codex); 403 `confirm_run`;
   409 `taken_already`, `file_is_link`
 - **Rules:** see An agent's MCP servers, "The form" and "What a change runs".
 
@@ -3367,7 +3366,7 @@ under Files, "Agents' plans" and "A session's pictures".
   dot-folders)
 - **Body:** none
 - **Answer:** `200 Folders`
-- **Refusals:** 400 `location_wrong` (not a full path), `not_a_dir`; 403 `beyond_workspaces` (with
+- **Refusals:** 400 `location_wrong` (not a full path), `file_not_folder`; 403 `beyond_workspaces` (with
   `workspacesBase` and `preference: "browseOutsideProjects"`), `folder_shut`, `computer_privacy`,
   `cannot_read`; 404 `nothing_there`
 - **Rules:** see Files, "The folder browser".
@@ -3459,7 +3458,7 @@ under Files, "Agents' plans" and "A session's pictures".
 - **Body:** none
 - **Answer:** `200 FileDiff`
 - **Refusals:** 400 `location_wrong`; 403 `beyond_reach` (a path or link leading out of the folder), `private`;
-  404 `chat_missing`, `folder_missing` (the folder is gone), `no_git`, `as_before` (the file has no
+  404 `chat_missing`, `folder_missing` (the folder is gone), `not_a_repo`, `nothing_changed` (the file has no
   changes); 500 `git_broke`
 - **Rules:** see What changed.
 
@@ -3964,7 +3963,7 @@ objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** holder → client
 - **Shape:**
-  `{topic:"tty.opened", v: 1, id, caps: ["replace", "mode", "queued", "unqueue"], unicode, width, height, heading, childPid, tty, handsetCols, started, sessionId?}`
+  `{topic:"tty.opened", v: 1, id, caps: ["replace", "mode", "queued", "unqueue"], unicode, width, height, heading, programPid, tty, handsetCols, isRunning, chatRef?}`
 - **When:** on joining, before `tty.screen`.
 - **Client:** takes the width rules of `unicode` before it draws the snapshot (see Shared terminals,
   Widths).
@@ -3972,30 +3971,30 @@ objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
 #### `{topic:"tty.status"}`
 
 - **Direction:** holder → client
-- **Shape:** `{topic:"tty.status", width, height, heading, childPid, tty, handsetCols, started, sessionId?}`
+- **Shape:** `{topic:"tty.status", width, height, heading, programPid, tty, handsetCols, isRunning, chatRef?}`
 - **When:** any of those changed.
 
 #### `{topic:"tty.screen"}` (terminal)
 
 - **Direction:** holder → client
-- **Shape:** `{topic:"tty.screen", data}`: the screen and scrollback, serialized, before any newer output.
+- **Shape:** `{topic:"tty.screen", contents}`: the screen and scrollback, serialized, before any newer output.
   Scrollback is 2000 lines for a phone, 5000 for others.
 - **When:** after `tty.opened`, when the client asked for it. The relay always does.
 
 #### `{topic:"tty.relocated"}`
 
 - **Direction:** holder → client
-- **Shape:** `{topic:"tty.relocated", to: string | null, text: string | null}`
-- **When:** the conversation went on in holder `to` (see Switching agents). With a `to` the relay
-  handles it, as above; with `to` null, show `text` and close.
+- **Shape:** `{topic:"tty.relocated", toward: string | null, content: string | null}`
+- **When:** the conversation went on in holder `toward` (see Switching agents). With a `to` the relay
+  handles it, as above; with `toward` null, show `content` and close.
 
 #### `{topic:"tty.closed"}`
 
 - **Direction:** holder → client
-- **Shape:** `{topic:"tty.closed", exitStatus, signal, note?, fallback?, text?}`
+- **Shape:** `{topic:"tty.closed", exitStatus, stoppedBy, remark?, fallback?, content?}`
 - **When:** the child process exited. `fallback`: claude never started, so `hn run` falls back to
-  plain claude. `text` goes to the control client only: the screen as claude left it, after its
-  final output has been drawn, with wrapped lines joined.
+  plain claude. `content` goes to the control client only: the screen as claude left it, after
+  its final output has been drawn, with wrapped lines joined.
 
 ## Behaviours
 
@@ -4338,7 +4337,7 @@ The daemon never says no for Claude Code (docs/DECISIONS.md, "Never auto-deny").
 depends on who runs the session:
 
 - **Claude Code in a terminal:** the hook answers with no decision, so Claude Code asks in its own
-  dialog in the session's terminal. The approval's event gets `settledAs: "terminal"`, and
+  dialog in the session's terminal. The approval's event gets `settledAs: "tty"`, and
   `permit.settled` goes out with `actor: "timed_out"`, `verdict: "unclear"`. An `plain` notice says
   so: one per session however many asks go back, its agents' included, updated in place. It reads
   "Still waiting for your answer below." once a client has the dialog as a card, else "Still waiting
@@ -5145,7 +5144,7 @@ process, a provider profile becomes the following:
   `address_not_safe` ("The key would travel unencrypted").
 - An address may not contain credentials (400 `address_wrong`).
 - A key is trimmed, limited to 1000 characters, and must be printable ASCII (400
-  `bad_key_format`), since a newline pasted in would break every request.
+  `key_shape_wrong`), since a newline pasted in would break every request.
 - A stored key never goes with the address to a different host: an edit that changes the host
   without supplying a new key removes the key (`keyLost`).
 - Names are at most 40 characters (400 `handle_wrong`), spaces collapsed, and unique ("OpenRouter 2").
@@ -5892,7 +5891,7 @@ terminal. The Android app offers Rename always, Remove from list while it's on H
 or waits on the owner, never Restart (409 `not_job_mode`, for `respawn` and `restart` alike).
 
 - **Rename:** Codex's `thread/name/set {threadId, name}`, so `codex resume` shows it too.
-  `kept: "codex"`. `kept: "hypernova"`: the name is in `codex-threads.json` only, for a thread Codex
+  `persisted: "codex"`. `persisted: "this_app"`: the name is in `codex-threads.json` only, for a thread Codex
   never wrote down or a Codex that doesn't know the call.
 - **Stop:** the `interrupt` route's Stop (the turn ends, the queue comes back named).
 - **Remove from list:** its shared terminal ends and a running turn is stopped; the thread stays in Codex
@@ -5987,18 +5986,18 @@ and on a `claude agents` job's attach alike:
 
 - After typing `/model`, the daemon watches the screen for it (1.5 s at most, less once Claude
   Code's answer line is under the command). None: as above.
-- It shows and `confirmSwitch` isn't set: answered "No, go back" at once (arrows to it, checked,
+- It shows and `okToSwitch` isn't set: answered "No, go back" at once (arrows to it, checked,
   then Enter), so the terminal is never left waiting, read again until it has closed, nothing
   recorded, and 409 `confirm_switch` with `heading` ("Switch model?") and `caution` (its paragraphs,
   wrapped lines joined) read off the screen. `sentence` carries the same words for a client that
   doesn't know the code.
-- It shows and `confirmSwitch: true`: answered Yes, and only once it has closed is the model
+- It shows and `okToSwitch: true`: answered Yes, and only once it has closed is the model
   recorded and the answer 200. No dialog this time (the cache went cold): as above.
 - It didn't close: 409 `occupied` with `obstacle: "dialog_open"`; someone at the computer answered first:
   `obstacle: "tty_occupied"`; Yes didn't take: `obstacle: "tty_occupied"`. Nothing recorded in each.
 - While the daemon answers it, the menu watch leaves the terminal alone (`menusQuiet`).
 - **The clients:** the session's model picker stays open for the answer and shows `heading` and
-  `caution` over its list, wrapped, with Switch (the same request with `confirmSwitch: true`) and
+  `caution` over its list, wrapped, with Switch (the same request with `okToSwitch: true`) and
   Keep (nothing more is sent; the picker closes). A client from before the code shows `sentence` as
   any refusal.
 
@@ -6036,12 +6035,12 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
   "This conversation is cached for the current effort level. Switching to low means the full history
   gets re-read.", with "1. Yes, switch to low" and "2. No, go back" (the level as typed, lower case).
   Unconfirmed, it's answered "No, go back" (Claude Code then says "Kept effort level as high"),
-  nothing is recorded, and 409 `confirm_switch` carries `heading` and `caution`; with `confirmSwitch:
+  nothing is recorded, and 409 `confirm_switch` carries `heading` and `caution`; with `okToSwitch:
   true` it's answered Yes and only then recorded. The same `busy` reasons when it stays up, is
   answered at the computer first, or doesn't take Yes. A shared terminal and a `claude agents` job alike.
 - **The clients:** the session sheet's effort picker and the "/" list's `/effort` helper stay open for
   the answer and show `heading` and `caution`, wrapped, with Switch (the same request with
-  `confirmSwitch: true`) and Keep (nothing more is sent). A client from before the code shows
+  `okToSwitch: true`) and Keep (nothing more is sent). A client from before the code shows
   `sentence`, which carries Claude Code's words, as any refusal.
 - **A `claude agents` job** (`runsAsJob`): through `claude attach <job>`, as the mode route does (a
   stopped job wakes); never typed into an attach holder that shows another job or the agent list
@@ -6437,7 +6436,7 @@ there's a `due` to show.
   daemon was down for is noticed at its first look.
 - **Says to Continue:** with the setting off, after a flip, with unsent text in its terminal, or with
   no way to type (a terminal Hypernova doesn't hold): `blocked: {kind: "signed_in", resume: {state:
-  "ready", …}}` (`why` `dropped` for the unsent text). Continue (`POST …/continue {reason: "limit"}`)
+  "ready", …}}` (`why` `dropped` for the unsent text). Continue (`POST …/continue {cause: "cap_hit"}`)
   types the same words after "You can carry on now: …", a notice row "Continued after signing in
   again". It goes with a turn, or after 12 hours.
 - **While it waits its moment** nothing shows: its block is over and the session is idle.
@@ -6610,9 +6609,9 @@ The probe's looks fill that gap.
   that has gone 7 days without being seen.
 - **Clients** draw each model week as one more meter next to the 5-hour window and the week. The
   client doesn't wait for the next look when Claude Code hits a model limit ("Fable limit",
-  `Account.cap.bucket` `"model"`): it shows that model's week as full straight away and keeps it
-  so until the limit resets. Limit and week are paired by their first word. A daemon that sends no
-  `perLlm` means there are none.
+  `Account.cap.bucket` `"llm_window"`): it shows that model's week as full straight away and keeps
+  it so until the limit resets. Limit and week are paired by their first word. A daemon that sends
+  no `perLlm` means there are none.
 - **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand after
   the layout 2.1.326 uses for the tab (a real screen needs a subscription). The real screen ought
   to be captured into `max-fable.txt` with hooks off, in a scratch folder where the model is never
@@ -6855,7 +6854,7 @@ Node's own text.
 | 413 | `oversized` | past the limit; carries `byteCount` and `upper` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
 | 404 | `nothing_there` | No longer there (within a folder a client may open) | Go up one folder |
 | 404 | `upload_missing` | One of the client's attachments, deleted after 30 days | None |
-| 400 | `not_a_dir` / `is_dir` | A folder was requested as a file, or a file as a folder | Open it as the other kind |
+| 400 | `file_not_folder` / `folder_not_file` | A folder was requested as a file, or a file as a folder | Open it as the other kind |
 | 403 | `computer_privacy` | Mac only: macOS's Files and Folders protection blocked the service (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
 | 403 | `cannot_read` | The service can't read the folder or file | None |
 | 500 | `failure_inside` | any other failure to open it | "Try again" |
@@ -7531,8 +7530,8 @@ it then, or used to start a new session (below, "A new session"). It holds one m
 there are no steps. Kept in `<support>/deferred.json`.
 
 ```ts
-When = {category: "idle"}                                  // when this session next finishes what it's doing
-     | {category: "limit"}                                 // when the usage limit stopping work resets
+When = {category: "resting"}                                  // when this session next finishes what it's doing
+     | {category: "cap_hit"}                                 // when the usage limit stopping work resets
      | {category: "once", moment: number}                        // once, at an epoch-ms time
      | {category: "weekly", weekPattern: number[], clock: "HH:MM"} // days 0 (Sunday) to 6, local time
 
@@ -7544,7 +7543,7 @@ Deferred = {
   content: string,                  // its words, apart from its files; "" for a message of files alone
   documents: Attachment[],           // [] with no files
   schedule: When,
-  progress: "queued_up" | "due" | "parked" | "delivered" | "broke",
+  progress: "queued_up" | "due" | "stalled" | "delivered" | "broke",
   because: string | null,            // a short code for held and failed: see below
   madeTime: number, revisedTime: number,
   dueTime: number | null,         // the next time it could go, when one is known
@@ -7553,11 +7552,11 @@ Deferred = {
 ```
 
 - **`queued_up`**: its condition hasn't happened. **`due`**: it has, and the message goes as soon as the
-  session can take it (not during a turn, an open approval or question, or a limit). **`parked`**: something
-  needs the owner first: `needs_person`, `capped`, `missed` (an `once` more than 12 hours overdue after
+  session can take it (not during a turn, an open approval or question, or a limit). **`stalled`**: something
+  needs the owner first: `needs_person`, `capped`, `lapsed` (an `once` more than 12 hours overdue after
   the server was off), `unknown_delivery` (the server stopped during a send and can't know),
-  `repeat_stopped` (a repeat failed three times running). `parked` for `needs_person` or `capped` goes by
-  itself once cleared. **`broke`**: `session_gone` or `delivery_failed` (after four tries).
+  `repeat_stopped` (a repeat failed three times running). `stalled` for `needs_person` or `capped` goes by
+  itself once cleared. **`broke`**: `chat_gone` or `delivery_failed` (after four tries).
   **`delivered`**: one-time only, kept for 24 hours.
 - **Sending** is the prompt route's own: a session that has ended resumes, and permission modes and
   approvals are untouched: a message never gets past an approval and never changes how a session may

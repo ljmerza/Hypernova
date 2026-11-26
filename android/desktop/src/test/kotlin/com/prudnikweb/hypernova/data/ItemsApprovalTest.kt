@@ -56,8 +56,8 @@ class ItemsApprovalTest {
         assertEquals(Resolution.AnsweredElsewhere, itemsRow(a = itemsTool, r = Resolved("elsewhere", "timed_out")).resolved)
     }
 
-    @Test fun terminalAndUnknown() {
-        assertEquals(Resolution.AnsweredOnMac, itemsRow("terminal").resolved)
+    @Test fun ttyAndUnknown() {
+        assertEquals(Resolution.AnsweredOnMac, itemsRow("tty").resolved)
         assertEquals(Resolution.AnsweredOnMac, itemsRow("unknown").resolved)
         assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("grant", "tty")).resolved)
         assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timed_out", "tty")).resolved)

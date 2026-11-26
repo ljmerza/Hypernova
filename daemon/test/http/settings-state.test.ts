@@ -214,7 +214,7 @@ test('the computer’s files, update and debug switches', async () => {
     assert.deepEqual((await r.ask('GET', '/api/computer/browsing', { token: DEVICE('d1') })).body, { browsing: { openBeyondWorkspaces: false } })
     let reply = await r.ask('POST', '/api/computer/browsing', { token: DEVICE('d1'), body: { openBeyondWorkspaces: 'true' } })
     assert.equal(reply.status, 400)
-    assert.deepEqual(reply.body, err('setting_wrong', 'Say browseOutsideProjects: true or false.'))
+    assert.deepEqual(reply.body, err('setting_wrong', 'Say openBeyondWorkspaces: true or false.'))
     reply = await r.ask('POST', '/api/computer/browsing', { token: DEVICE('d1'), body: { openBeyondWorkspaces: true } })
     assert.deepEqual(reply.body, { browsing: { openBeyondWorkspaces: false } })
     assert.deepEqual(r.of('setBrowseOutside'), [[true]])
