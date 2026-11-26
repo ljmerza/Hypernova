@@ -6206,3 +6206,41 @@ Values the server still sent, or read, in the original's words because the table
    `secret`, `no_git`, `unchanged`, `too_long`, `bad_target`, `bad_key_format`, `missing_url`, `mode_unavailable`,
    `terminal_mode`, `not_available`, `no_transcript`, `fork_failed`, `bad_timeout`), and an answer's `allow`. Also a
    bug: the session menu's Respawn and Restart treat a `broke` session as busy (`sessions-term.ts` still lists `error`).
+   All of it was then done, on the main session's word (below).
+
+## The wire rename's sweep: the last of the original's words (batch wire-last, part two, 2026-11-25)
+
+The main session asked for the whole list above, the keys found with it and both bugs. Every name comes from the batch
+wire-last block of the plan's generator (`wiremap.py`; rebuilt from the wire-b2b tree; the expected fixtures didn't
+change). Each new name is the word the same idea already has in a sibling row where there is one.
+
+1. **Values.** An approval event answered in the terminal is `settledAs: "tty"`; an error notice's `mood` is `broke`;
+   a notice's `holdup` takes the `Session.blocked` words for every block (it named only a limit's). A model's own limit
+   is `llm_capped` as a block and `llm_window` as a limit's window. The later list: `stalled`, `delivered` and `broke`;
+   `capped`, `lapsed` and `chat_gone`; conditions `resting` and `cap_hit`, both ways. A settings or env file that is a
+   link is `points_elsewhere`; a value the server's own environment sets is overridden by `process_env`. A phone's yes
+   to an ask is `verdict: "grant"`. A Codex rename says where its name is kept as `persisted: "codex" | "this_app"`.
+2. **The carry-over preview** named its body `windowTokens`, a wrong row (it is not a token window): it is
+   `carryOver: "latest" | "whole" | "nothing"`, refused `carry_over_wrong`.
+3. **Refusal codes:** `folder_not_file`, `file_not_folder`, `opening_refused`, `private_file` (the changes view's, as
+   the files' own), `not_a_repo`, `nothing_changed`, `question_overlong`, `destination_wrong`, `key_shape_wrong`,
+   `endpoint_missing`, `ask_mode_not_offered`, `runs_in_tty`, `cannot_carry_on`, `history_unsaved`,
+   `branch_off_failed`, `wait_limit_wrong`. The provider check route cleaned its address and key with the store's
+   rules but sent the store's own codes; it now goes through the same table as the save route.
+4. **Keys:** the continue body's `sendRef`; the model and effort bodies' `okToSwitch`; the model body's `paid` is gone
+   (`okToPay` is the one yes); the pairing body's `appKind` (the device record on disk keeps `client`). The terminal
+   socket's keys a phone gets: `programPid`, `isRunning`, `contents` (the pages draw the screen from it), `stoppedBy`,
+   `remark`, `content`, `toward`, `chatRef`. `tty` and `fallback` keep their names: the same words are the wire's new
+   names of other fields, so renamed they would read as old names there. The `scroll` message the app sends keeps its
+   `data`, and the holders' own socket keeps every name.
+5. **Bugs:** a broke session is at rest again for Respawn and Restart; the records sent a sign-out block as
+   `logged_out` (now `signed_out`); a notice's block other than a limit reached the app in the server's words.
+6. **Sealed CHANGE runs**, one after another, each audited (paths under `/job`; no `claude`, `/opt`, network tools or
+   real homes run; one flagged line in docs-protocol-g 4 is the word claude inside the doc text a command wrote) and
+   copied in with only package and import lines changed: http-sessions 5, files-server 6, changes-git 3, resume-v2 5,
+   http-settings 5, account-server 8, rewind-todos 2, dhub-records 5, terms-holders 4, http-pairing 2, http-send 7;
+   chat-rows-v2 6, chat-items 4 (its tests only), data-models 5, shared-notices 2, e4-notices 4, deferred-client 4,
+   files-browser 7, providers-settings 8, hub-calls 7, e4-sheets 2, term-pages 4; docs-protocol-d 3, -f 4, -g 4 and
+   -g 5. By hand, in the fork's own files: `posts.ts`, `deferred-link.ts`, `own-names.ts`, `agent-raw.ts`,
+   `agent-env.ts`, `aside.ts`, `mcp-edit.ts`, `http.ts`, `LaterHost.kt` (its limit rule is `limitThatHolds` now, so a
+   test can reach it), `RawScreens.kt`, `EnvScreens.kt`.

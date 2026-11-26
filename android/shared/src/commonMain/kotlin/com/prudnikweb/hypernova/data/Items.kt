@@ -126,7 +126,7 @@ object Items {
 
     private fun tone(word: String): Tone = when (word) {
         "alert" -> Tone.Warn
-        "error" -> Tone.Error
+        "broke" -> Tone.Error // Change 6: `Event.tone` error -> broke
         else -> Tone.Info
     }
 
@@ -263,12 +263,13 @@ object Items {
         if (answer != null) return answer
         val decision = word?.decision ?: eventDecision ?: return null
         val by = word?.by
-        // "nobody said yes or no": the settled permit says `unclear` (Change 5), the event's own resolution `unknown`.
-        val onComputer = if (word != null) decision == "unclear" else decision == "unknown"
+        // Answered on the computer: the settled permit says `terminal` or `unclear` (Change 5); the event's own
+        // resolution says `tty` (Change 6) or `unknown`.
+        val onComputer = if (word != null) decision == "terminal" || decision == "unclear" else decision == "tty" || decision == "unknown"
         return when {
             decision == "closed" -> Resolution.Closed
             decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            decision == "terminal" || onComputer || by == "tty" -> Resolution.AnsweredOnMac
+            onComputer || by == "tty" -> Resolution.AnsweredOnMac
             decision == "timed_out" || by == "timed_out" -> Resolution.TimedOut
             decision == "grant" || decision == "remember" -> when (kind) {
                 ApprovalKind.Question -> Resolution.Answered

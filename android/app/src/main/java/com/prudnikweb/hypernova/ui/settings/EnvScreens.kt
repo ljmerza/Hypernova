@@ -252,7 +252,7 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
             Spacer(Modifier.height(2.dp))
             val where = buildList {
                 if (!codex) add(stringResource(mcpScopeWord(v.scope).id))
-                v.overriddenBy?.let { add(stringResource(R.string.env_overridden, if (it == "system") stringResource(R.string.env_scope_system) else stringResource(mcpScopeWord(it).id))) }
+                v.overriddenBy?.let { add(stringResource(R.string.env_overridden, if (it == "process_env") stringResource(R.string.env_scope_system) else stringResource(mcpScopeWord(it).id))) }
                 if (v.guarded) add(stringResource(R.string.env_guarded))
                 if (v.refused) add(stringResource(R.string.env_refused))
             }.joinToString(" · ")

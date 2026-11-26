@@ -327,7 +327,7 @@ class EditorTest {
     fun checkRefusalUnderItsFieldAndTypingClears() {
         val rec = open("or", BackendKind.OpenRouter, listOf(storedOpenRouter()))
         tap("Test key")
-        rec.checkReply.complete(Reply.Declined("bad_key_format", "That isn't an OpenRouter key."))
+        rec.checkReply.complete(Reply.Declined("key_shape_wrong", "That isn't an OpenRouter key."))
         rule.waitForIdle()
         assertEquals("danger", rule.colourOf("That isn't an OpenRouter key."))
         assertInOrder("API key", "That isn't an OpenRouter key.", "Test key")
@@ -576,8 +576,8 @@ class EditorTest {
         val rec = open("lite", BackendKind.Compatible, listOf(compatible()))
         val cases = listOf(
             Triple("handle_wrong", "Name", "API key"),
-            Triple("missing_url", "Address", "API key"),
-            Triple("bad_key_format", "API key", "Test key"),
+            Triple("endpoint_missing", "Address", "API key"),
+            Triple("key_shape_wrong", "API key", "Test key"),
         )
         cases.forEach { (code, label, next) ->
             rec.saveReply = CompletableDeferred()
@@ -596,7 +596,7 @@ class EditorTest {
         rule.waitForIdle()
         assertEquals("danger", rule.colourOf("Try again later."))
         assertInOrder("Haiku stand-in", "Try again later.", "Save")
-        assertFalse(shown("Refused: bad_key_format."), "a new save clears refusals")
+        assertFalse(shown("Refused: key_shape_wrong."), "a new save clears refusals")
         assertTrue(rec.finished.isEmpty())
     }
 
@@ -641,6 +641,49 @@ class EditorTest {
         // Typing in the address doesn't clear a refusal that isn't the address's.
         type("Address", "https://openrouter.ai/api/v1")
         assertTrue(shown("Unknown host."))
+    }
+
+    @Test
+    fun wireLastOldCodesGoAboveSaveLikeAnyUnknownCode() {
+        val rec = open("lite", BackendKind.Compatible, listOf(compatible()))
+        listOf("missing_url", "bad_key_format").forEach { code ->
+            rec.saveReply = CompletableDeferred()
+            tap("Save")
+            val msg = "Old code: $code."
+            rec.saveReply.complete(Reply.Declined(code, msg))
+            rule.waitForIdle()
+            assertEquals("danger", rule.colourOf(msg))
+            assertInOrder("Haiku stand-in", msg, "Save")
+            assertNull(fieldError("Address"), code)
+            assertNull(fieldError("API key"), code)
+        }
+    }
+
+    @Test
+    fun oldKeyCodeFromAKeyCheckIsNotUnderTheKey() {
+        val rec = open("or", BackendKind.OpenRouter, listOf(storedOpenRouter()))
+        tap("Test key")
+        rec.checkReply.complete(Reply.Declined("bad_key_format", "Odd characters."))
+        rule.waitForIdle()
+        assertTrue(shown("Odd characters."))
+        assertNull(fieldError("API key"))
+        // Typing in the key doesn't clear a refusal that isn't the key's.
+        type("API key", "new")
+        assertTrue(shown("Odd characters."))
+    }
+
+    @Test
+    fun newMissingAddressCodeFromAKeyCheckGoesUnderTheAddress() {
+        val rec = open("or", BackendKind.OpenRouter, listOf(storedOpenRouter()))
+        tap("Test key")
+        rec.checkReply.complete(Reply.Declined("endpoint_missing", "No address given."))
+        rule.waitForIdle()
+        assertEquals("danger", rule.colourOf("No address given."))
+        assertInOrder("Address", "No address given.", "API key")
+        assertNotNull(fieldError("Address"))
+        type("Address", "https://openrouter.ai/api/v1")
+        assertFalse(shown("No address given."))
+        assertNull(fieldError("Address"))
     }
 
     // ---- Models ----

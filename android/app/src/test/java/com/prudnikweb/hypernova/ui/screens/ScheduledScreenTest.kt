@@ -67,10 +67,10 @@ class ScheduledScreenTest {
     @Test fun threeGroupsAcrossItemsFromEachKind() {
         list(
             // No clock on any row: this is a picture, and it mustn't move with the hour it's drawn.
-            item("held", "Fix the build", atLater, status = "held", why = "limited"),
+            item("held", "Fix the build", atLater, status = "stalled", why = "capped"),
             item("rep", "Check the deploy", every),
-            item("once", "Run the report", JSONObject().put("category", "limit"), folder = "/home/owner/projects/reports"),
-            item("mine", "After this one", JSONObject().put("category", "idle"), session = Samples.BUILD),
+            item("once", "Run the report", JSONObject().put("category", "cap_hit"), folder = "/home/owner/projects/reports"),
+            item("mine", "After this one", JSONObject().put("category", "resting"), session = Samples.BUILD),
         )
         page()
         rule.onNodeWithText("Needs you").assertExists()
@@ -106,7 +106,7 @@ class ScheduledScreenTest {
     }
 
     @Test fun aHeldOneIsTriedAgain() {
-        list(item("a", "Do it", atLater, status = "held", why = "limited"))
+        list(item("a", "Do it", atLater, status = "stalled", why = "capped"))
         page()
         open("Do it")
         rule.onNodeWithText("Start it").performClick()

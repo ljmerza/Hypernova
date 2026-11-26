@@ -195,7 +195,27 @@ class CallsSessionsTest {
     }
 
     @Test
-    fun setEffortsOther409IsTheUsualFailure() = callsTest { rig ->
+    fun setEffortConfirmedSendsOkToSwitch() = callsTest { rig ->
+        rig.answer("{}")
+        rig.calls.setEffort("s1", "low", confirmSwitch = true).getOrThrow()
+        val req = rig.take()
+        val sentText = req.body.clone().readUtf8()
+        callsAssertRequest(req, "POST", "/api/chats/s1/depth", """{"depth":"low","okToSwitch":true}""")
+        assertFalse(org.json.JSONObject(sentText).has("confirmSwitch"))
+    }
+
+    @Test
+    fun setModelConfirmedSendsOkToSwitch() = callsTest { rig ->
+        rig.answer("{}")
+        rig.calls.setModel("s1", "opus", confirmSwitch = true).getOrThrow()
+        val req = rig.take()
+        val sentText = req.body.clone().readUtf8()
+        callsAssertRequest(req, "POST", "/api/chats/s1/llm", """{"llm":"opus","okToSwitch":true}""")
+        assertFalse(org.json.JSONObject(sentText).has("confirmSwitch"))
+    }
+
+    @Test
+    fun setEffortsOther409IsTheUsualFailure()= callsTest { rig ->
         rig.refuse(409, "occupied", null)
         val e = callsFailure(rig.calls.setEffort("s1", "low"))
         assertFalse(e is SwitchAsked)

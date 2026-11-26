@@ -62,13 +62,13 @@ class CallsEveryMemberTest {
         CallsCase("setAutoUpdate", "POST", "/api/computer/upgrade", """{"selfUpgrade":false}""", words(Str.err_auto_update)) { it.calls.setAutoUpdate(false) },
         CallsCase("setServerDebug", "POST", "/api/computer/tracing", """{"engaged":true}""", words(Str.err_server_debug)) { it.calls.setServerDebug(true) },
         CallsCase("setMode", "POST", "/api/chats/s1/ask-mode", """{"askMode":"plan"}""", words(Str.err_generic), applied = "s1") { it.calls.setMode("s1", "plan") },
-        CallsCase("setModel", "POST", "/api/chats/s1/llm", """{"llm":"m-new","okToPay":true,"confirmSwitch":true}""", words(Str.err_model), applied = "s1") {
+        CallsCase("setModel", "POST", "/api/chats/s1/llm", """{"llm":"m-new","okToPay":true,"okToSwitch":true}""", words(Str.err_model), applied = "s1") {
             it.calls.setModel("s1", "m-new", confirmPaid = true, confirmSwitch = true)
         },
-        CallsCase("setEffort", "POST", "/api/chats/s1/depth", """{"depth":"high","confirmSwitch":true}""", words(Str.err_effort), applied = "s1") {
+        CallsCase("setEffort", "POST", "/api/chats/s1/depth", """{"depth":"high","okToSwitch":true}""", words(Str.err_effort), applied = "s1") {
             it.calls.setEffort("s1", "high", confirmSwitch = true)
         },
-        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"allow"}""", null) { it.calls.answerApproval("a1", Answer.Allow) },
+        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"grant"}""", null) { it.calls.answerApproval("a1", Answer.Allow) },
         CallsCase("allowSeveral", "POST", "/api/chats/s1/grant-all", """{"refs":["a1","a2"]}""", words(Str.err_answer)) { it.calls.allowSeveral("s1", listOf("a1", "a2")) },
         CallsCase("renameSession", "POST", "/api/chats/s1/retitle", """{"handle":"New name"}""", words(Str.err_rename), applied = "s1") {
             it.calls.renameSession("s1", "  New name ")
@@ -92,7 +92,7 @@ class CallsEveryMemberTest {
         CallsCase("setCodexModel", "POST", "/api/chats/s1/llm", """{"llm":null,"depth":"low"}""", words(Str.err_model), applied = "s1") {
             it.calls.setCodexModel("s1", null, "low")
         },
-        CallsCase("switchPreview", "POST", "/api/chats/s1/move-engine/dry-run", """{"toward":"codex","windowTokens":"recent"}""", words(Str.cx_err_preview)) {
+        CallsCase("switchPreview", "POST", "/api/chats/s1/move-engine/dry-run", """{"toward":"codex","carryOver":"latest"}""", words(Str.cx_err_preview)) {
             it.calls.switchPreview("s1", "codex", "recent")
         },
         CallsCase(

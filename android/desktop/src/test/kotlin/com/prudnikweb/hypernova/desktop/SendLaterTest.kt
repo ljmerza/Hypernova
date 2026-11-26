@@ -44,7 +44,7 @@ class SendLaterTest {
 
     private fun item(id: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
         .put("ref", id).put("chatRef", "s1").put("content", text).put("progress", status)
-        .put("schedule", JSONObject().put("category", "idle")).put("madeTime", 1).put("revisedTime", 1)
+        .put("schedule", JSONObject().put("category", "resting")).put("madeTime", 1).put("revisedTime", 1)
         .put("because", why ?: JSONObject.NULL)
         .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
 
@@ -105,7 +105,7 @@ class SendLaterTest {
         val body = d.calls("POST", "/api/later").last().json
         assertEquals("s1", body.getString("chatRef"))
         assertEquals("later please", body.getString("content"))
-        assertEquals("idle", body.getJSONObject("schedule").getString("category"))
+        assertEquals("resting", body.getJSONObject("schedule").getString("category"))
         until("the box is cleared") { ChatDrafts.of("s1").isEmpty() }
     }
 
@@ -223,7 +223,7 @@ class SendLaterTest {
     }
 
     @Test fun aHeldOneTriesAgainInsteadOfSendingNow() = runDesktopComposeUiTest(1200, 900) {
-        answers(item("d1", "the held words", status = "held", why = "limited"))
+        answers(item("d1", "the held words", status = "stalled", why = "capped"))
         d.ok("POST", "/api/later/d1/again", JSONObject().put("success", true))
         up()
         seen("the held words")

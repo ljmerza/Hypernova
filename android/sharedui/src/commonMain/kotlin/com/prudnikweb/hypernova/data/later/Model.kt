@@ -12,7 +12,7 @@ sealed interface SendWhen {
 }
 
 enum class LaterStatus(val wire: String) {
-    Waiting("queued_up"), Ready("due"), Held("held"), Sent("sent"), Failed("failed");
+    Waiting("queued_up"), Ready("due"), Held("stalled"), Sent("delivered"), Failed("broke");
 
     companion object {
         fun fromWire(s: String): LaterStatus? = entries.firstOrNull { it.wire == s }
@@ -21,12 +21,12 @@ enum class LaterStatus(val wire: String) {
 
 enum class LaterWhy(val wire: String) {
     NeedsPerson("needs_person"),
-    Limited("limited"),
-    SessionGone("session_gone"),
+    Limited("capped"),
+    SessionGone("chat_gone"),
     DeliveryFailed("delivery_failed"),
     RepeatStopped("repeat_stopped"),
     UnknownDelivery("unknown_delivery"),
-    Missed("missed"),
+    Missed("lapsed"),
     FolderGone("folder_gone");
 
     companion object {

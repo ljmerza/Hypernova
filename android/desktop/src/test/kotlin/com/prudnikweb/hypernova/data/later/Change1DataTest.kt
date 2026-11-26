@@ -39,8 +39,8 @@ class Change1ParseTest {
 
     @Test
     fun missingNewFieldsAreNull() {
-        val json = """[{"ref":"a","chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"queued_up"},
-            {"ref":"b","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
+        val json = """[{"ref":"a","chatRef":"s","content":"t","schedule":{"category":"resting"},"progress":"queued_up"},
+            {"ref":"b","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
         val (a, b) = parseWaitingItems(json)
         assertNull(a.newSession); assertNull(a.lastSessionId)
         assertNull(b.sessionId)
@@ -49,20 +49,20 @@ class Change1ParseTest {
 
     @Test
     fun parsesFolderGoneAndLimited() {
-        val json = """[{"ref":"a","content":"t","schedule":{"category":"idle"},"progress":"failed","because":"folder_gone","startChat":{"directory":"/x","engine":"claude"}},
-            {"ref":"b","content":"t","schedule":{"category":"limit"},"progress":"held","because":"limited","startChat":{"directory":"/x","engine":"claude"}}]"""
+        val json = """[{"ref":"a","content":"t","schedule":{"category":"resting"},"progress":"broke","because":"folder_gone","startChat":{"directory":"/x","engine":"claude"}},
+            {"ref":"b","content":"t","schedule":{"category":"cap_hit"},"progress":"stalled","because":"capped","startChat":{"directory":"/x","engine":"claude"}}]"""
         assertEquals(listOf(LaterWhy.FolderGone, LaterWhy.Limited), parseWaitingItems(json).map { it.why })
     }
 
     @Test
     fun skipsItemsWithNowhereToGoOrABadNewSession() {
         val json = """[
-            {"ref":"a","chatRef":null,"content":"t","schedule":{"category":"idle"},"progress":"queued_up"},
-            {"ref":"b","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"gpt"}},
-            {"ref":"c","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"engine":"claude"}},
-            {"ref":"d","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":"oops"},
-            {"ref":"e","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude","heading":5}},
-            {"ref":"ok","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
+            {"ref":"a","chatRef":null,"content":"t","schedule":{"category":"resting"},"progress":"queued_up"},
+            {"ref":"b","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"directory":"/x","engine":"gpt"}},
+            {"ref":"c","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"engine":"claude"}},
+            {"ref":"d","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":"oops"},
+            {"ref":"e","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude","heading":5}},
+            {"ref":"ok","content":"t","schedule":{"category":"resting"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
         assertEquals(listOf("ok"), parseWaitingItems(json).map { it.id })
     }
 

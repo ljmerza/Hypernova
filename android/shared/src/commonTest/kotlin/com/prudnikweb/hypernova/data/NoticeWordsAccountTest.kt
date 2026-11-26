@@ -104,7 +104,7 @@ class NoticeWordsLabelTest {
     @Test fun ownLabelTrimmed() = assertEquals("Opus limit", AccountWords.label(res, lim("weekly_window", "  opus limit \n")))
     @Test fun blankLabelUsesWindow() = assertEquals("limit_weekly", AccountWords.label(res, lim("weekly_window", "   ")))
     @Test fun sevenDay() = assertEquals("limit_weekly", AccountWords.label(res, lim("weekly_window")))
-    @Test fun modelWindow() = assertEquals("limit_model", AccountWords.label(res, lim("model")))
+    @Test fun modelWindow() = assertEquals("limit_model", AccountWords.label(res, lim("llm_window")))
     @Test fun credits() = assertEquals("limit_credits", AccountWords.label(res, lim("prepaid")))
     @Test fun fiveHour() = assertEquals("limit_session", AccountWords.label(res, lim("short_window")))
     @Test fun otherWindow() = assertEquals("limit_session", AccountWords.label(res, lim("monthly", "")))
@@ -113,16 +113,26 @@ class NoticeWordsLabelTest {
         assertEquals("limit_session", AccountWords.label(res, lim("seven_day")))
         assertEquals("limit_session", AccountWords.label(res, lim("credits")))
     }
-    @Test fun nullLimit() = assertEquals("limit_session", AccountWords.label(res, null))
+    /** Change 2: `model` is no longer a model's window (now `llm_window`); it is an unknown window like any other. */
+    @Test fun oldModelWindowIsUnknown() {
+        assertEquals("limit_session", AccountWords.label(res, lim("model")))
+        assertNull(AccountWords.model(lim("model", "haiku limit")))
+        // A model block doesn't go with a `model` limit any more; a limit block does, as with any unknown window.
+        assertEquals("limit_model", AccountWords.label(res, Blocked(kind = Blocked.MODEL, text = "nope"),
+            Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
+        assertEquals("Opus limit", AccountWords.label(res, Blocked(kind = Blocked.LIMIT, text = "stopped"),
+            Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
+    }
+    @Test fun nullLimit() =assertEquals("limit_session", AccountWords.label(res, null))
 
-    @Test fun modelHaiku() = assertEquals("Haiku", AccountWords.model(lim("model", "haiku limit")))
-    @Test fun modelWithVersionAnyCase() = assertEquals("Haiku 4.5", AccountWords.model(lim("model", "Haiku 4.5 LIMIT")))
-    @Test fun modelTrimmed() = assertEquals("Opus", AccountWords.model(lim("model", "  opus   limit  ")))
+    @Test fun modelHaiku() = assertEquals("Haiku", AccountWords.model(lim("llm_window", "haiku limit")))
+    @Test fun modelWithVersionAnyCase() = assertEquals("Haiku 4.5", AccountWords.model(lim("llm_window", "Haiku 4.5 LIMIT")))
+    @Test fun modelTrimmed() = assertEquals("Opus", AccountWords.model(lim("llm_window", "  opus   limit  ")))
     @Test fun modelOtherWindow() = assertNull(AccountWords.model(lim("weekly_window", "haiku limit")))
-    @Test fun modelOnlyLimit() = assertNull(AccountWords.model(lim("model", " limit")))
-    @Test fun modelSpacesThenLimit() = assertNull(AccountWords.model(lim("model", "   limit")))
-    @Test fun modelNoEnding() = assertNull(AccountWords.model(lim("model", "haiku cap")))
-    @Test fun modelNoLabel() = assertNull(AccountWords.model(lim("model")))
+    @Test fun modelOnlyLimit() = assertNull(AccountWords.model(lim("llm_window", " limit")))
+    @Test fun modelSpacesThenLimit() = assertNull(AccountWords.model(lim("llm_window", "   limit")))
+    @Test fun modelNoEnding() = assertNull(AccountWords.model(lim("llm_window", "haiku cap")))
+    @Test fun modelNoLabel() = assertNull(AccountWords.model(lim("llm_window")))
     @Test fun modelNull() = assertNull(AccountWords.model(null))
 
     private fun blocked(kind: String, text: String = "") = Blocked(kind = kind, text = text)
@@ -130,11 +140,11 @@ class NoticeWordsLabelTest {
     @Test fun blockMatchesNonModelLimit() = assertEquals("Weekly cap",
         AccountWords.label(res, blocked(Blocked.LIMIT, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("weekly_window", "weekly cap"))))
     @Test fun blockMatchesModelLimit() = assertEquals("Opus limit",
-        AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
+        AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your daily cap"), Account(state = Account.LIMITED, limit = lim("llm_window", "opus limit"))))
     @Test fun modelBlockWithNonModelLimit() = assertEquals("Opus limit",
         AccountWords.label(res, blocked(Blocked.MODEL, "You've hit your opus limit · resets 3pm"), Account(state = Account.LIMITED, limit = lim("weekly_window", "weekly"))))
     @Test fun limitBlockWithModelLimit() = assertEquals("limit_session",
-        AccountWords.label(res, blocked(Blocked.LIMIT, "stopped"), Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
+        AccountWords.label(res, blocked(Blocked.LIMIT, "stopped"), Account(state = Account.LIMITED, limit = lim("llm_window", "opus limit"))))
     @Test fun hitYourWithDot() = assertEquals("Daily cap",
         AccountWords.label(res, blocked(Blocked.LIMIT, "You've hit your daily cap · back at 3"), Account()))
     @Test fun hitYourToEnd() = assertEquals("Session limit",
@@ -266,10 +276,13 @@ class NoticeWordsHeadlineTest {
     @Test fun weekOverFiveInUsage() = assertEquals("headline_limit(limit_weekly|13:00)",
         head(Account(), usage(limitedAt = NOW, weekLimitedAt = NOW, fiveHourResetAt = NOW + 2 * HOUR, sevenDayResetAt = NOW + 3 * HOUR)))
     @Test fun usageFiveWinsOverRestingModel() = assertEquals("headline_limit(limit_session|12:00)",
-        head(Account(state = Account.LIMITED, limit = lim("model", resetsAt = NOW + HOUR)), fiveUsage))
+        head(Account(state = Account.LIMITED, limit = lim("llm_window", resetsAt = NOW + HOUR)), fiveUsage))
     @Test fun restingOtherWindow() = assertEquals("headline_limit(Opus limit|Wed 10:00)",
-        head(Account(state = Account.LIMITED, limit = lim("model", "opus limit", resetsAt = NOW + 48 * HOUR))))
+        head(Account(state = Account.LIMITED, limit = lim("llm_window", "opus limit", resetsAt = NOW + 48 * HOUR))))
     @Test fun restingOtherWindowBoth() = assertEquals("headline_limit_claude(limit_model|11:00)",
+        head(Account(state = Account.LIMITED, limit = lim("llm_window", resetsAt = NOW + HOUR)), both = true))
+    /** Change 2: a `model` window is an unknown window now, named as a session limit. */
+    @Test fun restingOldModelWordIsUnknown() = assertEquals("headline_limit_claude(limit_session|11:00)",
         head(Account(state = Account.LIMITED, limit = lim("model", resetsAt = NOW + HOUR)), both = true))
     @Test fun restingWithoutReset() = assertNull(head(Account(state = Account.LIMITED, limit = lim("weekly_window"))))
     @Test fun restingResetPast() = assertNull(head(Account(state = Account.LIMITED, limit = lim("weekly_window", resetsAt = NOW))))
@@ -310,11 +323,14 @@ class NoticeWordsAccountTest {
         note(Account(state = Account.LIMITED, limit = lim("short_window", resetsAt = NOW + HOUR, usingCredits = true))))
 
     @Test fun modelWithTime() = check(Notice.Kind.Limit, "notice_model(Opus limit|at_clock(11:00))",
-        note(Account(state = Account.LIMITED, limit = lim("model", "opus limit", resetsAt = NOW + HOUR))))
+        note(Account(state = Account.LIMITED, limit = lim("llm_window", "opus limit", resetsAt = NOW + HOUR))))
     @Test fun modelWithAutoTimeFar() = check(Notice.Kind.Limit, "notice_model(limit_model|Wed 10:00)",
-        note(Account(state = Account.LIMITED, limit = lim("model", resetsAt = NOW + HOUR, autoResumeAt = NOW + 48 * HOUR))))
+        note(Account(state = Account.LIMITED, limit = lim("llm_window", resetsAt = NOW + HOUR, autoResumeAt = NOW + 48 * HOUR))))
     @Test fun modelNoTime() = check(Notice.Kind.Limit, "Opus limit",
-        note(Account(state = Account.LIMITED, limit = lim("model", "opus limit"))))
+        note(Account(state = Account.LIMITED, limit = lim("llm_window", "opus limit"))))
+    /** Change 2: a `model` window is unknown now, so it gets the plain limit notice, not the model's. */
+    @Test fun oldModelWordNotAModelNotice() = check(Notice.Kind.Limit, "notice_limit(Opus limit|at_clock(11:00))",
+        note(Account(state = Account.LIMITED, limit = lim("model", "opus limit", resetsAt = NOW + HOUR))))
     @Test fun noTime() = check(Notice.Kind.Limit, "limit_weekly", note(Account(state = Account.LIMITED, limit = lim("weekly_window"))))
     @Test fun noTimeAutoPast() = check(Notice.Kind.Limit, "Session",
         note(Account(state = Account.LIMITED, limit = lim("short_window", "session", autoResumeAt = NOW - MIN))))

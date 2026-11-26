@@ -5,8 +5,8 @@ import java.net.URI
 /** Which part of the editor a server refusal code belongs to. */
 fun editorPartFor(refusalCode: String?): EditorPart = when (refusalCode) {
     "handle_wrong" -> EditorPart.Name
-    "address_wrong", "address_not_safe", "missing_url" -> EditorPart.Address
-    "bad_key_format" -> EditorPart.Key
+    "address_wrong", "address_not_safe", "endpoint_missing" -> EditorPart.Address
+    "key_shape_wrong" -> EditorPart.Key
     else -> EditorPart.Elsewhere
 }
 

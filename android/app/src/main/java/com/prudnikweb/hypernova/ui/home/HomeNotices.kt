@@ -253,7 +253,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
                     title = stringResource(R.string.account_week_title)
                     line = until?.let { stringResource(R.string.account_week_body, AccountWords.atClock(strings, it, now)) }
                 }
-                l.window == "model" -> {
+                l.window == "llm_window" -> {
                     val model = AccountWords.model(l)
                     title = if (model != null && until != null) {
                         stringResource(R.string.account_model_title, model, AccountWords.clock(strings, until, now))
@@ -351,7 +351,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
             links = listOfNotNull(mac, goOn)
         }
         a.state == Account.LIMITED && limit!!.usingCredits -> links = listOf(usage)
-        a.state == Account.LIMITED && limit!!.window == "model" -> {
+        a.state == Account.LIMITED && limit!!.window == "llm_window" -> {
             if (hit != null) {
                 val swapTo = if (AccountWords.model(limit).equals("sonnet", ignoreCase = true)) "opus" else "sonnet"
                 action = AttentionAction(

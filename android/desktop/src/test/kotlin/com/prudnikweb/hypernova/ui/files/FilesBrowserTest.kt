@@ -266,7 +266,6 @@ class FilesBrowserTest {
                 "Only your projects folder and the folders your sessions run in can be opened here.", emptyList()),
             Case(refused("beyond_workspaces", projectsRoot = "/r", setting = "openBeyondWorkspaces"), "This folder isn't available",
                 "Only folders inside /r can be opened here.", emptyList()),
-            Case(refused("secret"), "Kept private", FilesWords.holdsSecretsLine, emptyList()),
             Case(refused("private_file"), "Kept private", FilesWords.holdsSecretsLine, emptyList()),
             Case(refused("folder_shut"), "Kept private", FilesWords.keyPlaceLine, emptyList()),
             Case(refused("nothing_there", 404), "This folder is no longer there", "It may have been moved or deleted.", listOf("Back up one level")),
@@ -274,8 +273,8 @@ class FilesBrowserTest {
             Case(refused("upload_missing", 410), "This attachment has expired",
                 "Attachments are deleted after 30 days. Send the file again if you still need it.", emptyList()),
             Case(refused("computer_privacy"), "macOS blocked this", "Give the service access, then try opening it again.", emptyList()),
-            Case(refused("unreadable"), "No permission to read this", "The server's account can't open it.", emptyList()),
-            Case(refused("not_a_dir"), "This turned out to be a file", "Open it as what it is.", listOf("View as file")),
+            Case(refused("opening_refused"), "No permission to read this", "The server's account can't open it.", emptyList()),
+            Case(refused("file_not_folder"), "This turned out to be a file", "Open it as what it is.", listOf("View as file")),
             Case(refused(null, 0, reached = false, message = "Timed out"), "The server didn't answer", "Timed out", listOf("Retry")),
             Case(refused(null, 502, message = "Bad gateway"), "The server didn't answer", "Bad gateway", listOf("Retry")),
             Case(refused(null, 403, message = "Forbidden"), "Something went wrong opening this", "Forbidden", emptyList()),
@@ -293,6 +292,13 @@ class FilesBrowserTest {
                 "This folder isn't available", "Only folders inside ~/Code can be opened here.",
                 listOf("Go to projects"), steps = allSteps),
             Case(refused("mac_privacy", 502,message = "Old mac, bad gateway"), "The server didn't answer", "Old mac, bad gateway", listOf("Retry")),
+            // Change 7: the four codes in their old names are unknown codes too.
+            Case(refused("secret", 403, message = "Old private"), "Something went wrong opening this", "Old private", emptyList()),
+            Case(refused("unreadable", 403, message = "Old refused"), "Something went wrong opening this", "Old refused", emptyList()),
+            Case(refused("not_a_dir", 400, message = "Old file"), "Something went wrong opening this", "Old file", emptyList()),
+            Case(refused("is_dir", 400, message = "Old folder kind"), "Something went wrong opening this", "Old folder kind", emptyList()),
+            Case(refused("is_dir", 404), "This folder is no longer there", "It may have been moved or deleted.", listOf("Back up one level")),
+            Case(refused("folder_not_file"), "This turned out to be a folder", null, emptyList()),
             Case(refused("not_found", 404), "This folder is no longer there", "It may have been moved or deleted.", listOf("Back up one level")),
         )
         var index by mutableIntStateOf(0)
@@ -334,7 +340,7 @@ class FilesBrowserTest {
         rule.onNodeWithText("View as file").performClick()
         assertEquals(listOf("/home/x"), opened)
 
-        go(7)
+        go(cases.indexOfFirst { it.heading == "This folder is no longer there" && it.buttons.isNotEmpty() })
         rule.onNodeWithText("Back up one level").performClick()
         rule.waitForIdle()
         assertEquals("/home", state.path)

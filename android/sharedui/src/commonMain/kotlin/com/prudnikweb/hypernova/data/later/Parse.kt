@@ -71,8 +71,8 @@ private fun parseNewSession(o: JSONObject): NewSession = NewSession(
 private val TIME = Regex("""^(\d{1,2}):(\d{2})$""")
 
 private fun parseWhen(o: JSONObject): SendWhen = when (o.reqString("category")) {
-    "idle" -> SendWhen.WhenFinished
-    "limit" -> SendWhen.WhenLimitResets
+    "resting" -> SendWhen.WhenFinished
+    "cap_hit" -> SendWhen.WhenLimitResets
     "once" -> SendWhen.At(o.optLong2("moment") ?: bad())
     "weekly" -> {
         val daysArr = o.opt("weekPattern") as? JSONArray ?: bad()
@@ -113,8 +113,8 @@ private fun JSONObject.optLong2(key: String): Long? = when (val v = opt(key)) {
 fun SendWhen.toJson(): String = toJsonObject().toString()
 
 fun SendWhen.toJsonObject(): JSONObject = when (this) {
-    SendWhen.WhenFinished -> JSONObject().put("category", "idle")
-    SendWhen.WhenLimitResets -> JSONObject().put("category", "limit")
+    SendWhen.WhenFinished -> JSONObject().put("category", "resting")
+    SendWhen.WhenLimitResets -> JSONObject().put("category", "cap_hit")
     is SendWhen.At -> JSONObject().put("category", "once").put("moment", epochMs)
     is SendWhen.Repeat -> {
         require(days.isNotEmpty() && days.all { it in 0..6 }) { "Repeat days must be 0..6 and not empty" }

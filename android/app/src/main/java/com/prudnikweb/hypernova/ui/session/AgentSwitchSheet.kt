@@ -77,9 +77,9 @@ import androidx.compose.ui.res.stringResource
 
 // ─── Rules ──────────────────────────────────────────────────────────────────
 
-private const val CARRY_RECENT = "recent"
-private const val CARRY_ALL = "all"
-private const val CARRY_NONE = "none"
+private const val CARRY_RECENT = "latest"
+private const val CARRY_ALL = "whole"
+private const val CARRY_NONE = "nothing"
 
 private const val PICKER_NONE = 0
 private const val PICKER_MODEL = 1

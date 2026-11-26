@@ -54,14 +54,14 @@ fun troubleOf(e: Throwable?): Trouble {
     val r = refusalIn(e) ?: return Trouble(TroubleKind.Other, canRetry = true, message = e?.message.orEmpty())
     val kind = when (r.code) {
         "beyond_workspaces", "no_dir" -> TroubleKind.OutsideProjects
-        "private_file", "secret" -> TroubleKind.HoldsSecrets
+        "private_file" -> TroubleKind.HoldsSecrets
         "folder_shut" -> TroubleKind.KeyPlace
         "oversized" -> TroubleKind.TooBig
         "nothing_there" -> TroubleKind.Gone
         "upload_missing" -> TroubleKind.AttachmentExpired
         "computer_privacy" -> TroubleKind.MacBlocked
-        "unreadable" -> TroubleKind.Unreadable
-        "not_a_dir", "is_dir" -> TroubleKind.WrongKind
+        "opening_refused" -> TroubleKind.Unreadable
+        "file_not_folder", "folder_not_file" -> TroubleKind.WrongKind
         else -> when {
             !r.reached -> TroubleKind.NoConnection
             r.status == 413 -> TroubleKind.TooBig
@@ -78,7 +78,7 @@ fun troubleOf(e: Throwable?): Trouble {
         size = r.size,
         max = r.max,
         projectsRoot = r.projectsRoot,
-        isActuallyFolder = r.code == "is_dir",
+        isActuallyFolder = r.code == "folder_not_file",
         settingWouldOpen = kind == TroubleKind.OutsideProjects && r.setting == BROWSE_OUTSIDE_SETTING,
         viewOnly = r.viewOnly,
     )

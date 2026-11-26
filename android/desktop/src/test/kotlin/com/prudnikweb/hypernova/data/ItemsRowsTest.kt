@@ -35,7 +35,7 @@ class ItemsMessageRowsTest {
 
     @Test fun noticeRowAndTones() {
         assertEquals(Item.Notice("n1", "t", Tone.Warn, null, "b"), one(notice("n1", "t", "alert", blocker = "b")))
-        assertEquals(Item.Notice("n2", "t", Tone.Error), one(notice("n2", "t", "error")))
+        assertEquals(Item.Notice("n2", "t", Tone.Error), one(notice("n2", "t", "broke")))
         assertEquals(Item.Notice("n3", "t", Tone.Info), one(notice("n3", "t", "plain")))
         assertEquals(Item.Notice("n4", "t", Tone.Info), one(notice("n4", "t", "loud")))
     }
@@ -252,7 +252,7 @@ class ItemsCommandOutputTest {
                 user("u1", text = "/model"),
                 notice("n1", "first", "plain", command = "u1"),
                 assistant("a1"),
-                notice("n2", "second", "error", command = "u1"),
+                notice("n2", "second", "broke", command = "u1"),
             ),
         )
         assertEquals(listOf("u1", "a1"), ItemsFixtures.keys(rows))

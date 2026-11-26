@@ -17,15 +17,14 @@ class TroubleTest {
             "beyond_workspaces" to TroubleKind.OutsideProjects,
             "no_dir" to TroubleKind.OutsideProjects,
             "private_file" to TroubleKind.HoldsSecrets,
-            "secret" to TroubleKind.HoldsSecrets,
             "folder_shut" to TroubleKind.KeyPlace,
             "oversized" to TroubleKind.TooBig,
             "nothing_there" to TroubleKind.Gone,
             "upload_missing" to TroubleKind.AttachmentExpired,
             "computer_privacy" to TroubleKind.MacBlocked,
-            "unreadable" to TroubleKind.Unreadable,
-            "not_a_dir" to TroubleKind.WrongKind,
-            "is_dir" to TroubleKind.WrongKind,
+            "opening_refused" to TroubleKind.Unreadable,
+            "file_not_folder" to TroubleKind.WrongKind,
+            "folder_not_file" to TroubleKind.WrongKind,
         )
         for ((code, kind) in expected) {
             // The code wins even over an unreached or 5xx answer.
@@ -56,14 +55,14 @@ class TroubleTest {
 
     @Test
     fun flags() {
-        assertTrue(of("is_dir").isActuallyFolder)
-        assertFalse(of("not_a_dir").isActuallyFolder)
+        assertTrue(of("folder_not_file").isActuallyFolder)
+        assertFalse(of("file_not_folder").isActuallyFolder)
         assertFalse(of("nothing_there").isActuallyFolder)
         assertTrue(of("beyond_workspaces", setting = "openBeyondWorkspaces").settingWouldOpen)
         assertTrue(of("no_dir", setting = "openBeyondWorkspaces").settingWouldOpen)
         assertFalse(of("beyond_workspaces", setting = "other").settingWouldOpen)
         assertFalse(of("beyond_workspaces").settingWouldOpen)
-        assertFalse(of("secret", setting = "openBeyondWorkspaces").settingWouldOpen)
+        assertFalse(of("private_file", setting = "openBeyondWorkspaces").settingWouldOpen)
         val t = troubleOf(HostException(Refusal("m", 413, "oversized", true, size = 10, max = 5, projectsRoot = "/r", viewOnly = true)))
         assertEquals(10L, t.size)
         assertEquals(5L, t.max)
@@ -84,6 +83,39 @@ class TroubleTest {
             assertEquals(TroubleKind.NoConnection, of(code, 0, reached = false).kind, code)
             assertFalse(of(code, setting = "openBeyondWorkspaces").settingWouldOpen, code)
         }
+    }
+
+    @Test
+    fun change7OldCodesAreUnknownCodes() {
+        for (code in listOf("is_dir", "not_a_dir", "unreadable", "secret")) {
+            assertEquals(TroubleKind.Other, of(code, 400).kind, code)
+            assertEquals(TroubleKind.Other, of(code, 403).kind, code)
+            assertEquals(TroubleKind.Gone, of(code, 404).kind, code)
+            assertEquals(TroubleKind.AttachmentExpired, of(code, 410).kind, code)
+            assertEquals(TroubleKind.TooBig, of(code, 413).kind, code)
+            assertEquals(TroubleKind.NoConnection, of(code, 503).kind, code)
+            assertTrue(of(code, 503).canRetry, code)
+            assertEquals(TroubleKind.NoConnection, of(code, 0, reached = false).kind, code)
+            assertFalse(of(code, 403).isActuallyFolder, code)
+        }
+    }
+
+    @Test
+    fun change7NewCodesGiveTheirTrouble() {
+        val folder = of("folder_not_file", 400)
+        assertEquals(TroubleKind.WrongKind, folder.kind)
+        assertTrue(folder.isActuallyFolder)
+        assertFalse(folder.canRetry)
+        val file = of("file_not_folder", 400)
+        assertEquals(TroubleKind.WrongKind, file.kind)
+        assertFalse(file.isActuallyFolder)
+        assertEquals(TroubleKind.Unreadable, of("opening_refused", 403).kind)
+        assertFalse(of("opening_refused", 403).isActuallyFolder)
+        // private_file alone now means credentials, whichever view refused.
+        assertEquals(TroubleKind.HoldsSecrets, of("private_file", 403).kind)
+        // Wrapped by the host, still found.
+        val wrapped = troubleOf(RuntimeException("w", HostException(Refusal("m", 400, "folder_not_file", true))))
+        assertTrue(wrapped.isActuallyFolder)
     }
 
     @Test

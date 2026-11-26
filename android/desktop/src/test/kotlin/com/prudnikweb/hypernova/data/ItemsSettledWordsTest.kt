@@ -70,9 +70,9 @@ class ItemsSettledWordsTest {
         assertEquals(one(tool("e4", "Edit", diff = diff, status = "mystery", output = "no match", path = "/src/a.txt")), row)
     }
 
-    @Test fun noticeToneErrorStays() {
-        assertEquals(Tone.Error, (one(notice("n4", tone = "error")) as Item.Notice).tone)
-        assertEquals(Tone.Info, (one(notice("n4", tone = "broke")) as Item.Notice).tone)
+    @Test fun noticeToneBrokeIsTheErrorTone() {
+        assertEquals(Tone.Error, (one(notice("n4", tone = "broke")) as Item.Notice).tone)
+        assertEquals(Tone.Info, (one(notice("n4", tone = "error")) as Item.Notice).tone)
     }
 
     // ---------------------------------------------------------------- settled permits
@@ -128,19 +128,19 @@ class ItemsSettledWordsTest {
     }
 
     @Test fun eventResolutionWordsStay() {
-        assertEquals(Resolution.AnsweredOnMac, settled(eventWord = "terminal").resolved)
+        assertEquals(Resolution.AnsweredOnMac, settled(eventWord = "tty").resolved)
         assertEquals(Resolution.AnsweredOnMac, settled(eventWord = "unknown").resolved)
         assertEquals(Resolution.TimedOut, settled(eventWord = "timed_out").resolved)
     }
 
     @Test fun settledWordsInTheEventAreUnknown() {
         assertEquals(Resolution.Denied, settled(eventWord = "unclear").resolved)
-        assertEquals(Resolution.Denied, settled(eventWord = "tty").resolved)
+        assertEquals(Resolution.Denied, settled(eventWord = "terminal").resolved)
         assertEquals(Resolution.KeptPlanning, settled("proposal", "unclear").resolved)
     }
 
     @Test fun settledDecisionOverridesTheEventsOldWord() {
         assertEquals(Resolution.Allowed, settled(eventWord = "unknown", server = Resolved("grant", null)).resolved)
-        assertEquals(Resolution.Denied, settled(eventWord = "terminal", server = Resolved("unknown", "terminal")).resolved)
+        assertEquals(Resolution.Denied, settled(eventWord = "tty", server = Resolved("unknown", "terminal")).resolved)
     }
 }

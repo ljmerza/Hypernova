@@ -84,7 +84,7 @@ class ScheduledTest {
     }
 
     @Test fun thePageGroupsItemsAndLiveUpdatesReachIt() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("h", "Fix it", status = "held", why = "limited"), item("r", "Daily check", kind = "weekly"), item("o", "One report"))
+        answers(d, item("h", "Fix it", status = "stalled", why = "capped"), item("r", "Daily check", kind = "weekly"), item("o", "One report"))
         up()
         page()
         seen("Needs you")
@@ -158,7 +158,7 @@ class ScheduledTest {
     }
 
     @Test fun aFailedOneIsTriedAgain() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("h", "Held one", status = "failed", why = "delivery_failed"))
+        answers(d, item("h", "Held one", status = "broke", why = "delivery_failed"))
         d.ok("POST", "/api/later/h/again", JSONObject().put("planned", item("h", "Held one")))
         up()
         page()
@@ -226,7 +226,7 @@ class ScheduledTest {
         val ns = body.getJSONObject("startChat")
         assertEquals(path, ns.getString("directory"))
         assertEquals("claude", ns.getString("engine"))
-        assertEquals("limit", body.getJSONObject("schedule").getString("category"))
+        assertEquals("cap_hit", body.getJSONObject("schedule").getString("category"))
         assertFalse(body.has("chatRef"))
         assertFalse(body.has("confirmRun"))
         until("the form closes") { !shell.newSession }

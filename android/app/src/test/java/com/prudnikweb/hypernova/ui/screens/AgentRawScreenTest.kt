@@ -199,6 +199,14 @@ class AgentRawScreenTest {
         rule.onNodeWithText(str(R.string.raw_save)).assertDoesNotExist()
     }
 
+    /** A settings file that is a link on the server (condition "points_elsewhere", the wire rename's batch wire-last). */
+    @Test fun aFileThatIsALinkSaysSo() {
+        hub.on("GET /api/engines/settings-file", """{"engine":"claude","reach":"user","directory":"home","directories":[],"place":"~/.claude/settings.json","maskText":"x","condition":"points_elsewhere","digest":null,"content":null,"notShown":0,"undo":null}""")
+        rule.setContent { Harness(spy) { AgentRawScreen(hub, "claude", onBack = {}) } }
+        rule.waitForIdle()
+        seen(str(R.string.raw_link))
+    }
+
     @Config(qualifiers = "+h1400dp")
     @Test fun undoIsOfferedAndAsksWhereItMust() {
         hub.handler = { m, path, body -> if (m == "POST" && path == "/api/engines/settings-file/revert") { if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "Putting this back: hooks")) } else null }

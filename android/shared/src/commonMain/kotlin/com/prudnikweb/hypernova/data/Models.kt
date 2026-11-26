@@ -162,7 +162,7 @@ data class Blocked(val kind: String, val text: String, val resetsAt: Long? = nul
 
     companion object {
         const val LIMIT = "cap_hit"
-        const val MODEL = "model"
+        const val MODEL = "llm_capped"
         const val NO_CREDIT = "credit_out"
         const val LOGGED_OUT = "signed_out"
         const val NO_SUBSCRIPTION = "plan_absent"
@@ -216,7 +216,7 @@ data class Account(
     fun stopsNewSessions(now: Long): Boolean {
         if (needsYou) return true
         val l = resting(now) ?: return false
-        return l.window != "model" && !l.usingCredits
+        return l.window != "llm_window" && !l.usingCredits
     }
 
     /** The key of one account episode. */

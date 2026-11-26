@@ -41,7 +41,7 @@ class SendLaterScreenTest {
 
     private fun item(key: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
         .put("ref", key).put("chatRef", id).put("content", text).put("progress", status)
-        .put("schedule", JSONObject().put("category", "idle")).put("madeTime", 1).put("revisedTime", 1)
+        .put("schedule", JSONObject().put("category", "resting")).put("madeTime", 1).put("revisedTime", 1)
         .put("because", why ?: JSONObject.NULL)
         .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
 
@@ -76,7 +76,7 @@ class SendLaterScreenTest {
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("""addDeferred($id, later please, {"category":"idle"})"""), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("""addDeferred($id, later please, {"category":"resting"})"""), hub.calls.filter { it.startsWith("addDeferred") })
         rule.onNode(hasSetTextAction()).assertTextEquals("")
         assertTrue(spy.toasts.isEmpty())
     }
@@ -192,7 +192,7 @@ class SendLaterScreenTest {
     }
 
     @Test fun aSentMessageShowsItsFilesWithNoWayToRemoveThem() {
-        hub.deferredList = JSONArray().put(item("d1", "the words", status = "sent", files = listOf(attachment("a.pdf")))).toString()
+        hub.deferredList = JSONArray().put(item("d1", "the words", status = "delivered", files = listOf(attachment("a.pdf")))).toString()
         chat()
         rule.onNodeWithText("the words").performClick()
         rule.waitForIdle()
@@ -237,7 +237,7 @@ class SendLaterScreenTest {
     }
 
     @Test fun aHeldOneTriesAgainAndARefusalStaysInTheSheet() {
-        hub.deferredList = JSONArray().put(item("d1", "the held words", status = "held", why = "limited")).toString()
+        hub.deferredList = JSONArray().put(item("d1", "the held words", status = "stalled", why = "capped")).toString()
         hub.deferredAnswer = Result.failure(Exception("It has already gone."))
         chat()
         rule.onNodeWithText("the held words").performClick()

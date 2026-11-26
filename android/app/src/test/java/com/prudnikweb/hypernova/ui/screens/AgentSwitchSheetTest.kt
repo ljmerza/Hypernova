@@ -51,7 +51,7 @@ class AgentSwitchSheetTest {
     @Test fun theRecentPartIsReadAsItOpensAndSwitchSendsItWithCodexsDefaults() {
         val hub = FeatureHub()
         sheet(hub)
-        assertEquals(listOf("switchPreview(${Samples.MID}, codex, recent)"), hub.calls)
+        assertEquals(listOf("switchPreview(${Samples.MID}, codex, latest)"), hub.calls)
         rule.onNode(hasText("User: fix the parser\nClaude: Trimmed its input.")).assertExists()
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.cx_messages, 2, 2)).assertExists()
         rule.snap("switch_to_codex")
@@ -69,7 +69,7 @@ class AgentSwitchSheetTest {
         rule.onNodeWithText(str(R.string.cx_carry_none)).performClick()
         rule.waitForIdle()
         assertEquals(
-            listOf("switchPreview(${Samples.MID}, codex, recent)", "switchPreview(${Samples.MID}, codex, all)", "switchPreview(${Samples.MID}, codex, none)"),
+            listOf("switchPreview(${Samples.MID}, codex, latest)", "switchPreview(${Samples.MID}, codex, whole)", "switchPreview(${Samples.MID}, codex, nothing)"),
             hub.calls,
         )
     }

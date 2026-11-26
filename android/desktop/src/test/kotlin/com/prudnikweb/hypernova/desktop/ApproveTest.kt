@@ -80,7 +80,7 @@ class ApproveTest {
         onNodeWithText(Ui.allow.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val req = lastAnswer("a1")
-        assertEquals("allow", req.json.getString("verdict"))
+        assertEquals("grant", req.json.getString("verdict"))
         assertTrue("on the listener", req.overLan)
         assertEquals("with this computer's certificate", d.issued.last().encoded.toList(), req.clientCert?.encoded?.toList())
         assertEquals("Bearer device-token-z2", req.auth)
@@ -349,7 +349,7 @@ class ApproveTest {
         onNodeWithText(Ui.allow.text()).requestFocus()
         onNodeWithText(Ui.allow.text()).performKeyInput { pressKey(Key.Enter) }
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("allow", lastAnswer("a1").json.getString("verdict"))
+        assertEquals("grant", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun aServerThatForgetsThisComputerSaysSoAndPairAgainGoesBackToTheField() = runDesktopComposeUiTest(900, 700) {
