@@ -112,9 +112,9 @@ export function openFiles(host: FilesHost) {
   }
 
   function outsideRefusal(withSetting: boolean, message?: string): FileRefusal {
-    // Keys by the table's `Error` rows; the value `browseOutsideProjects` has no row, so it keeps its word.
+    // Keys by the table's `Error` rows; the setting is named by its wire word (`Error.preference` value row).
     const extra: Record<string, unknown> = { workspacesBase: host.projectsFolder() }
-    if (withSetting) extra.preference = 'browseOutsideProjects'
+    if (withSetting) extra.preference = 'openBeyondWorkspaces'
     return new FileRefusal(
       403,
       'beyond_workspaces',

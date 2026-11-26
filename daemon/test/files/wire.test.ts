@@ -146,7 +146,7 @@ test('change 4: a refused path gives the new error code and fields', withHost(as
   // Outside the projects folder, the setting would open it.
   let r = await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), null))
   assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
-  assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'openBeyondWorkspaces' })
   assert.deepEqual(f.decide(path.join(s.home, 'notes', 'n.txt')), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: true })
   // A key place.
   r = await refusal(f.findFile(path.join(s.home, '.ssh', 'id_rsa'), null))
@@ -186,7 +186,7 @@ test('change 5: the outside-the-folders refusal carries workspacesBase and prefe
     await refusal(f.pickerPage(path.join(s.home, 'notes'))),
   ]) {
     assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
-    assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'browseOutsideProjects' })
+    assert.deepEqual(r.extra, { workspacesBase: s.projects, preference: 'openBeyondWorkspaces' })
     assert.deepEqual(Object.keys(r.extra ?? {}), ['workspacesBase', 'preference'])
     assert.ok(!('projectsRoot' in (r.extra ?? {})) && !('setting' in (r.extra ?? {})))
   }
@@ -242,4 +242,25 @@ test('change 6: a file for a folder, a folder for a file, and opening refused co
     }
     assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
   }
+}))
+
+test('change 7: a refusal outside the allowed folders with the setting off names the setting openBeyondWorkspaces', withHost(async s => {
+  const f = openFiles(s.host)
+  put(path.join(s.home, 'notes', 'n.txt'))
+  s.sessions.push({ ref: 'n', workFolder: path.join(s.home, 'notes') })
+  assert.equal(f.outsideOn(), false)
+
+  for (const r of [
+    await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), null)),
+    await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), DOWNLOAD_LIMIT)),
+    await refusal(f.folderPage(path.join(s.home, 'notes'))),
+    await refusal(f.pickerPage(path.join(s.home, 'notes'))),
+    await refusal(f.pickerPage('/etc')),
+  ]) {
+    assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
+    assert.equal(r.extra?.preference, 'openBeyondWorkspaces')
+    assert.ok(!JSON.stringify(r.extra).includes('browseOutsideProjects'))
+  }
+  // The setting's own word elsewhere is unchanged: the wire state uses the same name.
+  assert.deepEqual(f.settingNow(), { openBeyondWorkspaces: false })
 }))

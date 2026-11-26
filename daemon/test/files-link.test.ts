@@ -205,9 +205,9 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   hub.upsertSession(id, { workFolder: WORK, startedIn: 'tty' })
   const session = async () => ((await call('GET', '/api/overview')).json.chats as any[]).find((s) => s.ref === id)
   assert.deepEqual([(await session()).canOpenFolder, (await session()).beyondWorkspaces], [false, true])
-  assert.equal((await refusal('files', WORK)).setting, 'browseOutsideProjects')
+  assert.equal((await refusal('files', WORK)).setting, 'openBeyondWorkspaces')
   const picker = await refusal('folders', '~')
-  assert.deepEqual([picker.code, picker.setting], ['beyond_workspaces', 'browseOutsideProjects'])
+  assert.deepEqual([picker.code, picker.setting], ['beyond_workspaces', 'openBeyondWorkspaces'])
   assert.equal((await call('POST', '/api/computer/browsing', { 'content-type': 'application/json' }, JSON.stringify({ openBeyondWorkspaces: 1 }))).json.refusal.cause, 'setting_wrong')
   const on = await call('POST', '/api/computer/browsing', { 'content-type': 'application/json' }, JSON.stringify({ openBeyondWorkspaces: true }))
   try {

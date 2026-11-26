@@ -416,7 +416,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
         }
         if (method === 'POST') {
           const body = obj(await call.body())
-          if (typeof body.openBeyondWorkspaces !== 'boolean') throw badValue('Say browseOutsideProjects: true or false.')
+          if (typeof body.openBeyondWorkspaces !== 'boolean') throw badValue('Say openBeyondWorkspaces: true or false.')
           host.setBrowseOutside(body.openBeyondWorkspaces)
           answer(res, 200, { browsing: host.filesState() })
           return true
