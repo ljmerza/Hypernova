@@ -230,16 +230,24 @@ class ChatFollowTest {
         anAskArrives(0.dp, ask, ask.copy(resolved = Resolution.PlanApproved), "SHORT-PLAN", fromStart = true, buttons = str(R.string.approve_plan))
     }
 
-    /** A plan taller than the room shows from its start, to be read (its buttons below it), and the chat follows on once it's answered. */
-    @Test fun aTallPlanShowsItsStartAndFollowsOnOnceAnswered() {
+    /** Owner, 2026-11-26: a plan taller than the room is followed to its buttons, as an Allow card is, not shown from its start. */
+    @Test fun aTallPlanIsFollowedToItsButtons() {
         val plan = "PLAN-START\n\n" + (1..60).joinToString("\n\n") { "$it. Step $it of the plan." }
         val ask = Item.Approval("a:ap4", "ExitPlanMode", "", "", approvalId = "ap4", kind = ApprovalKind.Plan, plan = plan)
-        anAskArrives(0.dp, ask, ask.copy(resolved = Resolution.PlanApproved), "PLAN-START", fromStart = true, buttons = null)
+        anAskArrives(0.dp, ask, ask.copy(resolved = Resolution.PlanApproved), "PLAN-START", fromStart = false, buttons = str(R.string.approve_plan))
     }
 
-    @Test fun aQuestionShowsItsStartAndFollowsOnOnceAnswered() {
-        val q = Question("QUESTION-START: which way?", "Way", false, (1..4).map { Question.Option("Option $it", "What option $it does.") })
-        val ask = Item.Approval("a:ap5", "AskUserQuestion", "", "", approvalId = "ap5", kind = ApprovalKind.Question, questions = listOf(q))
-        anAskArrives(0.dp, ask, ask.copy(resolved = Resolution.Answered), "QUESTION-START", fromStart = true, buttons = null)
+    private val question = Item.Approval(
+        "a:ap5", "AskUserQuestion", "", "", approvalId = "ap5", kind = ApprovalKind.Question,
+        questions = listOf(Question("QUESTION-START: which way?", "Way", false, (1..10).map { Question.Option("Option $it", "What option $it does.") })),
+    )
+
+    @Test fun aQuestionIsFollowedToItsButtons() {
+        anAskArrives(0.dp, question, question.copy(resolved = Resolution.Answered), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
+    }
+
+    /** With the keyboard up the question is taller than the room: it's still followed to its buttons. */
+    @Test fun aQuestionIsFollowedToItsButtonsKeyboardUp() {
+        anAskArrives(320.dp, question, question.copy(resolved = Resolution.Answered), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
     }
 }
