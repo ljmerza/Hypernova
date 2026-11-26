@@ -133,7 +133,7 @@ class ScheduledScreenTest {
         rule.onNodeWithText("When this finishes").assertDoesNotExist()
         rule.onNodeWithText("When my limit resets").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"category\":\"limit\"}") })
+        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"category\":\"cap_hit\"}") })
     }
 
     @Test fun cancellingAsksFirst() {
@@ -209,7 +209,7 @@ class ScheduledScreenTest {
         rule.waitForIdle()
         assertEquals(1, hub.calls.count { it.startsWith("addDeferredNewSession") })
         val call = hub.calls.first { it.startsWith("addDeferredNewSession") }
-        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"category\":\"limit\"}, [], false"))
+        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"category\":\"cap_hit\"}, [], false"))
         assertEquals(1, closed)
     }
 

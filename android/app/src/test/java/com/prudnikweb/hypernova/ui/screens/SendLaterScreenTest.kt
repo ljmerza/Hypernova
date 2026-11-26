@@ -104,7 +104,7 @@ class SendLaterScreenTest {
         holdSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, , {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("addDeferred($id, , {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
         assertTrue("the files have gone from the box", AttachDrafts.of(id).isEmpty())
         rule.onNodeWithText("notes.pdf").assertDoesNotExist()
     }
@@ -118,7 +118,7 @@ class SendLaterScreenTest {
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
         assertEquals(
-            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"),
+            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"),
             hub.calls.filter { it.startsWith("addDeferred") },
         )
         assertTrue(AttachDrafts.of(id).isEmpty())
@@ -130,7 +130,7 @@ class SendLaterScreenTest {
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, later please, {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("addDeferred($id, later please, {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
         rule.onNode(hasSetTextAction()).assertTextEquals("")
         assertTrue(AttachDrafts.of(id).isEmpty())
     }

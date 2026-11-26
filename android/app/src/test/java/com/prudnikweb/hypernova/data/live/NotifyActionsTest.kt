@@ -98,7 +98,7 @@ class NotifyActionsTest {
         until("its notification gone") { nm.getNotification("a1".hashCode()) == null }
     }
 
-    @Test fun allowAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_ALLOW, "allow")
+    @Test fun allowAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_ALLOW, "grant")
 
     @Test fun denyAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_DENY, "refuse")
 
@@ -203,7 +203,7 @@ class NotifyActionsTest {
         z2.ok("POST", "/api/permits/p1")
         press(id, app.getString(R.string.approve_plan))
         until("the answer") { z2.count("POST", "/api/permits/p1") == 1 }
-        assertEquals("allow", z2.calls("POST", "/api/permits/p1").single().json.getString("verdict"))
+        assertEquals("grant", z2.calls("POST", "/api/permits/p1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
 
@@ -248,7 +248,7 @@ class NotifyActionsTest {
         press(id, "CalVer")
         until("the answer") { z2.count("POST", "/api/permits/q1") == 1 }
         val body = z2.calls("POST", "/api/permits/q1").single().json
-        assertEquals("allow", body.getString("verdict"))
+        assertEquals("grant", body.getString("verdict"))
         assertEquals("CalVer", body.getJSONObject("responses").getString(which))
         assertEquals(1, body.getJSONObject("responses").length())
         until("its notification gone") { nm.getNotification(id) == null }
@@ -386,7 +386,7 @@ class NotifyActionsTest {
         z2.ok("POST", "/api/permits/l1")
         press(id, app.getString(R.string.allow))
         until("the answer") { z2.count("POST", "/api/permits/l1") == 1 }
-        assertEquals("allow", z2.calls("POST", "/api/permits/l1").single().json.getString("verdict"))
+        assertEquals("grant", z2.calls("POST", "/api/permits/l1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
 
@@ -402,7 +402,7 @@ class NotifyActionsTest {
         z2.ok("POST", "/api/permits/k1")
         press(id, app.getString(R.string.allow))
         until("the answer") { z2.count("POST", "/api/permits/k1") == 1 }
-        assertEquals("allow", z2.calls("POST", "/api/permits/k1").single().json.getString("verdict"))
+        assertEquals("grant", z2.calls("POST", "/api/permits/k1").single().json.getString("verdict"))
     }
 
     @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {

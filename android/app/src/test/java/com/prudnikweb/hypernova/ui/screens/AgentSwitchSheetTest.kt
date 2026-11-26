@@ -116,7 +116,7 @@ class AgentSwitchSheetTest {
         val hub = FeatureHub()
         hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.MID) it.copy(agent = AgentKind.CODEX, mode = AgentKind.READ_ONLY, model = "gpt-test") else it }
         sheet(hub, to = AgentKind.CLAUDE)
-        assertEquals("switchPreview(${Samples.MID}, claude, recent)", hub.calls.single())
+        assertEquals("switchPreview(${Samples.MID}, claude, latest)", hub.calls.single())
         switchPill().performClick()
         rule.waitForIdle()
         assertEquals("switchAgent(${Samples.MID}, claude, 47, null, null, default)", hub.calls.last())

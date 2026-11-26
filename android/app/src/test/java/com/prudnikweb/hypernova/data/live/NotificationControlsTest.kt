@@ -219,7 +219,7 @@ class NotificationControlsTest {
         // An Allow on the notification, tapped just before: it still reaches the server.
         gym.ok("POST", "/api/permits/m1")
         allowFromTheNotification("m1", gymId)
-        assertEquals("allow", gym.calls("POST", "/api/permits/m1").single().json.getString("verdict"))
+        assertEquals("grant", gym.calls("POST", "/api/permits/m1").single().json.getString("verdict"))
     }
 
     @Test fun anAnswerThatFailedSaysNothingWithNeedsYourAnswerOffSinceItsCardHasIt() {
