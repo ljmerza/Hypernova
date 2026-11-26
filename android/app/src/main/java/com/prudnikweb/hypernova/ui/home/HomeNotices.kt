@@ -302,7 +302,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
         Account.NO_SUBSCRIPTION -> {
             title = stringResource(
                 when (a.reason) {
-                    "ended", "trial_over" -> R.string.account_no_plan_ended
+                    "over", "trial_over" -> R.string.account_no_plan_ended
                     "lowered", "org_blocked" -> R.string.account_no_plan_cover
                     else -> R.string.account_no_plan_maybe
                 }
