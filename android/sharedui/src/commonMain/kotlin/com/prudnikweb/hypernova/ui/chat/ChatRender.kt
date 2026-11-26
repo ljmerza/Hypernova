@@ -20,21 +20,21 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.reply.ChatCalls
 import com.prudnikweb.hypernova.ui.reply.ChatLook
 import com.prudnikweb.hypernova.ui.reply.CodeBox
-import com.prudnikweb.hypernova.data.CommandKind
-import com.prudnikweb.hypernova.data.CommandRun
+import com.prudnikweb.hypernova.data.ShortcutKind
+import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.ui.platform.DiagramBlock
 import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.reply.NoteTone
 import com.prudnikweb.hypernova.ui.reply.OwnerLine
 import com.prudnikweb.hypernova.ui.reply.ReplyBody
 import com.prudnikweb.hypernova.data.reply.ReplyDoc
 import com.prudnikweb.hypernova.ui.reply.ReplyLine
-import com.prudnikweb.hypernova.data.SendStatus
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Delivery
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.reply.ToolLine
@@ -126,74 +126,74 @@ private class OwnerShape(
     val tail: Boolean,
 )
 
-private fun shapeOf(words: Strings, text: String, run: CommandRun?): OwnerShape {
+private fun shapeOf(words: Strings, text: String, run: ShortcutCall?): OwnerShape {
     if (run == null) return OwnerShape(text, ">", null, command = false, links = true, gap = true, heard = null, tail = false)
-    val args = run.args.trim()
-    val slash = "/" + run.bare
-    return when (run.type) {
-        CommandKind.Local -> OwnerShape(
+    val args = run.arguments.trim()
+    val slash = "/" + run.plainName
+    return when (run.variety) {
+        ShortcutKind.Native -> OwnerShape(
             args, ">", slash, command = true, links = false, gap = false,
             heard = words.getString(Str.command_desc, "$slash $args".trim()), tail = false,
         )
-        CommandKind.Bash -> OwnerShape(
-            run.args, "!", null, command = true, links = false, gap = false,
-            heard = words.getString(Str.shell_desc, run.args), tail = true,
+        ShortcutKind.ShellCommand -> OwnerShape(
+            run.arguments, "!", null, command = true, links = false, gap = false,
+            heard = words.getString(Str.shell_desc, run.arguments), tail = true,
         )
-        CommandKind.Skill -> OwnerShape(
+        ShortcutKind.Ability -> OwnerShape(
             args, ">", slash, command = false, links = true, gap = true,
-            heard = if (args.isEmpty()) words.getString(Str.skill_desc, run.bare) else words.getString(Str.skill_desc_args, run.bare, args),
+            heard = if (args.isEmpty()) words.getString(Str.skill_desc, run.plainName) else words.getString(Str.skill_desc_args, run.plainName, args),
             tail = false,
         )
-        CommandKind.Prompt -> OwnerShape(
+        ShortcutKind.WordsSent -> OwnerShape(
             args, ">", slash, command = false, links = true, gap = true,
-            heard = if (args.isEmpty()) words.getString(Str.command_desc, run.bare) else words.getString(Str.command_desc_args, run.bare, args),
+            heard = if (args.isEmpty()) words.getString(Str.command_desc, run.plainName) else words.getString(Str.command_desc_args, run.plainName, args),
             tail = false,
         )
     }
 }
 
 /** The status and hint under a message that isn't Claude's yet; nulls for the server's copy. */
-private fun waitWords(item: Item.User, codex: Boolean): Pair<Str?, Str?> = when {
+private fun waitWords(item: Post.Mine, codex: Boolean): Pair<Str?, Str?> = when {
     item.editing -> Str.waiting_editing_label to Str.waiting_editing_hint
-    else -> when (item.status) {
+    else -> when (item.delivery) {
         null -> null to null
-        SendStatus.Sending -> Str.sending to null
-        SendStatus.QueuedStep -> Str.queued_label to (if (codex) Str.queued_hint_reply else Str.queued_hint_step)
-        SendStatus.QueuedReply -> Str.queued_label to Str.queued_hint_reply
-        SendStatus.WaitingMac -> Str.waiting_mac_label to Str.waiting_mac_hint
-        SendStatus.SessionGone -> Str.waiting_gone_label to Str.waiting_gone_hint
-        SendStatus.Held -> Str.held_label to Str.held_hint
+        Delivery.Delivering -> Str.sending to null
+        Delivery.UpcomingStep -> Str.queued_label to (if (codex) Str.queued_hint_reply else Str.queued_hint_step)
+        Delivery.UpcomingReply -> Str.queued_label to Str.queued_hint_reply
+        Delivery.AwaitingComputer -> Str.waiting_mac_label to Str.waiting_mac_hint
+        Delivery.ChatGone -> Str.waiting_gone_label to Str.waiting_gone_hint
+        Delivery.Held -> Str.held_label to Str.held_hint
     }
 }
 
 /** What the owner sent, on the owner's band. */
 @Composable
 fun UserMessage(
-    item: Item.User,
+    item: Post.Mine,
     modifier: Modifier = Modifier,
-    known: List<SlashCommand>? = null,
+    known: List<Shortcut>? = null,
     files: (@Composable () -> Unit)? = null,
     onStartNew: (() -> Unit)? = null,
     codex: Boolean = false,
 ) {
     val look = chatLook()
     val calls = rememberChatCalls()
-    val run = remember(item.command, known) { item.command?.refined(known) }
+    val run = remember(item.invocation, known) { item.invocation?.checked(known) }
     val words = wordsNow()
-    val shape = shapeOf(words, item.text, run)
+    val shape = shapeOf(words, item.content, run)
     val (statusId, hintId) = waitWords(item, codex)
     val status = statusId?.let { words.getString(it) }
     val hint = hintId?.let { words.getString(it) }
     val heard = shape.heard?.let { if (status != null) "$it, $status" else it }
-    val startNew = onStartNew?.takeIf { item.status == SendStatus.SessionGone }
-    val printed = item.output.isNotEmpty()
+    val startNew = onStartNew?.takeIf { item.delivery == Delivery.ChatGone }
+    val printed = item.printout.isNotEmpty()
     val below: (@Composable () -> Unit)? = if (startNew == null && !printed) null else {
         {
             if (startNew != null) {
                 Spacer(Modifier.height(8.dp))
                 Button(words.getString(Str.waiting_start_new), onClick = startNew, glyph = Glyph.Plus)
             }
-            if (printed) Outputs(item.output, shape.tail)
+            if (printed) Outputs(item.printout, shape.tail)
         }
     }
     OwnerLine(
@@ -211,7 +211,7 @@ fun UserMessage(
         note = hint,
         spoken = heard,
         selectable = LocalSelectableText.current,
-        files = if (item.files.isNotEmpty()) files else null,
+        files = if (item.documents.isNotEmpty()) files else null,
         below = below,
     )
 }
@@ -220,15 +220,15 @@ fun UserMessage(
 
 /** One of the agent's replies, with preview pills for any development server it mentions. */
 @Composable
-fun AssistantMessage(item: Item.Assistant, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}, codex: Boolean = false) {
-    val ports = item.ports
+fun AssistantMessage(item: Post.Reply, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}, codex: Boolean = false) {
+    val ports = item.servesOn
     ReplyLine(
-        text = item.text,
+        text = item.content,
         look = chatLook(),
         calls = rememberChatCalls(),
         who = wordsNow().getString(if (codex) Str.cx_agent_codex else Str.claude),
         modifier = modifier,
-        streaming = item.streaming,
+        streaming = item.stillComing,
         selectable = LocalSelectableText.current,
         below = if (ports.isEmpty()) null else ({ PreviewPills(ports, onPreview) }),
     )
@@ -236,10 +236,10 @@ fun AssistantMessage(item: Item.Assistant, modifier: Modifier = Modifier, onPrev
 
 /** One tool call on one line; a tap opens its path when it has one and [onOpen] is given. */
 @Composable
-fun ToolRow(item: Item.Tool, modifier: Modifier = Modifier, onOpen: ((String) -> Unit)? = null, onPreview: (Int) -> Unit = {}) {
+fun ToolRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) -> Unit)? = null, onPreview: (Int) -> Unit = {}) {
     val state = when {
-        item.running -> ToolState.Running
-        item.failed -> ToolState.Failed
+        item.inFlight -> ToolState.Running
+        item.broke -> ToolState.Failed
         else -> ToolState.Done
     }
     val words = wordsNow()
@@ -248,9 +248,9 @@ fun ToolRow(item: Item.Tool, modifier: Modifier = Modifier, onOpen: ((String) ->
         ToolState.Failed -> words.getString(Str.agent_failed_short)
         ToolState.Done -> null
     }
-    val path = item.path
+    val path = item.location
     val tap: (() -> Unit)? = if (path != null && onOpen != null) ({ onOpen(path) }) else null
-    val ports = item.ports
+    val ports = item.servesOn
     val chart = item.chart
     // Under the line: the chart a chart tool's call drew (Change 2), then any preview pills.
     val below: (@Composable () -> Unit)? = if (chart == null && ports.isEmpty()) null else {
@@ -260,14 +260,14 @@ fun ToolRow(item: Item.Tool, modifier: Modifier = Modifier, onOpen: ((String) ->
         }
     }
     ToolLine(
-        name = item.verb,
-        detail = item.target.ifEmpty { null },
+        name = item.action,
+        detail = item.aim.ifEmpty { null },
         look = chatLook(),
         modifier = modifier,
         state = state,
         stateWords = stateWords,
         onClick = tap,
-        note = item.error?.ifEmpty { null },
+        note = item.trouble?.ifEmpty { null },
         noteTone = NoteTone.Danger,
         below = below,
     )

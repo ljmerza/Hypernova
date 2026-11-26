@@ -24,37 +24,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.data.ApprovalKind
+import com.prudnikweb.hypernova.data.PermitKind
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.chat.ChatRow
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.ui.fx.FrameBudget
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.chat.ItemFadeIn
 import com.prudnikweb.hypernova.ui.later.LaterRows
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.fx.Pace
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Resolution
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SessionSwitched
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Settlement
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.ChatMoved
 import com.prudnikweb.hypernova.ui.chat.ShowEarlier
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.TerminalAsk
-import com.prudnikweb.hypernova.data.TerminalBusy
+import com.prudnikweb.hypernova.data.TtyBusy
 import com.prudnikweb.hypernova.ui.chat.ToolRunRow
 import com.prudnikweb.hypernova.ui.chat.ToolRuns
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -76,13 +76,13 @@ internal class ChatListRows(
 )
 
 /** One of the owner's messages drawn after the agent's output still arriving: queued, waiting here or held. */
-private fun keptBack(item: Item): Boolean = item is Item.User && (item.queued || item.waiting || item.held)
+private fun keptBack(item: Post): Boolean = item is Post.Mine && (item.linedUp || item.pending || item.held)
 
 /** A tool's approval that was answered (and not denied) leaves the chat, as in Claude Code's terminal. */
-private fun leavesTheChat(item: Item): Boolean =
-    item is Item.Approval && item.kind == ApprovalKind.Tool && item.resolved != null && item.resolved != Resolution.Denied
+private fun leavesTheChat(item: Post): Boolean =
+    item is Post.Permit && item.category == PermitKind.Call && item.settled != null && item.settled != Settlement.Refused
 
-internal fun chatListRows(items: List<Item>, termAsk: TerminalAsk? = null, showsAsk: (Item.Approval) -> Boolean = { true }): ChatListRows {
+internal fun chatListRows(items: List<Post>, termAsk: TerminalAsk? = null, showsAsk: (Post.Permit) -> Boolean = { true }): ChatListRows {
     val liveAt = items.indexOfLast { !keptBack(it) }
     val live = items.getOrNull(liveAt)
     val tails = ArrayList<String>(2)
@@ -99,15 +99,15 @@ internal fun chatListRows(items: List<Item>, termAsk: TerminalAsk? = null, shows
         rows += ChatRow.TermAsk(termAsk)
         dialog = termAsk
     }
-    val liveRowKey = live?.let { l -> rows.lastOrNull { it.has(l.key) }?.key }
+    val liveRowKey = live?.let { l -> rows.lastOrNull { it.has(l.rowId) }?.key }
     return ChatListRows(rows, liveAt, tails.joinToString("|"), liveRowKey, dialog)
 }
 
 /** Whether Claude is at work as far as anyone can tell (never while the link is down). */
-internal fun chatWorking(hub: Hub, s: Session, items: List<Item>): Boolean {
-    if (hub.link.state != LinkState.Connected) return false
-    if (hub.sending(s.id) || s.phase == Phase.Starting) return true
-    return s.state == SessionState.Working && items.none { it is Item.Approval && it.resolved == null }
+internal fun chatWorking(hub: Station, s: Chat, items: List<Post>): Boolean {
+    if (hub.reach.condition != ReachState.Open) return false
+    if (hub.delivering(s.ref) || s.stage == ChatStage.Launching) return true
+    return s.condition == ChatState.Busy && items.none { it is Post.Permit && it.settled == null }
 }
 
 // ─── Following ──────────────────────────────────────────────────────────────
@@ -138,7 +138,7 @@ internal fun FollowWithTheList(list: LazyListState, setFollow: (Boolean) -> Unit
 
 /** After "Show earlier" loads more, keeps the item that was first ([anchor]) where the eye is. */
 @Composable
-internal fun KeepPlaceOverEarlier(list: LazyListState, items: List<Item>, rows: List<ChatRow>, anchor: MutableState<String?>, above: () -> Int, settled: Boolean = false) {
+internal fun KeepPlaceOverEarlier(list: LazyListState, items: List<Post>, rows: List<ChatRow>, anchor: MutableState<String?>, above: () -> Int, settled: Boolean = false) {
     val latestRows by rememberUpdatedState(rows)
     val latestAbove by rememberUpdatedState(above)
     val count = items.size
@@ -165,8 +165,8 @@ internal fun rememberGlideFps(): State<Int> {
 /** While following, keeps the list at its tail as it grows, and shows each new question or plan from its start once. */
 @Composable
 internal fun FollowChatTail(
-    list: LazyListState, items: List<Item>, model: ChatListRows, working: Boolean, following: () -> Boolean, shownAsk: MutableState<String?>, above: () -> Int, also: Any? = null,
-    showsAsk: (Item.Approval) -> Boolean = { true },
+    list: LazyListState, items: List<Post>, model: ChatListRows, working: Boolean, following: () -> Boolean, shownAsk: MutableState<String?>, above: () -> Int, also: Any? = null,
+    showsAsk: (Post.Permit) -> Boolean = { true },
 ) {
     val fps by rememberGlideFps()
     val reduced = LocalMotion.current.reduced
@@ -181,14 +181,14 @@ internal fun FollowChatTail(
         val now = latestItems
         if (!latestFollowing() || now.isEmpty()) return@LaunchedEffect
         val m = latestModel
-        val live = (now.getOrNull(m.liveAt) as? Item.Approval)?.takeIf { latestShows(it) }
+        val live = (now.getOrNull(m.liveAt) as? Post.Permit)?.takeIf { latestShows(it) }
         // toShow names the ask by its approval's id when it has one; its row is found by its own key.
         val ask = Asks.toShow(live, shownAsk.value)
         var at = -1
         if (ask != null && live != null) {
             shownAsk.value = ask
             withFrameNanos { }
-            at = latestModel.rows.indexOfFirst { it.has(live.key) }
+            at = latestModel.rows.indexOfFirst { it.has(live.rowId) }
         }
         if (at >= 0) {
             val row = at + latestAbove()
@@ -203,17 +203,17 @@ internal fun FollowChatTail(
 
 /** What shows when there's nothing to read yet. */
 @Composable
-internal fun ChatEmptyRow(hub: Hub, sessionId: String) {
+internal fun ChatEmptyRow(hub: Station, sessionId: String) {
     val words = wordsNow()
     Column(Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 8.dp)) {
-        val error = hub.transcriptError(sessionId)
+        val error = hub.postsTrouble(sessionId)
         when {
-            hub.loadingTranscript(sessionId) -> LoadingLine(words.getString(Str.loading_conversation))
+            hub.fetchingPosts(sessionId) -> LoadingLine(words.getString(Str.loading_conversation))
             error != null -> {
                 HText(error, style = Type.small, color = HN.danger)
-                if (hub.link.state == LinkState.Connected) {
+                if (hub.reach.condition == ReachState.Open) {
                     Spacer(Modifier.height(12.dp))
-                    Button(words.getString(Str.try_again), onClick = { hub.reloadTranscript(sessionId) })
+                    Button(words.getString(Str.try_again), onClick = { hub.refetchPosts(sessionId) })
                 }
             }
             else -> HText(words.getString(Str.empty_conversation), style = Type.small, color = HN.inkDim)
@@ -227,8 +227,8 @@ private fun Modifier.rowLook(scope: LazyItemScope): Modifier = with(scope) {
 }
 
 internal fun LazyListScope.chatRows(
-    hub: Hub, sessionId: String, items: List<Item>, model: ChatListRows, working: Boolean, runOpen: SnapshotStateMap<String, Boolean>, anchor: MutableState<String?>,
-    known: List<SlashCommand>? = null, onMenu: ((Item) -> Unit)? = null, termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit = { _, _ -> },
+    hub: Station, sessionId: String, items: List<Post>, model: ChatListRows, working: Boolean, runOpen: SnapshotStateMap<String, Boolean>, anchor: MutableState<String?>,
+    known: List<Shortcut>? = null, onMenu: ((Post) -> Unit)? = null, termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit = { _, _ -> },
     later: List<WaitingItem> = emptyList(), onOpenLater: (String) -> Unit = {},
 ) {
     if (items.isEmpty()) {
@@ -236,12 +236,12 @@ internal fun LazyListScope.chatRows(
         if (later.isNotEmpty()) item(key = "later") { LaterRows(hub, sessionId, later, onOpenLater) }
         return
     }
-    if (hub.hasEarlier(sessionId)) {
-        val first = items.first().key
+    if (hub.hasOlder(sessionId)) {
+        val first = items.first().rowId
         item(key = "earlier") {
-            ShowEarlier(loading = hub.loadingEarlier(sessionId)) {
+            ShowEarlier(loading = hub.fetchingOlder(sessionId)) {
                 anchor.value = first
-                hub.loadEarlier(sessionId)
+                hub.fetchOlder(sessionId)
             }
         }
     }
@@ -255,8 +255,8 @@ internal fun LazyListScope.chatRows(
 
 /** Draws the conversation's own rows into a list. */
 private class RowDrawing(
-    val hub: Hub, val sessionId: String, val model: ChatListRows, val working: Boolean, val runOpen: SnapshotStateMap<String, Boolean>,
-    val known: List<SlashCommand>?, val onMenu: ((Item) -> Unit)?, val termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit,
+    val hub: Station, val sessionId: String, val model: ChatListRows, val working: Boolean, val runOpen: SnapshotStateMap<String, Boolean>,
+    val known: List<Shortcut>?, val onMenu: ((Post) -> Unit)?, val termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit,
 ) {
     fun row(list: LazyListScope, row: ChatRow) {
         when (row) {
@@ -286,8 +286,8 @@ private class RowDrawing(
 internal val EDIT_TOOLS: Set<String> = setOf("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 /** How many times the session changed a file: every file's change, and every finished, unfailed edit tool call. */
-internal fun fileEdits(items: List<Item>): Int = items.count {
-    it is Item.Diff || (it is Item.Tool && !it.running && !it.failed && it.verb in EDIT_TOOLS)
+internal fun fileEdits(items: List<Post>): Int = items.count {
+    it is Post.Patch || (it is Post.Call && !it.inFlight && !it.broke && it.action in EDIT_TOOLS)
 }
 
 // ─── Quick prompts ──────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ private const val SAME_TAP_MS = 1500L
 
 /** Sends a quick prompt as it is; a double tap sends once. A new function (and memory) per session. */
 @Composable
-internal fun rememberQuickSend(hub: Hub, sessionId: String, onBusy: (String) -> Unit): (String) -> Unit {
+internal fun rememberQuickSend(hub: Station, sessionId: String, onBusy: (String) -> Unit): (String) -> Unit {
     val latestHub by rememberUpdatedState(hub)
     val scope by rememberUpdatedState(LocalAppScope.current)
     val opener by rememberUpdatedState(LocalOpener.current)
@@ -307,13 +307,13 @@ internal fun rememberQuickSend(hub: Hub, sessionId: String, onBusy: (String) -> 
         var lastText: String? = null
         var lastAt = 0L
         val send: (String) -> Unit = send@{ text ->
-            val now = Core.platform.ticks.elapsed()
+            val now = Kernel.platform.ticks.elapsed()
             if (text == lastText && now - lastAt < SAME_TAP_MS) return@send
             lastText = text
             lastAt = now
             scope.launch {
                 val sent = try {
-                    latestHub.send(sessionId, text)
+                    latestHub.deliver(sessionId, text)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -323,8 +323,8 @@ internal fun rememberQuickSend(hub: Hub, sessionId: String, onBusy: (String) -> 
                     onSuccess = { to -> if (to != sessionId) opener.switchSession(to) },
                     onFailure = { e ->
                         when (e) {
-                            is TerminalBusy -> busy(e.pending)
-                            is SessionSwitched -> opener.switchSession(e.to)
+                            is TtyBusy -> busy(e.unsentText)
+                            is ChatMoved -> opener.switchSession(e.toward)
                             else -> toast(e.message ?: "")
                         }
                     },

@@ -12,13 +12,13 @@ import com.prudnikweb.hypernova.ui.chat.AssistantMessage
 import com.prudnikweb.hypernova.ui.chat.ToolRow
 import com.prudnikweb.hypernova.ui.chat.UserMessage
 import com.prudnikweb.hypernova.ui.chat.AgentCard
-import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.ui.chat.ApprovalBlock
 import com.prudnikweb.hypernova.ui.chat.CommandOutputRow
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.chat.DiffCard
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalOpener
@@ -27,7 +27,7 @@ import com.prudnikweb.hypernova.ui.chat.MiniTerminal
 import com.prudnikweb.hypernova.ui.chat.NoticeRow
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.chat.ResultRow
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.chat.ThinkingRow
 import com.prudnikweb.hypernova.ui.chat.WorkflowCard
@@ -66,41 +66,41 @@ private fun lastPart(path: String): String {
 
 /** An item drawn as what it is, for a session's chat or an agent's screen. */
 @Composable
-internal fun TranscriptItem(hub: Hub, sessionId: String, item: Item, modifier: Modifier, known: List<SlashCommand>? = null, onMenu: ((Item) -> Unit)? = null) {
+internal fun TranscriptItem(hub: Station, sessionId: String, item: Post, modifier: Modifier, known: List<Shortcut>? = null, onMenu: ((Post) -> Unit)? = null) {
     val opener = LocalOpener.current
-    val session = hub.session(sessionId)
-    val opening = remember(opener, session?.browsable) { RowOpening(opener, session?.browsable ?: true) }
+    val session = hub.chat(sessionId)
+    val opening = remember(opener, session?.canOpenFolder) { RowOpening(opener, session?.canOpenFolder ?: true) }
     val codex = session?.codex == true
     when (item) {
-        is Item.User -> OwnersItem(hub, item, modifier, known, onMenu, opening, opener, codex)
-        is Item.Assistant -> WithMessageMenu(item, onMenu) { menu ->
+        is Post.Mine -> OwnersItem(hub, item, modifier, known, onMenu, opening, opener, codex)
+        is Post.Reply -> WithMessageMenu(item, onMenu) { menu ->
             AssistantMessage(item, modifier.then(menu), onPreview = opening.port, codex = codex)
         }
-        is Item.Tool -> ToolRow(item, modifier, onOpen = opening.fileFor(item.path), onPreview = opening.port)
-        is Item.Terminal -> MiniTerminal(item, modifier, onPreview = opening.port)
-        is Item.Diff -> DiffCard(item, modifier, onOpen = opening.fileFor(item.path), onPreviewFile = opening.page)
-        is Item.Approval -> ApprovalItem(hub, sessionId, item, modifier)
-        is Item.Thinking -> ThinkingRow(item, modifier)
-        is Item.Result -> ResultRow(item, modifier)
-        is Item.Notice -> if (item.command != null) CommandOutputRow(item.key, item.text, item.tone, modifier) else NoticeRow(item, modifier)
-        is Item.AgentCard -> AgentCard(item, onOpen = { id -> opener.agent(sessionId, id) }, modifier = modifier)
-        is Item.WorkflowCard -> WorkflowCard(item, onOpen = { id -> opener.agent(sessionId, id) }, modifier = modifier)
+        is Post.Call -> ToolRow(item, modifier, onOpen = opening.fileFor(item.location), onPreview = opening.port)
+        is Post.Shell -> MiniTerminal(item, modifier, onPreview = opening.port)
+        is Post.Patch -> DiffCard(item, modifier, onOpen = opening.fileFor(item.location), onPreviewFile = opening.page)
+        is Post.Permit -> ApprovalItem(hub, sessionId, item, modifier)
+        is Post.Musing -> ThinkingRow(item, modifier)
+        is Post.RoundEnd -> ResultRow(item, modifier)
+        is Post.Alert -> if (item.invocation != null) CommandOutputRow(item.rowId, item.content, item.mood, modifier) else NoticeRow(item, modifier)
+        is Post.WorkerCard -> AgentCard(item, onOpen = { id -> opener.agent(sessionId, id) }, modifier = modifier)
+        is Post.PipelineCard -> WorkflowCard(item, onOpen = { id -> opener.agent(sessionId, id) }, modifier = modifier)
     }
 }
 
 @Composable
 private fun OwnersItem(
-    hub: Hub, item: Item.User, modifier: Modifier, known: List<SlashCommand>?, onMenu: ((Item) -> Unit)?,
+    hub: Station, item: Post.Mine, modifier: Modifier, known: List<Shortcut>?, onMenu: ((Post) -> Unit)?,
     opening: RowOpening, opener: Opener, codex: Boolean,
 ) {
     val scope = LocalAppScope.current
     val toast = LocalToast.current
-    val waitingId = item.waitingId
+    val waitingId = item.pendingId
     val startNew: (() -> Unit)? = if (waitingId == null) null else {
         {
             scope.launch {
                 val started = try {
-                    hub.startFromWaiting(waitingId)
+                    hub.startFromPending(waitingId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -113,7 +113,7 @@ private fun OwnersItem(
             }
         }
     }
-    val files = item.files
+    val files = item.documents
     val sentFiles: (@Composable () -> Unit)? = if (files.isEmpty()) null else ({ SentFiles(files, hub, opening.sentFile) })
     WithMessageMenu(item, onMenu) { menu ->
         UserMessage(item, modifier.then(menu), known = known, files = sentFiles, onStartNew = startNew, codex = codex)
@@ -121,36 +121,36 @@ private fun OwnersItem(
 }
 
 @Composable
-private fun ApprovalItem(hub: Hub, sessionId: String, item: Item.Approval, modifier: Modifier) {
+private fun ApprovalItem(hub: Station, sessionId: String, item: Post.Permit, modifier: Modifier) {
     val confirm = LocalConfirm.current
     val words = wordsNow()
-    var sheet by remember(item.key) { mutableStateOf(false) }
+    var sheet by remember(item.rowId) { mutableStateOf(false) }
     ApprovalBlock(
         item,
         onAnswer = { answer ->
             when {
-                answer != Answer.Always -> hub.answer(sessionId, item, answer)
+                answer != Ruling.Remember -> hub.settle(sessionId, item, answer)
                 item.alwaysRules.isNotEmpty() -> sheet = true
                 else -> confirm(
-                    Confirm(
-                        title = words.getString(Str.always_confirm_title),
-                        body = words.getString(Str.always_means) + "\n\n" + item.detail,
-                        action = words.getString(Str.always_save),
-                        danger = true,
-                        onConfirm = { hub.answer(sessionId, item, Answer.Always) },
+                    AreYouSure(
+                        heading = words.getString(Str.always_confirm_title),
+                        mainText = words.getString(Str.always_means) + "\n\n" + item.subline,
+                        intent = words.getString(Str.always_save),
+                        risky = true,
+                        onYes = { hub.settle(sessionId, item, Ruling.Remember) },
                     ),
                 )
             }
         },
         modifier = modifier,
     )
-    if (sheet && item.resolved == null) {
+    if (sheet && item.settled == null) {
         AlwaysSheet(
             item,
             onDismiss = { sheet = false },
             onSave = { saved ->
                 sheet = false
-                hub.answer(sessionId, item, saved)
+                hub.settle(sessionId, item, saved)
             },
         )
     }
