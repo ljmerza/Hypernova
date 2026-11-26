@@ -6274,15 +6274,18 @@ accept card is given it jumped to somewhere random instead of to the latest."
 4. **The fix** (`e3-chat` CHANGE-3, audited, copied in with only package and import lines changed). The row brought to
    the top is the live item's own row, found by its key. When no row holds the ask, the list follows the tail: it never
    falls back to the first row. Before the run, the job's stand-in was made to match the real `toShow`.
-5. **A tool's approval is followed to its end, its buttons, however tall** (the owner's "doesn't scroll all the way
-   down"). `Asks.toShow` (fork code) names only questions and plans now, as `e3-chat`'s spec always said. A new
-   question or plan still shows from its start, once. When it fits, the list stops at its end, so it shows whole with
-   its buttons. A plan taller than the room shows from its top, to be read, with its buttons below. That scroll goes
-   forward, so following stays on, and the chat follows on once it's answered.
-6. **Tests.** Phone: `screens.ChatFollowTest` (9 tests) and `AskStackTest.aToolsApprovalIsFollowedToItsEndNeverShownFromItsStart`.
-   Desktop: `ChatTest.aQuestionArrivingAtTheEndIsShownWhereItIsAndFollowingGoesOn` (the desktop draws only questions
-   and plans in its chat). The sealed job has four new tests of its own. Without the fix, all seven phone ask cases,
-   the `toShow` test and the desktop test failed; with it, they pass.
+5. **Every ask is followed to its end, its buttons, however tall** (the owner's "doesn't scroll all the way down"; on
+   2026-11-26 he chose the same for plans and questions). At first only a tool's approval was, and a new question or
+   plan showed from its start, so a plan taller than the room showed its top with its buttons below. Now
+   `Asks.toShow` (fork code) names no ask, so `FollowChatTail` follows the tail for every one; the sealed `ChatList.kt`
+   is unchanged. A new ask lands with its buttons in view and the newest showing. That scroll goes forward, so
+   following stays on, and the chat follows on once it's answered.
+6. **Tests.** Phone: `screens.ChatFollowTest` (10 tests) and `AskStackTest.everyAskIsFollowedToItsEndNeverShownFromItsStart`.
+   Desktop: `ChatTest.aQuestionArrivingAtTheEndIsFollowedToItsButtonsAndFollowingGoesOn` (the desktop draws only
+   questions and plans in its chat). The sealed job has four new tests of its own. Without the first fix, all seven
+   phone ask cases, the `toShow` test and the desktop test failed; with it, they pass. Without the 2026-11-26 change,
+   the `toShow` test, the tall plan and the question with the keyboard up (taller than the room) failed; the short
+   plan, the question with the keyboard down and the desktop question fit the room and pass either way.
 7. **Not proven:** the owner's real phone, its real keyboard animation and a real fling. The test harness turns on
    Reduce Motion, so the list jumps where the phone glides (`animateScrollToItem`). The end it reaches is the same.
 ## Settings and History start below Home's bar (2026-11-26)

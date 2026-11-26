@@ -389,18 +389,19 @@ class ChatTest {
     }
 
     /**
-     * A question arriving while the chat follows its end is shown where it is, and following goes on (owner, 2026-11-25:
-     * "even when an accept card is given it jumped to somewhere random instead of to the latest"). Its row is keyed
-     * `approval-q9`, its approval's id is `q9`: looking its row up by the id found none, and the chat went to its top.
+     * A question arriving while the chat follows its end is followed to its buttons, and following goes on (owner,
+     * 2026-11-25: "even when an accept card is given it jumped to somewhere random instead of to the latest"; 2026-11-26:
+     * every ask goes to its buttons). Its row is keyed `approval-q9`, its approval's id is `q9`: looking its row up by the
+     * id found none, and the chat went to its top.
      */
-    @Test fun aQuestionArrivingAtTheEndIsShownWhereItIsAndFollowingGoesOn() = runDesktopComposeUiTest(1200, 800) {
+    @Test fun aQuestionArrivingAtTheEndIsFollowedToItsButtonsAndFollowingGoesOn() = runDesktopComposeUiTest(1200, 800) {
         history(long(120))
         d.ok("POST", "/api/permits/q9")
         up()
         inChat("Reply number 120", substring = true).assertIsDisplayed()
         d.push(msg("permit.opened") { put("permit", question("q9")) })
         until("it arrived") { Core.live?.transcript("s1")?.any { it is Item.Approval && it.approvalId == "q9" } == true }
-        waitUntil("shown", 10_000) { runCatching { inChat("Which format?").assertIsDisplayed() }.isSuccess }
+        waitUntil("at its buttons", 10_000) { runCatching { inChat(DesktopStrings.text(Str.send_answer)).assertIsDisplayed() }.isSuccess }
         inChat("Prompt number 1").assertDoesNotExist()
         inChat(Ui.jump_latest.text()).assertDoesNotExist()
         d.push(msg("permit.settled") { put("ref", "q9").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })

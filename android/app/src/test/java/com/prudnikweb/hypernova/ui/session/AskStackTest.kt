@@ -52,23 +52,19 @@ class AskStackTest {
         assertEquals("a", Asks.front(asks.dropLast(1), "c").key)
     }
 
-    @Test fun aToolsApprovalIsFollowedToItsEndNeverShownFromItsStart() {
-        // Its buttons are its end (owner, 2026-11-25: "the accept card is too big and doesn't scroll all the way down").
+    @Test fun everyAskIsFollowedToItsEndNeverShownFromItsStart() {
+        // Its buttons are its end (owner, 2026-11-25: "the accept card is too big and doesn't scroll all the way down";
+        // 2026-11-26: plans and questions too).
         assertNull(Asks.toShow(Item.Approval("a:ap1", "Bash", "ls", "", approvalId = "ap1"), null))
         assertNull(Asks.toShow(Item.Approval("a:ap1", "Edit", "f.kt", "", approvalId = "ap1"), "ap0"))
-    }
-
-    @Test fun anAsksStartIsShownOnceThenTheChatFollowsItsEnd() {
-        val a = Item.Approval("approval-ap1", "ExitPlanMode", "", "", approvalId = "ap1", kind = ApprovalKind.Plan)
-        assertEquals("ap1", Asks.toShow(a, null))
-        // Shown already (the list ran again: the bar's height, a tick): no jump back to its start.
-        assertNull(Asks.toShow(a, "ap1"))
-        // Its event arriving changes its key, not the ask.
-        assertNull(Asks.toShow(a.copy(key = "e1"), "ap1"))
-        // Another ask is shown, once.
-        assertEquals("ap2", Asks.toShow(a.copy(key = "e2", approvalId = "ap2"), "ap1"))
-        // Answered, or not an ask: nothing to show.
-        assertNull(Asks.toShow(a.copy(resolved = Resolution.Allowed), null))
+        val plan = Item.Approval("approval-ap2", "ExitPlanMode", "", "", approvalId = "ap2", kind = ApprovalKind.Plan)
+        assertNull(Asks.toShow(plan, null))
+        assertNull(Asks.toShow(plan, "ap1"))
+        val question = Item.Approval("a:ap3", "AskUserQuestion", "", "", approvalId = "ap3", kind = ApprovalKind.Question)
+        assertNull(Asks.toShow(question, null))
+        assertNull(Asks.toShow(question, "ap2"))
+        // Answered, or not an ask: nothing to show either.
+        assertNull(Asks.toShow(plan.copy(resolved = Resolution.Allowed), null))
         assertNull(Asks.toShow(Item.Assistant("r", "ok"), null))
     }
 
