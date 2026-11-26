@@ -24,15 +24,15 @@ import java.util.Date
 import java.util.TimeZone
 
 /** The widget's views: each part as the rules say, translated into `RemoteViews` calls. */
-internal object WidgetViews {
+internal object WidgetDrawing {
     /** The whole widget [id] showing [m]. */
-    fun build(ctx: Context, id: Int, m: WidgetModel): RemoteViews {
+    fun build(ctx: Context, id: Int, m: WidgetState): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_sessions)
-        val open = Taps.openApp(ctx)
+        val open = Presses.openApp(ctx)
         v.setOnClickPendingIntent(android.R.id.background, open)
         v.setOnClickPendingIntent(R.id.w_header, open)
 
-        val h = m.header(WidgetSync.clock(), TimeZone.getDefault())
+        val h = m.header(WidgetPush.clock(), TimeZone.getDefault())
         v.setTextViewText(R.id.w_count, h.count ?: "")
         v.setViewVisibility(R.id.w_count, shown(h.count != null))
         v.setTextViewText(R.id.w_note, h.note?.let { say(ctx, it) } ?: "")
@@ -40,8 +40,8 @@ internal object WidgetViews {
         v.setContentDescription(R.id.w_header, say(ctx, h.speech))
 
         @Suppress("DEPRECATION")
-        v.setRemoteAdapter(R.id.w_list, Taps.list(ctx, id))
-        v.setPendingIntentTemplate(R.id.w_list, Taps.template(ctx))
+        v.setRemoteAdapter(R.id.w_list, Presses.list(ctx, id))
+        v.setPendingIntentTemplate(R.id.w_list, Presses.template(ctx))
         v.setEmptyView(R.id.w_list, R.id.w_empty)
         val e = m.empty()
         v.setTextViewText(R.id.w_empty_first, say(ctx, e.first))
@@ -66,7 +66,7 @@ internal object WidgetViews {
         v.setTextViewText(R.id.s_count, l.count)
         v.setViewVisibility(R.id.s_state, shown(l.offline))
         v.setContentDescription(R.id.s_root, say(ctx, l.speech))
-        v.setOnClickFillInIntent(R.id.s_root, Taps.open(item.server, null))
+        v.setOnClickFillInIntent(R.id.s_root, Presses.open(item.server, null))
         return v
     }
 
@@ -122,11 +122,11 @@ internal object WidgetViews {
         v.setContentDescription(R.id.n_open, say(ctx, l.openSpeech))
         v.setContentDescription(R.id.n_root, say(ctx, l.rowSpeech))
 
-        val open = Taps.open(r.server, r.sessionId)
+        val open = Presses.open(r.server, r.sessionId)
         v.setOnClickFillInIntent(R.id.n_root, open)
         v.setOnClickFillInIntent(R.id.n_open, open)
-        v.setOnClickFillInIntent(R.id.n_deny, Taps.answer(r, false))
-        v.setOnClickFillInIntent(R.id.n_allow, Taps.answer(r, true))
+        v.setOnClickFillInIntent(R.id.n_deny, Presses.answer(r, false))
+        v.setOnClickFillInIntent(R.id.n_allow, Presses.answer(r, true))
         return v
     }
 
@@ -172,12 +172,12 @@ internal object WidgetViews {
 }
 
 /** What each tap carries. */
-internal object Taps {
+internal object Presses {
     /** A fill-in: open the app on [server], at [session]. */
     fun open(server: String, session: String?): Intent = fill(TapRoute.openFill(server, session))
 
     /** A fill-in: Deny or Allow on [r]. */
-    fun answer(r: WidgetModel.Row, allow: Boolean): Intent = fill(r.answerFill(allow))
+    fun answer(r: WidgetState.Line, allow: Boolean): Intent = fill(r.answerFill(allow))
 
     /** The list's rows for widget [id] (WidgetListService), with its own data so each widget gets its own. */
     fun list(ctx: Context, id: Int): Intent = Intent(ctx, WidgetListService::class.java)

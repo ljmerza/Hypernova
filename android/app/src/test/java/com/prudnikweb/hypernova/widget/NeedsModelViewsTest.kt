@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.widget
 
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.widget.WidgetModel.Answering
-import com.prudnikweb.hypernova.widget.WidgetModel.Kind
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.widget.WidgetState.Replying
+import com.prudnikweb.hypernova.widget.WidgetState.Kind
 import com.prudnikweb.hypernova.widget.rules.AnswerNote
 import com.prudnikweb.hypernova.widget.rules.IntentKeys
 import com.prudnikweb.hypernova.widget.rules.RowRule
@@ -19,11 +19,11 @@ import org.junit.Test
 import java.util.TimeZone
 
 class NeedsModelViewsTest : NeedsModelBaseTest() {
-    private val model = WidgetModel(
+    private val model = WidgetState(
         paired = true, live = false, known = true, updatedAt = 1000,
         groups = listOf(
-            WidgetModel.Group("a", "alpha", listOf(row(server = "a", sessionId = "s1", deny = true, allow = true, answering = Answering.Denying))),
-            WidgetModel.Group("b", "", listOf(row(server = "b", sessionId = "s1", kind = Kind.Waiting, askId = null), row(server = "b", sessionId = "s2")), kept = true),
+            WidgetState.Group("a", "alpha", listOf(row(server = "a", sessionId = "s1", deny = true, allow = true, answering = Replying.Denying))),
+            WidgetState.Group("b", "", listOf(row(server = "b", sessionId = "s1", kind = Kind.Waiting, askId = null), row(server = "b", sessionId = "s2")), kept = true),
         ),
     )
 
@@ -54,26 +54,26 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         val h = model.header(now = 2000, zone = TimeZone.getTimeZone("UTC"))
         assertEquals("3", h.count)
         assertTrue(h.note is Say.Res)
-        assertEquals(R.string.widget_nothing, (WidgetModel.unpaired().copy(paired = true, known = true, live = true).empty().first as Say.Res).id)
+        assertEquals(R.string.widget_nothing, (WidgetState.unpaired().copy(paired = true, known = true, live = true).empty().first as Say.Res).id)
         assertNull(model.copy(live = true).header(2000, TimeZone.getTimeZone("UTC")).note)
     }
 
     @Test fun theExpiriesAndTheAnswersOnTheirWay() {
         assertEquals(listOf(0L, 0L, 0L), model.expiries())
-        assertEquals(mapOf("x" to Answering.Failed), mapOf("x" to AnswerNote.Failed).asAnswering())
+        assertEquals(mapOf("x" to Replying.Failed), mapOf("x" to AnswerNote.Failed).asAnswering())
     }
 
     // ---- Change 3: a tool's or terminal's row always offers Allow ----
 
-    private fun rowOf(s: WidgetModel.Source): WidgetModel.Row = WidgetModel.of(listOf(s), live = true).groups.single().rows.single()
+    private fun rowOf(s: WidgetState.Source): WidgetState.Line = WidgetState.of(listOf(s), live = true).groups.single().rows.single()
 
-    private fun lookOf(r: WidgetModel.Row, dimmed: Boolean = false) = r.look(dimmed)
+    private fun lookOf(r: WidgetState.Line, dimmed: Boolean = false) = r.look(dimmed)
 
     @Test fun aCutApprovalOffersAllowBesideTwoLines() {
         val long = "rsync -av ./dist/ deploy@host:/srv/app/ && " + "touch stamp; ".repeat(40)
         val r = rowOf(source(sessions = listOf(session("s1", name = "Ship")), approvals = listOf(approval("ap-long", "s1", input = mapOf("command" to long)))))
         assertFalse(r.whole)
-        assertEquals(WidgetModel.DETAIL_MAX, r.detail.length)
+        assertEquals(WidgetState.DETAIL_MAX, r.detail.length)
         assertTrue(long.startsWith(r.detail))
         assertTrue(r.deny)
         assertTrue(r.allow)
@@ -137,8 +137,8 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         assertEquals(RowRule.WHOLE_LINES, l.command!!.maxLines)
         assertTrue(l.allow)
         assertFalse(l.open)
-        val keptModel = WidgetModel(paired = true, live = false, known = true, groups = listOf(WidgetModel.Group("srv", "studio", listOf(r))))
-        val g = WidgetModel.of(listOf(source(synced = false)), live = false, kept = keptModel).groups.single()
+        val keptModel = WidgetState(paired = true, live = false, known = true, groups = listOf(WidgetState.Group("srv", "studio", listOf(r))))
+        val g = WidgetState.of(listOf(source(synced = false)), live = false, kept = keptModel).groups.single()
         val kept = g.rows.single()
         assertTrue(kept.whole)
         assertFalse(kept.allow)
@@ -150,16 +150,16 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
     }
 
     @Test fun questionsPlansWaitingAndOfflineRowsStillHaveNoAllow() {
-        val rows = WidgetModel.of(
+        val rows = WidgetState.of(
             listOf(
                 source(
-                    sessions = listOf(session("s3", state = SessionState.NeedsYou)),
+                    sessions = listOf(session("s3", state = ChatState.YourTurn)),
                     approvals = listOf(
                         approval("q1", "s1", kind = "inquiry", toolName = "AskUserQuestion", questions = listOf(question("Which?"))),
                         approval("p1", "s2", kind = "proposal", toolName = "ExitPlanMode", plan = "Plan"),
                     ),
                 ),
-                source(id = "off", link = LinkState.Offline, approvals = listOf(approval("a9", "s9", input = mapOf("command" to "echo " + "x".repeat(400))))),
+                source(id = "off", link = ReachState.Cut, approvals = listOf(approval("a9", "s9", input = mapOf("command" to "echo " + "x".repeat(400))))),
             ),
             live = true,
         ).groups.flatMap { it.rows }

@@ -44,9 +44,9 @@ class SessionsWidget : AppWidgetProvider() {
             }
         }
         try {
-            WidgetSync.start(context.applicationContext as Application)
-            WidgetSync.refreshPresence()
-            WidgetSync.redraw(context, finish)
+            WidgetPush.start(context.applicationContext as Application)
+            WidgetPush.refreshPresence()
+            WidgetPush.redraw(context, finish)
         } catch (_: Throwable) {
             finish()
         }
@@ -54,9 +54,9 @@ class SessionsWidget : AppWidgetProvider() {
 
     private fun ask(context: Context) {
         try {
-            WidgetSync.start(context.applicationContext as Application)
-            WidgetSync.refreshPresence()
-            WidgetSync.redraw(context)
+            WidgetPush.start(context.applicationContext as Application)
+            WidgetPush.refreshPresence()
+            WidgetPush.redraw(context)
         } catch (_: Throwable) {
         }
     }
@@ -87,11 +87,11 @@ class WidgetActions : BroadcastReceiver() {
         }
         try {
             when (plan) {
-                ActionPlan.Tick -> WidgetSync.tick(context, finish)
+                ActionPlan.Tick -> WidgetPush.tick(context, finish)
                 is ActionPlan.Menu ->
-                    WidgetSync.answerMenu(context, plan.server, plan.session, plan.menuId, plan.choice, plan.allow, finish)
+                    WidgetPush.answerMenu(context, plan.server, plan.session, plan.menuId, plan.choice, plan.allow, finish)
                 is ActionPlan.Approval ->
-                    WidgetSync.answer(context, plan.id, plan.allow, server = plan.server, finished = finish)
+                    WidgetPush.answer(context, plan.id, plan.allow, server = plan.server, finished = finish)
                 ActionPlan.Ignore -> finish()
             }
         } catch (_: Throwable) {

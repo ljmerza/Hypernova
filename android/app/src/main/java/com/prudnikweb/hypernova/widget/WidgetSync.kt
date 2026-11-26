@@ -20,10 +20,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ConnectionService
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.widget.rules.AlarmMark
 import com.prudnikweb.hypernova.widget.rules.AlarmRule
@@ -45,16 +45,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Keeps the widget current: follows every paired computer (as Compose state), hands each new model to the pacing
  * rules ([PicturePacer]), draws pictures, keeps the last one, sets the alarm and answers from the widget.
  */
-internal object WidgetSync {
+internal object WidgetPush {
     /** The wall clock. */
     internal var clock: () -> Long = System::currentTimeMillis
 
     /** Told of every picture drawn. */
-    internal var drawn: ((WidgetModel) -> Unit)? = null
+    internal var drawn: ((WidgetState) -> Unit)? = null
 
     @Volatile private var app: Application? = null
-    @Volatile private var shown: WidgetModel? = null
-    @Volatile private var kept: WidgetModel? = null
+    @Volatile private var shown: WidgetState? = null
+    @Volatile private var kept: WidgetState? = null
     @Volatile private var placed = false
     @Volatile private var alarm: AlarmMark = AlarmMark.Unknown
     private var following: Job? = null
@@ -66,15 +66,15 @@ internal object WidgetSync {
 
     private val book = object : NoteBook {
         override var notes: Map<String, AnswerNote>
-            get() = this@WidgetSync.notes.value
-            set(value) { this@WidgetSync.notes.value = value }
+            get() = this@WidgetPush.notes.value
+            set(value) { this@WidgetPush.notes.value = value }
         override var done: Set<String>
-            get() = this@WidgetSync.done.value
-            set(value) { this@WidgetSync.done.value = value }
+            get() = this@WidgetPush.done.value
+            set(value) { this@WidgetPush.done.value = value }
     }
 
-    private val hooks = object : PacerHooks<WidgetModel> {
-        override fun fresh(): WidgetModel = model()
+    private val hooks = object : PacerHooks<WidgetState> {
+        override fun fresh(): WidgetState = model()
 
         override fun screenOn(): Boolean = try {
             app?.getSystemService(PowerManager::class.java)?.isInteractive ?: true
@@ -82,18 +82,18 @@ internal object WidgetSync {
             true
         }
 
-        override fun same(a: WidgetModel, b: WidgetModel): Boolean {
+        override fun same(a: WidgetState, b: WidgetState): Boolean {
             val now = clock()
             return a.at(now).sameContent(b.at(now))
         }
 
         override fun staleOnWake(): Boolean = AlarmRule.staleOnWake(shown?.live, alarm, clock())
 
-        override suspend fun paint(m: WidgetModel) = draw(m)
+        override suspend fun paint(m: WidgetState) = draw(m)
     }
 
-    private val pacer by lazy { PicturePacer(Core.scope, { clock() }, hooks) }
-    private val desk by lazy { AnswerDesk(Core.scope, book, { onShown -> pacer.now(onShown) }) }
+    private val pacer by lazy { PicturePacer(Kernel.jobs, { clock() }, hooks) }
+    private val desk by lazy { AnswerDesk(Kernel.jobs, book, { onShown -> pacer.now(onShown) }) }
 
     // ---- starting ----
 
@@ -137,7 +137,7 @@ internal object WidgetSync {
             wakeReceiver = r
         } catch (_: Throwable) {
         }
-        following = Core.scope.launch {
+        following = Kernel.jobs.launch {
             snapshotFlow { model() }.collect { pacer.offer(it) }
         }
     }
@@ -152,26 +152,26 @@ internal object WidgetSync {
             }
         }
         wakeReceiver = null
-        Core.scope.launch { applyAlarm(a, AlarmRule.step(alarm, AlarmMark.Off)) }
+        Kernel.jobs.launch { applyAlarm(a, AlarmRule.step(alarm, AlarmMark.Off)) }
     }
 
     // ---- the current model ----
 
-    private fun model(): WidgetModel {
-        if (Core.servers.isEmpty()) return WidgetModel.unpaired()
-        val sources = Core.allHubs.map { h ->
-            WidgetModel.Source(
+    private fun model(): WidgetState {
+        if (Kernel.servers.isEmpty()) return WidgetState.unpaired()
+        val sources = Kernel.allHubs.map { h ->
+            WidgetState.Source(
                 id = h.serverId,
-                name = Core.nameOf(h.serverId) ?: "",
-                link = h.link.state,
+                name = Kernel.nameOf(h.serverId) ?: "",
+                link = h.link.condition,
                 synced = h.synced,
                 sessions = h.sessions,
                 approvals = h.pendingApprovals.toList(),
             )
         }
-        return WidgetModel.of(
+        return WidgetState.of(
             sources = sources,
-            live = Core.visible || ConnectionService.running,
+            live = Kernel.inView || ConnectionService.running,
             answering = notes.value.asAnswering(),
             done = done.value,
             kept = kept,
@@ -179,7 +179,7 @@ internal object WidgetSync {
     }
 
     /** The last picture as drawn; before any, the kept model as it is now; else unpaired. */
-    fun current(): WidgetModel = shown ?: kept?.at(clock()) ?: WidgetModel.unpaired()
+    fun current(): WidgetState = shown ?: kept?.at(clock()) ?: WidgetState.unpaired()
 
     // ---- drawing ----
 
@@ -205,7 +205,7 @@ internal object WidgetSync {
             val a = ctx.applicationContext as Application
             start(a)
             refreshPresence()
-            Core.scope.launch {
+            Kernel.jobs.launch {
                 try {
                     val last = shown
                     if (last != null && AlarmRule.tickOnlyChecks(last.live, model().live)) {
@@ -224,10 +224,10 @@ internal object WidgetSync {
     }
 
     /** One picture: stamped, made true at now, kept, built for every placed widget, told; then answers and alarm. */
-    private suspend fun draw(m: WidgetModel) {
+    private suspend fun draw(m: WidgetState) {
         val a = app ?: return
         val now = clock()
-        val heard = Core.allHubs.maxOfOrNull { it.lastHeardAt } ?: 0L
+        val heard = Kernel.allHubs.maxOfOrNull { it.lastHeardAt } ?: 0L
         val time = PictureStamp.of(
             paired = m.paired, has = m.updatedAt, live = m.live, now = now, lastHeard = heard,
             lastPicture = shown?.updatedAt ?: 0L, kept = kept?.updatedAt ?: 0L,
@@ -245,7 +245,7 @@ internal object WidgetSync {
         setAlarmFor(a, pic)
     }
 
-    private fun push(a: Application, pic: WidgetModel) {
+    private fun push(a: Application, pic: WidgetState) {
         val mgr = AppWidgetManager.getInstance(a)
         val ids = try {
             mgr.getAppWidgetIds(component(a))
@@ -255,7 +255,7 @@ internal object WidgetSync {
         if (ids.isEmpty()) return
         for (id in ids) {
             try {
-                mgr.updateAppWidget(id, WidgetViews.build(a, id, pic))
+                mgr.updateAppWidget(id, WidgetDrawing.build(a, id, pic))
             } catch (_: Throwable) {
                 // Android refused this one: skipped.
             }
@@ -268,13 +268,13 @@ internal object WidgetSync {
     }
 
     private fun forgetAnswers() {
-        val hubs = Core.allHubs
+        val hubs = Kernel.allHubs
         val allSynced = hubs.all { it.synced }
         if (!allSynced) return
         val asked = HashSet<String>()
         for (h in hubs) {
-            for (p in h.pendingApprovals) asked += p.id
-            for (s in h.sessions) s.menu?.id?.let { asked += it }
+            for (p in h.pendingApprovals) asked += p.ref
+            for (s in h.sessions) s.dialog?.ref?.let { asked += it }
         }
         val left = AnswerMemory.keep(done.value, allSynced, asked)
         if (left != done.value) done.value = left
@@ -282,7 +282,7 @@ internal object WidgetSync {
 
     // ---- the alarm ----
 
-    private fun setAlarmFor(a: Application, pic: WidgetModel) {
+    private fun setAlarmFor(a: Application, pic: WidgetState) {
         val step = AlarmRule.plan(
             previous = alarm, paired = pic.paired, placed = placed, live = pic.live, updatedAt = pic.updatedAt,
             expiries = pic.expiries(), now = clock(), zone = TimeZone.getDefault(),
@@ -329,14 +329,14 @@ internal object WidgetSync {
         val f = once(finished)
         try {
             start(ctx.applicationContext as Application)
-            Core.scope.launch {
+            Kernel.jobs.launch {
                 val hub = try {
-                    Core.hubForApproval(server, approvalId)
+                    Kernel.hubForApproval(server, approvalId)
                 } catch (_: Throwable) {
                     null
                 }
                 val send: (suspend () -> Boolean)? = hub?.let { h ->
-                    { h.answerAsync(approvalId, if (allow) Answer.Allow else Answer.Deny).await() }
+                    { h.answerAsync(approvalId, if (allow) Ruling.Grant else Ruling.Refuse).await() }
                 }
                 desk.approval(approvalId, allow, send, onResult, f)
             }
@@ -350,9 +350,9 @@ internal object WidgetSync {
         val f = once(finished)
         try {
             start(ctx.applicationContext as Application)
-            Core.scope.launch {
+            Kernel.jobs.launch {
                 val hub = try {
-                    Core.hub(server)
+                    Kernel.hub(server)
                 } catch (_: Throwable) {
                     null
                 }
@@ -373,15 +373,15 @@ internal object WidgetSync {
 
     private fun prefs(a: Context): SharedPreferences = a.getSharedPreferences(IntentKeys.PREFS, Context.MODE_PRIVATE)
 
-    private fun readKept(a: Application): WidgetModel? = try {
+    private fun readKept(a: Application): WidgetState? = try {
         val p = prefs(a)
         if (p.contains(IntentKeys.PREF_OLD_MODEL)) p.edit().remove(IntentKeys.PREF_OLD_MODEL).apply()
-        p.getString(IntentKeys.PREF_MODEL, null)?.let { WidgetModel.fromJson(JSONObject(it)) }
+        p.getString(IntentKeys.PREF_MODEL, null)?.let { WidgetState.fromJson(JSONObject(it)) }
     } catch (_: Throwable) {
         null
     }
 
-    private fun store(a: Application, pic: WidgetModel) {
+    private fun store(a: Application, pic: WidgetState) {
         try {
             prefs(a).edit().putString(IntentKeys.PREF_MODEL, pic.toJson().toString()).apply()
         } catch (_: Throwable) {
@@ -404,7 +404,7 @@ internal object WidgetSync {
         if (!DebugCheck.due(BuildConfig.DEBUG, checked, BuildConfig.VERSION_CODE)) return
         Thread {
             try {
-                val o = SecretsCheck.run()
+                val o = SecretScan.run()
                 if (o.failures.isEmpty()) {
                     Log.i(IntentKeys.LOG_TAG, DebugCheck.summary(o.cases, o.slowestMs))
                 } else {
