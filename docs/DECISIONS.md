@@ -6285,3 +6285,31 @@ accept card is given it jumped to somewhere random instead of to the latest."
    the `toShow` test and the desktop test failed; with it, they pass.
 7. **Not proven:** the owner's real phone, its real keyboard animation and a real fling. The test harness turns on
    Reduce Motion, so the list jumps where the phone glides (`animateScrollToItem`). The end it reaches is the same.
+## Settings and History start below Home's bar (2026-11-26)
+
+The owner's screenshot (2026-11-25, 0.28.140, Plus Jakarta Sans, small text) showed Home's bar over the Settings tab's
+"Servers" and the top of the first server's card. Cause: Home gave History and Settings only the status bar's height as
+`top`, since Home was written anew (19dc3157, 2026-11-14; the original did the same). The tabs used to add 84 dp
+themselves. The Settings and History rewrites (e4-settingstab, e4-history, 2026-11-19) cut that to 8 dp and 64 dp. So
+Settings started under the bar. History started 16 dp higher than Sessions but clear of the bar's keys.
+
+1. **`top` is now where a tab's content starts.** Home gives History and Settings the same top padding its Sessions list
+   has (the larger of the bar's measured height and the status bar + 80 dp, without the search's 52 dp), and neither tab
+   adds room of its own. Every tab's first heading starts in the same place, and the lists still scroll up under the
+   blurred bar. Settings' pages and a server's page are unchanged.
+2. **Sealed CHANGE runs**, one after another, each audited (paths under `/job`; no `claude`, `/opt`, curl, wget or
+   `/home/sealed/.claude`) and copied in with only package and import lines changed: home-screen 8, e4-history 2,
+   e4-settingstab 3. home-screen's stand-in `HistoryTab`/`AllHistoryTab` now draw their words at `top`, so its tests can
+   see the value.
+3. **Tests:** HomeTabTopsTest draws Home with its bar at 378 dp, text 0.85 and Plus Jakarta Sans, one server and All
+   servers. On History and Settings the first heading must be below the bar and level with Sessions' first heading. It
+   failed before the fix (Settings' heading at 28 dp under a bar ending at 58 dp, History's at 84 dp against Sessions'
+   100 dp). New pictures: `home_tab_top_settings_one_server`, `home_tab_top_settings_all_servers`, `home_tab_top_history`,
+   `home_tab_top_history_all_servers`.
+4. **Pictures that moved, and nothing else in them:** the tab drawn alone with `top = 0` now starts at the very top.
+   `settings_tab_one_server`, `settings_tab_all_servers` and `settings_tab_not_paired` moved up 8 dp.
+   `kit_settings_over_chart` also moved up 8 dp, with the chart behind it still. `kit_history_over_chart` moved up 64 dp.
+   In `history_resume_menu`, `_busy` and `_refused`, the blurred list behind the sheet moved up 64 dp. The tips
+   `tip_history` and `tip_about` were cut again with their crops moved by the same amounts, so they show the same part.
+   Only the chart behind them differs, and `tips_page` changed only there. Not proven: a real phone with a real status
+   bar inset (Robolectric's is 0).

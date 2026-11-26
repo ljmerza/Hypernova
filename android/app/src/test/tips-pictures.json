@@ -39,11 +39,11 @@
       "from": "kit_history_over_chart.png",
       "crop": [
         0,
-        272,
+        208,
         378,
-        520
+        456
       ],
-      "sha256": "3e96fbf721c1f09c8854adf88be540459d15ddd3fb57ea3ba1f2ed61342f0f54"
+      "sha256": "9e666bd36320e497cbee2e7aab636d7572fcca902d3c35b1397a5bb1c7176f75"
     },
     {
       "name": "tip_chat_top",
@@ -182,11 +182,11 @@
       "from": "kit_settings_over_chart.png",
       "crop": [
         0,
-        1115,
+        1107,
         378,
-        1295
+        1287
       ],
-      "sha256": "147a5872189f25b2843d71b17aec4efff1c1e7ed44be69f244a0e71bba3275a6"
+      "sha256": "a63e8be3a6883ab2fff8beed5f1d34fec56bbceba9941c33e3f3ec2ee6808411"
     }
   ]
 }

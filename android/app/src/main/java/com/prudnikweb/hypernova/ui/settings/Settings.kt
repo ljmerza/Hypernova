@@ -150,7 +150,7 @@ private val SxPartGap = 10.dp
 /** Room between the rows inside a part. */
 private val SxRowGap = 6.dp
 
-/** Room under the screen's bar before the first part. */
+/** Room under a phone page's bar before its first part (the tab adds none: Home's `top` already counts its bar). */
 private val SxTopRoom = 8.dp
 
 /** Room past the last part, over the bottom inset. */
@@ -191,7 +191,7 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
     KitScreen {
         LazyColumn(
             modifier = Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
-            contentPadding = screenPadding(top = top + SxTopRoom, bottom = navBottom + SxBottomRoom),
+            contentPadding = screenPadding(top = top, bottom = navBottom + SxBottomRoom),
             verticalArrangement = Arrangement.spacedBy(SxPartGap),
         ) {
             for (part in parts) {
