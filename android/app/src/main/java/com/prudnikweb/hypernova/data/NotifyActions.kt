@@ -7,15 +7,15 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.BuildConfig
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LiveHub
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.NetStation
 import com.prudnikweb.hypernova.data.NotifySent
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
-import com.prudnikweb.hypernova.widget.WidgetSync
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
+import com.prudnikweb.hypernova.widget.WidgetPush
 import com.prudnikweb.hypernova.data.notify.Bag
 import com.prudnikweb.hypernova.data.notify.Errand
 import com.prudnikweb.hypernova.data.notify.Errands
@@ -30,14 +30,14 @@ class NotifyActions : BroadcastReceiver() {
         AndroidCore.init(context.applicationContext as Application)
         val errand = Intake.read(intent.action, IntentBag(intent), BuildConfig.DEBUG)
         if (errand == Errand.None) return
-        val errands = Errands(CoreHubs, Core.notifier) { spellOn(context, it) }
+        val errands = Errands(CoreHubs, Kernel.alerts) { spellOn(context, it) }
         when (errand) {
             Errand.Sample -> errands.sample()
             is Errand.Verdict -> verdict(context, errand, errands)
             else -> {
                 val held: PendingResult? = goAsync()
                 try {
-                    Core.scope.launch {
+                    Kernel.jobs.launch {
                         try {
                             errands.run(errand)
                         } catch (e: Exception) {
@@ -59,7 +59,7 @@ class NotifyActions : BroadcastReceiver() {
         val done = AtomicBoolean(false)
         val finish = { if (done.compareAndSet(false, true)) held?.finish() }
         try {
-            WidgetSync.answer(
+            WidgetPush.answer(
                 context, e.id, e.allow, server = e.server,
                 onResult = { taken ->
                     try {
@@ -105,15 +105,15 @@ private class IntentBag(private val intent: Intent) : Bag {
 }
 
 private object CoreHubs : HubFinder {
-    override fun hub(server: String?): HubLink? = Core.hub(server)?.let { LiveLink(it) }
-    override fun forApproval(server: String?, id: String): HubLink? = Core.hubForApproval(server, id)?.let { LiveLink(it) }
+    override fun hub(server: String?): HubLink? = Kernel.hub(server)?.let { LiveLink(it) }
+    override fun forApproval(server: String?, id: String): HubLink? = Kernel.hubForApproval(server, id)?.let { LiveLink(it) }
 }
 
-private class LiveLink(private val hub: LiveHub) : HubLink {
+private class LiveLink(private val hub: NetStation) : HubLink {
     override val serverId: String get() = hub.serverId
-    override fun pending(id: String): WApproval? = hub.pendingApprovals.firstOrNull { it.id == id }
-    override fun session(id: String): Session? = hub.session(id)
-    override suspend fun answer(id: String, answer: Answer): NotifySent = hub.answerSent(id, answer).await()
+    override fun pending(id: String): PermitRecord? = hub.pendingApprovals.firstOrNull { it.ref == id }
+    override fun session(id: String): Chat? = hub.session(id)
+    override suspend fun answer(id: String, answer: Ruling): NotifySent = hub.answerSent(id, answer).await()
     override suspend fun pressMenu(sessionId: String, menuId: String, choice: Int, shownAt: Long?): NotifySent =
         hub.answerMenuFrom(sessionId, menuId, choice, shownAt)
     override suspend fun send(sessionId: String, text: String): Result<String> = hub.send(sessionId, text)

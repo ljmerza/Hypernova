@@ -1,14 +1,14 @@
 package com.prudnikweb.hypernova.data.notify
 
 import kotlinx.coroutines.withTimeoutOrNull
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Notifier
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.data.NotifySent
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.PermitRecord
 import kotlin.coroutines.cancellation.CancellationException
 
 /** A button's intent, as the Android side reads it. */
@@ -78,21 +78,21 @@ object Intake {
 interface HubLink {
     val serverId: String
     /** The approval [id] when it is still pending here. */
-    fun pending(id: String): WApproval?
-    fun session(id: String): Session?
-    suspend fun answer(id: String, answer: Answer): NotifySent
+    fun pending(id: String): PermitRecord?
+    fun session(id: String): Chat?
+    suspend fun answer(id: String, answer: Ruling): NotifySent
     suspend fun pressMenu(sessionId: String, menuId: String, choice: Int, shownAt: Long?): NotifySent
     suspend fun send(sessionId: String, text: String): Result<String>
 }
 
-/** `Core.hub` and `Core.hubForApproval`. */
+/** `Kernel.hub` and `Kernel.hubForApproval`. */
 interface HubFinder {
     fun hub(server: String?): HubLink?
     fun forApproval(server: String?, id: String): HubLink?
 }
 
 /** Everything the receiver does once it knows the errand; [spell] reads the app's words. */
-class Errands(private val hubs: HubFinder, private val notifier: Notifier, private val spell: (Say) -> String) {
+class Errands(private val hubs: HubFinder, private val notifier: Alerter, private val spell: (Say) -> String) {
     companion object {
         /** A computer's answer not in by then counts as not through (Android gives a held broadcast about ten). */
         const val PATIENCE_MS = 9_000L
@@ -101,18 +101,18 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
     /** A sample approval and finished notice, with made-up words: nothing is answered or sent. */
     fun sample() {
         val now = System.currentTimeMillis()
-        val session = Session(
-            hex = "sample", id = "sample-session", name = "Sample session", project = "sample-project",
-            state = SessionState.NeedsYou, model = "sample", mode = "default", activity = "", updatedAt = now,
+        val session = Chat(
+            tag = "sample", ref = "sample-session", name = "Sample session", workspace = "sample-project",
+            condition = ChatState.YourTurn, llm = "sample", permissionLevel = "default", busyWith = "", touchedTime = now,
         )
-        val ask = WApproval(
-            id = "sample-approval", sessionId = session.id, createdAt = now, expiresAt = null, kind = AskKind.CALL,
-            toolName = "Bash", summary = "Bash: ls -la", input = mapOf("command" to "ls -la"),
-            reason = "To see what the folder holds", canAlways = false, questions = emptyList(), plan = null,
+        val ask = PermitRecord(
+            ref = "sample-approval", chatRef = session.ref, madeTime = now, lapseTime = null, category = AskKind.CALL,
+            function = "Bash", gist = "Bash: ls -la", toolArgs = mapOf("command" to "ls -la"),
+            cause = "To see what the folder holds", canRemember = false, inquiries = emptyList(), proposal = null,
         )
-        notifier.approval(ask, session, false, null)
-        notifier.notice(
-            Notice(id = "sample-notice", kind = Notice.Kind.Finished, sessionId = session.id, title = session.name, text = "All the tests pass."),
+        notifier.permit(ask, session, false, null)
+        notifier.alert(
+            Alert(ref = "sample-notice", category = Alert.Sort.Done, chatId = session.ref, heading = session.name, content = "All the tests pass."),
             null,
         )
     }
@@ -120,7 +120,7 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
     /** Allow or Deny went through the widget's path: [taken] says whether the computer took it. */
     fun allowed(e: Errand.Verdict, taken: Boolean) {
         if (taken) {
-            notifier.answered(e.id)
+            notifier.permitSettled(e.id)
             return
         }
         hubs.hub(e.server)?.let { repost(it, e.id) }
@@ -128,8 +128,8 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
 
     suspend fun run(e: Errand) {
         when (e) {
-            is Errand.Plan -> answer(e.id, e.session, e.server, if (e.approve) Answer.ApprovePlan else Answer.KeepPlanning)
-            is Errand.Pick -> answer(e.id, e.session, e.server, Answer.Answers(mapOf(e.question to e.label)))
+            is Errand.Plan -> answer(e.id, e.session, e.server, if (e.approve) Ruling.GoAhead else Ruling.KeepDrafting)
+            is Errand.Pick -> answer(e.id, e.session, e.server, Ruling.Replies(mapOf(e.question to e.label)))
             is Errand.Menu -> menu(e)
             is Errand.Reply -> reply(e)
             Errand.Sample -> sample()
@@ -148,13 +148,13 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
 
     private fun repost(hub: HubLink, id: String) {
         val a = hub.pending(id) ?: return
-        notifier.approval(a, hub.session(a.sessionId), true, hub.serverId)
+        notifier.permit(a, hub.session(a.chatRef), true, hub.serverId)
     }
 
-    private suspend fun answer(id: String, session: String, server: String?, answer: Answer) {
+    private suspend fun answer(id: String, session: String, server: String?, answer: Ruling) {
         val hub = hubs.forApproval(server, id) ?: return
         when (inTime({ NotifySent.Failed }) { hub.answer(id, answer) } ?: NotifySent.Failed) {
-            NotifySent.Ok -> notifier.answered(id)
+            NotifySent.Ok -> notifier.permitSettled(id)
             NotifySent.Moved -> notifier.answerMoved(session, id, hub.serverId)
             NotifySent.Failed -> repost(hub, id)
         }
@@ -163,14 +163,14 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
     private suspend fun menu(e: Errand.Menu) {
         val hub = hubs.hub(e.server) ?: return
         when (inTime({ NotifySent.Failed }) { hub.pressMenu(e.session, e.menu, e.choice, e.shownAt) } ?: NotifySent.Failed) {
-            NotifySent.Ok -> notifier.replied(e.session, e.server)
+            NotifySent.Ok -> notifier.gotReply(e.session, e.server)
             NotifySent.Moved -> notifier.answerMoved(e.session, null, e.server)
             NotifySent.Failed -> {
                 val s = hub.session(e.session)
-                val m = s?.menu
-                if (s != null && m != null && m.id == e.menu) {
-                    val text = m.title?.takeIf { it.isNotBlank() } ?: s.name
-                    val n = Notice(id = e.session, kind = Notice.Kind.Waiting, sessionId = e.session, title = s.name, text = text, menu = m)
+                val m = s?.dialog
+                if (s != null && m != null && m.ref == e.menu) {
+                    val text = m.heading?.takeIf { it.isNotBlank() } ?: s.name
+                    val n = Alert(ref = e.session, category = Alert.Sort.Pending, chatId = e.session, heading = s.name, content = text, menu = m)
                     notifier.noticeFailed(n, e.server)
                 } else {
                     notifier.answerMoved(e.session, null, e.server)
@@ -181,7 +181,7 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
 
     private suspend fun reply(e: Errand.Reply) {
         if (e.words.isEmpty()) {
-            notifier.replied(e.session, e.server)
+            notifier.gotReply(e.session, e.server)
             return
         }
         val generic = Say.Res(R.string.notif_reply_failed)
@@ -190,16 +190,16 @@ class Errands(private val hubs: HubFinder, private val notifier: Notifier, priva
             hub?.session(e.session)?.name?.takeIf { it.isNotBlank() }?.let { Say.Text(it) } ?: Say.Res(R.string.app_name),
         )
         if (hub == null) {
-            notifier.replyFailed(e.session, title(), spell(generic), e.server)
+            notifier.replyBroke(e.session, title(), spell(generic), e.server)
             return
         }
         val sent = inTime({ Result.failure(it) }) { hub.send(e.session, e.words) }
         when {
-            sent == null -> notifier.replyFailed(e.session, title(), spell(generic), e.server)
-            sent.isSuccess -> notifier.replied(e.session, e.server)
+            sent == null -> notifier.replyBroke(e.session, title(), spell(generic), e.server)
+            sent.isSuccess -> notifier.gotReply(e.session, e.server)
             else -> {
                 val why = sent.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: spell(generic)
-                notifier.replyFailed(e.session, title(), why, e.server)
+                notifier.replyBroke(e.session, title(), why, e.server)
             }
         }
     }

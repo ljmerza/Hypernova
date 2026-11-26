@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Notice.Kind
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -65,7 +65,7 @@ class ShadeRestTest {
     // ---- replyFailed ----
 
     @Test fun replyFailed() {
-        val t = Desking(FakeEnv(allowed = emptySet(), sessions = mapOf("s1" to aSession(agent = AgentKind.CODEX))))
+        val t = Desking(FakeEnv(allowed = emptySet(), sessions = mapOf("s1" to aSession(agent = EngineKind.CODEX))))
         t.desk.replyFailed("s1", "Fixer", "Unsent text in its terminal", "b7")
         val c = t.tray.posted.single()
         assertEquals(Ids.notice("b7", "s1"), c.id)
@@ -89,7 +89,7 @@ class ShadeRestTest {
     // ---- cancelSilenced ----
 
     @Test fun cancelSilencedTakesOnlySwitchedOffKinds() {
-        val t = Desking(FakeEnv(allowed = setOf(Kind.Finished, Kind.Approval)))
+        val t = Desking(FakeEnv(allowed = setOf(Alert.Sort.Done, Alert.Sort.Permit)))
         t.desk.approval(anAsk(id = "a1"), null, false, null)
         t.tray.shade = listOf(
             InShade(null, Ids.notice(null, "s1"), "Waiting"),
@@ -207,8 +207,8 @@ class ShadeRestTest {
     }
 
     @Test fun kindTag() {
-        assertEquals("Waiting", KindTag.name(Kind.Waiting))
-        assertEquals(Kind.Later, KindTag.kindOf("Later"))
+        assertEquals("Waiting", KindTag.name(Alert.Sort.Pending))
+        assertEquals(Alert.Sort.Later, KindTag.kindOf("Later"))
         assertNull(KindTag.kindOf("Nope"))
         assertNull(KindTag.kindOf(null))
     }

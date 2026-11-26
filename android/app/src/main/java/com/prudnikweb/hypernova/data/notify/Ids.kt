@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.AccountWords
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.IdentityText
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE
 import com.prudnikweb.hypernova.data.Servers
 
@@ -20,9 +20,9 @@ object Ids {
     /** A session's notice (or, without one, a notice by its own id). */
     fun notice(server: String?, sessionOrId: String): Int = noticeSubject(server, sessionOrId).hashCode()
 
-    fun notice(server: String?, n: Notice): Int = notice(server, n.sessionId ?: n.id)
+    fun notice(server: String?, n: Alert): Int = notice(server, n.chatId ?: n.ref)
 
-    fun account(server: String?): Int = notice(server, AccountWords.NOTICE_ID)
+    fun account(server: String?): Int = notice(server, IdentityText.ALERT_ID)
 
     fun serverUpdate(server: String?): Int = notice(server, SERVER_UPDATE_NOTICE)
 

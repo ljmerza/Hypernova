@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 
 /**
  * An approval's kind as the server says it: `call` (a tool's ask), `inquiry` (a question), `proposal` (a plan). The
@@ -16,5 +16,5 @@ object AskKind {
     const val PROPOSAL = "proposal"
 
     /** Whether [a] is a tool's ask. */
-    fun isCall(a: WApproval): Boolean = a.kind == CALL
+    fun isCall(a: PermitRecord): Boolean = a.category == CALL
 }

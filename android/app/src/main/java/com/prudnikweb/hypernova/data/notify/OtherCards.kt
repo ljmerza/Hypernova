@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 
 /** What follows an answer from a notification: it moved on, or a reply didn't get through. */
@@ -80,7 +80,7 @@ object ConnectionCard {
 /** A paired computer's note. */
 object NoteCards {
     fun move(gate: Gate, server: String?, key: String, title: String, text: String): Move {
-        if (!gate.canPost || !gate.allows(Notice.Kind.Later)) return Move.Skip
+        if (!gate.canPost || !gate.allows(Alert.Sort.Later)) return Move.Skip
         return Move.Show(
             Card(
                 id = Ids.note(server, key),
@@ -92,7 +92,7 @@ object NoteCards {
                 tap = Opening(Door.App, null, server),
                 tapCode = Ids.code(Purpose.Tap, Ids.noteSubject(server, key)),
                 sort = Sort.Status,
-                kind = Notice.Kind.Later,
+                kind = Alert.Sort.Later,
             ),
         )
     }

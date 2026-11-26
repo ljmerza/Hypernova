@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 
 /** Everything a notification is, as plain data; the Android side only builds it. */
 data class Card(
@@ -22,7 +22,7 @@ data class Card(
     val alertOnce: Boolean = false,
     val autoCancel: Boolean = true,
     /** The kind of notice it's posted for (its `silenceable` extras); null: none, a switch never takes it. */
-    val kind: Notice.Kind? = null,
+    val kind: Alert.Sort? = null,
     val ongoing: Boolean = false,
     val silent: Boolean = false,
     val showTime: Boolean = true,
@@ -66,4 +66,4 @@ sealed interface Move {
 }
 
 /** Whether the app may post at all, and what the owner's switches let through. */
-data class Gate(val canPost: Boolean, val allows: (Notice.Kind) -> Boolean)
+data class Gate(val canPost: Boolean, val allows: (Alert.Sort) -> Boolean)
