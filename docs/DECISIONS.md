@@ -6244,3 +6244,9 @@ change). Each new name is the word the same idea already has in a sibling row wh
    -g 5. By hand, in the fork's own files: `posts.ts`, `deferred-link.ts`, `own-names.ts`, `agent-raw.ts`,
    `agent-env.ts`, `aside.ts`, `mcp-edit.ts`, `http.ts`, `LaterHost.kt` (its limit rule is `limitThatHolds` now, so a
    test can reach it), `RawScreens.kt`, `EnvScreens.kt`.
+7. **Three more bugs the final sweeps found**, each fixed with a test that failed before: the Home card compared a plan's
+   reason with `ended`, which has been `over` on the wire since batch B2b, so an ended plan read as an unknown reason
+   (e4-notices 5); a file refusal named the setting that would open it as `browseOutsideProjects`, while the apps compare
+   its wire name `openBeyondWorkspaces`, so they never offered it (new row `Error.preference`; files-server 7, and
+   http-settings 6 for the browsing route's sentence); and the provider check route sent the store's own address and key
+   codes (`bad_url`, `insecure_url`, `bad_key_format`), now through `http.ts`'s table as the save route's are.
