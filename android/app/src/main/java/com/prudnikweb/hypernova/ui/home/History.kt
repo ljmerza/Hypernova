@@ -98,9 +98,6 @@ private sealed class PastEntry {
     }
 }
 
-/** Room left over [top] for Home's bar and tabs, which float over the list's head. */
-private val PastHeadRoom = 64.dp
-
 /** Room left over [bottom] for Home's tabs and buttons, which float over the list's foot. */
 private val PastFootRoom = 120.dp
 
@@ -169,7 +166,7 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
 
     LazyColumn(
         Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
-        contentPadding = PaddingValues(top = top + PastHeadRoom, bottom = bottom + PastFootRoom),
+        contentPadding = PaddingValues(top = top, bottom = bottom + PastFootRoom),
         verticalArrangement = Arrangement.spacedBy(PastGap),
     ) {
         item(key = "head") { Heading(title, sides, count = ended, said = said) }

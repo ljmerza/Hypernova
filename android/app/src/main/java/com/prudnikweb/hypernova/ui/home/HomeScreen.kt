@@ -375,6 +375,8 @@ fun HomeScreen(
     // ── The bar's measured height ──
     var barHeight by remember { mutableStateOf(0.dp) }
     val searchShows = tab == Tab.Sessions && searchOpen
+    // Where every tab's content starts: the bottom of the room kept for the bar (the Sessions list adds the search's 52 dp).
+    val contentTop = maxOf(barHeight, statusTop + 80.dp)
     val look = atlasConsoleLook()
 
     Box(Modifier.fillMaxSize()) {
@@ -384,7 +386,7 @@ fun HomeScreen(
                 val folds = HomeFoldPref.folded(context, view)
                 val groups = if (everywhere != null) AllHome.groups(cards, sort)
                 else homeGroupsOf(cards, { it.session }, sort = sort)
-                val topPad = maxOf(barHeight, statusTop + 80.dp) + (if (searchShows) 52.dp else 0.dp)
+                val topPad = contentTop + (if (searchShows) 52.dp else 0.dp)
                 val chipWords = filterChipWords(filter, project, everywhere)
                 val opener = LocalOpener.current
                 LazyColumn(
@@ -478,10 +480,10 @@ fun HomeScreen(
                 }
             }
             Tab.History -> {
-                if (everywhere != null) AllHistoryTab(everywhere, statusTop, navBottom, now)
-                else HistoryTab(hub, statusTop, navBottom, now, onOpen)
+                if (everywhere != null) AllHistoryTab(everywhere, contentTop, navBottom, now)
+                else HistoryTab(hub, contentTop, navBottom, now, onOpen)
             }
-            Tab.Settings -> settings(statusTop)
+            Tab.Settings -> settings(contentTop)
         }
 
         BlurredTop(LocalHaze.current, HOME_SOURCE, Modifier.fillMaxWidth()) {
