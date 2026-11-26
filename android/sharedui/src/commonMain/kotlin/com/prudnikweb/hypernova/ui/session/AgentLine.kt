@@ -12,13 +12,13 @@ import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.home.CodexModelSheet
 import com.prudnikweb.hypernova.ui.home.codexModelName
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.CodexModel
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.CodexLlm
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.TagChip
 import com.prudnikweb.hypernova.ui.components.agentName
@@ -26,10 +26,10 @@ import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-internal fun switchTarget(hub: Hub, s: Session): String? = when {
-    s.switchedTo != null -> null
-    s.codex -> AgentKind.CLAUDE
-    hub.codex?.canSwitchTo == true -> AgentKind.CODEX
+internal fun switchTarget(hub: Station, s: Chat): String? = when {
+    s.movedTo != null -> null
+    s.codex -> EngineKind.CLAUDE
+    hub.codex?.canMoveTo == true -> EngineKind.CODEX
     else -> null
 }
 
@@ -47,11 +47,11 @@ internal fun AgentLine(codex: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun CodexModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
-    var models by remember { mutableStateOf<List<CodexModel>?>(null) }
+internal fun CodexModelPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
+    var models by remember { mutableStateOf<List<CodexLlm>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        hub.codexModels().fold(
+        hub.codexLlms().fold(
             onSuccess = { models = it },
             onFailure = { note = it.message; models = emptyList() },
         )
@@ -60,7 +60,7 @@ internal fun CodexModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
     val toast = LocalToast.current
     val words = wordsNow()
     // A session whose model isn't known yet runs Codex's default.
-    val running = s.model.ifEmpty { null }
+    val running = s.llm.ifEmpty { null }
     CodexModelSheet(
         models = models,
         note = note,
@@ -72,9 +72,9 @@ internal fun CodexModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
             if (model != running || effort != null) {
                 val list = models
                 scope.launch {
-                    hub.setCodexModel(s.id, model, effort).fold(
+                    hub.changeCodexLlm(s.ref, model, effort).fold(
                         onSuccess = { answer ->
-                            if (answer.nextTurn) {
+                            if (answer.fromNextRound) {
                                 val name = codexModelName(list, model, words.getString(Str.model_label_default))
                                 toast(words.getString(Str.model_next_turn, name))
                             }

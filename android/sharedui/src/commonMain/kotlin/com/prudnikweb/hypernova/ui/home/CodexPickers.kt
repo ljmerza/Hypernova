@@ -20,21 +20,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.session.ChatSheet
-import com.prudnikweb.hypernova.data.CodexModel
+import com.prudnikweb.hypernova.data.CodexLlm
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.ui.components.Segmented
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.TagChip
 import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.data.pick
+import com.prudnikweb.hypernova.data.byValue
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -42,22 +42,22 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 internal fun AgentChoice(agent: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: (String) -> Boolean = { true }) {
     Segmented(
         options = listOf(
-            AgentKind.CLAUDE to stringResource(Str.cx_agent_claude),
-            AgentKind.CODEX to stringResource(Str.cx_agent_codex),
+            EngineKind.CLAUDE to stringResource(Str.cx_agent_claude),
+            EngineKind.CODEX to stringResource(Str.cx_agent_codex),
         ),
-        value = if (agent == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
+        value = if (agent == EngineKind.CODEX) EngineKind.CODEX else EngineKind.CLAUDE,
         onChange = onChange,
         modifier = modifier,
         enabled = enabled,
     )
 }
 
-internal fun codexModelName(models: List<CodexModel>?, value: String?, fallback: String): String =
-    models?.pick(value)?.name ?: value?.let { ModelNames.chip(it) } ?: fallback
+internal fun codexModelName(models: List<CodexLlm>?, value: String?, fallback: String): String =
+    models?.byValue(value)?.name ?: value?.let { LlmNames.short(it) } ?: fallback
 
 @Composable
 internal fun CodexModelSheet(
-    models: List<CodexModel>?,
+    models: List<CodexLlm>?,
     note: String?,
     model: String?,
     effort: String?,
@@ -86,31 +86,31 @@ internal fun CodexModelSheet(
                 onClick = { if (!withEffort) onDone(null, null) },
             )
             else -> {
-                val current = models.pick(picked)
+                val current = models.byValue(picked)
                 for (m in models) {
                     CodexRow(
                         name = m.name,
-                        tagged = m.isDefault,
-                        under = m.description,
-                        chosen = current?.value == m.value,
+                        tagged = m.isUsual,
+                        under = m.about,
+                        chosen = current?.setTo == m.setTo,
                         onClick = {
-                            if (!withEffort) onDone(m.value, null)
+                            if (!withEffort) onDone(m.setTo, null)
                             else {
-                                picked = m.value
-                                if (chosenEffort != null && chosenEffort !in m.efforts) chosenEffort = null
+                                picked = m.setTo
+                                if (chosenEffort != null && chosenEffort !in m.thinkingLevels) chosenEffort = null
                             }
                         },
                     )
                 }
-                if (withEffort && current != null && current.efforts.size > 1) {
+                if (withEffort && current != null && current.thinkingLevels.size > 1) {
                     val e = chosenEffort
-                    val shown = e?.takeIf { it in current.efforts }
-                        ?: current.defaultEffort?.takeIf { it in current.efforts }
-                        ?: current.efforts.first()
+                    val shown = e?.takeIf { it in current.thinkingLevels }
+                        ?: current.usualEffort?.takeIf { it in current.thinkingLevels }
+                        ?: current.thinkingLevels.first()
                     Spacer(Modifier.height(8.dp))
                     PartHeader(stringResource(Str.cx_effort), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
                     Segmented(
-                        options = current.efforts.map { it to effortTitle(it) },
+                        options = current.thinkingLevels.map { it to effortTitle(it) },
                         value = shown,
                         onChange = { chosenEffort = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

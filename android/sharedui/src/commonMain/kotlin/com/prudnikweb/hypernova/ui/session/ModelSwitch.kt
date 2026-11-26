@@ -26,20 +26,20 @@ import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.DialogButton
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.ModelCatalog
+import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.ui.components.ModelChip
-import com.prudnikweb.hypernova.data.ModelList
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.ModelSwitch
-import com.prudnikweb.hypernova.data.PaidModel
+import com.prudnikweb.hypernova.data.LlmList
+import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.data.LlmChange
+import com.prudnikweb.hypernova.data.PaidLlm
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.PopupDialog
-import com.prudnikweb.hypernova.data.Provider
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SwitchAsked
@@ -52,7 +52,7 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 @Composable
 internal fun ModelLine(model: String, onClick: () -> Unit) {
-    val chip = ModelNames.chip(model)
+    val chip = LlmNames.short(model)
     val said = stringResource(Str.meta_model_said, chip)
     ListRow(
         title = consoleCase(stringResource(Str.model)),
@@ -169,14 +169,14 @@ private object SwitchLedger {
     fun closeHandled(id: String) = change(id) { it.copy(closeAsked = false) }
 
     /** Sends the waiting switch, once, in [scope] so that leaving the screen doesn't stop it. */
-    fun send(id: String, attempt: Long, hub: Hub, scope: CoroutineScope, toast: (String) -> Unit, words: Strings) {
+    fun send(id: String, attempt: Long, hub: Station, scope: CoroutineScope, toast: (String) -> Unit, words: Strings) {
         val s = of(id)
         val aim = s.aim
         if (!s.waiting || s.attempt != attempt || aim == null) return
         change(id) { it.copy(waiting = false, sent = true) }
         scope.launch {
             val answer = try {
-                hub.setModel(id, aim.model, confirmPaid = s.payAgreed, confirmSwitch = s.switchAgreed)
+                hub.changeLlm(id, aim.model, confirmPaid = s.payAgreed, confirmSwitch = s.switchAgreed)
             } catch (e: CancellationException) {
                 change(id) { if (it.attempt == attempt) it.copy(sent = false, going = null) else it }
                 throw e
@@ -191,7 +191,7 @@ private object SwitchLedger {
         aim: SwitchAim,
         payAgreed: Boolean,
         switchAgreed: Boolean,
-        answer: Result<ModelSwitch>,
+        answer: Result<LlmChange>,
         toast: (String) -> Unit,
         words: Strings,
     ) {
@@ -200,11 +200,11 @@ private object SwitchLedger {
         val failure = answer.exceptionOrNull()
         when {
             failure == null -> {
-                if (answer.getOrNull()?.nextTurn == true) toast(words.getString(Str.model_next_turn, aim.name))
+                if (answer.getOrNull()?.fromNextRound == true) toast(words.getString(Str.model_next_turn, aim.name))
                 val open = pickerOpen(id)
                 change(id) { it.copy(going = null, closeAsked = open, sent = false) }
             }
-            failure is PaidModel && !payAgreed -> change(id) { it.copy(going = null, payAsked = true, sent = false) }
+            failure is PaidLlm && !payAgreed -> change(id) { it.copy(going = null, payAsked = true, sent = false) }
             failure is SwitchAsked && !switchAgreed ->
                 change(id) { it.copy(going = null, asked = failure.title to failure.warning, sent = false) }
             pickerOpen(id) -> change(id) { it.copy(going = null, refused = failure.message ?: "", sent = false) }
@@ -225,40 +225,40 @@ internal fun modelSwitchWaits(sessionId: String): Boolean {
 // ─── The host ───────────────────────────────────────────────────────────────
 
 @Composable
-internal fun ModelPickerHost(hub: Hub, s: Session, open: Boolean, onDismiss: () -> Unit) {
-    val state = SwitchLedger.of(s.id)
+internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: () -> Unit) {
+    val state = SwitchLedger.of(s.ref)
     val scope = LocalAppScope.current
     val toast = LocalToast.current
     val words = wordsNow()
 
     if (state.waiting) {
         val attempt = state.attempt
-        LaunchedEffect(s.id, attempt) { SwitchLedger.send(s.id, attempt, hub, scope, toast, words) }
+        LaunchedEffect(s.ref, attempt) { SwitchLedger.send(s.ref, attempt, hub, scope, toast, words) }
     }
 
     val close: () -> Unit = {
-        SwitchLedger.clearSaying(s.id)
+        SwitchLedger.clearSaying(s.ref)
         onDismiss()
     }
     if ((open || state.asked != null) && canChangeModel(s)) {
         if (s.codex) CodexModelPicker(hub, s, onDismiss = close)
         else {
-            val provider = hub.providers.firstOrNull { it.id == (s.providerId ?: SUBSCRIPTION_ID) }
-                ?: hub.providers.firstOrNull { it.builtIn }
+            val provider = hub.backends.firstOrNull { it.ref == (s.backendRef ?: SUBSCRIPTION_ID) }
+                ?: hub.backends.firstOrNull { it.shipped }
             if (provider != null) SessionModelPicker(hub, s, provider, state, close)
         }
     }
 
     val aim = state.aim
     if (state.payAsked && aim != null) {
-        val providerName = hub.providers.firstOrNull { it.id == s.providerId }?.name ?: s.providerId ?: ""
+        val providerName = hub.backends.firstOrNull { it.ref == s.backendRef }?.name ?: s.backendRef ?: ""
         PopupDialog(
-            onDismiss = { SwitchLedger.cancelPay(s.id) },
+            onDismiss = { SwitchLedger.cancelPay(s.ref) },
             title = stringResource(Str.model_paid_q),
-            primary = DialogButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.id) }, PillKind.Primary),
+            primary = DialogButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.ref) }, PillKind.Primary),
             eyebrow = aim.name,
             line = stringResource(Str.model_paid_body, providerName),
-            secondary = DialogButton(stringResource(Str.cancel), { SwitchLedger.cancelPay(s.id) }),
+            secondary = DialogButton(stringResource(Str.cancel), { SwitchLedger.cancelPay(s.ref) }),
             tint = HN.amber,
         )
     }
@@ -269,24 +269,24 @@ private const val SUBSCRIPTION_ID = "anthropic"
 
 /** The running session's own provider's models, with what is being said about its switch over them. */
 @Composable
-private fun SessionModelPicker(hub: Hub, s: Session, provider: Provider, state: SwitchNow, close: () -> Unit) {
-    var lists by remember { mutableStateOf<List<ModelList>?>(null) }
+private fun SessionModelPicker(hub: Station, s: Chat, provider: BackendInfo, state: SwitchNow, close: () -> Unit) {
+    var lists by remember { mutableStateOf<List<LlmList>?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        hub.models().onSuccess { lists = it }
+        hub.llms().onSuccess { lists = it }
         loading = false
     }
     val now = remember { System.currentTimeMillis() }
-    val options = ModelCatalog.of(provider, lists)
-    val running = ModelCatalog.current(options, s.model)
+    val options = LlmCatalog.forBackend(provider, lists)
+    val running = LlmCatalog.inUse(options, s.llm)
 
-    DisposableEffect(s.id) {
-        SwitchLedger.pickerShown(s.id, 1)
-        onDispose { SwitchLedger.pickerShown(s.id, -1) }
+    DisposableEffect(s.ref) {
+        SwitchLedger.pickerShown(s.ref, 1)
+        onDispose { SwitchLedger.pickerShown(s.ref, -1) }
     }
     if (state.closeAsked) {
         LaunchedEffect(state.attempt) {
-            SwitchLedger.closeHandled(s.id)
+            SwitchLedger.closeHandled(s.ref)
             close()
         }
     }
@@ -297,9 +297,9 @@ private fun SessionModelPicker(hub: Hub, s: Session, provider: Provider, state: 
                 asked = state.asked,
                 going = state.going,
                 refused = state.refused,
-                onSwitch = { SwitchLedger.agreeToSwitch(s.id) },
+                onSwitch = { SwitchLedger.agreeToSwitch(s.ref) },
                 onKeep = {
-                    SwitchLedger.keep(s.id)
+                    SwitchLedger.keep(s.ref)
                     close()
                 },
             )
@@ -310,18 +310,18 @@ private fun SessionModelPicker(hub: Hub, s: Session, provider: Provider, state: 
         providers = listOf(provider),
         lists = lists,
         loading = loading,
-        providerId = provider.id,
-        model = running?.value ?: NONE_MARKED,
-        weeks = hub.usage.models,
+        providerId = provider.ref,
+        model = running?.setTo ?: NONE_MARKED,
+        weeks = hub.allowance.perLlm,
         now = now,
         providerTrail = { null },
         onPick = { _, value ->
-            val option = ModelCatalog.find(options, value)
-            val paid = option != null && ModelCatalog.paid(provider, option)
+            val option = LlmCatalog.byValue(options, value)
+            val paid = option != null && LlmCatalog.costsMoney(provider, option)
             if (option == null || option == running || paid) close()
             if (option != null && option != running) {
-                SwitchLedger.clearSaying(s.id)
-                SwitchLedger.ask(s.id, SwitchAim(option.value ?: option.model, option.name, paid))
+                SwitchLedger.clearSaying(s.ref)
+                SwitchLedger.ask(s.ref, SwitchAim(option.setTo ?: option.llm, option.name, paid))
             }
         },
         onDismiss = close,
