@@ -54,7 +54,7 @@ class LatestFire {
     }
 }
 
-/** Where the phone's own key lives. The alias is the host's `DeviceIdentity.ALIAS`; neither it nor the key's kind may change. */
+/** Where the phone's own key lives. The alias is the host's `PhoneKeys.KEY_NAME`; neither it nor the key's kind may change. */
 object DeviceKeyRules {
     const val STORE = "AndroidKeyStore"
     const val CURVE = "secp256r1"

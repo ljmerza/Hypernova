@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.id
 import java.util.Locale
 
@@ -32,11 +32,11 @@ class Rewording(private val instead: Map<Int, Int>, private val reword: (String)
 
     companion object {
         /** Whether the app's text is reworded for the paired computer's [platform]. */
-        fun applies(platform: String): Boolean = platform == Mac.LINUX
+        fun applies(platform: String): Boolean = platform == Computer.LINUX
 
         /** The host's words for a Linux server. */
         fun forComputer(): Rewording = Rewording(
-            ComputerWords.INSTEAD.entries.associate { (from, to) -> from.id to to.id },
-        ) { ComputerWords.reword(it) }
+            HostWords.SWAPS.entries.associate { (from, to) -> from.id to to.id },
+        ) { HostWords.swap(it) }
     }
 }

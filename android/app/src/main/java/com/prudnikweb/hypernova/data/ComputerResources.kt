@@ -17,7 +17,7 @@ object ComputerResources {
     )
 
     fun wrap(base: Resources): Resources =
-        if (!Rewording.applies(ComputerWords.platform)) base else wrappers.get(base)
+        if (!Rewording.applies(HostWords.os)) base else wrappers.get(base)
 
     fun plain(base: Resources): Resources = (base as? RewordedResources)?.base ?: base
 }

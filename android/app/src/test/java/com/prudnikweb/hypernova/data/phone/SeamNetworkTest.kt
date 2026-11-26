@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.NetKind
+import com.prudnikweb.hypernova.data.Carrier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,14 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SeamNetKindTest {
-    @Test fun noCapabilitiesIsNone() = assertEquals(NetKind.None, NetRules.kind(null))
-    @Test fun wifiIsWifi() = assertEquals(NetKind.Wifi, NetRules.kind(NetFacts(wifi = true)))
-    @Test fun ethernetAloneIsWifi() = assertEquals(NetKind.Wifi, NetRules.kind(NetFacts(ethernet = true)))
-    @Test fun wifiAndMobileIsWifi() = assertEquals(NetKind.Wifi, NetRules.kind(NetFacts(wifi = true, mobile = true)))
-    @Test fun vpnOverMobileIsWifi() = assertEquals(NetKind.Wifi, NetRules.kind(NetFacts(vpn = true, mobile = true)))
-    @Test fun vpnAloneIsWifi() = assertEquals(NetKind.Wifi, NetRules.kind(NetFacts(vpn = true)))
-    @Test fun mobileIsMobile() = assertEquals(NetKind.Mobile, NetRules.kind(NetFacts(mobile = true, internet = true, validated = true)))
-    @Test fun nothingKnownIsNone() = assertEquals(NetKind.None, NetRules.kind(NetFacts(internet = true, validated = true)))
+    @Test fun noCapabilitiesIsNone() = assertEquals(Carrier.Offline, NetRules.kind(null))
+    @Test fun wifiIsWifi() = assertEquals(Carrier.Wireless, NetRules.kind(NetFacts(wifi = true)))
+    @Test fun ethernetAloneIsWifi() = assertEquals(Carrier.Wireless, NetRules.kind(NetFacts(ethernet = true)))
+    @Test fun wifiAndMobileIsWifi() = assertEquals(Carrier.Wireless, NetRules.kind(NetFacts(wifi = true, mobile = true)))
+    @Test fun vpnOverMobileIsWifi() = assertEquals(Carrier.Wireless, NetRules.kind(NetFacts(vpn = true, mobile = true)))
+    @Test fun vpnAloneIsWifi() = assertEquals(Carrier.Wireless, NetRules.kind(NetFacts(vpn = true)))
+    @Test fun mobileIsMobile() = assertEquals(Carrier.Cellular, NetRules.kind(NetFacts(mobile = true, internet = true, validated = true)))
+    @Test fun nothingKnownIsNone() = assertEquals(Carrier.Offline, NetRules.kind(NetFacts(internet = true, validated = true)))
 
     @Test fun hasNetworkFollowsInternet() {
         assertFalse(NetRules.hasNetwork(null))
@@ -25,7 +25,7 @@ class SeamNetKindTest {
 
     @Test fun withoutManagerThereIsNetwork() {
         assertTrue(NetRules.hasNetwork(null, managed = false))
-        assertEquals(NetKind.None, NetRules.kind(null))
+        assertEquals(Carrier.Offline, NetRules.kind(null))
         assertEquals("no network", NetRules.words(null))
     }
 }

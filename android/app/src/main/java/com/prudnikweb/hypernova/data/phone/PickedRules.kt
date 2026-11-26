@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Upload
-import com.prudnikweb.hypernova.data.isImage
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Transfer
+import com.prudnikweb.hypernova.data.seemsPicture
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -98,7 +98,7 @@ interface DecodedPicture {
     fun recycle()
 }
 
-/** How a picked file becomes an [Upload]. */
+/** How a picked file becomes a [Transfer]. */
 object UploadRules {
     const val MAX_BYTES: Long = 30L * 1024 * 1024
     const val OCTET_STREAM = "application/octet-stream"
@@ -108,23 +108,23 @@ object UploadRules {
 
     fun tooBig(size: Long): Boolean = size > MAX_BYTES
 
-    /** Throws [HubException] with [tooBig] or [unreadable]'s words when the file can't go. */
-    fun prepare(file: PickedFile, tooBig: () -> String, unreadable: () -> String): Upload {
-        if (isImage(file.type, file.name) && PictureRules.reencodes(file.type)) {
+    /** Throws [StationException] with [tooBig] or [unreadable]'s words when the file can't go. */
+    fun prepare(file: PickedFile, tooBig: () -> String, unreadable: () -> String): Transfer {
+        if (seemsPicture(file.type, file.name) && PictureRules.reencodes(file.type)) {
             picture(file)?.let { return it }
         }
-        if (tooBig(file.size)) throw HubException(tooBig())
+        if (tooBig(file.size)) throw StationException(tooBig())
         val readable = try {
             file.open()?.use { it.read() >= 0 } ?: false
         } catch (e: Exception) {
             false
         }
-        if (!readable) throw HubException(unreadable())
-        return Upload(file.name, file.type, -1L) { out -> copy(file, out) }
+        if (!readable) throw StationException(unreadable())
+        return Transfer(file.name, file.type, -1L) { out -> copy(file, out) }
     }
 
     /** The picture re-encoded, or null for "as it is". */
-    private fun picture(file: PickedFile): Upload? {
+    private fun picture(file: PickedFile): Transfer? {
         if (PictureRules.keepAsIs(file.type, file.size) { runCatching { file.bounds() }.getOrNull() }) return null
         val decoded = try {
             file.decode(PictureRules.MAX_SIDE)
@@ -140,7 +140,7 @@ object UploadRules {
             decoded.recycle()
         }
         if (bytes.isEmpty()) return null
-        return Upload(
+        return Transfer(
             PickedNames.renamed(file.name, png),
             if (png) PictureRules.PNG else PictureRules.JPEG,
             bytes.size.toLong(),

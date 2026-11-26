@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.NetKind
+import com.prudnikweb.hypernova.data.Carrier
 
 /**
  * What matters about a network's capabilities, read off Android's `NetworkCapabilities`.
@@ -23,13 +23,13 @@ object NetRules {
     fun hasNetwork(facts: NetFacts?, managed: Boolean = true): Boolean =
         if (!managed) true else facts?.internet == true
 
-    fun kind(facts: NetFacts?): NetKind = when {
-        facts == null -> NetKind.None
-        facts.wifi || facts.ethernet -> NetKind.Wifi
+    fun kind(facts: NetFacts?): Carrier = when {
+        facts == null -> Carrier.Offline
+        facts.wifi || facts.ethernet -> Carrier.Wireless
         // A VPN into the computer's own network reaches its local addresses, whatever it runs over.
-        facts.vpn -> NetKind.Wifi
-        facts.mobile -> NetKind.Mobile
-        else -> NetKind.None
+        facts.vpn -> Carrier.Wireless
+        facts.mobile -> Carrier.Cellular
+        else -> Carrier.Offline
     }
 
     fun words(facts: NetFacts?): String {

@@ -24,9 +24,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 
-val DraftFile.thumbImage: ImageBitmap? get() = thumb as? ImageBitmap
+val DraftDocument.thumbImage: ImageBitmap? get() = preview as? ImageBitmap
 
-object Picked {
+object Chosen {
     const val MAX_BYTES: Long = UploadRules.MAX_BYTES
 
     fun info(context: Context, uri: Uri): Pair<String, Long> {
@@ -54,7 +54,7 @@ object Picked {
         null
     }
 
-    suspend fun read(context: Context, uri: Uri): Upload = withContext(Dispatchers.IO) {
+    suspend fun read(context: Context, uri: Uri): Transfer = withContext(Dispatchers.IO) {
         UploadRules.prepare(
             PickedUri(context, uri),
             tooBig = { context.getString(R.string.attach_too_big) },
@@ -77,7 +77,7 @@ object Picked {
     }
 }
 
-object Thumbs {
+object Previews {
     private val cache = RecentCache<String, ImageBitmap>(Thumbnails.KEEP)
 
     fun get(path: String): ImageBitmap? = cache[path]
@@ -97,11 +97,11 @@ private fun decodeUpright(source: ImageDecoder.Source, maxSide: Int): Bitmap =
 
 private class PickedUri(context: Context, private val uri: Uri) : PickedFile {
     private val resolver: ContentResolver = context.contentResolver
-    private val info = Picked.info(context, uri)
+    private val info = Chosen.info(context, uri)
 
     override val name: String = info.first
     override val size: Long = info.second
-    override val type: String = UploadRules.type(Picked.mime(context, uri))
+    override val type: String = UploadRules.type(Chosen.mime(context, uri))
 
     override fun bounds(): Pair<Int, Int>? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
