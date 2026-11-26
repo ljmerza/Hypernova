@@ -6250,3 +6250,38 @@ change). Each new name is the word the same idea already has in a sibling row wh
    its wire name `openBeyondWorkspaces`, so they never offered it (new row `Error.preference`; files-server 7, and
    http-settings 6 for the browsing route's sentence); and the provider check route sent the store's own address and key
    codes (`bad_url`, `insecure_url`, `bad_key_format`), now through `http.ts`'s table as the save route's are.
+
+## The chat stays at the newest message (owner, 2026-11-25)
+
+The owner, on 0.28.140: "the session doesn't stay at the latest. if I'm at the latest stay at the latest message";
+then "sometimes the accept card is too big and doesn't scroll all the way down automatically", and "even when an
+accept card is given it jumped to somewhere random instead of to the latest."
+
+1. **The cause, shown in a test.** When a new ask arrived while the chat followed its end, `FollowChatTail` looked for
+   the row holding the name `Asks.toShow` gives, which is the approval's id (`ap1`). Rows are keyed by the item
+   (`a:ap1` from its event, `approval-ap1` before the event arrives), so no row held it. The index fell back to 0, so
+   the list scrolled to the first row of the loaded conversation. That scroll went backward, so following stopped, and
+   nothing followed after the answer. On a 412dp phone at 0.85 text, every kind of new ask (a short or tall Allow card,
+   a plan, a question) landed on "Reply number 0".
+2. **Which commit.** 1beb51a9 (the sealed `e3-chat` job, 2026-11-19), so every release since, 0.28.138 included. That
+   job's stand-in for the host's `Asks.toShow` returned the row's key and left tools' approvals out. The real one
+   returns the approval's id and included them. The code was right for the stand-in it was written against, and the
+   job's own tests passed.
+3. **Not the cause.** Neither 0.28.139's keyboard fix (963b7a53) nor the wire rename broke this. In the same tests,
+   before the fix, a streaming reply growing past a screen, new tool rows, a turn's end and a held message all stayed in
+   view, with the keyboard down and up over a 48dp navigation bar. `ChatList.kt` and `ChatFollow.kt` are unchanged
+   since 5cae4341, and the rename left items' keys and `chatTail`'s inputs alone.
+4. **The fix** (`e3-chat` CHANGE-3, audited, copied in with only package and import lines changed). The row brought to
+   the top is the live item's own row, found by its key. When no row holds the ask, the list follows the tail: it never
+   falls back to the first row. Before the run, the job's stand-in was made to match the real `toShow`.
+5. **A tool's approval is followed to its end, its buttons, however tall** (the owner's "doesn't scroll all the way
+   down"). `Asks.toShow` (fork code) names only questions and plans now, as `e3-chat`'s spec always said. A new
+   question or plan still shows from its start, once. When it fits, the list stops at its end, so it shows whole with
+   its buttons. A plan taller than the room shows from its top, to be read, with its buttons below. That scroll goes
+   forward, so following stays on, and the chat follows on once it's answered.
+6. **Tests.** Phone: `screens.ChatFollowTest` (9 tests) and `AskStackTest.aToolsApprovalIsFollowedToItsEndNeverShownFromItsStart`.
+   Desktop: `ChatTest.aQuestionArrivingAtTheEndIsShownWhereItIsAndFollowingGoesOn` (the desktop draws only questions
+   and plans in its chat). The sealed job has four new tests of its own. Without the fix, all seven phone ask cases,
+   the `toShow` test and the desktop test failed; with it, they pass.
+7. **Not proven:** the owner's real phone, its real keyboard animation and a real fling. The test harness turns on
+   Reduce Motion, so the list jumps where the phone glides (`animateScrollToItem`). The end it reaches is the same.
