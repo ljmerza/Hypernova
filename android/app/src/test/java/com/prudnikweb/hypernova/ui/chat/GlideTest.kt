@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-class GlideTest {
+class SlideTest {
 
     /** A display that shows a frame every [periodNs] on the test's virtual clock. */
     private class Display(val scope: TestScope, val periodNs: Long = 8_333_333L) {
