@@ -23,7 +23,7 @@ import { isHiddenCwd } from './term/hidden.ts'
 import type { PlanWindow } from './usage-screen.ts'
 import type { Blocker, LimitNotice } from './blockers.ts'
 /** A session's heldUp (the Session.blocked rows); the server's pieces keep their own block (own-names.ts converts). */
-import { blockOf, heldUpOf, type HeldUp as Blocked } from './own-names.ts'
+import { blockOf, fileOut, heldUpOf, type HeldUp as Blocked } from './own-names.ts'
 import { cutByRestart, fromBeforeBoot, noteOpen, runsAgain, startAfterBoot } from './reboot.ts'
 import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
@@ -174,7 +174,7 @@ const transcripts = openTranscripts({
   // A session's upcoming prompts are on the wire (Session.queue rows); the reader's queue keeps its own names.
   queueView: (entries) => queueView(entries).map((q) => {
     const { id, text, files, at, clientId, ...rest } = q as unknown as { id: string; text: string; files?: unknown[]; at: number; clientId: string | null }
-    return { ...rest, ref: id, content: text, ...(files ? { documents: files } : {}), moment: at, sendRef: clientId } as never
+    return { ...rest, ref: id, content: text, ...(files ? { documents: files.map(fileOut) } : {}), moment: at, sendRef: clientId } as never
   }),
   squash: (text) => squash(text),
   fallbackTitle: (st) => fallbackTitle(st as ParseState),

@@ -2,8 +2,9 @@
 // reader (normalize/) and everything inside the server keep the reader's own names: events are written and
 // changed in place there, so the one place they become the wire's is on the way out (the posts route, the
 // live feed's post.added, an agent's posts). Field by field, from the wire plan's Event rows; a field with no
-// row, and the values that are already in the wire's shape (a tool call's own input, a chart, why it asked,
-// attached files), pass as they are.
+// row, and the values that are already in the wire's shape (a tool call's own input, a chart, why it asked),
+// pass as they are. Attached files are the reader's {path, name, mime, size}: each goes out by the file rows.
+import { fileOut } from './own-names.ts'
 
 type Obj = Record<string, unknown>
 
@@ -77,6 +78,7 @@ export function postOut(ev: unknown): unknown {
     else if (k === 'command') value = commandOut(v)
     else if (k === 'unsent') value = unsentOut(v)
     else if (k === 'diff') value = diffOut(v)
+    else if (k === 'files' && Array.isArray(v)) value = v.map(fileOut)
     out[KEYS[k] ?? k] = value
   }
   return out
