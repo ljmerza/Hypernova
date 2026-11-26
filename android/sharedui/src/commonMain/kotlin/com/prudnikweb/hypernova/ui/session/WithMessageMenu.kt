@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.chat.LocalSelectableText
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
@@ -14,14 +14,14 @@ import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /** The words a message's menu acts on: the owner's message's or a reply's, when not blank. */
-internal fun Item.menuText(): String? = when (this) {
-    is Item.User -> text
-    is Item.Assistant -> text
+internal fun Post.menuText(): String? = when (this) {
+    is Post.Mine -> content
+    is Post.Reply -> content
     else -> null
 }?.takeIf { it.isNotBlank() }
 
 @Composable
-internal fun WithMessageMenu(item: Item, onMenu: ((Item) -> Unit)?, content: @Composable (Modifier) -> Unit) {
+internal fun WithMessageMenu(item: Post, onMenu: ((Post) -> Unit)?, content: @Composable (Modifier) -> Unit) {
     if (onMenu == null || item.menuText() == null) {
         content(Modifier)
         return
@@ -31,7 +31,7 @@ internal fun WithMessageMenu(item: Item, onMenu: ((Item) -> Unit)?, content: @Co
     val latestItem by rememberUpdatedState(item)
     val latestOnMenu by rememberUpdatedState(onMenu)
     // Made again only for another message or other words: a reply streams in, and a new modifier would drop a press.
-    val menu = remember(item.key, label) {
+    val menu = remember(item.rowId, label) {
         SharedUi.platform.input.messageMenu(
             Modifier,
             label,

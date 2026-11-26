@@ -16,12 +16,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.SendStatus
+import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.data.WaitingEdit
@@ -47,7 +47,7 @@ private fun toastUnlessTooLate(toast: (String) -> Unit, failure: Throwable) {
 }
 
 @Composable
-internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
+internal fun WaitingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
     val scope = LocalAppScope.current
     val toast = LocalToast.current
     val opener = LocalOpener.current
@@ -58,15 +58,15 @@ internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessi
 
     ChatSheet(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
         HText(consoleCase(stringResource(Str.you)), style = Type.label, color = HN.inkDim)
-        HText(item.text, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        HText(item.content, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
 
-        val waitingId = item.waitingId
-        if (item.status == SendStatus.SessionGone && waitingId != null) {
+        val waitingId = item.pendingId
+        if (item.delivery == Delivery.ChatGone && waitingId != null) {
             SheetAction(ChatGlyph.NewSession, stringResource(Str.waiting_start_new), onClick = {
                 onDismiss()
                 scope.launch {
-                    answerOf { hub.startFromWaiting(waitingId) }.fold(
+                    answerOf { hub.startFromPending(waitingId) }.fold(
                         onSuccess = { opener.switchSession(it) },
                         onFailure = { toast(it.message ?: "") },
                     )
@@ -83,7 +83,7 @@ internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessi
             }
         })
         SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), onClick = {
-            copier.copy(strings.getString(Str.chat_copy), item.text)
+            copier.copy(strings.getString(Str.chat_copy), item.content)
             if (!copier.saysCopied) toast(strings.getString(Str.chat_copied))
             onDismiss()
         })
@@ -100,7 +100,7 @@ internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessi
 private class EditSettled { var done = false }
 
 @Composable
-internal fun WaitingEditSheet(hub: Hub, edit: WaitingEdit, onClose: () -> Unit) {
+internal fun WaitingEditSheet(hub: Station, edit: WaitingEdit, onClose: () -> Unit) {
     // A new edit is a new sheet: nothing of the last one's carries over.
     key(edit) {
         val scope = LocalAppScope.current
