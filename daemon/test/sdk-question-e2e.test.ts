@@ -102,7 +102,11 @@ test('an SDK session’s question, answered from the phone, reaches Claude as th
   sendPrompt(id, `${T} ask me`)
   await until('the question on the phone', () => hub.pendingApprovals().some((a: any) => a.chatRef === id && a.category === 'inquiry'))
   const ask = hub.pendingApprovals().find((a: any) => a.chatRef === id && a.category === 'inquiry') as any
-  assert.deepEqual(ask.inquiries.map((q: any) => q.question), QUESTIONS.map((q) => q.question))
+  // In the wire's names, as the phone reads them (the Question rows), never Claude Code's own.
+  assert.deepEqual(ask.inquiries.map((q: any) => q.inquiry), QUESTIONS.map((q) => q.question))
+  assert.deepEqual(ask.inquiries[0].alternatives.map((o: any) => o.caption), QUESTIONS[0].options.map((o) => o.label))
+  assert.equal(ask.inquiries[1].pickMany, true)
+  assert.ok(!('question' in ask.inquiries[0]) && !('options' in ask.inquiries[0]), JSON.stringify(ask.inquiries[0]))
 
   // As the phone sends it: each answer by its question's words, a multiple choice joined with commas.
   const r = await call('POST', `/api/permits/${ask.ref}`, { verdict: 'grant', responses: { [QUESTIONS[0].question]: 'Blue', [QUESTIONS[1].question]: 'Home, Settings' } })

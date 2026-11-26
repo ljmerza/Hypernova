@@ -208,6 +208,30 @@ export type OwnAnswer = { decision: 'allow' | 'deny' | 'always' | 'session' | 't
 const ASK_KIND: Record<string, string> = { tool: 'call', question: 'inquiry', plan: 'proposal' }
 const VERDICT: Record<string, OwnAnswer['decision']> = { allow: 'allow', refuse: 'deny', remember: 'always', chat: 'session', timed_out: 'timeout', terminal: 'terminal' }
 
+/**
+ * A question list as Claude Code (and Codex) write it — {question, header, multiSelect, options: [{label, description}]} —
+ * in the wire's names (the Question and Question.options rows: inquiry, chip, pickMany, alternatives, caption, about).
+ * Anything else on an entry passes as it is; an entry that isn't an object is dropped.
+ */
+export function inquiriesOf(qs: unknown[] | null): Obj[] | null {
+  if (!Array.isArray(qs)) return null
+  return qs.filter(isObj).map((q) => {
+    const { question, header, multiSelect, options, ...rest } = q
+    return {
+      ...rest,
+      inquiry: question,
+      chip: header,
+      pickMany: multiSelect,
+      alternatives: Array.isArray(options)
+        ? options.filter(isObj).map((o) => {
+            const { label, description, ...more } = o
+            return { ...more, caption: label, about: description }
+          })
+        : options,
+    }
+  })
+}
+
 /** An ask in the pieces' own names as the approvals take it (the Approval rows). */
 export function askIn(a: OwnAsk) {
   const out = {
@@ -218,7 +242,7 @@ export function askIn(a: OwnAsk) {
     toolArgs: a.input,
     cause: a.reason,
     canRemember: a.canAlways,
-    inquiries: a.questions,
+    inquiries: inquiriesOf(a.questions),
     proposal: a.plan,
   } as Obj
   if (a.alwaysRules !== undefined) out.alwaysRules = a.alwaysRules
