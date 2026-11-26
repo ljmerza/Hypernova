@@ -134,7 +134,7 @@ class LinkFakeServerTest : LinkHarness() {
     fun anOkHttpRequestForSlash_isCounted_soAStrayRequestFromTheAppStillShows() {
         val s = server()
         val before = s.strangers.size
-        Net.client.newCall(Request.Builder().url("${s.base}/").build()).execute().use { assertEquals(404, it.code) }
+        Http.plain.newCall(Request.Builder().url("${s.base}/").build()).execute().use { assertEquals(404, it.code) }
         assertEquals(1, s.total)
         assertEquals(listOf("GET /"), s.paths.toList())
         assertEquals(1, s.count("/"))
@@ -147,7 +147,7 @@ class LinkFakeServerTest : LinkHarness() {
         s.snapshot = { s.refuse(401) }
         val l = link(pairing(s.base))
         l.start()
-        pump("unpaired") { l.link.state == LinkState.Unpaired }
+        pump("unpaired") { l.link.condition == ReachState.Unenrolled }
         pump("every request started before the 401") { s.total == 3 }
         val before = s.strangers.size
         theTwoKnocks(s)
@@ -155,6 +155,6 @@ class LinkFakeServerTest : LinkHarness() {
         assertEquals("requests: ${s.paths}", 3, s.total)
         assertEquals(listOf("GET /api/health", "GET /api/health", "GET /api/overview"), s.paths.toList())
         assertGainedTheTwoKnocks(s, before)
-        assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
+        assertEquals(Reach(ReachState.Unenrolled, Issue.Unenrolled), l.link)
     }
 }

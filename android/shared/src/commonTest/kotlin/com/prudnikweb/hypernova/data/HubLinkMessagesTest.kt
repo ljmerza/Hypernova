@@ -58,7 +58,7 @@ class HubLinkMessagesTest : LinkHarness() {
         pump("the message") { events.messages.isNotEmpty() }
         assertEquals(opened + 20_000, l.lastHeardAt)
         assertEquals(listOf("kept"), events.messages.toList())
-        assertEquals(LinkState.Connected, l.link.state)
+        assertEquals(ReachState.Open, l.link.condition)
     }
 
     @Test

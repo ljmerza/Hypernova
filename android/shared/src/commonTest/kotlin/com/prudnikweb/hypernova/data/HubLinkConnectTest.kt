@@ -12,7 +12,7 @@ class HubLinkConnectTest : LinkHarness() {
     fun startsConnecting_thenProbesLoadsTheSnapshotAndOpensTheSocket() {
         val s = server()
         val l = link(pairing(s.base))
-        assertEquals(LinkState.Connecting, l.link.state)
+        assertEquals(ReachState.Opening, l.link.condition)
         assertEquals(0L, l.lastHeardAt)
         assertTrue(l.away)
         assertFalse(l.connected)
@@ -21,15 +21,15 @@ class HubLinkConnectTest : LinkHarness() {
 
         // The probe, then the version check, then the snapshot (the overview), then the socket, in that order.
         assertEquals(listOf("GET /api/health", "GET /api/health", "GET /api/overview", "GET /api/live"), s.paths.toList())
-        assertEquals(Link(LinkState.Connected), l.link)
+        assertEquals(Reach(ReachState.Open), l.link)
         assertTrue(l.connected)
         assertFalse(l.away)
         assertEquals(clock(), l.lastHeardAt)
         assertEquals(1, events.connected.get())
         assertEquals(1, events.snapshots.size)
-        assertEquals("Studio", events.snapshots[0].mac.name)
+        assertEquals("Studio", events.snapshots[0].computer.name)
         assertTrue("snapshot and connected on the main thread: ${events.offMain}", events.offMain.isEmpty())
-        assertEquals(RouteKind.Remote, l.routeKind)
+        assertEquals(LaneKind.Far, l.routeKind)
         assertEquals(s.base, l.routeBase)
     }
 
@@ -39,21 +39,21 @@ class HubLinkConnectTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         val target = "127.0.0.1:${s.port}"
-        val mine = log().filter { it.kind == ConnKind.Link || it.kind == ConnKind.Socket }
+        val mine = log().filter { it.category == DialKind.Reach || it.category == DialKind.Live }
         assertEquals(3, mine.size)
-        assertEquals(ConnResult.Info, mine[0].result)
-        assertNull(mine[0].route)
-        assertNull(mine[0].target)
-        assertEquals("starting the link to Studio", mine[0].text)
-        assertEquals(ConnKind.Link, mine[1].kind)
-        assertEquals(RouteKind.Remote, mine[1].route)
-        assertEquals(target, mine[1].target)
-        assertEquals("start: asking for the snapshot", mine[1].text)
-        assertEquals(ConnKind.Socket, mine[2].kind)
-        assertEquals(ConnResult.Ok, mine[2].result)
-        assertEquals(RouteKind.Remote, mine[2].route)
-        assertEquals(target, mine[2].target)
-        assertEquals("the live socket is open", mine[2].text)
+        assertEquals(DialResult.Note, mine[0].outcome)
+        assertNull(mine[0].lane)
+        assertNull(mine[0].aim)
+        assertEquals("starting the link to Studio", mine[0].content)
+        assertEquals(DialKind.Reach, mine[1].category)
+        assertEquals(LaneKind.Far, mine[1].lane)
+        assertEquals(target, mine[1].aim)
+        assertEquals("start: asking for the snapshot", mine[1].content)
+        assertEquals(DialKind.Live, mine[2].category)
+        assertEquals(DialResult.Fine, mine[2].outcome)
+        assertEquals(LaneKind.Far, mine[2].lane)
+        assertEquals(target, mine[2].aim)
+        assertEquals("the live socket is open", mine[2].content)
         // The round's own lines come between the first two.
         val texts = logTexts()
         assertTrue(texts.indexOf("starting the link to Studio") < texts.indexOfFirst { it.startsWith("the base URL as it is") })

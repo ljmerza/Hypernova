@@ -21,27 +21,27 @@ class HubLinkRetryTest : LinkHarness() {
         s.ws().close(1000, "bye")
         pump("the second failure") { nextTries().size == 2 }
         // The server's close: answered, logged, and a failure that tries again at once.
-        val closed = log().first { it.text == "the Mac closed the socket: 1000 bye" }
-        assertEquals(ConnKind.Socket, closed.kind)
-        assertEquals(ConnResult.Closed, closed.result)
-        assertEquals(RouteKind.Remote, closed.route)
-        val firstFail = log().first { it.text == "failed: Unreachable" }
-        assertEquals(ConnResult.Failed, firstFail.result)
-        assertEquals(RouteKind.Remote, firstFail.route)
-        assertEquals("127.0.0.1:${s.port}", firstFail.target)
+        val closed = log().first { it.content == "the Mac closed the socket: 1000 bye" }
+        assertEquals(DialKind.Live, closed.category)
+        assertEquals(DialResult.Shut, closed.outcome)
+        assertEquals(LaneKind.Far, closed.lane)
+        val firstFail = log().first { it.content == "failed: Unreachable" }
+        assertEquals(DialResult.Broke, firstFail.outcome)
+        assertEquals(LaneKind.Far, firstFail.lane)
+        assertEquals("127.0.0.1:${s.port}", firstFail.aim)
         assertEquals("next try in 0s (attempt 1)", nextTries()[0])
         assertTrue(logTexts().contains("the next try: asking for the snapshot"))
-        val serverFail = log().first { it.text == "failed: Server, HTTP 500" }
-        assertEquals(ConnResult.Http, serverFail.result)
+        val serverFail = log().first { it.content == "failed: Server, HTTP 500" }
+        assertEquals(DialResult.BadHttp, serverFail.outcome)
 
         // Second failure in a row after having been open: still Reconnecting, next try in 27 to 30 s.
         var now = l.link
-        assertEquals(LinkState.Reconnecting, now.state)
-        assertEquals(Problem.Server, now.problem)
-        assertEquals(RouteKind.Remote, now.failedOver)
-        assertNull(now.tried)
-        assertFalse(now.retrying)
-        val wait = now.retryAt!! - clock()
+        assertEquals(ReachState.Reopening, now.condition)
+        assertEquals(Issue.HostFault, now.issue)
+        assertEquals(LaneKind.Far, now.fellBackTo)
+        assertNull(now.attempts)
+        assertFalse(now.tryingAgain)
+        val wait = now.nextTryTime!! - clock()
         assertTrue("wait $wait", wait in 27_000L until 30_000L)
         assertEquals(wait, alarm.armedFor)
         assertEquals("next try in ${(wait + 500) / 1000}s (attempt 2)", nextTries()[1])
@@ -53,21 +53,21 @@ class HubLinkRetryTest : LinkHarness() {
         advance(1)
         pump("the third failure") { nextTries().size == 3 }
         now = l.link
-        assertEquals(LinkState.Offline, now.state)
-        assertTrue((now.retryAt!! - clock()) in 27_000L until 30_000L)
+        assertEquals(ReachState.Cut, now.condition)
+        assertTrue((now.nextTryTime!! - clock()) in 27_000L until 30_000L)
         assertTrue(nextTries()[2].endsWith("(attempt 3)"))
 
-        // An attempt from Offline stays Offline, retrying, with no retryAt, the rest kept.
+        // An attempt from Offline stays Offline, retrying, with no nextTryTime, the rest kept.
         val gate = CountDownLatch(1)
         s.snapshot = { gate.await(); s.refuse(500) }
         val before = s.count("/api/overview")
-        advance(now.retryAt - clock())
+        advance(now.nextTryTime - clock())
         pump("the fourth attempt to ask") { s.count("/api/overview") > before }
-        assertEquals(Link(LinkState.Offline, Problem.Server, null, true, null, RouteKind.Remote), l.link)
+        assertEquals(Reach(ReachState.Cut, Issue.HostFault, null, true, null, LaneKind.Far), l.link)
         gate.countDown()
         pump("the fourth failure") { nextTries().size == 4 }
-        assertEquals(LinkState.Offline, l.link.state)
-        assertFalse(l.link.retrying)
+        assertEquals(ReachState.Cut, l.link.condition)
+        assertFalse(l.link.tryingAgain)
         assertEquals(1, platform.alarmsMade.get())
     }
 
@@ -79,8 +79,8 @@ class HubLinkRetryTest : LinkHarness() {
         l.start()
         pump("two failures") { nextTries().size == 2 }
         assertEquals("next try in 0s (attempt 1)", nextTries()[0])
-        assertEquals(LinkState.Offline, l.link.state)
-        assertEquals(Problem.Server, l.link.problem)
+        assertEquals(ReachState.Cut, l.link.condition)
+        assertEquals(Issue.HostFault, l.link.issue)
         assertTrue(l.away)
     }
 
@@ -91,8 +91,8 @@ class HubLinkRetryTest : LinkHarness() {
         connect(l, s)
         net.up = false
         s.ws().close(1001, "")
-        pump("the failure") { l.link.state == LinkState.Offline }
-        assertEquals(Link(LinkState.Offline, Problem.NoNetwork, null, false, null, RouteKind.Remote), l.link)
+        pump("the failure") { l.link.condition == ReachState.Cut }
+        assertEquals(Reach(ReachState.Cut, Issue.Offline, null, false, null, LaneKind.Far), l.link)
         assertLogHas("no network: waiting for one")
         assertTrue(logTexts().contains("the Mac closed the socket: 1001"))
         assertEquals(0, alarm.sets.get())
@@ -100,7 +100,7 @@ class HubLinkRetryTest : LinkHarness() {
         advance(600_000)
         settle()
         assertEquals(total, s.total)
-        assertEquals(LinkState.Offline, l.link.state)
+        assertEquals(ReachState.Cut, l.link.condition)
 
         net.up = true
         net.change()
@@ -116,9 +116,9 @@ class HubLinkRetryTest : LinkHarness() {
         onScreen = false
         heldOpen = false
         s.ws().close(1000, "")
-        pump("the failure") { l.link.state == LinkState.Offline }
-        assertNull(l.link.retryAt)
-        assertEquals(Problem.Unreachable, l.link.problem)
+        pump("the failure") { l.link.condition == ReachState.Cut }
+        assertNull(l.link.nextTryTime)
+        assertEquals(Issue.NoRoute, l.link.issue)
         assertLogHas("off screen without the background connection: trying again when the app opens")
         assertEquals(0, alarm.sets.get())
         val total = s.total
@@ -149,7 +149,7 @@ class HubLinkRetryTest : LinkHarness() {
         s.snapshot = { s.refuse(500) }
         s.ws().close(1000, "")
         pump("the second failure") { nextTries().size == 2 }
-        return l.link.retryAt!! - clock()
+        return l.link.nextTryTime!! - clock()
     }
 
     @Test

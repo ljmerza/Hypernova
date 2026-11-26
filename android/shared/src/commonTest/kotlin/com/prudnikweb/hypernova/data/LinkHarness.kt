@@ -55,7 +55,7 @@ class LinkFakeNetwork : NetworkWatcher {
     @Volatile var phoneSubnets: List<Pair<String, Int>> = emptyList()
 
     override fun hasNetwork(): Boolean = up
-    override fun kind(): NetKind = if (up) NetKind.Wifi else NetKind.None
+    override fun kind(): Carrier = if (up) Carrier.Wireless else Carrier.Offline
     override fun words(): String = if (up) "Wi-Fi" else "no network"
     override fun subnets(): List<Pair<String, Int>> = phoneSubnets
     override fun hotspotGateways(): List<String> = emptyList() // never sweep a real network
@@ -105,7 +105,7 @@ class LinkFakeAlarm : RetryAlarm {
     }
 }
 
-/** Preferences kept in memory: what the host's [DeviceCertStore] reads when made and writes when a certificate comes. */
+/** Preferences kept in memory: what the host's [PhoneCredentialStore] reads when made and writes when a certificate comes. */
 class LinkMemoryPrefs : Prefs {
     private val map = ConcurrentHashMap<String, Any>()
     override fun getString(key: String, default: String?): String? = map[key] as? String ?: default
@@ -200,33 +200,33 @@ class LinkFakePlatform(override val ticks: Ticks, override val network: LinkFake
         override fun start() {}
         override fun stop() {}
     }
-    override fun notifier(): Notifier = object : Notifier {
-        override fun canPost() = false
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {}
-        override fun answered(id: String) {}
-        override fun notice(n: Notice, server: String?) {}
-        override fun replied(sessionId: String, server: String?) {}
+    override fun notifier(): Alerter = object : Alerter {
+        override fun mayAlert() = false
+        override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {}
+        override fun permitSettled(id: String) {}
+        override fun alert(n: Alert, server: String?) {}
+        override fun gotReply(sessionId: String, server: String?) {}
         override fun cancelSilenced() {}
-        override fun replyFailed(sessionId: String, title: String, why: String, server: String?) {}
-        override fun cancelAccount(server: String?) {}
+        override fun replyBroke(sessionId: String, title: String, why: String, server: String?) {}
+        override fun cancelIdentity(server: String?) {}
         override fun cancelServerUpdate(server: String?) {}
-        override fun cancelApproval(id: String) {}
-        override fun cancelAllApprovals(server: String?) {}
+        override fun cancelPermit(id: String) {}
+        override fun cancelAllPermits(server: String?) {}
     }
     override fun started() {}
 }
 
 /** Records what the link hands over, and on which thread. */
 class LinkRecordingEvents(private val mainThread: () -> Thread) : LinkEvents<String> {
-    val snapshots = CopyOnWriteArrayList<Snapshot>()
+    val snapshots = CopyOnWriteArrayList<Overview>()
     val messages = CopyOnWriteArrayList<String>()
     val readThreads = CopyOnWriteArrayList<Thread>()
     val offMain = CopyOnWriteArrayList<String>()
     val connected = AtomicInteger()
     @Volatile var snapshotThrows = false
-    @Volatile var onSnapshot: ((Snapshot) -> Unit)? = null
+    @Volatile var onSnapshot: ((Overview) -> Unit)? = null
 
-    override fun snapshot(s: Snapshot) {
+    override fun snapshot(s: Overview) {
         if (Thread.currentThread() !== mainThread()) offMain += "snapshot"
         if (snapshotThrows) throw IllegalStateException("the hub could not use this snapshot")
         snapshots += s
@@ -345,7 +345,7 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
      * present, non-empty text: it is never decoded or parsed.
      *
      * Protocol 2's route is [CERT], with `{certRequest}` and the answer's `certificate`, `authority`: what the
-     * host's real `DeviceCertStore` sends and reads. `host/Host.kt`'s stand-in store (which these tests can't change)
+     * host's real `PhoneCredentialStore` sends and reads. `host/Host.kt`'s stand-in store (which these tests can't change)
      * still posts to [STAND_IN_CERT] with `{csr}` and reads `cert`, `ca`, so that route is answered in its words.
      */
     fun issue(request: RecordedRequest): MockResponse {
@@ -389,7 +389,7 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
         const val OVERVIEW = "/api/overview"
         const val LIVE = "/api/live"
         const val CERT = "/api/phones/certificate"
-        /** The route `host/Host.kt`'s stand-in `DeviceCertStore` still posts to (see [issue]). */
+        /** The route `host/Host.kt`'s stand-in `PhoneCredentialStore` still posts to (see [issue]). */
         const val STAND_IN_CERT = "/v1/device/cert"
 
         fun json(body: String): MockResponse = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
@@ -426,9 +426,9 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
 class LinkTlsListener {
     val held: HeldCertificate = HeldCertificate.Builder().addSubjectAlternativeName("127.0.0.1").build()
     val certs: HandshakeCertificates = HandshakeCertificates.Builder().heldCertificate(held).addTrustedCertificate(LinkDeviceCa.held.certificate).build()
-    val pin: String = Pin.fingerprint(held.certificate)
+    val pin: String = Anchor.certHash(held.certificate)
     val server = LinkFakeServer(certs)
-    fun info(deviceCert: Boolean) = LanInfo(server.port, listOf("127.0.0.1"), pin, deviceCert)
+    fun info(deviceCert: Boolean) = LocalNetFacts(server.port, listOf("127.0.0.1"), pin, deviceCert)
 }
 
 /**
@@ -461,7 +461,7 @@ abstract class LinkHarness {
     @Before
     fun harnessUp() {
         mainThread = Thread.currentThread()
-        ConnLog.clear()
+        DialLog.clear()
         DebugLog.on = true
     }
 
@@ -474,9 +474,9 @@ abstract class LinkHarness {
         // Let calls still in flight finish against their own server: a call cut off by the shutdown is retried by
         // OkHttp, and could reach the next test's server should it be given the same port.
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (Net.client.dispatcher.runningCallsCount() > 0 && System.nanoTime() < until) Thread.sleep(5)
+        while (Http.plain.dispatcher.runningCallsCount() > 0 && System.nanoTime() < until) Thread.sleep(5)
         servers.forEach { it.shutdown() }
-        Net.client.connectionPool.evictAll()
+        Http.plain.connectionPool.evictAll()
         DebugLog.on = false
         if (errors.isNotEmpty()) throw AssertionError("uncaught in the link's scope", errors.first())
     }
@@ -501,17 +501,17 @@ abstract class LinkHarness {
         lanAddresses: List<String> = emptyList(),
         lanPort: Int = 47323,
         deviceId: String? = "device-1",
-    ) = Pairing(base, "secret-token", "Studio", "mac-1", deviceId, fingerprint, lanAddresses, lanPort)
+    ) = Enrolment(base, "secret-token", "Studio", "mac-1", deviceId, fingerprint, lanAddresses, lanPort)
 
-    fun link(p: Pairing): HubLink<String> {
-        pairedDeviceId = p.deviceId
-        val api = Api(p.baseUrl, p.token)
-        val certs = DeviceCertStore(platform.storage, platform.deviceKeys, "s1")
+    fun link(p: Enrolment): HubLink<String> {
+        pairedDeviceId = p.phoneId
+        val api = Caller(p.address, p.secret)
+        val certs = PhoneCredentialStore(platform.storage, platform.deviceKeys, "s1")
         return HubLink(platform, scope, p, api, certs, clock, { heldOpen }, { onScreen }, events).also { links += it }
     }
 
     /** A store over the same storage and keys as [link]'s, to read back what it kept. */
-    fun certStore() = DeviceCertStore(platform.storage, platform.deviceKeys, "s1")
+    fun certStore() = PhoneCredentialStore(platform.storage, platform.deviceKeys, "s1")
 
     /** Runs the dispatcher (no virtual time passes) until [cond] holds, waiting for real I/O meanwhile. */
     fun pump(what: String, timeoutMs: Long = 15_000, cond: () -> Boolean) {
@@ -541,12 +541,12 @@ abstract class LinkHarness {
     }
 
     /** The connection log, oldest first. */
-    fun log(): List<ConnEntry> = ConnLog.entries().reversed()
-    fun logTexts(): List<String> = log().mapNotNull { it.text }
+    fun log(): List<DialEntry> = DialLog.entries().reversed()
+    fun logTexts(): List<String> = log().mapNotNull { it.content }
 
     fun connect(l: HubLink<String>, s: LinkFakeServer) {
         l.start()
-        pump("the socket to open") { l.link.state == LinkState.Connected && s.sockets.isNotEmpty() }
+        pump("the socket to open") { l.link.condition == ReachState.Open && s.sockets.isNotEmpty() }
     }
 
     fun assertLogHas(text: String) = assertTrue("the log has \"$text\": ${logTexts()}", logTexts().contains(text))
