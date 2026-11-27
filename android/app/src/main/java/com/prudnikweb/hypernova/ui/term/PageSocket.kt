@@ -12,6 +12,14 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.decodeBase64
+import com.prudnikweb.hypernova.data.Api
+
+/**
+ * The upgrade request for a terminal's socket at [url]. Every /api/… upgrade must carry the app's protocol
+ * (Api.PROTOCOL_HEADER) or the server answers a plain 426 and the page says the connection dropped (0.28.140).
+ */
+internal fun upgradeRequest(url: String): Request =
+    Request.Builder().url(url).header(Api.PROTOCOL_HEADER, Api.PROTOCOL.toString()).build()
 
 /**
  * The terminal's socket, held by the app when the page can't hold it itself. What arrives is queued
@@ -84,7 +92,7 @@ class PageSocket(
             val id = nextId++
             val queue = PageQueue()
             switchTo(id to queue)
-            val request = Request.Builder().url(sized(url, cols, rows)).build()
+            val request = upgradeRequest(sized(url, cols, rows))
             live = Live(id, queue)
             live.socket = client.newWebSocket(request, Listener(live))
             current = live
