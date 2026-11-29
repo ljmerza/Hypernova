@@ -1,13 +1,13 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Log
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
-import com.prudnikweb.hypernova.data.Notifier
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Alerter
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Storage
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -87,9 +87,9 @@ class AwtTray(private val log: Log, private val image: () -> Image) : AlertSurfa
 }
 
 /**
- * The data layer's [Notifier] on a desktop. [LiveHub][com.prudnikweb.hypernova.data.LiveHub] decides when to call it:
+ * The data layer's [Alerter] on a desktop. [LiveHub][com.prudnikweb.hypernova.data.LiveHub] decides when to call it:
  * only with the window not in front or for a server not on screen, an agent's ask only once it has waited, and each
- * approval once ([Core.setVisible] follows the focus for this: Main.kt). Then this takes the owner's switches
+ * approval once ([Kernel.markInView] follows the focus for this: Main.kt). Then this takes the owner's switches
  * ([NotificationPrefsStore], off nowhere yet on a desktop) and keeps to what needs input: approvals, questions, plans,
  * a session waiting in its terminal, and an account that needs its owner. The rest of a phone's notices stay in the log.
  *
@@ -103,8 +103,8 @@ class TrayNotifier(
     private val log: Log,
     private val storage: Storage,
     val surface: AlertSurface,
-    private val serverLabel: (String?) -> String? = Core::notifyLabel,
-) : Notifier {
+    private val serverLabel: (String?) -> String? = Kernel::notifyLabel,
+) : Alerter {
     /** Each request said, newest last, as a second line of defence behind the hub's own. */
     private val told = LinkedHashSet<String>()
     private var lastServer: String? = null
@@ -116,37 +116,37 @@ class TrayNotifier(
         surface.clicked = { opened(lastServer) }
     }
 
-    override fun canPost(): Boolean = surface.available
+    override fun mayAlert(): Boolean = surface.available
 
-    override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {
-        if (!allowed(Notice.Kind.Approval) || !firstTime("approval:$server:${a.id}")) return
+    override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {
+        if (!allowed(Alert.Sort.Permit) || !firstTime("approval:$server:${a.ref}")) return
         val untitled = Ui.untitled_session.text()
-        val who = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.project)?.takeIf { it.isNotBlank() }
-        val title = when (a.kind) {
+        val who = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.workspace)?.takeIf { it.isNotBlank() }
+        val title = when (a.category) {
             "inquiry" -> who?.let { Ui.notif_question.format(it) } ?: Ui.notif_question_plain.text()
             "proposal" -> who?.let { Ui.notif_plan.format(it) } ?: Ui.notif_plan_plain.text()
             else -> who?.let { Ui.notif_tool.format(it) } ?: Ui.notif_tool_plain.text()
         }
-        val agent = a.agentId != null
-        say(title, lookInTheWindow(from(server, a.agentLabel.takeIf { agent }, agent)), server)
+        val agent = a.workerRef != null
+        say(title, lookInTheWindow(from(server, a.workerCaption.takeIf { agent }, agent)), server)
     }
 
-    override fun notice(n: Notice, server: String?) {
-        if (n.kind !in NEEDS_INPUT) {
-            log.d(TAG, "a notice, not shown: ${n.kind}")
+    override fun alert(n: Alert, server: String?) {
+        if (n.category !in NEEDS_INPUT) {
+            log.d(TAG, "a notice, not shown: ${n.category}")
             return
         }
-        if (!allowed(n.kind)) return
+        if (!allowed(n.category)) return
         // The hub says the account's once per episode, under one id, so only a session's are held to their id.
-        if (n.sessionId != null && !firstTime("notice:$server:${n.id}")) return
-        when (n.kind) {
-            Notice.Kind.Account -> say(n.title, n.text, server)
-            Notice.Kind.Waiting -> say(Ui.notice_title_waiting.format(n.title), lookInTheWindow(from(server, null, false)), server)
-            else -> say(Ui.notice_title_needs_you.format(n.title), lookInTheWindow(from(server, null, false)), server)
+        if (n.chatId != null && !firstTime("notice:$server:${n.ref}")) return
+        when (n.category) {
+            Alert.Sort.Identity -> say(n.heading, n.content, server)
+            Alert.Sort.Pending -> say(Ui.notice_title_waiting.format(n.heading), lookInTheWindow(from(server, null, false)), server)
+            else -> say(Ui.notice_title_needs_you.format(n.heading), lookInTheWindow(from(server, null, false)), server)
         }
     }
 
-    private fun allowed(kind: Notice.Kind) = NotificationPrefsStore.get(storage).allows(kind)
+    private fun allowed(kind: Alert.Sort) = NotificationPrefsStore.get(storage).allows(kind)
 
     private fun firstTime(key: String): Boolean {
         if (!told.add(key)) return false
@@ -172,19 +172,19 @@ class TrayNotifier(
         surface.show(title, text)
     }
 
-    override fun answered(id: String) = Unit
-    override fun replied(sessionId: String, server: String?) = Unit
+    override fun permitSettled(id: String) = Unit
+    override fun gotReply(sessionId: String, server: String?) = Unit
     override fun cancelSilenced() = Unit
-    override fun replyFailed(sessionId: String, title: String, why: String, server: String?) = Unit
-    override fun cancelAccount(server: String?) = Unit
+    override fun replyBroke(sessionId: String, title: String, why: String, server: String?) = Unit
+    override fun cancelIdentity(server: String?) = Unit
     override fun cancelServerUpdate(server: String?) = Unit
-    override fun cancelApproval(id: String) = Unit
-    override fun cancelAllApprovals(server: String?) = Unit
+    override fun cancelPermit(id: String) = Unit
+    override fun cancelAllPermits(server: String?) = Unit
 
     private companion object {
         const val TAG = "Notify"
         const val MAX_TOLD = 500
-        val NEEDS_INPUT = setOf(Notice.Kind.Approval, Notice.Kind.Question, Notice.Kind.Plan, Notice.Kind.Waiting, Notice.Kind.Account)
+        val NEEDS_INPUT = setOf(Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity)
     }
 }
 

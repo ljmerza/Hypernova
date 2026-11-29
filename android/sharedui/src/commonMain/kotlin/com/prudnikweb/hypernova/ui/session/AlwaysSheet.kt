@@ -34,8 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.Segments
@@ -60,19 +60,19 @@ internal fun alwaysScopeTitle(s: AlwaysScope): String = stringResource(
 )
 
 /**
- * Claude Code's rules for [item] ([Item.Approval.alwaysRules]), editable, and where they go. Always
+ * Claude Code's rules for [item] ([Post.Permit.alwaysRules]), editable, and where they go. Always
  * allow hands [onSave] the answer, and the caller answers.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (Answer.AlwaysAs) -> Unit) {
-    var draft by remember(item.key) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
+internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruling.AlwaysAs) -> Unit) {
+    var draft by remember(item.rowId) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
     val title = stringResource(Str.check_always_title)
     PopupSheet(title, onDismiss) {
         HText(title, style = Type.heading, color = HN.ink)
         Spacer(Modifier.height(6.dp))
         HText(
-            (if (item.tool == "Bash") "$ " else "${item.tool}: ") + item.detail.lineSequence().firstOrNull().orEmpty(),
+            (if (item.function == "Bash") "$ " else "${item.function}: ") + item.subline.lineSequence().firstOrNull().orEmpty(),
             style = Type.mono, color = HN.inkMuted,
         )
         // Why it asked (WhyAsked.kt): an ask rule here means an allow rule won't stop the next ask.
@@ -125,7 +125,7 @@ internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (An
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
             Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
-            Button(stringResource(Str.always_save), { onSave(Answer.AlwaysAs(draft.scope, draft.rules)) }, kind = ButtonKind.Main, enabled = draft.valid)
+            Button(stringResource(Str.always_save), { onSave(Ruling.AlwaysAs(draft.scope, draft.rules)) }, kind = ButtonKind.Main, enabled = draft.valid)
         }
     }
 }

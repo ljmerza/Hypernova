@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.desktop
 
 import com.prudnikweb.hypernova.data.DebugScrub
-import com.prudnikweb.hypernova.data.DeviceCertStore
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
 import com.prudnikweb.hypernova.data.DeviceKeys
 import com.prudnikweb.hypernova.data.Log
 import okhttp3.tls.HeldCertificate
@@ -219,17 +219,17 @@ class KeychainTest {
         DesktopStorage(temp.root.toPath().resolve("home"), log).use { storage ->
             val k = withKeychain()
             val (pub, priv) = k.ensure()
-            val store = DeviceCertStore(storage, k, "srv")
+            val store = PhoneCredentialStore(storage, k, "srv")
             val b64 = { c: HeldCertificate -> Base64.getEncoder().encodeToString(c.certificate.encoded) }
             val ca = HeldCertificate.Builder().certificateAuthority(0).build()
-            store.install(b64(HeldCertificate.Builder().keyPair(KeyPair(pub, priv)).signedBy(ca).build()), b64(ca), "fp")
-            assertNotNull("with its own key", store.identity())
+            store.setUp(b64(HeldCertificate.Builder().keyPair(KeyPair(pub, priv)).signedBy(ca).build()), b64(ca), "fp")
+            assertNotNull("with its own key", store.keys())
 
             // Locked at the next start, so another key: presenting this certificate on it could only fail the handshake.
             stand.down = true
             val locked = withKeychain()
             locked.ensure()
-            assertNull("nothing presented, so the server asks, and the hub gets a new one", DeviceCertStore(storage, locked, "srv").identity())
+            assertNull("nothing presented, so the server asks, and the hub gets a new one", PhoneCredentialStore(storage, locked, "srv").keys())
 
             // A phone's keystore doesn't say, and nothing changes for it.
             val phone = object : DeviceKeys {
@@ -237,7 +237,7 @@ class KeychainTest {
                 override fun privateKey() = priv
                 override fun delete() = Unit
             }
-            assertNotNull(DeviceCertStore(storage, phone, "srv").identity())
+            assertNotNull(PhoneCredentialStore(storage, phone, "srv").keys())
         }
     }
 

@@ -63,16 +63,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.ApprovalKind
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.knownCommands
+import com.prudnikweb.hypernova.data.PermitKind
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.knownShortcuts
 import com.prudnikweb.hypernova.data.sendPrompt
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.prudnikweb.hypernova.desktop.DeskAttach
 import com.prudnikweb.hypernova.ui.session.AttachButton
-import com.prudnikweb.hypernova.ui.session.AttachState
+import com.prudnikweb.hypernova.ui.session.EncloseState
 import com.prudnikweb.hypernova.ui.session.ChatMenuHost
 import com.prudnikweb.hypernova.ui.session.CommandHint
 import com.prudnikweb.hypernova.ui.session.CommandSuggestions
@@ -95,9 +95,9 @@ import com.prudnikweb.hypernova.ui.session.chatListRows
 import com.prudnikweb.hypernova.ui.session.chatRows
 import com.prudnikweb.hypernova.ui.session.chatWorking
 import com.prudnikweb.hypernova.ui.session.rememberGlideFps
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionCarry
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
@@ -164,10 +164,10 @@ private const val PAGE = 0.85f
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowing, box: FocusRequester, modifier: Modifier = Modifier, head: @Composable () -> Unit) {
-    val sessionId = s.id
-    LaunchedEffect(sessionId) { hub.opened(sessionId) }
-    val items = hub.transcript(sessionId)
+internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollowing, box: FocusRequester, modifier: Modifier = Modifier, head: @Composable () -> Unit) {
+    val sessionId = s.ref
+    LaunchedEffect(sessionId) { hub.viewed(sessionId) }
+    val items = hub.posts(sessionId)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (items.size - 1).coerceAtLeast(0))
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
@@ -185,7 +185,7 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
         onDispose { if (ChatKeys.page === page) ChatKeys.page = null }
     }
     // A tool's ask waiting isn't drawn here: Allow goes only beside the whole command, in the card above (PaneAsk, CardOffer).
-    val showsAsk = { ask: Item.Approval -> ask.kind != ApprovalKind.Tool }
+    val showsAsk = { ask: Post.Permit -> ask.category != PermitKind.Call }
     val model = chatListRows(items, showsAsk = showsAsk)
     // Send later (ui/later/LaterHost.kt): what waits on the server, and the one opened.
     val later = rememberWaitingLater(hub, sessionId)
@@ -197,7 +197,7 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
     val shownAsk = remember(sessionId) { mutableStateOf<String?>(null) }
     val earlierAnchor = remember(sessionId) { mutableStateOf<String?>(null) }
     /** The list's first rows before the conversation's own: [head], and "Show earlier" when it's there. */
-    val above = { 1 + if (hub.hasEarlier(sessionId)) 1 else 0 }
+    val above = { 1 + if (hub.hasOlder(sessionId)) 1 else 0 }
     KeepPlaceOverEarlier(list, items, model.rows, earlierAnchor, above, settled = true)
     val glideFps by rememberGlideFps()
     // The asks' row comes after the send-later row, one more above it. A new send-later message is more at the end to follow.
@@ -225,7 +225,7 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "head") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { head() } }
-            chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownCommands(s.cwd), onMenu = { menuKey = it.key }, later = later, onOpenLater = { laterOpen = it })
+            chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownShortcuts(s.workFolder), onMenu = { menuKey = it.rowId }, later = later, onOpenLater = { laterOpen = it })
         } }
         ChatMenuHost(hub, s, items, menuKey, onQuote = { q -> ChatDrafts.set(sessionId, q + ChatDrafts.of(sessionId)) }, onDismiss = { menuKey = null })
         laterOpen?.let { id -> WaitingLaterSheet(hub, s, later, id, onClose = { laterOpen = null }) }
@@ -283,19 +283,19 @@ internal fun MouseSelectable(content: @Composable () -> Unit) {
  * goes through the same send as the phone's, so while the server is away it waits in the same queue, and shows as queued in the chat.
  */
 @Composable
-internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, modifier: Modifier = Modifier) {
-    val sessionId = s.id
+internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, modifier: Modifier = Modifier) {
+    val sessionId = s.ref
     val draft = ChatDrafts.of(sessionId)
     // Goes on with the session if a rewind replaces it (data/Attachments.kt, SessionCarry).
     SideEffect { SessionCarry.typing(sessionId, draft) }
     // Text waiting unsent in the session's terminal: the last send stopped for it.
     var busy by remember(sessionId) { mutableStateOf<String?>(null) }
-    val back = AttachDrafts.givenBack(sessionId)
+    val back = EncloseDrafts.handedBack(sessionId)
     LaunchedEffect(back) {
-        val t = AttachDrafts.takeBack(sessionId) ?: return@LaunchedEffect
-        ChatDrafts.set(sessionId, AttachDrafts.joined(t, ChatDrafts.of(sessionId)))
+        val t = EncloseDrafts.reclaim(sessionId) ?: return@LaunchedEffect
+        ChatDrafts.set(sessionId, EncloseDrafts.joined(t, ChatDrafts.of(sessionId)))
     }
-    val attach = remember(sessionId) { AttachState(sessionId, hub, DeskAttach, Core.platform.strings, Core.scope, shell::say) }
+    val attach = remember(sessionId) { EncloseState(sessionId, hub, DeskAttach, Kernel.platform.strings, Kernel.jobs, shell::say) }
     val filesFirst = rememberFilesFirst(sessionId, attach)
     // A /logout waiting on its confirm (LogoutConfirm.kt): the replace it was sent with.
     var signOutPending by remember(sessionId) { mutableStateOf<Boolean?>(null) }
@@ -307,19 +307,19 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
             return
         }
         if (!filesFirst.mayGo(replace)) return
-        val files = AttachDrafts.take(sessionId)
+        val files = EncloseDrafts.claim(sessionId)
         if (text.isBlank() && files.isEmpty()) return
         ChatDrafts.set(sessionId, "")
         busy = null
         // The chat stays where it is, scrolled back or not: docs/DECISIONS.md, "Sending never moves the chat".
         // Core's scope: leaving the session doesn't cancel the send.
-        Core.scope.launch {
-            sendPrompt(hub, sessionId, text, files, replace, onSwitch = { shell.choose(Core.activeId.orEmpty(), it) }, onBusy = { busy = it }, onFail = shell::say)
+        Kernel.jobs.launch {
+            sendPrompt(hub, sessionId, text, files, replace, onSwitch = { shell.choose(Kernel.activeId.orEmpty(), it) }, onBusy = { busy = it }, onFail = shell::say)
         }
     }
     FilesFirstEffect(filesFirst, attach) { send(it) }
     signOutPending?.let { r ->
-        LogoutConfirm(hub.mac.name, onSignOut = { signOutPending = null; send(r, confirmed = true) }, onCancel = { signOutPending = null })
+        LogoutConfirm(hub.computer.name, onSignOut = { signOutPending = null; send(r, confirmed = true) }, onCancel = { signOutPending = null })
     }
     // Send later: the other mouse button on Send, as a mouse has no long press.
     var scheduling by remember(sessionId) { mutableStateOf<String?>(null) }
@@ -327,7 +327,7 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
     val focus = LocalFocusManager.current
     // "/" opens the commands and skills Claude Code has in this project, as on the phone. (Claude Code's: a Codex session has none of them.)
     val query = if (s.codex) null else commandQuery(draft)
-    val commands = rememberCommands(hub, s.cwd, query != null)
+    val commands = rememberCommands(hub, s.workFolder, query != null)
     val pickFiles = {
         val title = Ui.attach.text()
         // The dialog holds the window until it's put away, as a system's file dialog does.
@@ -341,7 +341,7 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
                 send(false)
             } else ChatDrafts.set(sessionId, "/${c.name} ")
         })
-        commands.picked(draft)?.takeIf { it.argumentHint.isNotBlank() }?.let { CommandHint(it, Modifier.padding(horizontal = 18.dp)) }
+        commands.picked(draft)?.takeIf { it.argsHint.isNotBlank() }?.let { CommandHint(it, Modifier.padding(horizontal = 18.dp)) }
         if (attach.files.isNotEmpty()) DraftStrip(attach.files, attach::remove, side = 0.dp, onRetry = attach::retry)
         Row(verticalAlignment = Alignment.Bottom) {
             AttachButton(false, pickFiles)

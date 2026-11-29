@@ -1,14 +1,14 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.ModelCatalog
-import com.prudnikweb.hypernova.data.ModelOption
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.Usage
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.LlmCatalog
+import com.prudnikweb.hypernova.data.LlmChoice
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.Allowance
 import com.prudnikweb.hypernova.data.UsageWindow
 import kotlin.math.roundToInt
 
@@ -134,7 +134,7 @@ data class TopBarFacts(
     /** The changes route said where this session's folder stands: a repository, and it answered (rememberTopBarGit). */
     val git: Boolean = false,
     /** The week of the model this session runs, when it has one of its own ([modelWeekOf]). */
-    val modelWeek: ModelWeek? = null,
+    val modelWeek: LlmWeek? = null,
 ) {
     /** The effort word: only for a Claude session that has one (Codex shows its mode alone). */
     val effortShown: Boolean get() = !codex && effort != null
@@ -197,13 +197,13 @@ fun weekPace(used: Float, resetAt: Long, now: Long): WeekPace? {
  * card has it, while signed in; any other's the plan's, only while [plan] (UsageStrip.planShown:
  * on the subscription's own provider, known and not stale). Null otherwise.
  */
-fun weekPaceOf(codexSession: Boolean, plan: Boolean, usage: Usage, codex: CodexState?, now: Long): WeekPace? {
+fun weekPaceOf(codexSession: Boolean, plan: Boolean, usage: Allowance, codex: CodexFacts?, now: Long): WeekPace? {
     if (codexSession) {
-        val week = codex?.takeIf { it.account?.signedIn != false }?.usage?.sevenDay ?: return null
-        return weekPace((week.pct / 100.0).toFloat(), week.resetsAt, now)
+        val week = codex?.takeIf { it.identity?.loggedIn != false }?.allowance?.weeklyWindow ?: return null
+        return weekPace((week.percentUsed / 100.0).toFloat(), week.refillTime, now)
     }
     if (!plan || !usage.weekReported) return null
-    return weekPace(UsageWindow.sevenDay(usage, now).used, usage.sevenDayResetAt, now)
+    return weekPace(UsageWindow.sevenDay(usage, now).used, usage.weeklyRefillTime, now)
 }
 
 /**
@@ -212,11 +212,11 @@ fun weekPaceOf(codexSession: Boolean, plan: Boolean, usage: Usage, codex: CodexS
  * known yet. [weeks] (`Usage.models`) are read off Claude Code's /usage screen every 15 minutes,
  * so this can be up to 15 minutes old (docs/PROTOCOL.md, "Per-model weeks (the usage probe)").
  */
-fun modelWeekOf(weeks: List<ModelWeek>, model: String): ModelWeek? =
-    ModelCatalog.week(ModelOption(value = null, name = model, model = model), weeks)
+fun modelWeekOf(weeks: List<LlmWeek>, model: String): LlmWeek? =
+    LlmCatalog.sevenDayFor(LlmChoice(setTo = null, name = model, llm = model), weeks)
 
 /** A week's short name for the bar: "Fable 5.1" is "Fable". */
-val ModelWeek.shortLabel: String get() = label.trim().substringBefore(' ')
+val LlmWeek.shortLabel: String get() = caption.trim().substringBefore(' ')
 
 /**
  * Where a session stands, for when the git item asks the changes route again (rememberTopBarGit,
@@ -259,10 +259,10 @@ object TopBarPref {
     fun state(): State<TopBarChoice> = holder()
 
     fun set(value: TopBarChoice) {
-        Core.platform.storage.prefs(PREFS).edit().putString(KEY, value.encode()).apply()
+        Kernel.platform.storage.prefs(PREFS).edit().putString(KEY, value.encode()).apply()
         holder().value = value
     }
 
     private fun holder(): MutableState<TopBarChoice> = current
-        ?: mutableStateOf(TopBarChoice.decode(Core.platform.storage.prefs(PREFS).getString(KEY, null))).also { current = it }
+        ?: mutableStateOf(TopBarChoice.decode(Kernel.platform.storage.prefs(PREFS).getString(KEY, null))).also { current = it }
 }

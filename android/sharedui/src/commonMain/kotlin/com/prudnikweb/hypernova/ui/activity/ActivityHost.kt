@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.ui.activity
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.activity.ActivitySource
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
@@ -37,6 +37,6 @@ internal fun rememberActivityLook(console: ConsoleLook? = null): ActivityLook {
 }
 
 /** Whom the report asks: every server, with All servers ([every]), else the one on screen. */
-internal fun activitySources(hub: Hub, every: List<Pair<ServerStatus, Hub>>?): List<ActivitySource> =
+internal fun activitySources(hub: Station, every: List<Pair<ServerStatus, Station>>?): List<ActivitySource> =
     every?.map { (status, server) -> ActivitySource(status.id, status.name) { server.activityReport(it) } }
-        ?: listOf(ActivitySource(hub.mac.name, hub.mac.name) { hub.activityReport(it) })
+        ?: listOf(ActivitySource(hub.computer.name, hub.computer.name) { hub.activityReport(it) })

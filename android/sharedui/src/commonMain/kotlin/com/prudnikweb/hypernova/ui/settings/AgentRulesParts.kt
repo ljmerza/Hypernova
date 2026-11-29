@@ -38,7 +38,7 @@ import com.prudnikweb.hypernova.data.AgentRulesReply
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsFile
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.RuleChange
 import com.prudnikweb.hypernova.data.RuleDraft
@@ -80,7 +80,7 @@ internal data class RuleForm(val list: String, val index: Int?, val masked: Bool
 
 /** The screen's state: what the server said, what's open, and what's being typed. */
 @Stable
-class AgentRulesState internal constructor(private val hub: Hub, private val agent: String, private val host: RulesHost, private val scope: CoroutineScope, private val words: Strings, private val server: String) {
+class AgentRulesState internal constructor(private val hub: Station, private val agent: String, private val host: RulesHost, private val scope: CoroutineScope, private val words: Strings, private val server: String) {
     internal var attempt by mutableIntStateOf(0)
     internal var reply by mutableStateOf<Result<AgentRulesReply>?>(null)
     internal var query by mutableStateOf("")
@@ -179,7 +179,7 @@ class AgentRulesState internal constructor(private val hub: Hub, private val age
 
 /** [server]: the name it's said to be on. */
 @Composable
-fun rememberAgentRulesState(hub: Hub, agent: String, server: String, host: RulesHost): AgentRulesState {
+fun rememberAgentRulesState(hub: Station, agent: String, server: String, host: RulesHost): AgentRulesState {
     val scope = rememberCoroutineScope()
     val words = wordsNow()
     val state = remember(hub, agent) { AgentRulesState(hub, agent, host, scope, words, server) }

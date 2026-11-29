@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.Csr
-import com.prudnikweb.hypernova.data.DeviceCertStore
+import com.prudnikweb.hypernova.data.SigningRequest
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
 import com.prudnikweb.hypernova.data.Log
 import com.prudnikweb.hypernova.data.MainThread
-import com.prudnikweb.hypernova.data.NetKind
+import com.prudnikweb.hypernova.data.Carrier
 import com.prudnikweb.hypernova.data.Ticks
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -203,11 +203,11 @@ class PlatformTest {
     @Test fun theKeyGoesInACertificateRequestAndStaysOutOfTheSettings() {
         DesktopStorage(home(), log).use { s ->
             val keys = DesktopKeys(home().resolve("device-key.json"), log)
-            val store = DeviceCertStore(s, keys, "srv")
-            val csr = store.csr("dev-1")
+            val store = PhoneCredentialStore(s, keys, "srv")
+            val csr = store.signingRequest("dev-1")
             assertTrue(csr.isNotBlank())
             val (pub, priv) = keys.ensure()
-            assertTrue(Csr.build("dev-1", pub, priv).isNotEmpty())
+            assertTrue(SigningRequest.make("dev-1", pub, priv).isNotEmpty())
             s.prefs("hypernova.cert.srv").edit().putString("cert", "c").apply()
             s.flush()
             val secret = java.util.Base64.getEncoder().encodeToString(priv.encoded)
@@ -263,12 +263,12 @@ class PlatformTest {
         var now = listOf("eth0" to listOf("192.168.1.2"))
         val n = DesktopNetwork(read = { now })
         assertTrue(n.hasNetwork())
-        assertEquals("a local route is worth trying", NetKind.Wifi, n.kind())
+        assertEquals("a local route is worth trying", Carrier.Wireless, n.kind())
         assertEquals("eth0", n.words())
         assertEquals("never sweeps a /24 behind a Docker bridge's .1", emptyList<String>(), n.hotspotGateways())
         now = emptyList()
         assertFalse(n.hasNetwork())
-        assertEquals(NetKind.None, n.kind())
+        assertEquals(Carrier.Offline, n.kind())
         assertEquals("no network", n.words())
         assertNull(n.active())
     }
@@ -324,7 +324,7 @@ class PlatformTest {
 
     @Test fun whatADesktopHasntGotSaysSo() {
         DesktopPlatform(home(), log).use { p ->
-            assertFalse("no notifications yet", p.notifier().canPost())
+            assertFalse("no notifications yet", p.notifier().mayAlert())
             assertNull(p.thumbOf("/x"))
             assertTrue("this process holds the link", p.background.running)
         }

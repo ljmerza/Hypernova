@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.Finished
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.clockTime
@@ -32,15 +32,15 @@ internal sealed interface TimeRow {
  * it's in a turn (starting, working, or stopped for an answer) and the Mac said when that began,
  * then Last activity.
  */
-internal fun sheetTimeRows(s: Session, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<TimeRow> = buildList {
-    val ended = s.phase == Phase.Ended
-    if (s.createdAt > 0L) {
-        add(TimeRow.Started(s.createdAt))
-        add(TimeRow.Running(((if (ended) s.updatedAt else now) - s.createdAt).coerceAtLeast(0L), ended))
+internal fun sheetTimeRows(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<TimeRow> = buildList {
+    val ended = s.stage == ChatStage.Over
+    if (s.madeTime > 0L) {
+        add(TimeRow.Started(s.madeTime))
+        add(TimeRow.Running(((if (ended) s.touchedTime else now) - s.madeTime).coerceAtLeast(0L), ended))
     }
-    val inTurn = s.phase == Phase.Starting || s.phase == Phase.Working || s.phase == Phase.NeedsYou
+    val inTurn = s.stage == ChatStage.Launching || s.stage == ChatStage.Busy || s.stage == ChatStage.YourTurn
     if (inTurn && s.turnStartedAt > 0L) add(TimeRow.Turn((now - s.turnStartedAt).coerceAtLeast(0L)))
-    if (s.updatedAt > 0L) add(TimeRow.Last(Finished.of(s.updatedAt, now, zone)))
+    if (s.touchedTime > 0L) add(TimeRow.Last(Finished.of(s.touchedTime, now, zone)))
 }
 
 /** When it started, as the widgets say a time: "14:05" today, "Mon 14:05" this week, "17 Oct 14:05" before. */

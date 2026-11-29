@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -79,7 +79,7 @@ class HistoryTest {
     private fun ComposeUiTest.up(scale: Float? = null) {
         setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.isNotEmpty() == true }
+        until("the sessions") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()
     }
 
@@ -240,7 +240,7 @@ class HistoryTest {
         toHistory()
         choose(fixed)
         d.push(FakeDaemon.msg("chat.changed") { put("chat", session("e1", state = "busy", title = fixed) { put("workspaceName", "hypernova") }) })
-        until("back at work") { Core.live?.session("e1")?.busy == true }
+        until("back at work") { Kernel.running?.chat("e1")?.occupied == true }
         waitForIdle()
         row(fixed).assertDoesNotExist()
         inPane(fixed).assertIsDisplayed()

@@ -12,13 +12,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.unit.Dp
 import com.prudnikweb.hypernova.data.EnterKey
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.Incident
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.Fault
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.data.Upload
+import com.prudnikweb.hypernova.data.Transfer
 import java.util.Locale
 
 /*
@@ -98,8 +98,8 @@ fun interface Browser {
 /** Real cases where an agent with too much freedom did damage: docs/DECISIONS.md. */
 interface IncidentSource {
     /** A random one, never the one shown last unless it's the only one. Null with no list to show: the choice goes on rather than being blocked. */
-    fun next(): Incident?
-    fun byId(id: String?): Incident?
+    fun next(): Fault?
+    fun byId(id: String?): Fault?
 }
 
 /** A small physical answer to a press. */
@@ -178,7 +178,7 @@ interface AttachSource {
     /** A small preview for the box. */
     suspend fun thumbnail(source: Any): ImageBitmap?
     /** Ready to upload, by this system's rules for a photo. */
-    suspend fun read(source: Any): Upload
+    suspend fun read(source: Any): Transfer
     /** Our own copy has gone up: it goes. */
     suspend fun discard(source: Any)
 }
@@ -194,7 +194,7 @@ interface UiImages {
 /** A screen the shared drawing opens and only some systems have yet. What hasn't one says where it is. */
 interface UiScreens {
     /** What changed in the session's folder. */
-    @Composable fun WhatChanged(hub: Hub, s: Session, onDismiss: () -> Unit)
+    @Composable fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit)
 }
 
 /** A closed ```mermaid block: the phone draws it in a web view; what has none says what it is. */

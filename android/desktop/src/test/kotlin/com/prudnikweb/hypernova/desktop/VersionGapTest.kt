@@ -4,7 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.link.VersionGapNote
 import kotlin.test.Test
@@ -15,10 +15,10 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalTestApi::class)
 class VersionGapTest {
     @Test fun onlyTheTwoVersionProblemsNameAGap() {
-        assertEquals(VersionGap.ServerBehind, VersionGap.of(Problem.ServerOutdated))
-        assertEquals(VersionGap.AppBehind, VersionGap.of(Problem.AppOutdated))
-        assertNull(VersionGap.of(Problem.Unreachable))
-        assertNull(VersionGap.of(Problem.Unauthorized))
+        assertEquals(VersionGap.ServerBehind, VersionGap.of(Issue.ServerOutdated))
+        assertEquals(VersionGap.AppBehind, VersionGap.of(Issue.AppOutdated))
+        assertNull(VersionGap.of(Issue.NoRoute))
+        assertNull(VersionGap.of(Issue.Unenrolled))
         assertNull(VersionGap.of(null))
     }
 

@@ -36,8 +36,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.BlockedCall
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Button
@@ -66,14 +66,14 @@ private fun toolTag(tool: String): String = tool.substringAfterLast("__").replac
  * [onEmptied]: the last one was retried or dismissed (the sheet closes then, not before: owner, 2026-10-30).
  */
 @Composable
-internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onLoaded: () -> Unit = {}, onEmptied: () -> Unit = {}) {
+internal fun BlockedCalls(hub: Station, session: Chat, onRetried: () -> Unit, onLoaded: () -> Unit = {}, onEmptied: () -> Unit = {}) {
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
-    val calls = remember(session.id) { mutableStateListOf<BlockedCall>() }
-    var loaded by remember(session.id) { mutableStateOf(false) }
-    var error by remember(session.id) { mutableStateOf<String?>(null) }
-    var busy by remember(session.id) { mutableStateOf<String?>(null) }
-    var reload by remember(session.id) { mutableLongStateOf(0L) }
+    val calls = remember(session.ref) { mutableStateListOf<BlockedCall>() }
+    var loaded by remember(session.ref) { mutableStateOf(false) }
+    var error by remember(session.ref) { mutableStateOf<String?>(null) }
+    var busy by remember(session.ref) { mutableStateOf<String?>(null) }
+    var reload by remember(session.ref) { mutableLongStateOf(0L) }
     val retried = stringResource(Str.blocked_retried)
     val loadedNow by rememberUpdatedState(onLoaded)
     fun show(list: List<BlockedCall>) {
@@ -81,8 +81,8 @@ internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onL
         calls.addAll(list)
     }
     // The count changes with every call that's refused, retried or dismissed (here or elsewhere): read again.
-    LaunchedEffect(session.id, session.blockedCalls, reload) {
-        hub.blocked(session.id)
+    LaunchedEffect(session.ref, session.blockedCalls, reload) {
+        hub.blocked(session.ref)
             .onSuccess { show(it); error = null }
             .onFailure { error = it.message }
         if (!loaded) {
@@ -111,7 +111,7 @@ internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onL
                     busy = call.id
                     appScope.launch {
                         try {
-                            hub.retryBlocked(session.id, call.id)
+                            hub.retryBlocked(session.ref, call.id)
                                 .onSuccess { show(it); toast(retried); onRetried(); if (it.isEmpty()) onEmptied() }
                                 .onFailure { toast(it.message.orEmpty()) }
                         } finally {
@@ -123,7 +123,7 @@ internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onL
                     busy = call.id
                     appScope.launch {
                         try {
-                            hub.dismissBlocked(session.id, call.id)
+                            hub.dismissBlocked(session.ref, call.id)
                                 .onSuccess { show(it); if (it.isEmpty()) onEmptied() }
                                 .onFailure { toast(it.message.orEmpty()) }
                         } finally {

@@ -4,11 +4,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.ActiveRoutes
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.DeviceCertStore
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.RouteKind
+import com.prudnikweb.hypernova.data.OpenLanes
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.desktop.DesktopRig.choose
 import com.prudnikweb.hypernova.desktop.DesktopRig.main
 import com.prudnikweb.hypernova.desktop.DesktopRig.platform
@@ -46,20 +46,20 @@ class DemoServerTest {
                 shell.link = link
                 shell.submit()
             }
-            until("linked", timeoutMs = 30_000) { Core.live?.link?.state == LinkState.Connected && Core.live?.sessions?.isNotEmpty() == true }
-            until("the certificate", timeoutMs = 30_000) { DeviceCertStore(platform.storage, platform.deviceKeys, Core.activeId!!).identity() != null }
-            val route = ActiveRoutes.route(Core.pairing!!.baseUrl)
-            assertEquals("over the pinned local route", RouteKind.Local, route.kind)
-            assertNotNull("with the pin", route.fingerprint)
-            assertNotNull("and this computer's certificate", route.identity)
+            until("linked", timeoutMs = 30_000) { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.chats?.isNotEmpty() == true }
+            until("the certificate", timeoutMs = 30_000) { PhoneCredentialStore(platform.storage, platform.deviceKeys, Kernel.activeId!!).keys() != null }
+            val route = OpenLanes.lane(Kernel.enrolment!!.address)
+            assertEquals("over the pinned local route", LaneKind.Near, route.category)
+            assertNotNull("with the pin", route.certHash)
+            assertNotNull("and this computer's certificate", route.keys)
             // The demo gives what comes after the handshake only to a certified device, so the sessions say it was checked.
-            until("the socket again, with the certificate", timeoutMs = 30_000) { Core.live?.link?.state == LinkState.Connected && Core.live?.mac?.via == "local" }
+            until("the socket again, with the certificate", timeoutMs = 30_000) { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.computer?.over == "local" }
             render("21-demo-list")
-            println("DEMO paired with ${Core.live?.mac?.name}, ${Core.live?.sessions?.size} sessions, route ${route.kind}, pin ${route.fingerprint}, device ${Core.pairing?.deviceId}")
+            println("DEMO paired with ${Kernel.running?.computer?.name}, ${Kernel.running?.chats?.size} sessions, route ${route.category}, pin ${route.certHash}, device ${Kernel.enrolment?.phoneId}")
             println("DEMO key file ${platform.keyFile}: ${java.nio.file.Files.getPosixFilePermissions(platform.keyFile)}")
 
             // Read-only: it refuses an answer, and that's said.
-            choose(Core.live!!.sessions.first { CardOffer.of(Core.live!!.approval(it.id), it) is CardOffer.Whole }.name)
+            choose(Kernel.running!!.chats.first { CardOffer.of(Kernel.running!!.approval(it.ref), it) is CardOffer.Whole }.name)
             render("24-demo-chosen")
             onNodeWithText(Ui.allow.text()).performClick()
             until("the refusal", timeoutMs = 20_000) { shell.toast != null }
@@ -73,14 +73,14 @@ class DemoServerTest {
             if (pid != null) {
                 main { shell.dismissToast() }
                 assertTrue(ProcessHandle.of(pid).map { it.destroy() }.orElse(false))
-                until("offline", timeoutMs = 90_000) { Core.live?.link?.state == LinkState.Offline }
+                until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
                 waitForIdle()
                 onNodeWithText(Ui.desk_link_offline.text().uppercase()).assertExists()
-                onNodeWithText(Ui.cant_reach.format(Core.live!!.mac.name)).assertExists()
-                println("DEMO offline says: ${com.prudnikweb.hypernova.data.linkProblemText(platform.strings, Core.live!!.link)}")
+                onNodeWithText(Ui.cant_reach.format(Kernel.running!!.computer.name)).assertExists()
+                println("DEMO offline says: ${com.prudnikweb.hypernova.data.reachIssueText(platform.strings, Kernel.running!!.reach)}")
                 render("23-demo-offline")
             }
-            assertFalse(Core.servers.isEmpty())
+            assertFalse(Kernel.servers.isEmpty())
         }
     }
 }

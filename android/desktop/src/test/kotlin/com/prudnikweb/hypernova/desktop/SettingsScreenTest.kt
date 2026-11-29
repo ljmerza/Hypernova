@@ -9,7 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLevel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -224,7 +224,7 @@ class SettingsScreenTest {
 
     /** The core is one per process (this class has its own): the handler went in at the start, and a dying thread's trace is kept with the switch off. */
     @Test fun aCrashIsKeptWithTheSwitchOffAndNothingElseIs() {
-        assertTrue(Core.platform === platform || DesktopRig.shell === shell)
+        assertTrue(Kernel.platform === platform || DesktopRig.shell === shell)
         assertFalse(logger.isOn)
         val t = Thread({ throw IllegalStateException("PLANTED") }, "dying")
         t.start()

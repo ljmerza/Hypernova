@@ -18,8 +18,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.Why
 import com.prudnikweb.hypernova.data.whyAsksOf
@@ -56,9 +56,9 @@ internal fun WhyLine(why: Why, modifier: Modifier = Modifier, label: Boolean = t
  * dialog in the terminal's. Nothing when none says why.
  */
 @Composable
-internal fun WhyAskedPart(hub: Hub, s: Session) {
-    val dialog = s.menu?.permission?.takeIf { TerminalAsk.of(s) != null }
-    val asks = whyAsksOf(hub.waitingAsks(s.id), dialog)
+internal fun WhyAskedPart(hub: Station, s: Chat) {
+    val dialog = s.dialog?.permission?.takeIf { TerminalAsk.of(s) != null }
+    val asks = whyAsksOf(hub.waitingAsks(s.ref), dialog)
     if (asks.isEmpty()) return
     Column {
         Spacer(Modifier.height(14.dp))

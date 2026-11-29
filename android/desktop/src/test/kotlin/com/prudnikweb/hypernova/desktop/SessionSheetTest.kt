@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -61,7 +61,7 @@ class SessionSheetTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
         waitForIdle()
@@ -126,7 +126,7 @@ class SessionSheetTest {
         waitForIdle()
         onNodeWithText(word(Str.session_sheet_tab_overview)).assertDoesNotExist()
         // The session's still chosen: Escape only put the sheet away.
-        assertEquals("s1", shell.chosen(Core.activeId.orEmpty()))
+        assertEquals("s1", shell.chosen(Kernel.activeId.orEmpty()))
     }
 
     @Test fun bypassIsOfferedBehindItsThinkTwice() = runDesktopComposeUiTest(1700, 1100) {

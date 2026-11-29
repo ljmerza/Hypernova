@@ -17,14 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Asides
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Rewound
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SessionSwitched
+import com.prudnikweb.hypernova.data.WentBack
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.ChatMoved
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
  */
 
 /** One of the owner's messages in the rewind list: its first line, the replies after it, and whether it can be gone back to. */
-internal data class RewindChoice(val item: Item.User, val firstLine: String, val repliesAfter: Int, val ask: RewindAsk?)
+internal data class RewindChoice(val item: Post.Mine, val firstLine: String, val repliesAfter: Int, val ask: BacktrackAsk?)
 
 /**
  * The owner's own messages in [items], newest first: the ones the message menu would offer Rewind to here for, and
@@ -62,13 +62,13 @@ internal data class RewindChoice(val item: Item.User, val firstLine: String, val
  * shell lines, side questions and messages not on the server yet aren't turns of the conversation, so they aren't
  * listed. [RewindChoice.repliesAfter]: Claude's replies from it to the end, what a rewind takes away with it.
  */
-internal fun rewindChoices(session: Session, items: List<Item>): List<RewindChoice> {
+internal fun rewindChoices(session: Chat, items: List<Post>): List<RewindChoice> {
     val out = ArrayList<RewindChoice>()
     for ((i, item) in items.withIndex()) {
-        if (item !is Item.User || item.status != null || item.key.startsWith(Asides.KEY)) continue
-        if (item.command?.kind == "local" || item.command?.kind == "shell_command") continue
-        val first = item.text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: continue
-        val replies = items.subList(i, items.size).count { it is Item.Assistant }
+        if (item !is Post.Mine || item.delivery != null || item.rowId.startsWith(Asides.KEY)) continue
+        if (item.invocation?.category == "local" || item.invocation?.category == "shell_command") continue
+        val first = item.content.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: continue
+        val replies = items.subList(i, items.size).count { it is Post.Reply }
         out += RewindChoice(item, first, replies, rewindAsk(session, items, item))
     }
     return out.asReversed()
@@ -86,10 +86,10 @@ internal enum class ClearOffer {
     None,
 }
 
-internal fun clearOffer(s: Session): ClearOffer = when {
-    s.codex || s.phase == Phase.Ended -> ClearOffer.None
-    s.term != null || s.agentJob != null -> ClearOffer.Yes
-    s.origin == "tty" -> ClearOffer.Watched
+internal fun clearOffer(s: Chat): ClearOffer = when {
+    s.codex || s.stage == ChatStage.Over -> ClearOffer.None
+    s.tty != null || s.agentJob != null -> ClearOffer.Yes
+    s.startedIn == "tty" -> ClearOffer.Watched
     else -> ClearOffer.NoTerminal
 }
 
@@ -106,14 +106,14 @@ private sealed interface ConversationPopUp {
  */
 @Composable
 internal fun ColumnScope.ConversationPart(
-    hub: Hub,
-    session: Session,
+    hub: Station,
+    session: Chat,
     compact: (() -> Unit)?,
     onDismiss: () -> Unit,
-    rewindOf: suspend (sessionId: String, eventId: String) -> Result<Rewound>,
+    rewindOf: suspend (sessionId: String, eventId: String) -> Result<WentBack>,
 ) {
     if (session.codex) return
-    var open by remember(session.id) { mutableStateOf<ConversationPopUp?>(null) }
+    var open by remember(session.ref) { mutableStateOf<ConversationPopUp?>(null) }
     SheetSeam(stringResource(Str.conv_seam))
     if (compact != null) SheetLink(stringResource(Str.chat_compact), null, compact)
     SheetLink(stringResource(Str.conv_rewind), null, { open = ConversationPopUp.List })
@@ -155,13 +155,13 @@ private fun NotHere(text: String, why: String) {
  * "Show earlier" fetches more of the conversation where the chat hasn't yet.
  */
 @Composable
-private fun RewindList(hub: Hub, session: Session, onPick: (RewindChoice) -> Unit, onDismiss: () -> Unit) {
-    val items = hub.transcript(session.id)
+private fun RewindList(hub: Station, session: Chat, onPick: (RewindChoice) -> Unit, onDismiss: () -> Unit) {
+    val items = hub.posts(session.ref)
     val choices = remember(items, session) { rewindChoices(session, items) }
     val res = wordsNow()
     val clock = rememberChatClock()
     val now = remember { System.currentTimeMillis() }
-    val times = hub.chatTimes(session.id)
+    val times = hub.chatTimes(session.ref)
     ChatSheet(stringResource(Str.conv_rewind_list_title), onDismiss) {
         val look = LocalConsole.current ?: popupConsoleLook()
         HText(stringResource(Str.conv_rewind_list_title), style = Type.title, color = HN.ink)
@@ -171,7 +171,7 @@ private fun RewindList(hub: Hub, session: Session, onPick: (RewindChoice) -> Uni
         if (choices.isEmpty()) HText(stringResource(Str.conv_rewind_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(bottom = 12.dp))
         for (c in choices) {
             val replies = if (c.repliesAfter == 0) stringResource(Str.conv_no_replies) else pluralStringResource(Plural.conv_replies_after, c.repliesAfter, c.repliesAfter)
-            val time = times.at(c.item.key)?.let { clock.scrolled(res, it, now) }
+            val time = times.at(c.item.rowId)?.let { clock.scrolled(res, it, now) }
             val chevron: (@Composable (Color) -> Unit)? = if (c.ask != null) { tint -> Icon(Glyph.Chevron, size = 11.dp, color = tint) } else null
             ConsoleRow(
                 c.firstLine, look, Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -182,8 +182,8 @@ private fun RewindList(hub: Hub, session: Session, onPick: (RewindChoice) -> Uni
                 onClick = if (c.ask != null) { { onPick(c) } } else null,
             )
         }
-        if (hub.hasEarlier(session.id)) {
-            ConsoleRow(stringResource(Str.earlier_show), look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = look.muted, onClick = { hub.loadEarlier(session.id) })
+        if (hub.hasOlder(session.ref)) {
+            ConsoleRow(stringResource(Str.earlier_show), look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = look.muted, onClick = { hub.fetchOlder(session.ref) })
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -195,8 +195,8 @@ private fun RewindList(hub: Hub, session: Session, onPick: (RewindChoice) -> Uni
  */
 @Composable
 private fun RewindConfirmDialog(
-    session: Session, choice: RewindChoice, rewindOf: suspend (String, String) -> Result<Rewound>,
-    onRewound: (Rewound) -> Unit, onBack: () -> Unit,
+    session: Chat, choice: RewindChoice, rewindOf: suspend (String, String) -> Result<WentBack>,
+    onRewound: (WentBack) -> Unit, onBack: () -> Unit,
 ) {
     val appScope = LocalAppScope.current
     // Only a message that can be gone back to opens this.
@@ -213,7 +213,7 @@ private fun RewindConfirmDialog(
             busy = true
             refused = null
             appScope.launch {
-                rewindOf(session.id, choice.item.key)
+                rewindOf(session.ref, choice.item.rowId)
                     .onSuccess(onRewound)
                     .onFailure { refused = it.message.orEmpty(); busy = false }
             }
@@ -242,12 +242,12 @@ private fun RewindConfirmDialog(
  * Code would hold it), and the screen goes on in the session the terminal moves to. A refusal shows here.
  */
 @Composable
-private fun ClearConfirmDialog(hub: Hub, session: Session, onCleared: () -> Unit, onBack: () -> Unit) {
+private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Unit, onBack: () -> Unit) {
     val appScope = LocalAppScope.current
     val opener = LocalOpener.current
     var busy by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<String?>(null) }
-    val working = session.state == SessionState.Working || session.phase == Phase.Starting
+    val working = session.condition == ChatState.Busy || session.stage == ChatStage.Launching
     val said = refused
     val body: (@Composable ColumnScope.() -> Unit)? = if (working || said != null) {
         {
@@ -265,16 +265,16 @@ private fun ClearConfirmDialog(hub: Hub, session: Session, onCleared: () -> Unit
             busy = true
             refused = null
             appScope.launch {
-                hub.send(session.id, CLEAR)
+                hub.deliver(session.ref, CLEAR)
                     .onSuccess { id ->
                         onCleared()
                         // The answer names the session the terminal went on in: the screen follows it.
-                        if (id != session.id) opener.switchSession(id)
+                        if (id != session.ref) opener.switchSession(id)
                     }
                     .onFailure { e ->
-                        if (e is SessionSwitched) {
+                        if (e is ChatMoved) {
                             onCleared()
-                            opener.switchSession(e.to)
+                            opener.switchSession(e.toward)
                         } else {
                             refused = e.message.orEmpty()
                             busy = false

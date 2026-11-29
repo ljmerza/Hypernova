@@ -5,18 +5,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.prudnikweb.hypernova.data.ApiException
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.Net
-import com.prudnikweb.hypernova.data.PairLink
-import com.prudnikweb.hypernova.data.PairLinks
-import com.prudnikweb.hypernova.data.Pairer
+import com.prudnikweb.hypernova.data.CallerException
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Computer
+import com.prudnikweb.hypernova.data.Http
+import com.prudnikweb.hypernova.data.EnrolUrl
+import com.prudnikweb.hypernova.data.EnrolUrls
+import com.prudnikweb.hypernova.data.Enroller
 import com.prudnikweb.hypernova.data.Platform
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.problemText
+import com.prudnikweb.hypernova.data.issueText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,7 +27,7 @@ sealed interface PairState {
     data object Idle : PairState
     data class Working(val name: String) : PairState
     /** It didn't pair: what to say, and whether another try with the same link can work. */
-    data class Failed(val title: String, val body: String, val link: PairLink?) : PairState
+    data class Failed(val title: String, val body: String, val link: EnrolUrl?) : PairState
 }
 
 /** What's under the top bar: what's alive, History, Statistics or Scheduled. Settings and pairing go over any of them and come back to it. */
@@ -43,8 +43,8 @@ class HistoryView {
 }
 
 /**
- * The window's own state, over [Core], which has the servers and their links. The pairing is the real one, the
- * phone's ([Pairer], then [Core.paired]): the link's code over the pinned local route, then a device certificate on
+ * The window's own state, over [Kernel], which has the servers and their links. The pairing is the real one, the
+ * phone's ([Enroller], then [Kernel.enrolled]): the link's code over the pinned local route, then a device certificate on
  * this computer's own key, then mutual TLS for everything after it. HubViewModel does the same on a phone.
  */
 class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
@@ -89,7 +89,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         settings = false
         newSession = false
         page = Page.Sessions
-        Core.activeId?.let { choose(it, null) }
+        Kernel.activeId?.let { choose(it, null) }
         toTop = true
     }
 
@@ -121,7 +121,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         val percent = Zoom.percent(zoom.press(key, auto))
         zoomNote = if (zoom.chosen == null) Ui.desk_zoom_auto.format(percent) else Ui.desk_zoom.format(percent)
         zoomNoteJob?.cancel()
-        zoomNoteJob = Core.scope.launch {
+        zoomNoteJob = Kernel.jobs.launch {
             delay(ZOOM_NOTE_MS)
             zoomNote = null
         }
@@ -131,7 +131,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     fun say(text: String) {
         toast = text
         toastJob?.cancel()
-        toastJob = Core.scope.launch {
+        toastJob = Kernel.jobs.launch {
             delay(TOAST_MS)
             toast = null
         }
@@ -145,7 +145,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     /** The pairing field's Pair. */
     fun submit() {
         val text = link.trim()
-        val parsed = if (text.length > MAX_LINK) null else PairLinks.parse(text)
+        val parsed = if (text.length > MAX_LINK) null else EnrolUrls.read(text)
         if (parsed == null) {
             val body = if (text.length > MAX_LINK) Ui.desk_pair_too_long.text() else Ui.desk_bad_link_body.text()
             pair = PairState.Failed(Ui.pair_bad_link.text(), body, null)
@@ -154,15 +154,15 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         pairWith(parsed)
     }
 
-    fun pairWith(parsed: PairLink) {
+    fun pairWith(parsed: EnrolUrl) {
         pairJob?.cancel()
-        pair = PairState.Working(parsed.macName)
-        pairJob = Core.scope.launch {
+        pair = PairState.Working(parsed.computerName)
+        pairJob = Kernel.jobs.launch {
             try {
-                val p = Pairer.pair(platform, parsed)
-                Core.paired(p)
+                val p = Enroller.enrol(platform, parsed)
+                Kernel.enrolled(p)
                 // A first look at this server: nothing of an earlier pairing's stands.
-                Core.activeId?.let { chosen.remove(it); lists.remove(it); histories.remove(it) }
+                Kernel.activeId?.let { chosen.remove(it); lists.remove(it); histories.remove(it) }
                 page = Page.Sessions
                 newSession = false
                 // The code in the field is spent, and it was a credential until now.
@@ -172,7 +172,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                pair = failed(parsed, Net.classify(e))
+                pair = failed(parsed, Http.problemOf(e))
             }
         }
     }
@@ -191,30 +191,30 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
 
     /** "Pair again" after the server forgot this computer: that pairing goes, and the pairing field shows. */
     fun pairAgain() {
-        Core.clear()
+        Kernel.wipe()
     }
 
-    private fun failed(parsed: PairLink, e: ApiException): PairState.Failed {
-        val problem = if (!platform.network.hasNetwork() && e.problem != Problem.CodeExpired) Problem.NoNetwork else e.problem
+    private fun failed(parsed: EnrolUrl, e: CallerException): PairState.Failed {
+        val problem = if (!platform.network.hasNetwork() && e.issue != Issue.CodeSpent) Issue.Offline else e.issue
         // A server's words whatever is paired so far: this screen is before anything has said what it is.
-        val res = ComputerWords.wordedFor(platform.strings, Mac.LINUX)
+        val res = HostWords.wordedFor(platform.strings, Computer.LINUX)
         return when {
-            e.code == "linking_off" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
-            e.code == "attempts_used_up" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
-            problem == Problem.CodeExpired -> PairState.Failed(Ui.pair_expired.text(), Ui.desk_expired_body.text(), null)
+            e.causeWord == "linking_off" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
+            e.causeWord == "attempts_used_up" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
+            problem == Issue.CodeSpent -> PairState.Failed(Ui.pair_expired.text(), Ui.desk_expired_body.text(), null)
             // A server too old (or too new) for this app: nothing is paired, and the page says which to update (door-spec.md 2.2).
-            problem == Problem.ServerOutdated -> PairState.Failed(
+            problem == Issue.ServerOutdated -> PairState.Failed(
                 DesktopStrings.text(Str.gap_server_title),
-                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_server_body), parsed.macName),
+                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_server_body), parsed.computerName),
                 parsed,
             )
-            problem == Problem.AppOutdated -> PairState.Failed(
+            problem == Issue.AppOutdated -> PairState.Failed(
                 DesktopStrings.text(Str.gap_app_title),
-                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_app_body), parsed.macName) + "\n" + Ui.desk_gap_app_step.text(),
+                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_app_body), parsed.computerName) + "\n" + Ui.desk_gap_app_step.text(),
                 parsed,
             )
-            problem == Problem.Server && !e.serverMessage.isNullOrBlank() -> PairState.Failed(Ui.pair_failed.format(parsed.macName), e.serverMessage.orEmpty(), parsed)
-            else -> PairState.Failed(Ui.pair_failed.format(parsed.macName), problemText(res, problem), parsed)
+            problem == Issue.HostFault && !e.sentence.isNullOrBlank() -> PairState.Failed(Ui.pair_failed.format(parsed.computerName), e.sentence.orEmpty(), parsed)
+            else -> PairState.Failed(Ui.pair_failed.format(parsed.computerName), issueText(res, problem), parsed)
         }
     }
 

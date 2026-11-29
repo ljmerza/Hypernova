@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.theme.HN
 
 internal val MODES = listOf("default", "acceptEdits", "plan", "auto", "bypassPermissions")
@@ -19,8 +19,8 @@ internal fun modeTitle(mode: String): String = stringResource(
         "plan" -> Str.mode_title_plan
         "auto" -> Str.mode_title_auto
         "bypassPermissions" -> Str.mode_title_bypass
-        AgentKind.READ_ONLY -> Str.cx_mode_read_only
-        AgentKind.CAN_EDIT -> Str.cx_mode_can_edit
+        EngineKind.READ_ONLY -> Str.cx_mode_read_only
+        EngineKind.WORKSPACE_WRITE -> Str.cx_mode_can_edit
         else -> Str.mode_title_default
     },
 )
@@ -33,8 +33,8 @@ internal fun modeLine(mode: String): String = stringResource(
         "plan" -> Str.mode_plan_desc
         "auto" -> Str.mode_auto_desc
         "bypassPermissions" -> Str.mode_bypass_desc
-        AgentKind.READ_ONLY -> Str.cx_mode_read_only_desc
-        AgentKind.CAN_EDIT -> Str.cx_mode_can_edit_desc
+        EngineKind.READ_ONLY -> Str.cx_mode_read_only_desc
+        EngineKind.WORKSPACE_WRITE -> Str.cx_mode_can_edit_desc
         else -> Str.mode_default_desc
     },
 )

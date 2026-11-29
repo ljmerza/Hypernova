@@ -29,8 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsFile
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionMcpReply
 import com.prudnikweb.hypernova.data.SessionMcpServer
 import com.prudnikweb.hypernova.data.SessionMcpTooOld
@@ -46,15 +46,15 @@ import com.prudnikweb.hypernova.ui.theme.Type
  * Each with what the server lets leave. Whether one is connected isn't known here, and the note says so.
  */
 @Composable
-internal fun SessionMcpSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
+internal fun SessionMcpSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var reply by remember { mutableStateOf<Result<SessionMcpReply>?>(null) }
-    LaunchedEffect(s.id, attempt) {
+    LaunchedEffect(s.ref, attempt) {
         reply = null
-        reply = hub.sessionMcp(s.id)
+        reply = hub.sessionMcp(s.ref)
     }
     PopupSheet(s.name, onDismiss) {
-        HText(consoleCase(stringResource(Str.sm_label, s.project)), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(Str.sm_label, s.workspace)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(6.dp))
         HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))

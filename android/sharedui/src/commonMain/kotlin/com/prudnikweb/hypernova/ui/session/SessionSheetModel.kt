@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.AgentBoard
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WAgent
+import com.prudnikweb.hypernova.data.WorkerBoard
+import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.data.WShell
 
 /*
@@ -32,7 +32,7 @@ internal enum class SheetTab(val label: Str) {
     /** Claude Code's commands and the owner's skills (CommandsTab.kt); the side question has its own tab, [Btw]. */
     Commands(Str.session_sheet_tab_commands),
     /** Its time and git line (SessionInfo.kt), where it runs, and the Home card's menu. */
-    Session(Str.session_sheet_title),
+    Chat(Str.session_sheet_title),
 }
 
 /** The tab the sheet opens on: Permissions from the strip's blocked mark, Agents from its agents count, else Overview. */
@@ -75,10 +75,10 @@ internal data class SheetSummary(val mode: String, val model: String?, val ranMs
  * [s]'s summary line, with [atWork] as [agentsAtWork] counts them and [model] as the usage strip
  * names it ([stripModel]: the Mac's own name once it has answered).
  */
-internal fun sheetSummary(s: Session, atWork: Int, model: String = s.model): SheetSummary = SheetSummary(
-    mode = s.mode,
-    model = model.takeIf { it.isNotBlank() }?.let(ModelNames::chip),
-    ranMs = if (s.createdAt > 0L) (s.updatedAt - s.createdAt).coerceAtLeast(0L) else null,
+internal fun sheetSummary(s: Chat, atWork: Int, model: String = s.llm): SheetSummary = SheetSummary(
+    mode = s.permissionLevel,
+    model = model.takeIf { it.isNotBlank() }?.let(LlmNames::short),
+    ranMs = if (s.madeTime > 0L) (s.touchedTime - s.madeTime).coerceAtLeast(0L) else null,
     atWork = atWork.coerceAtLeast(0),
     blocked = s.blockedCalls.coerceAtLeast(0),
 )
@@ -87,10 +87,10 @@ internal fun sheetSummary(s: Session, atWork: Int, model: String = s.model): She
  * A running workflow as the sheet lists it: its name, its agents done of those it has started so
  * far (the total grows as it starts more), and the ones at work now. None at work: between phases.
  */
-internal data class SheetWorkflow(val id: String, val name: String, val done: Int, val started: Int, val agents: List<WAgent>)
+internal data class SheetWorkflow(val id: String, val name: String, val done: Int, val started: Int, val agents: List<WorkerRecord>)
 
 /** The agents at work: the running workflows with theirs, then every other running agent, oldest first. */
-internal data class SheetAgents(val workflows: List<SheetWorkflow>, val loose: List<WAgent>) {
+internal data class SheetAgents(val workflows: List<SheetWorkflow>, val loose: List<WorkerRecord>) {
     val running: Int get() = loose.size + workflows.sumOf { it.agents.size }
     val isEmpty: Boolean get() = workflows.isEmpty() && loose.isEmpty()
 }
@@ -100,19 +100,19 @@ internal data class SheetAgents(val workflows: List<SheetWorkflow>, val loose: L
  * `agentCount`, or what this phone has on its board if more (as its card counts them); a retried
  * step's earlier attempts are in neither (the daemon leaves them out, the phone takes them off).
  */
-internal fun sheetAgents(board: AgentBoard): SheetAgents {
-    val live = board.workflows.values.filter { it.running }.sortedBy { it.startedAt }
-    val ids = live.mapTo(HashSet()) { it.id }
+internal fun sheetAgents(board: WorkerBoard): SheetAgents {
+    val live = board.pipelines.values.filter { it.inFlight }.sortedBy { it.startedAt }
+    val ids = live.mapTo(HashSet()) { it.ref }
     val workflows = live.map { w ->
-        val mine = board.inWorkflow[w.id].orEmpty()
+        val mine = board.inPipeline[w.ref].orEmpty()
         SheetWorkflow(
-            w.id, w.name,
-            done = maxOf(w.done, mine.count { it.status == "finished" }),
-            started = maxOf(w.agentCount, mine.size),
-            agents = mine.filter { it.running },
+            w.ref, w.name,
+            done = maxOf(w.finishedCount, mine.count { it.progress == "finished" }),
+            started = maxOf(w.workerCount, mine.size),
+            agents = mine.filter { it.inFlight },
         )
     }
-    val loose = board.agents.values.filter { a -> a.running && (a.workflowId == null || a.workflowId !in ids) }.sortedBy { it.startedAt }
+    val loose = board.workers.values.filter { a -> a.inFlight && (a.pipelineRef == null || a.pipelineRef !in ids) }.sortedBy { it.startedAt }
     return SheetAgents(workflows, loose)
 }
 
@@ -120,8 +120,8 @@ internal fun sheetAgents(board: AgentBoard): SheetAgents {
  * How many agents are at work in [s]: the session's own count, or the board's when it knows more
  * (agents an agent started). None once it has ended.
  */
-internal fun agentsAtWork(s: Session, agents: SheetAgents): Int =
-    if (s.phase == Phase.Ended) 0 else maxOf(s.agentsRunning, agents.running)
+internal fun agentsAtWork(s: Chat, agents: SheetAgents): Int =
+    if (s.stage == ChatStage.Over) 0 else maxOf(s.busyWorkerCount, agents.running)
 
 /** How a background command stands, as the sheet words it. */
 internal enum class ShellSay { Running, MonitorRunning, Finished, Failed, FailedCode, Stopped, Unknown }
@@ -137,7 +137,7 @@ private const val SHELLS_FINISHED_SHOWN = 5
  * about; then the last few that ended, newest first. Those whose status this build doesn't know read
  * as unknown ([WShell.status]). None from an older Mac, or from Codex.
  */
-internal fun sheetShells(board: AgentBoard): List<SheetShell> {
+internal fun sheetShells(board: WorkerBoard): List<SheetShell> {
     val all = board.shells.values
     val running = all.filter { it.running }.sortedBy { it.startedAt }
     val ended = all.filter { !it.running && say(it) != ShellSay.Unknown }.sortedByDescending { it.endedAt ?: it.startedAt }.take(SHELLS_FINISHED_SHOWN)
@@ -154,8 +154,8 @@ private fun say(s: WShell): ShellSay = when (s.status) {
 }
 
 /** How many background commands run in [s]: the session's own count, or the list's when it knows more. None once it has ended. */
-internal fun shellsAtWork(s: Session, shells: List<SheetShell>): Int =
-    if (s.phase == Phase.Ended) 0 else maxOf(s.shellsRunning, shells.count { it.say == ShellSay.Running || it.say == ShellSay.MonitorRunning })
+internal fun shellsAtWork(s: Chat, shells: List<SheetShell>): Int =
+    if (s.stage == ChatStage.Over) 0 else maxOf(s.shellsRunning, shells.count { it.say == ShellSay.Running || it.say == ShellSay.MonitorRunning })
 
 /** Where a session runs, as the sheet says it. */
 internal enum class RunsIn { Terminal, Mac, Watched }
@@ -164,8 +164,8 @@ internal enum class RunsIn { Terminal, Mac, Watched }
  * A shared terminal Hypernova holds, a session the Mac runs itself, or a terminal session it only
  * watches through the hooks (its terminal isn't shared: nothing can be typed into it from here).
  */
-internal fun runsIn(s: Session): RunsIn = when {
-    s.term != null -> RunsIn.Terminal
-    s.origin == "this_app" -> RunsIn.Mac
+internal fun runsIn(s: Chat): RunsIn = when {
+    s.tty != null -> RunsIn.Terminal
+    s.startedIn == "this_app" -> RunsIn.Mac
     else -> RunsIn.Watched
 }

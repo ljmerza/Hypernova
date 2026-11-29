@@ -3,16 +3,16 @@ package com.prudnikweb.hypernova.desktop
 import com.prudnikweb.hypernova.data.AppInfo
 import com.prudnikweb.hypernova.data.NoteNotifier
 import com.prudnikweb.hypernova.data.BackgroundLink
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.ConnLog
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.DialLog
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DeviceInfo
 import com.prudnikweb.hypernova.data.DeviceKeys
 import com.prudnikweb.hypernova.data.Log
 import com.prudnikweb.hypernova.data.MainThread
-import com.prudnikweb.hypernova.data.NetKind
+import com.prudnikweb.hypernova.data.Carrier
 import com.prudnikweb.hypernova.data.NetworkWatcher
-import com.prudnikweb.hypernova.data.Notifier
+import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.data.Platform
 import com.prudnikweb.hypernova.data.RetryAlarm
 import com.prudnikweb.hypernova.data.ScreenWatcher
@@ -71,7 +71,7 @@ class DesktopDevice(
 class DesktopLog(private val debug: Boolean = !System.getenv("HYPERNOVA_CLIENT_DEBUG").isNullOrBlank()) : Log {
     override fun d(tag: String, message: String) {
         if (debug) System.err.println("D/$tag: $message")
-        if (tag != ConnLog.TAG) DebugLog.d(tag.lowercase()) { message }
+        if (tag != DialLog.TAG) DebugLog.d(tag.lowercase()) { message }
     }
 
     override fun i(tag: String, message: String) {
@@ -114,10 +114,10 @@ class DesktopNetwork(
     override fun hasNetwork(): Boolean = now()?.isNotEmpty() ?: true
 
     /**
-     * [NetKind.Wifi] is what makes the local route worth trying, and Android gives it to Ethernet and a VPN too.
+     * [Carrier.Wireless] is what makes the local route worth trying, and Android gives it to Ethernet and a VPN too.
      * No desktop here is on mobile data as far as it can tell, so it's that or nothing.
      */
-    override fun kind(): NetKind = if (hasNetwork()) NetKind.Wifi else NetKind.None
+    override fun kind(): Carrier = if (hasNetwork()) Carrier.Wireless else Carrier.Offline
 
     override fun words(): String = when (val n = now()) {
         null -> "a network it can't read"
@@ -320,7 +320,7 @@ class DesktopPlatform(
     val alerts = TrayNotifier(log, folder, surface ?: checkNotNull(tray))
 
     // Read each time, as a phone's Resources follow the computer paired now.
-    override val strings: Strings get() = ComputerWords.wordedFor(DesktopStrings, ComputerWords.platform)
+    override val strings: Strings get() = HostWords.wordedFor(DesktopStrings, HostWords.os)
     override val storage: Storage get() = folder
     override val ticks: Ticks = SleepAwareClock()
     override val main: MainThread = MainThread { SwingUtilities.invokeLater(it) }
@@ -336,7 +336,7 @@ class DesktopPlatform(
     override val background: BackgroundLink = ProcessLink
     override fun retryAlarm(): RetryAlarm = DesktopRetryAlarm(ticks, main)
     override fun notes(server: String?): NoteNotifier = QuietNotes(log, folder, server)
-    override fun notifier(): Notifier = alerts
+    override fun notifier(): Alerter = alerts
     override fun thumbOf(path: String): Any? = null
     override fun started() = Unit
 

@@ -28,9 +28,9 @@ import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.Why
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
@@ -58,13 +58,13 @@ internal data class Several(val asks: List<SeveralAsk>, val others: Int)
  * The session's waiting asks as the part shows them, or null when there aren't two tool asks to
  * allow together: a question or a plan needs its own answer, so it never counts.
  */
-internal fun severalOf(waiting: List<WApproval>): Several? {
-    val tools = waiting.filter { it.kind == "call" }.sortedBy { it.createdAt }
+internal fun severalOf(waiting: List<PermitRecord>): Several? {
+    val tools = waiting.filter { it.category == "call" }.sortedBy { it.createdAt }
     if (tools.size < 2) return null
     return Several(
         tools.map { a ->
-            val text = a.input["command"]?.takeIf { it.isNotBlank() } ?: a.summary.removePrefix("${a.toolName}: ").ifBlank { a.toolName }
-            SeveralAsk(a.id, a.toolName, text, a.agentLabel ?: a.agentId?.let { "" }, a.why)
+            val text = a.toolArgs["command"]?.takeIf { it.isNotBlank() } ?: a.gist.removePrefix("${a.function}: ").ifBlank { a.function }
+            SeveralAsk(a.ref, a.function, text, a.workerCaption ?: a.workerRef?.let { "" }, a.why)
         },
         waiting.size - tools.size,
     )
@@ -72,8 +72,8 @@ internal fun severalOf(waiting: List<WApproval>): Several? {
 
 /** The Permissions tab's "Allow these N": nothing while fewer than two tool asks wait. */
 @Composable
-internal fun AllowSeveralPart(hub: Hub, s: Session) {
-    val several = severalOf(hub.waitingAsks(s.id)) ?: return
+internal fun AllowSeveralPart(hub: Station, s: Chat) {
+    val several = severalOf(hub.waitingAsks(s.ref)) ?: return
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
     val res = wordsNow()
@@ -132,7 +132,7 @@ internal fun AllowSeveralPart(hub: Hub, s: Session) {
         onConfirm = {
             confirm = null
             // The asks shown when Allow was tapped, not any that came in since.
-            if (ids != null) appScope.launch { hub.allowSeveral(s.id, ids).onFailure { toast(it.message ?: res.getString(Str.err_answer)) } }
+            if (ids != null) appScope.launch { hub.allowSeveral(s.ref, ids).onFailure { toast(it.message ?: res.getString(Str.err_answer)) } }
         },
         onDismiss = { confirm = null },
     )

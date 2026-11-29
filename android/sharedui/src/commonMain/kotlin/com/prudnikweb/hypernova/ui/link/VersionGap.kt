@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.ui.link
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.ConsoleNote
@@ -22,9 +22,9 @@ enum class VersionGap {
 
     companion object {
         /** The gap a link's [problem] names, or null when it names none. */
-        fun of(problem: Problem?): VersionGap? = when (problem) {
-            Problem.ServerOutdated -> ServerBehind
-            Problem.AppOutdated -> AppBehind
+        fun of(problem: Issue?): VersionGap? = when (problem) {
+            Issue.ServerOutdated -> ServerBehind
+            Issue.AppOutdated -> AppBehind
             else -> null
         }
     }

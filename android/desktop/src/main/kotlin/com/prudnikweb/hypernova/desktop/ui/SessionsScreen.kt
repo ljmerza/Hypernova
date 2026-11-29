@@ -82,21 +82,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Blocked
-import com.prudnikweb.hypernova.data.ConnResult
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HistorySearch
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Link
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.RouteKind
+import com.prudnikweb.hypernova.data.HoldUp
+import com.prudnikweb.hypernova.data.DialResult
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.PastSearch
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Reach
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Computer
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.onHome
-import com.prudnikweb.hypernova.data.linkProblemText
+import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.data.rememberFullText
 import com.prudnikweb.hypernova.desktop.APP_NAME
 import com.prudnikweb.hypernova.desktop.CardOffer
@@ -136,11 +136,11 @@ const val LIST_TAG = "session-list"
  * or in a narrow window one of them at a time. docs/DECISIONS.md, "The desktop client's two panes".
  */
 @Composable
-fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
-    val server = Core.activeId.orEmpty()
-    val link = hub.link
+fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
+    val server = Kernel.activeId.orEmpty()
+    val link = hub.reach
     // As the phone's Home: what's ended is in History (Session.onHome).
-    val groups = groupsOf(hub.sessions.filter { it.onHome })
+    val groups = groupsOf(hub.chats.filter { it.onHome })
     val onSessions = shell.page == Page.Sessions
     val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
     val history = shell.historyOf(server)
@@ -152,13 +152,13 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
         }
     }
     val zone = remember { ZoneId.systemDefault() }
-    val past = remember(hub.sessions, history.query, history.project, full.hits, HistorySearch.day(now, zone)) {
-        historyModel(hub.sessions, history.query, history.project, full.hits, now, zone)
+    val past = remember(hub.chats, history.query, history.project, full.hits, PastSearch.dateOf(now, zone)) {
+        historyModel(hub.chats, history.query, history.project, full.hits, now, zone)
     }
     val order = if (onSessions) orderOf(groups) else past.order
     // A rewind's copy goes on as the session it replaced.
     val chosenId = (if (onSessions) shell.chosen(server) else history.chosen)?.let { hub.replacedBy(it) ?: it }
-    val chosen = chosenId?.let(hub::session)
+    val chosen = chosenId?.let(hub::chat)
     val list = if (onSessions) shell.listOf(server) else history.list
     val scope = rememberCoroutineScope()
     val keys = remember { FocusRequester() }
@@ -227,19 +227,19 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
         ) {
             TopBar(hub, statuses, shell)
             // Over the list, not in it: scrolled down, a card that came in above would never be seen.
-            if (link.state == LinkState.Unpaired || link.state == LinkState.Offline) {
+            if (link.condition == ReachState.Unenrolled || link.condition == ReachState.Cut) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     val m = Modifier.widthIn(max = COLUMN).fillMaxWidth()
-                    val gap = VersionGap.of(link.problem)
+                    val gap = VersionGap.of(link.issue)
                     when {
-                        link.state == LinkState.Unpaired -> UnpairedCard(hub, shell, m)
+                        link.condition == ReachState.Unenrolled -> UnpairedCard(hub, shell, m)
                         // An old or a newer server: what to update, in place of "can't reach" (door-spec.md 2.2, 2.3).
-                        gap != null -> VersionGapNote(gap, hub.mac.name, m, appStep = Ui.desk_gap_app_step.text())
+                        gap != null -> VersionGapNote(gap, hub.computer.name, m, appStep = Ui.desk_gap_app_step.text())
                         else -> OfflineCard(hub, hasSessions = order.isNotEmpty(), m)
                     }
                 }
             }
-            val stale = link.state != LinkState.Connected && link.state != LinkState.Connecting
+            val stale = link.condition != ReachState.Open && link.condition != ReachState.Opening
             val onRow = { id: String ->
                 choose(id)
                 runCatching { keys.requestFocus() }
@@ -274,7 +274,7 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
 
 /** The groups and their rows. It scrolls by itself: [state] is kept for this server, and only the logo moves it. */
 @Composable
-private fun SessionList(hub: Hub, groups: List<Pair<Group, List<Session>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -289,14 +289,14 @@ private fun SessionList(hub: Hub, groups: List<Pair<Group, List<Session>>>, stat
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (groups.isEmpty() && hub.link.state == LinkState.Connected) {
+            if (groups.isEmpty() && hub.reach.condition == ReachState.Open) {
                 item(key = "none") { NoSessions(Modifier.widthIn(max = COLUMN).fillMaxWidth()) }
             }
             for ((group, members) in groups) {
                 item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
-                items(members, key = { it.id }) { s ->
+                items(members, key = { it.ref }) { s ->
                     SessionRow(
-                        hub, s, chosen = s.id == chosen, marked = s.id == cursor, onChoose = { onChoose(s.id) },
+                        hub, s, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
                         Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f },
                     )
                 }
@@ -316,7 +316,7 @@ private fun SessionList(hub: Hub, groups: List<Pair<Group, List<Session>>>, stat
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
+private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         val oneLine = maxWidth >= TOP_BAR_ONE_LINE
         val buttons = @Composable {
@@ -366,7 +366,7 @@ private fun TopBar(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
 
 /** The logo, which is the way home, the name and the link's chip, on one line whatever they say. */
 @Composable
-private fun Identity(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
+private fun Identity(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         HomeMark(shell::goHome, target = 32.dp)
         HText(APP_NAME, style = Type.wordmark, maxLines = 1)
@@ -374,7 +374,7 @@ private fun Identity(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
     }
 }
 
-/** One pill per paired server: a tap puts it on screen. [Core] already watches each. */
+/** One pill per paired server: a tap puts it on screen. [Kernel] already watches each. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
@@ -392,7 +392,7 @@ private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
                 word,
                 {
                     shell.statsAll = false
-                    Core.switchTo(s.id)
+                    Kernel.switchTo(s.id)
                 },
                 kind = if (s.active && !adding) PillKind.Primary else if (s.needsYou > 0) PillKind.Outline else PillKind.Ghost,
                 height = 32.dp,
@@ -404,33 +404,33 @@ private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
 /** The word and the colour for a link. */
 private data class LinkWords(val word: String, val color: Color)
 
-private fun linkWords(link: Link): LinkWords = when (link.state) {
-    LinkState.Connected -> LinkWords(Ui.desk_link_linked.text(), HN.accent)
-    LinkState.Connecting -> LinkWords(Ui.desk_link_connecting.text(), HN.inkMuted)
-    LinkState.Reconnecting -> LinkWords(Ui.desk_link_reconnecting.text(), HN.amber)
-    LinkState.Offline -> when (VersionGap.of(link.problem)) {
+private fun linkWords(link: Reach): LinkWords = when (link.condition) {
+    ReachState.Open -> LinkWords(Ui.desk_link_linked.text(), HN.accent)
+    ReachState.Opening -> LinkWords(Ui.desk_link_connecting.text(), HN.inkMuted)
+    ReachState.Reopening -> LinkWords(Ui.desk_link_reconnecting.text(), HN.amber)
+    ReachState.Cut -> when (VersionGap.of(link.issue)) {
         VersionGap.ServerBehind -> LinkWords(Ui.desk_link_gap_server.text(), HN.amber)
         VersionGap.AppBehind -> LinkWords(Ui.desk_link_gap_app.text(), HN.amber)
         null -> LinkWords(Ui.desk_link_offline.text(), HN.danger)
     }
-    LinkState.Unpaired -> LinkWords(Ui.desk_link_unpaired.text(), HN.danger)
+    ReachState.Unenrolled -> LinkWords(Ui.desk_link_unpaired.text(), HN.danger)
 }
 
 /** The server's name and its link: `◆ z2  LINKED  LOCAL`. */
 @Composable
-private fun ServerLink(hub: Hub, modifier: Modifier = Modifier) {
-    val link = hub.link
+private fun ServerLink(hub: Station, modifier: Modifier = Modifier) {
+    val link = hub.reach
     val words = linkWords(link)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        MacMoon(link.state, animateColorAsState(words.color, tween(800), label = "link"))
+        MacMoon(link.condition, animateColorAsState(words.color, tween(800), label = "link"))
         Spacer(Modifier.width(6.dp))
         // A long name gives way, not the link's word.
-        HText(hub.mac.name, Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkMuted, maxLines = 1)
+        HText(hub.computer.name, Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkMuted, maxLines = 1)
         Spacer(Modifier.width(8.dp))
         HText(words.word.uppercase(), style = Type.label, color = words.color, maxLines = 1)
-        if (link.state == LinkState.Connected) {
+        if (link.condition == ReachState.Open) {
             Spacer(Modifier.width(8.dp))
-            val route = if (hub.mac.via == Mac.VIA_REMOTE) Ui.connlog_route_base else Ui.connlog_route_local
+            val route = if (hub.computer.over == Computer.OVER_REMOTE) Ui.connlog_route_base else Ui.connlog_route_local
             HText(route.text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
         }
     }
@@ -438,8 +438,8 @@ private fun ServerLink(hub: Hub, modifier: Modifier = Modifier) {
 
 /** Offline, and why: the server's silence as the link says it, when it tries again, what it tried. */
 @Composable
-private fun OfflineCard(hub: Hub, hasSessions: Boolean, modifier: Modifier = Modifier) {
-    val link = hub.link
+private fun OfflineCard(hub: Station, hasSessions: Boolean, modifier: Modifier = Modifier) {
+    val link = hub.reach
     val now by produceState(System.currentTimeMillis(), link) {
         while (true) {
             value = System.currentTimeMillis()
@@ -448,20 +448,20 @@ private fun OfflineCard(hub: Hub, hasSessions: Boolean, modifier: Modifier = Mod
     }
     GlassCard(modifier, edge = HN.danger) {
         Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            HText(Ui.cant_reach.format(hub.mac.name), style = Type.heading)
+            HText(Ui.cant_reach.format(hub.computer.name), style = Type.heading)
             Spacer(Modifier.height(4.dp))
-            HText(linkProblemText(Core.platform.strings, link), style = Type.small, color = HN.inkMuted)
-            link.tried?.let { tried ->
-                val shown = tried.tries.groupBy { it.route }.mapNotNull { (_, list) -> list.lastOrNull() }.sortedBy { it.route.ordinal }
+            HText(reachIssueText(Kernel.platform.strings, link), style = Type.small, color = HN.inkMuted)
+            link.attempts?.let { tried ->
+                val shown = tried.attempts.groupBy { it.lane }.mapNotNull { (_, list) -> list.lastOrNull() }.sortedBy { it.lane.ordinal }
                 if (shown.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         for (t in shown) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                HText((if (t.route == RouteKind.Local) Ui.connlog_route_local else Ui.connlog_route_base).text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
-                                resultWord(t.result)?.let {
+                                HText((if (t.lane == LaneKind.Near) Ui.connlog_route_local else Ui.connlog_route_base).text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                                resultWord(t.outcome)?.let {
                                     Spacer(Modifier.width(6.dp))
-                                    HText(it.uppercase(), style = Type.label, color = if (t.result == ConnResult.Skipped) HN.inkDim else HN.danger, maxLines = 1)
+                                    HText(it.uppercase(), style = Type.label, color = if (t.outcome == DialResult.Passed) HN.inkDim else HN.danger, maxLines = 1)
                                 }
                             }
                         }
@@ -471,13 +471,13 @@ private fun OfflineCard(hub: Hub, hasSessions: Boolean, modifier: Modifier = Mod
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val retry = when {
-                    link.retrying -> Ui.retrying_now.text()
-                    link.retryAt != null && (link.retryAt ?: 0L) - now >= 1_000 -> Ui.retrying_in.format(cardDuration((link.retryAt ?: 0L) - now))
-                    link.retryAt != null -> Ui.retrying_now.text()
+                    link.tryingAgain -> Ui.retrying_now.text()
+                    link.nextTryTime != null && (link.nextTryTime ?: 0L) - now >= 1_000 -> Ui.retrying_in.format(cardDuration((link.nextTryTime ?: 0L) - now))
+                    link.nextTryTime != null -> Ui.retrying_now.text()
                     else -> null
                 }
                 HText(retry.orEmpty(), Modifier.weight(1f), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                Pill(Ui.retry_now.text(), hub::retry, kind = PillKind.Outline, height = 36.dp)
+                Pill(Ui.retry_now.text(), hub::tryAgain, kind = PillKind.Outline, height = 36.dp)
             }
             if (hasSessions) {
                 Spacer(Modifier.height(8.dp))
@@ -487,27 +487,27 @@ private fun OfflineCard(hub: Hub, hasSessions: Boolean, modifier: Modifier = Mod
     }
 }
 
-private fun resultWord(r: ConnResult): String? = when (r) {
-    ConnResult.Ok -> Ui.connlog_result_ok.text()
-    ConnResult.Refused -> Ui.connlog_result_refused.text()
-    ConnResult.Timeout -> Ui.connlog_result_timeout.text()
-    ConnResult.Unreachable -> Ui.connlog_result_unreachable.text()
-    ConnResult.NoName -> Ui.connlog_result_no_name.text()
-    ConnResult.PinWrong -> Ui.connlog_result_pin_wrong.text()
-    ConnResult.PinExpired -> Ui.connlog_result_pin_expired.text()
-    ConnResult.Tls -> Ui.connlog_result_tls.text()
-    ConnResult.Http -> Ui.connlog_result_http.text()
-    ConnResult.Closed -> Ui.connlog_result_closed.text()
-    ConnResult.Failed -> Ui.connlog_result_failed.text()
-    ConnResult.Skipped -> Ui.connlog_result_skipped.text()
-    ConnResult.Info -> null
+private fun resultWord(r: DialResult): String? = when (r) {
+    DialResult.Fine -> Ui.connlog_result_ok.text()
+    DialResult.Rejected -> Ui.connlog_result_refused.text()
+    DialResult.TooSlow -> Ui.connlog_result_timeout.text()
+    DialResult.NoRoute -> Ui.connlog_result_unreachable.text()
+    DialResult.NoDns -> Ui.connlog_result_no_name.text()
+    DialResult.AnchorWrong -> Ui.connlog_result_pin_wrong.text()
+    DialResult.AnchorStale -> Ui.connlog_result_pin_expired.text()
+    DialResult.BadTls -> Ui.connlog_result_tls.text()
+    DialResult.BadHttp -> Ui.connlog_result_http.text()
+    DialResult.Shut -> Ui.connlog_result_closed.text()
+    DialResult.Broke -> Ui.connlog_result_failed.text()
+    DialResult.Passed -> Ui.connlog_result_skipped.text()
+    DialResult.Note -> null
 }
 
 @Composable
-private fun UnpairedCard(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
+private fun UnpairedCard(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
     GlassCard(modifier, edge = HN.danger) {
         Column(Modifier.padding(16.dp)) {
-            HText(Ui.desk_unpaired_title.format(hub.mac.name), style = Type.heading)
+            HText(Ui.desk_unpaired_title.format(hub.computer.name), style = Type.heading)
             Spacer(Modifier.height(4.dp))
             HText(Ui.desk_unpaired_body.text(), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(10.dp))
@@ -545,16 +545,16 @@ private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
  * arrow keys walk them (SessionsScreen), and Tab goes on to what's in the pane.
  */
 @Composable
-private fun SessionRow(hub: Hub, s: Session, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
-    val ask = hub.approval(s.id)
+private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+    val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
     val line = rowLine(offer, s)
-    val block = s.activeBlock(hub.account, hub.providers, System.currentTimeMillis())
-    val needs = s.state == SessionState.NeedsYou
+    val block = s.stopNow(hub.identity, hub.backends, System.currentTimeMillis())
+    val needs = s.condition == ChatState.YourTurn
     RowCard(chosen, marked, onChoose, modifier, edge = if (needs) HN.amber else null) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Seam(
-                s.project, activity = if (needs) Activity.Alert else if (s.busy) Activity.Live else Activity.Rest,
+                s.workspace, activity = if (needs) Activity.Alert else if (s.occupied) Activity.Live else Activity.Rest,
                 color = if (needs) HN.amber else HN.inkMuted,
                 trailContent = {
                     // On the line that's always there, so a row is no taller with it.
@@ -563,7 +563,7 @@ private fun SessionRow(hub: Hub, s: Session, chosen: Boolean, marked: Boolean, o
                             HText(it, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
-                        HText(s.hex, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                        HText(s.tag, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
                     }
                 },
             )
@@ -614,26 +614,26 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
 
 /** The state chip, by the phone's rules (HomeScreen's PhaseChip). */
 @Composable
-internal fun StateChip(s: Session, block: Blocked?) {
+internal fun StateChip(s: Chat, block: HoldUp?) {
     if (block != null) {
-        when (block.kind) {
-            Blocked.LIMIT, Blocked.MODEL -> StatusChip(Ui.state_paused.text(), HN.inkMuted)
-            Blocked.LOGGED_OUT -> StatusChip(Ui.state_signed_out.text(), HN.amber)
-            Blocked.NO_SUBSCRIPTION -> StatusChip(Ui.state_no_plan.text(), HN.amber)
-            Blocked.ON_HOLD -> StatusChip(Ui.state_on_hold.text(), HN.amber)
-            Blocked.NO_CREDIT -> StatusChip(Ui.state_no_credit.text(), HN.amber)
-            else -> StatusChip(Ui.state_paused.text(), if (block.resume?.armed == true) HN.inkMuted else HN.amber)
+        when (block.cause) {
+            HoldUp.CAP, HoldUp.LLM -> StatusChip(Ui.state_paused.text(), HN.inkMuted)
+            HoldUp.SIGNED_OUT -> StatusChip(Ui.state_signed_out.text(), HN.amber)
+            HoldUp.PLAN_ABSENT -> StatusChip(Ui.state_no_plan.text(), HN.amber)
+            HoldUp.PAUSED_NOW -> StatusChip(Ui.state_on_hold.text(), HN.amber)
+            HoldUp.CREDIT_OUT -> StatusChip(Ui.state_no_credit.text(), HN.amber)
+            else -> StatusChip(Ui.state_paused.text(), if (block.pickUp?.scheduled == true) HN.inkMuted else HN.amber)
         }
         return
     }
-    when (s.phase) {
-        Phase.Starting -> StatusChip(Ui.state_starting.text(), HN.accent, live = true)
-        Phase.Error -> StatusChip(Ui.state_error.text(), HN.danger)
-        Phase.Ended -> if (s.cutByRestart) StatusChip(Ui.state_mac_restarted.text(), HN.inkMuted) else StatusChip(Ui.state_ended.text(), HN.inkDim, hollow = true)
-        else -> when (s.state) {
-            SessionState.Working -> StatusChip(Ui.state_working.text(), HN.accent, live = true)
-            SessionState.NeedsYou -> StatusChip(Ui.state_needs_you.text(), HN.amber, filled = true)
-            SessionState.Idle -> if (s.busy) StatusChip(Ui.state_working.text(), HN.accent, live = true) else StatusChip(Ui.state_idle.text(), HN.inkDim)
+    when (s.stage) {
+        ChatStage.Launching -> StatusChip(Ui.state_starting.text(), HN.accent, live = true)
+        ChatStage.Broke -> StatusChip(Ui.state_error.text(), HN.danger)
+        ChatStage.Over -> if (s.endedByRestart) StatusChip(Ui.state_mac_restarted.text(), HN.inkMuted) else StatusChip(Ui.state_ended.text(), HN.inkDim, hollow = true)
+        else -> when (s.condition) {
+            ChatState.Busy -> StatusChip(Ui.state_working.text(), HN.accent, live = true)
+            ChatState.YourTurn -> StatusChip(Ui.state_needs_you.text(), HN.amber, filled = true)
+            ChatState.Resting -> if (s.occupied) StatusChip(Ui.state_working.text(), HN.accent, live = true) else StatusChip(Ui.state_idle.text(), HN.inkDim)
         }
     }
 }

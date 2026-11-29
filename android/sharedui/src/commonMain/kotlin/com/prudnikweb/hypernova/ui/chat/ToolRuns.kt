@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.chat
 
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 
 /**
  * Fork: the chat's rows. A run of Claude's work between messages (tool rows, terminals and the
@@ -16,15 +16,15 @@ internal sealed interface ChatRow {
     /** True when [itemKey] is this row's item, or one of its run's. */
     fun has(itemKey: String): Boolean
 
-    data class One(val item: Item) : ChatRow {
-        override val key: String get() = item.key
-        override fun has(itemKey: String) = item.key == itemKey
+    data class One(val item: Post) : ChatRow {
+        override val key: String get() = item.rowId
+        override fun has(itemKey: String) = item.rowId == itemKey
     }
 
     /** Keyed by its first item, so a run that grows at the tail keeps its place and its open state. */
-    data class Run(val items: List<Item>) : ChatRow {
-        override val key: String = PREFIX + items.first().key
-        override fun has(itemKey: String) = items.any { it.key == itemKey }
+    data class Run(val items: List<Post>) : ChatRow {
+        override val key: String = PREFIX + items.first().rowId
+        override fun has(itemKey: String) = items.any { it.rowId == itemKey }
         val calls: Int get() = items.count(ToolRuns::isCall)
         val running: Boolean get() = items.any(ToolRuns::running)
 
@@ -48,9 +48,9 @@ internal sealed interface ChatRow {
     }
 
     /** Fork: the asks still waiting for an answer, stacked in one row at the end (AskStack.kt). */
-    data class Asks(val asks: List<Item.Approval>) : ChatRow {
+    data class Asks(val asks: List<Post.Permit>) : ChatRow {
         override val key: String get() = "asks"
-        override fun has(itemKey: String) = asks.any { it.key == itemKey }
+        override fun has(itemKey: String) = asks.any { it.rowId == itemKey }
     }
 
     /**
@@ -72,17 +72,17 @@ internal object ToolRuns {
     /** Built-in tools that only look things up: with MCP calls, a run of them folds from one call. */
     private val LOOKUPS = setOf("Read", "Grep", "Glob", "LS", "ToolSearch", "WebSearch", "WebFetch")
 
-    fun isMcp(it: Item) = it is Item.Tool && it.server != null
-    private fun isLookup(it: Item) = it is Item.Tool && it.server == null && it.verb in LOOKUPS
+    fun isMcp(it: Post) = it is Post.Call && it.server != null
+    private fun isLookup(it: Post) = it is Post.Call && it.server == null && it.action in LOOKUPS
 
     /**
      * Never folded away: what a change did, a call that failed, and a chart Claude Code drew (owner, 2026-11-22: "draw chart
      * functionality"). They split a run instead.
      */
-    fun standsOut(it: Item) = it is Item.Diff || failed(it) || (it is Item.Tool && it.chart != null)
+    fun standsOut(it: Post) = it is Post.Patch || failed(it) || (it is Post.Call && it.chart != null)
 
     /** A stretch of work folds with [MIN] calls, or from one when they're MCP calls and lookups only. */
-    fun folds(work: List<Item>): Boolean {
+    fun folds(work: List<Post>): Boolean {
         val calls = work.filter(::isCall)
         if (calls.isEmpty()) return false
         if (calls.any(::isMcp) && calls.all { isMcp(it) || isLookup(it) }) return true
@@ -90,39 +90,39 @@ internal object ToolRuns {
     }
 
     /** What the fold line calls a call: its verb, or an MCP call's server. */
-    fun name(it: Item): String? = (it as? Item.Tool)?.server ?: verb(it)
+    fun name(it: Post): String? = (it as? Post.Call)?.server ?: verb(it)
 
     /** A call in a few words: "ha_get_state · light.kitchen", "Read · App.kt", "Bash · npm test". */
-    fun hint(it: Item): String? = when (it) {
-        is Item.Tool -> listOf(it.verb, it.target)
-        is Item.Terminal -> listOf("Bash", it.command.lineSequence().firstOrNull().orEmpty())
-        is Item.Diff -> listOf(it.verb ?: "Edit", it.file)
+    fun hint(it: Post): String? = when (it) {
+        is Post.Call -> listOf(it.action, it.aim)
+        is Post.Shell -> listOf("Bash", it.invocation.lineSequence().firstOrNull().orEmpty())
+        is Post.Patch -> listOf(it.action ?: "Edit", it.document)
         else -> emptyList()
     }.map { s -> s.trim() }.filter { s -> s.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
 
-    fun isWork(it: Item) = it is Item.Tool || it is Item.Terminal || it is Item.Diff || it is Item.Thinking
-    fun isCall(it: Item) = it is Item.Tool || it is Item.Terminal || it is Item.Diff
+    fun isWork(it: Post) = it is Post.Call || it is Post.Shell || it is Post.Patch || it is Post.Musing
+    fun isCall(it: Post) = it is Post.Call || it is Post.Shell || it is Post.Patch
 
-    fun verb(it: Item): String? = when (it) {
-        is Item.Tool -> it.verb
-        is Item.Terminal -> "Bash"
-        is Item.Diff -> it.verb ?: "Edit"
+    fun verb(it: Post): String? = when (it) {
+        is Post.Call -> it.action
+        is Post.Shell -> "Bash"
+        is Post.Patch -> it.action ?: "Edit"
         else -> null
     }
 
-    fun failed(it: Item) = when (it) {
-        is Item.Tool -> it.failed
-        is Item.Terminal -> !it.running && (it.exitCode ?: 0) != 0
+    fun failed(it: Post) = when (it) {
+        is Post.Call -> it.broke
+        is Post.Shell -> !it.inFlight && (it.exitStatus ?: 0) != 0
         else -> false
     }
 
-    fun running(it: Item) = when (it) {
-        is Item.Tool -> it.running
-        is Item.Terminal -> it.running
+    fun running(it: Post) = when (it) {
+        is Post.Call -> it.inFlight
+        is Post.Shell -> it.inFlight
         else -> false
     }
 
-    fun rows(items: List<Item>): List<ChatRow> {
+    fun rows(items: List<Post>): List<ChatRow> {
         val out = ArrayList<ChatRow>(items.size)
         var i = 0
         while (i < items.size) {

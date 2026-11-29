@@ -23,9 +23,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.graphics.toAwtImage
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DeleteKind
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
@@ -85,7 +85,7 @@ class SessionActionsTest {
     private fun ComposeUiTest.up(scale: Float? = null) {
         setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.isNotEmpty() == true }
+        until("the sessions") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()
     }
 
@@ -147,7 +147,7 @@ class SessionActionsTest {
         assertEquals("choosing it starts nothing", 0, d.count("POST", "/api/chats/s6/pick-up"))
         inActions(resume).performClick()
         until("the resume") { d.count("POST", "/api/chats/s6/pick-up") == 1 }
-        until("idle") { Core.live?.session("s6")?.phase == Phase.Idle }
+        until("idle") { Kernel.running?.chat("s6")?.stage == ChatStage.Resting }
         until("the toast") { shell.toast != null }
         assertEquals(DesktopStrings.getString(Str.reopen_done, ended), shell.toast)
         assertEquals("nothing sent", 0, d.count("POST", "/api/chats/s6/say") + d.count("POST", "/api/chats/s6/proceed"))
@@ -164,7 +164,7 @@ class SessionActionsTest {
         until("the resume") { d.count("POST", "/api/chats/s6/pick-up") == 1 }
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("The folder it ran in is gone from the server.") and hasAnyAncestor(hasTestTag(ACTIONS_TAG))).fetchSemanticsNodes().isNotEmpty() }
         inActions(resume).assertIsDisplayed()
-        assertEquals(Phase.Ended, Core.live?.session("s6")?.phase)
+        assertEquals(ChatStage.Over, Kernel.running?.chat("s6")?.stage)
     }
 
     // ─── Stop ───
@@ -212,7 +212,7 @@ class SessionActionsTest {
         press(Ui.session_remove.text())
         press(Ui.session_remove_short.text())
         until("the remove") { d.count("DELETE", "/api/chats/s1") == 1 }
-        until("ended") { Core.live?.session("s1")?.phase == Phase.Ended }
+        until("ended") { Kernel.running?.chat("s1")?.stage == ChatStage.Over }
         waitForIdle()
         row(resting).assertDoesNotExist()
         inPane(resting).assertIsDisplayed()
@@ -295,7 +295,7 @@ class SessionActionsTest {
         onNodeWithText(Ui.save.text()).assertIsEnabled().performClick()
         until("the rename") { d.count("POST", "/api/chats/s1/retitle") == 1 }
         assertEquals("Contents", d.calls("POST", "/api/chats/s1/retitle").last().json.getString("handle"))
-        until("the new name") { Core.live?.session("s1")?.name == "Contents" }
+        until("the new name") { Kernel.running?.chat("s1")?.name == "Contents" }
         waitForIdle()
         row("Contents").assertExists()
         onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()

@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.later
 
-import com.prudnikweb.hypernova.data.Account
+import com.prudnikweb.hypernova.data.Identity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -14,13 +14,13 @@ class LimitThatHoldsTest {
     private val later = 1_000_000L
 
     private fun resting(window: String, credits: Boolean = false) =
-        Account(state = Account.LIMITED, limit = Account.Limit(window, null, later, null, credits))
+        Identity(condition = Identity.CAPPED, cap = Identity.Cap(window, null, later, null, credits))
 
-    @Test fun theSessionsWindowHolds() = assertEquals("short_window", limitThatHolds(resting("short_window"), 0L)?.window)
+    @Test fun theSessionsWindowHolds() = assertEquals("short_window", limitThatHolds(resting("short_window"), 0L)?.bucket)
 
     @Test fun aModelsOwnWindowDoesNot() = assertNull(limitThatHolds(resting("llm_window"), 0L))
 
     @Test fun oneOnCreditsDoesNot() = assertNull(limitThatHolds(resting("weekly_window", credits = true), 0L))
 
-    @Test fun theOldWordIsAnyOtherWindow() = assertEquals("model", limitThatHolds(resting("model"), 0L)?.window)
+    @Test fun theOldWordIsAnyOtherWindow() = assertEquals("model", limitThatHolds(resting("model"), 0L)?.bucket)
 }

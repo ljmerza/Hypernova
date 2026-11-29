@@ -27,8 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.ApprovalKind
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.PermitKind
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -39,16 +39,16 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 internal object Asks {
     /** An approval, question or plan nobody has answered yet. */
-    fun waiting(item: Item): Boolean = item is Item.Approval && item.resolved == null
+    fun waiting(item: Post): Boolean = item is Post.Permit && item.settled == null
 
     /**
      * [items] without the asks still waiting, and those asks: the one the Mac auto-denies first
      * first (one still arriving, with no deadline yet, after those), else in the chat's order.
      */
-    fun split(items: List<Item>): Pair<List<Item>, List<Item.Approval>> {
+    fun split(items: List<Post>): Pair<List<Post>, List<Post.Permit>> {
         if (items.none(::waiting)) return items to emptyList()
         val (asks, rest) = items.partition(::waiting)
-        return rest to asks.map { it as Item.Approval }.sortedBy { it.expiresAt ?: Long.MAX_VALUE }
+        return rest to asks.map { it as Post.Permit }.sortedBy { it.expiresAt ?: Long.MAX_VALUE }
     }
 
     /**
@@ -58,11 +58,11 @@ internal object Asks {
      * just follows its end.
      */
     @Suppress("UNUSED_PARAMETER")
-    fun toShow(last: Item?, shown: String?): String? = null
+    fun toShow(last: Post?, shown: String?): String? = null
 
     /** The ask in front: the one brought forward ([chosen]) while it still waits, else the first. */
-    fun front(asks: List<Item.Approval>, chosen: String?): Item.Approval =
-        asks.firstOrNull { it.key == chosen } ?: asks.first()
+    fun front(asks: List<Post.Permit>, chosen: String?): Post.Permit =
+        asks.firstOrNull { it.rowId == chosen } ?: asks.first()
 }
 
 /** How much of each ask behind the front one shows above it, and how much narrower each step back is. */
@@ -79,15 +79,15 @@ private const val SHOWN_BEHIND = 2
  * behind brings it forward; answering the front one brings the next. One alone is just its card.
  */
 @Composable
-internal fun AskStack(asks: List<Item.Approval>, modifier: Modifier = Modifier, card: @Composable (Item.Approval, Modifier) -> Unit) {
+internal fun AskStack(asks: List<Post.Permit>, modifier: Modifier = Modifier, card: @Composable (Post.Permit, Modifier) -> Unit) {
     // The one brought forward (its key), until it's answered.
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val front = Asks.front(asks, chosen)
     if (asks.size == 1) {
-        key(front.key) { card(front, modifier) }
+        key(front.rowId) { card(front, modifier) }
         return
     }
-    val behind = asks.filter { it.key != front.key }.take(SHOWN_BEHIND)
+    val behind = asks.filter { it.rowId != front.rowId }.take(SHOWN_BEHIND)
     val shape = RoundedCornerShape(16.dp)
     val bring = stringResource(Str.asks_bring_forward)
     // TalkBack hears which one is in front and how many wait ("1 of 3 waiting for you").
@@ -99,14 +99,14 @@ internal fun AskStack(asks: List<Item.Approval>, modifier: Modifier = Modifier, 
         )
         Box {
             // The farthest first, so each nearer one is drawn over it, and the front card over them all.
-            for (depth in behind.size downTo 1) key(behind[depth - 1].key) {
+            for (depth in behind.size downTo 1) key(behind[depth - 1].rowId) {
                 val a = behind[depth - 1]
-                val what = when (a.kind) {
-                    ApprovalKind.Tool -> a.tool.substringAfterLast("__")
-                    ApprovalKind.Question -> stringResource(Str.question)
-                    ApprovalKind.Plan -> stringResource(Str.plan)
+                val what = when (a.category) {
+                    PermitKind.Call -> a.function.substringAfterLast("__")
+                    PermitKind.Inquiry -> stringResource(Str.question)
+                    PermitKind.Proposal -> stringResource(Str.plan)
                 }
-                val behindSaid = stringResource(Str.asks_behind_said, what, a.detail.lineSequence().firstOrNull().orEmpty().take(80), asks.indexOf(a) + 1, asks.size)
+                val behindSaid = stringResource(Str.asks_behind_said, what, a.subline.lineSequence().firstOrNull().orEmpty().take(80), asks.indexOf(a) + 1, asks.size)
                 Box(
                     Modifier
                         .padding(top = PEEK * (behind.size - depth), start = INSET * depth, end = INSET * depth)
@@ -123,12 +123,12 @@ internal fun AskStack(asks: List<Item.Approval>, modifier: Modifier = Modifier, 
                         Modifier
                             .fillMaxWidth()
                             .height(PEEK)
-                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = bring) { chosen = a.key }
+                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = bring) { chosen = a.rowId }
                             .semantics { contentDescription = behindSaid },
                     )
                 }
             }
-            key(front.key) { card(front, Modifier.padding(top = PEEK * behind.size)) }
+            key(front.rowId) { card(front, Modifier.padding(top = PEEK * behind.size)) }
         }
     }
 }

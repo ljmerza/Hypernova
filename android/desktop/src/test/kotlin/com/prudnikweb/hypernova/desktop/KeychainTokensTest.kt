@@ -2,8 +2,8 @@ package com.prudnikweb.hypernova.desktop
 
 import com.prudnikweb.hypernova.data.DebugScrub
 import com.prudnikweb.hypernova.data.Log
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.PairLink
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.EnrolUrl
 import com.prudnikweb.hypernova.data.Prefs
 import com.prudnikweb.hypernova.data.Server
 import com.prudnikweb.hypernova.data.Servers
@@ -70,13 +70,13 @@ class KeychainTokensTest {
 
     @After fun closeAll() = open.forEach { it.close() }
 
-    private fun server(id: String, token: String, name: String = "srv-$id") = Server(id, Pairing("https://$name", token, name, "m-$name", "d-$name"))
+    private fun server(id: String, token: String, name: String = "srv-$id") = Server(id, Enrolment("https://$name", token, name, "m-$name", "d-$name"))
 
     /** A folder from before this: the token plain in the settings, as the first run with no keychain leaves it. */
     private fun anInstallFromBefore(vararg servers: Server) {
         val r = Run(KeychainChoice.OFF)
         r.save(*servers)
-        assertTrue("that's a plain token", Files.readString(home.resolve("prefs/hypernova.json")).contains(servers.first().pairing.token))
+        assertTrue("that's a plain token", Files.readString(home.resolve("prefs/hypernova.json")).contains(servers.first().pairing.secret))
         r.end()
     }
 
@@ -93,7 +93,7 @@ class KeychainTokensTest {
         assertEquals("the file still had it when it was read back", true, plainAtReadBack)
         assertEquals("hn_tokenOne", shelf.token("a1"))
         assertEquals(TokenPlace.InKeychain, r.tokens.place)
-        assertEquals("the app still reads it", "hn_tokenOne", r.list().single().pairing.token)
+        assertEquals("the app still reads it", "hn_tokenOne", r.list().single().pairing.secret)
         TokenDisk.noFileHolds(home, "hn_tokenOne")
         assertTrue(TokenDisk.servers(home).single().getBoolean("tokenInKeychain"))
         assertEquals("the rest of the entry stays", "srv-a1", TokenDisk.servers(home).single().getString("macName"))
@@ -102,7 +102,7 @@ class KeychainTokensTest {
         // A restart reads it back, and doesn't write it again.
         val writes = shelf.writes.size
         val again = Run()
-        assertEquals("hn_tokenOne", again.list().single().pairing.token)
+        assertEquals("hn_tokenOne", again.list().single().pairing.secret)
         assertEquals(TokenPlace.InKeychain, again.tokens.place)
         assertEquals(writes, shelf.writes.size)
         TokenDisk.noFileHolds(home, "hn_tokenOne")
@@ -115,7 +115,7 @@ class KeychainTokensTest {
         fun tryIt(why: FileWhy, set: () -> Unit, undo: () -> Unit) {
             set()
             val r = Run()
-            assertEquals("hn_tokenOne", r.list().single().pairing.token)
+            assertEquals("hn_tokenOne", r.list().single().pairing.secret)
             assertEquals(TokenPlace.InFile(why), r.tokens.place)
             r.end()
             assertEquals(JSONObject(text).toString(), TokenDisk.settings(home).toString())
@@ -149,7 +149,7 @@ class KeychainTokensTest {
         assertEquals("hn_new", shelf.token("a1"))
         assertEquals(TokenPlace.InKeychain, r.tokens.place)
         TokenDisk.noFileHolds(home, "hn_new")
-        assertEquals("the app has it", "hn_new", r.list().single().pairing.token)
+        assertEquals("the app has it", "hn_new", r.list().single().pairing.secret)
         // Every later save of the list is only that: no helper, no prompt.
         val writes = shelf.writes.size
         val reads = shelf.reads.size
@@ -231,7 +231,7 @@ class KeychainTokensTest {
         r.tokens.retry()
         r.storage.flush()
         assertTrue(r.tokens.waiting.isEmpty())
-        assertEquals("hn_good", r.back.single().pairing.token)
+        assertEquals("hn_good", r.back.single().pairing.secret)
         assertEquals("the other's moved", "hn_two", shelf.token("b2"))
         // The window's list has it now: it saves that.
         r.save(r.back.single(), server("b2", "hn_two"))
@@ -241,7 +241,7 @@ class KeychainTokensTest {
         r.end()
 
         val again = Run()
-        assertEquals(listOf("hn_good", "hn_two"), again.list().map { it.pairing.token })
+        assertEquals(listOf("hn_good", "hn_two"), again.list().map { it.pairing.secret })
     }
 
     @Test fun lockedThenRestartedStillHoldsIt() {
@@ -250,7 +250,7 @@ class KeychainTokensTest {
         Run().apply { assertEquals(1, tokens.waiting.size); end() }
         Run().apply { assertEquals(1, tokens.waiting.size); end() }
         shelf.locked = false
-        assertEquals("hn_good", Run().list().single().pairing.token)
+        assertEquals("hn_good", Run().list().single().pairing.secret)
     }
 
     @Test fun aKeychainThatSaysNothingIsThereIsntTakenAtItsWord() {
@@ -264,7 +264,7 @@ class KeychainTokensTest {
         // Back after all (it was only locked, on a keychain that can't say, or restored).
         shelf.held.putAll(held)
         val again = Run()
-        assertEquals("hn_good", again.list().single().pairing.token)
+        assertEquals("hn_good", again.list().single().pairing.secret)
     }
 
     @Test fun onlyTheOwnersOwnForgetEndsAWait() {
@@ -286,7 +286,7 @@ class KeychainTokensTest {
         assertNull(shelf.token("a1"))
         assertEquals("hn_two", shelf.token("b2"))
         assertFalse(TokenDisk.settings(home).has("tokensToRemove"))
-        assertEquals(listOf("hn_two"), back.list().map { it.pairing.token })
+        assertEquals(listOf("hn_two"), back.list().map { it.pairing.secret })
     }
 
     @Test fun pairingTheSameComputerAgainWhileItWaitedReplacesIt() {
@@ -304,7 +304,7 @@ class KeychainTokensTest {
         assertNull(shelf.token("a1"))
         assertEquals("hn_again", shelf.token("c3"))
         TokenDisk.noFileHolds(home, "hn_again")
-        assertEquals("hn_again", back.list().single().pairing.token)
+        assertEquals("hn_again", back.list().single().pairing.secret)
     }
 
     @Test fun aNewTokenInTheFileWinsOverTheOneInTheKeychain() {
@@ -317,7 +317,7 @@ class KeychainTokensTest {
         shelf.locked = false
         val r = Run()
         assertEquals("hn_new", shelf.token("a1"))
-        assertEquals("hn_new", r.list().single().pairing.token)
+        assertEquals("hn_new", r.list().single().pairing.secret)
         TokenDisk.noFileHolds(home, "hn_new", "hn_old")
     }
 
@@ -339,7 +339,7 @@ class KeychainTokensTest {
         r.end()
 
         val again = Run()
-        assertEquals(listOf("hn_two"), again.list().map { it.pairing.token })
+        assertEquals(listOf("hn_two"), again.list().map { it.pairing.secret })
         assertEquals(1, shelf.tokenItems.size)
     }
 
@@ -364,7 +364,7 @@ class KeychainTokensTest {
         Files.writeString(home.resolve("prefs/hypernova.json"), JSONObject().put("baseUrl", "https://s").put("token", "hn_single").put("macName", "s").toString())
         val r = Run()
         // ServerBook's first load makes the list, then keeps the old keys beside it as it saves.
-        val p = Server(Servers.LEGACY_ID, Pairing("https://s", "hn_single", "s", null, null))
+        val p = Server(Servers.LEGACY_ID, Enrolment("https://s", "hn_single", "s", null, null))
         r.prefs.edit().putString("servers", Servers.encode(listOf(p))).putString("token", "hn_single").apply()
         r.storage.flush()
         assertEquals("hn_single", shelf.token(Servers.LEGACY_ID))
@@ -514,8 +514,8 @@ class KeychainTokensTest {
     @Test fun whatHoldsATokenCantPrintIt() {
         val secret = "hn_secretTokenOne"
         val r = Run()
-        val p = Pairing("https://s", secret, "s", null, null)
-        val inMemory = listOf(p, Server("a", p), PairLink("https://s", "c0de-secret", "s"), KeychainRead.Found(secret), HelperResult(0, secret, false), r.tokens, WaitingServer("a", "s", WaitWhy.Locked))
+        val p = Enrolment("https://s", secret, "s", null, null)
+        val inMemory = listOf(p, Server("a", p), EnrolUrl("https://s", "c0de-secret", "s"), KeychainRead.Found(secret), HelperResult(0, secret, false), r.tokens, WaitingServer("a", "s", WaitWhy.Locked))
         for (x in inMemory) {
             assertFalse("$x", x.toString().contains(secret))
             assertFalse("$x", x.toString().contains("c0de-secret"))

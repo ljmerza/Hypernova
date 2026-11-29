@@ -11,10 +11,10 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Attachment
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Enclosure
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -42,19 +42,19 @@ class SendLaterTest {
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
 
-    private fun item(id: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
+    private fun item(id: String, text: String, status: String = "queued_up", why: String? = null, files: List<Enclosure> = emptyList()) = JSONObject()
         .put("ref", id).put("chatRef", "s1").put("content", text).put("progress", status)
         .put("schedule", JSONObject().put("category", "resting")).put("madeTime", 1).put("revisedTime", 1)
         .put("because", why ?: JSONObject.NULL)
-        .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
+        .put("documents", JSONArray(files.map { JSONObject().put("location", it.location).put("handle", it.name).put("mediaType", it.mediaType).put("byteCount", it.byteCount) }))
 
-    private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
+    private fun attachment(name: String) = Enclosure("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
 
     /** A file in the box: on the server, or still on its way, or one that failed. */
-    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftFile = DraftFile(AttachDrafts.nextId(), name, false).also {
-        if (onServer) it.attachment = attachment(name)
-        it.failed = failed
-        AttachDrafts.add("s1", it)
+    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftDocument = DraftDocument(EncloseDrafts.freshId(), name, false).also {
+        if (onServer) it.upload = attachment(name)
+        it.broke = failed
+        EncloseDrafts.put("s1", it)
     }
 
     private fun answers(vararg items: JSONObject) = d.on("GET", "/api/later") { json(200, JSONObject().put("scheduled", JSONArray(items.toList()))) }
@@ -63,7 +63,7 @@ class SendLaterTest {
         DesktopRig.reset()
         // One for the whole process, kept per session.
         ChatDrafts.set("s1", "")
-        AttachDrafts.take("s1")
+        EncloseDrafts.claim("s1")
         d = FakeDaemon("z2", lan = true)
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
         answers()
@@ -77,7 +77,7 @@ class SendLaterTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the session") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the session") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
         waitForIdle()
@@ -135,9 +135,9 @@ class SendLaterTest {
         until("it's kept") { d.count("POST", "/api/later") == 1 }
         val body = d.calls("POST", "/api/later").last().json
         assertEquals("", body.getString("content"))
-        assertEquals(attachment("notes.pdf").path, body.getJSONArray("uploads").getString(0))
+        assertEquals(attachment("notes.pdf").location, body.getJSONArray("uploads").getString(0))
         assertEquals(1, body.getJSONArray("uploads").length())
-        until("the file has gone from the box") { AttachDrafts.of("s1").isEmpty() }
+        until("the file has gone from the box") { EncloseDrafts.forKey("s1").isEmpty() }
     }
 
     @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() = runDesktopComposeUiTest(1200, 900) {
@@ -151,7 +151,7 @@ class SendLaterTest {
         val body = d.calls("POST", "/api/later").last().json
         assertEquals("later please", body.getString("content"))
         assertEquals(1, body.getJSONArray("uploads").length())
-        until("the box is cleared") { ChatDrafts.of("s1").isEmpty() && AttachDrafts.of("s1").isEmpty() }
+        until("the box is cleared") { ChatDrafts.of("s1").isEmpty() && EncloseDrafts.forKey("s1").isEmpty() }
     }
 
     @Test fun aRefusalStaysInTheSheetAndTheWordsAndFilesStay() = runDesktopComposeUiTest(1200, 900) {
@@ -163,7 +163,7 @@ class SendLaterTest {
         onNodeWithText("When this finishes").performClick()
         seen("Too many messages are waiting already.")
         assertEquals("later please", ChatDrafts.of("s1"))
-        assertEquals(listOf(file), AttachDrafts.of("s1"))
+        assertEquals(listOf(file), EncloseDrafts.forKey("s1"))
     }
 
     @Test fun whileAFileIsStillUploadingItIsNotOffered() = runDesktopComposeUiTest(1200, 900) {
@@ -207,7 +207,7 @@ class SendLaterTest {
         until("the edit") { d.count("PUT", "/api/later/d1") == 1 }
         val body = d.calls("PUT", "/api/later/d1").last().json
         assertEquals(1, body.getJSONArray("uploads").length())
-        assertEquals(attachment("b.pdf").path, body.getJSONArray("uploads").getString(0))
+        assertEquals(attachment("b.pdf").location, body.getJSONArray("uploads").getString(0))
         assertTrue("the words aren't sent", !body.has("content"))
     }
 

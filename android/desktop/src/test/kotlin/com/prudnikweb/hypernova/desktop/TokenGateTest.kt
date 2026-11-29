@@ -4,9 +4,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.desktop.DesktopRig.main
@@ -55,8 +55,8 @@ class TokenGateTest {
             onNodeWithText(Ui.desk_wait_forget.format("only-one")).assertExists()
             onNodeWithText(Ui.desk_pair_field.text().uppercase()).assertDoesNotExist()
             render("token_wait_screen")
-            assertTrue(Core.servers.isEmpty())
-            assertEquals(LinkState.Unpaired, Core.live?.link?.state ?: LinkState.Unpaired)
+            assertTrue(Kernel.servers.isEmpty())
+            assertEquals(ReachState.Unenrolled, Kernel.running?.reach?.condition ?: ReachState.Unenrolled)
             assertEquals(before, Files.readString(DesktopRig.home.resolve("prefs/hypernova.json")))
             assertTrue(d.requests.isEmpty())
             assertEquals("hn_onlyOneToken", shelf.token("aaa111"))
@@ -64,7 +64,7 @@ class TokenGateTest {
             // Unlocked: connects, nobody having paired, on a key made for it now.
             shelf.locked = false
             onNodeWithText(Ui.desk_token_retry.text()).performClick()
-            until("linked") { Core.live?.link?.state == LinkState.Connected && d.issued.isNotEmpty() }
+            until("linked") { Kernel.running?.reach?.condition == ReachState.Open && d.issued.isNotEmpty() }
             assertEquals("Bearer hn_onlyOneToken", d.calls("POST", "/api/phones/certificate").first().auth)
             assertEquals(TokenPlace.InKeychain, platform.tokens.place)
             assertEquals(KeyPlace.InKeychain, platform.keys.place)
@@ -84,7 +84,7 @@ class TokenGateTest {
             waitForIdle()
 
             // The last server unpaired: its item goes, and the key, as ever.
-            main { Core.clear() }
+            main { Kernel.wipe() }
             platform.folder.flush()
             assertNull(shelf.token("aaa111"))
             assertNull(shelf.held["device-key"])

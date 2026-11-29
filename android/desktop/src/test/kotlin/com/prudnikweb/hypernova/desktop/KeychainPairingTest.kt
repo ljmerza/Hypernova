@@ -4,9 +4,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.data.DeviceCertStore
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.desktop.DesktopRig.main
@@ -89,7 +89,7 @@ class KeychainPairingTest {
             val held = checkNotNull(stand.held)
             val secret = JSONObject(held).getString("private")
             assertEquals(JSONObject(held).getString("public"), Base64.getEncoder().encodeToString(d.issued.last().publicKey.encoded))
-            assertNotNull(DeviceCertStore(platform.storage, platform.deviceKeys, Core.activeId!!).identity())
+            assertNotNull(PhoneCredentialStore(platform.storage, platform.deviceKeys, Kernel.activeId!!).keys())
             assertEquals(KeyPlace.InKeychain, platform.keys.place)
             assertFalse("no file", Files.exists(platform.keyFile))
 
@@ -102,7 +102,7 @@ class KeychainPairingTest {
             for (f in files) assertFalse("$f holds a piece of it", String(Files.readAllBytes(f)).contains(secret.substring(40, 80)))
 
             // Nor the server's token: only its item, with the settings file saying where it is.
-            assertEquals("device-token-z2", tokens[Keychains.tokenItem(Core.activeId!!)])
+            assertEquals("device-token-z2", tokens[Keychains.tokenItem(Kernel.activeId!!)])
             TokenDisk.noFileHolds(DesktopRig.home, "device-token-z2")
             assertEquals(TokenPlace.InKeychain, platform.tokens.place)
 

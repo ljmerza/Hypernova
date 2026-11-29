@@ -14,8 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.ui.later.ScheduledBody
@@ -27,8 +27,8 @@ const val SCHEDULED_TAG = "scheduled"
 
 /** Scheduled under the top bar, as Statistics is: the top bar's server pills choose whose, with All servers beside them. */
 @Composable
-internal fun ScheduledPane(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
-    val every = if (shell.statsAll) Core.everyHub else null
+internal fun ScheduledPane(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
+    val every = if (shell.statsAll) Kernel.everyHub else null
     Column(modifier.fillMaxSize().testTag(SCHEDULED_TAG), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 800.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HText(Ui.scheduled_title.text(), Modifier.semantics { heading() }, style = Type.title, maxLines = 1)
@@ -37,8 +37,8 @@ internal fun ScheduledPane(hub: Hub, shell: Shell, modifier: Modifier = Modifier
             hub, every,
             onOpenSession = { owner, id ->
                 // That server's session on screen, from every server's list too.
-                Core.everyHub.firstOrNull { it.second === owner }?.first?.id?.let { server ->
-                    Core.switchTo(server)
+                Kernel.everyHub.firstOrNull { it.second === owner }?.first?.id?.let { server ->
+                    Kernel.switchTo(server)
                     shell.started(server, id)
                 }
             },

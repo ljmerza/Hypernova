@@ -22,8 +22,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
@@ -40,17 +40,17 @@ import kotlinx.coroutines.launch
  * The session sheet's Effort part, on Overview (a Claude Code session's; Codex's effort goes with
  * its model): the effort it runs at, as the Mac knows it (Claude Code's status line, else what it
  * was started with or last set to), and, while it can be changed from here, a way to another one:
- * the effort picker, and the Mac types `/effort` into its terminal ([Hub.setEffort]). The picker
+ * the effort picker, and the Mac types `/effort` into its terminal ([Station.setEffort]). The picker
  * waits for the Mac's answer: where Claude Code asked "Change effort level?", its own words with
  * Switch and Keep ([ChangeAskedPart]); a refusal, said there. Where it can't be changed, why, as for
  * the mode.
  */
 @Composable
-internal fun EffortPart(hub: Hub, s: Session) {
+internal fun EffortPart(hub: Station, s: Chat) {
     val res = wordsNow()
     val change = ClaudeEffort.changeable(s, canChangeMode(s))
     // What was picked, until the Mac says otherwise (its answer, or the status line later).
-    var shown by remember(s.id, s.effort) { mutableStateOf(s.effort) }
+    var shown by remember(s.ref, s.effort) { mutableStateOf(s.effort) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val name = claudeEffortTitle(shown)
     val said = res.getString(Str.ns_effort_said, name)
@@ -75,12 +75,12 @@ internal fun EffortPart(hub: Hub, s: Session) {
 
 /**
  * The effort picker for a running Claude Code session, as the session sheet's Effort row and Home's long-press menu open it
- * (owner, 2026-11-13): the levels, [shown] marked, and a pick types `/effort` ([Hub.setEffort]). It stays open for the
+ * (owner, 2026-11-13): the levels, [shown] marked, and a pick types `/effort` ([Station.setEffort]). It stays open for the
  * Mac's answer: where Claude Code asked "Change effort level?", its own words with Switch and Keep ([ChangeAskedPart]); a
  * refusal, said there. Done, [onShown] has the new level and it closes ([onClose]); an answer after it closed is a toast.
  */
 @Composable
-internal fun EffortPicker(hub: Hub, s: Session, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit) {
+internal fun EffortPicker(hub: Station, s: Chat, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit) {
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
     val nextTurn = stringResource(Str.effort_next_turn)
@@ -90,16 +90,16 @@ internal fun EffortPicker(hub: Hub, s: Session, shown: String?, onShown: (String
     val open = remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { open.value = false } }
     // The change it waits on: the level on its way, Claude Code's question about it, or why it was refused.
-    var going by remember(s.id) { mutableStateOf<String?>(null) }
-    var asked by remember(s.id) { mutableStateOf<Pair<String, SwitchAsked>?>(null) }
-    var refused by remember(s.id) { mutableStateOf<String?>(null) }
+    var going by remember(s.ref) { mutableStateOf<String?>(null) }
+    var asked by remember(s.ref) { mutableStateOf<Pair<String, SwitchAsked>?>(null) }
+    var refused by remember(s.ref) { mutableStateOf<String?>(null) }
     val close = { going = null; asked = null; refused = null; closed() }
     fun change(level: String, confirm: Boolean) {
         going = level
         asked = null
         refused = null
         appScope.launch {
-            hub.setEffort(s.id, level, confirmSwitch = confirm)
+            hub.setEffort(s.ref, level, confirmSwitch = confirm)
                 .onSuccess { later ->
                     nowShown(level)
                     if (going == level) close()

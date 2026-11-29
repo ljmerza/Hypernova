@@ -14,9 +14,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Reopen
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.components.Button
@@ -37,14 +37,14 @@ import kotlinx.coroutines.launch
  */
 
 /** Whether an ended session's screen offers Resume ([Reopen.offered]). */
-internal fun reopenOffered(s: Session): Boolean = Reopen.offered(s)
+internal fun reopenOffered(s: Chat): Boolean = Reopen.offered(s)
 
 /**
  * One Resume of one session: [busy] while the server starts it (the key can't be pressed again meanwhile), [refused] the
  * server's words when it said no, until the next try. It runs on the app's scope, so leaving the screen doesn't cut it off.
  */
 @Stable
-class ReopenRun internal constructor(private val hub: Hub, private val id: String, private val scope: CoroutineScope, private val fallback: String) {
+class ReopenRun internal constructor(private val hub: Station, private val id: String, private val scope: CoroutineScope, private val fallback: String) {
     var busy by mutableStateOf(false)
         private set
     var refused by mutableStateOf<String?>(null)
@@ -71,7 +71,7 @@ class ReopenRun internal constructor(private val hub: Hub, private val id: Strin
 
 /** A [ReopenRun] for session [id] on [hub], kept while the screen shows that session. */
 @Composable
-fun rememberReopen(hub: Hub, id: String): ReopenRun {
+fun rememberReopen(hub: Station, id: String): ReopenRun {
     val scope = LocalAppScope.current
     val fallback = wordsNow().getString(Str.err_reopen)
     return remember(hub, id) { ReopenRun(hub, id, scope, fallback) }
@@ -104,8 +104,8 @@ fun ReopenWords(run: ReopenRun, modifier: Modifier = Modifier) {
  * key; [onResumed] gets the id that now runs.
  */
 @Composable
-internal fun ResumeKey(hub: Hub, s: Session, onResumed: (String) -> Unit) {
-    val run = rememberReopen(hub, s.id)
+internal fun ResumeKey(hub: Station, s: Chat, onResumed: (String) -> Unit) {
+    val run = rememberReopen(hub, s.ref)
     Column(Modifier.fillMaxWidth()) {
         ReopenButton(run, onResumed, Modifier.fillMaxWidth())
         ReopenWords(run, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp))

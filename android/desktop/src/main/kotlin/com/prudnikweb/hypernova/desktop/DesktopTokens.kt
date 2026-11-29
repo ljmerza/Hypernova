@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.DebugScrub
-import com.prudnikweb.hypernova.data.DeviceCertStore
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
 import com.prudnikweb.hypernova.data.DeviceKeys
 import com.prudnikweb.hypernova.data.Log
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.Server
 import com.prudnikweb.hypernova.data.ServerBook
 import com.prudnikweb.hypernova.data.Servers
@@ -233,7 +233,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
             if (withheld.remove(id) != null) {
                 toDrop += id
                 val last = listed.isEmpty() && withheld.isEmpty()
-                runCatching { DeviceCertStore(storage, keys, id).clear(dropKey = last) }
+                runCatching { PhoneCredentialStore(storage, keys, id).forget(dropKey = last) }
                 storage.file(TOKENS_PREFS).writeNow()
             }
         }
@@ -251,7 +251,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
     }
 
     /** Only what [Servers.sameComputer] compares. */
-    private fun pairingOf(o: JSONObject) = Pairing("", "", o.optString("macName"), o.optString("macId").takeIf { it.isNotEmpty() }, null)
+    private fun pairingOf(o: JSONObject) = Enrolment("", "", o.optString("macName"), o.optString("macId").takeIf { it.isNotEmpty() }, null)
 
     private fun forgotten(id: String) {
         inKeychain.remove(id)

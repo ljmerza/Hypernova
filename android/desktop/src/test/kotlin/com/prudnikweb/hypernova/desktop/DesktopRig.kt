@@ -10,8 +10,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.graphics.toAwtImage
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import com.prudnikweb.hypernova.desktop.ui.PANE_TAG
@@ -22,7 +22,7 @@ import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 
 /**
- * The real [DesktopPlatform], in a temp folder, under the real [Core], for one test class ([Core] is one per
+ * The real [DesktopPlatform], in a temp folder, under the real [Kernel], for one test class ([Kernel] is one per
  * process; build.gradle.kts forks a process per class). Files, keys, the TLS and the socket are all real.
  * What's on the other side is a [FakeDaemon] on loopback, or the demo server in [DemoServerTest].
  */
@@ -50,7 +50,7 @@ object DesktopRig {
     /** Back to nothing paired. */
     fun reset() {
         main {
-            for (s in Core.servers.map { it.id }) Core.forget(s)
+            for (s in Kernel.servers.map { it.id }) Kernel.forget(s)
             shell.cancelAdding()
             shell.dismissToast()
             shell.page = Page.Sessions
@@ -73,12 +73,12 @@ object DesktopRig {
     fun ComposeUiTest.pairedWith(d: FakeDaemon) {
         d.takesCode()
         main {
-            shell.adding = Core.live != null
+            shell.adding = Kernel.running != null
             shell.link = linkOf(d)
             shell.submit()
         }
         until("linked over mutual TLS") {
-            Core.live?.link?.state == LinkState.Connected && d.issued.isNotEmpty() &&
+            Kernel.running?.reach?.condition == ReachState.Open && d.issued.isNotEmpty() &&
                 d.calls("GET", "/api/live").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
         }
     }

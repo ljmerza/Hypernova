@@ -1,13 +1,13 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.TodoNow
-import com.prudnikweb.hypernova.data.Wire
+import com.prudnikweb.hypernova.data.Decode
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -19,12 +19,12 @@ import java.lang.reflect.Proxy
 
 /** What a card says and offers, by the phone's rule (HomeCardTest.noBlindAllow, WidgetModelTest). */
 class CardsTest {
-    private fun ask(kind: String, tool: String, input: String) = Wire.approval(
+    private fun ask(kind: String, tool: String, input: String) = Decode.permit(
         JSONObject("""{"ref":"ap1","chatRef":"s1","category":"$kind","function":"$tool","gist":"$tool: …","toolArgs":$input}"""),
     )
 
-    private fun session(state: SessionState, name: String = "t", id: String = "s1", agents: Int = 0, phase: Phase = Phase.of(state), todo: TodoNow? = null, activity: String = "") =
-        Session(id, id, name, "alpha", state, "opus", "default", activity, 0L, phase = phase, agentsRunning = agents, todo = todo)
+    private fun session(state: ChatState, name: String = "t", id: String = "s1", agents: Int = 0, phase: ChatStage = ChatStage.from(state), todo: TodoNow? = null, activity: String = "") =
+        Chat(id, id, name, "alpha", state, "opus", "default", activity, 0L, stage = phase, busyWorkerCount = agents, todo = todo)
 
     @Test fun aWholeCommandCanBeAllowed() {
         assertEquals(CardOffer.Whole("ap1", "Bash", "git push origin main"), CardOffer.of(ask("call", "Bash", """{"command":"git push origin main"}""")))
@@ -54,7 +54,7 @@ class CardsTest {
     @Test fun questionsAndPlansAreForThePhone() {
         assertEquals(CardOffer.InChat("ap1", plan = false), CardOffer.of(ask("inquiry", "AskUserQuestion", "{}")))
         assertEquals(CardOffer.InChat("ap1", plan = true), CardOffer.of(ask("proposal", "ExitPlanMode", "{}")))
-        assertNull(CardOffer.of(null, session(SessionState.Idle)))
+        assertNull(CardOffer.of(null, session(ChatState.Resting)))
     }
 
     private fun terminal(command: String?) = TerminalAsk("m1", "Bash command", command, listOf("Do you want to proceed?"), allow = 0, deny = 2, extras = emptyList())
@@ -70,17 +70,17 @@ class CardsTest {
 
     /** A hub that records what's asked of it: only its answering calls should ever be reached here. */
     private class Calls {
-        val approvals = mutableListOf<Pair<String, Answer>>()
+        val approvals = mutableListOf<Pair<String, Ruling>>()
         val menus = mutableListOf<Int?>()
-        val hub: Hub = Proxy.newProxyInstance(Hub::class.java.classLoader, arrayOf(Hub::class.java)) { _, m, args ->
+        val hub: Station = Proxy.newProxyInstance(Station::class.java.classLoader, arrayOf(Station::class.java)) { _, m, args ->
             // A value class in its signature mangles the name: answerMenu-yxL6bBk.
             when (m.name.substringBefore('-')) {
-                "answerApproval" -> { approvals += (args[0] as String) to (args[1] as Answer); true }
+                "answerApproval" -> { approvals += (args[0] as String) to (args[1] as Ruling); true }
                 // A suspend Result<Unit> comes back as its value.
                 "answerMenu" -> { menus += args[2] as Int?; Unit }
                 else -> error("unexpected ${m.name}")
             }
-        } as Hub
+        } as Station
     }
 
     @Test fun allowIsRefusedForWhatCantBeReadWhoeverAsks() = runBlocking {
@@ -95,7 +95,7 @@ class CardsTest {
         val c = Calls()
         assertTrue(answerCard(c.hub, "s1", CardOffer.NotWhole("a", "Bash", "…"), allow = false) { })
         assertTrue(answerCard(c.hub, "s1", CardOffer.Whole("b", "Bash", "ls"), allow = true) { })
-        assertEquals(listOf("a" to Answer.Deny, "b" to Answer.Allow), c.approvals)
+        assertEquals(listOf("a" to Ruling.Refuse, "b" to Ruling.Grant), c.approvals)
     }
 
     @Test fun aTerminalsDialogIsAnsweredThroughItsMenu() = runBlocking {
@@ -114,46 +114,46 @@ class CardsTest {
     }
 
     @Test fun theGroupsAreThePhones() {
-        assertEquals(Group.NeedsInput, groupOf(session(SessionState.NeedsYou)))
-        assertEquals(Group.Working, groupOf(session(SessionState.Working)))
-        assertEquals("its agents count, though its main agent is idle", Group.Working, groupOf(session(SessionState.Idle, agents = 2)))
-        assertEquals(Group.Completed, groupOf(session(SessionState.Idle)))
-        assertEquals(Group.Completed, groupOf(session(SessionState.Idle, phase = Phase.Ended)))
+        assertEquals(Group.NeedsInput, groupOf(session(ChatState.YourTurn)))
+        assertEquals(Group.Working, groupOf(session(ChatState.Busy)))
+        assertEquals("its agents count, though its main agent is idle", Group.Working, groupOf(session(ChatState.Resting, agents = 2)))
+        assertEquals(Group.Completed, groupOf(session(ChatState.Resting)))
+        assertEquals(Group.Completed, groupOf(session(ChatState.Resting, phase = ChatStage.Over)))
     }
 
     @Test fun groupsGoInOrderEmptyOnesOutAToZWithin() {
-        val g = groupsOf(listOf(session(SessionState.Idle, "z", "1"), session(SessionState.Working, "b", "2"), session(SessionState.Working, "A", "3")))
+        val g = groupsOf(listOf(session(ChatState.Resting, "z", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.Busy, "A", "3")))
         assertEquals(listOf(Group.Working, Group.Completed), g.map { it.first })
         assertEquals(listOf("A", "b"), g[0].second.map { it.name })
     }
 
     @Test fun aPlainShellStaysCompletedWithAMarkAndAMonitorIsWorkingWithout() {
-        val shell = session(SessionState.Idle).copy(shellsRunning = 2)
+        val shell = session(ChatState.Resting).copy(shellsRunning = 2)
         assertEquals(Group.Completed, groupOf(shell))
         assertEquals("2 shells", shellMark(shell))
-        assertEquals("1 shell", shellMark(session(SessionState.Idle).copy(shellsRunning = 1)))
-        assertEquals(null, shellMark(session(SessionState.Idle)))
-        val monitor = session(SessionState.Idle).copy(shellsRunning = 1, monitorsRunning = 1)
+        assertEquals("1 shell", shellMark(session(ChatState.Resting).copy(shellsRunning = 1)))
+        assertEquals(null, shellMark(session(ChatState.Resting)))
+        val monitor = session(ChatState.Resting).copy(shellsRunning = 1, monitorsRunning = 1)
         assertEquals(Group.Working, groupOf(monitor))
         assertEquals(null, shellMark(monitor))
-        val both = session(SessionState.Idle).copy(shellsRunning = 2, monitorsRunning = 1)
+        val both = session(ChatState.Resting).copy(shellsRunning = 2, monitorsRunning = 1)
         assertEquals(Group.Working, groupOf(both))
         assertEquals("1 shell", shellMark(both))
         // An ended session runs nothing as far as anyone can say.
-        assertEquals(null, shellMark(session(SessionState.Idle, phase = Phase.Ended).copy(shellsRunning = 1)))
+        assertEquals(null, shellMark(session(ChatState.Resting, phase = ChatStage.Over).copy(shellsRunning = 1)))
     }
 
     @Test fun aWorkingCardSaysItsTodoElseItsActivity() {
-        assertEquals("Bash: npm test", doingLine(session(SessionState.Working, activity = "Bash: npm test")))
-        assertEquals("Running the tests 3/7", doingLine(session(SessionState.Working, activity = "x", todo = TodoNow("Running the tests", 3, 7))))
-        assertEquals("x", doingLine(session(SessionState.Working, activity = "x", todo = TodoNow(" ", 3, 7))))
+        assertEquals("Bash: npm test", doingLine(session(ChatState.Busy, activity = "Bash: npm test")))
+        assertEquals("Running the tests 3/7", doingLine(session(ChatState.Busy, activity = "x", todo = TodoNow("Running the tests", 3, 7))))
+        assertEquals("x", doingLine(session(ChatState.Busy, activity = "x", todo = TodoNow(" ", 3, 7))))
     }
 
     @Test fun aWorkingRowSaysClaudeCodesOwnWordInPlaceOfThinking() {
-        val thinking = session(SessionState.Working, activity = "Thinking")
+        val thinking = session(ChatState.Busy, activity = "Thinking")
         assertEquals("Pondering…", doingLine(thinking.copy(verb = "Pondering")))
         assertEquals("no word: as before", "Thinking", doingLine(thinking))
-        assertEquals("Bash: npm test", doingLine(session(SessionState.Working, activity = "Bash: npm test").copy(verb = "Pondering")))
+        assertEquals("Bash: npm test", doingLine(session(ChatState.Busy, activity = "Bash: npm test").copy(verb = "Pondering")))
         assertEquals(RowLine("Pondering…", RowLine.Tone.Quiet), rowLine(null, thinking.copy(verb = "Pondering")))
     }
 
@@ -174,7 +174,7 @@ class CardsTest {
     }
 
     @Test fun aRowsItemIsCountedPastTheSeams() {
-        val g = groupsOf(listOf(session(SessionState.NeedsYou, "n", "1"), session(SessionState.Working, "a", "2"), session(SessionState.Working, "b", "3"), session(SessionState.Idle, "c", "4")))
+        val g = groupsOf(listOf(session(ChatState.YourTurn, "n", "1"), session(ChatState.Busy, "a", "2"), session(ChatState.Busy, "b", "3"), session(ChatState.Resting, "c", "4")))
         assertEquals(listOf("1", "2", "3", "4"), orderOf(g))
         // seam, 1, seam, 2, 3, seam, 4
         assertEquals(1, itemIndexOf(g, "1"))
@@ -186,32 +186,32 @@ class CardsTest {
 
     @Test fun aRowsLineIsOneLineAndNeverShowsASecret() {
         val whole = CardOffer.of(ask("call", "Bash", """{"command":"git status\ngit push"}"""))
-        assertEquals("git status git push", rowLine(whole, session(SessionState.NeedsYou)).text)
+        assertEquals("git status git push", rowLine(whole, session(ChatState.YourTurn)).text)
         val secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
-        val masked = rowLine(CardOffer.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer $secret' https://x"}""")), session(SessionState.NeedsYou))
+        val masked = rowLine(CardOffer.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer $secret' https://x"}""")), session(ChatState.YourTurn))
         assertFalse(masked.text, masked.text.contains(secret))
-        val question = rowLine(CardOffer.of(ask("inquiry", "AskUserQuestion", "{}")), session(SessionState.NeedsYou))
+        val question = rowLine(CardOffer.of(ask("inquiry", "AskUserQuestion", "{}")), session(ChatState.YourTurn))
         assertEquals(Ui.desk_ask_question.text(), question.text)
-        assertEquals(RowLine.Tone.Quiet, rowLine(null, session(SessionState.Working, activity = "Bash: ls")).tone)
-        assertEquals("Bash: ls", rowLine(null, session(SessionState.Working, activity = "Bash: ls")).text)
+        assertEquals(RowLine.Tone.Quiet, rowLine(null, session(ChatState.Busy, activity = "Bash: ls")).tone)
+        assertEquals("Bash: ls", rowLine(null, session(ChatState.Busy, activity = "Bash: ls")).text)
     }
 
     @Test fun aRowHasAChipOnlyForWhatItsGroupDoesntSay() {
-        assertFalse(rowHasChip(session(SessionState.Working), null))
-        assertFalse(rowHasChip(session(SessionState.NeedsYou), null))
-        assertFalse(rowHasChip(session(SessionState.Idle), null))
-        assertTrue(rowHasChip(session(SessionState.Idle, phase = Phase.Ended), null))
-        assertTrue(rowHasChip(session(SessionState.Idle, phase = Phase.Error), null))
-        assertTrue(rowHasChip(session(SessionState.Idle), com.prudnikweb.hypernova.data.Blocked("limit", "Limit reached")))
+        assertFalse(rowHasChip(session(ChatState.Busy), null))
+        assertFalse(rowHasChip(session(ChatState.YourTurn), null))
+        assertFalse(rowHasChip(session(ChatState.Resting), null))
+        assertTrue(rowHasChip(session(ChatState.Resting, phase = ChatStage.Over), null))
+        assertTrue(rowHasChip(session(ChatState.Resting, phase = ChatStage.Broke), null))
+        assertTrue(rowHasChip(session(ChatState.Resting), com.prudnikweb.hypernova.data.Blocked("limit", "Limit reached")))
     }
 
     private fun fact(facts: List<Fact>, label: Ui) = facts.firstOrNull { it.label == label.text() }?.value
 
     @Test fun theFactsAreTheSessionsOwn() {
         val now = 1_800_000_000_000L
-        val s = session(SessionState.Working).copy(
-            cwd = "/home/me/proj", model = "claude-opus-5-5", mode = "acceptEdits", origin = "this_app",
-            createdAt = now - 3_600_000 * 2 - 60_000 * 5, updatedAt = now - 120_000, turnStartedAt = now - 300_000, agentsRunning = 2, queued = 1, contextPct = 44.4f,
+        val s = session(ChatState.Busy).copy(
+            workFolder = "/home/me/proj", llm = "claude-opus-5-5", permissionLevel = "acceptEdits", startedIn = "this_app",
+            madeTime = now - 3_600_000 * 2 - 60_000 * 5, touchedTime = now - 120_000, turnStartedAt = now - 300_000, busyWorkerCount = 2, waitingCount = 1, contextUsedPercent = 44.4f,
         )
         val f = factsOf(s, now, zone)
         assertEquals("/home/me/proj", fact(f, Ui.session_sheet_folder))
@@ -228,7 +228,7 @@ class CardsTest {
     }
 
     @Test fun whatIsntKnownIsLeftOut() {
-        val f = factsOf(session(SessionState.Idle).copy(updatedAt = 0L), 1_000L, zone)
+        val f = factsOf(session(ChatState.Resting).copy(touchedTime = 0L), 1_000L, zone)
         for (u in listOf(Ui.session_sheet_folder, Ui.session_sheet_started, Ui.session_sheet_running_for, Ui.session_sheet_this_turn, Ui.session_sheet_last_activity, Ui.session_sheet_agents, Ui.queued_label, Ui.st_top_bar_context)) {
             assertNull(u.name, fact(f, u))
         }
@@ -236,7 +236,7 @@ class CardsTest {
 
     @Test fun anEndedSessionRanAndHasNoTurn() {
         val now = 1_800_000_000_000L
-        val s = session(SessionState.Idle, phase = Phase.Ended).copy(createdAt = now - 600_000, updatedAt = now - 60_000, turnStartedAt = now - 100_000, agentsRunning = 3)
+        val s = session(ChatState.Resting, phase = ChatStage.Over).copy(madeTime = now - 600_000, touchedTime = now - 60_000, turnStartedAt = now - 100_000, busyWorkerCount = 3)
         val f = factsOf(s, now, zone)
         assertEquals("9:00", fact(f, Ui.session_sheet_ran_for))
         assertNull(fact(f, Ui.session_sheet_running_for))
