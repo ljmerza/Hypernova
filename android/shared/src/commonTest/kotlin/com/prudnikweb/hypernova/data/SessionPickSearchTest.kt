@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SessionPickSearchTest {
-    private fun p(path: String, at: Long? = null, name: String = path.trimEnd('/').substringAfterLast('/')) = Project(path, name, at, 0)
+    private fun p(path: String, at: Long? = null, name: String = path.trimEnd('/').substringAfterLast('/')) = Workspace(path, name, at, 0)
 
-    private fun names(ps: List<Project>, q: String) = ProjectPick.search(ps, q).map { it.name }
+    private fun names(ps: List<Workspace>, q: String) = WorkspacePick.seek(ps, q).map { it.name }
 
     private val all = listOf(
         p("/Users/me/Programming/hypernova", 10),
@@ -17,12 +17,12 @@ class SessionPickSearchTest {
     )
 
     @Test fun emptyOrBlankQuery() {
-        assertEquals(emptyList<Project>(), ProjectPick.search(all, ""))
-        assertEquals(emptyList<Project>(), ProjectPick.search(all, "   \t "))
+        assertEquals(emptyList<Workspace>(), WorkspacePick.seek(all, ""))
+        assertEquals(emptyList<Workspace>(), WorkspacePick.seek(all, "   \t "))
     }
 
     @Test fun noProjects() {
-        assertEquals(emptyList<Project>(), ProjectPick.search(emptyList(), "x"))
+        assertEquals(emptyList<Workspace>(), WorkspacePick.seek(emptyList(), "x"))
     }
 
     @Test fun everyWordMustMatch() {
