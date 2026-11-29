@@ -4,36 +4,36 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** PrefsQueueStore keeps the list in Prefs under its key. */
+/** PrefsOutboxStore keeps the list in Prefs under its key. */
 class WaitingQueuePrefsStoreTest : WaitingQueueBaseTest() {
 
     @Test fun defaultKeyIsOfflineQueue() {
         val prefs = MemPrefs()
-        val s = PrefsQueueStore(prefs)
-        assertNull(s.read())
-        s.write("[1]")
+        val s = PrefsOutboxStore(prefs)
+        assertNull(s.load())
+        s.store("[1]")
         assertEquals(mapOf("offlineQueue" to "[1]"), prefs.all)
         assertEquals(1, prefs.applies)
-        assertEquals("[1]", s.read())
+        assertEquals("[1]", s.load())
     }
 
     @Test fun ownKey() {
         val prefs = MemPrefs()
         prefs.map["offlineQueue"] = "other"
-        val s = PrefsQueueStore(prefs, "offlineQueue:server2")
-        assertNull(s.read())
-        s.write("[]")
+        val s = PrefsOutboxStore(prefs, "offlineQueue:server2")
+        assertNull(s.load())
+        s.store("[]")
         assertEquals("[]", prefs.getString("offlineQueue:server2", null))
         assertEquals("other", prefs.getString("offlineQueue", null))
-        assertEquals("[]", s.read())
+        assertEquals("[]", s.load())
     }
 
     @Test fun queueOverPrefsSurvivesRestart() {
         val prefs = MemPrefs()
-        val q = OfflineQueue(PrefsQueueStore(prefs, "k"), clock)
-        q.add("s1", "a", listOf(file()), id = "a")
-        q.add("s2", "b", emptyList(), mode = "plan", id = "b")
-        assertEquals(q.all, OfflineQueue(PrefsQueueStore(prefs, "k"), clock).all)
-        assertEquals(OfflineQueue.json(q.all), prefs.getString("k", null))
+        val q = Outbox(PrefsOutboxStore(prefs, "k"), clock)
+        q.put("s1", "a", listOf(file()), id = "a")
+        q.put("s2", "b", emptyList(), mode = "plan", id = "b")
+        assertEquals(q.everything, Outbox(PrefsOutboxStore(prefs, "k"), clock).everything)
+        assertEquals(Outbox.pack(q.everything), prefs.getString("k", null))
     }
 }

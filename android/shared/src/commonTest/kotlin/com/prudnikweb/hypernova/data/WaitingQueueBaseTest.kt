@@ -3,11 +3,11 @@ package com.prudnikweb.hypernova.data
 /** Shared fixtures for the WaitingQueue tests: an in-memory store, a fake clock, and a small in-memory Prefs. */
 abstract class WaitingQueueBaseTest {
 
-    /** A [QueueStore] in memory that counts its writes. */
-    protected class MemStore(var text: String? = null) : QueueStore {
+    /** A [OutboxStore] in memory that counts its writes. */
+    protected class MemStore(var text: String? = null) : OutboxStore {
         var writes = 0
-        override fun read(): String? = text
-        override fun write(json: String) {
+        override fun load(): String? = text
+        override fun store(json: String) {
             text = json
             writes++
         }
@@ -52,21 +52,21 @@ abstract class WaitingQueueBaseTest {
     protected val store = MemStore()
     protected val clock = FakeClock()
 
-    protected fun queue(s: MemStore = store): OfflineQueue = OfflineQueue(s, clock)
+    protected fun queue(s: MemStore = store): Outbox = Outbox(s, clock)
 
     /** Adds a prompt, moving the clock on by 10 first so each has its own time. */
-    protected fun OfflineQueue.put(
+    protected fun Outbox.putTicked(
         session: String,
         text: String,
-        files: List<Attachment> = emptyList(),
+        files: List<Enclosure> = emptyList(),
         id: String,
-    ): Waiting {
+    ): Pending {
         clock.now += 10
-        return add(session, text, files, id = id)
+        return put(session, text, files, id = id)
     }
 
     protected fun file(path: String = "/up/a.png", name: String = "a.png", mime: String? = "image/png", size: Long = 42L) =
-        Attachment(path, name, mime, size)
+        Enclosure(path, name, mime, size)
 
-    protected fun ids(list: List<Waiting>): List<String> = list.map { it.id }
+    protected fun ids(list: List<Pending>): List<String> = list.map { it.ref }
 }

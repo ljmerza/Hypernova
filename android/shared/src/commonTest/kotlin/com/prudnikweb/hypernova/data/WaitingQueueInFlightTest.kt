@@ -8,81 +8,81 @@ import org.junit.Test
 /** A prompt being sent right now. */
 class WaitingQueueInFlightTest : WaitingQueueBaseTest() {
 
-    private fun three(): OfflineQueue = queue().apply {
-        put("s1", "a", id = "a"); put("s1", "b", id = "b"); put("s1", "c", id = "c")
+    private fun three(): Outbox = queue().apply {
+        putTicked("s1", "a", id = "a"); putTicked("s1", "b", id = "b"); putTicked("s1", "c", id = "c")
     }
 
     @Test fun hiddenFromOfButInAllAndGet() {
         val q = three()
-        assertTrue(q.sending("b"))
-        assertEquals(listOf("a", "c"), ids(q.of("s1")))
-        assertEquals(listOf("a", "b", "c"), ids(q.all))
-        assertEquals("b", q.get("b")!!.text)
+        assertTrue(q.delivering("b"))
+        assertEquals(listOf("a", "c"), ids(q.forChat("s1")))
+        assertEquals(listOf("a", "b", "c"), ids(q.everything))
+        assertEquals("b", q.get("b")!!.content)
     }
 
     @Test fun countedByCount() {
         val q = three()
-        q.sending("a")
-        assertEquals(3, q.count("s1"))
+        q.delivering("a")
+        assertEquals(3, q.sizeFor("s1"))
     }
 
     @Test fun notInOrphans() {
         val q = three()
-        q.markEnded("a"); q.markEnded("b")
-        q.sending("a")
-        assertEquals(listOf("b"), ids(q.orphans()))
-        q.failed("a")
-        assertEquals(listOf("a", "b"), ids(q.orphans()))
+        q.markOver("a"); q.markOver("b")
+        q.delivering("a")
+        assertEquals(listOf("b"), ids(q.strays()))
+        q.broke("a")
+        assertEquals(listOf("a", "b"), ids(q.strays()))
     }
 
     @Test fun cannotBeEditedPutIntoEditingOrRemoved() {
         val q = three()
-        q.sending("a")
+        q.delivering("a")
         val writes = store.writes
-        assertFalse(q.edit("a", "new"))
+        assertFalse(q.reword("a", "new"))
         assertFalse(q.startEditing("a"))
-        assertFalse(q.remove("a"))
+        assertFalse(q.drop("a"))
         assertEquals(writes, store.writes)
-        assertEquals(q.get("a"), Waiting("a", "s1", "a", emptyList(), q.get("a")!!.at))
+        assertEquals(q.get("a"), Pending("a", "s1", "a", emptyList(), q.get("a")!!.moment))
     }
 
     @Test fun failedPutsItBackWhereItWas() {
         val q = three()
-        q.sending("b")
-        q.failed("b")
-        assertEquals(listOf("a", "b", "c"), ids(q.of("s1")))
-        assertEquals(listOf("a", "b", "c"), ids(q.all))
+        q.delivering("b")
+        q.broke("b")
+        assertEquals(listOf("a", "b", "c"), ids(q.forChat("s1")))
+        assertEquals(listOf("a", "b", "c"), ids(q.everything))
         assertTrue(q.startEditing("b"))
     }
 
     @Test fun sentRemovesAndWrites() {
         val q = three()
-        q.sending("a")
+        q.delivering("a")
         val writes = store.writes
-        q.sent("a")
-        assertEquals(listOf("b", "c"), ids(q.all))
+        q.delivered("a")
+        assertEquals(listOf("b", "c"), ids(q.everything))
         assertEquals(null, q.get("a"))
         assertEquals(writes + 1, store.writes)
-        assertEquals(listOf("b", "c"), ids(OfflineQueue.parse(store.text)))
+        assertEquals(listOf("b", "c"), ids(Outbox.unpack(store.text)))
         // No longer in flight: sending it again is refused because it's gone.
-        assertFalse(q.sending("a"))
+        assertFalse(q.delivering("a"))
     }
 
     @Test fun secondSendingIsFalse() {
         val q = three()
-        assertTrue(q.sending("a"))
-        val v = q.version
-        assertFalse(q.sending("a"))
-        assertEquals(v, q.version)
+        assertTrue(q.delivering("a"))
+        val v = q.layoutNo
+        assertFalse(q.delivering("a"))
+        assertEquals(v, q.layoutNo)
     }
 
     @Test fun nothingInFlightInANewQueue() {
         val q = three()
-        q.sending("a"); q.sending("b")
+        q.delivering("a"); q.delivering("b")
         val q2 = queue()
-        assertEquals(listOf("a", "b", "c"), ids(q2.of("s1")))
-        assertEquals(listOf("a"), ids(q2.due()))
-        assertTrue(q2.sending("a"))
-        assertTrue(q2.remove("b"))
+        assertEquals(listOf("a", "b", "c"), ids(q2.forChat("s1")))
+        assertEquals(listOf("a"), ids(q2.ready()))
+        assertTrue(q2.delivering("a"))
+        assertTrue(q2.drop("b"))
     }
 }

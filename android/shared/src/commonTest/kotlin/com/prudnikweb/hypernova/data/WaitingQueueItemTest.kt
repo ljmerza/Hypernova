@@ -3,53 +3,53 @@ package com.prudnikweb.hypernova.data
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Waiting.item(): the prompt as the chat draws it. */
+/** Pending.post(): the prompt as the chat draws it. */
 class WaitingQueueItemTest : WaitingQueueBaseTest() {
 
-    private val w = Waiting("id9", "s1", "hello", listOf(file()), 1234, cwd = "/c", mode = "plan")
+    private val w = Pending("id9", "s1", "hello", listOf(file()), 1234, workFolder = "/c", permissionLevel = "plan")
 
     @Test fun waitingPrompt() {
         assertEquals(
-            Item.User(
-                key = "waiting:id9", text = "hello", status = SendStatus.WaitingMac, files = listOf(file()),
-                sentAt = 1234, waitingId = "id9", editing = false,
+            Post.Mine(
+                rowId = "waiting:id9", content = "hello", delivery = Delivery.AwaitingComputer, documents = listOf(file()),
+                deliveredAt = 1234, pendingId = "id9", editing = false,
             ),
-            w.item(),
+            w.post(),
         )
-        assertEquals(true, w.item().waiting)
+        assertEquals(true, w.post().pending)
     }
 
     @Test fun endedPrompt() {
-        val i = w.copy(ended = true).item()
-        assertEquals(SendStatus.SessionGone, i.status)
-        assertEquals("waiting:id9", i.key)
-        assertEquals(true, i.waiting)
+        val i = w.copy(over = true).post()
+        assertEquals(Delivery.ChatGone, i.delivery)
+        assertEquals("waiting:id9", i.rowId)
+        assertEquals(true, i.pending)
     }
 
     @Test fun editedPrompt() {
-        val i = w.copy(editing = true, text = "changed").item()
+        val i = w.copy(editing = true, content = "changed").post()
         assertEquals(true, i.editing)
-        assertEquals("changed", i.text)
-        assertEquals(SendStatus.WaitingMac, i.status)
+        assertEquals("changed", i.content)
+        assertEquals(Delivery.AwaitingComputer, i.delivery)
     }
 
     @Test fun keyAndDefaults() {
-        val i = Waiting("abc", "s", "t", emptyList(), 0).item()
-        assertEquals("waiting:abc", i.key)
-        assertEquals(null, i.command)
-        assertEquals(emptyList<String>(), i.output)
+        val i = Pending("abc", "s", "t", emptyList(), 0).post()
+        assertEquals("waiting:abc", i.rowId)
+        assertEquals(null, i.invocation)
+        assertEquals(emptyList<String>(), i.printout)
         assertEquals(null, i.heldId)
         assertEquals(null, i.queueId)
-        assertEquals("abc", i.waitingId)
+        assertEquals("abc", i.pendingId)
     }
 
     @Test fun fromTheQueue() {
         val q = queue()
         clock.now = 99
-        q.add("s1", " hi ", emptyList(), id = "q1")
+        q.put("s1", " hi ", emptyList(), id = "q1")
         assertEquals(
-            Item.User(key = "waiting:q1", text = "hi", status = SendStatus.WaitingMac, sentAt = 99, waitingId = "q1"),
-            q.of("s1").single().item(),
+            Post.Mine(rowId = "waiting:q1", content = "hi", delivery = Delivery.AwaitingComputer, deliveredAt = 99, pendingId = "q1"),
+            q.forChat("s1").single().post(),
         )
     }
 }

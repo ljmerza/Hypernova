@@ -13,259 +13,259 @@ import java.util.UUID
 class WaitingQueueMembersTest : WaitingQueueBaseTest() {
 
     /** Asserts [block] neither wrote the store nor moved version nor changed the list. */
-    private fun OfflineQueue.unchanged(block: () -> Unit) {
+    private fun Outbox.unchanged(block: () -> Unit) {
         val writes = store.writes
-        val v = version
-        val before = all
+        val v = layoutNo
+        val before = everything
         block()
         assertEquals("store written", writes, store.writes)
-        assertEquals("version moved", v, version)
-        assertEquals(before, all)
+        assertEquals("version moved", v, layoutNo)
+        assertEquals(before, everything)
     }
 
     @Test fun startsEmptyOverEmptyStore() {
         val q = queue()
-        assertEquals(emptyList<Waiting>(), q.all)
+        assertEquals(emptyList<Pending>(), q.everything)
         assertEquals(0, store.writes)
     }
 
     @Test fun addPutsAtEndTrimsStampsAndWrites() {
         val q = queue()
         clock.now = 500
-        val a = q.add("s1", "  hello \n", listOf(file()), cwd = "/w", mode = "plan", id = "a")
-        assertEquals(Waiting("a", "s1", "hello", listOf(file()), 500, "/w", "plan", ended = false, editing = false), a)
+        val a = q.put("s1", "  hello \n", listOf(file()), cwd = "/w", mode = "plan", id = "a")
+        assertEquals(Pending("a", "s1", "hello", listOf(file()), 500, "/w", "plan", over = false, editing = false), a)
         clock.now = 600
-        val b = q.add("s2", "second", emptyList())
-        assertEquals(listOf(a, b), q.all)
-        assertEquals(600, b.at)
-        assertNull(b.cwd); assertNull(b.mode); assertFalse(b.ended); assertFalse(b.editing)
+        val b = q.put("s2", "second", emptyList())
+        assertEquals(listOf(a, b), q.everything)
+        assertEquals(600, b.moment)
+        assertNull(b.workFolder); assertNull(b.permissionLevel); assertFalse(b.over); assertFalse(b.editing)
         assertEquals(2, store.writes)
-        assertEquals(q.all, OfflineQueue.parse(store.text))
+        assertEquals(q.everything, Outbox.unpack(store.text))
     }
 
     @Test fun addWithoutIdGivesRandomUuids() {
         val q = queue()
-        val a = q.add("s1", "x", emptyList())
-        val b = q.add("s1", "y", emptyList())
-        assertEquals(a.id, UUID.fromString(a.id).toString())
-        assertNotEquals(a.id, b.id)
+        val a = q.put("s1", "x", emptyList())
+        val b = q.put("s1", "y", emptyList())
+        assertEquals(a.ref, UUID.fromString(a.ref).toString())
+        assertNotEquals(a.ref, b.ref)
     }
 
     @Test fun addWithExistingIdIsTheSameSend() {
         val q = queue()
-        val a = q.put("s1", "x", id = "a")
-        q.unchanged { assertSame(a, q.add("s2", "other", emptyList(), id = "a")) }
+        val a = q.putTicked("s1", "x", id = "a")
+        q.unchanged { assertSame(a, q.put("s2", "other", emptyList(), id = "a")) }
     }
 
     @Test fun allKeepsOrderAndIncludesInFlight() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s2", "b", id = "b"); q.put("s1", "c", id = "c")
-        q.sending("b")
-        assertEquals(listOf("a", "b", "c"), ids(q.all))
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s2", "b", id = "b"); q.putTicked("s1", "c", id = "c")
+        q.delivering("b")
+        assertEquals(listOf("a", "b", "c"), ids(q.everything))
     }
 
     @Test fun ofIsThatSessionInOrderWithEndedWithoutInFlight() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s2", "b", id = "b"); q.put("s1", "c", id = "c"); q.put("s1", "d", id = "d")
-        q.markEnded("c")
-        q.sending("a")
-        assertEquals(listOf("c", "d"), ids(q.of("s1")))
-        assertEquals(listOf("b"), ids(q.of("s2")))
-        assertEquals(emptyList<Waiting>(), q.of("nope"))
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s2", "b", id = "b"); q.putTicked("s1", "c", id = "c"); q.putTicked("s1", "d", id = "d")
+        q.markOver("c")
+        q.delivering("a")
+        assertEquals(listOf("c", "d"), ids(q.forChat("s1")))
+        assertEquals(listOf("b"), ids(q.forChat("s2")))
+        assertEquals(emptyList<Pending>(), q.forChat("nope"))
     }
 
     @Test fun countSkipsEndedButCountsInFlight() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s1", "b", id = "b"); q.put("s1", "c", id = "c"); q.put("s2", "d", id = "d")
-        q.markEnded("b")
-        q.sending("a")
-        assertEquals(2, q.count("s1"))
-        assertEquals(1, q.count("s2"))
-        assertEquals(0, q.count("none"))
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s1", "b", id = "b"); q.putTicked("s1", "c", id = "c"); q.putTicked("s2", "d", id = "d")
+        q.markOver("b")
+        q.delivering("a")
+        assertEquals(2, q.sizeFor("s1"))
+        assertEquals(1, q.sizeFor("s2"))
+        assertEquals(0, q.sizeFor("none"))
     }
 
     @Test fun orphansAreEndedNotInFlightInOrder() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s2", "b", id = "b"); q.put("s3", "c", id = "c"); q.put("s4", "d", id = "d")
-        listOf("a", "c", "d").forEach { q.markEnded(it) }
-        q.sending("c")
-        assertEquals(listOf("a", "d"), ids(q.orphans()))
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s2", "b", id = "b"); q.putTicked("s3", "c", id = "c"); q.putTicked("s4", "d", id = "d")
+        listOf("a", "c", "d").forEach { q.markOver(it) }
+        q.delivering("c")
+        assertEquals(listOf("a", "d"), ids(q.strays()))
     }
 
     @Test fun getFindsInFlightOrNot() {
         val q = queue()
-        val a = q.put("s1", "a", id = "a")
+        val a = q.putTicked("s1", "a", id = "a")
         assertEquals(a, q.get("a"))
-        q.sending("a")
+        q.delivering("a")
         assertEquals(a, q.get("a"))
         assertNull(q.get("zzz"))
     }
 
     @Test fun editChangesWordsOnlyAndStopsEditing() {
         val q = queue()
-        q.put("s1", "a", listOf(file()), id = "a"); q.put("s1", "b", id = "b")
+        q.putTicked("s1", "a", listOf(file()), id = "a"); q.putTicked("s1", "b", id = "b")
         q.startEditing("a")
         val before = q.get("a")!!
-        val writes = store.writes; val v = q.version
-        assertTrue(q.edit("a", "  new words  "))
-        assertEquals(before.copy(text = "new words", editing = false), q.get("a"))
-        assertEquals(listOf("a", "b"), ids(q.all))
+        val writes = store.writes; val v = q.layoutNo
+        assertTrue(q.reword("a", "  new words  "))
+        assertEquals(before.copy(content = "new words", editing = false), q.get("a"))
+        assertEquals(listOf("a", "b"), ids(q.everything))
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
-        assertEquals(q.all, OfflineQueue.parse(store.text))
+        assertTrue(q.layoutNo > v)
+        assertEquals(q.everything, Outbox.unpack(store.text))
     }
 
     @Test fun editMayDropWordsWhenAFileStays() {
         val q = queue()
-        q.put("s1", "a", listOf(file()), id = "a")
-        assertTrue(q.edit("a", "   "))
-        assertEquals("", q.get("a")!!.text)
-        assertEquals(listOf(file()), q.get("a")!!.files)
+        q.putTicked("s1", "a", listOf(file()), id = "a")
+        assertTrue(q.reword("a", "   "))
+        assertEquals("", q.get("a")!!.content)
+        assertEquals(listOf(file()), q.get("a")!!.documents)
     }
 
     @Test fun editWorksOnEnded() {
         val q = queue()
-        q.put("s1", "a", id = "a")
-        q.markEnded("a")
-        assertTrue(q.edit("a", "b"))
-        assertEquals("b", q.get("a")!!.text)
-        assertTrue(q.get("a")!!.ended)
+        q.putTicked("s1", "a", id = "a")
+        q.markOver("a")
+        assertTrue(q.reword("a", "b"))
+        assertEquals("b", q.get("a")!!.content)
+        assertTrue(q.get("a")!!.over)
     }
 
     @Test fun editRefusals() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s1", "b", id = "b")
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s1", "b", id = "b")
         q.startEditing("a")
-        q.unchanged { assertFalse(q.edit("missing", "x")) }
-        q.unchanged { assertFalse(q.edit("a", " \t\n")) }
+        q.unchanged { assertFalse(q.reword("missing", "x")) }
+        q.unchanged { assertFalse(q.reword("a", " \t\n")) }
         assertTrue(q.get("a")!!.editing)
-        q.sending("b")
-        q.unchanged { assertFalse(q.edit("b", "x")) }
+        q.delivering("b")
+        q.unchanged { assertFalse(q.reword("b", "x")) }
     }
 
     @Test fun startEditing() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s1", "b", id = "b")
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s1", "b", id = "b")
         assertTrue(q.startEditing("a"))
         assertTrue(q.get("a")!!.editing)
         assertEquals(1, store.writes - 2)
         q.unchanged { assertTrue(q.startEditing("a")) }
         q.unchanged { assertFalse(q.startEditing("missing")) }
-        q.sending("b")
+        q.delivering("b")
         q.unchanged { assertFalse(q.startEditing("b")) }
         assertFalse(q.get("b")!!.editing)
     }
 
     @Test fun stopEditing() {
         val q = queue()
-        q.put("s1", "a", id = "a")
+        q.putTicked("s1", "a", id = "a")
         q.startEditing("a")
-        val writes = store.writes; val v = q.version
+        val writes = store.writes; val v = q.layoutNo
         q.stopEditing("a")
         assertFalse(q.get("a")!!.editing)
-        assertEquals("a", q.get("a")!!.text)
+        assertEquals("a", q.get("a")!!.content)
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
+        assertTrue(q.layoutNo > v)
         q.unchanged { q.stopEditing("a") }
         q.unchanged { q.stopEditing("missing") }
     }
 
     @Test fun remove() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s1", "b", id = "b"); q.put("s1", "c", id = "c")
-        val writes = store.writes; val v = q.version
-        assertTrue(q.remove("b"))
-        assertEquals(listOf("a", "c"), ids(q.all))
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s1", "b", id = "b"); q.putTicked("s1", "c", id = "c")
+        val writes = store.writes; val v = q.layoutNo
+        assertTrue(q.drop("b"))
+        assertEquals(listOf("a", "c"), ids(q.everything))
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
-        assertEquals(q.all, OfflineQueue.parse(store.text))
-        q.unchanged { assertFalse(q.remove("b")) }
-        q.sending("a")
-        q.unchanged { assertFalse(q.remove("a")) }
+        assertTrue(q.layoutNo > v)
+        assertEquals(q.everything, Outbox.unpack(store.text))
+        q.unchanged { assertFalse(q.drop("b")) }
+        q.delivering("a")
+        q.unchanged { assertFalse(q.drop("a")) }
     }
 
     @Test fun dropFiles() {
         val q = queue()
-        q.put("s1", "words", listOf(file(), file("/up/b")), id = "a")
-        val writes = store.writes; val v = q.version
-        q.dropFiles("a")
-        assertEquals(emptyList<Attachment>(), q.get("a")!!.files)
-        assertEquals("words", q.get("a")!!.text)
+        q.putTicked("s1", "words", listOf(file(), file("/up/b")), id = "a")
+        val writes = store.writes; val v = q.layoutNo
+        q.dropDocuments("a")
+        assertEquals(emptyList<Enclosure>(), q.get("a")!!.documents)
+        assertEquals("words", q.get("a")!!.content)
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
-        q.unchanged { q.dropFiles("a") }
-        q.unchanged { q.dropFiles("missing") }
+        assertTrue(q.layoutNo > v)
+        q.unchanged { q.dropDocuments("a") }
+        q.unchanged { q.dropDocuments("missing") }
     }
 
     @Test fun markEnded() {
         val q = queue()
-        q.put("s1", "a", id = "a")
-        val writes = store.writes; val v = q.version
-        q.markEnded("a")
-        assertTrue(q.get("a")!!.ended)
+        q.putTicked("s1", "a", id = "a")
+        val writes = store.writes; val v = q.layoutNo
+        q.markOver("a")
+        assertTrue(q.get("a")!!.over)
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
-        q.unchanged { q.markEnded("a") }
-        q.unchanged { q.markEnded("missing") }
+        assertTrue(q.layoutNo > v)
+        q.unchanged { q.markOver("a") }
+        q.unchanged { q.markOver("missing") }
     }
 
     @Test fun movedRenamesInPlace() {
         val q = queue()
-        q.put("old", "a", id = "a"); q.put("s2", "b", id = "b"); q.put("old", "c", id = "c")
-        val writes = store.writes; val v = q.version
+        q.putTicked("old", "a", id = "a"); q.putTicked("s2", "b", id = "b"); q.putTicked("old", "c", id = "c")
+        val writes = store.writes; val v = q.layoutNo
         q.moved("old", "new")
-        assertEquals(listOf("new", "s2", "new"), q.all.map { it.sessionId })
-        assertEquals(listOf("a", "b", "c"), ids(q.all))
-        assertEquals(listOf("a", "c"), ids(q.of("new")))
-        assertEquals(emptyList<Waiting>(), q.of("old"))
+        assertEquals(listOf("new", "s2", "new"), q.everything.map { it.chatId })
+        assertEquals(listOf("a", "b", "c"), ids(q.everything))
+        assertEquals(listOf("a", "c"), ids(q.forChat("new")))
+        assertEquals(emptyList<Pending>(), q.forChat("old"))
         assertEquals(writes + 1, store.writes)
-        assertTrue(q.version > v)
-        assertEquals(q.all, OfflineQueue.parse(store.text))
+        assertTrue(q.layoutNo > v)
+        assertEquals(q.everything, Outbox.unpack(store.text))
     }
 
     @Test fun movedWithNoMatchChangesNothing() {
         val q = queue()
-        q.put("s1", "a", id = "a")
+        q.putTicked("s1", "a", id = "a")
         q.unchanged { q.moved("nope", "s9") }
         q.unchanged { q.moved("s1", "s1") }
     }
 
     @Test fun dueChangesNothing() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s2", "b", id = "b")
-        q.unchanged { q.due() }
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s2", "b", id = "b")
+        q.unchanged { q.ready() }
     }
 
     @Test fun sendingSentFailed() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s1", "b", id = "b")
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s1", "b", id = "b")
         val writes = store.writes
-        assertTrue(q.sending("a"))
+        assertTrue(q.delivering("a"))
         assertEquals("in flight is not written", writes, store.writes)
-        q.failed("a")
+        q.broke("a")
         assertEquals(writes, store.writes)
-        assertEquals(listOf("a", "b"), ids(q.all))
-        assertTrue(q.sending("a"))
-        q.sent("a")
-        assertEquals(listOf("b"), ids(q.all))
+        assertEquals(listOf("a", "b"), ids(q.everything))
+        assertTrue(q.delivering("a"))
+        q.delivered("a")
+        assertEquals(listOf("b"), ids(q.everything))
         assertEquals(writes + 1, store.writes)
     }
 
     @Test fun sendingRefusals() {
         val q = queue()
-        q.put("s1", "a", id = "a"); q.put("s2", "b", id = "b")
-        q.unchanged { assertFalse(q.sending("missing")) }
+        q.putTicked("s1", "a", id = "a"); q.putTicked("s2", "b", id = "b")
+        q.unchanged { assertFalse(q.delivering("missing")) }
         q.startEditing("a")
-        q.unchanged { assertFalse(q.sending("a")) }
-        assertTrue(q.sending("b"))
-        q.unchanged { assertFalse(q.sending("b")) }
+        q.unchanged { assertFalse(q.delivering("a")) }
+        assertTrue(q.delivering("b"))
+        q.unchanged { assertFalse(q.delivering("b")) }
     }
 
     @Test fun failedOrSentOfNothingChangesNothing() {
         val q = queue()
-        q.put("s1", "a", id = "a")
-        q.unchanged { q.failed("a") }
-        q.unchanged { q.failed("missing") }
-        q.unchanged { q.sent("missing") }
+        q.putTicked("s1", "a", id = "a")
+        q.unchanged { q.broke("a") }
+        q.unchanged { q.broke("missing") }
+        q.unchanged { q.delivered("missing") }
     }
 }
