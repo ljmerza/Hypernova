@@ -20,16 +20,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.changes.ChangeList
-import com.prudnikweb.hypernova.data.ChatRepo
+import com.prudnikweb.hypernova.data.ChatCalls
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.ModelWeeks
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.LlmWeeks
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
@@ -53,25 +53,25 @@ private const val ABOUT = "≈"
 
 // ─── Part 1: the rules ──────────────────────────────────────────────────────
 
-internal fun builtIn(hub: Hub, session: Session): Boolean {
-    val id = session.providerId ?: "anthropic"
-    val provider = hub.providers.firstOrNull { it.id == id }
-    if (provider != null) return provider.builtIn
-    return session.providerId == null || session.providerId == "anthropic"
+internal fun builtIn(hub: Station, session: Chat): Boolean {
+    val id = session.backendRef ?: "anthropic"
+    val provider = hub.backends.firstOrNull { it.ref == id }
+    if (provider != null) return provider.shipped
+    return session.backendRef == null || session.backendRef == "anthropic"
 }
 
-internal fun planShown(hub: Hub, session: Session): Boolean =
-    builtIn(hub, session) && hub.usage.known && !hub.usage.stale
+internal fun planShown(hub: Station, session: Chat): Boolean =
+    builtIn(hub, session) && hub.allowance.heard && !hub.allowance.old
 
-internal fun stripModel(usage: SessionUsage, sessionModel: String, unknown: String): String {
-    val own = usage.modelName ?: usage.model ?: return sessionModel
-    return if (sessionModel == unknown || usage.model == null || ModelNames.same(usage.model, sessionModel)) own else sessionModel
+internal fun stripModel(usage: ChatSpend, sessionModel: String, unknown: String): String {
+    val own = usage.modelCaption ?: usage.llm ?: return sessionModel
+    return if (sessionModel == unknown || usage.llm == null || LlmNames.alike(usage.llm, sessionModel)) own else sessionModel
 }
 
-internal fun modelId(u: SessionUsage?, sessionModel: String, unknown: String): String? {
+internal fun modelId(u: ChatSpend?, sessionModel: String, unknown: String): String? {
     val name = if (u == null) sessionModel else stripModel(u, sessionModel, unknown)
-    val candidate = if (name == sessionModel) sessionModel else (u?.model ?: sessionModel)
-    return if (ModelNames.chip(candidate) != candidate) candidate else null
+    val candidate = if (name == sessionModel) sessionModel else (u?.llm ?: sessionModel)
+    return if (LlmNames.short(candidate) != candidate) candidate else null
 }
 
 internal fun ringColor(pct: Int?): Color = when {
@@ -87,23 +87,23 @@ internal fun money(usd: Double): String = when {
     else -> "$" + String.format(Locale.ENGLISH, "%,.0f", usd)
 }
 
-internal fun costWords(u: SessionUsage): String {
-    val m = money(u.costUsd ?: 0.0)
-    return if (u.costExact) m else ABOUT + m
+internal fun costWords(u: ChatSpend): String {
+    val m = money(u.dollars ?: 0.0)
+    return if (u.preciseCost) m else ABOUT + m
 }
 
 // ─── The session's usage ────────────────────────────────────────────────────
 
 @Composable
-internal fun rememberSessionUsage(sessionId: String, key: String): SessionUsage? {
-    var value by remember(sessionId) { mutableStateOf<SessionUsage?>(null) }
+internal fun rememberSessionUsage(sessionId: String, key: String): ChatSpend? {
+    var value by remember(sessionId) { mutableStateOf<ChatSpend?>(null) }
     val keyNow = rememberUpdatedState(key)
     LaunchedEffect(sessionId) {
         var latest = 0
         suspend fun ask() {
             val mine = ++latest
             val answer = try {
-                ChatRepo.usage(sessionId)
+                ChatCalls.spend(sessionId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,13 +133,13 @@ internal fun rememberSessionUsage(sessionId: String, key: String): SessionUsage?
 // ─── The strip's git item ───────────────────────────────────────────────────
 
 @Composable
-internal fun rememberTopBarGit(session: Session, edits: Int, linked: Boolean, load: suspend (String) -> Result<ChangeList>): SheetGit? {
+internal fun rememberTopBarGit(session: Chat, edits: Int, linked: Boolean, load: suspend (String) -> Result<ChangeList>): SheetGit? {
     val choice = TopBarPref.state().value
-    val on = TopBarItem.GIT in choice.items && session.cwd != null
-    val id = session.id
+    val on = TopBarItem.GIT in choice.items && session.workFolder != null
+    val id = session.ref
     var value by remember(id, on) { mutableStateOf<SheetGit?>(null) }
-    val inTurn = session.phase == Phase.Working || session.phase == Phase.Starting || session.phase == Phase.NeedsYou
-    val moment = rememberUpdatedState(GitMoment(inTurn, edits, session.updatedAt, linked))
+    val inTurn = session.stage == ChatStage.Busy || session.stage == ChatStage.Launching || session.stage == ChatStage.YourTurn
+    val moment = rememberUpdatedState(GitMoment(inTurn, edits, session.touchedTime, linked))
     val loadNow = rememberUpdatedState(load)
     LaunchedEffect(id, on) {
         if (!on) return@LaunchedEffect
@@ -202,7 +202,7 @@ internal class StripFacts(
     val five: UsageWindow,
     val seven: UsageWindow,
     val turnMs: Long,
-    val week: ModelWeek?,
+    val week: LlmWeek?,
     val weekWindow: UsageWindow?,
     /** The model's week's reset as a weekday and time, when it is more than about a day off; null nearer (a countdown). */
     val weekAt: String?,
@@ -210,27 +210,27 @@ internal class StripFacts(
 )
 
 @Composable
-internal fun rememberStripFacts(hub: Hub, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?, more: String): StripFacts {
+internal fun rememberStripFacts(hub: Station, session: Chat, usage: ChatSpend, agents: Int, git: SheetGit?, more: String): StripFacts {
     val res = wordsNow()
-    val u = hub.usage
+    val u = hub.allowance
     val choice = TopBarPref.state().value
-    val pct = usage.contextPct
-    val model = stripModel(usage, session.model, stringResource(Str.model_default))
+    val pct = usage.windowPercent
+    val model = stripModel(usage, session.llm, stringResource(Str.model_default))
     val plan = planShown(hub, session)
-    val week = if (plan && TopBarItem.MODEL_WEEK in choice.items) modelWeekOf(u.models, model) else null
-    val now = rememberCountdownNow(u.fiveHourResetAt, u.sevenDayResetAt, week?.resetsAt)
-    val ended = session.phase == Phase.Ended
+    val week = if (plan && TopBarItem.MODEL_WEEK in choice.items) modelWeekOf(u.perLlm, model) else null
+    val now = rememberCountdownNow(u.shortRefillTime, u.weeklyRefillTime, week?.refillTime)
+    val ended = session.stage == ChatStage.Over
     val facts = TopBarFacts(
         codex = session.codex,
         effort = session.effort,
-        tokens = usage.tokens,
+        tokens = usage.units,
         agents = agents,
         shells = if (ended) 0 else session.shellsRunning,
         turnStartedAt = session.turnStartedAt,
         ended = ended,
         plan = plan,
         fiveHour = u.fiveHourReported,
-        cost = usage.costUsd,
+        cost = usage.dollars,
         weekPace = weekPaceOf(session.codex, plan, u, hub.codex, now),
         git = git != null,
         modelWeek = week,
@@ -252,7 +252,7 @@ internal fun rememberStripFacts(hub: Hub, session: Session, usage: SessionUsage,
     val parts = choice.visible(facts, later)
     val five = UsageWindow.fiveHour(u, now)
     val seven = UsageWindow.sevenDay(u, now)
-    val mode = modeWords(session.mode)
+    val mode = modeWords(session.permissionLevel)
     val effort = if (facts.effortShown) claudeEffortTitle(session.effort) else null
     val turnMs = (later - session.turnStartedAt).coerceAtLeast(0L)
 
@@ -261,12 +261,12 @@ internal fun rememberStripFacts(hub: Hub, session: Session, usage: SessionUsage,
     var weekAt: String? = null
     var resetSaid: String? = null
     if (week != null) {
-        val trail = ModelWeeks.trail(week, now)
-        val reset = if (trail is ModelWeeks.Trail.None) 0L else (week.resetsAt ?: 0L)
-        weekWindow = UsageWindow.of(week.pct, reset, now, limited = week.full)
-        if (trail is ModelWeeks.Trail.On) {
-            weekAt = ModelWeeks.weekdayTime(trail.at, is24)
-            val (day, time) = ModelWeeks.weekdayTimeSaid(trail.at, is24)
+        val trail = LlmWeeks.tail(week, now)
+        val reset = if (trail is LlmWeeks.Tail.Blank) 0L else (week.refillTime ?: 0L)
+        weekWindow = UsageWindow.of(week.percentUsed, reset, now, limited = week.whole)
+        if (trail is LlmWeeks.Tail.At) {
+            weekAt = LlmWeeks.dayAndTime(trail.moment, is24)
+            val (day, time) = LlmWeeks.dayAndTimeSpoken(trail.moment, is24)
             resetSaid = res.getString(Str.usage_reset_day_at, day, time)
         }
     }
@@ -294,8 +294,8 @@ internal fun rememberStripFacts(hub: Hub, session: Session, usage: SessionUsage,
 private fun phrase(
     part: TopBarItem,
     res: Strings,
-    session: Session,
-    usage: SessionUsage,
+    session: Chat,
+    usage: ChatSpend,
     pct: Int?,
     mode: String,
     effort: String?,
@@ -306,13 +306,13 @@ private fun phrase(
     facts: TopBarFacts,
     turnMs: Long,
     git: SheetGit?,
-    week: ModelWeek?,
+    week: LlmWeek?,
     weekWindow: UsageWindow?,
     resetSaid: String?,
 ): String = when (part) {
     TopBarItem.CONTEXT -> when {
         pct == null -> res.getString(Str.chat_context_unknown_said, agentName(res, session.codex))
-        usage.contextExact -> res.getString(Str.chat_context_said, pct)
+        usage.windowExact -> res.getString(Str.chat_context_said, pct)
         else -> res.getString(Str.chat_context_about_said, pct)
     }
     TopBarItem.MODE -> res.getString(Str.meta_mode_said, mode)
@@ -320,9 +320,9 @@ private fun phrase(
     TopBarItem.FIVE_HOUR -> usageSaid(res, res.getString(Str.usage_name_five), five)
     TopBarItem.SEVEN_DAY -> usageSaid(res, res.getString(Str.usage_name_seven), seven)
     TopBarItem.MODEL -> res.getString(Str.meta_model_said, model)
-    TopBarItem.TOKENS -> res.getString(Str.chat_tokens_said, groupedCount(usage.tokens))
+    TopBarItem.TOKENS -> res.getString(Str.chat_tokens_said, groupedCount(usage.units))
     TopBarItem.COST -> res.getString(
-        if (usage.costExact) Str.top_bar_cost_said else Str.top_bar_cost_about_said,
+        if (usage.preciseCost) Str.top_bar_cost_said else Str.top_bar_cost_about_said,
         costWords(usage).removePrefix(ABOUT),
     )
     TopBarItem.AGENTS -> listOfNotNull(
@@ -345,6 +345,6 @@ private fun phrase(
         if (git.linesChanged) res.getQuantityString(Plural.top_bar_git_lines_said, git.add, git.add, git.del) else null,
     ).joinToString(" ")
     TopBarItem.MODEL_WEEK -> if (week != null && weekWindow != null) {
-        usageSaid(res, res.getString(Str.usage_name_model, week.label), weekWindow, resetSaid)
+        usageSaid(res, res.getString(Str.usage_name_model, week.caption), weekWindow, resetSaid)
     } else ""
 }
