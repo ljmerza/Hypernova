@@ -14,8 +14,8 @@ import org.junit.Test
  * and the new-session sheet's chips with the Effort chip among them.
  */
 class EffortTest {
-    private fun session(phase: Phase = Phase.Idle, agent: String = AgentKind.CLAUDE) =
-        Session("00", "s", "s", "p", SessionState.Idle, "claude-opus-5-5", "default", "", 0L, phase = phase, agent = agent)
+    private fun session(phase: ChatStage = ChatStage.Idle, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Idle, "claude-opus-5-5", "default", "", 0L, stage = phase, engine = agent)
 
     @Test fun theLevelsAreClaudeCodesLowestFirst() {
         assertEquals(listOf("low", "medium", "high", "xhigh", "max"), ClaudeEffort.LEVELS)
@@ -29,36 +29,36 @@ class EffortTest {
         assertNull(ClaudeEffort.known(""))
         assertNull(ClaudeEffort.known(null))
         // Before any session from here: the default.
-        assertNull(Remembered(null, null, emptyMap()).effort)
+        assertNull(LastChoices(null, null, emptyMap()).effort)
     }
 
     /** As the mode: an open Claude Code session the Mac can type into; never Codex's, never an ended one. */
     @Test fun theEffortChangesWhereTheModeDoesButNotForCodexOrEnded() {
         assertTrue(ClaudeEffort.changeable(session(), modeChangeable = true))
         assertFalse(ClaudeEffort.changeable(session(), modeChangeable = false))
-        assertFalse(ClaudeEffort.changeable(session(agent = AgentKind.CODEX), modeChangeable = true))
-        assertFalse(ClaudeEffort.changeable(session(phase = Phase.Ended), modeChangeable = true))
+        assertFalse(ClaudeEffort.changeable(session(agent = EngineKind.CODEX), modeChangeable = true))
+        assertFalse(ClaudeEffort.changeable(session(phase = ChatStage.Ended), modeChangeable = true))
     }
 
     /** The owner (2026-10-30): an effort is offered on the Claude subscription only, never on OpenRouter or a custom provider. */
     @Test fun theEffortIsOfferedOnTheSubscriptionOnly() {
-        fun provider(id: String, kind: String, builtIn: Boolean) = Provider(id, id, kind, null, false, ProviderModels(), builtIn)
+        fun provider(id: String, kind: String, builtIn: Boolean) = BackendInfo(id, id, kind, null, false, BackendLlms(), builtIn)
         assertTrue(ClaudeEffort.offered(null))
         assertTrue(ClaudeEffort.offered(provider("anthropic", "anthropic", builtIn = true)))
         assertFalse(ClaudeEffort.offered(provider("or1", "openrouter", builtIn = false)))
         assertFalse(ClaudeEffort.offered(provider("gw1", "custom", builtIn = false)))
         // The session sheet's Effort part: the same, and never Codex's.
         assertTrue(ClaudeEffort.shown(session()))
-        assertTrue(ClaudeEffort.shown(session().copy(providerId = "anthropic")))
-        assertFalse(ClaudeEffort.shown(session().copy(providerId = "or1")))
-        assertFalse(ClaudeEffort.shown(session(agent = AgentKind.CODEX)))
+        assertTrue(ClaudeEffort.shown(session().copy(backendRef = "anthropic")))
+        assertFalse(ClaudeEffort.shown(session().copy(backendRef = "or1")))
+        assertFalse(ClaudeEffort.shown(session(agent = EngineKind.CODEX)))
     }
 
     @Test fun theSessionsEffortIsReadAndAnOlderMacSaysNone() {
         val base = """{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting""""
-        assertEquals("high", Wire.session(JSONObject("$base,\"depth\":\"high\"}")).effort)
-        assertNull(Wire.session(JSONObject("$base,\"depth\":null}")).effort)
-        assertNull(Wire.session(JSONObject("$base}")).effort)
+        assertEquals("high", Decode.chat(JSONObject("$base,\"depth\":\"high\"}")).effort)
+        assertNull(Decode.chat(JSONObject("$base,\"depth\":null}")).effort)
+        assertNull(Decode.chat(JSONObject("$base}")).effort)
     }
 
     /** The model gives way first (its provider's name), then the effort (its label), then the mode (its glyph). */

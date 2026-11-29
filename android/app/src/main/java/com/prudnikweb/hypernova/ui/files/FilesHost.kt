@@ -19,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.ServerFiles
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.BlurredBottom
@@ -47,11 +47,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.files.FileTransfer
 import com.prudnikweb.hypernova.data.files.cacheFolderName
-import com.prudnikweb.hypernova.data.files.sweepDownloads
+import com.prudnikweb.hypernova.data.files.tidyFetched
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.chat.isWebPage
@@ -67,7 +67,7 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.home.tilde
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
@@ -81,31 +81,31 @@ internal fun phoneFilesLook() = FilesLook(
     side = Spacing.side,
 )
 
-private fun troubleSteps(hub: Hub, opener: Opener) = TroubleSteps(
-    projectsRoot = hub.projectsRoot,
+private fun troubleSteps(hub: Station, opener: Opener) = TroubleSteps(
+    projectsRoot = hub.workspacesRoot,
     shortenPath = ::tilde,
     openProjects = { root -> opener.files(root, root.trimEnd('/').substringAfterLast('/').ifEmpty { root }) },
-    turnOnBrowsing = if (hub.mac.browseOutsideProjects == false) ({ opener.settings(SettingsJump.FILES) }) else null,
+    turnOnBrowsing = if (hub.computer.browseOutsideWorkspaces == false) ({ opener.settings(SettingsLink.FILES) }) else null,
 )
 
 @Composable
-fun FilesScreen(hub: Hub, route: Route.Files, onBack: () -> Unit) {
+fun FilesScreen(hub: Station, route: Route.Documents, onBack: () -> Unit) {
     val pickFor = route.pickFor
     if (pickFor != null) {
         PickServerFiles(hub, route, pickFor, onBack)
         return
     }
     val opener = LocalOpener.current
-    var saved by rememberSaveable(route.key) { mutableStateOf(route.start) }
-    val state = rememberFolderState(route.root, saved) { hub.files(it) }
+    var saved by rememberSaveable(route.slot) { mutableStateOf(route.openAt) }
+    val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
     LaunchedEffect(state) { snapshotFlow { state.path }.collect { saved = it } }
     BackHandler(enabled = !state.atRoot) { state.up() }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val nowMs = remember { System.currentTimeMillis() }
     val look = remember { phoneFilesLook() }
     ScreenScaffold(
-        sourceKey = route.key,
-        title = route.title,
+        sourceKey = route.slot,
+        title = route.heading,
         subtitle = tilde(state.path),
         onBack = onBack,
         actions = { if (!state.atRoot) GlyphButton(Glyph.Up, stringResource(R.string.up_one), { state.up() }) },
@@ -127,24 +127,24 @@ private val TickedSaver = listSaver<List<Pair<String, Long>>, String>(
  * read, fetched or sent but the folders' listings. A name the mention can't quote, and more than the box holds, say why.
  */
 @Composable
-private fun PickServerFiles(hub: Hub, route: Route.Files, key: String, onBack: () -> Unit) {
+private fun PickServerFiles(hub: Station, route: Route.Documents, key: String, onBack: () -> Unit) {
     val opener = LocalOpener.current
     val toast = LocalToast.current
     val context = LocalContext.current
     val haze = LocalHaze.current
     val density = LocalDensity.current
-    var saved by rememberSaveable(route.key) { mutableStateOf(route.start) }
-    val state = rememberFolderState(route.root, saved) { hub.files(it) }
+    var saved by rememberSaveable(route.slot) { mutableStateOf(route.openAt) }
+    val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
     LaunchedEffect(state) { snapshotFlow { state.path }.collect { saved = it } }
     BackHandler(enabled = !state.atRoot) { state.up() }
-    var ticked by rememberSaveable(route.key, stateSaver = TickedSaver) { mutableStateOf(emptyList<Pair<String, Long>>()) }
+    var ticked by rememberSaveable(route.slot, stateSaver = TickedSaver) { mutableStateOf(emptyList<Pair<String, Long>>()) }
     val tick = { path: String ->
         val row = state.page?.rows?.firstOrNull { it.path == path }
-        val room = AttachDrafts.MAX - AttachDrafts.of(key).size
+        val room = EncloseDrafts.LIMIT - EncloseDrafts.forKey(key).size
         when {
             ticked.any { it.first == path } -> ticked = ticked.filterNot { it.first == path }
             !ServerFiles.mentionable(path) -> toast(context.getString(R.string.attach_pick_unsafe, row?.name ?: path.substringAfterLast('/')))
-            ticked.size >= room -> toast(context.getString(R.string.attach_limit, AttachDrafts.MAX))
+            ticked.size >= room -> toast(context.getString(R.string.attach_limit, EncloseDrafts.LIMIT))
             else -> ticked = ticked + (path to (row?.size ?: 0L))
         }
     }
@@ -153,7 +153,7 @@ private fun PickServerFiles(hub: Hub, route: Route.Files, key: String, onBack: (
     val look = remember { phoneFilesLook() }
     var barPx by remember { mutableIntStateOf(0) }
     ScreenScaffold(
-        sourceKey = route.key,
+        sourceKey = route.slot,
         title = stringResource(R.string.attach_pick_title),
         subtitle = tilde(state.path),
         onBack = onBack,
@@ -166,7 +166,7 @@ private fun PickServerFiles(hub: Hub, route: Route.Files, key: String, onBack: (
             picked = pickedPaths,
             pickMark = { on -> CheckBox(on) },
         )
-        BlurredBottom(haze, route.key, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
+        BlurredBottom(haze, route.slot, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
             Column(
                 Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 16.dp, bottom = bottom + 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -189,21 +189,21 @@ private fun PickServerFiles(hub: Hub, route: Route.Files, key: String, onBack: (
 }
 
 @Composable
-fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
+fun FileViewer(hub: Station, path: String, onBack: () -> Unit) {
     val opener = LocalOpener.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val name = path.substringAfterLast('/')
-    val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.download(path, t, r, s, p) }) }
+    val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.fetch(path, t, r, s, p) }) }
     val handOff = rememberPhoneHandOff()
-    LaunchedEffect(path) { withContext(Dispatchers.IO) { sweepDownloads(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }
+    LaunchedEffect(path) { withContext(Dispatchers.IO) { tidyFetched(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }
     // Reading draws Markdown as the chat draws a reply, with wide tables and code scrolling sideways.
     val chat = chatLook()
     val chatCalls = rememberChatCalls()
     val state = rememberFileViewState(
         path = path,
-        read = { hub.file(it) },
+        read = { hub.document(it) },
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);

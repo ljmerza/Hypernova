@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LiveHub
+import com.prudnikweb.hypernova.data.NetStation
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
@@ -30,14 +30,14 @@ import kotlinx.coroutines.launch
  * without Claude Code has nothing to carry on.
  */
 @Composable
-internal fun LoginContinueRow(live: LiveHub) {
+internal fun LoginContinueRow(live: NetStation) {
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var asked by remember { mutableStateOf<Boolean?>(null) }
     val claude = live.claude
-    if (claude?.available == false) return
-    val name = live.mac.name.ifBlank { live.pairing.macName }
+    if (claude?.present == false) return
+    val name = live.computer.name.ifBlank { live.enrolment.computerName }
     val on = claude?.loginContinue
     if (on == null) {
         Banner(BannerKind.Warning, stringResource(R.string.lc_title), body = stringResource(R.string.lc_too_old, name))

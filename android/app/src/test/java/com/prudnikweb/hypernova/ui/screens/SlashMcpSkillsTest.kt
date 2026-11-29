@@ -13,9 +13,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.ui.session.CommandSuggestions
-import com.prudnikweb.hypernova.ui.session.CommandsState
+import com.prudnikweb.hypernova.ui.session.ShortcutsState
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -38,12 +38,12 @@ class SlashMcpSkillsTest {
     @Before fun setUp() = resetPrefs()
 
     private val list = listOf(
-        SlashCommand("review", "Review the branch", "", emptyList(), builtin = false),
-        SlashCommand("issue_tracker:triage", "Sorts the open issues by how urgent they are", "", emptyList(), builtin = false, connector = "issue tracker"),
-        SlashCommand("issue_tracker:file-bug", "Files a bug from what you describe", "[summary]", emptyList(), builtin = false, connector = "issue tracker"),
-        SlashCommand("docs_v2:search", "Searches the team's design documents", "<words>", emptyList(), builtin = false, connector = "docs.v2"),
-        SlashCommand("issue tracker:digest (MCP)", "A summary of this week's issues", "", emptyList(), builtin = false),
-        SlashCommand("compact", "Fold the conversation into a summary", "", emptyList(), builtin = true),
+        Shortcut("review", "Review the branch", "", emptyList(), stock = false),
+        Shortcut("issue_tracker:triage", "Sorts the open issues by how urgent they are", "", emptyList(), stock = false, connector = "issue tracker"),
+        Shortcut("issue_tracker:file-bug", "Files a bug from what you describe", "[summary]", emptyList(), stock = false, connector = "issue tracker"),
+        Shortcut("docs_v2:search", "Searches the team's design documents", "<words>", emptyList(), stock = false, connector = "docs.v2"),
+        Shortcut("issue tracker:digest (MCP)", "A summary of this week's issues", "", emptyList(), stock = false),
+        Shortcut("compact", "Fold the conversation into a summary", "", emptyList(), stock = true),
     )
 
     /** What the picture shows: one of the owner's, and two servers' skills (no prompt or Claude Code's, to fit 300 dp). */
@@ -56,7 +56,7 @@ class SlashMcpSkillsTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
-                    Box(Modifier.padding(12.dp)) { CommandSuggestions(CommandsState(shown, null), "", onPick = {}) }
+                    Box(Modifier.padding(12.dp)) { CommandSuggestions(ShortcutsState(shown, null), "", onPick = {}) }
                 }
             }
         }
@@ -70,7 +70,7 @@ class SlashMcpSkillsTest {
     }
 
     @Test fun pickingAServersSkillPutsItsFullNameInTheBox() {
-        val hub = FakeHub().apply { slashCommands = list }
+        val hub = DemoStation().apply { slashCommands = list }
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }, gitOf = { Result.failure(Exception("no git here")) }) } }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("/tri")

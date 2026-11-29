@@ -7,13 +7,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Rewound
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.TermLink
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.WentBack
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.TtyLine
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +36,7 @@ class ConversationTest {
     private val spy = AppSpy()
     private var dismissed = 0
     private val rewinds = mutableListOf<String>()
-    private var rewindAnswer: Result<Rewound> = Result.success(Rewound(NEW, "Now make it faster", emptyList()))
+    private var rewindAnswer: Result<WentBack> = Result.success(WentBack(NEW, "Now make it faster", emptyList()))
 
     @Before fun setUp() {
         resetPrefs()
@@ -44,20 +44,20 @@ class ConversationTest {
     }
 
     private val conversation = listOf(
-        Item.User("u1", "Sketch the lexer\nwith a token for each keyword"),
-        Item.Assistant("a1", "Here is a **sketch**."),
-        Item.User("u2", "Now make it faster: the benchmark in bench/lexer.kt takes four seconds on the large fixture, and it should take under one"),
-        Item.Assistant("a2", "Done."),
-        Item.Assistant("a3", "The benchmark now takes 0.7 seconds."),
+        Post.Mine("u1", "Sketch the lexer\nwith a token for each keyword"),
+        Post.Reply("a1", "Here is a **sketch**."),
+        Post.Mine("u2", "Now make it faster: the benchmark in bench/lexer.kt takes four seconds on the large fixture, and it should take under one"),
+        Post.Reply("a2", "Done."),
+        Post.Reply("a3", "The benchmark now takes 0.7 seconds."),
         // Claude Code's own command isn't a turn of the conversation: not listed.
-        Item.User("c1", "/effort high", command = com.prudnikweb.hypernova.data.CommandRun("effort", "high", "local")),
-        Item.User("u3", "And document it"),
+        Post.Mine("c1", "/effort high", invocation = com.prudnikweb.hypernova.data.ShortcutCall("effort", "high", "local")),
+        Post.Mine("u3", "And document it"),
     )
 
-    private fun claude(state: SessionState = SessionState.Idle, term: TermLink? = TermLink("t-conv", mac = 0, phone = 0)): Session =
-        Samples.session(ID, "Lexer", state, 1).copy(term = term)
+    private fun claude(state: ChatState = ChatState.Idle, term: TtyLine? = TtyLine("t-conv", computerCols = 0, handsetCols = 0)): Chat =
+        Samples.session(ID, "Lexer", state, 1).copy(tty = term)
 
-    private fun sheet(s: Session = claude(), hub: FakeHub = FakeHub(sessions = listOf(s, Samples.session(NEW, "Lexer", SessionState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))): FakeHub {
+    private fun sheet(s: Chat = claude(), hub: DemoStation = DemoStation(sessions = listOf(s, Samples.session(NEW, "Lexer", ChatState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))): DemoStation {
         rule.setContent {
             Harness(spy) {
                 SessionSheet(
@@ -93,7 +93,7 @@ class ConversationTest {
     }
 
     @Test fun aCodexSessionHasNoConversationSection() {
-        sheet(claude().copy(agent = "codex"))
+        sheet(claude().copy(engine = "codex"))
         rule.onNodeWithText(str(R.string.conv_seam), useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.conv_rewind)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.conv_clear)).assertDoesNotExist()
@@ -124,8 +124,8 @@ class ConversationTest {
     }
 
     @Test fun theListSaysWhenEachWasSaid() {
-        val hub = FakeHub(sessions = listOf(claude()), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
-        hub.timesMap = mapOf(ID to com.prudnikweb.hypernova.data.ChatTimes.of(listOf(com.prudnikweb.hypernova.data.WEvent.User("u3", System.currentTimeMillis() - 1_000, "And document it"))))
+        val hub = DemoStation(sessions = listOf(claude()), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
+        hub.timesMap = mapOf(ID to com.prudnikweb.hypernova.data.ChatTimes.of(listOf(com.prudnikweb.hypernova.data.PostRecord.Mine("u3", System.currentTimeMillis() - 1_000, "And document it"))))
         sheet(hub = hub)
         tap(str(R.string.conv_rewind))
         rule.onNodeWithText(str(R.string.chat_time_today), substring = true).assertExists()
@@ -146,11 +146,11 @@ class ConversationTest {
         assertEquals(listOf("switch:$NEW"), spy.opened)
         assertTrue("the sheet goes", dismissed > 0)
         // The message is back in the box of the session that carries on.
-        assertEquals("Now make it faster", AttachDrafts.takeBack(NEW))
+        assertEquals("Now make it faster", EncloseDrafts.reclaim(NEW))
     }
 
     @Test fun aRewindRefusedSaysWhyInThePopUp() {
-        rewindAnswer = Result.failure(HubException("Claude Code couldn’t go back to that point in this conversation."))
+        rewindAnswer = Result.failure(StationException("Claude Code couldn’t go back to that point in this conversation."))
         sheet()
         tap(str(R.string.conv_rewind))
         tap("And document it")
@@ -176,7 +176,7 @@ class ConversationTest {
     }
 
     @Test fun clearGoesToTheSessionTheTerminalCarriesOnIn() {
-        val hub = FakeHub(sessions = listOf(claude(), Samples.session(NEW, "Lexer", SessionState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
+        val hub = DemoStation(sessions = listOf(claude(), Samples.session(NEW, "Lexer", ChatState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
         hub.sendAnswer = Result.success(NEW)
         sheet(hub = hub)
         tap(str(R.string.conv_clear))
@@ -186,14 +186,14 @@ class ConversationTest {
     }
 
     @Test fun aClearWhileClaudeWorksSaysWhenItHappens() {
-        sheet(claude(SessionState.Working))
+        sheet(claude(ChatState.Working))
         tap(str(R.string.conv_clear))
         rule.onNodeWithText(str(R.string.conv_clear_working)).assertExists()
     }
 
     @Test fun aClearRefusedSaysWhyInThePopUp() {
-        val hub = FakeHub(sessions = listOf(claude()), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
-        hub.sendAnswer = Result.failure(HubException("There’s unsent text in this session’s terminal on the z2. Send or clear it there first."))
+        val hub = DemoStation(sessions = listOf(claude()), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
+        hub.sendAnswer = Result.failure(StationException("There’s unsent text in this session’s terminal on the z2. Send or clear it there first."))
         sheet(hub = hub)
         tap(str(R.string.conv_clear))
         tap(str(R.string.conv_clear_go))
@@ -215,12 +215,12 @@ class ConversationTest {
     }
 
     @Test fun aTerminalHypernovaDoesntHoldIsClearedThere() {
-        sheet(claude(term = null).copy(origin = "tty"))
+        sheet(claude(term = null).copy(startedIn = "tty"))
         rule.onNodeWithText(str(R.string.conv_clear_watched)).performScrollTo().assertExists()
     }
 
     @Test fun aClaudeAgentsJobClearsThroughItsJob() {
-        sheet(claude(term = null).copy(origin = "tty", agentJob = "feedbeef"))
+        sheet(claude(term = null).copy(startedIn = "tty", agentJob = "feedbeef"))
         rule.onNodeWithText(str(R.string.conv_clear_watched)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.conv_clear_no_terminal)).assertDoesNotExist()
         tap(str(R.string.conv_clear))

@@ -26,8 +26,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.ServerFiles
 import com.prudnikweb.hypernova.data.files.FolderPage
 import com.prudnikweb.hypernova.data.files.FolderRow
@@ -66,7 +66,7 @@ class ServerFilesAttachTest {
     @Before fun setUp() = resetPrefs()
 
     @After fun tearDown() {
-        AttachDrafts.take(Samples.ZETA)
+        EncloseDrafts.claim(Samples.ZETA)
     }
 
     /** The phone's own pickers, caught instead of opened. */
@@ -90,7 +90,7 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
     }
 
-    private fun chat(hub: FakeHub) = show { SessionScreen(hub, Samples.ZETA, onBack = { backs++ }) }
+    private fun chat(hub: DemoStation) = show { SessionScreen(hub, Samples.ZETA, onBack = { backs++ }) }
 
     private fun openFiles() {
         rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
@@ -102,14 +102,14 @@ class ServerFilesAttachTest {
     // ─── The session screen ───
 
     @Test fun theTopBarHasNoFilesKey() {
-        chat(FakeHub())
+        chat(DemoStation())
         rule.onAllNodes(hasContentDescription(str(R.string.files))).assertCountEquals(0)
         assertTrue(spy.opened.none { it.startsWith("files:") })
         rule.snap("chat_top_bar_small_text")
     }
 
     @Test fun attachThenFilesAsksOnThisPhoneOrOnTheServer() {
-        chat(FakeHub())
+        chat(DemoStation())
         openFiles()
         rule.onNodeWithText(str(R.string.attach_on_phone)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.attach_on_server)).assertIsDisplayed()
@@ -118,7 +118,7 @@ class ServerFilesAttachTest {
     }
 
     @Test fun onThisPhoneOpensThePhonesFilePicker() {
-        chat(FakeHub())
+        chat(DemoStation())
         openFiles()
         rule.onNodeWithText(str(R.string.attach_on_phone)).performClick()
         rule.waitForIdle()
@@ -127,7 +127,7 @@ class ServerFilesAttachTest {
     }
 
     @Test fun onTheServerOpensTheBrowserAtTheSessionsFolderToPick() {
-        chat(FakeHub())
+        chat(DemoStation())
         openFiles()
         rule.onNodeWithText(str(R.string.attach_on_server)).performClick()
         rule.waitForIdle()
@@ -136,8 +136,8 @@ class ServerFilesAttachTest {
     }
 
     @Test fun aSessionThatIsntBrowsableOffersNoServer() {
-        val hub = FakeHub()
-        hub.sessionList = hub.sessionList.map { if (it.id == Samples.ZETA) it.copy(browsable = false, outsideProjects = true) else it }
+        val hub = DemoStation()
+        hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(canOpenFolder = false, beyondWorkspaces = true) else it }
         chat(hub)
         openFiles()
         rule.onAllNodesWithText(str(R.string.attach_on_server)).assertCountEquals(0)
@@ -149,7 +149,7 @@ class ServerFilesAttachTest {
         val a = "$ROOT/src/a.kt"
         val b = "$ROOT/notes with space.txt"
         assertEquals(2, ServerFiles.add(Samples.ZETA, listOf(a to 120L, b to 8L)))
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub)
         // Chips in the box, like the phone's files.
         rule.onNodeWithText("a.kt", useUnmergedTree = true).assertIsDisplayed()
@@ -159,12 +159,12 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
         assertEquals(listOf("send(${Samples.ZETA}, @\"$a\" @\"$b\"\n\nwhat do these do)"), hub.calls.filter { it.startsWith("send(") })
         assertTrue("nothing uploaded or sent as an attachment", hub.sentFiles.isEmpty())
-        assertTrue("the box is empty", AttachDrafts.of(Samples.ZETA).isEmpty())
+        assertTrue("the box is empty", EncloseDrafts.forKey(Samples.ZETA).isEmpty())
     }
 
     @Test fun aServerChipComesOutBeforeSending() {
         ServerFiles.add(Samples.ZETA, listOf("$ROOT/a.kt" to 1L, "$ROOT/b.kt" to 1L))
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub)
         rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.kt"))).performClick()
         rule.waitForIdle()
@@ -195,7 +195,7 @@ class ServerFilesAttachTest {
         }
     }
 
-    private fun pick(hub: FeatureHub) = show { FilesScreen(hub, Route.Files(ROOT, "hypernova", pickFor = Samples.ZETA), onBack = { backs++ }) }
+    private fun pick(hub: FeatureHub) = show { FilesScreen(hub, Screen.Documents(ROOT, "hypernova", pickFor = Samples.ZETA), onBack = { backs++ }) }
 
     private fun fileRow(name: String) = rule.onNode(hasContentDescription("File $name", substring = true))
 
@@ -214,10 +214,10 @@ class ServerFilesAttachTest {
         assertEquals(listOf("files($ROOT)"), hub.calls)
         rule.onNodeWithText(str(R.string.attach_pick_add)).performClick()
         rule.waitForIdle()
-        val box = AttachDrafts.of(Samples.ZETA)
-        assertEquals(listOf("$ROOT/README.md", "$ROOT/notes with space.txt"), box.map { it.attachment?.path })
+        val box = EncloseDrafts.forKey(Samples.ZETA)
+        assertEquals(listOf("$ROOT/README.md", "$ROOT/notes with space.txt"), box.map { it.upload?.location })
         assertEquals(listOf("README.md", "notes with space.txt"), box.map { it.name })
-        assertTrue(box.all { it.onServer && !it.uploading && !it.isImage })
+        assertTrue(box.all { it.onServer && !it.inTransit && !it.picture })
         assertEquals(1, backs)
     }
 
@@ -236,7 +236,7 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.attach_pick_add)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("$ROOT/src/a.kt"), AttachDrafts.of(Samples.ZETA).map { it.attachment?.path })
+        assertEquals(listOf("$ROOT/src/a.kt"), EncloseDrafts.forKey(Samples.ZETA).map { it.upload?.location })
     }
 
     @Test fun cancelAddsNothing() {
@@ -245,7 +245,7 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.cancel)).performClick()
         rule.waitForIdle()
-        assertTrue(AttachDrafts.of(Samples.ZETA).isEmpty())
+        assertTrue(EncloseDrafts.forKey(Samples.ZETA).isEmpty())
         assertEquals(1, backs)
     }
 
@@ -255,7 +255,7 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.back))).performClick()
         rule.waitForIdle()
-        assertTrue(AttachDrafts.of(Samples.ZETA).isEmpty())
+        assertTrue(EncloseDrafts.forKey(Samples.ZETA).isEmpty())
         assertEquals(1, backs)
     }
 
@@ -268,12 +268,12 @@ class ServerFilesAttachTest {
     }
 
     @Test fun noMoreThanTheBoxHoldsInAll() {
-        ServerFiles.add(Samples.ZETA, List(AttachDrafts.MAX - 1) { "$ROOT/f$it.kt" to 1L })
+        ServerFiles.add(Samples.ZETA, List(EncloseDrafts.LIMIT - 1) { "$ROOT/f$it.kt" to 1L })
         pick(pickHub())
         fileRow("README.md").performClick()
         fileRow("notes with space.txt").performClick()
         rule.waitForIdle()
         fileRow("notes with space.txt").assertIsOff()
-        assertEquals(listOf(str(R.string.attach_limit, AttachDrafts.MAX)), spy.toasts)
+        assertEquals(listOf(str(R.string.attach_limit, EncloseDrafts.LIMIT)), spy.toasts)
     }
 }

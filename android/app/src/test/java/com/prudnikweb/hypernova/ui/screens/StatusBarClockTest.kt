@@ -9,8 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TurnNow
 import com.prudnikweb.hypernova.data.TurnStep
 import com.prudnikweb.hypernova.ui.session.SessionScreen
@@ -40,10 +40,10 @@ class StatusBarClockTest {
     }
 
     private fun hub(turn: TurnNow? = null, started: Long = System.currentTimeMillis() - EIGHT_16, activity: String = "Bash: npm test") = FeatureHub(
-        FakeHub(
-            sessions = listOf(Samples.session(ID, "A long turn", SessionState.Working, 0, activity = activity).copy(turnStartedAt = started, turn = turn)),
+        DemoStation(
+            sessions = listOf(Samples.session(ID, "A long turn", ChatState.Working, 0, activity = activity).copy(turnStartedAt = started, turn = turn)),
             approvals = emptyMap(),
-            transcripts = mapOf(ID to listOf(Item.User("u", "A question"))),
+            transcripts = mapOf(ID to listOf(Post.Mine("u", "A question"))),
         ),
     )
 

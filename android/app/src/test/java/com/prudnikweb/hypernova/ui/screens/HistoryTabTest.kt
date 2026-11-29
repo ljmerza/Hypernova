@@ -7,12 +7,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Link
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Reach
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import com.prudnikweb.hypernova.ui.home.AllHistoryTab
 import com.prudnikweb.hypernova.ui.home.Everywhere
@@ -38,11 +38,11 @@ class HistoryTabTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun ended(id: String, name: String, agoMin: Long): Session =
-        Samples.session(id, name, SessionState.Idle, agoMin).copy(phase = Phase.Ended)
+    private fun ended(id: String, name: String, agoMin: Long): Chat =
+        Samples.session(id, name, ChatState.Idle, agoMin).copy(stage = ChatStage.Ended)
 
     @Test fun endedSessionsByDay() {
-        val hub = FakeHub(
+        val hub = DemoStation(
             sessions = Samples.sessions() + listOf(
                 ended("h-today", "Tidy the README", 1),
                 ended("h-yday", "Port the plugin", 24 * 60),
@@ -63,18 +63,18 @@ class HistoryTabTest {
 
     /** History isn't grouped, so its cards keep the state's tag (owner, 2026-11-15: only Home's grouped cards lost it). */
     @Test fun historyCardsKeepTheStateTag() {
-        val hub = FakeHub(sessions = listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60)))
+        val hub = DemoStation(sessions = listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60)))
         rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
         rule.waitForIdle()
         assertEquals(2, rule.onAllNodes(hasText(str(R.string.console_tag_end)), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun allServersOpensOnTheRowsOwnComputerAndStartsNothingLinkedOrNot() {
-        val z2 = FakeHub(sessions = listOf(ended("h-z2", "Removed on z2", 1)))
-        val k1 = FakeHub(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Link(LinkState.Reconnecting))
+        val z2 = DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1)))
+        val k1 = DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Reconnecting))
         val opened = mutableListOf<Pair<String, String>>()
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", LinkState.Reconnecting, needsYou = 0, active = false) to k1),
+            servers = listOf(ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Reconnecting, needsYou = 0, active = false) to k1),
             pickedName = "z2", onOpen = { s, id -> opened += s to id }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
@@ -92,11 +92,11 @@ class HistoryTabTest {
      */
     @org.robolectric.annotation.Config(qualifiers = "w378dp-h1100dp")
     @Test fun overTheChart() {
-        val hub = FakeHub(
+        val hub = DemoStation(
             sessions = Samples.sessions() + listOf(
                 ended("h-today", "Tidy the README", 1),
                 ended("h-long", "Find out why the release workflow skips the Mac packages when a tag is pushed twice", 40),
-                Samples.session("h-infra", "Rotate the certificates", SessionState.Idle, 90, project = "infra").copy(phase = Phase.Ended),
+                Samples.session("h-infra", "Rotate the certificates", ChatState.Idle, 90, project = "infra").copy(stage = ChatStage.Ended),
                 ended("h-yday", "Port the plugin", 24 * 60),
             ),
         )
@@ -119,12 +119,12 @@ class HistoryTabTest {
     }
 
     @Test fun nothingEndedYetSaysSo() {
-        rule.setContent { Harness(spy) { HistoryTab(FakeHub(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
+        rule.setContent { Harness(spy) { HistoryTab(DemoStation(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
         rule.onNodeWithText(str(R.string.history_empty)).assertExists()
     }
 
     @Test fun theSessionTabsTimeSaysHowLongItHasRunAndWhenItLastDidSomething() {
-        val s = Samples.sessions().first { it.id == Samples.MID }
+        val s = Samples.sessions().first { it.ref == Samples.MID }
         rule.setContent { Harness(spy) { TimePart(s) } }
         rule.onNodeWithText(str(R.string.session_sheet_started)).assertExists()
         rule.onNodeWithText(str(R.string.session_sheet_running_for)).assertExists()

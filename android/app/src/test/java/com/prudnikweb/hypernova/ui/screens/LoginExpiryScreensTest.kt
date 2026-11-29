@@ -14,17 +14,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.ui.components.AttentionStore
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.Shortcut
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.home.LoginExpiryClock
@@ -73,7 +73,7 @@ class LoginExpiryScreensTest {
         resetPrefs()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         LoginExpiryClock.now = { NOW }
-        AttentionStore.undo(loginExpiryCard(FakeHub()))
+        CalloutStore.undo(loginExpiryCard(DemoStation()))
     }
 
     @After fun tearDown() {
@@ -81,13 +81,13 @@ class LoginExpiryScreensTest {
         LoginExpiryClock.now = { System.currentTimeMillis() }
     }
 
-    private fun ending(at: Long?, base: FakeHub = FakeHub(sessions = emptyList(), approvals = emptyMap(), transcripts = emptyMap()), state: String = Account.OK) =
-        Ending(base, Account(state = state, plan = "max", loginExpiresAt = at?.let(::reported)))
+    private fun ending(at: Long?, base: DemoStation = DemoStation(sessions = emptyList(), approvals = emptyMap(), transcripts = emptyMap()), state: String = Identity.FINE) =
+        Ending(base, Identity(condition = state, tier = "max", loginExpiresAt = at?.let(::reported)))
 
     /** A hub whose account a test can change, so the screen reads it, and the clock, again. */
-    private class Ending(base: FakeHub, first: Account) : Hub by base {
+    private class Ending(base: DemoStation, first: Identity) : Station by base {
         var acc by androidx.compose.runtime.mutableStateOf(first)
-        override val account get() = acc
+        override val identity get() = acc
     }
 
     private fun small(content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -99,7 +99,7 @@ class LoginExpiryScreensTest {
         rule.waitForIdle()
     }
 
-    private fun home(hub: Hub, everywhere: Everywhere? = null) =
+    private fun home(hub: Station, everywhere: Everywhere? = null) =
         small { HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}, everywhere = everywhere) }
 
     private fun title(server: String, at: Long) = str(R.string.login_expiry_title_on, server, phoneDate(context, at))
@@ -107,7 +107,7 @@ class LoginExpiryScreensTest {
 
     // ─── Settings › Claude Code › Account details ───
 
-    private fun settings(hub: Hub) = small { AgentSettingsScreen(hub, AgentSettingsReply.CLAUDE, onBack = {}) }
+    private fun settings(hub: Station) = small { AgentSettingsScreen(hub, AgentSettingsReply.CLAUDE, onBack = {}) }
 
     @Test fun settingsSaysSignedInUntilTheDateInThePhonesFormat() {
         settings(ending(NOW + 20 * DAY))
@@ -159,7 +159,7 @@ class LoginExpiryScreensTest {
     }
 
     @Test fun pastTheEndItsTheSignedOutCardNotThis() {
-        home(ending(NOW + 6 * DAY, state = Account.LOGGED_OUT))
+        home(ending(NOW + 6 * DAY, state = Identity.SIGNED_OUT))
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.account_signed_out_title, "z2")).assertIsDisplayed()
     }
@@ -167,21 +167,21 @@ class LoginExpiryScreensTest {
     @Test fun swipedAwayItStaysAwayUntilTheNextDay() {
         val hub = ending(NOW + 6 * DAY)
         val state = com.prudnikweb.hypernova.data.LoginExpiry.attention(NOW + 6 * DAY, com.prudnikweb.hypernova.data.LoginExpiry.Tone.Calm, phoneDay(NOW))
-        AttentionStore.dismiss(loginExpiryCard(hub), state)
-        AttentionStore.settle(loginExpiryCard(hub))
+        CalloutStore.dismiss(loginExpiryCard(hub), state)
+        CalloutStore.settle(loginExpiryCard(hub))
         home(hub)
         rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertDoesNotExist()
         // Later the same day it stays away (the screen reads the account and the clock again).
         LoginExpiryClock.now = { NOW + 2 * HOUR }
-        hub.acc = hub.acc.copy(plan = "pro")
+        hub.acc = hub.acc.copy(tier = "pro")
         rule.waitForIdle()
         rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertDoesNotExist()
         // The next day it's back.
         LoginExpiryClock.now = { NOW + DAY }
-        hub.acc = hub.acc.copy(plan = "max")
+        hub.acc = hub.acc.copy(tier = "max")
         rule.waitForIdle()
         rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertIsDisplayed()
-        AttentionStore.undo(loginExpiryCard(hub))
+        CalloutStore.undo(loginExpiryCard(hub))
     }
 
     @Test fun signInAgainOpensTheSignInForThatServer() {
@@ -194,13 +194,13 @@ class LoginExpiryScreensTest {
 
     @Test fun withAllServersEachServersOwnDate() {
         val z2 = ending(NOW + 6 * DAY)
-        val mini = ending(NOW + 3 * DAY, FakeHub(sessions = emptyList(), mac = Samples.mac().copy(name = "mini"), approvals = emptyMap(), transcripts = emptyMap()))
-        val calm = ending(NOW + 40 * DAY, FakeHub(sessions = emptyList(), mac = Samples.mac().copy(name = "far"), approvals = emptyMap(), transcripts = emptyMap()))
+        val mini = ending(NOW + 3 * DAY, DemoStation(sessions = emptyList(), mac = Samples.mac().copy(name = "mini"), approvals = emptyMap(), transcripts = emptyMap()))
+        val calm = ending(NOW + 40 * DAY, DemoStation(sessions = emptyList(), mac = Samples.mac().copy(name = "far"), approvals = emptyMap(), transcripts = emptyMap()))
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Connected, needsYou = 0, active = false) to mini,
-                ServerStatus("far", "far", LinkState.Connected, needsYou = 0, active = false) to calm,
+                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
+                ServerStatus("far", "far", ReachState.Connected, needsYou = 0, active = false) to calm,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -214,10 +214,10 @@ class LoginExpiryScreensTest {
 
     private val id = "s-logout"
     private fun session(codex: Boolean = false) =
-        Samples.session(id, "Sign-out", SessionState.Idle, 1).copy(term = TermLink("t-logout", mac = 0, phone = 0), agent = if (codex) AgentKind.CODEX else AgentKind.CLAUDE)
+        Samples.session(id, "Sign-out", ChatState.Idle, 1).copy(tty = TtyLine("t-logout", computerCols = 0, handsetCols = 0), engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE)
 
-    private fun chat(s: Session): FakeHub {
-        val hub = FakeHub(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
+    private fun chat(s: Chat): DemoStation {
+        val hub = DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
         small { SessionScreen(hub, id, onBack = {}) }
         return hub
     }
@@ -230,7 +230,7 @@ class LoginExpiryScreensTest {
     }
 
     private val confirmTitle get() = str(R.string.logout_confirm_title, "z2")
-    private fun sent(hub: FakeHub) = hub.calls.filter { it.startsWith("send") }
+    private fun sent(hub: DemoStation) = hub.calls.filter { it.startsWith("send") }
 
     @Test fun logoutFromTheBoxAsksFirstAndCancelSendsNothing() {
         val hub = chat(session())
@@ -267,10 +267,10 @@ class LoginExpiryScreensTest {
      */
     @Test fun theCommandsTabStillDoesntListLogoutEvenPinned() {
         CommandPicksStore.save(CommandPicks(pinned = listOf("logout")))
-        val hub = FakeHub(sessions = listOf(session()), approvals = emptyMap(), transcripts = emptyMap())
+        val hub = DemoStation(sessions = listOf(session()), approvals = emptyMap(), transcripts = emptyMap())
         hub.slashCommands = listOf(
-            SlashCommand("logout", "Sign out from your Anthropic account", "", emptyList(), builtin = true),
-            SlashCommand("status", "Show status", "", emptyList(), builtin = true),
+            Shortcut("logout", "Sign out from your Anthropic account", "", emptyList(), stock = true),
+            Shortcut("status", "Show status", "", emptyList(), stock = true),
         )
         small { CommandsTab(hub, session(), onDismiss = {}) }
         rule.waitUntil(3_000) { rule.onAllNodes(hasText("/status")).fetchSemanticsNodes().isNotEmpty() }

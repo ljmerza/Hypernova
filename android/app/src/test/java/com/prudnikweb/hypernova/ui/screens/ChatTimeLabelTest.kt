@@ -35,10 +35,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ChatTimes
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.WEvent
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.PostRecord
 import com.prudnikweb.hypernova.ui.chat.ChatClock
 import com.prudnikweb.hypernova.ui.chat.quiet
 import com.prudnikweb.hypernova.ui.chat.scrolled
@@ -86,7 +86,7 @@ class ChatTimeLabelTest {
 
     @After fun tearDown() = TimeZone.setDefault(zoneBefore)
 
-    private fun session(state: SessionState = SessionState.Idle): Session = Samples.session(ID, "Times", state, 0)
+    private fun session(state: ChatState = ChatState.Idle): Chat = Samples.session(ID, "Times", state, 0)
 
     /** Monday, March 4, 2024, 9:14 PM, the first of [messages], a day apart. */
     private val long = ZonedDateTime.of(2024, 3, 4, 21, 14, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -94,24 +94,24 @@ class ChatTimeLabelTest {
     private fun text(i: Int) = "Message $i: " + "words that wrap across a few lines of the chat ".repeat(4)
 
     /** [n] messages, the first at [first], [apart] from each other. */
-    private fun messages(n: Int, first: Long, apart: Long = DAY): List<WEvent> =
-        List(n) { i -> if (i % 2 == 0) WEvent.User("m$i", first + i * apart, text(i)) else WEvent.Assistant("m$i", first + i * apart, text(i), false) }
+    private fun messages(n: Int, first: Long, apart: Long = DAY): List<PostRecord> =
+        List(n) { i -> if (i % 2 == 0) PostRecord.Mine("m$i", first + i * apart, text(i)) else PostRecord.Reply("m$i", first + i * apart, text(i), false) }
 
-    private fun items(events: List<WEvent>): List<Item> = events.map {
+    private fun items(events: List<PostRecord>): List<Post> = events.map {
         when (it) {
-            is WEvent.User -> Item.User(it.id, it.text)
-            is WEvent.Assistant -> Item.Assistant(it.id, it.text)
+            is WEvent.Mine -> Post.Mine(it.ref, it.content)
+            is WEvent.Reply -> Post.Reply(it.ref, it.content)
             else -> error("only messages here")
         }
     }
 
-    private fun hub(events: List<WEvent>, extra: List<Item> = emptyList(), state: SessionState = SessionState.Idle) = FakeHub(
+    private fun hub(events: List<PostRecord>, extra: List<Post> = emptyList(), state: ChatState = ChatState.Idle) = DemoStation(
         sessions = listOf(session(state)),
         transcripts = mapOf(ID to items(events) + extra),
         approvals = emptyMap(),
     ).also { it.timesMap = mapOf(ID to ChatTimes.of(events)) }
 
-    private fun chat(hub: FakeHub, motion: MotionPrefs? = null) {
+    private fun chat(hub: DemoStation, motion: MotionPrefs? = null) {
         rule.setContent {
             Harness(spy) {
                 if (motion == null) SessionScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null })
@@ -172,7 +172,7 @@ class ChatTimeLabelTest {
             val nodes = rule.onAllNodesWithText("Message $it:", substring = true).fetchSemanticsNodes()
             nodes.isNotEmpty() && nodes.first().boundsInRoot.bottom > shown.top
         }
-        label().assert(hasText(clock.scrolled(res, events[top].ts, System.currentTimeMillis())))
+        label().assert(hasText(clock.scrolled(res, events[top].stamp, System.currentTimeMillis())))
         rule.snap("chat_time_label")
 
         // Held still with the finger down, it stays.
@@ -219,7 +219,7 @@ class ChatTimeLabelTest {
         chat(h)
         settleOpening()
         // A new reply comes in at the end, and the chat follows it.
-        val more = events + WEvent.Assistant("new", System.currentTimeMillis(), text(99), false)
+        val more = events + PostRecord.Reply("new", System.currentTimeMillis(), text(99), false)
         h.transcriptMap = mapOf(ID to items(more))
         h.timesMap = mapOf(ID to ChatTimes.of(more))
         rule.mainClock.autoAdvance = false
@@ -369,14 +369,14 @@ class ChatTimeLabelTest {
 
     @Test fun justPastTheThresholdItShows() {
         val now = System.currentTimeMillis()
-        chat(hub(listOf(WEvent.User("m0", now - QUIET_AFTER_MS - 60_000, text(0)))))
+        chat(hub(listOf(PostRecord.Mine("m0", now - QUIET_AFTER_MS - 60_000, text(0)))))
         settleOpening()
         rule.onNodeWithText("Last message 3 hours ago").assertExists()
     }
 
     @Test fun underTheThresholdItDoesnt() {
         val now = System.currentTimeMillis()
-        chat(hub(listOf(WEvent.User("m0", now - QUIET_AFTER_MS + 60_000, text(0)))))
+        chat(hub(listOf(PostRecord.Mine("m0", now - QUIET_AFTER_MS + 60_000, text(0)))))
         settleOpening()
         past(QUIET_SHOW_MS)
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -384,7 +384,7 @@ class ChatTimeLabelTest {
 
     @Test fun openedSecondsAfterTheLastMessageItSaysNothing() {
         val now = System.currentTimeMillis()
-        chat(hub(listOf(WEvent.User("m0", now - 3 * HOUR, text(0)), WEvent.Assistant("m1", now - 5_000, text(1), false))))
+        chat(hub(listOf(PostRecord.Mine("m0", now - 3 * HOUR, text(0)), PostRecord.Reply("m1", now - 5_000, text(1), false))))
         settleOpening()
         past(QUIET_SHOW_MS)
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -392,15 +392,15 @@ class ChatTimeLabelTest {
 
     @Test fun aSessionAtWorkIsntQuiet() {
         val now = System.currentTimeMillis()
-        chat(hub(listOf(WEvent.User("m0", now - 2 * DAY, text(0))), state = SessionState.Working))
+        chat(hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))), state = ChatState.Working))
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
     }
 
     @Test fun aSessionWithAgentsAtWorkIsntQuiet() {
         val now = System.currentTimeMillis()
-        val h = hub(listOf(WEvent.User("m0", now - 2 * DAY, text(0))))
-        h.sessionList = h.sessionList.map { it.copy(agentsRunning = 2) }
+        val h = hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))))
+        h.sessionList = h.sessionList.map { it.copy(busyWorkerCount = 2) }
         chat(h)
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -409,9 +409,9 @@ class ChatTimeLabelTest {
     @Test fun aHistoryStillLoadingWaits() {
         val now = System.currentTimeMillis()
         var loading by androidx.compose.runtime.mutableStateOf(true)
-        val base = hub(listOf(WEvent.User("m0", now - 2 * DAY, text(0))))
-        val h = object : com.prudnikweb.hypernova.data.Hub by base {
-            override fun loadingTranscript(id: String) = loading
+        val base = hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))))
+        val h = object : com.prudnikweb.hypernova.data.Station by base {
+            override fun fetchingPosts(id: String) = loading
         }
         rule.setContent { Harness(spy) { SessionScreen(h, ID, onBack = {}, usageOf = { _, _ -> null }) } }
         settleOpening()
@@ -423,8 +423,8 @@ class ChatTimeLabelTest {
 
     @Test fun whileTheServerIsAwayItSaysNothing() {
         val now = System.currentTimeMillis()
-        val h = hub(listOf(WEvent.User("m0", now - 2 * DAY, text(0))))
-        h.linkState = com.prudnikweb.hypernova.data.Link(com.prudnikweb.hypernova.data.LinkState.Reconnecting)
+        val h = hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))))
+        h.linkState = com.prudnikweb.hypernova.data.Reach(com.prudnikweb.hypernova.data.ReachState.Reconnecting)
         chat(h)
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -432,12 +432,12 @@ class ChatTimeLabelTest {
 
     @Test fun aNewerMessageTakesTheLineAway() {
         val now = System.currentTimeMillis()
-        val events = listOf<WEvent>(WEvent.User("m0", now - 2 * DAY, text(0)))
+        val events = listOf<PostRecord>(PostRecord.Mine("m0", now - 2 * DAY, text(0)))
         val h = hub(events)
         chat(h)
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertExists()
-        val more = events + WEvent.Assistant("m1", System.currentTimeMillis(), text(1), false)
+        val more = events + PostRecord.Reply("m1", System.currentTimeMillis(), text(1), false)
         h.timesMap = mapOf(ID to ChatTimes.of(more))
         rule.waitForIdle()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -497,7 +497,7 @@ class ChatTimeLabelTest {
     }
 
     @Test fun aTimeMadeUpOnThePhoneIsntShown() {
-        val parsed = com.prudnikweb.hypernova.data.Wire.event(org.json.JSONObject().put("ref", "m0").put("category", "user").put("content", text(0)))
+        val parsed = com.prudnikweb.hypernova.data.Decode.post(org.json.JSONObject().put("ref", "m0").put("category", "user").put("content", text(0)))
         chat(hub(listOf(parsed)))
         settleOpening()
         longPress("Message 0:")
@@ -516,7 +516,7 @@ class ChatTimeLabelTest {
 
     @Test fun theMenuStartsWithTheExactTimeAndItsAnActionNoMore() {
         val at = ZonedDateTime.of(2024, 3, 4, 21, 14, 7, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
-        chat(hub(listOf(WEvent.User("m0", at, "Sketch the lexer"), WEvent.Assistant("m1", at + 60_000, "Here it is.", false))))
+        chat(hub(listOf(PostRecord.Mine("m0", at, "Sketch the lexer"), PostRecord.Reply("m1", at + 60_000, "Here it is.", false))))
         longPress("Sketch the lexer")
         val line = rule.onNodeWithText("Mon Mar 4, 2024 · 9:14:07 PM").assertExists()
         line.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
@@ -528,8 +528,8 @@ class ChatTimeLabelTest {
 
     @Test fun aMessageWithNoRealTimeHasNoLineInItsMenu() {
         val at = ZonedDateTime.of(2024, 3, 4, 21, 14, 7, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
-        val queued = Item.User("queued:1", "Waiting in the queue", status = com.prudnikweb.hypernova.data.SendStatus.QueuedStep)
-        chat(hub(listOf(WEvent.User("m0", at, "Sketch the lexer")), extra = listOf(queued)))
+        val queued = Post.Mine("queued:1", "Waiting in the queue", delivery = com.prudnikweb.hypernova.data.Delivery.QueuedStep)
+        chat(hub(listOf(PostRecord.Mine("m0", at, "Sketch the lexer")), extra = listOf(queued)))
         longPress("Waiting in the queue")
         rule.onNodeWithText(str(R.string.chat_copy)).assertExists()
         assertEquals(0, labels())

@@ -16,14 +16,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.data.Chosen
 import com.prudnikweb.hypernova.data.share.ShortcutProject
 import com.prudnikweb.hypernova.data.share.ShortcutSession
 import com.prudnikweb.hypernova.data.share.shortcutFolders
 import com.prudnikweb.hypernova.ui.share.Destinations
-import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
-import com.prudnikweb.hypernova.ui.share.ShareLaunch
-import com.prudnikweb.hypernova.ui.share.ShareStage
+import com.prudnikweb.hypernova.ui.share.HomeShortcuts
+import com.prudnikweb.hypernova.ui.share.ShareStart
+import com.prudnikweb.hypernova.ui.share.HandOffStage
 import com.prudnikweb.hypernova.ui.share.readShared
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -77,8 +77,8 @@ class ShareTest {
         resetPrefs()
         Robolectric.setupContentProvider(Sender::class.java, "test.sender")
         Sender.files.clear()
-        ShareLaunch.newSession = null
-        ShareLaunch.takeText()
+        ShareStart.newSession = null
+        ShareStart.takeText()
     }
 
     // ─── What the share sheet hands over ───
@@ -134,9 +134,9 @@ class ShareTest {
 
     @Test fun sharedFilesAreCopiedNowAndTooBigOrUnreadableOnesAreCounted() = runBlocking {
         lend("ok", "notes.txt", "Trim first.".toByteArray())
-        lend("big", "dump.bin", ByteArray(1), size = Picked.MAX_BYTES + 1, mime = "application/octet-stream")
+        lend("big", "dump.bin", ByteArray(1), size = Chosen.MAX_BYTES + 1, mime = "application/octet-stream")
         lend("gone", "gone.txt", null)
-        val r = ShareStage.stage(context, listOf(sent("ok"), sent("big"), sent("gone")))
+        val r = HandOffStage.stage(context, listOf(sent("ok"), sent("big"), sent("gone")))
         assertEquals(1, r.items.size)
         assertEquals(1, r.tooBig)
         assertEquals(1, r.failed)
@@ -174,21 +174,21 @@ class ShareTest {
     // ─── The hand-over to the new-session sheet ───
 
     @Test fun aShortcutsIntentOpensTheSheetOnItsProjectAndSharedTextIsTakenOnce() {
-        val i = Intent(context, MainActivity::class.java).setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/home/owner/projects/infra")
-        assertTrue(ShareLaunch.owns(i))
-        assertFalse(ShareLaunch.owns(Intent(Intent.ACTION_MAIN)))
-        ShareLaunch.handle(i)
-        val first = ShareLaunch.newSession!!
-        assertEquals("/home/owner/projects/infra", first.projectPath)
-        assertFalse("the extra is used once", i.hasExtra(ShareLaunch.EXTRA_PROJECT))
-        assertNull(ShareLaunch.takeText())
+        val i = Intent(context, MainActivity::class.java).setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/home/owner/projects/infra")
+        assertTrue(ShareStart.owns(i))
+        assertFalse(ShareStart.owns(Intent(Intent.ACTION_MAIN)))
+        ShareStart.handle(i)
+        val first = ShareStart.newSession!!
+        assertEquals("/home/owner/projects/infra", first.workspacePath)
+        assertFalse("the extra is used once", i.hasExtra(ShareStart.EXTRA_PROJECT))
+        assertNull(ShareStart.takeText())
         // From the share screen: where the sheet chooses, with the shared text for its box.
-        ShareLaunch.openNewSession(null, "https://example.com/parser")
-        val second = ShareLaunch.newSession!!
-        assertNull(second.projectPath)
-        assertTrue("a new hand-over each time", second.id > first.id)
-        assertEquals("https://example.com/parser", ShareLaunch.takeText())
-        assertNull(ShareLaunch.takeText())
+        ShareStart.openNewSession(null, "https://example.com/parser")
+        val second = ShareStart.newSession!!
+        assertNull(second.workspacePath)
+        assertTrue("a new hand-over each time", second.ref > first.ref)
+        assertEquals("https://example.com/parser", ShareStart.takeText())
+        assertNull(ShareStart.takeText())
     }
 
     // ─── The launcher's shortcuts ───
@@ -203,7 +203,7 @@ class ShareTest {
             if (xml.name == "intent") actions += xml.getAttributeValue("http://schemas.android.com/apk/res/android", "action")
         }
         assertEquals(1, shortcuts)
-        assertEquals(listOf(ShareLaunch.ACTION_NEW_SESSION), actions)
+        assertEquals(listOf(ShareStart.ACTION_NEW_SESSION), actions)
     }
 
     @Test fun theThreeProjectsWorkedInLatelyAreTheLaunchersOwn() {
@@ -215,18 +215,18 @@ class ShareTest {
         // With no projects listed, any session's folder.
         assertEquals(listOf("/tmp/scratch"), shortcutFolders(listOf(ShortcutSession("/tmp/scratch", "scratch", 1L)), emptyList()).map { it.path })
 
-        LauncherShortcuts.publish(context, recent)
+        HomeShortcuts.publish(context, recent)
         val dynamic = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC)
         assertEquals(listOf("project:/p/notes", "project:/p/infra", "project:/p/web"), dynamic.sortedBy { it.rank }.map { it.id })
         val first = dynamic.first { it.id == "project:/p/notes" }
         assertEquals("notes", first.shortLabel)
         assertEquals(context.getString(R.string.shortcut_project_long, "notes"), first.longLabel)
         val intent = first.intent
-        assertEquals(ShareLaunch.ACTION_NEW_SESSION, intent.action)
-        assertEquals("/p/notes", intent.getStringExtra(ShareLaunch.EXTRA_PROJECT))
+        assertEquals(ShareStart.ACTION_NEW_SESSION, intent.action)
+        assertEquals("/p/notes", intent.getStringExtra(ShareStart.EXTRA_PROJECT))
         assertTrue("through the app's own way in", MainActivity.isCommand(intent, context.packageName))
         // A tap on it opens the sheet on that project.
-        ShareLaunch.handle(intent)
-        assertEquals("/p/notes", ShareLaunch.newSession?.projectPath)
+        ShareStart.handle(intent)
+        assertEquals("/p/notes", ShareStart.newSession?.workspacePath)
     }
 }

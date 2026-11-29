@@ -3,14 +3,14 @@ package com.prudnikweb.hypernova.data.live
 import android.os.Looper
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.AboutUpdate
-import com.prudnikweb.hypernova.data.AppUpdater
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.AppUpgrader
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.settings.SettingsPlan
@@ -37,7 +37,7 @@ class AllServersSettingsTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -45,7 +45,7 @@ class AllServersSettingsTest {
     @Test fun eachServersPageActsOnItsOwnServer() {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         val app = AndroidCore.app
-        ComputerWords.clear(app.storage)
+        HostWords.reset(app.storage)
         val z2 = FakeDaemon("z2")
         val shed = FakeDaemon("shed")
         try {
@@ -56,58 +56,58 @@ class AllServersSettingsTest {
                     .put("browsing", JSONObject().put("openBeyondWorkspaces", false))
                     .put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9"))
             }
-            Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-            val z2Id = Core.activeId!!
-            Core.paired(Pairing(shed.base, "tok-shed", "shed", "m-shed", "dev-2"))
-            val shedId = Core.activeId!!
-            until("both linked") { Core.allHubs.size == 2 && Core.allHubs.all { it.link.state == LinkState.Connected && it.synced } }
+            Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+            val z2Id = Kernel.activeId!!
+            Kernel.enrolled(Enrolment(shed.base, "tok-shed", "shed", "m-shed", "dev-2"))
+            val shedId = Kernel.activeId!!
+            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
             // z2 picked, then All servers: Settings' "active" hub is z2's.
-            Core.switchTo(z2Id)
-            Core.showAll()
-            assertTrue(Core.all)
-            assertEquals(z2Id, Core.activeId)
+            Kernel.switchTo(z2Id)
+            Kernel.showAll()
+            assertTrue(Kernel.all)
+            assertEquals(z2Id, Kernel.activeId)
 
             // The plan from every server's facts, as each server's page builds it: Files only on shed's.
-            val hubs = Core.everyHub.associate { it.first.id to it.second }
-            val facts = Core.everyHub.map { (s, h) -> SettingsPlan.ServerFacts(h.serverId, s.state, h.mac.browseOutsideProjects != null) }
+            val hubs = Kernel.everyHub.associate { it.first.id to it.second }
+            val facts = Kernel.everyHub.map { (s, h) -> SettingsPlan.ServerFacts(h.serverId, s.state, h.computer.browseOutsideWorkspaces != null) }
             val parts = facts.flatMap { SettingsPlan.serverParts(it, all = true, testing = false) }
             val files = parts.filterIsInstance<SettingsPlan.Files>().single()
             assertEquals(shedId, files.server)
 
             // Its switch writes to shed, not to z2 on screen.
             shed.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
-            val set = Core.scope.async { hubs.getValue(files.server).setBrowseOutsideProjects(true) }
+            val set = Kernel.jobs.async { hubs.getValue(files.server).allowBeyondWorkspaces(true) }
             until("the switch") { set.isCompleted }
             assertTrue(set.getCompleted().isSuccess)
             assertEquals(true, shed.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
             assertEquals(0, z2.count("POST", "/api/computer/browsing"))
-            assertEquals(true, hubs.getValue(shedId).mac.browseOutsideProjects)
-            assertEquals(null, hubs.getValue(z2Id).mac.browseOutsideProjects)
+            assertEquals(true, hubs.getValue(shedId).computer.browseOutsideWorkspaces)
+            assertEquals(null, hubs.getValue(z2Id).computer.browseOutsideWorkspaces)
 
             // About: z2 (picked) offers nothing, shed a newer app: shed's, downloaded from shed.
-            val offer = AboutUpdate.newest(Core.everyHub.sortedBy { it.first.id != z2Id }.map { it.second.appUpdate })!!
+            val offer = AboutUpdate.newest(Kernel.everyHub.sortedBy { it.first.id != z2Id }.map { it.second.appUpgrade })!!
             assertEquals(shedId, offer.server)
             shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-            AppUpdater.start(app, offer)
-            until("the download's answer") { AppUpdater.state is UpdateState.Failed }
-            assertEquals(1, shed.count("GET", UpdatePolicy.APK_PATH))
-            assertEquals(0, z2.count("GET", UpdatePolicy.APK_PATH))
-            AppUpdater.dismiss(app)
+            AppUpgrader.start(app, offer)
+            until("the download's answer") { AppUpgrader.state is UpdateState.Broke }
+            assertEquals(1, shed.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            assertEquals(0, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            AppUpgrader.dismiss(app)
 
             // Forget on shed's page: shed is told and forgotten; z2 stays paired and on screen.
             shed.ok("DELETE", "/api/phones/self")
-            val vm = HubViewModel(app)
+            val vm = StationViewModel(app)
             var reached: Boolean? = null
             vm.forget(shedId) { reached = it }
             until("forgotten") { reached != null }
             assertEquals(true, reached)
             assertEquals(1, shed.count("DELETE", "/api/phones/self"))
             assertEquals(0, z2.count("DELETE", "/api/phones/self"))
-            assertEquals(listOf(z2Id), Core.servers.map { it.id })
-            assertEquals(z2Id, Core.activeId)
+            assertEquals(listOf(z2Id), Kernel.servers.map { it.id })
+            assertEquals(z2Id, Kernel.activeId)
         } finally {
-            AppUpdater.cleanUp(app)
-            for (s in Core.servers.toList()) Core.forget(s.id)
+            AppUpgrader.cleanUp(app)
+            for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
             z2.close()
             shed.close()

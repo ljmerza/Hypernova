@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
-import com.prudnikweb.hypernova.ui.session.AttachPickers
+import com.prudnikweb.hypernova.ui.session.EnclosePickers
 import com.prudnikweb.hypernova.ui.session.rememberAttach
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -39,12 +39,12 @@ class AttachCameraTest {
         }
     }
 
-    private fun pickers(): AttachPickers {
-        lateinit var out: AttachPickers
+    private fun pickers(): EnclosePickers {
+        lateinit var out: EnclosePickers
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                    out = rememberAttach("k", FakeHub()).second
+                    out = rememberAttach("k", DemoStation()).second
                 }
             }
         }

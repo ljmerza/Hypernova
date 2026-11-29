@@ -18,14 +18,14 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Link
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Reach
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.AllHistoryTab
 import com.prudnikweb.hypernova.ui.home.Everywhere
@@ -60,19 +60,19 @@ class ResumeIdleTest {
     }
 
     /**
-     * A [FakeHub] that answers [reopen] as the server does: held until [gate] completes when it's set, then refused with
+     * A [DemoStation] that answers [reopen] as the server does: held until [gate] completes when it's set, then refused with
      * [refusal] when there's one, else the session idle (not ended) under the id [runsAs] gives.
      */
-    private class ReopenHub(val base: FakeHub) : Hub by base {
+    private class ReopenHub(val base: DemoStation) : Station by base {
         var gate: CompletableDeferred<Unit>? = null
         var refusal: String? = null
         var runsAs: (String) -> String = { it }
         override suspend fun reopen(sessionId: String): Result<String> {
             base.calls += "reopen($sessionId)"
             gate?.await()
-            refusal?.let { return Result.failure(HubException(it)) }
+            refusal?.let { return Result.failure(StationException(it)) }
             val id = runsAs(sessionId)
-            base.sessionList = base.sessionList.map { if (it.id == sessionId) it.copy(id = id, phase = Phase.Idle, state = SessionState.Idle) else it }
+            base.sessionList = base.sessionList.map { if (it.ref == sessionId) it.copy(ref = id, stage = ChatStage.Idle, condition = ChatState.Idle) else it }
             return Result.success(id)
         }
     }
@@ -82,12 +82,12 @@ class ResumeIdleTest {
         const val GONE = "The folder it ran in is gone from the server: /home/owner/projects/old-worktree"
     }
 
-    private fun ended(id: String, name: String, agoMin: Long): Session =
-        Samples.session(id, name, SessionState.Idle, agoMin).copy(phase = Phase.Ended, agentJob = null, agentRunning = null)
+    private fun ended(id: String, name: String, agoMin: Long): Chat =
+        Samples.session(id, name, ChatState.Idle, agoMin).copy(stage = ChatStage.Ended, agentJob = null, agentRunning = null)
 
-    private fun historyHub() = ReopenHub(FakeHub(sessions = Samples.sessions() + listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60))))
+    private fun historyHub() = ReopenHub(DemoStation(sessions = Samples.sessions() + listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60))))
 
-    private fun history(hub: Hub) {
+    private fun history(hub: Station) {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
@@ -154,14 +154,14 @@ class ResumeIdleTest {
         rule.snap("history_resume_refused")
         assertTrue("no toast: the words are in the sheet", spy.toasts.isEmpty())
         // Still in History, still ended.
-        assertEquals(Phase.Ended, hub.session("h-today")!!.phase)
+        assertEquals(ChatStage.Ended, hub.chat("h-today")!!.stage)
     }
 
     @Test fun anOfflineRowHasNoMenu() {
-        val z2 = ReopenHub(FakeHub(sessions = listOf(ended("h-z2", "Removed on z2", 1))))
-        val k1 = ReopenHub(FakeHub(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Link(LinkState.Offline)))
+        val z2 = ReopenHub(DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1))))
+        val k1 = ReopenHub(DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Offline)))
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", LinkState.Offline, needsYou = 0, active = false) to k1),
+            servers = listOf(ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Offline, needsYou = 0, active = false) to k1),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
@@ -179,10 +179,10 @@ class ResumeIdleTest {
     // ─── An ended session's screen ───
 
     private fun endedChatHub() = ReopenHub(
-        FakeHub(sessions = Samples.sessions().map { if (it.id == Samples.MID) it.copy(phase = Phase.Ended, agentJob = null, agentRunning = null) else it }),
+        DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = ChatStage.Ended, agentJob = null, agentRunning = null) else it }),
     )
 
-    private fun chat(hub: Hub, id: String) {
+    private fun chat(hub: Station, id: String) {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {

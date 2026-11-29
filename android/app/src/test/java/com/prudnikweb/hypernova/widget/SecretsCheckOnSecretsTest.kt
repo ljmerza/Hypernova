@@ -10,7 +10,7 @@ import org.junit.Test
  */
 class SecretsCheckOnSecretsTest {
     @Test fun everyCaseOfTheCheckPassesOnTheRealMasker() {
-        val outcome = SecretsCheck.run()
+        val outcome = SecretScan.run()
         assertEquals(outcome.failures.joinToString("\n"), emptyList<String>(), outcome.failures)
         assertTrue("it checked something", outcome.cases > 100)
     }

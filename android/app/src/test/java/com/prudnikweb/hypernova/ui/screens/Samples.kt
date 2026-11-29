@@ -1,22 +1,22 @@
 package com.prudnikweb.hypernova.ui.screens
 
-import com.prudnikweb.hypernova.data.CommandRun
-import com.prudnikweb.hypernova.data.DiffLine
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.ShortcutCall
+import com.prudnikweb.hypernova.data.PatchLine
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.PermissionRules
-import com.prudnikweb.hypernova.data.Project
-import com.prudnikweb.hypernova.data.Provider
-import com.prudnikweb.hypernova.data.ProviderModels
+import com.prudnikweb.hypernova.data.Workspace
+import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.BackendLlms
 import com.prudnikweb.hypernova.data.RuleSource
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.TermMenu
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.Shortcut
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.Dialog
 import com.prudnikweb.hypernova.data.TodoNow
-import com.prudnikweb.hypernova.data.Usage
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Allowance
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.Why
 
 /**
@@ -38,101 +38,101 @@ object Samples {
     const val MID = "s-mid" // Completed 20 minutes ago.
     const val ALPHA = "s-alpha" // Completed an hour ago.
 
-    fun mac() = Mac(name = "z2", online = true, via = Mac.VIA_LOCAL, url = "https://192.168.1.20:47323", daemonVersion = "0.9.0", claudeVersion = "2.1.316", platform = Mac.LINUX)
+    fun mac() = Computer(name = "z2", reachable = true, over = Computer.OVER_LOCAL, link = "https://192.168.1.20:47323", release = "0.9.0", claudeRelease = "2.1.316", os = Computer.LINUX)
 
     /** 42% of the 5-hour window (resets in 2h 10m), 18% of the week (resets in 3 days). */
-    fun usage(fiveHourReported: Boolean = true) = Usage(
-        fiveHour = 0.42f, sevenDay = 0.18f,
-        fiveHourResetAt = NOW + 130 * MIN + 30_000, sevenDayResetAt = NOW + 3 * 24 * 60 * MIN + 30_000,
+    fun usage(fiveHourReported: Boolean = true) = Allowance(
+        shortWindow = 0.42f, weeklyWindow = 0.18f,
+        shortRefillTime = NOW + 130 * MIN + 30_000, weeklyRefillTime = NOW + 3 * 24 * 60 * MIN + 30_000,
         fiveHourReported = fiveHourReported,
     )
 
     fun session(
-        id: String, name: String, state: SessionState, updatedAgoMin: Long, project: String = "hypernova",
+        id: String, name: String, state: ChatState, updatedAgoMin: Long, project: String = "hypernova",
         activity: String = "Idle", hex: String = id.takeLast(2), mode: String = "default",
-    ) = Session(
-        hex = hex, id = id, name = name, project = project, state = state, model = "claude-opus-5-5", mode = mode,
-        activity = activity, updatedAt = NOW - updatedAgoMin * MIN, cwd = "/home/owner/projects/$project",
-        origin = "this_app", createdAt = NOW - 90 * MIN,
+    ) = Chat(
+        tag = hex, ref = id, name = name, workspace = project, condition = state, llm = "claude-opus-5-5", permissionLevel = mode,
+        busyWith = activity, touchedTime = NOW - updatedAgoMin * MIN, workFolder = "/home/owner/projects/$project",
+        startedIn = "this_app", madeTime = NOW - 90 * MIN,
     )
 
-    fun sessions(): List<Session> = listOf(
+    fun sessions(): List<Chat> = listOf(
         // Efforts as Claude Code reports them, a mix, and none (Zeta) for `default` on Home's cards.
-        session(BUILD, "Fix the build", SessionState.NeedsYou, 1, activity = "Bash: npm test").copy(effort = "high"),
-        session(DEPLOY, "Deploy check", SessionState.NeedsYou, 3, project = "infra", activity = "Waiting for you").copy(
-            term = TermLink("t-deploy", mac = 0, phone = 0),
-            menu = deployMenu(), effort = "medium",
+        session(BUILD, "Fix the build", ChatState.NeedsYou, 1, activity = "Bash: npm test").copy(effort = "high"),
+        session(DEPLOY, "Deploy check", ChatState.NeedsYou, 3, project = "infra", activity = "Waiting for you").copy(
+            tty = TtyLine("t-deploy", computerCols = 0, handsetCols = 0),
+            dialog = deployMenu(), effort = "medium",
         ),
-        session(PARSER, "Refactor parser", SessionState.Working, 0, activity = "Bash: gradle test").copy(
+        session(PARSER, "Refactor parser", ChatState.Working, 0, activity = "Bash: gradle test").copy(
             turnStartedAt = NOW - 12 * MIN, todo = TodoNow("Running the tests", 3, 7), effort = "xhigh",
         ),
-        session(WIDGETS, "Add widgets", SessionState.Working, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN, effort = "high"),
+        session(WIDGETS, "Add widgets", ChatState.Working, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN, effort = "high"),
         // A `claude agents` job whose process still runs: Stop on its menu (and Smart's swipe).
-        session(ZETA, "Zeta cleanup", SessionState.Idle, 2, activity = "Done: removed the old flags").copy(agentJob = "j-zeta", agentRunning = true),
-        session(MID, "Mid sprint notes", SessionState.Idle, 20, project = "notes", activity = "Wrote the summary").copy(effort = "medium"),
+        session(ZETA, "Zeta cleanup", ChatState.Idle, 2, activity = "Done: removed the old flags").copy(agentJob = "j-zeta", agentRunning = true),
+        session(MID, "Mid sprint notes", ChatState.Idle, 20, project = "notes", activity = "Wrote the summary").copy(effort = "medium"),
         // A job that has stopped: Delete.
-        session(ALPHA, "Alpha release", SessionState.Idle, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false, effort = "low"),
+        session(ALPHA, "Alpha release", ChatState.Idle, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false, effort = "low"),
     )
 
     /** Claude Code's permission dialog in Deploy check's terminal. */
-    fun deployMenu() = TermMenu(
-        id = "m-deploy", title = "Bash command", body = listOf("Check the cluster", "Do you want to proceed?"),
-        options = listOf(
-            TermMenu.Option("Yes", null, true),
-            TermMenu.Option("Yes, and don't ask again for kubectl get", null, false),
-            TermMenu.Option("No, and tell Claude what to do differently", null, false),
+    fun deployMenu() = Dialog(
+        ref = "m-deploy", heading = "Bash command", mainText = listOf("Check the cluster", "Do you want to proceed?"),
+        alternatives = listOf(
+            Dialog.Choice("Yes", null, true),
+            Dialog.Choice("Yes, and don't ask again for kubectl get", null, false),
+            Dialog.Choice("No, and tell Claude what to do differently", null, false),
         ),
-        cursor = 0, more = false, cancel = true, alt = null,
-        permission = TermMenu.Permission("Bash command", "kubectl get pods -n prod", "Do you want to proceed?", why = askRuleWhy("Bash(kubectl:*)")),
+        caret = 0, beyondShown = false, backOut = true, alternate = null,
+        permission = Dialog.Permission("Bash command", "kubectl get pods -n prod", "Do you want to proceed?", why = askRuleWhy("Bash(kubectl:*)")),
     )
 
     fun askRuleWhy(rule: String) = Why("ask_rule", "Ask rule $rule overrides auto mode for this command", rule, "claude")
 
-    fun bashAsk(id: String, session: String, command: String, createdAgoMin: Long = 1, why: Why? = null) = WApproval(
-        id = id, sessionId = session, createdAt = NOW - createdAgoMin * MIN, expiresAt = null, kind = "call", toolName = "Bash",
-        summary = command, input = mapOf("command" to command), reason = null, canAlways = true, questions = emptyList(), plan = null,
+    fun bashAsk(id: String, session: String, command: String, createdAgoMin: Long = 1, why: Why? = null) = PermitRecord(
+        ref = id, chatRef = session, madeTime = NOW - createdAgoMin * MIN, lapseTime = null, category = "call", function = "Bash",
+        gist = command, toolArgs = mapOf("command" to command), cause = null, canRemember = true, inquiries = emptyList(), proposal = null,
         alwaysRules = listOf("Bash(${command.substringBefore(' ')} *)"), alwaysScope = "project", why = why,
     )
 
     /** Fix the build waits on two Bash asks (an agent's too): Allow these 2 in its sheet. */
-    fun approvals(): Map<String, List<WApproval>> = mapOf(
+    fun approvals(): Map<String, List<PermitRecord>> = mapOf(
         BUILD to listOf(
             bashAsk("ap-test", BUILD, "npm test", 2, why = askRuleWhy("Bash(npm:*)")),
-            bashAsk("ap-lint", BUILD, "npm run lint", 1, why = Why("no_allow_rule", "No allow rule matches npm run lint", null, "hypernova")).copy(agentLabel = "Lint fixer"),
+            bashAsk("ap-lint", BUILD, "npm run lint", 1, why = Why("no_allow_rule", "No allow rule matches npm run lint", null, "hypernova")).copy(workerCaption = "Lint fixer"),
         ),
     )
 
     /** Fix the build's chat: one of each kind of row, and its ask waiting at the end. */
-    fun buildTranscript(): List<Item> = listOf(
-        Item.User("u1", "The build fails on main, can you fix it?"),
-        Item.Thinking("th1", chars = 420, tookMs = 4_000),
-        Item.Assistant("a1", "I'll look at the failing test first."),
-        Item.Tool("t1", verb = "Read", target = "src/parser.ts", path = "/home/owner/projects/hypernova/src/parser.ts"),
-        Item.Terminal("b1", command = "npm run build", lines = listOf("> tsc -p .", "src/parser.ts(12,5): error TS2322"), running = false, exitCode = 2, elapsedMs = 3_200),
+    fun buildTranscript(): List<Post> = listOf(
+        Post.Mine("u1", "The build fails on main, can you fix it?"),
+        Post.Musing("th1", letterCount = 420, spentMs = 4_000),
+        Post.Reply("a1", "I'll look at the failing test first."),
+        Post.Call("t1", action = "Read", aim = "src/parser.ts", location = "/home/owner/projects/hypernova/src/parser.ts"),
+        Post.Shell("b1", invocation = "npm run build", textRows = listOf("> tsc -p .", "src/parser.ts(12,5): error TS2322"), inFlight = false, exitStatus = 2, tookMs = 3_200),
         // Words between the calls, so no run of three folds them into one line (ToolRuns).
-        Item.Assistant("a15", "The counter is typed as a string."),
-        Item.Diff("d1", file = "src/parser.ts", added = 1, removed = 1, lines = listOf(DiffLine('-', "  let n: string = 0"), DiffLine('+', "  let n: number = 0")), path = "/home/owner/projects/hypernova/src/parser.ts"),
-        Item.User("u2", "/effort high", command = CommandRun("/effort", "high", "local")),
-        Item.Assistant("a2", "Fixed the type. Running the tests now."),
-        Item.Approval(
-            "ap-test", tool = "Bash", detail = "npm test", reason = "", approvalId = "ap-test",
+        Post.Reply("a15", "The counter is typed as a string."),
+        Post.Patch("d1", document = "src/parser.ts", linesIn = 1, linesOut = 1, textRows = listOf(PatchLine('-', "  let n: string = 0"), PatchLine('+', "  let n: number = 0")), location = "/home/owner/projects/hypernova/src/parser.ts"),
+        Post.Mine("u2", "/effort high", invocation = ShortcutCall("/effort", "high", "local")),
+        Post.Reply("a2", "Fixed the type. Running the tests now."),
+        Post.Permit(
+            "ap-test", function = "Bash", subline = "npm test", cause = "", permitId = "ap-test",
             alwaysRules = listOf("Bash(npm test *)"), alwaysScope = "project",
         ),
     )
 
-    fun transcripts(): Map<String, List<Item>> = mapOf(
+    fun transcripts(): Map<String, List<Post>> = mapOf(
         BUILD to buildTranscript(),
-        DEPLOY to listOf(Item.User("u1", "Check the prod pods"), Item.Assistant("a1", "Looking at the cluster.")),
-        ZETA to listOf(Item.User("u1", "Remove the old flags"), Item.Assistant("a1", "Done: removed the old flags.")),
+        DEPLOY to listOf(Post.Mine("u1", "Check the prod pods"), Post.Reply("a1", "Looking at the cluster.")),
+        ZETA to listOf(Post.Mine("u1", "Remove the old flags"), Post.Reply("a1", "Done: removed the old flags.")),
     )
 
     fun projects() = listOf(
-        Project("/home/owner/projects/hypernova", "hypernova", NOW - 5 * MIN, 4),
-        Project("/home/owner/projects/infra", "infra", NOW - 60 * MIN, 1),
-        Project("/home/owner/projects/notes", "notes", NOW - 24 * 60 * MIN, 1),
+        Workspace("/home/owner/projects/hypernova", "hypernova", NOW - 5 * MIN, 4),
+        Workspace("/home/owner/projects/infra", "infra", NOW - 60 * MIN, 1),
+        Workspace("/home/owner/projects/notes", "notes", NOW - 24 * 60 * MIN, 1),
     )
 
-    fun providers() = listOf(Provider("anthropic", "Claude", "anthropic", null, hasKey = false, models = ProviderModels(), builtIn = true))
+    fun providers() = listOf(BackendInfo("anthropic", "Claude", "anthropic", null, secretStored = false, llms = BackendLlms(), shipped = true))
 
     fun rules() = PermissionRules(
         listOf(
@@ -143,8 +143,8 @@ object Samples {
     )
 
     fun commands() = listOf(
-        SlashCommand("compact", "Fold the conversation into a summary", "", emptyList(), builtin = true),
-        SlashCommand("effort", "Set the reasoning effort", "low|medium|high", emptyList(), builtin = true),
-        SlashCommand("review", "Review the branch", "", emptyList(), builtin = false),
+        Shortcut("compact", "Fold the conversation into a summary", "", emptyList(), stock = true),
+        Shortcut("effort", "Set the reasoning effort", "low|medium|high", emptyList(), stock = true),
+        Shortcut("review", "Review the branch", "", emptyList(), stock = false),
     )
 }

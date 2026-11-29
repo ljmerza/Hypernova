@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -28,10 +28,10 @@ import kotlinx.coroutines.delay
  * finished, and a sign-in left running stays on the server for this sheet to show again.
  */
 @Composable
-fun SignInSheet(hub: Hub, onDismiss: () -> Unit) {
+fun SignInSheet(hub: Station, onDismiss: () -> Unit) {
     val toast = LocalToast.current
     val done = stringResource(R.string.signin_done)
-    val login = hub.account.login
+    val login = hub.identity.signinFlow
     var started by remember { mutableStateOf(login != null) }
     var cancelled by remember { mutableStateOf(false) }
     LaunchedEffect(login != null) {
@@ -54,16 +54,16 @@ fun SignInSheet(hub: Hub, onDismiss: () -> Unit) {
             HText(it, style = Type.small, color = HN.danger)
             Spacer(Modifier.height(10.dp))
         }
-        if (login == null && hub.account.state == Account.OK) {
-            HText(stringResource(R.string.signin_replaces, hub.mac.name), style = Type.small, color = HN.inkMuted)
+        if (login == null && hub.identity.condition == Identity.FINE) {
+            HText(stringResource(R.string.signin_replaces, hub.computer.name), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(12.dp))
         }
         CompositionLocalProvider(LocalToast provides { said = it }) {
             SignInPanel(
-                hub, hub.mac.name, choosing = true,
+                hub, hub.computer.name, choosing = true,
                 onCancel = {
                     cancelled = true
-                    if (hub.account.login == null) onDismiss()
+                    if (hub.identity.signinFlow == null) onDismiss()
                 },
             )
         }

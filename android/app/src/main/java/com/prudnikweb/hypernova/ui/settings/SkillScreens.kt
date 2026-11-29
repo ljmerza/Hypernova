@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.SkillRow
 import com.prudnikweb.hypernova.data.SkillsReply
@@ -83,9 +83,9 @@ private fun lockWords(by: String): Int = when (by) {
 
 /** Agents & providers › an agent's Settings › Skills: each with where it's from and how it's listed. Claude Code's states are per folder, as in `/skills`. */
 @Composable
-fun SkillsScreen(hub: Hub, agent: String, onBack: () -> Unit) {
+fun SkillsScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
-    val server = hub.mac.name
+    val server = hub.computer.name
     val context = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()

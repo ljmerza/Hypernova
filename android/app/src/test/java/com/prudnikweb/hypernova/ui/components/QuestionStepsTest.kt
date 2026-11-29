@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.ui.components
 
 import com.prudnikweb.hypernova.ui.chat.QuestionSteps
-import com.prudnikweb.hypernova.data.Question
+import com.prudnikweb.hypernova.data.Inquiry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,10 +14,10 @@ import org.junit.Test
  * the answers go as the daemon expects them (question text → label, multi-select joined by ", ").
  */
 class QuestionStepsTest {
-    private fun opts(vararg l: String) = l.map { Question.Option(it, "about $it") }
-    private val versioning = Question("Which versioning scheme?", "Versioning", false, opts("Semver", "CalVer", "Build number"))
-    private val first = Question("What's the first version?", "First version", false, opts("0.1.0", "1.0.0", "Keep current"))
-    private val extras = Question("Which extras?", "Extras", true, opts("Changelog", "Tags, signed", "Release notes"))
+    private fun opts(vararg l: String) = l.map { Inquiry.Choice(it, "about $it") }
+    private val versioning = Inquiry("Which versioning scheme?", "Versioning", false, opts("Semver", "CalVer", "Build number"))
+    private val first = Inquiry("What's the first version?", "First version", false, opts("0.1.0", "1.0.0", "Keep current"))
+    private val extras = Inquiry("Which extras?", "Extras", true, opts("Changelog", "Tags, signed", "Release notes"))
 
     @Test fun oneQuestionIsOneStepWithoutBackOrNext() {
         val s = QuestionSteps(listOf(versioning))

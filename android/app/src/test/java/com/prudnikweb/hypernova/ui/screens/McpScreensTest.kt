@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.settings.McpEditScreen
 import com.prudnikweb.hypernova.ui.settings.McpServerScreen
 import com.prudnikweb.hypernova.ui.settings.McpServersScreen
@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** Answers by path, from JSON as the server sends it. Keeps every call. */
-internal class ExtHub(private val base: FakeHub = FakeHub()) : Hub by base {
+internal class ExtHub(private val base: DemoStation = DemoStation()) : Station by base {
     val answers = linkedMapOf<String, Result<JSONObject>>()
     val calls = mutableListOf<Triple<String, String, JSONObject?>>()
     /** Answers before [answers] when it has one: a reply that depends on what was sent. */
@@ -220,9 +220,9 @@ class McpScreensTest {
         // Nothing yet: the confirm first, with the exact command.
         assertTrue(hub.calls.none { it.first == "POST" })
         val ask = spy.confirms.single()
-        assertTrue(ask.body, ask.body.contains("npx -y @acme/mcp"))
-        assertTrue(ask.danger)
-        ask.onConfirm()
+        assertTrue(ask.mainText, ask.mainText.contains("npx -y @acme/mcp"))
+        assertTrue(ask.risky)
+        ask.onYes()
         rule.waitForIdle()
         val body = sent("POST", "/api/engines/tool-servers")
         assertEquals(true, body.getBoolean("confirmRun"))
@@ -289,7 +289,7 @@ class McpScreensTest {
         form("github", "user", "home", back = { left = true })
         type(str(R.string.mcp_command), "x")
         tap(str(R.string.mcp_f_save))
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         seen("That server changed on the server.")
         assertFalse(left)
@@ -308,8 +308,8 @@ class McpScreensTest {
         page("docs", "project", "f1")
         tap(str(R.string.mcp_approve))
         val ask = spy.confirms.single()
-        assertTrue(ask.body, ask.body.contains("uvx docs-mcp"))
-        ask.onConfirm()
+        assertTrue(ask.mainText, ask.mainText.contains("uvx docs-mcp"))
+        ask.onYes()
         rule.waitForIdle()
         val b = sent("POST", "/api/engines/tool-servers/trust")
         assertTrue(b.getBoolean("approved"))
@@ -352,7 +352,7 @@ class McpScreensTest {
         hub.fails("POST /api/engines/tool-servers/drop", AgentSettingRefused("file_changed", "It changed."))
         page()
         tap(str(R.string.mcp_remove))
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertEquals("h1", sent("POST", "/api/engines/tool-servers/drop").getString("expected"))
         seen("It changed.")
@@ -390,8 +390,8 @@ class McpScreensTest {
         seen(str(R.string.mcp_undo_remove, "github"))
         rule.onNodeWithText(str(R.string.mcp_undo_remove, "github"), substring = true).performClick()
         rule.waitForIdle()
-        assertTrue(spy.confirms.single().body.contains("npx -y @acme/mcp"))
-        spy.confirms.single().onConfirm()
+        assertTrue(spy.confirms.single().mainText.contains("npx -y @acme/mcp"))
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertTrue(sent("POST", "/api/engines/tool-servers/revert").getBoolean("confirmRun"))
     }

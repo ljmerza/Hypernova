@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,10 +10,10 @@ import org.junit.Test
  * command (or a tool's one line) and the agent that asks; questions and plans never count.
  */
 class AllowSeveralTest {
-    private fun ask(id: String, at: Long, tool: String = "Bash", command: String? = null, summary: String = "$tool: x", kind: String = "call", agentId: String? = null, agentLabel: String? = null) = WApproval(
-        id = id, sessionId = "s", createdAt = at, expiresAt = null, kind = kind, toolName = tool, summary = summary,
-        input = if (command != null) mapOf("command" to command) else emptyMap(), reason = null, canAlways = true,
-        questions = emptyList(), plan = null, agentId = agentId, agentLabel = agentLabel,
+    private fun ask(id: String, at: Long, tool: String = "Bash", command: String? = null, summary: String = "$tool: x", kind: String = "call", agentId: String? = null, agentLabel: String? = null) = PermitRecord(
+        ref = id, chatRef = "s", madeTime = at, lapseTime = null, category = kind, function = tool, gist = summary,
+        toolArgs = if (command != null) mapOf("command" to command) else emptyMap(), cause = null, canRemember = true,
+        inquiries = emptyList(), proposal = null, workerRef = agentId, workerCaption = agentLabel,
     )
 
     @Test fun oneAskIsNotSeveral() {

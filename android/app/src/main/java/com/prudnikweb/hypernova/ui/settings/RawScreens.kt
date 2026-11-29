@@ -50,10 +50,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingRefused
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EnvReply
 import com.prudnikweb.hypernova.data.FoldRow
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.JsonFold
 import com.prudnikweb.hypernova.data.JsonRows
 import com.prudnikweb.hypernova.data.Mcp
@@ -90,9 +90,9 @@ internal fun SettingsModeSwitch(json: Boolean, onSettings: () -> Unit, onJson: (
  * keeps the secrets, and refuses or asks for what it must. Here the text is [rows], whatever's folded: what's saved is [JsonRows.join].
  */
 @Composable
-fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
+fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
-    val server = hub.mac.name
+    val server = hub.computer.name
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -144,7 +144,7 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     }
     fun checked(what: String, resend: () -> Unit) {
         confirm(
-            Confirm(context.getString(R.string.raw_check_title, server), what, context.getString(R.string.raw_check_action), danger = true, onConfirm = resend),
+            AreYouSure(context.getString(R.string.raw_check_title, server), what, context.getString(R.string.raw_check_action), risky = true, onYes = resend),
         )
     }
     fun save(hash: String?) {
@@ -192,7 +192,7 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     /** A change of file loses what's typed, so it asks first. */
     fun leaving(go: () -> Unit) {
         if (!dirty) return go()
-        confirm(Confirm(context.getString(R.string.raw_discard_title), context.getString(R.string.raw_discard_body), context.getString(R.string.raw_discard_action), danger = true) { go() })
+        confirm(AreYouSure(context.getString(R.string.raw_discard_title), context.getString(R.string.raw_discard_body), context.getString(R.string.raw_discard_action), risky = true) { go() })
     }
     AskBeforeTabs { go -> leaving(go) }
     // The system's back gesture too: App's own handler would pop the page and lose what's typed.

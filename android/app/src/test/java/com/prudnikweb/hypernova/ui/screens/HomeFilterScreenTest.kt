@@ -24,11 +24,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeFilter
 import com.prudnikweb.hypernova.ui.home.HomeFilterPref
@@ -56,9 +56,9 @@ class HomeFilterScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun only(vararg ids: String): List<Session> = Samples.sessions().filter { it.id in ids }
+    private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
 
-    private fun home(hub: FakeHub, everywhere: Everywhere? = null, servers: ServerChoice? = null, fontScale: Float? = null) {
+    private fun home(hub: DemoStation, everywhere: Everywhere? = null, servers: ServerChoice? = null, fontScale: Float? = null) {
         rule.setContent {
             Harness(spy) {
                 val d = LocalDensity.current
@@ -97,7 +97,7 @@ class HomeFilterScreenTest {
     private val saved get() = HomeFilter.load(PrefsKeyValue(com.prudnikweb.hypernova.data.AndroidPrefs(context.getSharedPreferences("hypernova_ui", Context.MODE_PRIVATE))))
 
     @Test fun theButtonOpensTheSheet() {
-        home(FakeHub())
+        home(DemoStation())
         // Off: nothing over the list, and the button isn't lit.
         rule.onNodeWithContentDescription(str(R.string.filter_button_on)).assertDoesNotExist()
         openSheet()
@@ -114,7 +114,7 @@ class HomeFilterScreenTest {
     }
 
     @Test fun activeShowsNeedsYouAndWorkingAndTheChipSaysSo() {
-        home(FakeHub())
+        home(DemoStation())
         openSheet()
         toggle(str(R.string.filter_active)).performClick()
         rule.waitForIdle()
@@ -136,7 +136,7 @@ class HomeFilterScreenTest {
 
     @Test fun theChipCountsWhatNeedsYouOutsideIt() {
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Working)))
-        home(FakeHub())
+        home(DemoStation())
         chip(showing("Working")).assertExists()
         rule.onNodeWithText("Refactor parser").assertExists()
         rule.onNodeWithText("Fix the build").assertDoesNotExist()
@@ -147,7 +147,7 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "+h1900dp")
     @Test fun clearShowsEverythingAgain() {
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Completed), project = "hypernova"))
-        home(FakeHub())
+        home(DemoStation())
         chip(showing("Completed · hypernova")).assertExists()
         rule.onNodeWithText("Mid sprint notes").assertDoesNotExist()
         chip(showing("Completed · hypernova")).performClick()
@@ -159,7 +159,7 @@ class HomeFilterScreenTest {
 
     @Test fun theSheetsClearToo() {
         HomeFilterPref.set(context, HomeFilter(groups = HomeFilter.ACTIVE))
-        home(FakeHub())
+        home(DemoStation())
         openSheet()
         rule.onNodeWithText(str(R.string.filter_clear)).performClick()
         rule.waitForIdle()
@@ -169,7 +169,7 @@ class HomeFilterScreenTest {
 
     @Test fun nothingLeftSaysSoWithClear() {
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Completed)))
-        home(FakeHub(sessions = only(Samples.BUILD, Samples.PARSER)))
+        home(DemoStation(sessions = only(Samples.BUILD, Samples.PARSER)))
         rule.onNodeWithText(str(R.string.filter_none)).assertExists()
         rule.onNodeWithText("Fix the build").assertDoesNotExist()
         rule.snap("home_filter_empty")
@@ -181,7 +181,7 @@ class HomeFilterScreenTest {
 
     @Test fun aSearchLooksOnlyWithinTheFilter() {
         HomeFilterPref.set(context, HomeFilter(groups = HomeFilter.ACTIVE))
-        home(FakeHub())
+        home(DemoStation())
         rule.onNodeWithContentDescription(str(R.string.home_search)).performClick()
         rule.onNode(hasSetTextAction()).performTextInput("zeta")
         rule.waitForIdle()
@@ -193,16 +193,16 @@ class HomeFilterScreenTest {
 
     // ─── All servers ───
 
-    private fun everywhere(): Pair<FakeHub, Everywhere> {
-        val z2 = FakeHub(sessions = only(Samples.BUILD, Samples.ZETA))
-        val mini = FakeHub(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", SessionState.Working, 10, project = "backup")),
+    private fun everywhere(): Pair<DemoStation, Everywhere> {
+        val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
+        val mini = DemoStation(
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Working, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 1, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Connected, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 1, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
@@ -235,7 +235,7 @@ class HomeFilterScreenTest {
 
     @Test fun aServerKeptForAllServersWaitsWithOneComputer() {
         HomeFilterPref.set(context, HomeFilter(server = "mini"))
-        home(FakeHub())
+        home(DemoStation())
         // One computer: no server filter applies, nothing is narrowed, no chip.
         rule.onNodeWithText("Fix the build").assertExists()
         chip(showing("mini")).assertDoesNotExist()
@@ -302,7 +302,7 @@ class HomeFilterScreenTest {
 
     /** At the usual font, on the tests' 392dp phone, the six keys fit on one line beside the mark. */
     @Test fun theTopBarFitsAtTheUsualFont() {
-        home(FakeHub())
+        home(DemoStation())
         assertOneLine(assertBarInOrder("z2"))
     }
 
@@ -326,10 +326,10 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theTopBarIsOneLineAtTheOwnersWidthWithABadge() {
         val servers = listOf(
-            ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true),
-            ServerStatus("k1", "k1", LinkState.Connected, needsYou = 1, active = false),
+            ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true),
+            ServerStatus("k1", "k1", ReachState.Connected, needsYou = 1, active = false),
         )
-        home(FakeHub(), servers = ServerChoice(servers, {}, {}))
+        home(DemoStation(), servers = ServerChoice(servers, {}, {}))
         rule.snap("home_top_bar_owner_badge")
         assertOneLine(assertBarInOrder("z2"))
     }
@@ -340,7 +340,7 @@ class HomeFilterScreenTest {
      */
     @Config(qualifiers = "+w420dp")
     @Test fun aWiderPhoneHasTheFullGapsBetweenKeys() {
-        home(FakeHub())
+        home(DemoStation())
         val keys = assertBarInOrder("z2")
         assertOneLine(keys)
         val px = rule.density.density

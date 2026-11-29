@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
@@ -23,14 +23,14 @@ import com.prudnikweb.hypernova.ui.components.screenBottom
 
 /** The phone's frame round the shared Permission rules ([agentRulesItems]): its scaffold, its confirm and its toast. */
 @Composable
-fun AgentRulesScreen(hub: Hub, agent: String, onBack: () -> Unit) {
+fun AgentRulesScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
-    val server = hub.mac.name
+    val server = hub.computer.name
     val ask by rememberUpdatedState(LocalConfirm.current)
     val tell by rememberUpdatedState(LocalToast.current)
     val host = remember {
         object : RulesHost {
-            override fun confirm(title: String, body: String, action: String, go: () -> Unit) = ask(Confirm(title, body, action, danger = true) { go() })
+            override fun confirm(title: String, body: String, action: String, go: () -> Unit) = ask(AreYouSure(title, body, action, risky = true) { go() })
             override fun toast(text: String) = tell(text)
         }
     }

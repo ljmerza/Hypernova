@@ -17,8 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTouchInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentBoard
-import com.prudnikweb.hypernova.data.WAgent
+import com.prudnikweb.hypernova.data.WorkerBoard
+import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.data.WShell
 import com.prudnikweb.hypernova.ui.components.LocalToastNow
 import com.prudnikweb.hypernova.ui.components.ToastNow
@@ -42,8 +42,8 @@ class SessionSheetTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun sheet(hub: com.prudnikweb.hypernova.data.Hub, id: String) {
-        val s = hub.session(id)!!
+    private fun sheet(hub: com.prudnikweb.hypernova.data.Station, id: String) {
+        val s = hub.chat(id)!!
         rule.setContent {
             Harness(spy) {
                 SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = { dismissed++ })
@@ -59,7 +59,7 @@ class SessionSheetTest {
     }
 
     @Test fun opensOnOverviewAndEachTabSwitches() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         // Overview: the model part, and the plan's windows (it runs on the subscription).
         rule.onNodeWithText(str(R.string.session_sheet_usage), useUnmergedTree = true).assertExists()
         rule.snap("sheet_overview")
@@ -79,7 +79,7 @@ class SessionSheetTest {
     }
 
     @Test fun itKeepsOneHeightFromTabToTab() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         // The sheet rises from the bottom, so its height shows at its top: the tab row's.
         fun rowTop() = rule.onNode(hasText(str(R.string.session_sheet_agents)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).getUnclippedBoundsInRoot().top
         val first = rowTop()
@@ -90,14 +90,14 @@ class SessionSheetTest {
     }
 
     @Test fun pullingASheetDownPutsItAway() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 400f), 200L) }
         rule.waitForIdle()
         assertEquals(1, dismissed)
     }
 
     @Test fun aSmallPullLeavesASheetWhereItIs() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 30f), 600L) }
         rule.waitForIdle()
         assertEquals(0, dismissed)
@@ -122,8 +122,8 @@ class SessionSheetTest {
     @Test fun theAppsMessageShowsOnTheSheetAndATapPutsItAway() {
         val words = "The terminal didn’t answer. Try again in a moment."
         val said = mutableStateOf<String?>(null)
-        val hub = FakeHub()
-        val s = hub.session(Samples.ZETA)!!
+        val hub = DemoStation()
+        val s = hub.chat(Samples.ZETA)!!
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalToastNow provides ToastNow({ said.value }, { said.value = null })) {
@@ -146,17 +146,17 @@ class SessionSheetTest {
     @Test fun anAgentWaitingOnItsBackgroundCommandIsAtWorkAndSaysSo() {
         val line = "Waiting for its background command"
         val hub = FeatureHub()
-        hub.board = AgentBoard(
+        hub.board = WorkerBoard(
             mapOf(
-                "a1" to WAgent(
-                    id = "a1", sessionId = Samples.ZETA, toolUseId = null, parentAgentId = null, workflowId = null, phase = null, label = "Integrate the branches",
-                    type = "general-purpose", model = null, background = true, status = "in_flight", activity = line,
-                    startedAt = Samples.NOW - 60_000L, endedAt = null, lastActivityAt = Samples.NOW - 60_000L, tokens = null, toolUses = null, result = null,
+                "a1" to WorkerRecord(
+                    ref = "a1", chatRef = Samples.ZETA, callRef = null, parentWorkerRef = null, pipelineRef = null, stage = null, caption = "Integrate the branches",
+                    variety = "general-purpose", llm = null, detached = true, progress = "in_flight", busyWith = line,
+                    launchTime = Samples.NOW - 60_000L, closeTime = null, recentTime = Samples.NOW - 60_000L, units = null, callCount = null, finalWords = null,
                 ),
             ),
             emptyMap(),
         )
-        val s = hub.base.session(Samples.ZETA)!!
+        val s = hub.base.chat(Samples.ZETA)!!
         rule.setContent {
             Harness(spy) {
                 SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = { dismissed++ })
@@ -174,7 +174,7 @@ class SessionSheetTest {
             id to WShell(id, Samples.ZETA, monitor = false, command = command, description = "desc", status = status, startedAt = started, endedAt = ended, exitCode = code)
         }
         val hub = FeatureHub()
-        hub.board = AgentBoard(
+        hub.board = WorkerBoard(
             emptyMap(), emptyMap(),
             mapOf(
                 shell("b1", "npm run dev", "in_flight", Samples.NOW - 720_000L, null, null),
@@ -184,7 +184,7 @@ class SessionSheetTest {
                 shell("b5", "make docs", "finished", Samples.NOW - 500_000L, Samples.NOW - 480_000L, 0),
             ),
         )
-        val s = hub.base.session(Samples.ZETA)!!
+        val s = hub.base.chat(Samples.ZETA)!!
         rule.setContent {
             Harness(spy) {
                 SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = { dismissed++ })
@@ -203,19 +203,19 @@ class SessionSheetTest {
     }
 
     @Test fun noBackgroundCommandsNoSeam() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         tab(R.string.session_sheet_agents)
         rule.onNodeWithText(str(R.string.session_sheet_shells), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun closeDismisses() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         rule.onNodeWithText(str(R.string.chat_close)).performClick()
         assertEquals(1, dismissed)
     }
 
     @Test fun rulesInEffectFoldOpen() {
-        sheet(FakeHub(), Samples.ZETA)
+        sheet(DemoStation(), Samples.ZETA)
         tab(R.string.session_sheet_permissions)
         val title = str(R.string.rules_seam)
         // Folded, the seam says how many of each (1 deny, 1 ask, 3 allow across project and user).
@@ -227,7 +227,7 @@ class SessionSheetTest {
     }
 
     @Test fun allowTheseNAllowsEveryWaitingAskAfterAsking() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.BUILD)
         tab(R.string.session_sheet_permissions)
         rule.onNodeWithText(str(R.string.several_seam)).assertExists()
@@ -249,7 +249,7 @@ class SessionSheetTest {
     }
 
     @Test fun whyItAskedForTheTerminalDialog() {
-        sheet(FakeHub(), Samples.DEPLOY)
+        sheet(DemoStation(), Samples.DEPLOY)
         tab(R.string.session_sheet_permissions)
         rule.onNodeWithText(str(R.string.why_seam)).assertExists()
         rule.onNodeWithText("kubectl get pods -n prod", useUnmergedTree = true).assertExists()
@@ -261,9 +261,9 @@ class SessionSheetTest {
 
     @Test fun aRefusedModeChangeSaysWhyInTheSheet() {
         val words = "Claude is showing something in the terminal. Answer it first, then change the mode."
-        val base = FakeHub()
-        val hub = object : com.prudnikweb.hypernova.data.Hub by base {
-            override suspend fun setMode(sessionId: String, mode: String): Result<Boolean> = Result.failure(IllegalStateException(words))
+        val base = DemoStation()
+        val hub = object : com.prudnikweb.hypernova.data.Station by base {
+            override suspend fun changeMode(sessionId: String, mode: String): Result<Boolean> = Result.failure(IllegalStateException(words))
         }
         sheet(hub, Samples.ZETA)
         tab(R.string.session_sheet_permissions)
@@ -273,7 +273,7 @@ class SessionSheetTest {
     }
 
     @Test fun modePickerChangesTheMode() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         tab(R.string.session_sheet_permissions)
         rule.onNodeWithText(str(R.string.mode_plan), useUnmergedTree = true).performClick()

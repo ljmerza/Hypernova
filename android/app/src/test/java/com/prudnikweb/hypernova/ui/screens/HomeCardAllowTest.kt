@@ -14,9 +14,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.ui.home.CardAsk
 import com.prudnikweb.hypernova.ui.home.SessionCard
 import org.junit.Assert.assertEquals
@@ -40,7 +40,7 @@ class HomeCardAllowTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
     private val opened = mutableListOf<String>()
-    private val answered = mutableListOf<Pair<String, Answer>>()
+    private val answered = mutableListOf<Pair<String, Ruling>>()
 
     private companion object {
         const val SMALL = 0.85f
@@ -57,16 +57,16 @@ class HomeCardAllowTest {
         resetPrefs()
     }
 
-    private fun session(activity: String) = Samples.session(SID, "Nebrio", SessionState.NeedsYou, 1, activity = activity).copy(effort = "high")
+    private fun session(activity: String) = Samples.session(SID, "Nebrio", ChatState.NeedsYou, 1, activity = activity).copy(effort = "high")
 
-    private fun card(a: WApproval, activity: String) {
+    private fun card(a: PermitRecord, activity: String) {
         val s = session(activity)
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Box(Modifier.padding(12.dp)) {
                         SessionCard(
-                            s, Samples.NOW, scramble = false, onClick = { opened += s.id }, place = "z2", stateTag = false,
+                            s, Samples.NOW, scramble = false, onClick = { opened += s.ref }, place = "z2", stateTag = false,
                             ask = CardAsk.of(a, s), onAnswer = { id, answer -> answered += id to answer; true },
                         )
                     }
@@ -87,7 +87,7 @@ class HomeCardAllowTest {
         rule.snap("home_card_allow_short")
         button(R.string.allow).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("ap-short" to Answer.Allow), answered)
+        assertEquals(listOf("ap-short" to Ruling.Grant), answered)
     }
 
     @Test fun aLongCutCommandHasDenyAndAllowAndAllowAnswersIt() {
@@ -98,7 +98,7 @@ class HomeCardAllowTest {
         rule.snap("home_card_allow_long")
         button(R.string.allow).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("ap-long" to Answer.Allow), answered)
+        assertEquals(listOf("ap-long" to Ruling.Grant), answered)
         assertTrue("Allow opens nothing", opened.isEmpty())
     }
 
@@ -112,12 +112,12 @@ class HomeCardAllowTest {
         // Allow answers the ask by its id: the real Allow, not the masked words.
         button(R.string.allow).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("ap-secret" to Answer.Allow), answered)
+        assertEquals(listOf("ap-secret" to Ruling.Grant), answered)
     }
 
     @Test fun cutAndWholeCommandsKeepTheCardsHeight() {
-        val short = Samples.session("s-a", "Short one", SessionState.NeedsYou, 1, activity = "Bash: $SHORT")
-        val long = Samples.session("s-b", "Long one", SessionState.NeedsYou, 1, activity = "Bash: ${LONG.lineSequence().first()}")
+        val short = Samples.session("s-a", "Short one", ChatState.NeedsYou, 1, activity = "Bash: $SHORT")
+        val long = Samples.session("s-b", "Long one", ChatState.NeedsYou, 1, activity = "Bash: ${LONG.lineSequence().first()}")
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {

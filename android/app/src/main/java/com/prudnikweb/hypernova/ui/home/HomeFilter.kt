@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.prudnikweb.hypernova.data.KeyValue
 import com.prudnikweb.hypernova.data.AndroidPrefs
 import com.prudnikweb.hypernova.data.PrefsKeyValue
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 
 /** The agent Home's filter keeps: one of the two, or both (null in [HomeFilter.agent]). */
 internal enum class FilterAgent { Claude, Codex }
@@ -51,13 +51,13 @@ internal data class HomeFilter(
     )
 
     /** Whether [s] is shown by its group, agent and project (the server is [parts]'). */
-    fun keeps(s: Session): Boolean =
+    fun keeps(s: Chat): Boolean =
         homeGroup(s) in shownGroups &&
             (agent == null || (agent == FilterAgent.Codex) == s.codex) &&
-            (project == null || s.project == project)
+            (project == null || s.workspace == project)
 
     /** The sessions it shows, in their order. */
-    fun apply(sessions: List<Session>): List<Session> = if (groups.isEmpty() && agent == null && project == null) sessions else sessions.filter(::keeps)
+    fun apply(sessions: List<Chat>): List<Chat> = if (groups.isEmpty() && agent == null && project == null) sessions else sessions.filter(::keeps)
 
     /** The computers it shows with "All servers": the one chosen, or every one. */
     fun <H> parts(parts: List<ServerPart<H>>): List<ServerPart<H>> = if (server == null) parts else parts.filter { it.id == server }
@@ -120,8 +120,8 @@ internal data class HomeFilter(
          * The sheet's projects: every project on Home's list (by name, A to Z, any case), and the one
          * chosen though none of its sessions is there now, so it can still be unchosen.
          */
-        fun projects(sessions: List<Session>, chosen: String?): List<String> =
-            (sessions.map { it.project }.filter { it.isNotBlank() } + listOfNotNull(chosen)).distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        fun projects(sessions: List<Chat>, chosen: String?): List<String> =
+            (sessions.map { it.workspace }.filter { it.isNotBlank() } + listOfNotNull(chosen)).distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
 }
 

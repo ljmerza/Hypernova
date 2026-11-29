@@ -11,14 +11,14 @@ import androidx.core.app.NotificationCompat
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.AppUpdater
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.AppUpgrader
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.data.UpdateStatusReceiver
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import okhttp3.mockwebserver.MockResponse
@@ -57,7 +57,7 @@ class AppUpdaterTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val z2 = FakeDaemon("z2")
     private val bytes = ByteArray(200_000) { (it % 251).toByte() }
-    private val newer = AppUpdate("9.9.9", BuildConfig.VERSION_CODE + 1, "")
+    private val newer = AppOffer("9.9.9", BuildConfig.VERSION_CODE + 1, "")
     private val installer get() = app.packageManager.packageInstaller
     private val apk get() = File(File(app.cacheDir, "update"), "Hypernova.apk")
 
@@ -66,7 +66,7 @@ class AppUpdaterTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpdater.state})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpgrader.state})")
             Thread.sleep(3)
         }
     }
@@ -75,11 +75,11 @@ class AppUpdaterTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         AndroidCore.init(app)
         z2.snapshot = snapshot("z2")
-        z2.on("GET", UpdatePolicy.APK_PATH) { MockResponse().setResponseCode(200).setBody(Buffer().write(bytes)) }
-        Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Core.live?.link?.state == LinkState.Connected }
+        z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody(Buffer().write(bytes)) }
+        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-        Core.setVisible(true)
+        Kernel.markInView(true)
         // Sessions an earlier test left (the package manager is the sandbox's).
         for (s in installer.mySessions) installer.abandonSession(s.sessionId)
         HeldSession.receivers.clear()
@@ -87,19 +87,19 @@ class AppUpdaterTest {
 
     @After fun forget() {
         HeldSession.receivers.clear()
-        Core.setVisible(false)
+        Kernel.markInView(false)
         // AppUpdater is the process's: the flow put away (a new process starts Idle), and its file.
-        AppUpdater.dismiss(app)
-        AppUpdater.cleanUp(app)
+        AppUpgrader.dismiss(app)
+        AppUpgrader.cleanUp(app)
         // The cleaning runs off the main thread: done before the next test downloads into the same folder.
         until("cleaned up") { !apk.parentFile!!.exists() }
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         z2.close()
     }
 
     /** What Android reads in the downloaded file. */
-    private fun archive(pkg: String = app.packageName, version: Long = newer.versionCode.toLong()) =
+    private fun archive(pkg: String = app.packageName, version: Long = newer.build.toLong()) =
         shadowOf(app.packageManager).setPackageArchiveInfo(apk.path, PackageInfo().apply { packageName = pkg; longVersionCode = version })
 
     /** PackageInstaller's word, through the status receiver the last session was committed with. */
@@ -118,11 +118,11 @@ class AppUpdaterTest {
      * session's own status receiver (the app's PendingIntent), as Android would.
      */
     private fun committed(): PackageInstaller.SessionInfo {
-        until("handed to PackageInstaller") { AppUpdater.state is UpdateState.Confirming && HeldSession.receivers.isNotEmpty() }
+        until("handed to PackageInstaller") { AppUpgrader.state is UpdateState.AskingOwner && HeldSession.receivers.isNotEmpty() }
         return installer.mySessions.last()
     }
 
-    private fun start(u: AppUpdate = newer) = AppUpdater.start(app, u)
+    private fun start(u: AppOffer = newer) = AppUpgrader.start(app, u)
 
     @Test fun aCheckedArchiveIsHandedToPackageInstallerAndItsDialogShown() {
         archive()
@@ -131,74 +131,74 @@ class AppUpdaterTest {
         assertEquals(app.packageName, s.appPackageName)
         // (Robolectric's session keeps no size or bytes: the download's own length is checked.)
         assertEquals(bytes.size.toLong(), apk.length())
-        assertEquals(UpdateState.Confirming(newer.versionCode, shown = false), AppUpdater.state)
+        assertEquals(UpgradeState.AskingOwner(newer.build, onScreen = false), AppUpgrader.state)
 
         // PackageInstaller asks the user: the app on screen shows its dialog at once.
         shadowOf(app).clearNextStartedActivities()
-        answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, confirm)
+        answer(UpgradeRules.ASKS_OWNER, confirm)
         assertEquals(confirm.action, shadowOf(app).nextStartedActivity?.action)
-        assertEquals(UpdateState.Confirming(newer.versionCode, shown = true), AppUpdater.state)
+        assertEquals(UpgradeState.AskingOwner(newer.build, onScreen = true), AppUpgrader.state)
 
         // Installed: the flow is done and the file goes.
-        answer(UpdatePolicy.STATUS_SUCCESS)
-        assertEquals(UpdateState.Idle, AppUpdater.state)
+        answer(UpgradeRules.INSTALL_OK)
+        assertEquals(UpgradeState.Quiet, AppUpgrader.state)
         until("the file gone") { !apk.exists() }
     }
 
     @Test fun withTheAppAwayTheDialogWaitsForItsReturn() {
         archive()
-        Core.setVisible(false)
+        Kernel.markInView(false)
         start()
         committed()
         shadowOf(app).clearNextStartedActivities()
-        answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, confirm)
+        answer(UpgradeRules.ASKS_OWNER, confirm)
         assertNull("no start from the background", shadowOf(app).nextStartedActivity)
-        assertEquals(UpdateState.Confirming(newer.versionCode, shown = false), AppUpdater.state)
+        assertEquals(UpgradeState.AskingOwner(newer.build, onScreen = false), AppUpgrader.state)
 
-        Core.setVisible(true)
-        AppUpdater.resumed(app)
+        Kernel.markInView(true)
+        AppUpgrader.resumed(app)
         assertEquals(confirm.action, shadowOf(app).nextStartedActivity?.action)
-        assertEquals(UpdateState.Confirming(newer.versionCode, shown = true), AppUpdater.state)
+        assertEquals(UpgradeState.AskingOwner(newer.build, onScreen = true), AppUpgrader.state)
     }
 
     @Test fun declinedThenAskedAgainCommitsAFreshSessionWithoutDownloadingAgain() {
         archive()
         start()
         val first = committed()
-        answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, confirm)
-        answer(UpdatePolicy.STATUS_FAILURE_ABORTED)
-        assertEquals(UpdateState.Confirming(newer.versionCode, shown = false), AppUpdater.state)
+        answer(UpgradeRules.ASKS_OWNER, confirm)
+        answer(UpgradeRules.INSTALL_ABANDONED)
+        assertEquals(UpgradeState.AskingOwner(newer.build, onScreen = false), AppUpgrader.state)
         assertTrue("the file waits for another try", apk.exists())
 
         start()
         until("a second session") { installer.mySessions.singleOrNull()?.sessionId.let { it != null && it != first.sessionId } }
-        assertEquals("one download", 1, z2.count("GET", UpdatePolicy.APK_PATH))
+        assertEquals("one download", 1, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
     }
 
     @Test fun aFailureFromPackageInstallerIsSaidAndTheFileGoes() {
         archive()
         start()
         committed()
-        answer(UpdatePolicy.STATUS_FAILURE_CONFLICT, message = "INSTALL_FAILED_UPDATE_INCOMPATIBLE")
-        val s = AppUpdater.state as UpdateState.Failed
-        assertEquals(newer.versionCode, s.versionCode)
-        assertTrue(s.failure != UpdateFailure.Network)
+        answer(UpgradeRules.INSTALL_CLASH, message = "INSTALL_FAILED_UPDATE_INCOMPATIBLE")
+        val s = AppUpgrader.state as UpdateState.Broke
+        assertEquals(newer.build, s.build)
+        assertTrue(s.trouble != UpgradeTrouble.Network)
         until("the file gone") { !apk.exists() }
-        AppUpdater.dismiss(app)
-        assertEquals(UpdateState.Idle, AppUpdater.state)
+        AppUpgrader.dismiss(app)
+        assertEquals(UpgradeState.Quiet, AppUpgrader.state)
     }
 
     @Test fun anotherAppsArchiveOrAnOlderOneIsNeverHandedOver() {
         for ((pkg, version, failure) in listOf(
-            Triple("com.example.other", newer.versionCode.toLong(), UpdateFailure.OtherApp),
-            Triple(app.packageName, BuildConfig.VERSION_CODE.toLong(), UpdateFailure.NotNewer),
+            Triple("com.example.other", newer.build.toLong(), UpgradeTrouble.OtherApp),
+            Triple(app.packageName, BuildConfig.VERSION_CODE.toLong(), UpgradeTrouble.NotNewer),
         )) {
             archive(pkg, version)
-            AppUpdater.start(app, newer)
-            until("checked") { AppUpdater.state is UpdateState.Failed }
-            assertEquals(failure, (AppUpdater.state as UpdateState.Failed).failure)
+            AppUpgrader.start(app, newer)
+            until("checked") { AppUpgrader.state is UpdateState.Broke }
+            assertEquals(failure, (AppUpgrader.state as UpdateState.Broke).trouble)
             assertTrue("nothing handed to PackageInstaller", installer.mySessions.isEmpty())
-            AppUpdater.dismiss(app)
+            AppUpgrader.dismiss(app)
         }
     }
 

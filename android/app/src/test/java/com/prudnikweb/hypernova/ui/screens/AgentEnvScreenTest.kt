@@ -100,7 +100,7 @@ class AgentEnvScreenTest {
         field(str(R.string.env_new_value)).assertDoesNotExist()
         rule.onNode(hasContentDescription(str(R.string.env_delete, "IS_SANDBOX"))).performScrollTo().performClick()
         rule.waitForIdle()
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertEquals("IS_SANDBOX", posts("/api/engines/env-vars/drop").single().getString("handle"))
     }
@@ -151,11 +151,11 @@ class AgentEnvScreenTest {
         rule.onNodeWithText(str(R.string.env_add)).performScrollTo().performClick()
         rule.waitForIdle()
         val ask = spy.confirms.single()
-        assertTrue(ask.body, ask.body.contains("LD_PRELOAD: (not set) → /tmp/x.so"))
-        assertTrue(ask.danger)
+        assertTrue(ask.mainText, ask.mainText.contains("LD_PRELOAD: (not set) → /tmp/x.so"))
+        assertTrue(ask.risky)
         assertEquals(1, posts("/api/engines/env-vars").size)
         assertFalse(posts("/api/engines/env-vars").single().optBoolean("confirmRun"))
-        ask.onConfirm()
+        ask.onYes()
         rule.waitForIdle()
         assertTrue(posts("/api/engines/env-vars").last().getBoolean("confirmRun"))
     }
@@ -167,7 +167,7 @@ class AgentEnvScreenTest {
         open()
         rule.onNode(hasContentDescription(str(R.string.env_delete, "PATH"))).performScrollTo().performClick()
         rule.waitForIdle()
-        spy.confirms[0].onConfirm()
+        spy.confirms[0].onYes()
         rule.waitForIdle()
         // The server's confirm is up, and nobody pressed it: only the first try went, without the flag.
         assertEquals(2, spy.confirms.size)
@@ -194,7 +194,7 @@ class AgentEnvScreenTest {
         seen("PATH: /opt/bin → (not set)")
         rule.onNodeWithText("PATH: /opt/bin → (not set)").performClick()
         rule.waitForIdle()
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertTrue(posts("/api/engines/env-vars/revert").last().getBoolean("confirmRun"))
     }

@@ -1,14 +1,14 @@
 package com.prudnikweb.hypernova.ui
 
 
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.changes.ChangesDialog
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 
 import android.content.Intent
 import android.net.Uri
-import com.prudnikweb.hypernova.ui.components.Incidents
+import com.prudnikweb.hypernova.ui.components.Faults
 import com.prudnikweb.hypernova.ui.platform.Browser
 import com.prudnikweb.hypernova.ui.platform.IncidentSource
 
@@ -18,8 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import com.prudnikweb.hypernova.data.Picked
-import com.prudnikweb.hypernova.data.Thumbs
+import com.prudnikweb.hypernova.data.Chosen
+import com.prudnikweb.hypernova.data.Previews
 import com.prudnikweb.hypernova.ui.components.GlassWindow
 import com.prudnikweb.hypernova.ui.platform.UiImages
 import com.prudnikweb.hypernova.ui.platform.UiOverlays
@@ -59,7 +59,7 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.id
-import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.texts
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.components.MermaidBlock
 import com.prudnikweb.hypernova.ui.components.phoneEnterKey
@@ -176,8 +176,8 @@ private object PhoneDevice : UiDevice {
         val context = LocalContext.current
         return remember(context) {
             object : IncidentSource {
-                override fun next() = Incidents.next(context)
-                override fun byId(id: String?) = Incidents.byId(context, id)
+                override fun next() = Faults.next(context)
+                override fun byId(id: String?) = Faults.byId(context, id)
             }
         }
     }
@@ -251,12 +251,12 @@ private object PhoneOverlays : UiOverlays {
 }
 
 private object PhoneImages : UiImages {
-    override fun thumbnail(bytes: ByteArray): ImageBitmap? = Picked.thumbnail(bytes)
-    override fun cached(path: String): ImageBitmap? = Thumbs.get(path)
-    override fun keep(path: String, image: ImageBitmap) = Thumbs.put(path, image)
+    override fun thumbnail(bytes: ByteArray): ImageBitmap? = Chosen.thumbnail(bytes)
+    override fun cached(path: String): ImageBitmap? = Previews.get(path)
+    override fun keep(path: String, image: ImageBitmap) = Previews.put(path, image)
 }
 
 private object PhoneScreens : UiScreens {
     @Composable
-    override fun WhatChanged(hub: Hub, s: Session, onDismiss: () -> Unit) = ChangesDialog(hub, s, onDismiss)
+    override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) = ChangesDialog(hub, s, onDismiss)
 }

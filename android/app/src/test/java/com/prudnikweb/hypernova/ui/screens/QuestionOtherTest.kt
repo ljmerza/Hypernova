@@ -39,11 +39,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.ApprovalKind
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Question
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.PermitKind
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Inquiry
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,23 +72,23 @@ class QuestionOtherTest {
         AndroidCore.init(RuntimeEnvironment.getApplication())
     }
 
-    private fun opts(vararg l: String) = l.map { Question.Option(it, "about $it") }
-    private val versioning = Question("Which versioning scheme?", "Versioning", false, opts("Semver", "CalVer"))
-    private val first = Question("What's the first version?", "First version", false, opts("0.1.0", "1.0.0"))
-    private val extras = Question("Which extras?", "Extras", true, opts("Changelog", "Release notes"))
+    private fun opts(vararg l: String) = l.map { Inquiry.Choice(it, "about $it") }
+    private val versioning = Inquiry("Which versioning scheme?", "Versioning", false, opts("Semver", "CalVer"))
+    private val first = Inquiry("What's the first version?", "First version", false, opts("0.1.0", "1.0.0"))
+    private val extras = Inquiry("Which extras?", "Extras", true, opts("Changelog", "Release notes"))
 
-    private fun ask(key: String = "ap-q") = Item.Approval(
-        key, tool = "AskUserQuestion", detail = "Which versioning scheme?", reason = "", approvalId = "ap-q",
-        kind = ApprovalKind.Question, canAlways = false, questions = listOf(versioning, first, extras),
+    private fun ask(key: String = "ap-q") = Post.Permit(
+        key, function = "AskUserQuestion", subline = "Which versioning scheme?", cause = "", permitId = "ap-q",
+        category = PermitKind.Question, canRemember = false, inquiries = listOf(versioning, first, extras),
     )
 
-    private fun hub() = FakeHub(
-        sessions = Samples.sessions().map { if (it.id == Samples.ZETA) it.copy(state = SessionState.NeedsYou) else it },
-        transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "Ship it"), ask())),
+    private fun hub() = DemoStation(
+        sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+        transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), ask())),
         approvals = emptyMap(),
     )
 
-    private fun chat(hub: FakeHub) {
+    private fun chat(hub: DemoStation) {
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
     }
@@ -125,7 +125,7 @@ class QuestionOtherTest {
         rule.onNodeWithText(str(R.string.ask_next)).performClick()
         rule.onNodeWithText(str(R.string.send_answers)).performClick()
         rule.waitForIdle()
-        val answers = Answer.Answers(mapOf("Which versioning scheme?" to "Semver", "What's the first version?" to "2.0.0-rc1", "Which extras?" to "Changelog"))
+        val answers = Ruling.Replies(mapOf("Which versioning scheme?" to "Semver", "What's the first version?" to "2.0.0-rc1", "Which extras?" to "Changelog"))
         assertEquals(listOf("answer(${Samples.ZETA}, ap-q, $answers)"), hub.calls)
     }
 
@@ -225,14 +225,14 @@ class QuestionOtherTest {
         typedBox("2.0").assertExists()
     }
 
-    private fun long(vararg l: String) = l.map { Question.Option(it, "A longer description of $it, as Claude Code writes them: what it means and what it costs later.") }
-    private val realAsk = Item.Approval(
-        "ap-r", tool = "AskUserQuestion", detail = "Delete rule", reason = "", approvalId = "ap-r",
-        kind = ApprovalKind.Question, canAlways = false,
-        questions = listOf(
-            Question("What should win when one device deletes a row another device edited offline?", "Delete rule", false, long("Keep the edit", "Keep the delete", "Ask each time")),
-            Question("Which version should the first release carry?", "First version", false, long("0.1.0", "1.0.0", "Keep current", "2.0.0")),
-            Question("Which extras should the release include?", "Extras", true, long("Changelog", "Release notes", "Signed tags")),
+    private fun long(vararg l: String) = l.map { Inquiry.Choice(it, "A longer description of $it, as Claude Code writes them: what it means and what it costs later.") }
+    private val realAsk = Post.Permit(
+        "ap-r", function = "AskUserQuestion", subline = "Delete rule", cause = "", permitId = "ap-r",
+        category = PermitKind.Question, canRemember = false,
+        inquiries = listOf(
+            Inquiry("What should win when one device deletes a row another device edited offline?", "Delete rule", false, long("Keep the edit", "Keep the delete", "Ask each time")),
+            Inquiry("Which version should the first release carry?", "First version", false, long("0.1.0", "1.0.0", "Keep current", "2.0.0")),
+            Inquiry("Which extras should the release include?", "Extras", true, long("Changelog", "Release notes", "Signed tags")),
         ),
     )
 
@@ -254,9 +254,9 @@ class QuestionOtherTest {
      */
     @Config(qualifiers = "w378dp-h830dp")
     @Test fun onTheOwnersPhoneOthersBoxShowsAndTakesWordsOnEveryStep() {
-        val hub = FakeHub(
-            sessions = Samples.sessions().map { if (it.id == Samples.ZETA) it.copy(state = SessionState.NeedsYou) else it },
-            transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "Ship it"), realAsk)),
+        val hub = DemoStation(
+            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+            transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), realAsk)),
             approvals = emptyMap(),
         )
         rule.setContent {
@@ -268,7 +268,7 @@ class QuestionOtherTest {
         }
         rule.waitForIdle()
         val typed = mutableMapOf<String, String>()
-        for ((step, q) in realAsk.questions.withIndex()) {
+        for ((step, q) in realAsk.inquiries.withIndex()) {
             // A finger scrolls the step's options to Other and taps it.
             rule.onNodeWithText(str(R.string.other)).performScrollTo().performClick()
             rule.waitForIdle()
@@ -297,13 +297,13 @@ class QuestionOtherTest {
             rule.waitForIdle()
             val now = typedBox(words).assertExists().getUnclippedBoundsInRoot()
             assertTrue("step ${step + 1}: the words are drawn where the box is", !before.contentEquals(pixels(now)))
-            typed[q.question] = words
+            typed[q.inquiry] = words
             keyboard(0.dp)
             rule.waitForIdle()
             rule.onNodeWithText(str(if (step < 2) R.string.ask_next else R.string.send_answers)).performScrollTo().performClick()
             rule.waitForIdle()
         }
-        assertEquals(listOf("answer(${Samples.ZETA}, ap-r, ${Answer.Answers(typed)})"), hub.calls)
+        assertEquals(listOf("answer(${Samples.ZETA}, ap-r, ${Ruling.Replies(typed)})"), hub.calls)
     }
 
     /** The server says the same ask again while it's typed in (its event arriving, a reconnect). */
@@ -314,7 +314,7 @@ class QuestionOtherTest {
         otherOnTheSecond()
         otherBox().performTextInput("2.0.0-rc1")
         rule.waitForIdle()
-        hub.transcriptMap = mapOf(Samples.ZETA to listOf(Item.User("u1", "Ship it"), ask()))
+        hub.transcriptMap = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), ask()))
         rule.waitForIdle()
         typedBox("2.0.0-rc1").assertExists()
     }

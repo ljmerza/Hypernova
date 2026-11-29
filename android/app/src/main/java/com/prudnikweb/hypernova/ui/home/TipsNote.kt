@@ -7,11 +7,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Attention
+import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.components.AttentionAction
+import com.prudnikweb.hypernova.ui.components.CalloutAction
 import com.prudnikweb.hypernova.ui.components.AttentionCard
-import com.prudnikweb.hypernova.ui.components.AttentionStore
+import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.tips.TipsSeen
@@ -35,7 +35,7 @@ internal fun tipsNoteShown(): Boolean {
     val unseen = TipsSeen.unseen(context)
     if (unseen.isEmpty()) return false
     val state = tipsNoteState(unseen)
-    if (AttentionStore.show(TIPS_CARD, state) == Attention.Show.Nothing) {
+    if (CalloutStore.show(TIPS_CARD, state) == Callout.Display.Nothing) {
         LaunchedEffect(state) { TipsSeen.see(context, unseen) }
         return false
     }
@@ -60,7 +60,7 @@ internal fun TipsNoteCard(modifier: Modifier = Modifier) {
         glyph = Glyph.Note,
         title = stringResource(R.string.tips_note_title),
         line = pluralStringResource(R.plurals.tips_note_line, unseen.size, unseen.size),
-        action = AttentionAction(stringResource(R.string.tips_note_open), open),
+        action = CalloutAction(stringResource(R.string.tips_note_open), open),
         onClick = open,
         modifier = modifier,
     )

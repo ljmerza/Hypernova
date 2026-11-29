@@ -6,11 +6,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.AppUpdater
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.AppUpgrader
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.ui.update.UpdateBannerHost
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,17 +32,17 @@ class UpdateBannerTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val offer = AppUpdate("9.9.9", 2_000_000_000, "")
+    private val offer = AppOffer("9.9.9", 2_000_000_000, "")
 
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(app)
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
     }
 
     @After fun tearDown() {
-        AppUpdater.dismiss(app)
-        AppUpdater.cleanUp(app)
+        AppUpgrader.dismiss(app)
+        AppUpgrader.cleanUp(app)
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -51,7 +51,7 @@ class UpdateBannerTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpdater.state})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpgrader.state})")
             Thread.sleep(3)
         }
     }
@@ -63,8 +63,8 @@ class UpdateBannerTest {
 
     @Test fun thePermissionStepAsksForItWithAllow() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
-        AppUpdater.start(app, offer)
-        assertEquals(UpdateState.NeedsPermission(offer.versionCode), AppUpdater.state)
+        AppUpgrader.start(app, offer)
+        assertEquals(UpgradeState.AwaitingLeave(offer.build), AppUpgrader.state)
         banner()
         rule.onNodeWithText(str(R.string.update_permission)).assertExists()
         rule.onNodeWithText(str(R.string.update_allow)).assertExists()
@@ -74,9 +74,9 @@ class UpdateBannerTest {
 
     @Test fun aFailureSaysWhatStoppedItWithTryAgain() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-        AppUpdater.start(app, offer)
-        until("the download fails") { AppUpdater.state is UpdateState.Failed }
-        assertEquals(UpdateFailure.Network, (AppUpdater.state as UpdateState.Failed).failure)
+        AppUpgrader.start(app, offer)
+        until("the download fails") { AppUpgrader.state is UpdateState.Broke }
+        assertEquals(UpgradeTrouble.Network, (AppUpgrader.state as UpdateState.Broke).trouble)
         banner()
         rule.onNodeWithText(str(R.string.update_failed)).assertExists()
         rule.onNodeWithText(str(R.string.update_fail_network)).assertExists()
@@ -86,7 +86,7 @@ class UpdateBannerTest {
 
     @Test fun aNoticeCoversIt() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
-        AppUpdater.start(app, offer)
+        AppUpgrader.start(app, offer)
         banner(covered = true)
         rule.onNodeWithText(str(R.string.update_permission)).assertDoesNotExist()
     }

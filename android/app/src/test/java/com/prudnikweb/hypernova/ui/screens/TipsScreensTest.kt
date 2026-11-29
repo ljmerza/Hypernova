@@ -18,8 +18,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Attention
-import com.prudnikweb.hypernova.ui.components.AttentionStore
+import com.prudnikweb.hypernova.data.Callout
+import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import com.prudnikweb.hypernova.ui.home.TIPS_CARD
 import com.prudnikweb.hypernova.ui.tips.Tips
@@ -55,11 +55,11 @@ class TipsScreensTest {
 
     @Before fun setUp() {
         resetPrefs()
-        AttentionStore.undo(TIPS_CARD)
+        CalloutStore.undo(TIPS_CARD)
     }
 
     @After fun tearDown() {
-        AttentionStore.undo(TIPS_CARD)
+        CalloutStore.undo(TIPS_CARD)
         TipsSeen.set(context, Tips.ids)
     }
 
@@ -137,13 +137,13 @@ class TipsScreensTest {
         rule.onNodeWithText(noteTitle).performTouchInput { swipeRight() }
         rule.waitForIdle()
         // Its Undo first, then gone: the tips it named are seen for good.
-        rule.mainClock.advanceTimeBy(Attention.UNDO_MS + 1_000)
+        rule.mainClock.advanceTimeBy(Callout.REVERT_MS + 1_000)
         rule.waitUntil(5_000) { TipsSeen.unseen(context).isEmpty() }
         assertEquals(0, count(noteTitle))
 
         // A restart: what's in memory goes, what's stored stays.
         TipsSeen.forgetKept()
-        AttentionStore.undo(TIPS_CARD)
+        CalloutStore.undo(TIPS_CARD)
         assertTrue(TipsSeen.unseen(context).isEmpty())
 
         // An update that adds a tip: the note is back, for that one.
@@ -168,7 +168,7 @@ class TipsScreensTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    com.prudnikweb.hypernova.ui.home.HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    com.prudnikweb.hypernova.ui.home.HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -184,7 +184,7 @@ class TipsScreensTest {
     // ─── A screenshot for tips that had none: words typed (Send) and a session with a terminal (its key) ───
 
     @Test fun aChatWithWordsTypedAndATerminal() {
-        show { SessionScreen(FakeHub(), Samples.DEPLOY, onBack = { backs++ }) }
+        show { SessionScreen(DemoStation(), Samples.DEPLOY, onBack = { backs++ }) }
         rule.onNode(hasSetTextAction()).performTextInput("Ship it")
         rule.waitForIdle()
         rule.snap("tips_chat_typed")

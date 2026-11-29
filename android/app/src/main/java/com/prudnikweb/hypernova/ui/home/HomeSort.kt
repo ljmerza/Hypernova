@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.prudnikweb.hypernova.data.KeyValue
 import com.prudnikweb.hypernova.data.AndroidPrefs
 import com.prudnikweb.hypernova.data.PrefsKeyValue
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 
 /**
  * How Home's sessions are ordered within each of its groups (owner, 2026-11-01; docs/DECISIONS.md,
@@ -37,14 +37,14 @@ internal enum class HomeSort {
      * its computer's name (null with one computer). A computer's name also tells apart the same name
      * and id on two computers.
      */
-    fun <T> comparator(session: (T) -> Session, server: (T) -> String? = { null }): Comparator<T> {
+    fun <T> comparator(session: (T) -> Chat, server: (T) -> String? = { null }): Comparator<T> {
         val byName = compareBy<T, String>(String.CASE_INSENSITIVE_ORDER) { session(it).name }
-            .thenBy { session(it).id }
+            .thenBy { session(it).ref }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { server(it).orEmpty() }
         return when (this) {
             Name -> byName
-            Recent -> compareByDescending<T> { session(it).updatedAt }.then(byName)
-            Project -> compareBy<T, String>(String.CASE_INSENSITIVE_ORDER) { session(it).project }.then(byName)
+            Recent -> compareByDescending<T> { session(it).touchedTime }.then(byName)
+            Project -> compareBy<T, String>(String.CASE_INSENSITIVE_ORDER) { session(it).workspace }.then(byName)
             Server -> compareBy<T, String>(String.CASE_INSENSITIVE_ORDER) { server(it).orEmpty() }.then(byName)
         }
     }

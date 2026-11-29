@@ -9,9 +9,9 @@ import androidx.compose.ui.platform.LocalContext
  * stays read while replies come in: its Completed card on Home has no unread dot (App.kt).
  */
 @Composable
-fun MarkReadOnScreen(hub: Hub?, sessionId: String?) {
+fun MarkReadOnScreen(hub: Station?, sessionId: String?) {
     val context = LocalContext.current
-    val readAt = sessionId?.let { hub?.session(it)?.updatedAt }
+    val readAt = sessionId?.let { hub?.chat(it)?.touchedTime }
     LaunchedEffect(hub, sessionId, readAt) {
         val server = hub?.let(ReadState::server)
         if (server != null && sessionId != null && readAt != null) ReadState.mark(context.storage, server, sessionId, readAt)

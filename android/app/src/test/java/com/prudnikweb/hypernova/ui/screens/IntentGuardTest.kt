@@ -13,24 +13,24 @@ import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.AppUpdater
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.AppUpgrader
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.NoteNotifications
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.data.share.ShortcutFolder
-import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
-import com.prudnikweb.hypernova.ui.share.ShareLaunch
+import com.prudnikweb.hypernova.ui.share.HomeShortcuts
+import com.prudnikweb.hypernova.ui.share.ShareStart
 import okhttp3.mockwebserver.MockResponse
 import okio.Buffer
 import org.junit.After
@@ -58,7 +58,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * MainActivity is exported, for the launcher and pairing links, so any app on the phone can send it
  * any intent. A command (open a session, switch server, start an update, "+2 h", ...) counts only
  * through the non-exported alias AppCommands (docs/DECISIONS.md, "Commands only from the app itself").
- * Through the real activity, [Core], hubs and scripted daemons. The same outside path is what a
+ * Through the real activity, [Kernel], hubs and scripted daemons. The same outside path is what a
  * notification posted before the update takes: it opens the app and does nothing else.
  *
  * Robolectric doesn't refuse a non-exported target, so that Android does is the manifest test here
@@ -80,7 +80,7 @@ class IntentGuardTest {
         val deadline = System.nanoTime() + 10_000_000_000
         while (!cond()) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -100,35 +100,35 @@ class IntentGuardTest {
         d.snapshot = snapshot(name, sessions = listOf(session("s-$name", state = "resting", title = "Fix the parser"))).apply {
             getJSONObject("computer").put("latestApk", org.json.JSONObject().put("build", BuildConfig.VERSION_CODE + 1).put("release", "9.9.9"))
         }
-        d.on("GET", UpdatePolicy.APK_PATH) { MockResponse().setResponseCode(200).setBody(Buffer().write(apk)) }
+        d.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody(Buffer().write(apk)) }
         return d
     }
 
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(app.storage)
+        HostWords.reset(app.storage)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
         z2 = daemon("z2")
-        Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-z2"))
-        z2Id = Core.activeId!!
+        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        z2Id = Kernel.activeId!!
         mini = daemon("mini")
-        Core.paired(Pairing(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
-        miniId = Core.activeId!!
+        Kernel.enrolled(Enrolment(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
+        miniId = Kernel.activeId!!
         assertNotEquals(z2Id, miniId)
-        until("both linked") { Core.everyHub.size == 2 && Core.everyHub.all { it.second.link.state == LinkState.Connected } }
-        until("the update on offer") { Core.live?.appUpdate != null }
-        ShareLaunch.newSession = null
-        SettingsJump.shown()
+        until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Connected } }
+        until("the update on offer") { Kernel.running?.appUpgrade != null }
+        ShareStart.newSession = null
+        SettingsLink.shown()
     }
 
     @After fun tearDown() {
-        AppUpdater.dismiss(app)
-        AppUpdater.cleanUp(app)
-        ShareLaunch.newSession = null
-        SettingsJump.shown()
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        AppUpgrader.dismiss(app)
+        AppUpgrader.cleanUp(app)
+        ShareStart.newSession = null
+        SettingsLink.shown()
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
     }
@@ -144,28 +144,28 @@ class IntentGuardTest {
         "open a session" to { setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2") },
         "start the update" to { setAction(MainActivity.ACTION_UPDATE) },
         "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
-        "the new-session sheet" to { setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/somewhere/chosen") },
+        "the new-session sheet" to { setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/somewhere/chosen") },
         "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "switch server, on a link that isn't a pairing link" to { setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://example.com/")).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "switch server, on the launcher's own action" to { setAction(Intent.ACTION_MAIN).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
     )
 
-    private fun assertNothingHappened(what: String, vm: HubViewModel) {
+    private fun assertNothingHappened(what: String, vm: StationViewModel) {
         settle()
-        assertEquals("$what: the server on screen stays", miniId, Core.activeId)
+        assertEquals("$what: the server on screen stays", miniId, Kernel.activeId)
         assertNull("$what: no session opens", vm.pendingOpen)
         assertNull("$what: no other server's session opens", vm.pendingServer)
-        assertNull("$what: no new-session sheet", ShareLaunch.newSession)
-        assertNull("$what: Settings doesn't jump", SettingsJump.asked)
-        assertEquals("$what: no update starts", UpdateState.Idle, AppUpdater.state)
-        assertEquals("$what: nothing is downloaded", 0, daemons.sumOf { it.count("GET", UpdatePolicy.APK_PATH) })
+        assertNull("$what: no new-session sheet", ShareStart.newSession)
+        assertNull("$what: Settings doesn't jump", SettingsLink.asked)
+        assertEquals("$what: no update starts", UpgradeState.Quiet, AppUpgrader.state)
+        assertEquals("$what: nothing is downloaded", 0, daemons.sumOf { it.count("GET", UpgradeRules.DOWNLOAD_FILE) })
     }
 
     @Test fun anOutsideIntentStartingTheAppDoesNothingButOpenIt() {
         for ((what, build) in commands()) {
             val made = Robolectric.buildActivity(MainActivity::class.java, outside().build()).create()
             try {
-                assertNothingHappened(what, ViewModelProvider(made.get())[HubViewModel::class.java])
+                assertNothingHappened(what, ViewModelProvider(made.get())[StationViewModel::class.java])
             } finally {
                 made.destroy()
             }
@@ -176,7 +176,7 @@ class IntentGuardTest {
     @Test fun anOutsideIntentReachingTheOpenAppDoesNothing() {
         val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_MAIN)).create()
         try {
-            val vm = ViewModelProvider(made.get())[HubViewModel::class.java]
+            val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
             for ((what, build) in commands()) {
                 made.newIntent(outside().build())
                 assertNothingHappened(what, vm)
@@ -190,51 +190,51 @@ class IntentGuardTest {
         val link = "hypernova://pair?v=1&u=https%3A%2F%2F192.0.2.1%3A47323&c=code&n=box"
         val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)).putExtra(MainActivity.EXTRA_SERVER, z2Id)).create()
         try {
-            val vm = ViewModelProvider(made.get())[HubViewModel::class.java]
-            assertEquals("box", vm.offeredLink!!.macName)
-            assertEquals(miniId, Core.activeId)
+            val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
+            assertEquals("box", vm.offeredLink!!.computerName)
+            assertEquals(miniId, Kernel.activeId)
         } finally {
             made.destroy()
         }
     }
 
     @Test fun theAppsOwnIntentsStillDoEachThing() {
-        fun run(build: Intent.() -> Intent, check: (HubViewModel) -> Unit) {
+        fun run(build: Intent.() -> Intent, check: (StationViewModel) -> Unit) {
             val made = Robolectric.buildActivity(MainActivity::class.java, own().build()).create()
             try {
-                check(ViewModelProvider(made.get())[HubViewModel::class.java])
+                check(ViewModelProvider(made.get())[StationViewModel::class.java])
             } finally {
                 made.destroy()
             }
         }
         run({ setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2") }) { vm ->
-            assertEquals(z2Id, Core.activeId)
+            assertEquals(z2Id, Kernel.activeId)
             assertEquals("s-z2", vm.pendingOpen)
             vm.pendingOpen = null
         }
-        Core.switchTo(miniId)
+        Kernel.switchTo(miniId)
         run({ setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) }) {
-            assertEquals(z2Id, Core.activeId)
-            assertEquals(SettingsJump.SERVER, SettingsJump.asked)
-            assertEquals(z2Id, SettingsJump.server)
+            assertEquals(z2Id, Kernel.activeId)
+            assertEquals(SettingsLink.SERVER, SettingsLink.asked)
+            assertEquals(z2Id, SettingsLink.server)
         }
-        Core.switchTo(miniId)
-        run({ putExtra(MainActivity.EXTRA_SERVER, z2Id) }) { assertEquals("a widget's computer name", z2Id, Core.activeId) }
-        Core.switchTo(miniId)
-        run({ setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/p/app") }) {
-            assertEquals("/p/app", ShareLaunch.newSession?.projectPath)
+        Kernel.switchTo(miniId)
+        run({ putExtra(MainActivity.EXTRA_SERVER, z2Id) }) { assertEquals("a widget's computer name", z2Id, Kernel.activeId) }
+        Kernel.switchTo(miniId)
+        run({ setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/p/app") }) {
+            assertEquals("/p/app", ShareStart.newSession?.workspacePath)
         }
         run({ setAction(MainActivity.ACTION_UPDATE) }) {
-            until("the update started") { AppUpdater.state != UpdateState.Idle }
+            until("the update started") { AppUpgrader.state != UpgradeState.Quiet }
         }
     }
 
     @Test fun anOwnIntentReachingTheOpenAppWorksToo() {
         val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_MAIN)).create()
         try {
-            val vm = ViewModelProvider(made.get())[HubViewModel::class.java]
+            val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
             made.newIntent(own().setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2"))
-            assertEquals(z2Id, Core.activeId)
+            assertEquals(z2Id, Kernel.activeId)
             assertEquals("s-z2", vm.pendingOpen)
         } finally {
             made.destroy()
@@ -254,20 +254,20 @@ class IntentGuardTest {
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         // The hubs post notes of their own meanwhile, so each is found by its text.
         fun shown(text: String) = nm.allNotifications.first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() == text }
-        fun notice(n: Notice) = Core.notifier.notice(n, server = z2Id).let { shown(n.text) }
+        fun notice(n: Alert) = Kernel.alerts.alert(n, server = z2Id).let { shown(n.content) }
 
-        assertOwn("a session's tap", notice(Notice("n1", Notice.Kind.Finished, "s-z2", "z2", "Done.")).contentIntent)
-        val update = notice(Notice("n2", Notice.Kind.Update, null, "z2", "9.9.9 is ready.")).contentIntent
+        assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Finished, "s-z2", "z2", "Done.")).contentIntent)
+        val update = notice(Alert("n2", Alert.Sort.Update, null, "z2", "9.9.9 is ready.")).contentIntent
         assertOwn("the update's tap", update)
         assertEquals(MainActivity.ACTION_UPDATE, shadowOf(update).savedIntent.action)
-        assertOwn("a failed server update's tap", notice(Notice("n3", Notice.Kind.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
+        assertOwn("a failed server update's tap", notice(Alert("n3", Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
 
         NoteNotifications(app, z2Id).post("k1", "Waiting message", "It needs you.")
         assertOwn("a server's note", shown("It needs you.").contentIntent)
     }
 
     @Test fun theLaunchersShortcutsTargetTheAlias() {
-        LauncherShortcuts.publish(app, listOf(ShortcutFolder("/p/app", "app")))
+        HomeShortcuts.publish(app, listOf(ShortcutFolder("/p/app", "app")))
         val dynamic = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).single()
         assertEquals(ALIAS, dynamic.intent.component?.className)
 

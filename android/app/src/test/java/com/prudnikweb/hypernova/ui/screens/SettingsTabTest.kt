@@ -17,18 +17,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.settings.AboutBuild
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.theme.TextSize
 import org.json.JSONObject
 import org.junit.After
@@ -46,8 +46,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The whole of Settings (ui/settings/Settings.kt), as App.kt shows it: the app's own [HubViewModel]
- * over [Core], with real hubs linked to scripted daemons (data/live/FakeDaemon). The tab with one
+ * The whole of Settings (ui/settings/Settings.kt), as App.kt shows it: the app's own [StationViewModel]
+ * over [Kernel], with real hubs linked to scripted daemons (data/live/FakeDaemon). The tab with one
  * server, All servers and nothing paired, every sub page, jumps; each page's clicks reach its own
  * server. The daemons listen on fixed ports, since the server's card shows its address; About shows a
  * pinned build ([AboutBuild]), since each build has its own number.
@@ -68,14 +68,14 @@ class SettingsTabTest {
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(AndroidCore.app.storage)
+        HostWords.reset(AndroidCore.app.storage)
         AboutBuild.name = "1.2.3"
         AboutBuild.code = 4242
     }
 
     @After fun tearDown() {
-        for (s in Core.servers.toList()) Core.forget(s.id)
-        Core.stayConnected(true)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
+        Kernel.holdReach(true)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
         TextSize.set(context, TextSize.SMALL)
@@ -88,7 +88,7 @@ class SettingsTabTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -103,16 +103,16 @@ class SettingsTabTest {
 
     /** Pairs [d] (it becomes the one on screen) and returns its id. */
     private fun pair(d: FakeDaemon): String {
-        Core.paired(Pairing(d.base, "tok-${d.name}", d.name, "m-${d.name}", "dev-${d.name}"))
-        return Core.activeId!!
+        Kernel.enrolled(Enrolment(d.base, "tok-${d.name}", d.name, "m-${d.name}", "dev-${d.name}"))
+        return Kernel.activeId!!
     }
 
-    private fun linked() = until("every server linked") { Core.allHubs.isNotEmpty() && Core.allHubs.all { it.link.state == LinkState.Connected && it.synced } }
+    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
 
     private fun JSONObject.files(on: Boolean) = apply { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", on)) }
 
-    private fun show(): HubViewModel {
-        val vm = HubViewModel(AndroidCore.app)
+    private fun show(): StationViewModel {
+        val vm = StationViewModel(AndroidCore.app)
         rule.setContent {
             ui = androidx.compose.ui.platform.LocalContext.current
             Harness(spy) { SettingsHost(vm) }
@@ -180,8 +180,8 @@ class SettingsTabTest {
         rule.snap("settings_tab_one_server")
         // Its page: its card, its versions, its providers, its files.
         clickText("z2")
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
-        rule.onNodeWithText(str(R.string.providers_desc, Core.live!!.providers.size)).assertExists()
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        rule.onNodeWithText(str(R.string.providers_desc, Kernel.running!!.backends.size)).assertExists()
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.forget_mac)).assertExists()
         rule.onNodeWithText(str(R.string.st_browse_title)).assertExists()
@@ -197,29 +197,29 @@ class SettingsTabTest {
         pair(server("z2", 47391) { files(false) })
         linked()
         val vm = show()
-        val id = Core.activeId!!
+        val id = Kernel.activeId!!
         // What new sessions start in is each agent's own setting on each server: it's not the phone's.
         rule.onNode(hasText("NEW SESSIONS")).assertDoesNotExist()
         for ((text, section) in listOf(R.string.st_display to "Display", R.string.about to "About", R.string.st_term_engine to "Terminal engine")) {
             rule.onNode(hasText(str(text))).assertExists("the tab: $section")
         }
         val pages = listOf(
-            "z2" to (Route.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.about_daemon)),
-            str(R.string.notifications) to (Route.NotificationSettings to listOf(R.string.bg_title, R.string.nc_which)),
-            str(R.string.st_top_bar) to (Route.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
-            str(R.string.st_card_swipes) to (Route.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),
-            str(R.string.st_typing_voice) to (Route.TypingVoiceSettings to listOf(R.string.st_enter_key, R.string.voice_engine)),
-            str(R.string.tips_title) to (Route.Tips to listOf(R.string.tips_intro)),
-            str(R.string.st_logs) to (Route.LogSettings to listOf(R.string.connlog_title, R.string.debuglog_switch)),
+            "z2" to (Screen.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.about_daemon)),
+            str(R.string.notifications) to (Screen.NotificationSettings to listOf(R.string.bg_title, R.string.nc_which)),
+            str(R.string.st_top_bar) to (Screen.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
+            str(R.string.st_card_swipes) to (Screen.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),
+            str(R.string.st_typing_voice) to (Screen.TypingVoiceSettings to listOf(R.string.st_enter_key, R.string.voice_engine)),
+            str(R.string.tips_title) to (Screen.Tips to listOf(R.string.tips_intro)),
+            str(R.string.st_logs) to (Screen.LogSettings to listOf(R.string.connlog_title, R.string.debuglog_switch)),
         )
         for ((row, target) in pages) {
             val (route, inside) = target
             clickText(row)
-            assertEquals(row, route, vm.nav.top)
+            assertEquals(row, route, vm.nav.current)
             for (text in inside) assertTrue("$row holds ${str(text)}", rule.onAllNodesWithText(str(text)).fetchSemanticsNodes().isNotEmpty())
             // Back, to the tab.
             back()
-            assertEquals(row, Route.Home, vm.nav.top)
+            assertEquals(row, Screen.Front, vm.nav.current)
             rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
         }
     }
@@ -233,7 +233,7 @@ class SettingsTabTest {
         assertEquals(com.prudnikweb.hypernova.data.EnterKey.NewLine, com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context).value)
         back()
         clickText(str(R.string.st_typing_voice))
-        assertEquals(Route.TypingVoiceSettings, vm.nav.top)
+        assertEquals(Screen.TypingVoiceSettings, vm.nav.current)
         clickText(str(R.string.st_enter_send))
         assertEquals(com.prudnikweb.hypernova.data.EnterKey.Send, com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context).value)
     }
@@ -245,13 +245,13 @@ class SettingsTabTest {
         val vm = show()
         clickText("z2")
         clickText(str(R.string.providers))
-        assertEquals(Route.Providers, vm.nav.top)
-        vm.nav.reset()
+        assertEquals(Screen.Backends, vm.nav.current)
+        vm.nav.home()
         rule.waitForIdle()
         clickText(str(R.string.st_logs))
         clickText(str(R.string.connlog_title))
-        assertEquals(Route.ConnectionLog, vm.nav.top)
-        vm.nav.reset()
+        assertEquals(Screen.DialLog, vm.nav.current)
+        vm.nav.home()
         rule.waitForIdle()
         // The checklist: its page on this server, opened in the app.
         clickText("z2")
@@ -276,17 +276,17 @@ class SettingsTabTest {
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
         rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 1 }
         assertFalse(z2.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
-        rule.waitUntil(5_000) { Core.live?.mac?.browseOutsideProjects == false }
+        rule.waitUntil(5_000) { Kernel.running?.computer?.browseOutsideWorkspaces == false }
         // On asks first, saying what it opens; nothing goes until it's pressed.
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
         rule.waitForIdle()
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.st_browse_check_title), ask.title)
-        assertEquals(str(R.string.st_browse_check_sub), ask.body)
-        assertTrue(ask.danger)
+        assertEquals(str(R.string.st_browse_check_title), ask.heading)
+        assertEquals(str(R.string.st_browse_check_sub), ask.mainText)
+        assertTrue(ask.risky)
         assertEquals(1, z2.count("POST", "/api/computer/browsing"))
         z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
-        ask.onConfirm()
+        ask.onYes()
         rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 2 }
         assertTrue(z2.calls("POST", "/api/computer/browsing").last().json.getBoolean("openBeyondWorkspaces"))
     }
@@ -304,10 +304,10 @@ class SettingsTabTest {
         rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
         rule.waitForIdle()
         assertFalse(vm.background)
-        assertFalse(Core.background)
+        assertFalse(Kernel.behind)
         rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
         rule.waitForIdle()
-        assertTrue(Core.background)
+        assertTrue(Kernel.behind)
     }
 
     @Test fun forgetAsksFirstThenTheServerForgetsThisPhone() {
@@ -319,14 +319,14 @@ class SettingsTabTest {
         clickText("z2")
         clickText(str(R.string.forget_mac))
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.forget_q, "z2"), ask.title)
-        assertTrue(ask.danger)
+        assertEquals(str(R.string.forget_q, "z2"), ask.heading)
+        assertTrue(ask.risky)
         assertEquals(0, z2.count("DELETE", "/api/phones/self"))
-        ask.onConfirm()
-        until("forgotten") { Core.servers.isEmpty() }
+        ask.onYes()
+        until("forgotten") { Kernel.servers.isEmpty() }
         rule.waitUntil(5_000) { z2.count("DELETE", "/api/phones/self") == 1 }
         // Its page is gone with it: back on the tab.
-        until("back on the tab") { vm.nav.top == Route.Home }
+        until("back on the tab") { vm.nav.current == Screen.Front }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.not_paired)).performScrollTo().assertExists()
         assertTrue(spy.toasts.isEmpty())
@@ -353,8 +353,8 @@ class SettingsTabTest {
         val z2Id = pair(z2)
         pair(shed)
         linked()
-        Core.switchTo(z2Id)
-        Core.showAll()
+        Kernel.switchTo(z2Id)
+        Kernel.showAll()
         return z2 to shed
     }
 
@@ -374,29 +374,29 @@ class SettingsTabTest {
         rule.onNodeWithText(str(R.string.connlog_desc)).assertDoesNotExist()
         rule.snap("settings_tab_all_servers")
         // Each server's row opens its own page, with its versions, and shed alone has Files.
-        val ids = Core.everyHub.map { it.first.id }
+        val ids = Kernel.everyHub.map { it.first.id }
         clickText("z2")
-        assertEquals(Route.ServerSettings(ids[0]), vm.nav.top)
+        assertEquals(Screen.ServerSettings(ids[0]), vm.nav.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
         back()
         clickText("shed")
-        assertEquals(Route.ServerSettings(ids[1]), vm.nav.top)
+        assertEquals(Screen.ServerSettings(ids[1]), vm.nav.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.st_browse_title)).assertExists()
         back()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
     }
 
     @Test fun allServersEachPageActsOnItsOwnServer() {
         val (z2, shed) = twoServers()
-        val shedId = Core.servers.single { it.pairing.macName == "shed" }.id
+        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
         val vm = show()
         clickText("shed")
         // shed's Browse outside projects: on asks first, so nothing reaches either until it's pressed.
         rule.onNode(isSwitch(str(R.string.st_browse_title))).performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(str(R.string.st_browse_check_title), spy.confirms.single().title)
+        assertEquals(str(R.string.st_browse_check_title), spy.confirms.single().heading)
         assertEquals(0, z2.count("POST", "/api/computer/browsing") + shed.count("POST", "/api/computer/browsing"))
         // shed's checklist: shed's page.
         clickText(str(R.string.testing_checklist))
@@ -405,29 +405,29 @@ class SettingsTabTest {
         assertEquals(0, z2.count("GET", "/v1/qa"))
         // shed's providers: its screens are shed's (a visit, as a session's from Home).
         clickText(str(R.string.providers))
-        assertEquals(Route.Providers, vm.nav.top)
-        assertEquals(shedId, Core.activeId)
-        assertTrue(Core.all)
+        assertEquals(Screen.Backends, vm.nav.current)
+        assertEquals(shedId, Kernel.activeId)
+        assertTrue(Kernel.all)
         // So its agents' settings are shed's to answer, and z2 isn't asked.
         shed.ok("GET", "/api/engines/preferences", JSONObject("""{"reach":"user","claude":{"condition":"absent","readings":[],"gist":null},"codex":{"condition":"absent","readings":[],"gist":null}}"""))
         val fromShed = kotlinx.coroutines.runBlocking { vm.hubOf(shedId)!!.agentSettings() }
         assertEquals(com.prudnikweb.hypernova.data.AgentSettingsFile.MISSING, fromShed.getOrThrow().claude.state)
         assertEquals(1, shed.count("GET", "/api/engines/preferences"))
         assertEquals(0, z2.count("GET", "/api/engines/preferences"))
-        Core.backToPicked()
-        vm.nav.reset()
+        Kernel.backToPicked()
+        vm.nav.home()
         rule.waitForIdle()
         // Forget on shed's page names shed and forgets it alone.
         shed.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
         clickText("shed")
         clickText(str(R.string.forget_mac))
         val ask = spy.confirms.last()
-        assertEquals(str(R.string.forget_q, "shed"), ask.title)
-        ask.onConfirm()
-        until("shed forgotten") { Core.servers.size == 1 }
+        assertEquals(str(R.string.forget_q, "shed"), ask.heading)
+        ask.onYes()
+        until("shed forgotten") { Kernel.servers.size == 1 }
         until("shed told") { shed.count("DELETE", "/api/phones/self") == 1 }
         assertEquals(0, z2.count("DELETE", "/api/phones/self"))
-        assertEquals(listOf("z2"), Core.servers.map { it.pairing.macName })
+        assertEquals(listOf("z2"), Kernel.servers.map { it.pairing.computerName })
     }
 
     @Test fun aServerThatCantBeReachedKeepsItsCardAloneAndRetry() {
@@ -436,7 +436,7 @@ class SettingsTabTest {
         clickText("shed")
         shed.down = true
         shed.closeSocket()
-        until("shed away") { Core.statuses.single { it.name == "shed" }.state != LinkState.Connected }
+        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Connected }
         rule.waitForIdle()
         // Its card says the rest comes back; its providers, files and checklist are left out.
         rule.onNodeWithText(str(R.string.st_all_waiting)).performScrollTo().assertExists()
@@ -450,7 +450,7 @@ class SettingsTabTest {
             clickText(str(R.string.retry_now))
             until("shed tried again") { shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health") > before }
         }
-        until("shed back") { Core.statuses.single { it.name == "shed" }.state == LinkState.Connected }
+        until("shed back") { Kernel.statuses.single { it.name == "shed" }.state == ReachState.Connected }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.providers)).assertExists()
@@ -464,28 +464,28 @@ class SettingsTabTest {
         pair(server("z2", 47391) { files(false) })
         linked()
         val vm = show()
-        SettingsJump.show(SettingsJump.FILES, Core.activeId)
+        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals("once", null, SettingsJump.asked)
+        assertEquals("once", null, SettingsLink.asked)
         // Back is the tab, with nothing asked again.
         back()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertIsDisplayed()
     }
 
     @Config(qualifiers = "+h640dp")
     @Test fun withAllServersAJumpLandsOnTheServerItWasAskedFor() {
         twoServers()
-        val shedId = Core.servers.single { it.pairing.macName == "shed" }.id
+        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
         val vm = show()
         // Picked is z2; "Turn on in Settings" from a session of shed's.
-        SettingsJump.show(SettingsJump.FILES, shedId)
+        SettingsLink.show(SettingsLink.FILES, shedId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(shedId), vm.nav.top)
+        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals(null, SettingsJump.asked)
+        assertEquals(null, SettingsLink.asked)
     }
 
     private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("present", true).put("release", "2.1.317").put("hasAgentKit", true).put("asJobs", true).put("loginContinue", on)) }
@@ -502,7 +502,7 @@ class SettingsTabTest {
         rule.onNode(isSwitch(title)).performScrollTo().performClick()
         rule.waitUntil(5_000) { z2.count("POST", "/api/claude-engine") == 1 }
         assertFalse(z2.calls("POST", "/api/claude-engine").single().json.getBoolean("loginContinue"))
-        rule.waitUntil(5_000) { Core.live?.claude?.loginContinue == false }
+        rule.waitUntil(5_000) { Kernel.running?.claude?.loginContinue == false }
     }
 
     @Test fun anOlderServerSaysItNeedsUpdatingForContinueAfterSigningIn() {
@@ -516,27 +516,27 @@ class SettingsTabTest {
 
     @Test fun aServersUpdateNoticeOpensItsCard() {
         twoServers()
-        val shedId = Core.servers.single { it.pairing.macName == "shed" }.id
+        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
         val vm = show()
         vm.openServerSettings(shedId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(shedId), vm.nav.top)
+        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
-        assertEquals(null, SettingsJump.asked)
+        assertEquals(null, SettingsLink.asked)
     }
 
     @Test fun aJumpToWhatAServerWaitingHasntGotStaysAtTheTop() {
         val (_, shed) = twoServers()
-        val shedId = Core.servers.single { it.pairing.macName == "shed" }.id
+        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
         val vm = show()
         shed.down = true
         shed.closeSocket()
-        until("shed away") { Core.statuses.single { it.name == "shed" }.state != LinkState.Connected }
-        SettingsJump.show(SettingsJump.FILES, shedId)
+        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Connected }
+        SettingsLink.show(SettingsLink.FILES, shedId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(shedId), vm.nav.top)
+        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertIsDisplayed()
-        assertEquals(null, SettingsJump.asked)
+        assertEquals(null, SettingsLink.asked)
     }
 
     /**
@@ -547,7 +547,7 @@ class SettingsTabTest {
     @Test fun theTabAndAServersPageOverTheChart() {
         pair(server("z2", 47391) { files(false) })
         linked()
-        val vm = HubViewModel(AndroidCore.app)
+        val vm = StationViewModel(AndroidCore.app)
         rule.setContent {
             ui = androidx.compose.ui.platform.LocalContext.current
             Harness(spy) {
@@ -556,7 +556,7 @@ class SettingsTabTest {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                         com.prudnikweb.hypernova.ui.fx.AtlasBackground(
                             0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
-                            strength = { if (vm.nav.top == Route.Home) 1f else 0.45f },
+                            strength = { if (vm.nav.current == Screen.Front) 1f else 0.45f },
                             chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
                         )
                         SettingsHost(vm)
@@ -574,9 +574,9 @@ class SettingsTabTest {
         pair(server("z2", 47391))
         linked()
         val vm = show()
-        SettingsJump.show(SettingsJump.SERVER, "gone")
+        SettingsLink.show(SettingsLink.SERVER, "gone")
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
-        assertEquals(null, SettingsJump.asked)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(null, SettingsLink.asked)
     }
 }

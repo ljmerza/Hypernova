@@ -8,10 +8,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SwitchPreview
-import com.prudnikweb.hypernova.data.SwitchRefused
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.MoveDryRun
+import com.prudnikweb.hypernova.data.MoveRefused
 import com.prudnikweb.hypernova.ui.session.AgentSwitchSheet
 import com.prudnikweb.hypernova.ui.session.CodexModelPicker
 import org.junit.Assert.assertEquals
@@ -36,10 +36,10 @@ class AgentSwitchSheetTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun sheet(hub: FeatureHub, sessionId: String = Samples.MID, to: String = AgentKind.CODEX) {
+    private fun sheet(hub: FeatureHub, sessionId: String = Samples.MID, to: String = EngineKind.CODEX) {
         rule.setContent {
             Harness(spy) {
-                val s = hub.session(sessionId)!!
+                val s = hub.chat(sessionId)!!
                 AgentSwitchSheet(hub, s, to, onSwitched = { switched += it }, onDismiss = { dismissed++ })
             }
         }
@@ -76,7 +76,7 @@ class AgentSwitchSheetTest {
 
     @Test fun moreThanTheMacTakesIsSaidAndSwitchWaits() {
         val hub = FeatureHub()
-        hub.previews = { Result.success(SwitchPreview("x".repeat(2_048), 40, 2_048, 1_024)) }
+        hub.previews = { Result.success(MoveDryRun("x".repeat(2_048), 40, 2_048, 1_024)) }
         sheet(hub)
         rule.onNodeWithText(str(R.string.cx_too_long, "1.0 KB")).assertExists()
         switchPill().assertIsNotEnabled()
@@ -84,14 +84,14 @@ class AgentSwitchSheetTest {
 
     @Test fun aRefusalIsSaidUnderTheFieldAndOneThatWentOnOpensThatSession() {
         val hub = FeatureHub()
-        hub.switchAnswer = Result.failure(SwitchRefused("That’s more than 96 KB.", "window_overflow", maxBytes = 98_304))
+        hub.switchAnswer = Result.failure(MoveRefused("That’s more than 96 KB.", "window_overflow", byteCap = 98_304))
         sheet(hub)
         switchPill().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.cx_too_long, "96 KB")).assertExists()
         assertTrue(switched.isEmpty())
 
-        hub.switchAnswer = Result.failure(SwitchRefused("It went on already.", "moved_on", to = "s-there"))
+        hub.switchAnswer = Result.failure(MoveRefused("It went on already.", "moved_on", toward = "s-there"))
         switchPill().performClick()
         rule.waitForIdle()
         assertEquals(listOf("s-there"), switched)
@@ -106,7 +106,7 @@ class AgentSwitchSheetTest {
         assertEquals("interrupt(${Samples.PARSER})", hub.calls.last())
         assertTrue("not before it has stopped", hub.calls.none { it.startsWith("switchAgent") })
         // It rests (the live link says so): the switch goes.
-        hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.PARSER) it.copy(state = SessionState.Idle, phase = com.prudnikweb.hypernova.data.Phase.of(SessionState.Idle), turnStartedAt = 0L) else it }
+        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.PARSER) it.copy(condition = ChatState.Idle, stage = com.prudnikweb.hypernova.data.ChatStage.from(ChatState.Idle), turnStartedAt = 0L) else it }
         rule.waitForIdle()
         rule.waitUntil(3_000) { switched.isNotEmpty() }
         assertTrue(hub.calls.last().startsWith("switchAgent(${Samples.PARSER}, codex"))
@@ -114,8 +114,8 @@ class AgentSwitchSheetTest {
 
     @Test fun aCodexSessionGoesToClaudeWithClaudesMode() {
         val hub = FeatureHub()
-        hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.MID) it.copy(agent = AgentKind.CODEX, mode = AgentKind.READ_ONLY, model = "gpt-test") else it }
-        sheet(hub, to = AgentKind.CLAUDE)
+        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
+        sheet(hub, to = EngineKind.CLAUDE)
         assertEquals("switchPreview(${Samples.MID}, claude, latest)", hub.calls.single())
         switchPill().performClick()
         rule.waitForIdle()
@@ -124,8 +124,8 @@ class AgentSwitchSheetTest {
 
     @Test fun aSwitchToClaudeTakesBypassWithItsThinkTwiceCardAndNothingElse() {
         val hub = FeatureHub()
-        hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.MID) it.copy(agent = AgentKind.CODEX, mode = AgentKind.READ_ONLY, model = "gpt-test") else it }
-        sheet(hub, to = AgentKind.CLAUDE)
+        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
+        sheet(hub, to = EngineKind.CLAUDE)
         rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.ns_mode_said, str(R.string.mode_label_default)), substring = true)).performClick()
         rule.waitForIdle()
         rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.mode_title_bypass) + ".", substring = true)).performClick()
@@ -140,7 +140,7 @@ class AgentSwitchSheetTest {
     /** The other agent starts as the New session sheet would: this server's value for it. */
     @Test fun aSwitchStartsOnThisServersValueForTheOtherAgent() {
         val hub = FeatureHub()
-        hub.codexState = hub.codexState!!.copy(startMode = AgentKind.CAN_EDIT)
+        hub.codexState = hub.codexState!!.copy(startMode = EngineKind.WORKSPACE_WRITE)
         sheet(hub)
         switchPill().performClick()
         rule.waitForIdle()
@@ -149,8 +149,8 @@ class AgentSwitchSheetTest {
 
     @Test fun aCodexSessionsModelPickerSwitchesItsModelAndEffort() {
         val hub = FeatureHub()
-        hub.base.sessionList = hub.base.sessionList.map { if (it.id == Samples.MID) it.copy(agent = AgentKind.CODEX, mode = AgentKind.READ_ONLY, model = "gpt-test") else it }
-        rule.setContent { Harness(spy) { CodexModelPicker(hub, hub.session(Samples.MID)!!, onDismiss = { dismissed++ }) } }
+        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
+        rule.setContent { Harness(spy) { CodexModelPicker(hub, hub.chat(Samples.MID)!!, onDismiss = { dismissed++ }) } }
         rule.waitForIdle()
         rule.onNode(saidStartsWith(str(R.string.ns_row_said, "GPT-Other"))).performClick()
         rule.waitForIdle()

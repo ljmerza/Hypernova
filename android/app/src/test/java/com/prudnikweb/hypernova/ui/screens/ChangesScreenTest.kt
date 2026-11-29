@@ -11,12 +11,12 @@ import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.changes.ChangesWords
 import com.prudnikweb.hypernova.data.changes.readChangeList
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -49,9 +49,9 @@ class ChangesScreenTest {
         AndroidCore.init(context as android.app.Application)
         mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status", ScreenFixtures.json("rest-changes"))
         mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status/patch", ScreenFixtures.json("rest-changes-diff"))
-        Core.paired(Pairing(mac.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        Kernel.enrolled(Enrolment(mac.base, "tok-z2", "z2", "m-z2", "dev-1"))
         val deadline = System.nanoTime() + 10_000_000_000L
-        while (Core.live?.link?.state != LinkState.Connected) {
+        while (Kernel.running?.reach?.condition != ReachState.Connected) {
             shadowOf(Looper.getMainLooper()).idle()
             if (System.nanoTime() > deadline) fail("not linked")
             Thread.sleep(3)
@@ -59,16 +59,16 @@ class ChangesScreenTest {
     }
 
     @After fun tearDown() {
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         mac.close()
     }
 
-    private val session: Session get() = Samples.sessions().first { it.id == Samples.ZETA }.copy(cwd = "/home/me/Projects/app-parser-fix")
+    private val session: Chat get() = Samples.sessions().first { it.ref == Samples.ZETA }.copy(workFolder = "/home/me/Projects/app-parser-fix")
 
     private val listAnswer get() = readChangeList(ScreenFixtures.json("rest-changes").getJSONObject("gitStatus"))
 
-    private fun open(hub: FakeHub, s: Session = session) {
+    private fun open(hub: DemoStation, s: Chat = session) {
         rule.setContent { Harness(spy) { ChangesDialog(hub, s, onDismiss = { closed++ }) } }
         waitFor("the list") { mac.count("GET", "/api/chats/${Samples.ZETA}/git-status") >= 1 }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("parser.ts", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -80,7 +80,7 @@ class ChangesScreenTest {
     private fun back() = rule.onAllNodes(hasContentDescription(str(R.string.back))).onFirst().performClick()
 
     @Test fun itOpensOnTheSessionsOwnFilesThenAFilesDifferencesAndBackOutTwoSteps() {
-        open(FakeHub())
+        open(DemoStation())
         assertEquals("only the session's own", "", mac.calls("GET", "/api/chats/${Samples.ZETA}/git-status").last().query)
         rule.onNode(isDialog()).assertExists()
         rule.onNodeWithText(ChangesWords.title).assertExists()
@@ -104,13 +104,13 @@ class ChangesScreenTest {
     }
 
     @Test fun showEveryChangeAsksForTheWholeFolder() {
-        open(FakeHub())
+        open(DemoStation())
         rule.onAllNodesWithText(ChangesWords.showEveryChange, substring = true, useUnmergedTree = true).onFirst().performClick()
         waitFor("everything") { mac.calls("GET", "/api/chats/${Samples.ZETA}/git-status").any { it.query == "everything=1" } }
     }
 
     @Test fun committingGoesToTheSessionAndClosesTheWindow() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         open(hub)
         rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.claude))).onFirst().performClick()
         rule.waitForIdle()
@@ -119,8 +119,8 @@ class ChangesScreenTest {
     }
 
     @Test fun whileTheAgentWorksCommittingWaitsAndNothingIsSent() {
-        val hub = FakeHub()
-        open(hub, session.copy(state = SessionState.Working, phase = Phase.of(SessionState.Working), turnStartedAt = Samples.NOW))
+        val hub = DemoStation()
+        open(hub, session.copy(condition = ChatState.Working, stage = ChatStage.from(ChatState.Working), turnStartedAt = Samples.NOW))
         rule.onNodeWithText(ChangesWords.commitWaits(str(R.string.claude))).assertExists()
         rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.claude))).onFirst().performClick()
         rule.waitForIdle()

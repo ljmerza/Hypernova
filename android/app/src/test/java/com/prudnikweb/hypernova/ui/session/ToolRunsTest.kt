@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.ui.chat.ChatRow
 import com.prudnikweb.hypernova.ui.chat.ToolRuns
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,16 +10,16 @@ import org.junit.Test
 
 /** The chat's rows (ui/session/ToolRuns.kt): runs of work fold, messages stay as they are. */
 class ToolRunsTest {
-    private fun user(k: String) = Item.User(k, "hi")
-    private fun reply(k: String) = Item.Assistant(k, "ok")
+    private fun user(k: String) = Post.Mine(k, "hi")
+    private fun reply(k: String) = Post.Reply(k, "ok")
     private fun tool(k: String, verb: String = "Read", failed: Boolean = false, running: Boolean = false) =
-        Item.Tool(k, verb, "file.kt", failed = failed, running = running)
-    private fun thinking(k: String) = Item.Thinking(k, chars = 10)
+        Post.Call(k, verb, "file.kt", broke = failed, inFlight = running)
+    private fun thinking(k: String) = Post.Musing(k, letterCount = 10)
     private fun mcp(k: String, tool: String = "ha_get_state", target: String = "light.kitchen", server: String = "home-assistant", failed: Boolean = false, running: Boolean = false) =
-        Item.Tool(k, tool, target, server = server, failed = failed, running = running)
+        Post.Call(k, tool, target, server = server, broke = failed, inFlight = running)
     private fun bash(k: String, exit: Int? = 0, running: Boolean = false) =
-        Item.Terminal(k, "npm test", emptyList(), running = running, exitCode = exit, elapsedMs = 0)
-    private fun diff(k: String) = Item.Diff(k, "App.kt", 1, 1, emptyList(), verb = "Edit")
+        Post.Shell(k, "npm test", emptyList(), inFlight = running, exitStatus = exit, tookMs = 0)
+    private fun diff(k: String) = Post.Patch(k, "App.kt", 1, 1, emptyList(), action = "Edit")
 
     @Test fun threeCallsFoldIntoOneRunWithTheThinkingBetweenThem() {
         val rows = ToolRuns.rows(listOf(user("u"), tool("a"), thinking("t"), tool("b", "Grep"), tool("c"), reply("r")))
@@ -36,7 +36,7 @@ class ToolRunsTest {
             com.prudnikweb.hypernova.data.ChartForm.Bars, "Fruit", null, "fruit", listOf("pear"), null,
             listOf(com.prudnikweb.hypernova.data.WChart.Series("count", listOf(5.0))),
         )
-        val drawn = Item.Tool("c", "chart", "Fruit", server = "easel", chart = chart)
+        val drawn = Post.Call("c", "chart", "Fruit", server = "easel", chart = chart)
         val rows = ToolRuns.rows(listOf(user("u"), mcp("a"), drawn, mcp("b"), reply("r")))
         assertEquals(listOf("u", "run:a", "c", "run:b", "r"), rows.map { it.key })
         // The same call without a chart (not read, or not drawn) folds with the others.

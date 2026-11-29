@@ -1,9 +1,9 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.HistoryEntry
-import com.prudnikweb.hypernova.data.HistorySearch
+import com.prudnikweb.hypernova.data.PastEntry
+import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.inHistory
 
@@ -26,30 +26,30 @@ class HistoryItem<H>(
     val server: String?,
     val name: String?,
     val hub: H,
-    val entry: HistoryEntry,
+    val entry: PastEntry,
     val live: Boolean = true,
     val hit: TextHit? = null,
 ) {
-    val session: Session get() = entry.session
+    val session: Chat get() = entry.chat
     /** The list's key: the row's own with one computer, its computer's and the row's with several (ids may repeat across computers). */
-    val key: String get() = AllHome.key(server, entry.key)
+    val key: String get() = AllHome.key(server, entry.rowId)
     /** Its computer isn't linked: tagged offline and dimmed. */
     val offline: Boolean get() = server != null && !live
 }
 
 object AllHistory {
     /** What History lists of a computer's sessions: the ended ones, but for what a restart ended lately (Home keeps those). */
-    fun ended(sessions: List<Session>): List<Session> = sessions.filter { it.inHistory }
+    fun ended(sessions: List<Chat>): List<Chat> = sessions.filter { it.inHistory }
 
     /** How many ended sessions all of [parts] hold (the seam's count). */
     fun <H> endedCount(parts: List<ServerPart<H>>): Int = parts.sumOf { ended(it.sessions).size }
 
     /** The project chips over every computer's ended sessions: a project of the same name on two is one chip. */
-    fun <H> projects(parts: List<ServerPart<H>>): List<String> = HistorySearch.projects(parts.flatMap { ended(it.sessions) })
+    fun <H> projects(parts: List<ServerPart<H>>): List<String> = PastSearch.workspaces(parts.flatMap { ended(it.sessions) })
 
     /**
      * History's rows over [parts]: each computer's ended sessions that [query] finds, in [project]
-     * only when given, with that computer's own full-text hits merged in ([HistorySearch.rows]),
+     * only when given, with that computer's own full-text hits merged in ([PastSearch.rows]),
      * then all of them most
      * recent first (the same moment on two computers in the order paired). [tagged] false: one
      * computer, its rows untagged, keyed and live as History always had them.
@@ -58,10 +58,10 @@ object AllHistory {
         parts.flatMap { p ->
             val ended = ended(p.sessions)
             val live = !tagged || Servers.fresh(p.state)
-            HistorySearch.rows(ended, query, project, p.hits).map { e ->
-                HistoryItem(if (tagged) p.id else null, if (tagged) p.name else null, p.hub, e, live, p.hits?.of(e.session.id))
+            PastSearch.rows(ended, query, project, p.hits).map { e ->
+                HistoryItem(if (tagged) p.id else null, if (tagged) p.name else null, p.hub, e, live, p.hits?.of(e.chat.ref))
             }
-        }.sortedByDescending { it.session.updatedAt }
+        }.sortedByDescending { it.session.touchedTime }
 
     /** The names of [parts] whose computer isn't linked, in the order paired: History says their rows are as last seen. */
     fun <H> offline(parts: List<ServerPart<H>>): List<String> = parts.filter { !Servers.fresh(it.state) }.map { it.name }

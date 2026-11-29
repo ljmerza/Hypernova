@@ -17,16 +17,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.CodexModel
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.ModelSwitch
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.CodexLlm
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.LlmChange
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.SwitchAsked
-import com.prudnikweb.hypernova.data.TermLink
+import com.prudnikweb.hypernova.data.TtyLine
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeScreen
@@ -57,28 +57,28 @@ class HomeMenuChangeTest {
         com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
     }
 
-    /** The model, effort and Codex calls a [FakeHub] doesn't make, recorded in its calls; Claude Code asks first when [asks]. */
-    private class MenuHub(val base: FakeHub) : Hub by base {
+    /** The model, effort and Codex calls a [DemoStation] doesn't make, recorded in its calls; Claude Code asks first when [asks]. */
+    private class MenuHub(val base: DemoStation) : Station by base {
         var asks = false
-        override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<ModelSwitch> {
+        override suspend fun changeLlm(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<LlmChange> {
             base.calls += "setModel($sessionId, $model${if (confirmSwitch) ", confirmed" else ""})"
             if (asks && !confirmSwitch) return Result.failure(SwitchAsked("Claude Code asked", "Switch model?", MODEL_ASKED))
-            return Result.success(ModelSwitch(model, nextTurn = false))
+            return Result.success(LlmChange(model, fromNextRound = false))
         }
         override suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean): Result<Boolean> {
             base.calls += "setEffort($sessionId, $effort${if (confirmSwitch) ", confirmed" else ""})"
             if (asks && !confirmSwitch) return Result.failure(SwitchAsked("Claude Code asked", "Change effort level?", EFFORT_ASKED))
             return Result.success(false)
         }
-        override suspend fun codexModels(fresh: Boolean): Result<List<CodexModel>> = Result.success(
+        override suspend fun codexLlms(fresh: Boolean): Result<List<CodexLlm>> = Result.success(
             listOf(
-                CodexModel("gpt-5.5-codex", "GPT-5.5 Codex", "For code", listOf("low", "medium", "high"), "medium", isDefault = true),
-                CodexModel("gpt-5.5-mini", "GPT-5.5 mini", "Quicker and cheaper", listOf("low", "medium"), "low", isDefault = false),
+                CodexLlm("gpt-5.5-codex", "GPT-5.5 Codex", "For code", listOf("low", "medium", "high"), "medium", isUsual = true),
+                CodexLlm("gpt-5.5-mini", "GPT-5.5 mini", "Quicker and cheaper", listOf("low", "medium"), "low", isUsual = false),
             ),
         )
-        override suspend fun setCodexModel(sessionId: String, model: String?, effort: String?): Result<ModelSwitch> {
+        override suspend fun changeCodexLlm(sessionId: String, model: String?, effort: String?): Result<LlmChange> {
             base.calls += "setCodexModel($sessionId, $model, $effort)"
-            return Result.success(ModelSwitch(model, nextTurn = false))
+            return Result.success(LlmChange(model, fromNextRound = false))
         }
     }
 
@@ -91,12 +91,12 @@ class HomeMenuChangeTest {
     }
 
     /** As the owner's screenshot: "tdd" in a shared terminal Hypernova holds, Opus 5.5, asking first, at high. */
-    private fun tdd() = Samples.session(TDD, "tdd", SessionState.Idle, 2, project = "tdd").copy(effort = "high", term = TermLink("t-tdd", mac = 0, phone = 0))
+    private fun tdd() = Samples.session(TDD, "tdd", ChatState.Idle, 2, project = "tdd").copy(effort = "high", tty = TtyLine("t-tdd", computerCols = 0, handsetCols = 0))
 
-    private fun codex() = Samples.session(CODEX, "Lint the parser", SessionState.Idle, 3, project = "tdd", mode = "workspace-write")
-        .copy(agent = "codex", model = "gpt-5.5-codex", term = TermLink("t-codex", mac = 0, phone = 0))
+    private fun codex() = Samples.session(CODEX, "Lint the parser", ChatState.Idle, 3, project = "tdd", mode = "workspace-write")
+        .copy(engine = "codex", llm = "gpt-5.5-codex", tty = TtyLine("t-codex", computerCols = 0, handsetCols = 0))
 
-    private fun home(hub: Hub, everywhere: Everywhere? = null) {
+    private fun home(hub: Station, everywhere: Everywhere? = null) {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
@@ -121,8 +121,8 @@ class HomeMenuChangeTest {
         rule.waitForIdle()
     }
 
-    private fun menuHub(vararg sessions: Session): Pair<FakeHub, MenuHub> {
-        val base = FakeHub(sessions = sessions.toList(), approvals = emptyMap())
+    private fun menuHub(vararg sessions: Session): Pair<DemoStation, MenuHub> {
+        val base = DemoStation(sessions = sessions.toList(), approvals = emptyMap())
         return base to MenuHub(base)
     }
 
@@ -154,7 +154,7 @@ class HomeMenuChangeTest {
     }
 
     @Test fun anotherProvidersSessionHasNoEffortAsTheSheet() {
-        val (_, hub) = menuHub(tdd().copy(providerId = "openrouter"))
+        val (_, hub) = menuHub(tdd().copy(backendRef = "openrouter"))
         home(hub)
         longPress("tdd")
         row(R.string.model).assertIsEnabled()
@@ -165,7 +165,7 @@ class HomeMenuChangeTest {
 
     @Test fun anEndedSessionsRowsAreDimmedWithTheSheetsReason() {
         // An ended session on Home is one a restart of the server cut short; the others are in History, with no menu.
-        val (base, hub) = menuHub(tdd().copy(phase = Phase.Ended, endedBy = com.prudnikweb.hypernova.data.MAC_RESTART))
+        val (base, hub) = menuHub(tdd().copy(stage = ChatStage.Ended, closedBy = com.prudnikweb.hypernova.data.COMPUTER_RESTART))
         home(hub)
         longPress("tdd")
         row(R.string.session_menu_mode).assertIsNotEnabled()
@@ -178,7 +178,7 @@ class HomeMenuChangeTest {
     }
 
     @Test fun aTerminalItOnlyWatchesIsDimmedWithTheSheetsReason() {
-        val (_, hub) = menuHub(tdd().copy(term = null, origin = "tty"))
+        val (_, hub) = menuHub(tdd().copy(tty = null, startedIn = "tty"))
         home(hub)
         longPress("tdd")
         row(R.string.session_menu_mode).assertIsNotEnabled()
@@ -189,8 +189,8 @@ class HomeMenuChangeTest {
 
     @Test fun aServerThatCantBeReachedHasNoMenuAtAll() {
         // With All servers, an offline computer's cards only open, as the menu's other actions already are.
-        val z2 = FakeHub(sessions = listOf(Samples.session("s-z2", "On z2", SessionState.Idle, 1)), approvals = emptyMap())
-        val mini = FakeHub(sessions = listOf(tdd()), approvals = emptyMap(), link = com.prudnikweb.hypernova.data.Link(LinkState.Offline))
+        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Idle, 1)), approvals = emptyMap())
+        val mini = DemoStation(sessions = listOf(tdd()), approvals = emptyMap(), link = com.prudnikweb.hypernova.data.Reach(ReachState.Offline))
         home(z2, everywhere(z2, mini, miniOnline = false))
         rule.onNode(hasText("tdd")).assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         rule.onNode(hasText(str(R.string.session_menu_mode)) and tappable()).assertDoesNotExist()
@@ -229,10 +229,10 @@ class HomeMenuChangeTest {
     }
 
     @Test fun aRefusedModeChangeIsSaidInTheSheetInTheServersWords() {
-        val base = FakeHub(sessions = listOf(tdd()), approvals = emptyMap())
-        val hub = object : Hub by base {
-            override suspend fun setMode(sessionId: String, mode: String): Result<Boolean> =
-                Result.failure(com.prudnikweb.hypernova.data.HubException("Claude is showing something in the terminal"))
+        val base = DemoStation(sessions = listOf(tdd()), approvals = emptyMap())
+        val hub = object : Station by base {
+            override suspend fun changeMode(sessionId: String, mode: String): Result<Boolean> =
+                Result.failure(com.prudnikweb.hypernova.data.StationException("Claude is showing something in the terminal"))
         }
         home(hub)
         longPress("tdd")
@@ -311,10 +311,10 @@ class HomeMenuChangeTest {
 
     // ─── All servers ───
 
-    private fun everywhere(z2: Hub, mini: Hub, miniOnline: Boolean = true) = Everywhere(
+    private fun everywhere(z2: Station, mini: Station, miniOnline: Boolean = true) = Everywhere(
         listOf(
-            ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-            ServerStatus("mini", "mini", if (miniOnline) LinkState.Connected else LinkState.Offline, needsYou = 0, active = false) to mini,
+            ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
+            ServerStatus("mini", "mini", if (miniOnline) ReachState.Connected else ReachState.Offline, needsYou = 0, active = false) to mini,
         ),
         pickedName = "z2",
         onOpen = { _, _ -> },
@@ -323,8 +323,8 @@ class HomeMenuChangeTest {
 
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun withAllServersTheRowsActOnTheCardsOwnServer() {
-        val z2 = FakeHub(sessions = listOf(Samples.session("s-z2", "On z2", SessionState.Idle, 1)), approvals = emptyMap())
-        val miniBase = FakeHub(sessions = listOf(tdd()), approvals = emptyMap())
+        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Idle, 1)), approvals = emptyMap())
+        val miniBase = DemoStation(sessions = listOf(tdd()), approvals = emptyMap())
         val mini = MenuHub(miniBase)
         home(z2, everywhere(z2, mini))
         longPress("tdd")

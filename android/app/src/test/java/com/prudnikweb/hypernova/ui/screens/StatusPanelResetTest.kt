@@ -10,10 +10,10 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentBoard
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.WAgent
+import com.prudnikweb.hypernova.data.WorkerBoard
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import org.junit.Before
 import org.junit.Rule
@@ -39,18 +39,18 @@ class StatusPanelResetTest {
         const val AWAY = "away"
     }
 
-    private fun agent(session: String, n: Int) = WAgent(
+    private fun agent(session: String, n: Int) = WorkerRecord(
         "a$n", session, null, null, null, null, "Survey part $n", "Explore", null, true, "in_flight", "Read: src/part$n.kt",
         Samples.NOW, null, Samples.NOW, null, null, null,
     )
 
     private val hub = FeatureHub(
-        FakeHub(
-            sessions = listOf(FIRST, SECOND).map { Samples.session(it, "Turn $it", SessionState.Working, 0, activity = "Bash: npm test") },
+        DemoStation(
+            sessions = listOf(FIRST, SECOND).map { Samples.session(it, "Turn $it", ChatState.Working, 0, activity = "Bash: npm test") },
             approvals = emptyMap(),
-            transcripts = listOf(FIRST, SECOND).associateWith { listOf(Item.User("u", "A question")) },
+            transcripts = listOf(FIRST, SECOND).associateWith { listOf(Post.Mine("u", "A question")) },
         ),
-    ).apply { board = AgentBoard((1..2).map { agent(FIRST, it) }.associateBy { it.id }, emptyMap()) }
+    ).apply { board = WorkerBoard((1..2).map { agent(FIRST, it) }.associateBy { it.ref }, emptyMap()) }
 
     /** The route shown: a session's id, or [AWAY] for another screen (an agent's, Home). */
     private var route by mutableStateOf(FIRST)

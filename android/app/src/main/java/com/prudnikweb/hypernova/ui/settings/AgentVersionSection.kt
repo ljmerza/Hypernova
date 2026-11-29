@@ -29,8 +29,8 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.AgentUpdateJob
 import com.prudnikweb.hypernova.data.AgentVersion
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.checkAgentVersion
 import com.prudnikweb.hypernova.data.updateAgent
@@ -53,12 +53,12 @@ internal const val UPDATE_POLL_MS = 2_500L
  * update runs on the server whether or not this page is open, so its result is here on return.
  */
 @Composable
-internal fun AgentVersionSection(hub: Hub, agent: String) {
+internal fun AgentVersionSection(hub: Station, agent: String) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
-    val server = hub.mac.name
+    val server = hub.computer.name
     val name = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.cx_agent_codex else R.string.cx_agent_claude)
     var view by remember(hub, agent) { mutableStateOf<AgentVersion?>(null) }
     var tooOld by remember(hub, agent) { mutableStateOf(false) }
@@ -145,7 +145,7 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
  * The confirm before an update, the same from this section and from Agents & providers: what changes and how, what's running,
  * what the update does to it, and any warning. [go] runs only after it's confirmed.
  */
-internal fun confirmAgentUpdate(context: Context, confirm: (Confirm) -> Unit, toast: (String) -> Unit, server: String, name: String, current: AgentVersion, go: () -> Unit) {
+internal fun confirmAgentUpdate(context: Context, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit, server: String, name: String, current: AgentVersion, go: () -> Unit) {
     val latest = current.latest.orEmpty()
     val parts = listOfNotNull(
         context.getString(R.string.av_confirm_what, name, current.version ?: context.getString(R.string.av_unknown), latest, current.words.orEmpty()),

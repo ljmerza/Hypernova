@@ -27,11 +27,11 @@ import com.prudnikweb.hypernova.data.ClientLogTooOld
 import com.prudnikweb.hypernova.data.DebugHead
 import com.prudnikweb.hypernova.data.DebugLevel
 import com.prudnikweb.hypernova.data.DebugLogger
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Upload
+import com.prudnikweb.hypernova.data.Transfer
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.settings.DebugLogSection
 import com.prudnikweb.hypernova.ui.settings.DebugShare
@@ -79,17 +79,17 @@ class DebugLogSectionTest {
     }
 
     /** A server that answers Send with [answer]; what it got is in [got]. */
-    private inner class LogHub(val answer: () -> Result<ClientLogSaved>, private val base: Hub = FakeHub()) : Hub by base {
+    private inner class LogHub(val answer: () -> Result<ClientLogSaved>, private val base: Station = DemoStation()) : Station by base {
         var got: String? = null
-        override suspend fun sendClientLog(file: Upload): Result<ClientLogSaved> {
-            got = ByteArrayOutputStream().also(file.write).toString()
+        override suspend fun sendClientLog(file: Transfer): Result<ClientLogSaved> {
+            got = ByteArrayOutputStream().also(file.pour).toString()
             return answer()
         }
     }
 
-    private fun status(name: String) = ServerStatus(name, name, LinkState.Connected, 0, false)
+    private fun status(name: String) = ServerStatus(name, name, ReachState.Connected, 0, false)
 
-    private fun show(vararg hubs: Pair<String, Hub>) {
+    private fun show(vararg hubs: Pair<String, Station>) {
         rule.setContent {
             Harness(spy) {
                 com.prudnikweb.hypernova.ui.components.KitScreen {
@@ -238,7 +238,7 @@ class DebugLogSectionTest {
 
     @Test fun anotherFailureSaysWhy() {
         withALine()
-        show("z2" to LogHub({ Result.failure(HubException("That's a lot of logs in an hour.")) }))
+        show("z2" to LogHub({ Result.failure(StationException("That's a lot of logs in an hour.")) }))
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         settled { !gone("That's a lot of logs in an hour.") }
     }
@@ -292,11 +292,11 @@ class DebugLogSectionTest {
         rule.onNodeWithText(str(R.string.debuglog_clear)).performClick()
         rule.waitForIdle()
         val asked = spy.confirms.single()
-        assertEquals(str(R.string.debuglog_clear_q), asked.title)
-        assertTrue(asked.danger)
+        assertEquals(str(R.string.debuglog_clear_q), asked.heading)
+        assertTrue(asked.risky)
         // Nothing has gone before the yes.
         assertTrue(File(folder, "crashes.log").exists())
-        asked.onConfirm()
+        asked.onYes()
         settled { spy.toasts.contains(str(R.string.debuglog_cleared)) }
         assertFalse(File(folder, "crashes.log").exists())
         assertFalse(shared.exists())

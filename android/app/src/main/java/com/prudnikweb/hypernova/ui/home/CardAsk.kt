@@ -1,14 +1,14 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.TerminalAsk
-import com.prudnikweb.hypernova.data.WApproval
-import com.prudnikweb.hypernova.widget.WidgetModel
+import com.prudnikweb.hypernova.data.PermitRecord
+import com.prudnikweb.hypernova.widget.WidgetState
 
 /**
  * What a Home card offers for the approval its session waits on, in place of its model and agents.
  * Tool asks only (the owner's choice). The exact command shows when it fits whole (the widget's
- * rule, [WidgetModel.answerable]). Every tool's ask and the terminal's dialog have Deny and Allow,
+ * rule, [WidgetState.answerable]). Every tool's ask and the terminal's dialog have Deny and Allow,
  * whether the command shows whole, cut or masked (the owner, 2026-11-18, "Alerts always offer Allow",
  * replacing that day's Deny and Open beside a cut command). Allow answers the ask by its id.
  */
@@ -41,13 +41,13 @@ sealed interface CardAsk {
     }
 
     companion object {
-        fun of(a: WApproval?): CardAsk? = when {
+        fun of(a: PermitRecord?): CardAsk? = when {
             a == null -> null
-            a.kind == "call" -> WidgetModel.answerable(a)?.let { Exact(a.id, a.toolName, it) } ?: Partial(a.id)
-            else -> Open(a.id)
+            a.category == "call" -> WidgetState.answerable(a)?.let { Exact(a.ref, a.function, it) } ?: Partial(a.ref)
+            else -> Open(a.ref)
         }
 
         /** [s]'s approval, else the permission dialog its terminal shows (none while an approval waits). */
-        fun of(a: WApproval?, s: Session): CardAsk? = of(a) ?: TerminalAsk.of(s)?.let { Terminal(it.menuId, it) }
+        fun of(a: PermitRecord?, s: Chat): CardAsk? = of(a) ?: TerminalAsk.of(s)?.let { Terminal(it.menuId, it) }
     }
 }

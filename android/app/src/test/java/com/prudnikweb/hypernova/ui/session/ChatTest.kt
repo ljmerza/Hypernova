@@ -2,7 +2,7 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.ui.chat.exact
-import com.prudnikweb.hypernova.data.ChatRepo
+import com.prudnikweb.hypernova.data.ChatCalls
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -11,9 +11,9 @@ import org.junit.Test
  * The chat's quick wins on the phone (docs/PROTOCOL.md, "Session usage, the to-do list and
  * Rewind"): what's read from the Mac, how a quote and a reply's words are made, and money.
  */
-class ChatTest {
+class ConversationTest {
     @Test fun theStripNamesTheModelTheSessionRunsNow() {
-        val u = ChatRepo.parseUsage(JSONObject("""{"llm":"claude-opus-5-5","modelCaption":"Opus 5.5","units":{}}"""))
+        val u = ChatCalls.readSpend(JSONObject("""{"llm":"claude-opus-5-5","modelCaption":"Opus 5.5","units":{}}"""))
         // The usage is about the model the session runs: its own name.
         assertEquals("Opus 5.5", stripModel(u, "claude-opus-5-5-20260101", "default model"))
         assertEquals("Opus 5.5", stripModel(u, "opus", "default model"))
@@ -22,7 +22,7 @@ class ChatTest {
         assertEquals("claude-sonnet-5-5", stripModel(u, "claude-sonnet-5-5", "default model"))
         assertEquals("sonnet", stripModel(u, "sonnet", "default model"))
         // No usage name: the session's.
-        val bare = ChatRepo.parseUsage(JSONObject("""{"units":{}}"""))
+        val bare = ChatCalls.readSpend(JSONObject("""{"units":{}}"""))
         assertEquals("opus", stripModel(bare, "opus", "default model"))
     }
 

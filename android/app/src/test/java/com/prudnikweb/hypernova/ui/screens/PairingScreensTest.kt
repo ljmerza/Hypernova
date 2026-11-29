@@ -25,11 +25,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.PairFlow
-import com.prudnikweb.hypernova.data.PairLink
-import com.prudnikweb.hypernova.data.PairLinks
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.EnrolSteps
+import com.prudnikweb.hypernova.data.EnrolUrl
+import com.prudnikweb.hypernova.data.EnrolUrls
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.ui.onboarding.OfferScreen
 import com.prudnikweb.hypernova.ui.onboarding.Onboarding
 import com.prudnikweb.hypernova.ui.onboarding.PairScreen
@@ -133,7 +133,7 @@ class PairingScreensTest {
         onboarding()
         rule.onNodeWithText(str(R.string.onb_paste)).performScrollTo().performClick()
         assertEquals(listOf("from the server: $link thanks"), pasted)
-        assertEquals("c0de-1234", PairLinks.parse(pasted.single())!!.code)
+        assertEquals("c0de-1234", EnrolUrls.read(pasted.single())!!.passcode)
     }
 
     @Test fun withoutALinkOnTheClipboardAFieldTakesOne() {
@@ -196,7 +196,7 @@ class PairingScreensTest {
         rule.waitForIdle()
         assertEquals(listOf("https://example.com/menu"), pasted)
         assertEquals(1, cameraStops)
-        assertEquals(null, PairLinks.parse(pasted.single()))
+        assertEquals(null, EnrolUrls.read(pasted.single()))
     }
 
     @Test fun cancelAndBackStopTheCamera() {
@@ -271,12 +271,12 @@ class PairingScreensTest {
 
     // ─── "Add this server?": a link from outside the app ───
 
-    private val offered = PairLinks.parse(
+    private val offered = EnrolUrls.read(
         "hypernova://pair?v=1&u=https%3A%2F%2F203.0.113.9%3A47323&c=c0de-1234&n=z2&fp=${"a".repeat(64)}&lan=192.168.1.20,192.168.1.21&lp=47323",
     )!!
     private var adds = 0
 
-    private fun offer(l: PairLink = offered) {
+    private fun offer(l: EnrolUrl = offered) {
         rule.setContent { Harness(spy) { OfferScreen(l, onAdd = { adds++ }, onCancel = { closes++ }) } }
         rule.waitForIdle()
     }
@@ -293,7 +293,7 @@ class PairingScreensTest {
     }
 
     @Test fun manyAddressesAreCounted() {
-        offer(offered.copy(lan = List(9) { "10.0.0.$it" }))
+        offer(offered.copy(localNet = List(9) { "10.0.0.$it" }))
         rule.onNodeWithText("10.0.0.3:47323").assertExists()
         rule.onNodeWithText("10.0.0.4:47323").assertDoesNotExist()
         rule.onNodeWithText(str(R.string.pair_offer_more, 6)).assertExists()
@@ -323,19 +323,19 @@ class PairingScreensTest {
 
     // ─── The pairing's own screen ───
 
-    private val pairLink = PairLink("https://192.168.1.20:47323", "c0de-1234", "z2")
-    private val retried = mutableListOf<PairLink>()
+    private val pairLink = EnrolUrl("https://192.168.1.20:47323", "c0de-1234", "z2")
+    private val retried = mutableListOf<EnrolUrl>()
     private var closes = 0
     private var dones = 0
 
-    private fun pairScreen(flow: PairFlow) {
+    private fun pairScreen(flow: EnrolSteps) {
         var f by mutableStateOf(flow)
         rule.setContent { Harness(spy) { PairScreen(f, onRetry = { retried += it }, onClose = { closes++ }, onDone = { dones++ }) } }
         rule.waitForIdle()
     }
 
     @Test fun pairingSaysWhichComputerAndCanBeCancelled() {
-        pairScreen(PairFlow.Working(pairLink))
+        pairScreen(EnrolSteps.Busy(pairLink))
         rule.onNodeWithText(str(R.string.pair_working, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.cancel)).performClick()
         assertEquals(1, closes)
@@ -343,14 +343,14 @@ class PairingScreensTest {
 
     @Test fun pairedSaysSoAndOpensTheApp() {
         AndroidCore.init(context as android.app.Application)
-        pairScreen(PairFlow.Done("z2"))
+        pairScreen(EnrolSteps.Finished("z2"))
         rule.onNodeWithText(str(R.string.pair_done, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.pair_open)).performClick()
         assertEquals(1, dones)
     }
 
     @Test fun anExpiredCodeOffersNoTryAgain() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null))
         rule.onNodeWithText(str(R.string.pair_expired)).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.pair_back)).performClick()
@@ -358,27 +358,27 @@ class PairingScreensTest {
     }
 
     @Test fun noCodeShownAndTooManyTriesSayWhatToDo() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "linking_off"))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null, cause = "linking_off"))
         rule.onNodeWithText(str(R.string.pair_closed)).assertExists()
         rule.onNodeWithText(str(R.string.pair_closed_body)).assertExists()
     }
 
     @Test fun tooManyWrongCodesSaysHowLongToWait() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.CodeExpired, null, code = "attempts_used_up", retryAfterSeconds = 420))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null, cause = "attempts_used_up", waitSeconds = 420))
         rule.onNodeWithText(str(R.string.pair_too_many)).assertExists()
         // 420 s: 7 minutes.
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.pair_too_many_body, 7, 7)).assertExists()
     }
 
     @Test fun anUnreadableLinkSaysItIsntOne() {
-        pairScreen(PairFlow.Failed(null, null, null))
+        pairScreen(EnrolSteps.Broke(null, null, null))
         rule.onNodeWithText(str(R.string.pair_bad_link)).assertExists()
         rule.onNodeWithText(str(R.string.pair_bad_link_body)).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
     }
 
     @Test fun nobodyAnsweringOffersTryAgainWithTheSameLink() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.Unreachable, null))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.Unreachable, null))
         rule.onNodeWithText(str(R.string.pair_failed, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).performClick()
         assertEquals(listOf(pairLink), retried)
@@ -386,7 +386,7 @@ class PairingScreensTest {
     }
 
     @Test fun theServersOwnWordsWhenItSaysWhatWentWrong() {
-        pairScreen(PairFlow.Failed(pairLink, Problem.Server, "The pairing store is full."))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.Server, "The pairing store is full."))
         rule.onNodeWithText("The pairing store is full.").assertExists()
     }
 

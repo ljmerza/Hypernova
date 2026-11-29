@@ -16,7 +16,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import org.robolectric.RuntimeEnvironment
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.LocalAppScope
@@ -44,7 +44,7 @@ import dev.chrisbanes.haze.hazeSource
 class AppSpy {
     val opened = mutableListOf<String>()
     val toasts = mutableListOf<String>()
-    val confirms = mutableListOf<Confirm>()
+    val confirms = mutableListOf<AreYouSure>()
 
     val opener = Opener(
         session = { opened += "session:$it" },
@@ -96,14 +96,14 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
     }
 }
 
-/** The Settings tab and its sub pages as App.kt shows them, by [HubViewModel.nav]; other screens draw nothing, the stack says they opened. */
+/** The Settings tab and its sub pages as App.kt shows them, by [StationViewModel.nav]; other screens draw nothing, the stack says they opened. */
 @Composable
-fun SettingsHost(vm: com.prudnikweb.hypernova.data.HubViewModel) {
-    when (val r = vm.nav.top) {
-        com.prudnikweb.hypernova.data.Route.Home -> com.prudnikweb.hypernova.ui.settings.SettingsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
+fun SettingsHost(vm: com.prudnikweb.hypernova.data.StationViewModel) {
+    when (val r = vm.nav.current) {
+        com.prudnikweb.hypernova.data.Screen.Front -> com.prudnikweb.hypernova.ui.settings.SettingsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
         // The root shows the tips page itself (App.kt), as here.
-        com.prudnikweb.hypernova.data.Route.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.nav.pop() })
-        else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.nav.pop() })
+        com.prudnikweb.hypernova.data.Screen.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.nav.back() })
+        else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.nav.back() })
     }
 }
 

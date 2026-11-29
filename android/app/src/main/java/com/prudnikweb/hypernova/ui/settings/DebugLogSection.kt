@@ -26,16 +26,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugBundle
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DebugLogger
 import com.prudnikweb.hypernova.data.DebugSendFlow
 import com.prudnikweb.hypernova.data.DebugSendState
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.strings
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.texts
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Button
@@ -95,7 +95,7 @@ object DebugShare {
 @Composable
 internal fun DebugLogSection(
     logger: DebugLogger? = DebugLog.logger,
-    servers: () -> List<Pair<ServerStatus, Hub>> = { Core.everyHub },
+    servers: () -> List<Pair<ServerStatus, Station>> = { Kernel.everyHub },
     modifier: Modifier = Modifier,
 ) {
     val l = logger ?: return
@@ -154,7 +154,7 @@ internal fun DebugLogSection(
                     clearWord,
                     {
                         confirm(
-                            Confirm(title = clearQ, body = clearBody, action = clearWord, danger = true) {
+                            AreYouSure(heading = clearQ, mainText = clearBody, intent = clearWord, risky = true) {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         l.clear()

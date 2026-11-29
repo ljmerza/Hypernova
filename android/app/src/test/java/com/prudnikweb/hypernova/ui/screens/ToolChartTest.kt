@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ChartForm
 import com.prudnikweb.hypernova.data.ChartWords
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.WChart
 import com.prudnikweb.hypernova.ui.chat.ToolRow
@@ -80,7 +80,7 @@ class ToolChartTest {
                 CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
                     words = wordsNow()
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
-                        ToolRow(Item.Tool("t", name, chart?.title ?: "", server = server, failed = failed, error = if (failed) "boom" else null, chart = chart))
+                        ToolRow(Post.Call("t", name, chart?.title ?: "", server = server, broke = failed, trouble = if (failed) "boom" else null, chart = chart))
                     }
                 }
             }

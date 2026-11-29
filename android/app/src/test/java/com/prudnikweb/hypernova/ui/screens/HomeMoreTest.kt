@@ -19,26 +19,26 @@ import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.CodexUsage
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.CodexAllowance
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.JobRestart
 import com.prudnikweb.hypernova.data.MarkReadOnScreen
-import com.prudnikweb.hypernova.data.ModelWeek
+import com.prudnikweb.hypernova.data.LlmWeek
 import com.prudnikweb.hypernova.data.OutdatedClaude
-import com.prudnikweb.hypernova.data.Provider
-import com.prudnikweb.hypernova.data.ProviderModels
-import com.prudnikweb.hypernova.data.ProviderStatus
+import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.BackendLlms
+import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.ReadState
-import com.prudnikweb.hypernova.data.SendStatus
-import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.data.Delivery
+import com.prudnikweb.hypernova.data.Bucket
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.components.AttentionStore
+import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.home.ModelWeekMeters
 import org.junit.After
@@ -61,18 +61,18 @@ class HomeMoreTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
 
-    /** A [FakeHub] with what these tests add: prompts whose session is gone, and the restarts. */
-    private class HomeHub(val base: FakeHub) : Hub by base {
-        var orphans by mutableStateOf<List<Item.User>>(emptyList())
-        override fun orphanedPrompts() = orphans
-        override suspend fun startFromWaiting(waitingId: String): Result<String> {
+    /** A [DemoStation] with what these tests add: prompts whose session is gone, and the restarts. */
+    private class HomeHub(val base: DemoStation) : Station by base {
+        var orphans by mutableStateOf<List<Item.Mine>>(emptyList())
+        override fun strayPrompts() = orphans
+        override suspend fun startFromPending(waitingId: String): Result<String> {
             base.calls += "startFromWaiting($waitingId)"
-            orphans = orphans.filter { it.waitingId != waitingId }
+            orphans = orphans.filter { it.pendingId != waitingId }
             return Result.success("new-session")
         }
-        override fun removeWaiting(waitingId: String) {
+        override fun removePending(waitingId: String) {
             base.calls += "removeWaiting($waitingId)"
-            orphans = orphans.filter { it.waitingId != waitingId }
+            orphans = orphans.filter { it.pendingId != waitingId }
         }
         override suspend fun respawnSession(sessionId: String): Result<Unit> {
             base.calls += "respawnSession($sessionId)"
@@ -86,17 +86,17 @@ class HomeMoreTest {
 
     @Before fun setUp() {
         resetPrefs()
-        AttentionStore.undo("provider:or-1")
+        CalloutStore.undo("provider:or-1")
     }
 
     @After fun tearDown() {
-        ReadState.serverOf = { (it as? com.prudnikweb.hypernova.data.LiveHub)?.serverId }
-        AttentionStore.undo("provider:or-1")
+        ReadState.serverOf = { (it as? com.prudnikweb.hypernova.data.NetStation)?.serverId }
+        CalloutStore.undo("provider:or-1")
     }
 
-    private fun only(vararg ids: String): List<Session> = Samples.sessions().filter { it.id in ids }
+    private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
 
-    private fun home(hub: Hub, onScreen: () -> String? = { null }) {
+    private fun home(hub: Station, onScreen: () -> String? = { null }) {
         rule.setContent {
             Harness(spy) {
                 HomeScreen(
@@ -121,7 +121,7 @@ class HomeMoreTest {
         ReadState.serverOf = { server }
         // This phone has kept marks for its server since before any of these finished.
         context.getSharedPreferences(Servers.scoped("hypernova.read", server), Context.MODE_PRIVATE).edit().clear().putString("since", "0").commit()
-        val hub = FakeHub(sessions = only(Samples.ZETA, Samples.MID, Samples.ALPHA, Samples.PARSER))
+        val hub = DemoStation(sessions = only(Samples.ZETA, Samples.MID, Samples.ALPHA, Samples.PARSER))
         var open by mutableStateOf<String?>(null)
         home(hub) { open }
         // Every Completed card (and only those) has its dot.
@@ -137,14 +137,14 @@ class HomeMoreTest {
         assertTrue(ReadState.of(context.storage, server).readUpTo(Samples.MID) != null)
 
         // A reply comes in while he's away from it: unread again.
-        hub.sessionList = hub.sessionList.map { if (it.id == Samples.MID) it.copy(updatedAt = Samples.NOW) else it }
+        hub.sessionList = hub.sessionList.map { if (it.ref == Samples.MID) it.copy(touchedTime = Samples.NOW) else it }
         rule.waitForIdle()
         assertEquals(3, dots())
 
         // A reply while its chat is on screen stays read.
         open = Samples.ZETA
         rule.waitForIdle()
-        hub.sessionList = hub.sessionList.map { if (it.id == Samples.ZETA) it.copy(updatedAt = Samples.NOW + 1) else it }
+        hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(touchedTime = Samples.NOW + 1) else it }
         rule.waitForIdle()
         open = null
         rule.waitForIdle()
@@ -152,7 +152,7 @@ class HomeMoreTest {
     }
 
     @Test fun aHubWithoutAServerKeepsNoMarksAndShowsNoDots() {
-        home(FakeHub(sessions = only(Samples.ZETA, Samples.MID)))
+        home(DemoStation(sessions = only(Samples.ZETA, Samples.MID)))
         assertEquals(0, dots())
     }
 
@@ -165,7 +165,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun theMenuRenamesWithItsSheet() {
-        val hub = FakeHub(sessions = only(Samples.ZETA))
+        val hub = DemoStation(sessions = only(Samples.ZETA))
         home(hub)
         longPress("Zeta cleanup")
         rule.onNodeWithText(str(R.string.session_rename)).assertExists()
@@ -181,7 +181,7 @@ class HomeMoreTest {
     }
 
     @Test fun theMenusStopGoesAtOnce() {
-        val hub = FakeHub(sessions = only(Samples.ZETA))
+        val hub = DemoStation(sessions = only(Samples.ZETA))
         home(hub)
         longPress("Zeta cleanup")
         rule.onNodeWithText(str(R.string.session_stop)).performClick()
@@ -191,7 +191,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun theMenusDeleteAsksFirst() {
-        val hub = FakeHub(sessions = only(Samples.ALPHA))
+        val hub = DemoStation(sessions = only(Samples.ALPHA))
         home(hub)
         longPress("Alpha release")
         rule.onNodeWithText(str(R.string.session_remove)).performClick()
@@ -206,8 +206,8 @@ class HomeMoreTest {
     }
 
     /** Samples' Mid sprint notes (no job), as [how]. */
-    private fun midAs(how: (com.prudnikweb.hypernova.data.Session) -> com.prudnikweb.hypernova.data.Session) =
-        FakeHub(sessions = only(Samples.MID).map(how))
+    private fun midAs(how: (com.prudnikweb.hypernova.data.Chat) -> com.prudnikweb.hypernova.data.Chat) =
+        DemoStation(sessions = only(Samples.MID).map(how))
 
     private fun pressDelete() {
         rule.onNode(hasText(str(R.string.session_remove)) and androidx.compose.ui.test.hasClickAction(), useUnmergedTree = false).performClick()
@@ -222,7 +222,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun anIdleTerminalSessionHasDeleteAndSaysItsTerminalCloses() {
-        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 1, phone = 0)) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 1, handsetCols = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_rename)).assertExists()
@@ -236,7 +236,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aRunningJobsDeleteSaysItStops() {
-        home(FakeHub(sessions = only(Samples.ZETA)))
+        home(DemoStation(sessions = only(Samples.ZETA)))
         longPress("Zeta cleanup")
         pressDelete()
         rule.onNodeWithText(str(R.string.session_delete_body_running)).assertExists()
@@ -244,7 +244,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aSessionWithNothingRunningSaysWhereItGoes() {
-        val hub = midAs { it.copy(origin = "this_app") }
+        val hub = midAs { it.copy(startedIn = "this_app") }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -255,7 +255,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldSaysWhyItCantBeDeleted() {
-        val hub = midAs { it.copy(origin = "tty", term = null) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = null) }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -268,7 +268,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldOnANewerServerIsRemovedAndItsTerminalStaysOpen() {
-        val hub = midAs { it.copy(origin = "tty", term = null, removeLeavesOpen = true) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = null, removeLeavesOpen = true) }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -280,7 +280,7 @@ class HomeMoreTest {
     }
 
     @Test fun aSessionAtWorkThatIsNoJobHasNoDelete() {
-        home(FakeHub(sessions = only(Samples.PARSER)))
+        home(DemoStation(sessions = only(Samples.PARSER)))
         longPress("Refactor parser")
         rule.onNodeWithText(str(R.string.session_rename)).assertExists()
         rule.onNodeWithText(str(R.string.session_remove)).assertDoesNotExist()
@@ -288,7 +288,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun anOutdatedJobsMenuRestartsItAtOnceWhenItsAtRest() {
-        val base = FakeHub(sessions = only(Samples.ALPHA).map { it.copy(agentOutdated = OutdatedClaude("2.1.312", "2.1.316")) })
+        val base = DemoStation(sessions = only(Samples.ALPHA).map { it.copy(agentOutdated = OutdatedClaude("2.1.312", "2.1.316")) })
         val hub = HomeHub(base)
         home(hub)
         longPress("Alpha release")
@@ -303,7 +303,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun anIdleTerminalRestartsAtOnceWithAToast() {
-        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 0, phone = 0)) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 0, handsetCols = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -314,7 +314,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalAtWorkAsksFirstSayingTheTurnStops() {
-        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 0, phone = 0), state = com.prudnikweb.hypernova.data.SessionState.Working, phase = com.prudnikweb.hypernova.data.Phase.Working) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 0, handsetCols = 0), condition = com.prudnikweb.hypernova.data.ChatState.Working, stage = com.prudnikweb.hypernova.data.ChatStage.Working) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -329,7 +329,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalOpenOnTheServerAsksFirstSayingItCloses() {
-        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 1, phone = 0)) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 1, handsetCols = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -340,7 +340,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldSaysWhyItCantRestart() {
-        val hub = midAs { it.copy(origin = "tty", term = null) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = null) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -352,7 +352,7 @@ class HomeMoreTest {
     }
 
     @Test fun aSessionWithNothingRunningHasNoRestart() {
-        home(midAs { it.copy(origin = "this_app") })
+        home(midAs { it.copy(startedIn = "this_app") })
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).assertDoesNotExist()
     }
@@ -361,7 +361,7 @@ class HomeMoreTest {
 
     @Test fun theOutdatedJobsNoticeLinksToWhatThatVersionBrings() {
         val outdated = OutdatedClaude("2.1.312", "2.1.316")
-        val base = FakeHub(sessions = only(Samples.ZETA, Samples.ALPHA, Samples.MID).map { if (it.agentJob != null) it.copy(agentOutdated = outdated) else it })
+        val base = DemoStation(sessions = only(Samples.ZETA, Samples.ALPHA, Samples.MID).map { if (it.agentJob != null) it.copy(agentOutdated = outdated) else it })
         home(HomeHub(base))
         rule.onNodeWithText(str(R.string.jobs_release_notes, "2.1.316")).performClick()
         rule.waitForIdle()
@@ -372,7 +372,7 @@ class HomeMoreTest {
 
     @Test fun theOutdatedJobsNoticeRestartsThemAllAfterAskingAndSaysWhichRefused() {
         val outdated = OutdatedClaude("2.1.312", "2.1.316")
-        val base = FakeHub(sessions = only(Samples.ZETA, Samples.ALPHA, Samples.MID).map { if (it.agentJob != null) it.copy(agentOutdated = outdated) else it })
+        val base = DemoStation(sessions = only(Samples.ZETA, Samples.ALPHA, Samples.MID).map { if (it.agentJob != null) it.copy(agentOutdated = outdated) else it })
         val hub = HomeHub(base)
         home(hub)
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.jobs_outdated_title, 2, 2)).assertExists()
@@ -382,9 +382,9 @@ class HomeMoreTest {
         rule.waitForIdle()
         // Asked first: nothing restarted until he says so.
         val c = spy.confirms.single()
-        assertEquals(context.resources.getQuantityString(R.plurals.jobs_restart_q, 2, 2), c.title)
+        assertEquals(context.resources.getQuantityString(R.plurals.jobs_restart_q, 2, 2), c.heading)
         assertTrue(base.calls.isEmpty())
-        c.onConfirm()
+        c.onYes()
         rule.waitForIdle()
         assertEquals(1, base.calls.size)
         assertTrue(base.calls.single(), base.calls.single().startsWith("respawnOutdated(") && Samples.ZETA in base.calls.single() && Samples.ALPHA in base.calls.single())
@@ -394,11 +394,11 @@ class HomeMoreTest {
     // ─── H10: the cards above the sessions ───
 
     @Test fun aPromptWhoseSessionEndedStartsANewSessionOrGoes() {
-        val base = FakeHub(sessions = only(Samples.MID))
+        val base = DemoStation(sessions = only(Samples.MID))
         val hub = HomeHub(base)
         hub.orphans = listOf(
-            Item.User("w1", "Check the deploy again", status = SendStatus.SessionGone, waitingId = "w1"),
-            Item.User("w2", "And the logs", status = SendStatus.SessionGone, waitingId = "w2"),
+            Post.Mine("w1", "Check the deploy again", delivery = Delivery.SessionGone, pendingId = "w1"),
+            Post.Mine("w2", "And the logs", delivery = Delivery.SessionGone, pendingId = "w2"),
         )
         home(hub)
         rule.onNodeWithText("Check the deploy again").assertExists()
@@ -414,8 +414,8 @@ class HomeMoreTest {
     }
 
     @Test fun aProvidersTroubleIsACardThatGoesWithASwipeAndComesBackWithUndo() {
-        val bad = Provider("or-1", "OpenRouter", "openrouter", "https://openrouter.ai/api", hasKey = true, models = ProviderModels(), builtIn = false, status = ProviderStatus(ProviderStatus.BAD_KEY, "Key refused", Samples.NOW))
-        val hub = FakeHub(sessions = only(Samples.MID), providers = Samples.providers() + bad)
+        val bad = BackendInfo("or-1", "OpenRouter", "openrouter", "https://openrouter.ai/api", secretStored = true, llms = BackendLlms(), shipped = false, standing = BackendStatus(BackendStatus.KEY_REFUSED, "Key refused", Samples.NOW))
+        val hub = DemoStation(sessions = only(Samples.MID), providers = Samples.providers() + bad)
         home(hub)
         val title = str(R.string.provider_card_bad_key, "OpenRouter")
         rule.onNodeWithText(title).assertExists()
@@ -435,13 +435,13 @@ class HomeMoreTest {
     }
 
     @Test fun whereOnlyCodexIsInUseHomesUsageCardIsCodexs() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        val codexHub = object : Hub by base {
-            override val codex = CodexState(
-                available = true, enabled = true, connected = true,
-                usage = CodexUsage(Window(40.0, Samples.NOW + 2 * 3_600_000L + 30_000), Window(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), limited = false, observedAt = Samples.NOW),
+        val base = DemoStation(sessions = only(Samples.MID))
+        val codexHub = object : Station by base {
+            override val codex = CodexFacts(
+                present = true, isOn = true, linked = true,
+                allowance = CodexAllowance(Bucket(40.0, Samples.NOW + 2 * 3_600_000L + 30_000), Bucket(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), capped = false, seenTime = Samples.NOW),
             )
-            override val claude = ClaudeState(available = false, version = null)
+            override val claude = ClaudeFacts(present = false, release = null)
         }
         home(codexHub)
         openUsage()
@@ -451,8 +451,8 @@ class HomeMoreTest {
     }
 
     @Test fun theUsageCardSaysItsAgentAndPlan() {
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
-        home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "max") })
+        val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage())
+        home(object : Station by base { override val identity get() = com.prudnikweb.hypernova.data.Identity(tier = "max") })
         openUsage()
         rule.onNodeWithText("Claude Code", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Max", useUnmergedTree = true).assertExists()
@@ -460,27 +460,27 @@ class HomeMoreTest {
     }
 
     @Test fun aPlanItDoesntKnowIsStillSaid() {
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
-        home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "ultra") })
+        val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage())
+        home(object : Station by base { override val identity get() = com.prudnikweb.hypernova.data.Identity(tier = "ultra") })
         openUsage()
         rule.onNodeWithText("Ultra", useUnmergedTree = true).assertExists()
     }
 
     @Test fun theUsageCardSaysJustTheAgentWithoutAPlan() {
-        home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
+        home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage()))
         openUsage()
         rule.onNodeWithText("Claude Code", useUnmergedTree = true).assertExists()
     }
 
     @Test fun codexsUsageCardSaysItsPlan() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
-            override val codex = CodexState(
-                available = true, enabled = true, connected = true,
-                account = com.prudnikweb.hypernova.data.CodexAccount(signedIn = true, type = "chatgpt", planType = "pro"),
-                usage = CodexUsage(null, Window(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), limited = false, observedAt = null),
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
+            override val codex = CodexFacts(
+                present = true, isOn = true, linked = true,
+                identity = com.prudnikweb.hypernova.data.CodexIdentity(loggedIn = true, variety = "chatgpt", tier = "pro"),
+                allowance = CodexAllowance(null, Bucket(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), capped = false, seenTime = null),
             )
-            override val claude = ClaudeState(available = false, version = null)
+            override val claude = ClaudeFacts(present = false, release = null)
         })
         openUsage()
         rule.onNodeWithText("Codex", useUnmergedTree = true).assertExists()
@@ -491,7 +491,7 @@ class HomeMoreTest {
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {
-                    ModelWeekMeters(listOf(ModelWeek("Sonnet", 0.12f, Samples.NOW + 3 * 3_600_000L + 30_000), ModelWeek("Opus", 1f, Samples.NOW + 2 * 3_600_000L + 30_000)), Samples.NOW)
+                    ModelWeekMeters(listOf(LlmWeek("Sonnet", 0.12f, Samples.NOW + 3 * 3_600_000L + 30_000), LlmWeek("Opus", 1f, Samples.NOW + 2 * 3_600_000L + 30_000)), Samples.NOW)
                 }
             }
         }

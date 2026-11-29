@@ -27,7 +27,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -48,7 +48,7 @@ internal enum class CardSwipe { Open, Stop, Delete, Rename, Restart, MarkRead;
          * list, and any other Completed card does, Codex's too (asked first, as the menu's Remove from
          * list); a Working card has none.
          */
-        fun of(group: HomeGroup, s: Session): CardSwipe? = when (group) {
+        fun of(group: HomeGroup, s: Chat): CardSwipe? = when (group) {
             HomeGroup.NeedsInput -> Open
             HomeGroup.Working -> null
             HomeGroup.Completed -> {
@@ -65,7 +65,7 @@ internal enum class CardSwipe { Open, Stop, Delete, Rename, Restart, MarkRead;
          * One way's swipe for [s] in [group] with [choice] picked for it, or none. [unread]: the card
          * shows the unread mark (data/Unread.kt), the only time Mark read fits.
          */
-        fun of(choice: SwipeChoice, group: HomeGroup, s: Session, unread: Boolean): CardSwipe? {
+        fun of(choice: SwipeChoice, group: HomeGroup, s: Chat, unread: Boolean): CardSwipe? {
             val offer by lazy { MenuOffer.of(s) }
             return when (choice) {
                 SwipeChoice.Smart -> of(group, s)

@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.MAC_RESTART
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.COMPUTER_RESTART
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
 import org.junit.Assert.assertEquals
@@ -17,30 +17,30 @@ import org.junit.Test
 /** Home's "All servers" (AllHome.kt): every computer's sessions together, each card going to its own. */
 class AllHomeTest {
     private fun s(
-        id: String, name: String, state: SessionState = SessionState.Idle, updatedAt: Long = 0L,
-        phase: Phase = Phase.of(state), project: String = "p", activity: String = "", endedBy: String? = null,
-    ) = Session(hex = id.take(2), id = id, name = name, project = project, state = state, model = "opus", mode = "default", activity = activity, updatedAt = updatedAt, phase = phase, endedBy = endedBy)
+        id: String, name: String, state: ChatState = ChatState.Idle, updatedAt: Long = 0L,
+        phase: ChatStage = ChatStage.from(state), project: String = "p", activity: String = "", endedBy: String? = null,
+    ) = Chat(tag = id.take(2), ref = id, name = name, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = activity, touchedTime = updatedAt, stage = phase, closedBy = endedBy)
 
     /** Each computer's hub is its name here: where a card's actions would go. */
-    private fun part(id: String, name: String, sessions: List<Session>, state: LinkState = LinkState.Connected, hits: TextHits? = null) =
+    private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Connected, hits: TextHits? = null) =
         ServerPart(id, name, state, hub = "hub-$name", sessions = sessions, hits = hits)
 
     private val z2 = part(
         "0", "z2",
         listOf(
-            s("a1", "zeta work", SessionState.Working),
-            s("a2", "asks first", SessionState.NeedsYou),
+            s("a1", "zeta work", ChatState.Working),
+            s("a2", "asks first", ChatState.NeedsYou),
             s("a3", "older done", updatedAt = 10),
-            s("a4", "gone", phase = Phase.Ended),
+            s("a4", "gone", phase = ChatStage.Ended),
         ),
     )
     private val gym = part(
         "b", "gym",
         listOf(
-            s("b1", "Alpha work", SessionState.Working),
-            s("b2", "Backup asks", SessionState.NeedsYou),
+            s("b1", "Alpha work", ChatState.Working),
+            s("b2", "Backup asks", ChatState.NeedsYou),
             s("b3", "newest done", updatedAt = 30),
-            s("b4", "cut short", phase = Phase.Ended, updatedAt = 20, endedBy = MAC_RESTART),
+            s("b4", "cut short", phase = ChatStage.Ended, updatedAt = 20, endedBy = COMPUTER_RESTART),
         ),
     )
 
@@ -83,9 +83,9 @@ class AllHomeTest {
 
     @Test fun eachCardIsTaggedWithItsComputer() {
         val cards = AllHome.cards(listOf(z2, gym))
-        assertEquals("z2", cards.first { it.session.id == "a1" }.name)
-        assertEquals("gym", cards.first { it.session.id == "b1" }.name)
-        assertEquals("0", cards.first { it.session.id == "a1" }.server)
+        assertEquals("z2", cards.first { it.session.ref == "a1" }.name)
+        assertEquals("gym", cards.first { it.session.ref == "b1" }.name)
+        assertEquals("0", cards.first { it.session.ref == "a1" }.server)
     }
 
     @Test fun oneComputerHasNoTag() {
@@ -116,27 +116,27 @@ class AllHomeTest {
     }
 
     @Test fun anOfflineComputersCardsAreDimmedAndSaySo() {
-        val down = part("b", "gym", listOf(s("b1", "Alpha work", SessionState.Working)), state = LinkState.Offline)
+        val down = part("b", "gym", listOf(s("b1", "Alpha work", ChatState.Working)), state = ReachState.Offline)
         val cards = AllHome.cards(listOf(z2, down))
         assertTrue(cards.filter { it.server == "b" }.all { it.offline && !it.live })
         assertTrue(cards.filter { it.server == "0" }.none { it.offline })
         // Reconnecting is still current; connecting (nothing heard yet) isn't.
-        assertFalse(AllHome.cards(listOf(part("b", "gym", gym.sessions, LinkState.Reconnecting))).any { it.offline })
-        assertTrue(AllHome.cards(listOf(part("b", "gym", gym.sessions, LinkState.Connecting))).all { it.offline })
+        assertFalse(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Reconnecting))).any { it.offline })
+        assertTrue(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Connecting))).all { it.offline })
     }
 
     @Test fun theProjectFilterNarrowsEachComputer() {
         val one = part("0", "z2", listOf(s("a1", "x", project = "hypernova"), s("a2", "y", project = "0stems")))
         val two = part("b", "gym", listOf(s("b1", "z", project = "hypernova")))
-        val cards = AllHome.cards(listOf(one, two)) { list -> list.filter { it.project == "hypernova" } }
-        assertEquals(setOf("a1", "b1"), cards.map { it.session.id }.toSet())
+        val cards = AllHome.cards(listOf(one, two)) { list -> list.filter { it.workspace == "hypernova" } }
+        assertEquals(setOf("a1", "b1"), cards.map { it.session.ref }.toSet())
     }
 
     @Test fun searchFindsOnEveryComputer() {
         val one = part("0", "z2", listOf(s("a1", "Fix the widget"), s("a2", "Weather")))
         val two = part("b", "gym", listOf(s("b1", "widget colours"), s("b2", "Backups")))
         val cards = AllHome.cards(listOf(one, two), "widget")
-        assertEquals(setOf("a1", "b1"), cards.map { it.session.id }.toSet())
+        assertEquals(setOf("a1", "b1"), cards.map { it.session.ref }.toSet())
         assertTrue(AllHome.cards(listOf(one, two), "zzqx").isEmpty())
         assertEquals(4, AllHome.cards(listOf(one, two), "  ").size)
     }
@@ -152,10 +152,10 @@ class AllHomeTest {
 
     @Test fun homeListsWhatsAliveAndWhatARestartCut() {
         val list = listOf(
-            s("1", "live", SessionState.Working),
-            s("2", "ended", phase = Phase.Ended),
-            s("3", "cut", phase = Phase.Ended, endedBy = MAC_RESTART),
-            s("4", "switched").copy(switchedTo = "5"),
+            s("1", "live", ChatState.Working),
+            s("2", "ended", phase = ChatStage.Ended),
+            s("3", "cut", phase = ChatStage.Ended, endedBy = COMPUTER_RESTART),
+            s("4", "switched").copy(movedTo = "5"),
         )
         assertEquals(listOf("live", "cut"), AllHome.homeSessions(list).map { it.name })
     }
@@ -163,14 +163,14 @@ class AllHomeTest {
     @Test fun theNewSessionPickerListsEveryComputerOnlyLinkedOnesToPick() {
         val picks = AllHome.picks(
             listOf(
-                ServerStatus("0", "z2", LinkState.Connected, 0, active = true),
-                ServerStatus("b", "gym", LinkState.Offline, 1, active = false),
-                ServerStatus("c", "shed", LinkState.Reconnecting, 0, active = false),
-                ServerStatus("d", "mini", LinkState.Connecting, 0, active = false),
+                ServerStatus("0", "z2", ReachState.Connected, 0, active = true),
+                ServerStatus("b", "gym", ReachState.Offline, 1, active = false),
+                ServerStatus("c", "shed", ReachState.Reconnecting, 0, active = false),
+                ServerStatus("d", "mini", ReachState.Connecting, 0, active = false),
             ),
         )
         assertEquals(listOf("z2", "gym", "shed", "mini"), picks.map { it.name })
         assertEquals(listOf(true, false, false, false), picks.map { it.enabled })
-        assertEquals(LinkState.Offline, picks[1].state)
+        assertEquals(ReachState.Offline, picks[1].state)
     }
 }

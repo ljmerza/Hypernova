@@ -10,12 +10,12 @@ import com.prudnikweb.hypernova.BootReceiver
 import com.prudnikweb.hypernova.ConnectionService
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.AndroidNotifier
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Phrases
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.Sayings
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -38,7 +38,7 @@ import org.robolectric.Shadows.shadowOf
  * "Stay connected in the background" (ConnectionService, BootReceiver): the service's permanent
  * notification says what the computer is doing and follows it, Disconnect closes the link until the
  * app opens, and the service starts again after a restart or an update only while a computer is
- * paired and the switch is on. Through [Core], against [FakeDaemon].
+ * paired and the switch is on. Through [Kernel], against [FakeDaemon].
  */
 @RunWith(RobolectricTestRunner::class)
 class ConnectionServiceTest {
@@ -71,21 +71,21 @@ class ConnectionServiceTest {
             })
         }
         AndroidCore.init(app)
-        ComputerWords.clear(app.storage)
-        Core.stayConnected(true)
+        HostWords.reset(app.storage)
+        Kernel.holdReach(true)
         z2.snapshot = snapshot(
             "z2",
             sessions = listOf(session("s1", state = "busy"), session("s2", state = "busy"), session("s3", state = "resting")),
             approvals = listOf(approval("a1", "s3")),
         )
-        Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Core.live?.link?.state == LinkState.Connected && Core.live!!.sessions.size == 3 }
+        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected && Kernel.running!!.chats.size == 3 }
         shadowOf(app).clearStartedServices()
     }
 
     @After fun forget() {
-        Core.stayConnected(true)
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        Kernel.holdReach(true)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         nm.allNotifications.clear()
         z2.close()
@@ -93,7 +93,7 @@ class ConnectionServiceTest {
 
     private fun counts(working: Int, needs: Int): String {
         val r = app.resources
-        return Phrases.list(
+        return Sayings.joined(
             listOf(r.getQuantityString(R.plurals.notif_working, working, working), r.getQuantityString(R.plurals.notif_needs_you, needs, needs)),
             app.getString(R.string.list_and),
         )
@@ -128,16 +128,16 @@ class ConnectionServiceTest {
         assertEquals(ConnectionService.ACTION_DISCONNECT, disconnect.action)
 
         c.withIntent(disconnect).startCommand(0, 2)
-        until("paused") { Core.live?.link?.state == LinkState.Offline }
+        until("paused") { Kernel.running?.reach?.condition == ReachState.Offline }
         assertTrue(shadowOf(c.get()).isStoppedBySelf)
-        assertFalse(Core.wantsService())
+        assertFalse(Kernel.needsService())
 
         // The app opens: linked again, and the service is wanted again.
         val opened = z2.opened.get()
-        Core.setVisible(true)
-        until("linked again") { Core.live?.link?.state == LinkState.Connected && z2.opened.get() > opened }
-        assertTrue(Core.wantsService())
-        Core.setVisible(false)
+        Kernel.markInView(true)
+        until("linked again") { Kernel.running?.reach?.condition == ReachState.Connected && z2.opened.get() > opened }
+        assertTrue(Kernel.needsService())
+        Kernel.markInView(false)
     }
 
     @Test fun aComputerThatForgotThisPhoneStopsIt() {
@@ -145,12 +145,12 @@ class ConnectionServiceTest {
         until("the counts") { text() == counts(2, 1) }
         z2.unauthorized = true
         z2.closeSocket()
-        until("unpaired") { Core.live?.link?.state == LinkState.Unpaired }
+        until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unpaired }
         until("stopped") { shadowOf(c.get()).isStoppedBySelf }
     }
 
     @Test fun startedWithNothingToHoldItStops() {
-        Core.stayConnected(false)
+        Kernel.holdReach(false)
         val c = Robolectric.buildService(ConnectionService::class.java).create().startCommand(0, 1)
         assertTrue(shadowOf(c.get()).isStoppedBySelf)
     }
@@ -168,13 +168,13 @@ class ConnectionServiceTest {
     }
 
     @Test fun afterARestartItStaysOffWhenTheSwitchIsOffOrNothingIsPaired() {
-        Core.stayConnected(false)
+        Kernel.holdReach(false)
         shadowOf(app).clearStartedServices()
         BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertNull(started())
 
-        Core.stayConnected(true)
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        Kernel.holdReach(true)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         shadowOf(app).clearStartedServices()
         BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))

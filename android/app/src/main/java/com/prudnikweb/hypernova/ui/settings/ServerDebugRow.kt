@@ -9,7 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerDebug
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.SwitchRow
@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  * this turns on is written on the server and stays there.
  */
 @Composable
-internal fun ServerDebugRow(hub: Hub, debug: ServerDebug) {
+internal fun ServerDebugRow(hub: Station, debug: ServerDebug) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()

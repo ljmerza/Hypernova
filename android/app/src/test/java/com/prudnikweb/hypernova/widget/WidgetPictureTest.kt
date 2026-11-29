@@ -7,13 +7,13 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Question
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.TermMenu
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Inquiry
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.Dialog
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.widget.rules.StableIds
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -51,27 +51,27 @@ class WidgetPictureTest {
 
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
-    private fun session(id: String, name: String, project: String, createdAt: Long, menu: TermMenu? = null) = Session(
-        hex = id.take(2), id = id, name = name, project = project, state = SessionState.NeedsYou, model = "opus", mode = "default",
-        activity = "Waiting for you to pick a model", updatedAt = createdAt, createdAt = createdAt, menu = menu,
-        term = if (menu != null) TermLink("t-$id", 0, 1) else null,
+    private fun session(id: String, name: String, project: String, createdAt: Long, menu: Dialog? = null) = Chat(
+        tag = id.take(2), ref = id, name = name, workspace = project, condition = ChatState.NeedsYou, llm = "opus", permissionLevel = "default",
+        busyWith = "Waiting for you to pick a model", touchedTime = createdAt, madeTime = createdAt, dialog = menu,
+        tty = if (menu != null) TtyLine("t-$id", 0, 1) else null,
     )
 
-    private fun tool(id: String, sid: String, at: Long, tool: String, input: Map<String, String>, summary: String) = WApproval(
-        id = id, sessionId = sid, createdAt = at, expiresAt = null, kind = "call", toolName = tool, summary = summary,
-        input = input, reason = null, canAlways = true, questions = emptyList(), plan = null,
+    private fun tool(id: String, sid: String, at: Long, tool: String, input: Map<String, String>, summary: String) = PermitRecord(
+        ref = id, chatRef = sid, madeTime = at, lapseTime = null, category = "call", function = tool, gist = summary,
+        toolArgs = input, cause = null, canRemember = true, inquiries = emptyList(), proposal = null,
     )
 
-    private val dialog = TermMenu(
-        id = "m1", title = "Bash command", body = listOf("Do you want to proceed?"),
-        options = listOf(TermMenu.Option("Yes", null, false), TermMenu.Option("No", null, false)),
-        cursor = 0, more = false, cancel = true, alt = null,
-        permission = TermMenu.Permission("Bash command", "./gradlew assembleDebug", "Do you want to proceed?"),
+    private val dialog = Dialog(
+        ref = "m1", heading = "Bash command", mainText = listOf("Do you want to proceed?"),
+        alternatives = listOf(Dialog.Choice("Yes", null, false), Dialog.Choice("No", null, false)),
+        caret = 0, beyondShown = false, backOut = true, alternate = null,
+        permission = Dialog.Permission("Bash command", "./gradlew assembleDebug", "Do you want to proceed?"),
     )
 
-    private fun model(): WidgetModel {
-        val lab = WidgetModel.Source(
-            "lab", "lab-box", LinkState.Connected, true,
+    private fun model(): WidgetState {
+        val lab = WidgetState.Source(
+            "lab", "lab-box", ReachState.Connected, true,
             listOf(
                 session("s1", "Tidy the release notes", "notes-site", 1),
                 session("s2", "Rotate the build keys", "infra", 2),
@@ -85,19 +85,19 @@ class WidgetPictureTest {
                 tool("a2", "s2", 2, "Bash", mapOf("command" to "curl -u deploy:pa55word https://ci.example/rotate"), "Bash: curl"),
                 tool("a4", "s1", 4, "Bash", mapOf("command" to "git push"), "Bash: git push"),
                 tool("a3", "s3", 3, "Edit", mapOf("file_path" to "/srv/tiles/src/Grid.kt"), "Edit: Grid.kt"),
-                WApproval(
-                    id = "a5", sessionId = "s5", createdAt = 5, expiresAt = null, kind = "inquiry", toolName = "AskUserQuestion",
-                    summary = "Which chart library should the dashboard use?", input = emptyMap(), reason = null, canAlways = false,
-                    questions = listOf(Question("Which chart library should the dashboard use?", "Charts", false, emptyList())), plan = null,
+                PermitRecord(
+                    ref = "a5", chatRef = "s5", madeTime = 5, lapseTime = null, category = "inquiry", function = "AskUserQuestion",
+                    gist = "Which chart library should the dashboard use?", toolArgs = emptyMap(), cause = null, canRemember = false,
+                    inquiries = listOf(Inquiry("Which chart library should the dashboard use?", "Charts", false, emptyList())), proposal = null,
                 ),
             ),
         )
-        val away = WidgetModel.Source(
-            "away", "studio", LinkState.Offline, true,
+        val away = WidgetState.Source(
+            "away", "studio", ReachState.Offline, true,
             listOf(session("s9", "Resize the thumbnails", "photos", 9)),
             listOf(tool("b1", "s9", 9, "Bash", mapOf("command" to "npm run thumbs"), "Bash: npm run thumbs")),
         )
-        return WidgetModel.of(listOf(lab, away), live = true, answering = mapOf("a3" to WidgetModel.Answering.Denying))
+        return WidgetState.of(listOf(lab, away), live = true, answering = mapOf("a3" to WidgetState.Replying.Denying))
     }
 
     /** The card with [children] stacked in it, as wide as a 4-cell widget. */
@@ -121,8 +121,8 @@ class WidgetPictureTest {
         card("widget_rows") { parent ->
             m.items(StableIds()).map { item ->
                 when (item) {
-                    is ListItem.ServerLine -> WidgetViews.serverLine(ctx, item)
-                    is ListItem.SessionRow -> WidgetViews.sessionRow(ctx, item)
+                    is ListItem.ServerLine -> WidgetDrawing.serverLine(ctx, item)
+                    is ListItem.SessionRow -> WidgetDrawing.sessionRow(ctx, item)
                 }.apply(ctx, parent)
             }
         }
@@ -136,11 +136,11 @@ class WidgetPictureTest {
         val long = "cd /srv/tiles && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose " +
             "--retries 3 && ./scripts/notify.sh --channel releases --message 'tiles " + "x".repeat(300) + "'"
         val longDialog = dialog.copy(
-            id = "m2",
-            permission = TermMenu.Permission("Bash command", "./gradlew " + ":app:assembleRelease ".repeat(25), "Do you want to proceed?"),
+            ref = "m2",
+            permission = Dialog.Permission("Bash command", "./gradlew " + ":app:assembleRelease ".repeat(25), "Do you want to proceed?"),
         )
-        val lab = WidgetModel.Source(
-            "lab", "lab-box", LinkState.Connected, true,
+        val lab = WidgetState.Source(
+            "lab", "lab-box", ReachState.Connected, true,
             listOf(
                 session("s1", "Ship the tiles", "tiles", 1),
                 session("s2", "Migrate the database", "infra", 2),
@@ -151,7 +151,7 @@ class WidgetPictureTest {
                 tool("a2", "s2", 2, "Bash", mapOf("command" to "DB_PASSWORD=Zq9xLm2Pw8Kd ./migrate.sh --up"), "Bash: ./migrate.sh"),
             ),
         )
-        val m = WidgetModel.of(listOf(lab), live = true)
+        val m = WidgetState.of(listOf(lab), live = true)
         val rows = m.groups.single().rows.associateBy { it.sessionId }
         for (id in listOf("s1", "s2", "s3")) {
             val r = rows.getValue(id)
@@ -164,8 +164,8 @@ class WidgetPictureTest {
         card("widget_rows_allow") { parent ->
             m.items(StableIds()).map { item ->
                 when (item) {
-                    is ListItem.ServerLine -> WidgetViews.serverLine(ctx, item)
-                    is ListItem.SessionRow -> WidgetViews.sessionRow(ctx, item)
+                    is ListItem.ServerLine -> WidgetDrawing.serverLine(ctx, item)
+                    is ListItem.SessionRow -> WidgetDrawing.sessionRow(ctx, item)
                 }.apply(ctx, parent).also { if (item is ListItem.SessionRow) drawn += it }
             }
         }
@@ -187,9 +187,9 @@ class WidgetPictureTest {
     }
 
     @Test fun emptyStates() {
-        val nothing = WidgetModel(paired = true, live = false, known = true, groups = emptyList(), offline = listOf("studio"), updatedAt = MARCH_14)
-        sized("widget_empty_offline") { WidgetViews.build(ctx, 1, nothing).apply(ctx, it) }
-        sized("widget_empty_unpaired") { WidgetViews.build(ctx, 1, WidgetModel.unpaired()).apply(ctx, it) }
+        val nothing = WidgetState(paired = true, live = false, known = true, groups = emptyList(), offline = listOf("studio"), updatedAt = MARCH_14)
+        sized("widget_empty_offline") { WidgetDrawing.build(ctx, 1, nothing).apply(ctx, it) }
+        sized("widget_empty_unpaired") { WidgetDrawing.build(ctx, 1, WidgetState.unpaired()).apply(ctx, it) }
     }
 
     private companion object {

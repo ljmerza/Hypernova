@@ -13,10 +13,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.home.HomeSort
@@ -44,7 +44,7 @@ class HomeSortScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun home(hub: FakeHub, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
+    private fun home(hub: DemoStation, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
         rule.setContent {
             Harness(spy) {
                 HomeScreen(
@@ -70,7 +70,7 @@ class HomeSortScreenTest {
     private val saved get() = HomeSort.load(PrefsKeyValue(com.prudnikweb.hypernova.data.AndroidPrefs(context.getSharedPreferences("hypernova_ui", Context.MODE_PRIVATE))))
 
     @Test fun theButtonOpensTheSheetWithNameTicked() {
-        home(FakeHub())
+        home(DemoStation())
         // By name: the button isn't lit.
         rule.onNodeWithContentDescription(str(R.string.sort_title)).assertExists()
         openSheet()
@@ -85,7 +85,7 @@ class HomeSortScreenTest {
     }
 
     @Test fun byNameEveryGroupIsAToZ() {
-        home(FakeHub())
+        home(DemoStation())
         // Completed by name too (it was newest first): Alpha, Mid, Zeta.
         assertTrue(rule.topOf("Alpha release") < rule.topOf("Mid sprint notes"))
         assertTrue(rule.topOf("Mid sprint notes") < rule.topOf("Zeta cleanup"))
@@ -94,7 +94,7 @@ class HomeSortScreenTest {
     }
 
     @Test fun choosingRecentSortsNewestFirstLightsTheButtonAndIsKept() {
-        home(FakeHub())
+        home(DemoStation())
         openSheet()
         row(R.string.sort_recent).performClick()
         rule.waitForIdle()
@@ -110,7 +110,7 @@ class HomeSortScreenTest {
 
     @Test fun projectSortsByProjectThenName() {
         HomeSortPref.set(context, HomeSort.Project)
-        home(FakeHub())
+        home(DemoStation())
         // Needs input: Fix the build (hypernova) before Deploy check (infra); Completed: hypernova's, then notes'.
         assertTrue(rule.topOf("Fix the build") < rule.topOf("Deploy check"))
         assertTrue(rule.topOf("Zeta cleanup") < rule.topOf("Mid sprint notes"))
@@ -120,7 +120,7 @@ class HomeSortScreenTest {
 
     @Test fun aKeptSortIsBackAndNameTurnsTheButtonOff() {
         HomeSortPref.set(context, HomeSort.Recent)
-        home(FakeHub())
+        home(DemoStation())
         rule.onNodeWithContentDescription(lit(R.string.sort_recent)).assertExists()
         openSheet()
         row(R.string.sort_recent).assertIsSelected()
@@ -132,7 +132,7 @@ class HomeSortScreenTest {
 
     @Test fun searchResultsAreSortedToo() {
         HomeSortPref.set(context, HomeSort.Recent)
-        home(FakeHub())
+        home(DemoStation())
         rule.onNodeWithContentDescription(str(R.string.home_search)).performClick()
         rule.onNode(hasSetTextAction()).performTextInput("hypernova")
         rule.waitForIdle()
@@ -141,16 +141,16 @@ class HomeSortScreenTest {
 
     // ─── All servers ───
 
-    private fun everywhere(): Pair<FakeHub, Everywhere> {
-        val z2 = FakeHub(sessions = Samples.sessions().filter { it.id in setOf(Samples.ZETA, Samples.ALPHA) })
-        val mini = FakeHub(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", SessionState.Idle, 10, project = "backup")),
+    private fun everywhere(): Pair<DemoStation, Everywhere> {
+        val z2 = DemoStation(sessions = Samples.sessions().filter { it.ref in setOf(Samples.ZETA, Samples.ALPHA) })
+        val mini = DemoStation(
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Idle, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Connected, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
@@ -176,7 +176,7 @@ class HomeSortScreenTest {
 
     @Test fun serverKeptWaitsForAllServers() {
         HomeSortPref.set(context, HomeSort.Server)
-        home(FakeHub())
+        home(DemoStation())
         // One computer: by name, and the button isn't lit.
         rule.onNodeWithContentDescription(str(R.string.sort_title)).assertExists()
         assertTrue(rule.topOf("Alpha release") < rule.topOf("Zeta cleanup"))

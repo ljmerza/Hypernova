@@ -12,10 +12,10 @@ import android.widget.TextView
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -42,7 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The home screen widget kept current (widget/WidgetSync.kt) against a scripted computer, through
- * [Core] as the app runs it: what it redraws and when (at most every 1.5 s, a burst drawn once,
+ * [Kernel] as the app runs it: what it redraws and when (at most every 1.5 s, a burst drawn once,
  * nothing while the screen is off and what changed drawn as it comes on, never on a timer), its list's
  * rows (WidgetListService), and its taps (WidgetTap, WidgetActions): Allow and Deny to the row's
  * computer, Open, and nothing answered on a locked phone. Time is Robolectric's: the 1.5 s gap and
@@ -51,24 +51,24 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 class WidgetSyncTest {
     private val z2 = FakeDaemon("z2")
-    private val draws = CopyOnWriteArrayList<WidgetModel>()
+    private val draws = CopyOnWriteArrayList<WidgetState>()
     private val app get() = AndroidCore.app
     private val widget = 77
 
     @Before fun setUp() {
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(app.storage)
+        HostWords.reset(app.storage)
         // The widget's wall clock moves with the main thread's delays: the gap passes only as a test lets it.
         val base = System.currentTimeMillis() - SystemClock.uptimeMillis()
-        WidgetSync.clock = { base + SystemClock.uptimeMillis() }
+        WidgetPush.clock = { base + SystemClock.uptimeMillis() }
         screen(on = true)
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
     }
 
     @After fun tearDown() {
-        WidgetSync.drawn = null
-        WidgetSync.clock = System::currentTimeMillis
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        WidgetPush.drawn = null
+        WidgetPush.clock = System::currentTimeMillis
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         // A picture still waiting for its gap (or a failed answer's note) finishes now: Robolectric
         // drops what's left on the main thread at the end of a test, and WidgetSync outlives it.
         pass(10_000)
@@ -77,7 +77,7 @@ class WidgetSyncTest {
         // receiver must be its own. The shadow has no way to remove one but its map.
         val mgr = shadowOf(AppWidgetManager.getInstance(app))
         (mgr.javaClass.getDeclaredField("widgetInfos").apply { isAccessible = true }.get(mgr) as MutableMap<*, *>).clear()
-        WidgetSync.refreshPresence()
+        WidgetPush.refreshPresence()
         settle()
         z2.close()
     }
@@ -90,7 +90,7 @@ class WidgetSyncTest {
         while (true) {
             idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (draws ${draws.size}, ${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (draws ${draws.size}, ${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -112,22 +112,22 @@ class WidgetSyncTest {
     /** z2 paired and linked with [sessions] and [approvals], one widget placed, and its first picture drawn. */
     private fun placed(sessions: List<JSONObject>, approvals: List<JSONObject> = emptyList()) {
         z2.snapshot = snapshot("z2", sessions = sessions, approvals = approvals)
-        Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Core.live?.link?.state == LinkState.Connected && Core.live?.synced == true }
-        shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetSync.component(app))
-        WidgetSync.drawn = { draws += it }
+        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected && Kernel.running?.synced == true }
+        shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetPush.component(app))
+        WidgetPush.drawn = { draws += it }
         // As the launcher's first onUpdate: drawn at once.
         var done = false
-        WidgetSync.redraw(app) { done = true }
+        WidgetPush.redraw(app) { done = true }
         until("the first picture") { done && draws.isNotEmpty() }
         settle()
         draws.clear()
     }
 
-    private val shown: WidgetModel get() = WidgetSync.current()
+    private val shown: WidgetState get() = WidgetPush.current()
 
     /** The header of the picture [m], as the launcher shows it. */
-    private fun header(m: WidgetModel): View = WidgetViews.build(app, widget, m).apply(app, FrameLayout(app))
+    private fun header(m: WidgetState): View = WidgetDrawing.build(app, widget, m).apply(app, FrameLayout(app))
 
     private fun newApproval(id: String, sid: String) = msg("permit.opened") { put("permit", approval(id, sid)) }
 
@@ -198,7 +198,7 @@ class WidgetSyncTest {
     @Test fun theListsRowsAreTheComputerThenWhatEachSessionWaitsOn() {
         placed(listOf(session("s1", state = "your_turn", title = "Deploy")), listOf(approval("a1", "s1", summary = "Bash: npm test")))
         val service = Robolectric.setupService(WidgetListService::class.java)
-        val rows = service.onGetViewFactory(Taps.list(app, widget))
+        val rows = service.onGetViewFactory(Presses.list(app, widget))
         rows.onCreate()
         rows.onDataSetChanged()
         assertEquals(2, rows.count)
@@ -224,7 +224,7 @@ class WidgetSyncTest {
 
     // ─── Its taps (WG2) ───
 
-    private fun row(): WidgetModel.Row = shown.groups.single().rows.single()
+    private fun row(): WidgetModel.Line = shown.groups.single().rows.single()
 
     /** A tap on the list, as the launcher fills the template in with the row's [fillIn]. */
     private fun tap(fillIn: Intent) {
@@ -237,25 +237,25 @@ class WidgetSyncTest {
         val r = row()
         assertEquals("a1", r.askId)
         z2.ok("POST", "/api/permits/a1")
-        tap(Taps.answer(r, allow = true))
+        tap(Presses.answer(r, allow = true))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         // Its Deny and Allow go once the computer has it, before its word arrives (drawn at once, past
         // the gap); the session still waits on the owner until the computer says otherwise.
         until("the approval gone") { shown.groups.single().rows.none { it.askId == "a1" } }
-        assertEquals(WidgetModel.Kind.Waiting, row().kind)
+        assertEquals(WidgetState.Kind.Waiting, row().kind)
         // What's shown changes just before its picture is told of (WidgetSync.push), so the second may not be counted yet.
         until("both pictures") { draws.size >= 2 }
-        assertEquals(WidgetModel.Answering.Allowing, draws.first().groups.single().rows.single().answering)
+        assertEquals(WidgetState.Replying.Allowing, draws.first().groups.single().rows.single().answering)
     }
 
     @Test fun denyThatDoesntGetThroughSaysSoThenTheButtonsComeBack() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         z2.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
-        tap(Taps.answer(row(), allow = false))
+        tap(Presses.answer(row(), allow = false))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
         assertEquals("refuse", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
-        until("it failed") { row().answering == WidgetModel.Answering.Failed }
+        until("it failed") { row().answering == WidgetState.Replying.Failed }
         assertEquals(1, shown.count)
         pass(8_500)
         until("the buttons back") { row().answering == null }
@@ -269,11 +269,11 @@ class WidgetSyncTest {
         dialog.put("tty", JSONObject().put("ref", "term-1").put("computerCols", 0).put("handsetCols", 0))
         placed(listOf(dialog))
         val r = row()
-        assertEquals(WidgetModel.Kind.Terminal, r.kind)
+        assertEquals(WidgetState.Kind.Terminal, r.kind)
         val menuId = dialog.getJSONObject("dialog").getString("ref")
         assertEquals(menuId, r.askId)
         z2.ok("POST", "/api/chats/sess-dialog/dialog")
-        tap(Taps.answer(r, allow = false))
+        tap(Presses.answer(r, allow = false))
         until("the answer") { z2.count("POST", "/api/chats/sess-dialog/dialog") == 1 }
         val b = z2.calls("POST", "/api/chats/sess-dialog/dialog").single().json
         assertEquals(menuId, b.getString("dialogRef"))
@@ -285,12 +285,12 @@ class WidgetSyncTest {
     @Test fun onALockedPhoneATapOpensTheSessionAndAnswersNothing() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
-        tap(Taps.answer(row(), allow = true))
+        tap(Presses.answer(row(), allow = true))
         val opened = shadowOf(app).nextStartedActivity
         assertTrue("through the app's own way in", MainActivity.isCommand(opened, app.packageName))
         assertEquals(MainActivity.ACTION_OPEN_SESSION, opened.action)
         assertEquals("s1", opened.getStringExtra(MainActivity.EXTRA_SESSION))
-        assertEquals(Core.activeId, opened.getStringExtra(MainActivity.EXTRA_SERVER))
+        assertEquals(Kernel.activeId, opened.getStringExtra(MainActivity.EXTRA_SERVER))
         settle(400)
         assertEquals(0, z2.count("POST", "/api/permits/a1"))
         assertEquals(1, shown.count)
@@ -298,14 +298,14 @@ class WidgetSyncTest {
 
     @Test fun openAndTheComputersNameOpenTheApp() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
-        val server = Core.activeId!!
-        tap(Taps.open(server, "s1"))
+        val server = Kernel.activeId!!
+        tap(Presses.open(server, "s1"))
         val session = shadowOf(app).nextStartedActivity
         assertEquals(MainActivity.ACTION_OPEN_SESSION, session.action)
         assertEquals("s1", session.getStringExtra(MainActivity.EXTRA_SESSION))
         assertEquals(server, session.getStringExtra(MainActivity.EXTRA_SERVER))
         // A computer's name: the app on that computer, no session.
-        tap(Taps.open(server, null))
+        tap(Presses.open(server, null))
         val home = shadowOf(app).nextStartedActivity
         assertNull(home.action)
         assertFalse(home.hasExtra(MainActivity.EXTRA_SESSION))

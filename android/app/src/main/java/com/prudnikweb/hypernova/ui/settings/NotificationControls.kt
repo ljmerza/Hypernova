@@ -12,8 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.NotificationPrefs
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.NotifyGroup
@@ -38,10 +38,10 @@ private fun rememberNotifyChange(): (NotificationPrefs, String) -> Unit {
     val res = context.resources
     return remember(confirm) {
         { next, title ->
-            if (Core.servers.isNotEmpty() && NotificationPrefsStore.get(context.storage).silencesAnswers(next)) {
-                confirm(Confirm(title, res.getString(R.string.nc_ask_body), res.getString(R.string.nc_ask_action), danger = true) { Core.setNotifications(next) })
+            if (Kernel.servers.isNotEmpty() && NotificationPrefsStore.get(context.storage).silencesAnswers(next)) {
+                confirm(AreYouSure(title, res.getString(R.string.nc_ask_body), res.getString(R.string.nc_ask_action), risky = true) { Kernel.setNotifications(next) })
             } else {
-                Core.setNotifications(next)
+                Kernel.setNotifications(next)
             }
         }
     }

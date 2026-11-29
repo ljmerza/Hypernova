@@ -24,18 +24,18 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.CodexAccount
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.CodexUsage
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.ModelWeeks
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.CodexIdentity
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.CodexAllowance
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.LlmWeeks
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.Bucket
 import com.prudnikweb.hypernova.ui.home.AllUsage
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeScreen
@@ -69,11 +69,11 @@ class HomeUsageSheetTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun only(vararg ids: String): List<Session> = Samples.sessions().filter { it.id in ids }
+    private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
 
     private val usageButton = hasClickLabel(str(R.string.usage))
 
-    private fun home(hub: Hub, everywhere: Everywhere? = null, fontScale: Float? = null) {
+    private fun home(hub: Station, everywhere: Everywhere? = null, fontScale: Float? = null) {
         rule.setContent {
             Harness(spy) {
                 val d = LocalDensity.current
@@ -96,12 +96,12 @@ class HomeUsageSheetTest {
         rule.waitForIdle()
     }
 
-    private val codexUsage = CodexState(
-        available = true, enabled = true, connected = true,
-        usage = CodexUsage(Window(40.0, Samples.NOW + 2 * 3_600_000L + 30_000), Window(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), limited = false, observedAt = Samples.NOW),
+    private val codexUsage = CodexFacts(
+        present = true, isOn = true, linked = true,
+        allowance = CodexAllowance(Bucket(40.0, Samples.NOW + 2 * 3_600_000L + 30_000), Bucket(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), capped = false, seenTime = Samples.NOW),
     )
 
-    private val codexAlone get() = ClaudeState(available = false, version = null)
+    private val codexAlone get() = ClaudeFacts(present = false, release = null)
 
     private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
 
@@ -116,7 +116,7 @@ class HomeUsageSheetTest {
     private val fixedNow = ZonedDateTime.of(2026, 11, 5, 14, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
 
     /** The real sheet over Home, at a fixed moment: a snapshot may show no clock made from real time ([Samples]). */
-    private fun snapPopUp(hub: Hub, name: String) {
+    private fun snapPopUp(hub: Station, name: String) {
         val clock = usageClock(ClockStyle(Locale.US, is24Hour = false), ZoneOffset.UTC)
         val sections = AllUsage.of(hub, hub.claude, hub.codex).mapNotNull { usageSection(it, Samples.NOW, context.resources, clock) }
         rule.setContent {
@@ -132,7 +132,7 @@ class HomeUsageSheetTest {
     // ─── The pop-up ───
 
     @Test fun theCardsAreGoneFromTheListAndTheButtonOpensClaudesAlone() {
-        home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
+        home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage()))
         // Under the sessions there's nothing of usage any more.
         assertNotShown(str(R.string.usage_agent_claude))
         assertNotShown(str(R.string.five_hours))
@@ -149,14 +149,14 @@ class HomeUsageSheetTest {
 
     @Test fun theSnapshotsOfThePopUp() {
         Samples.NOW = fixedNow
-        val models = listOf(ModelWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L))
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(models = models))
-        snapPopUp(object : Hub by base {
-            override val account get() = Account(plan = "max")
+        val models = listOf(LlmWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L))
+        val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage().copy(perLlm = models))
+        snapPopUp(object : Station by base {
+            override val identity get() = Identity(tier = "max")
             override val codex = codexUsage.copy(
-                usage = codexUsage.usage!!.copy(
-                    fiveHour = Window(40.0, Samples.NOW + 2 * 3_600_000L),
-                    sevenDay = Window(65.0, Samples.NOW + 3 * 3_600_000L),
+                allowance = codexUsage.allowance!!.copy(
+                    shortWindow = Bucket(40.0, Samples.NOW + 2 * 3_600_000L),
+                    weeklyWindow = Bucket(65.0, Samples.NOW + 3 * 3_600_000L),
                 ),
             )
         }, "home_usage_popup_both")
@@ -169,7 +169,7 @@ class HomeUsageSheetTest {
         val sessions = only(Samples.MID)
         Samples.NOW = fixedNow
         try {
-            val base = FakeHub(sessions = sessions, usage = Samples.usage().copy(known = false, weekReported = false))
+            val base = DemoStation(sessions = sessions, usage = Samples.usage().copy(heard = false, weekReported = false))
             snapPopUp(base, "home_usage_popup")
         } finally {
             Samples.NOW = real
@@ -177,8 +177,8 @@ class HomeUsageSheetTest {
     }
 
     @Test fun bothAgentsEachHaveTheirSectionWithItsOwnResets() {
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
-        home(object : Hub by base { override val codex = codexUsage })
+        val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage())
+        home(object : Station by base { override val codex = codexUsage })
         openUsage()
         assertShown(str(R.string.usage_agent_claude))
         assertShown(str(R.string.usage_agent_codex))
@@ -189,8 +189,8 @@ class HomeUsageSheetTest {
     }
 
     @Test fun codexAloneHasItsOwnSection() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
             override val codex = codexUsage
             override val claude = codexAlone
         })
@@ -201,12 +201,12 @@ class HomeUsageSheetTest {
     }
 
     @Test fun allServersShowsEveryComputersSectionNamedAndTheOfflineOnesTagged() {
-        val z2 = FakeHub(sessions = emptyList())
-        val mini = FakeHub(sessions = emptyList())
+        val z2 = DemoStation(sessions = emptyList())
+        val mini = DemoStation(sessions = emptyList())
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Offline, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -221,15 +221,15 @@ class HomeUsageSheetTest {
     /** An offline computer's Codex numbers say when they're from, in the way the panel says a reset. */
     @Test fun anOfflineCodexSaysWhenItsNumbersAreFrom() {
         val from = Samples.NOW - 3_600_000L
-        val z2 = FakeHub(sessions = emptyList())
-        val mini = object : Hub by FakeHub(sessions = emptyList()) {
+        val z2 = DemoStation(sessions = emptyList())
+        val mini = object : Station by DemoStation(sessions = emptyList()) {
             override val claude = codexAlone
-            override val codex = codexUsage.copy(usage = codexUsage.usage!!.copy(observedAt = from))
+            override val codex = codexUsage.copy(allowance = codexUsage.allowance!!.copy(seenTime = from))
         }
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Offline, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -240,7 +240,7 @@ class HomeUsageSheetTest {
 
     /** Home's search hides nothing of the pop-up: it's Home's list the words narrow, and the button stays. */
     @Test fun aSearchStillLeavesTheButtonAndThePopUp() {
-        home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
+        home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage()))
         rule.onNode(hasContentDescription(str(R.string.home_search))).performClick()
         rule.waitForIdle()
         openUsage()
@@ -250,8 +250,8 @@ class HomeUsageSheetTest {
     // ─── Its rows ───
 
     @Test fun aModelsWeekIsARowLikeTheOthers() {
-        val models = listOf(ModelWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L), ModelWeek("Sonnet", 1f, Samples.NOW + 2 * 24 * 3_600_000L))
-        home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(models = models)))
+        val models = listOf(LlmWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L), LlmWeek("Sonnet", 1f, Samples.NOW + 2 * 24 * 3_600_000L))
+        home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage().copy(perLlm = models)))
         openUsage()
         assertShown(str(R.string.usage_model_week, "Fable", str(R.string.seven_days)))
         assertShown("Sonnet, ${str(R.string.seven_days)}")
@@ -264,8 +264,8 @@ class HomeUsageSheetTest {
     }
 
     @Test fun aLimitedWindowSaysSo() {
-        val usage = Samples.usage().copy(fiveHour = 1f, limitedAt = Samples.NOW)
-        home(FakeHub(sessions = only(Samples.MID), usage = usage))
+        val usage = Samples.usage().copy(shortWindow = 1f, cappedAt = Samples.NOW)
+        home(DemoStation(sessions = only(Samples.MID), usage = usage))
         openUsage()
         assertShown("At its limit")
         val row = said(str(R.string.five_hours))
@@ -273,10 +273,10 @@ class HomeUsageSheetTest {
     }
 
     @Test fun aCodexWindowAtItsLimitSaysSo() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
             override val claude = codexAlone
-            override val codex = codexUsage.copy(usage = CodexUsage(Window(100.0, Samples.NOW + 3_600_000L), Window(10.0, Samples.NOW + 3 * 24 * 3_600_000L), limited = true, observedAt = Samples.NOW))
+            override val codex = codexUsage.copy(allowance = CodexAllowance(Bucket(100.0, Samples.NOW + 3_600_000L), Bucket(10.0, Samples.NOW + 3 * 24 * 3_600_000L), capped = true, seenTime = Samples.NOW))
         })
         openUsage()
         assertShown("At its limit")
@@ -286,18 +286,18 @@ class HomeUsageSheetTest {
 
     /** Codex says it's limited with no one window used up: the note carries it. */
     @Test fun codexLimitedWithNoFullWindowSaysSoInItsNote() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
             override val claude = codexAlone
-            override val codex = codexUsage.copy(usage = codexUsage.usage!!.copy(limited = true))
+            override val codex = codexUsage.copy(allowance = codexUsage.allowance!!.copy(capped = true))
         })
         openUsage()
         assertShown(str(R.string.cx_usage_limited))
     }
 
     @Test fun waitingForNumbersSaysSoAndSaysNoResetItCantKnow() {
-        val usage = Samples.usage().copy(known = false, weekReported = false)
-        home(FakeHub(sessions = only(Samples.MID), usage = usage))
+        val usage = Samples.usage().copy(heard = false, weekReported = false)
+        home(DemoStation(sessions = only(Samples.MID), usage = usage))
         openUsage()
         assertShown(str(R.string.usage_unknown_note))
         assertShown(str(R.string.seven_days))
@@ -307,8 +307,8 @@ class HomeUsageSheetTest {
     }
 
     @Test fun signedOutOrStoppedShowsNoNumbersAndWhy() {
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(stale = true))
-        home(object : Hub by base { override val account get() = Account(state = Account.LOGGED_OUT) })
+        val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage().copy(old = true))
+        home(object : Station by base { override val identity get() = Identity(condition = Identity.SIGNED_OUT) })
         openUsage()
         assertShown(str(R.string.usage_stale_signed_out))
         assertNotShown(str(R.string.five_hours))
@@ -316,10 +316,10 @@ class HomeUsageSheetTest {
     }
 
     @Test fun codexSignedOutOrWithNoNumbersSaysOneQuietLine() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
             override val claude = codexAlone
-            override val codex = CodexState(available = true, enabled = true, connected = true, account = CodexAccount(signedIn = false, type = null, planType = null))
+            override val codex = CodexFacts(present = true, isOn = true, linked = true, identity = CodexIdentity(loggedIn = false, variety = null, tier = null))
         })
         openUsage()
         assertShown(str(R.string.cx_usage_signed_out))
@@ -327,10 +327,10 @@ class HomeUsageSheetTest {
     }
 
     @Test fun codexWithNoNumbersYetSaysSo() {
-        val base = FakeHub(sessions = only(Samples.MID))
-        home(object : Hub by base {
+        val base = DemoStation(sessions = only(Samples.MID))
+        home(object : Station by base {
             override val claude = codexAlone
-            override val codex = CodexState(available = true, enabled = true, connected = true)
+            override val codex = CodexFacts(present = true, isOn = true, linked = true)
         })
         openUsage()
         assertShown(str(R.string.cx_usage_none))
@@ -343,9 +343,9 @@ class HomeUsageSheetTest {
         val usage = Samples.usage()
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, if (is24) "24" else "12")
         try {
-            home(FakeHub(sessions = only(Samples.MID), usage = usage))
+            home(DemoStation(sessions = only(Samples.MID), usage = usage))
             openUsage()
-            assertShown(ModelWeeks.weekdayTime(usage.sevenDayResetAt, is24))
+            assertShown(LlmWeeks.dayAndTime(usage.weeklyRefillTime, is24))
         } finally {
             Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
         }
@@ -359,9 +359,9 @@ class HomeUsageSheetTest {
     @Config(qualifiers = "w392dp-h460dp-hdpi")
     @Test fun aTallPopUpScrolls() {
         val names = listOf("s0", "s1", "s2", "s3", "s4", "s5")
-        val hubs = names.map { it to FakeHub(sessions = emptyList()) }
+        val hubs = names.map { it to DemoStation(sessions = emptyList()) }
         val e = Everywhere(
-            hubs.map { (n, h) -> ServerStatus(n, n, LinkState.Connected, needsYou = 0, active = false) to h },
+            hubs.map { (n, h) -> ServerStatus(n, n, ReachState.Connected, needsYou = 0, active = false) to h },
             pickedName = "s0", onOpen = { _, _ -> }, onNewSession = {},
         )
         home(hubs.first().second, e)
@@ -405,7 +405,7 @@ class HomeUsageSheetTest {
 
     @Config(qualifiers = "w360dp-h640dp-hdpi")
     @Test fun aNarrowPhoneKeepsEveryButtonsTargetAndItsCircle() {
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         assertBarWhole("z2")
         rule.snap("home_top_bar_narrow")
     }
@@ -413,7 +413,7 @@ class HomeUsageSheetTest {
     @Config(qualifiers = "w320dp-h640dp-hdpi")
     @Test fun aVeryNarrowPhoneScrollsTheButtonsRatherThanRunningOverTheMark() {
         // The Console bar wraps its keys onto a second line here instead of scrolling them (2026-11-10): every one in view.
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         assertBarWhole("z2")
         assertTrue("the usage key is in view", node(usageButton).boundsInRoot.width > 0f)
         openUsage()
@@ -422,7 +422,7 @@ class HomeUsageSheetTest {
 
     @Config(qualifiers = "w360dp-h640dp-hdpi")
     @Test fun aLargeFontOnANarrowPhoneKeepsEveryButtonsTarget() {
-        home(FakeHub(sessions = only(Samples.MID)), fontScale = 2f)
+        home(DemoStation(sessions = only(Samples.MID)), fontScale = 2f)
         assertBarWhole("z2")
     }
     // ─── The bottom navigation ───
@@ -430,7 +430,7 @@ class HomeUsageSheetTest {
     private fun tab(name: Int) = hasText(str(name)) and isSelectable()
 
     @Test fun theBottomNavChangesHomesTab() {
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         rule.onNode(tab(R.string.sessions) and isSelected()).assertExists()
         rule.onNode(tab(R.string.history)).performClick()
         rule.waitForIdle()

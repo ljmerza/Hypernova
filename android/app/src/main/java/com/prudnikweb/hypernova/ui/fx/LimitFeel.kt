@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.fx
 
-import com.prudnikweb.hypernova.data.Usage
+import com.prudnikweb.hypernova.data.Allowance
 import kotlin.math.abs
 
 /**
@@ -23,16 +23,16 @@ internal class LimitFeel {
     private var lift = -1L
 
     /** A reading of [usage] at [now]: true when this is the moment to feel the limit. */
-    fun see(usage: Usage, now: Long, reduced: Boolean): Boolean {
-        if (usage.weekLimited) return false
-        val at = usage.limitedAt ?: now
+    fun see(usage: Allowance, now: Long, reduced: Boolean): Boolean {
+        if (usage.weekCapped) return false
+        val at = usage.cappedAt ?: now
         val stale = !limited && lastReset > 0L && now >= lastReset - RESET_SLACK_MS &&
-            (at == lastLimitAt || abs(usage.fiveHourResetAt - lastReset) < STALE_WINDOW_MS)
-        if (usage.limited && !stale) {
+            (at == lastLimitAt || abs(usage.shortRefillTime - lastReset) < STALE_WINDOW_MS)
+        if (usage.capped && !stale) {
             lift = -1L
-            limitReset = usage.fiveHourResetAt
+            limitReset = usage.shortRefillTime
             if (limited) return false
-            val same = at == lastLimitAt || (lastReset > now && abs(usage.fiveHourResetAt - lastReset) < SAME_WINDOW_MS)
+            val same = at == lastLimitAt || (lastReset > now && abs(usage.shortRefillTime - lastReset) < SAME_WINDOW_MS)
             limited = true
             lastLimitAt = at
             return now - at < FRESH_MS && !reduced && !same

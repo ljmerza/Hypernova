@@ -9,9 +9,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerUpdate
-import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.texts
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * can't (a checkout, a container), what it is doing now or what failed, and the last update it installed.
  */
 @Composable
-internal fun AutoUpdateRow(hub: Hub, update: ServerUpdate) {
+internal fun AutoUpdateRow(hub: Station, update: ServerUpdate) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
