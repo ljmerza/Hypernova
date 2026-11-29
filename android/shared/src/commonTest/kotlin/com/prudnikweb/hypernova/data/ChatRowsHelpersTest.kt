@@ -12,8 +12,8 @@ import org.junit.Test
 
 class ChatRowsHelpersTest {
 
-    private fun board(agents: List<WAgent> = emptyList(), workflows: List<WWorkflow> = emptyList()) =
-        AgentBoard(agents.associateBy { it.id }, workflows.associateBy { it.id })
+    private fun board(agents: List<WorkerRecord> = emptyList(), workflows: List<PipelineRecord> = emptyList()) =
+        WorkerBoard(agents.associateBy { it.ref }, workflows.associateBy { it.ref })
 
     @Test fun agentCardForAgentAndTask() {
         val lead = agent("ag-1", "call-1")
@@ -23,9 +23,9 @@ class ChatRowsHelpersTest {
         val ap = mapOf("ap-1" to waiting("ap-1", agentId = "ag-2"))
         val r = rows(listOf(tool("t-1", "Agent", toolUseId = "call-1"), tool("t-3", "Task", toolUseId = "call-3")), ap, board = b)
         val asking = setOf("ag-2")
-        assertEquals(Item.AgentCard("t-1", lead.view(false), b.nested("ag-1", asking)), r[0])
-        assertTrue((r[0] as Item.AgentCard).nested.single().asking)
-        assertEquals(Item.AgentCard("t-3", other.view(false), b.nested("ag-3", asking)), r[1])
+        assertEquals(Post.WorkerCard("t-1", lead.shown(false), b.under("ag-1", asking)), r[0])
+        assertTrue((r[0] as Post.WorkerCard).under.single().waitsOnYou)
+        assertEquals(Post.WorkerCard("t-3", other.shown(false), b.under("ag-3", asking)), r[1])
         assertEquals(listOf("t-1", "t-3", "approval-ap-1"), keys(r))
     }
 
@@ -33,7 +33,7 @@ class ChatRowsHelpersTest {
         val lead = agent("ag-4", "call-4")
         val b = board(listOf(lead))
         val r = rows(listOf(tool("t-4", "Task", toolUseId = "call-4")), mapOf("ap-4" to waiting("ap-4", agentId = "ag-4")), board = b)
-        assertEquals(lead.view(true), (r[0] as Item.AgentCard).agent)
+        assertEquals(lead.shown(true), (r[0] as Post.WorkerCard).worker)
     }
 
     @Test fun workflowCard() {
@@ -41,7 +41,7 @@ class ChatRowsHelpersTest {
         val member = agent("ag-5", null, workflow = "wf-1")
         val b = board(listOf(member), listOf(wf))
         val r = rows(listOf(tool("t-5", "Workflow", toolUseId = "call-w")), board = b)
-        assertEquals(listOf(Item.WorkflowCard("t-5", b.workflowView(wf, emptySet()))), r)
+        assertEquals(listOf(Post.PipelineCard("t-5", b.pipelineView(wf, emptySet()))), r)
     }
 
     @Test fun callIdFallsBackToEventId() {
@@ -49,8 +49,8 @@ class ChatRowsHelpersTest {
         val wf = workflow("wf-2", "t-7")
         val b = board(listOf(lead), listOf(wf))
         val r = rows(listOf(tool("t-6", "Agent"), tool("t-7", "Workflow")), board = b)
-        assertTrue(r[0] is Item.AgentCard)
-        assertTrue(r[1] is Item.WorkflowCard)
+        assertTrue(r[0] is Post.WorkerCard)
+        assertTrue(r[1] is Post.PipelineCard)
         assertEquals(2, r.size)
     }
 
@@ -65,12 +65,12 @@ class ChatRowsHelpersTest {
             ),
             board = b,
         )
-        assertTrue(r.all { it is Item.Tool })
-        assertEquals("explore", (r[0] as Item.Tool).target)
+        assertTrue(r.all { it is Post.Call })
+        assertEquals("explore", (r[0] as Post.Call).aim)
     }
 
     @Test fun emptyBoardGivesOrdinaryRow() {
-        assertTrue(rows(listOf(tool("t-12", "Agent", toolUseId = "call-1"))).single() is Item.Tool)
+        assertTrue(rows(listOf(tool("t-12", "Agent", toolUseId = "call-1"))).single() is Post.Call)
     }
 
     @Test fun orphansAndTheirFilters() {
@@ -105,10 +105,10 @@ class ChatRowsHelpersTest {
             ),
             keys(r),
         )
-        val early = r[2] as Item.AgentCard
-        assertEquals(agents[1].view(true), early.agent)
-        assertEquals(b.nested("ag-early", setOf("ag-early")), early.nested)
-        assertEquals(b.workflowView(workflows[1], setOf("ag-early")), (r[6] as Item.WorkflowCard).workflow)
+        val early = r[2] as Post.WorkerCard
+        assertEquals(agents[1].shown(true), early.worker)
+        assertEquals(b.under("ag-early", setOf("ag-early")), early.under)
+        assertEquals(b.pipelineView(workflows[1], setOf("ag-early")), (r[6] as Post.PipelineCard).pipeline)
 
         assertEquals(listOf("t-20", "t-21", "e-20"), keys(rows(events + approvalEvent("e-20", "ap-20"), ap, board = b, now = now, orphans = false)))
     }

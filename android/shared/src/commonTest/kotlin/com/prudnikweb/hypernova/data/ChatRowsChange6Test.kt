@@ -13,55 +13,55 @@ import org.junit.Test
 // Change 5 left them.
 class ChatRowsChange6Test {
 
-    private fun single(e: WEvent): Item = rows(listOf(e)).single()
+    private fun single(e: PostRecord): Post = rows(listOf(e)).single()
 
-    private fun card(decision: String? = null, by: String? = null, event: String? = null, kind: String = "call"): Item.Approval {
-        val res = if (decision != null || by != null) mapOf("ap-6" to Resolved(decision ?: "", by)) else emptyMap()
+    private fun card(decision: String? = null, by: String? = null, event: String? = null, kind: String = "call"): Post.Permit {
+        val res = if (decision != null || by != null) mapOf("ap-6" to Decided(decision ?: "", by)) else emptyMap()
         return rows(listOf(approvalEvent("e-6", "ap-6", "Bash: tar -xf seeds.tar", event)), mapOf("ap-6" to waiting("ap-6", kind = kind)), res)
-            .single() as Item.Approval
+            .single() as Post.Permit
     }
 
     @Test fun eventResolutionTtyIsAnsweredOnTheComputer() {
-        assertEquals(Resolution.AnsweredOnMac, card(event = "tty").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(event = "tty", kind = "proposal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(event = "tty", kind = "inquiry").resolved)
+        assertEquals(Settlement.RepliedOnComputer, card(event = "tty").settled)
+        assertEquals(Settlement.RepliedOnComputer, card(event = "tty", kind = "proposal").settled)
+        assertEquals(Settlement.RepliedOnComputer, card(event = "tty", kind = "inquiry").settled)
         // with no waiting approval either
-        val bare = rows(listOf(approvalEvent("e-6b", "ap-gone", "Edit: beds.md", "tty"))).single() as Item.Approval
-        assertEquals(Resolution.AnsweredOnMac, bare.resolved)
+        val bare = rows(listOf(approvalEvent("e-6b", "ap-gone", "Edit: beds.md", "tty"))).single() as Post.Permit
+        assertEquals(Settlement.RepliedOnComputer, bare.settled)
     }
 
     @Test fun eventResolutionTerminalIsAnUnknownWordNow() {
-        assertEquals(Resolution.Denied, card(event = "terminal").resolved)
-        assertEquals(Resolution.KeptPlanning, card(event = "terminal", kind = "proposal").resolved)
+        assertEquals(Settlement.Refused, card(event = "terminal").settled)
+        assertEquals(Settlement.KeptDrafting, card(event = "terminal", kind = "proposal").settled)
     }
 
     @Test fun otherResolutionWordsAreUnchanged() {
-        assertEquals(Resolution.AnsweredOnMac, card(event = "unknown").resolved)
-        assertEquals(Resolution.TimedOut, card(event = "timed_out").resolved)
-        assertEquals(Resolution.Allowed, card(event = "grant").resolved)
+        assertEquals(Settlement.RepliedOnComputer, card(event = "unknown").settled)
+        assertEquals(Settlement.Lapsed, card(event = "timed_out").settled)
+        assertEquals(Settlement.Granted, card(event = "grant").settled)
         // the settled permit's words, as Change 5 left them
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(by = "tty").resolved)
-        assertEquals(Resolution.TimedOut, card(by = "timed_out").resolved)
+        assertEquals(Settlement.RepliedOnComputer, card(decision = "unclear").settled)
+        assertEquals(Settlement.RepliedOnComputer, card(decision = "terminal").settled)
+        assertEquals(Settlement.RepliedOnComputer, card(by = "tty").settled)
+        assertEquals(Settlement.Lapsed, card(by = "timed_out").settled)
         // the settled permit's word still wins over the event's
-        assertEquals(Resolution.Allowed, card(decision = "grant", event = "tty").resolved)
+        assertEquals(Settlement.Granted, card(decision = "grant", event = "tty").settled)
     }
 
     @Test fun noticeToneBrokeIsTheErrorTone() {
-        assertEquals(Item.Notice("c6-1", "pump failed", Tone.Error), single(notice("c6-1", "pump failed", "broke")))
-        assertEquals(Tone.Info, (single(notice("c6-2", "pump failed", "error")) as Item.Notice).tone)
-        assertEquals(Tone.Warn, (single(notice("c6-3", "pump is slow", "alert")) as Item.Notice).tone)
-        assertEquals(Tone.Info, (single(notice("c6-4", "pump is fine", "plain")) as Item.Notice).tone)
+        assertEquals(Post.Alert("c6-1", "pump failed", Mood.Broke), single(notice("c6-1", "pump failed", "broke")))
+        assertEquals(Mood.Plain, (single(notice("c6-2", "pump failed", "error")) as Post.Alert).mood)
+        assertEquals(Mood.Alert, (single(notice("c6-3", "pump is slow", "alert")) as Post.Alert).mood)
+        assertEquals(Mood.Plain, (single(notice("c6-4", "pump is fine", "plain")) as Post.Alert).mood)
     }
 
     @Test fun commandOutputKeepsTheBrokeTone() {
-        val u = user("u-6", command = CommandRun("compact", "", "stock"))
+        val u = user("u-6", command = ShortcutCall("compact", "", "stock"))
         val r = rows(listOf(u, notice("n-6a", "could not compact", "broke", command = "u-6"), assistant("a-6", "ok"),
             notice("n-6b", "old word", "error", command = "u-6")))
         assertEquals(
-            listOf(CommandOutput("n-6a", "could not compact", Tone.Error), CommandOutput("n-6b", "old word", Tone.Info)),
-            (r[0] as Item.User).output,
+            listOf(ShortcutPrintout("n-6a", "could not compact", Mood.Broke), ShortcutPrintout("n-6b", "old word", Mood.Plain)),
+            (r[0] as Post.Mine).printout,
         )
     }
 }

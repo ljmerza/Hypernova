@@ -1,16 +1,16 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-data class Resolved(val decision: String, val by: String?)
+data class Decided(val verdict: String, val actor: String?)
 
-object Items {
+object Posts {
 
     // ---------------------------------------------------------------- small functions
 
     private val localAddresses = listOf("localhost", "127.0.0.1", "0.0.0.0", "[::1]")
     private val ownPorts = setOf(47321, 47322, 47323)
 
-    fun ports(text: String?): List<Int> {
+    fun servesOn(text: String?): List<Int> {
         if (text.isNullOrEmpty()) return emptyList()
         val found = ArrayList<Int>(3)
         var i = 0
@@ -35,7 +35,7 @@ object Items {
         return found
     }
 
-    fun shortPath(path: String, cwd: String?): String {
+    fun trimmedPath(path: String, cwd: String?): String {
         if (cwd != null && cwd.length > 1) {
             val base = cwd.trimEnd('/')
             if (base.isNotEmpty() && path.length > base.length && path.startsWith(base) && path[base.length] == '/') {
@@ -60,18 +60,18 @@ object Items {
 
     private fun verb(name: String): String = name.substringAfterLast("__")
 
-    fun change(tool: String, input: Map<String, String>, edits: List<Pair<String, String>>): List<DiffLine>? {
-        val lines: List<DiffLine> = when (tool) {
+    fun editLines(tool: String, input: Map<String, String>, edits: List<Pair<String, String>>): List<PatchLine>? {
+        val lines: List<PatchLine> = when (tool) {
             "Edit" -> {
                 val new = input["new_string"] ?: return null
-                replaced(input["old_string"] ?: "", new)
+                swapLines(input["old_string"] ?: "", new)
             }
             "MultiEdit" -> {
                 if (edits.isEmpty()) return null
-                val out = ArrayList<DiffLine>()
+                val out = ArrayList<PatchLine>()
                 edits.forEachIndexed { index, (old, new) ->
-                    if (index > 0) out.add(DiffLine('~', ""))
-                    out.addAll(replaced(old, new))
+                    if (index > 0) out.add(PatchLine('~', ""))
+                    out.addAll(swapLines(old, new))
                 }
                 out
             }
@@ -82,9 +82,9 @@ object Items {
         return lines.ifEmpty { null }
     }
 
-    private fun added(text: String): List<DiffLine> = text.trimEnd('\n').lines().map { DiffLine('+', it) }
+    private fun added(text: String): List<PatchLine> = text.trimEnd('\n').lines().map { PatchLine('+', it) }
 
-    fun replaced(old: String, new: String): List<DiffLine> {
+    fun swapLines(old: String, new: String): List<PatchLine> {
         val a = if (old.isEmpty()) emptyList() else old.lines()
         val b = if (new.isEmpty()) emptyList() else new.lines()
         val shorter = minOf(a.size, b.size)
@@ -92,22 +92,22 @@ object Items {
         while (start < shorter && a[start] == b[start]) start++
         var end = 0
         while (end < shorter - start && a[a.size - 1 - end] == b[b.size - 1 - end]) end++
-        val out = ArrayList<DiffLine>()
-        for (k in maxOf(0, start - 2) until start) out.add(DiffLine(' ', a[k]))
-        for (k in start until a.size - end) out.add(DiffLine('-', a[k]))
-        for (k in start until b.size - end) out.add(DiffLine('+', b[k]))
-        for (k in a.size - end until minOf(a.size, a.size - end + 2)) out.add(DiffLine(' ', a[k]))
+        val out = ArrayList<PatchLine>()
+        for (k in maxOf(0, start - 2) until start) out.add(PatchLine(' ', a[k]))
+        for (k in start until a.size - end) out.add(PatchLine('-', a[k]))
+        for (k in start until b.size - end) out.add(PatchLine('+', b[k]))
+        for (k in a.size - end until minOf(a.size, a.size - end + 2)) out.add(PatchLine(' ', a[k]))
         return out
     }
 
     // ---------------------------------------------------------------- cache
 
-    class Cache() {
-        internal class Entry(val event: WEvent, var row: Item?, var seen: Long)
+    class Memo() {
+        internal class Entry(val event: PostRecord, var row: Post?, var seen: Long)
 
         internal val entries = HashMap<String, Entry>()
-        internal var cwd: String? = null
-        internal var active: Boolean = true
+        internal var workFolder: String? = null
+        internal var ongoing: Boolean = true
         internal var generation = 0L
     }
 
@@ -124,65 +124,65 @@ object Items {
     private const val RUNNING = "in_flight"
     private const val FAILED = "broke"
 
-    private fun tone(word: String): Tone = when (word) {
-        "alert" -> Tone.Warn
-        "broke" -> Tone.Error // Change 6: `Event.tone` error -> broke
-        else -> Tone.Info
+    private fun tone(word: String): Mood = when (word) {
+        "alert" -> Mood.Alert
+        "broke" -> Mood.Broke // Change 6: `Event.tone` error -> broke
+        else -> Mood.Plain
     }
 
     /** Whether a row built from this event may be kept for a later call. */
-    private fun reusable(e: WEvent, active: Boolean): Boolean =
-        !(e is WEvent.Tool && e.name == "Bash" && e.status == RUNNING && active && e.durationMs == null)
+    private fun reusable(e: PostRecord, active: Boolean): Boolean =
+        !(e is PostRecord.Call && e.name == "Bash" && e.progress == RUNNING && active && e.tookMs == null)
 
     /** The row an event gives by itself, before anything that depends on its neighbours. */
-    private fun ownRow(e: WEvent, cwd: String?, now: Long, active: Boolean): Item? = when (e) {
-        is WEvent.User -> Item.User(key = e.id, text = e.text, files = e.files, command = e.command)
-        is WEvent.Assistant ->
-            if (e.text.isBlank() && !e.streaming) null
-            else Item.Assistant(e.id, e.text, e.streaming, ports(e.text))
-        is WEvent.Thinking -> Item.Thinking(e.id, e.chars)
-        is WEvent.Result -> Item.Result(e.id, e.ok, e.durationMs, e.costUsd, e.turns, e.error)
-        is WEvent.Notice -> Item.Notice(e.id, e.text, tone(e.tone), e.command, e.blocker)
-        is WEvent.Unknown -> if (e.text.isNullOrBlank()) null else Item.Notice(e.id, e.text, Tone.Info)
-        is WEvent.Tool -> when {
+    private fun ownRow(e: PostRecord, cwd: String?, now: Long, active: Boolean): Post? = when (e) {
+        is PostRecord.Mine -> Post.Mine(rowId = e.ref, content = e.content, documents = e.documents, invocation = e.slashCall)
+        is PostRecord.Reply ->
+            if (e.content.isBlank() && !e.stillComing) null
+            else Post.Reply(e.ref, e.content, e.stillComing, servesOn(e.content))
+        is PostRecord.Musing -> Post.Musing(e.ref, e.letterCount)
+        is PostRecord.RoundEnd -> Post.RoundEnd(e.ref, e.success, e.tookMs, e.dollars, e.rounds, e.trouble)
+        is PostRecord.Alert -> Post.Alert(e.ref, e.content, tone(e.mood), e.slashCall, e.holdup)
+        is PostRecord.Unrecognised -> if (e.content.isNullOrBlank()) null else Post.Alert(e.ref, e.content, Mood.Plain)
+        is PostRecord.Call -> when {
             e.name == "Bash" -> terminalRow(e, now, active)
-            e.diff != null && e.status != FAILED -> diffRow(e, e.diff, cwd)
+            e.patch != null && e.progress != FAILED -> diffRow(e, e.patch, cwd)
             else -> toolRow(e, cwd, active)
         }
-        is WEvent.Approval -> null
+        is PostRecord.Permit -> null
     }
 
-    private fun toolRow(e: WEvent.Tool, cwd: String?, active: Boolean): Item.Tool {
+    private fun toolRow(e: PostRecord.Call, cwd: String?, active: Boolean): Post.Call {
         val verb = verb(e.name)
         val server = mcpServer(e.name)
-        val failed = e.status == FAILED
-        return Item.Tool(
-            key = e.id,
-            verb = verb,
-            target = target(e, verb, server, cwd),
-            path = e.path,
-            running = e.status == RUNNING && active,
-            failed = failed,
-            error = if (failed) errorLines(e.output) else null,
-            ports = ports(e.output),
+        val failed = e.progress == FAILED
+        return Post.Call(
+            rowId = e.ref,
+            action = verb,
+            aim = target(e, verb, server, cwd),
+            location = e.location,
+            inFlight = e.progress == RUNNING && active,
+            broke = failed,
+            trouble = if (failed) errorLines(e.printout) else null,
+            servesOn = servesOn(e.printout),
             server = server,
             chart = e.chart,
         )
     }
 
-    private fun target(e: WEvent.Tool, verb: String, server: String?, cwd: String?): String {
-        if (e.path != null) return shortPath(e.path, cwd)
+    private fun target(e: PostRecord.Call, verb: String, server: String?, cwd: String?): String {
+        if (e.location != null) return trimmedPath(e.location, cwd)
         if (server != null) {
-            val s = e.summary?.trim() ?: ""
+            val s = e.gist?.trim() ?: ""
             val spelled = e.name.removePrefix("mcp__").replace("__", " · ")
             return if (s == server || s == spelled) "" else s
         }
-        val summary = e.summary
+        val summary = e.gist
         if (summary != null && summary.isNotBlank()) {
             return summary.removePrefix("${e.name}: ").removePrefix("$verb: ")
         }
         for (key in listOf("file_path", "pattern", "url", "query", "description")) {
-            e.input[key]?.let { return it }
+            e.toolArgs[key]?.let { return it }
         }
         return ""
     }
@@ -193,131 +193,131 @@ object Items {
         return lines.joinToString("\n")
     }
 
-    private fun terminalRow(e: WEvent.Tool, now: Long, active: Boolean): Item.Terminal {
-        val running = e.status == RUNNING && active
-        val stopped = e.status == RUNNING && !active
-        val output = e.output?.trimEnd()
-        return Item.Terminal(
-            key = e.id,
-            command = e.input["command"] ?: e.summary?.removePrefix("Bash: ") ?: "",
-            lines = if (output == null) emptyList() else output.lines().takeLast(MAX_TERMINAL_LINES),
-            running = running,
-            exitCode = when {
+    private fun terminalRow(e: PostRecord.Call, now: Long, active: Boolean): Post.Shell {
+        val running = e.progress == RUNNING && active
+        val stopped = e.progress == RUNNING && !active
+        val output = e.printout?.trimEnd()
+        return Post.Shell(
+            rowId = e.ref,
+            invocation = e.toolArgs["command"] ?: e.gist?.removePrefix("Bash: ") ?: "",
+            textRows = if (output == null) emptyList() else output.lines().takeLast(MAX_TERMINAL_LINES),
+            inFlight = running,
+            exitStatus = when {
                 running || stopped -> null
-                e.exitCode != null -> e.exitCode
-                e.status == FAILED -> 1
+                e.exitStatus != null -> e.exitStatus
+                e.progress == FAILED -> 1
                 else -> 0
             },
-            elapsedMs = e.durationMs ?: if (running) maxOf(0L, now - e.ts) else 0L,
-            startedAt = if (running) e.ts else null,
-            ports = ports(e.output),
-            stopped = stopped,
+            tookMs = e.tookMs ?: if (running) maxOf(0L, now - e.stamp) else 0L,
+            launchTime = if (running) e.stamp else null,
+            servesOn = servesOn(e.printout),
+            halted = stopped,
         )
     }
 
-    private fun diffRow(e: WEvent.Tool, diff: WDiff, cwd: String?): Item.Diff {
-        val lines = ArrayList<DiffLine>()
-        diff.hunks.forEachIndexed { index, hunk ->
-            if (index > 0) lines.add(DiffLine('~', ""))
-            for (line in hunk.lines) {
+    private fun diffRow(e: PostRecord.Call, diff: PatchRecord, cwd: String?): Post.Patch {
+        val lines = ArrayList<PatchLine>()
+        diff.chunks.forEachIndexed { index, hunk ->
+            if (index > 0) lines.add(PatchLine('~', ""))
+            for (line in hunk.textRows) {
                 lines.add(
                     when {
-                        line.isEmpty() -> DiffLine(' ', "")
-                        line[0] == '+' || line[0] == '-' || line[0] == ' ' -> DiffLine(line[0], line.substring(1))
-                        else -> DiffLine(' ', line)
+                        line.isEmpty() -> PatchLine(' ', "")
+                        line[0] == '+' || line[0] == '-' || line[0] == ' ' -> PatchLine(line[0], line.substring(1))
+                        else -> PatchLine(' ', line)
                     }
                 )
             }
         }
-        val shown: List<DiffLine> = if (lines.size > MAX_DIFF_LINES) {
+        val shown: List<PatchLine> = if (lines.size > MAX_DIFF_LINES) {
             lines.subList(0, MAX_DIFF_LINES).toMutableList().also {
-                it.add(DiffLine('…', (lines.size - MAX_DIFF_LINES).toString()))
+                it.add(PatchLine('…', (lines.size - MAX_DIFF_LINES).toString()))
             }
         } else lines
-        val path = diff.path.ifBlank { e.path?.takeIf { it.isNotBlank() } ?: "" }
-        return Item.Diff(
-            key = e.id,
-            file = shortPath(path, cwd),
-            added = diff.added,
-            removed = diff.removed,
-            lines = shown,
-            path = path.ifBlank { null },
-            verb = verb(e.name),
+        val path = diff.location.ifBlank { e.location?.takeIf { it.isNotBlank() } ?: "" }
+        return Post.Patch(
+            rowId = e.ref,
+            document = trimmedPath(path, cwd),
+            linesIn = diff.linesIn,
+            linesOut = diff.linesOut,
+            textRows = shown,
+            location = path.ifBlank { null },
+            action = verb(e.name),
         )
     }
 
     // ---------------------------------------------------------------- approvals
 
-    private fun kindOf(waiting: WApproval?): ApprovalKind = when (waiting?.kind) {
-        "inquiry" -> ApprovalKind.Question
-        "proposal" -> ApprovalKind.Plan
-        else -> ApprovalKind.Tool
+    private fun kindOf(waiting: PermitRecord?): PermitKind = when (waiting?.category) {
+        "inquiry" -> PermitKind.Inquiry
+        "proposal" -> PermitKind.Proposal
+        else -> PermitKind.Call
     }
 
     private fun resolution(
-        kind: ApprovalKind,
-        word: Resolved?,
-        answer: Resolution?,
+        kind: PermitKind,
+        word: Decided?,
+        answer: Settlement?,
         eventDecision: String?,
-    ): Resolution? {
+    ): Settlement? {
         if (answer != null) return answer
-        val decision = word?.decision ?: eventDecision ?: return null
-        val by = word?.by
+        val decision = word?.verdict ?: eventDecision ?: return null
+        val by = word?.actor
         // Answered on the computer: the settled permit says `terminal` or `unclear` (Change 5); the event's own
         // resolution says `tty` (Change 6) or `unknown`.
         val onComputer = if (word != null) decision == "terminal" || decision == "unclear" else decision == "tty" || decision == "unknown"
         return when {
-            decision == "closed" -> Resolution.Closed
-            decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            onComputer || by == "tty" -> Resolution.AnsweredOnMac
-            decision == "timed_out" || by == "timed_out" -> Resolution.TimedOut
+            decision == "closed" -> Settlement.Shut
+            decision == "elsewhere" -> Settlement.RepliedElsewhere
+            onComputer || by == "tty" -> Settlement.RepliedOnComputer
+            decision == "timed_out" || by == "timed_out" -> Settlement.Lapsed
             decision == "grant" || decision == "remember" -> when (kind) {
-                ApprovalKind.Question -> Resolution.Answered
-                ApprovalKind.Plan -> Resolution.PlanApproved
-                ApprovalKind.Tool -> if (decision == "remember") Resolution.AllowedAlways else Resolution.Allowed
+                PermitKind.Inquiry -> Settlement.Replied
+                PermitKind.Proposal -> Settlement.WentAhead
+                PermitKind.Call -> if (decision == "remember") Settlement.Remembered else Settlement.Granted
             }
-            else -> if (kind == ApprovalKind.Plan) Resolution.KeptPlanning else Resolution.Denied
+            else -> if (kind == PermitKind.Proposal) Settlement.KeptDrafting else Settlement.Refused
         }
     }
 
     private fun approvalRow(
         key: String,
         id: String,
-        waiting: WApproval?,
-        word: Resolved?,
-        answer: Resolution?,
+        waiting: PermitRecord?,
+        word: Decided?,
+        answer: Settlement?,
         eventDecision: String?,
         eventSummary: String?,
-    ): Item.Approval {
+    ): Post.Permit {
         val kind = kindOf(waiting)
-        val summary = waiting?.summary?.takeIf { it.isNotBlank() } ?: eventSummary ?: ""
-        val tool = waiting?.toolName
+        val summary = waiting?.gist?.takeIf { it.isNotBlank() } ?: eventSummary ?: ""
+        val tool = waiting?.function
             ?: (if (summary.contains(':')) summary.substringBefore(':') else "").ifBlank { "Tool" }
-        val detail = waiting?.input?.get("command")
+        val detail = waiting?.toolArgs?.get("command")
             ?: if (summary.startsWith("$tool: ")) summary.substring(tool.length + 2) else summary
         val agent = when {
             waiting == null -> null
-            !waiting.agentLabel.isNullOrEmpty() -> waiting.agentLabel
-            waiting.agentId != null -> ""
+            !waiting.workerCaption.isNullOrEmpty() -> waiting.workerCaption
+            waiting.workerRef != null -> ""
             else -> null
         }
-        return Item.Approval(
-            key = key,
-            tool = tool,
-            detail = detail,
-            reason = waiting?.reason ?: "",
-            resolved = resolution(kind, word, answer, eventDecision),
-            approvalId = id,
-            kind = kind,
-            canAlways = waiting?.canAlways ?: false,
-            canSession = waiting?.canSession ?: false,
-            questions = waiting?.questions ?: emptyList(),
-            plan = waiting?.plan,
-            expiresAt = waiting?.expiresAt,
-            by = word?.by,
-            partial = waiting == null,
-            agent = agent,
-            change = waiting?.let { change(it.toolName, it.input, it.edits) },
+        return Post.Permit(
+            rowId = key,
+            function = tool,
+            subline = detail,
+            cause = waiting?.cause ?: "",
+            settled = resolution(kind, word, answer, eventDecision),
+            permitId = id,
+            category = kind,
+            canRemember = waiting?.canRemember ?: false,
+            canForChat = waiting?.canForChat ?: false,
+            inquiries = waiting?.inquiries ?: emptyList(),
+            proposal = waiting?.proposal,
+            lapseTime = waiting?.lapseTime,
+            actor = word?.actor,
+            incomplete = waiting == null,
+            worker = agent,
+            editLines = waiting?.let { editLines(it.function, it.toolArgs, it.changePairs) },
             autoDeny = waiting?.autoDeny ?: false,
             alwaysRules = waiting?.alwaysRules ?: emptyList(),
             alwaysScope = waiting?.alwaysScope,
@@ -328,100 +328,100 @@ object Items {
     // ---------------------------------------------------------------- hiding
 
     /** Indices of running tool events that a waiting main-agent approval stands in for. */
-    private fun hiddenTools(events: List<WEvent>, waiting: List<WApproval>): Set<Int> {
-        val mainAgent = waiting.filter { it.agentId == null }
+    private fun hiddenTools(events: List<PostRecord>, waiting: List<PermitRecord>): Set<Int> {
+        val mainAgent = waiting.filter { it.workerRef == null }
         if (mainAgent.isEmpty()) return emptySet()
-        val names = mainAgent.mapTo(HashSet()) { it.toolName }
+        val names = mainAgent.mapTo(HashSet()) { it.function }
 
         class Last { var any = -1; var bare = -1; val byCommand = HashMap<String, Int>() }
         val last = HashMap<String, Last>()
         events.forEachIndexed { index, e ->
-            if (e is WEvent.Tool && e.status == RUNNING && e.name in names) {
+            if (e is PostRecord.Call && e.progress == RUNNING && e.name in names) {
                 val l = last.getOrPut(e.name) { Last() }
                 l.any = index
-                val command = e.input["command"]
+                val command = e.toolArgs["command"]
                 if (command == null) l.bare = index else l.byCommand[command] = index
             }
         }
         val hidden = HashSet<Int>()
         for (a in mainAgent) {
-            val l = last[a.toolName] ?: continue
-            val command = a.input["command"]
+            val l = last[a.function] ?: continue
+            val command = a.toolArgs["command"]
             val index = if (command == null) l.any else maxOf(l.bare, l.byCommand[command] ?: -1)
             if (index >= 0) hidden.add(index)
         }
         return hidden
     }
 
-    // ---------------------------------------------------------------- build
+    // ---------------------------------------------------------------- assemble
 
-    fun build(
-        events: List<WEvent>,
-        approvals: Map<String, WApproval>,
-        resolved: Map<String, Resolved>,
-        answered: Map<String, Resolution>,
+    fun assemble(
+        events: List<PostRecord>,
+        approvals: Map<String, PermitRecord>,
+        resolved: Map<String, Decided>,
+        answered: Map<String, Settlement>,
         sessionId: String,
         cwd: String?,
         now: Long,
         settled: Boolean = false,
-        cache: Cache? = null,
+        cache: Memo? = null,
         active: Boolean = true,
-        board: AgentBoard = AgentBoard.Empty,
+        board: WorkerBoard = WorkerBoard.Nothing,
         orphans: Boolean = true,
-    ): List<Item> {
+    ): List<Post> {
         if (cache != null) {
-            if (cache.cwd != cwd || cache.active != active) {
+            if (cache.workFolder != cwd || cache.ongoing != active) {
                 cache.entries.clear()
-                cache.cwd = cwd
-                cache.active = active
+                cache.workFolder = cwd
+                cache.ongoing = active
             }
             cache.generation++
         }
 
-        val waiting = ArrayList<WApproval>()
+        val waiting = ArrayList<PermitRecord>()
         for ((id, a) in approvals) {
-            if (a.sessionId == sessionId && id !in resolved && id !in answered) waiting.add(a)
+            if (a.chatRef == sessionId && id !in resolved && id !in answered) waiting.add(a)
         }
         val hidden = hiddenTools(events, waiting)
-        val asking: Set<String> = waiting.mapNotNullTo(HashSet()) { it.agentId }
+        val asking: Set<String> = waiting.mapNotNullTo(HashSet()) { it.workerRef }
 
         // Command output belongs to the user row it names.
         val userIds = HashSet<String>()
-        for (e in events) if (e is WEvent.User) userIds.add(e.id)
-        val outputs = HashMap<String, MutableList<CommandOutput>>()
+        for (e in events) if (e is PostRecord.Mine) userIds.add(e.ref)
+        val outputs = HashMap<String, MutableList<ShortcutPrintout>>()
         for (e in events) {
-            if (e is WEvent.Notice && e.command != null && e.command in userIds) {
-                outputs.getOrPut(e.command) { ArrayList() }.add(CommandOutput(e.id, e.text, tone(e.tone)))
+            if (e is PostRecord.Alert && e.slashCall != null && e.slashCall in userIds) {
+                outputs.getOrPut(e.slashCall) { ArrayList() }.add(ShortcutPrintout(e.ref, e.content, tone(e.mood)))
             }
         }
 
-        val useBoard = !board.isEmpty()
+        val useBoard = !board.bare()
         val placedAgents = HashSet<String>()
         val placedWorkflows = HashSet<String>()
         val approvalEvents = HashSet<String>()
 
-        val rows = ArrayList<Item>(events.size + 8)
-        val waitingRows = ArrayList<Item>()
+        val rows = ArrayList<Post>(events.size + 8)
+        val waitingRows = ArrayList<Post>()
 
         events.forEachIndexed { index, e ->
             when {
-                e is WEvent.Approval -> {
-                    approvalEvents.add(e.approvalId)
-                    val id = e.approvalId
+                e is PostRecord.Permit -> {
+                    approvalEvents.add(e.permitRef)
+                    val id = e.permitRef
                     val waitingOne = approvals[id]
                     val word = resolved[id]
                     val answer = answered[id]
-                    var decision = e.resolution
+                    var decision = e.settledAs
                     if (decision == null && waitingOne == null && word == null && answer == null &&
-                        settled && now - e.ts > UNSEEN_CLOSE_MS
+                        settled && now - e.stamp > UNSEEN_CLOSE_MS
                     ) decision = "closed"
-                    val row = approvalRow(e.id, id, waitingOne, word, answer, decision, e.summary)
-                    if (row.resolved == null) waitingRows.add(row) else rows.add(row)
+                    val row = approvalRow(e.ref, id, waitingOne, word, answer, decision, e.gist)
+                    if (row.settled == null) waitingRows.add(row) else rows.add(row)
                 }
-                e is WEvent.Notice && e.command != null && e.command in userIds -> Unit
-                e is WEvent.Tool && index in hidden -> Unit
+                e is PostRecord.Alert && e.slashCall != null && e.slashCall in userIds -> Unit
+                e is PostRecord.Call && index in hidden -> Unit
                 else -> {
-                    val card = if (useBoard && e is WEvent.Tool) helperCard(e, board, asking, placedAgents, placedWorkflows) else null
+                    val card = if (useBoard && e is PostRecord.Call) helperCard(e, board, asking, placedAgents, placedWorkflows) else null
                     val row = card ?: withNeighbours(cachedRow(e, cache, cwd, now, active), events, index, outputs, active, cache)
                     if (row != null) rows.add(row)
                 }
@@ -429,23 +429,23 @@ object Items {
         }
 
         if (useBoard && orphans) {
-            board.agents.values
+            board.workers.values
                 .filter {
-                    it.status == RUNNING && it.id !in placedAgents && it.parentAgentId == null && it.workflowId == null &&
-                        !(it.toolUseId == null && now - it.startedAt < NEW_AGENT_MS)
+                    it.progress == RUNNING && it.ref !in placedAgents && it.parentWorkerRef == null && it.pipelineRef == null &&
+                        !(it.callRef == null && now - it.launchTime < NEW_AGENT_MS)
                 }
-                .sortedBy { it.startedAt }
-                .forEach { rows.add(Item.AgentCard("agent:${it.id}", it.view(it.id in asking), board.nested(it.id, asking))) }
-            board.workflows.values
-                .filter { it.status == RUNNING && it.id !in placedWorkflows }
-                .sortedBy { it.startedAt }
-                .forEach { rows.add(Item.WorkflowCard("workflow:${it.id}", board.workflowView(it, asking))) }
+                .sortedBy { it.launchTime }
+                .forEach { rows.add(Post.WorkerCard("agent:${it.ref}", it.shown(it.ref in asking), board.under(it.ref, asking))) }
+            board.pipelines.values
+                .filter { it.progress == RUNNING && it.ref !in placedWorkflows }
+                .sortedBy { it.launchTime }
+                .forEach { rows.add(Post.PipelineCard("workflow:${it.ref}", board.pipelineView(it, asking))) }
         }
 
         rows.addAll(waitingRows)
 
         for ((id, a) in approvals) {
-            if (a.sessionId != sessionId || id in approvalEvents) continue
+            if (a.chatRef != sessionId || id in approvalEvents) continue
             rows.add(approvalRow("approval-$id", id, a, resolved[id], answered[id], null, null))
         }
 
@@ -454,70 +454,70 @@ object Items {
     }
 
     private fun helperCard(
-        e: WEvent.Tool,
-        board: AgentBoard,
+        e: PostRecord.Call,
+        board: WorkerBoard,
         asking: Set<String>,
         placedAgents: MutableSet<String>,
         placedWorkflows: MutableSet<String>,
-    ): Item? {
-        val call = e.toolUseId ?: e.id
+    ): Post? {
+        val call = e.callRef ?: e.ref
         if (e.name == "Agent" || e.name == "Task") {
-            val agent = board.byCall[call] ?: return null
-            placedAgents.add(agent.id)
-            return Item.AgentCard(e.id, agent.view(agent.id in asking), board.nested(agent.id, asking))
+            val agent = board.perCall[call] ?: return null
+            placedAgents.add(agent.ref)
+            return Post.WorkerCard(e.ref, agent.shown(agent.ref in asking), board.under(agent.ref, asking))
         }
         if (e.name == "Workflow") {
-            val workflow = board.workflowByCall[call] ?: return null
-            placedWorkflows.add(workflow.id)
-            return Item.WorkflowCard(e.id, board.workflowView(workflow, asking))
+            val workflow = board.pipelinePerCall[call] ?: return null
+            placedWorkflows.add(workflow.ref)
+            return Post.PipelineCard(e.ref, board.pipelineView(workflow, asking))
         }
         return null
     }
 
-    private fun cachedRow(e: WEvent, cache: Cache?, cwd: String?, now: Long, active: Boolean): Item? {
+    private fun cachedRow(e: PostRecord, cache: Memo?, cwd: String?, now: Long, active: Boolean): Post? {
         if (cache == null) return ownRow(e, cwd, now, active)
-        val entry = cache.entries[e.id]
+        val entry = cache.entries[e.ref]
         if (entry != null && entry.event === e) {
             entry.seen = cache.generation
             return entry.row
         }
         val row = ownRow(e, cwd, now, active)
-        if (reusable(e, active)) cache.entries[e.id] = Cache.Entry(e, row, cache.generation)
-        else if (entry != null) cache.entries.remove(e.id)
+        if (reusable(e, active)) cache.entries[e.ref] = Memo.Entry(e, row, cache.generation)
+        else if (entry != null) cache.entries.remove(e.ref)
         return row
     }
 
     /** Applies what a row takes from the events around it, copying only when that changes something. */
     private fun withNeighbours(
-        row: Item?,
-        events: List<WEvent>,
+        row: Post?,
+        events: List<PostRecord>,
         index: Int,
-        outputs: Map<String, List<CommandOutput>>,
+        outputs: Map<String, List<ShortcutPrintout>>,
         active: Boolean,
-        cache: Cache?,
-    ): Item? {
+        cache: Memo?,
+    ): Post? {
         val updated = when (row) {
-            is Item.Thinking -> {
+            is Post.Musing -> {
                 val e = events[index]
                 val ongoing = active && index == events.lastIndex
                 val before = if (index > 0) events[index - 1] else null
-                val took = if (before is WEvent.User) (e.ts - before.ts).takeIf { it in THINK_MIN_MS..THINK_MAX_MS } else null
-                if (row.ongoing == ongoing && row.tookMs == took) row else row.copy(ongoing = ongoing, tookMs = took)
+                val took = if (before is PostRecord.Mine) (e.stamp - before.stamp).takeIf { it in THINK_MIN_MS..THINK_MAX_MS } else null
+                if (row.stillGoing == ongoing && row.spentMs == took) row else row.copy(stillGoing = ongoing, spentMs = took)
             }
-            is Item.User -> {
-                val output = outputs[row.key] ?: emptyList()
-                if (row.output == output) row else row.copy(output = output)
+            is Post.Mine -> {
+                val output = outputs[row.rowId] ?: emptyList()
+                if (row.printout == output) row else row.copy(printout = output)
             }
             else -> return row
         }
         if (updated !== row && cache != null) {
-            val entry = cache.entries[events[index].id]
+            val entry = cache.entries[events[index].ref]
             if (entry != null && entry.event === events[index]) entry.row = updated
         }
         return updated
     }
 
-    private fun trim(cache: Cache, eventCount: Int) {
+    private fun trim(cache: Memo, eventCount: Int) {
         if (cache.entries.size <= 2 * eventCount + 64) return
         val now = cache.generation
         cache.entries.values.removeAll { it.seen != now }
