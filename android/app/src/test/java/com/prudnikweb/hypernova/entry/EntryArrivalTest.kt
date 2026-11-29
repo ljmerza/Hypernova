@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.entry
 
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.PairLinks
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.EnrolUrls
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.entry.ArrivalStep.ClearPendingServer
 import com.prudnikweb.hypernova.entry.ArrivalStep.HandOverShare
 import com.prudnikweb.hypernova.entry.ArrivalStep.OfferLink
@@ -19,10 +19,10 @@ import org.junit.Test
 
 class EntryArrivalTest {
     private val pairUri = "hypernova://pair?host=z2&code=1234"
-    private val update = AppUpdate("2.0", 20, "https://z2/app.apk")
+    private val update = AppOffer("2.0", 20, "https://z2/app.apk")
 
     /** Only [pairUri] is a pairing link here (the host's stand-in knows none). */
-    private val kinds: (String?) -> PairLinks.Kind? = { if (it == pairUri) PairLinks.Kind.Pair else null }
+    private val kinds: (String?) -> EnrolUrls.Sort? = { if (it == pairUri) EnrolUrls.Sort.Enrol else null }
 
     private fun command(action: String?, session: String? = null, server: String? = null, data: String? = null, view: Boolean = false) =
         IntentForm(action = action, dataString = data, isView = view, fromHistory = false, isCommand = true, session = session, server = server)
@@ -31,7 +31,7 @@ class EntryArrivalTest {
         intent: IntentForm,
         all: Boolean = false,
         share: Boolean = false,
-        offer: AppUpdate? = null,
+        offer: AppOffer? = null,
     ): ArrivalPlan = Arrival.plan(intent, allServers = all, sharedOwns = { share }, updateOffer = { offer }, linkKind = kinds)
 
     // Outside intents
@@ -228,12 +228,12 @@ class EntryArrivalTest {
 
     @Test
     fun anOldUpdateIsCleanedUpOnlyWhenNoneIsUnderWay() {
-        assertTrue(Arrival.cleansUpOldUpdate(UpdateState.Idle))
-        // Every state but Idle means an update is under way: no clean-up.
-        assertFalse(Arrival.cleansUpOldUpdate(UpdateState.NeedsPermission(42)))
-        assertFalse(Arrival.cleansUpOldUpdate(UpdateState.Downloading(42, 1024L, 4096L)))
-        assertFalse(Arrival.cleansUpOldUpdate(UpdateState.Checking(42)))
-        assertFalse(Arrival.cleansUpOldUpdate(UpdateState.Confirming(42, shown = false)))
-        assertFalse(Arrival.cleansUpOldUpdate(UpdateState.Confirming(42, shown = true)))
+        assertTrue(Arrival.cleansUpOldUpdate(UpgradeState.Quiet))
+        // Every state but Quiet means an update is under way: no clean-up.
+        assertFalse(Arrival.cleansUpOldUpdate(UpgradeState.AwaitingLeave(42)))
+        assertFalse(Arrival.cleansUpOldUpdate(UpgradeState.Fetching(42, 1024L, 4096L)))
+        assertFalse(Arrival.cleansUpOldUpdate(UpgradeState.Verifying(42)))
+        assertFalse(Arrival.cleansUpOldUpdate(UpgradeState.AskingOwner(42, onScreen = false)))
+        assertFalse(Arrival.cleansUpOldUpdate(UpgradeState.AskingOwner(42, onScreen = true)))
     }
 }

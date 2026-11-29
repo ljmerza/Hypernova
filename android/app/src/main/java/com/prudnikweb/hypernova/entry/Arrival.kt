@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.entry
 
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.PairLinks
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.EnrolUrls
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /**
  * A plain form of an arriving intent: only what the rules read.
@@ -33,10 +33,10 @@ sealed interface ArrivalStep {
     data class OfferLink(val text: String?) : ArrivalStep
     /** `vm.pendingOpen = session`. */
     data class OpenSession(val session: String?) : ArrivalStep
-    /** `ShareLaunch.handle(intent)`. */
+    /** `ShareStart.handle(intent)`. */
     data object HandOverShare : ArrivalStep
-    /** `AppUpdater.start(context, update)`. */
-    data class StartUpdate(val update: AppUpdate) : ArrivalStep
+    /** `AppUpgrader.start(context, update)`. */
+    data class StartUpdate(val update: AppOffer) : ArrivalStep
     /** `vm.openServerSettings(server)`. */
     data class OpenServerSettings(val server: String?) : ArrivalStep
 }
@@ -49,18 +49,18 @@ object Arrival {
     private val NOTHING = ArrivalPlan(emptyList(), consumed = false)
 
     /**
-     * The plan for [intent]. [sharedOwns] (`ShareLaunch.owns`) and [updateOffer] (`Core.live?.appUpdate`) are asked
-     * only when the rules reach them; [linkKind] reads pairing links ([PairLinks.kind]).
+     * The plan for [intent]. [sharedOwns] (`ShareStart.owns`) and [updateOffer] (`Kernel.running?.appUpgrade`) are asked
+     * only when the rules reach them; [linkKind] reads pairing links ([EnrolUrls.sortOf]).
      */
     fun plan(
         intent: IntentForm,
         allServers: Boolean,
         sharedOwns: () -> Boolean,
-        updateOffer: () -> AppUpdate?,
-        linkKind: (String?) -> PairLinks.Kind? = PairLinks::kind,
+        updateOffer: () -> AppOffer?,
+        linkKind: (String?) -> EnrolUrls.Sort? = EnrolUrls::sortOf,
     ): ArrivalPlan {
         if (intent.fromHistory) return NOTHING
-        val link = intent.isView && linkKind(intent.dataString) == PairLinks.Kind.Pair
+        val link = intent.isView && linkKind(intent.dataString) == EnrolUrls.Sort.Enrol
         val steps = mutableListOf<ArrivalStep>()
 
         // First, the computer it's for: commands only, and a pairing link chooses nothing but its question.
@@ -97,5 +97,5 @@ object Arrival {
         intent.copy(action = mainAction, dataString = null, isView = false, session = null, server = null)
 
     /** At the first creation, whatever an earlier run's update left is cleaned up only when no update is under way. */
-    fun cleansUpOldUpdate(state: UpdateState): Boolean = state == UpdateState.Idle
+    fun cleansUpOldUpdate(state: UpgradeState): Boolean = state == UpgradeState.Quiet
 }
