@@ -87,7 +87,7 @@ class AwtTray(private val log: Log, private val image: () -> Image) : AlertSurfa
 }
 
 /**
- * The data layer's [Alerter] on a desktop. [LiveHub][com.prudnikweb.hypernova.data.LiveHub] decides when to call it:
+ * The data layer's [Alerter] on a desktop. [NetStation][com.prudnikweb.hypernova.data.NetStation] decides when to call it:
  * only with the window not in front or for a server not on screen, an agent's ask only once it has waited, and each
  * approval once ([Kernel.markInView] follows the focus for this: Main.kt). Then this takes the owner's switches
  * ([NotificationPrefsStore], off nowhere yet on a desktop) and keeps to what needs input: approvals, questions, plans,

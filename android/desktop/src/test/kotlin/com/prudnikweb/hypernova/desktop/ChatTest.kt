@@ -483,7 +483,7 @@ class ConversationTest {
         type("half a thought")
         inPane(Ui.desk_pane_phone_only.text()).assertExists()
         d.push(msg("chat.changed") { put("chat", ended("s1", name)) })
-        until("it ended") { Kernel.running?.chat("s1")?.stage == com.prudnikweb.hypernova.data.Phase.Over }
+        until("it ended") { Kernel.running?.chat("s1")?.stage == com.prudnikweb.hypernova.data.ChatStage.Over }
         waitForIdle()
         inChat("Still reading this").assertIsDisplayed()
         onNode(hasTestTag(BOX_TAG) and hasText("half a thought")).assertExists()

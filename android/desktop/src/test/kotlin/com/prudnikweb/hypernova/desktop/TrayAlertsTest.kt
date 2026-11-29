@@ -195,7 +195,7 @@ class TrayAlertsTest {
     @Test fun anotherServersRequestSaysWhereItsFromAndIsItsOwn() {
         val tray = StandTray()
         val n = notifier(tray) { if (it == "other") "juniper" else null }
-        val a = com.prudnikweb.hypernova.data.WApproval(
+        val a = com.prudnikweb.hypernova.data.PermitRecord(
             ref = "a1", chatRef = "s1", madeTime = 1, lapseTime = null, category = "call", function = "Bash", gist = "Bash: ls",
             toolArgs = mapOf("command" to "ls"), cause = null, canRemember = false, inquiries = emptyList(), proposal = null,
         )

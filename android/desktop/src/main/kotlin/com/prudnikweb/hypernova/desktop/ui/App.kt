@@ -42,7 +42,7 @@ import androidx.compose.runtime.getValue
 @Composable
 fun App(shell: Shell, reduced: Boolean = false) {
     val opener = remember(shell) { deskOpener(shell) }
-    var asking by remember { androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.Confirm?>(null) }
+    var asking by remember { androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.AreYouSure?>(null) }
     AtlasTheme(reduced) {
         CompositionLocalProvider(com.prudnikweb.hypernova.ui.LocalConfirm provides { asking = it }, LocalToast provides shell::say, com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(shell) { com.prudnikweb.hypernova.ui.components.ToastNow({ shell.toast }, shell::dismissToast) }, LocalOpener provides opener, LocalAppScope provides Kernel.jobs, LocalShell provides shell) {
         asking?.let { c ->

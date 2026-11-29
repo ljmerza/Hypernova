@@ -61,7 +61,7 @@ class WordsTest {
         assertEquals("run it and paste the link.", DesktopStrings.forDesktop("run it and scan the code."))
         assertEquals("and paste the new link.", DesktopStrings.forDesktop("and scan the new code."))
         // What the offline card and the pairing screen can say, on a server's words.
-        val server = HostWords.wordedFor(DesktopStrings, com.prudnikweb.hypernova.data.Mac.LINUX)
+        val server = HostWords.wordedFor(DesktopStrings, com.prudnikweb.hypernova.data.Computer.LINUX)
         for (p in Issue.entries) {
             val words = issueText(server, p)
             assertFalse("$p: $words", Regex("""\b[Pp]hone\b""").containsMatchIn(words))

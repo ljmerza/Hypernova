@@ -462,5 +462,5 @@ enum class Ui {
     fun format(vararg args: Any?): String = String.format(DesktopStrings.locale, text(), *args)
 
     private fun words(text: String): String =
-        if (HostWords.os == com.prudnikweb.hypernova.data.Mac.LINUX) HostWords.swap(text) else text
+        if (HostWords.os == com.prudnikweb.hypernova.data.Computer.LINUX) HostWords.swap(text) else text
 }

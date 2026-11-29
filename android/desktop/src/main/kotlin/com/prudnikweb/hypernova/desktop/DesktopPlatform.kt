@@ -42,7 +42,7 @@ object DesktopAppInfo : AppInfo {
         Properties().apply { DesktopAppInfo::class.java.classLoader.getResourceAsStream("desktop/build.properties")?.use { load(it) } }
     }
     /**
-     * As high as it goes: a server offers the phone's APK with the APK's own number ([com.prudnikweb.hypernova.data.LiveHub.appUpdate]),
+     * As high as it goes: a server offers the phone's APK with the APK's own number ([com.prudnikweb.hypernova.data.NetStation.appUpgrade]),
      * and that's no update for this app, which has no updates yet.
      */
     override val versionCode: Int = Int.MAX_VALUE

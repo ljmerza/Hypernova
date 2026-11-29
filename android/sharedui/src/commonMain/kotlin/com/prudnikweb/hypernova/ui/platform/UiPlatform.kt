@@ -168,7 +168,7 @@ interface UiOverlays {
     @Composable fun Window(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit)
 }
 
-/** What one system's picked files are, for [com.prudnikweb.hypernova.ui.session.AttachState]: a content:// address on the phone, a file on a computer. */
+/** What one system's picked files are, for [com.prudnikweb.hypernova.ui.session.EncloseState]: a content:// address on the phone, a file on a computer. */
 interface AttachSource {
     /** Its name, and its size (-1 when unknown). */
     fun nameAndSize(source: Any): Pair<String, Long>

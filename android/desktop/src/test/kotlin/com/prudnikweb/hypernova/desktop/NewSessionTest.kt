@@ -535,7 +535,7 @@ class NewSessionTest {
         write("Words")
         d.down = true
         d.closeSocket()
-        until("away", timeoutMs = 90_000) { Kernel.running?.reach?.condition != com.prudnikweb.hypernova.data.LinkState.Open }
+        until("away", timeoutMs = 90_000) { Kernel.running?.reach?.condition != com.prudnikweb.hypernova.data.ReachState.Open }
         waitForIdle()
         inPane(Ui.start_mac_away.text()).assertExists()
         inPane(Ui.start.text()).assertIsNotEnabled()

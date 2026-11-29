@@ -202,7 +202,7 @@ class CardsTest {
         assertFalse(rowHasChip(session(ChatState.Resting), null))
         assertTrue(rowHasChip(session(ChatState.Resting, phase = ChatStage.Over), null))
         assertTrue(rowHasChip(session(ChatState.Resting, phase = ChatStage.Broke), null))
-        assertTrue(rowHasChip(session(ChatState.Resting), com.prudnikweb.hypernova.data.Blocked("limit", "Limit reached")))
+        assertTrue(rowHasChip(session(ChatState.Resting), com.prudnikweb.hypernova.data.HoldUp("limit", "Limit reached")))
     }
 
     private fun fact(facts: List<Fact>, label: Ui) = facts.firstOrNull { it.label == label.text() }?.value

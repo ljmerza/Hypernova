@@ -38,7 +38,7 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 
 /**
- * The pairing screen through the real pairing: the phone's [com.prudnikweb.hypernova.data.Pairer], the real pin and
+ * The pairing screen through the real pairing: the phone's [com.prudnikweb.hypernova.data.Enroller], the real pin and
  * real mutual TLS on loopback, with this platform's key and files. Only what's on the other side is scripted.
  */
 @OptIn(ExperimentalTestApi::class)
