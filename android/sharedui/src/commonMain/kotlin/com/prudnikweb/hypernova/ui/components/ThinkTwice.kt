@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.Incident
+import com.prudnikweb.hypernova.data.Fault
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.console.body
@@ -43,11 +43,11 @@ fun needsThinkTwice(mode: String): Boolean = mode == AutoMode || mode == BypassM
  * using [mode] anyway ([onGoOn]). Bypass (`"bypassPermissions"`) is warned of in red; anything else is treated as Auto.
  */
 @Composable
-fun ThinkTwiceCard(mode: String, incident: Incident, onKeep: () -> Unit, onGoOn: () -> Unit) {
+fun ThinkTwiceCard(mode: String, incident: Fault, onKeep: () -> Unit, onGoOn: () -> Unit) {
     val bypass = mode == BypassMode
     PopupDialog(
         onDismiss = onKeep,
-        title = incident.headline,
+        title = incident.heading,
         primary = DialogButton(stringResource(Str.think_keep), onKeep, PillKind.Primary),
         eyebrow = stringResource(if (bypass) Str.think_kicker_bypass else Str.think_kicker_auto),
         line = stringResource(Str.think_ai_mistakes),
@@ -62,21 +62,21 @@ fun ThinkTwiceCard(mode: String, incident: Incident, onKeep: () -> Unit, onGoOn:
 
 /** The card's "Why it matters": the story, where and when, and the way to the published report. */
 @Composable
-private fun IncidentStory(incident: Incident) {
+private fun IncidentStory(incident: Fault) {
     val look = kitLook()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BasicText(incident.what, style = look.body.copy(color = look.muted))
+        BasicText(incident.happened, style = look.body.copy(color = look.muted))
         FactsFlow {
-            QuietFact(Glyph.Terminal, incident.tool, look)
-            QuietFact(Glyph.Clock, incident.month(), look)
+            QuietFact(Glyph.Terminal, incident.product, look)
+            QuietFact(Glyph.Clock, incident.period(), look)
         }
-        val source = incident.sources.firstOrNull()
+        val source = incident.links.firstOrNull()
         if (source != null) {
             val browser = SharedUi.platform.device.browser()
-            val described = stringResource(Str.think_story_desc, source.title)
+            val described = stringResource(Str.think_story_desc, source.heading)
             Button(
                 text = stringResource(Str.think_story),
-                onClick = { browser.open(source.url) {} },
+                onClick = { browser.open(source.link) {} },
                 modifier = Modifier.semantics { contentDescription = described },
                 kind = ButtonKind.Quiet,
                 glyph = Glyph.Globe,
@@ -149,7 +149,7 @@ fun ModePicker(mode: String, onChange: (String) -> Unit, modifier: Modifier = Mo
                     needsThinkTwice(picked) && picked != mode -> {
                         val case = incidents.next()
                         when {
-                            case != null -> { asking = picked; caseId = case.id }
+                            case != null -> { asking = picked; caseId = case.ref }
                             picked == AutoMode -> onChange(AutoMode)
                             else -> Unit // Bypass never goes ahead without the card.
                         }
