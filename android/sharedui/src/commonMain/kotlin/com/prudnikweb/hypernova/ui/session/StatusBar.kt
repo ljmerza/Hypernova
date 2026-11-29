@@ -74,17 +74,17 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
-import com.prudnikweb.hypernova.data.AgentState
-import com.prudnikweb.hypernova.data.AgentView
-import com.prudnikweb.hypernova.data.ChatRepo
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.WorkerState
+import com.prudnikweb.hypernova.data.WorkerView
+import com.prudnikweb.hypernova.data.ChatCalls
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.data.Todo
-import com.prudnikweb.hypernova.data.TodoStatus
+import com.prudnikweb.hypernova.data.Task
+import com.prudnikweb.hypernova.data.TaskStatus
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.ui.components.Card
@@ -178,14 +178,14 @@ internal class StatusBarState(
  */
 @Composable
 internal fun rememberStatusBar(
-    hub: Hub, session: Session, items: List<Item>, sending: Boolean, away: String? = null,
-    todosOf: suspend (String) -> Result<List<Todo>> = ChatRepo::todos,
+    hub: Station, session: Chat, items: List<Post>, sending: Boolean, away: String? = null,
+    todosOf: suspend (String) -> Result<List<Task>> = ChatCalls::tasks,
 ): StatusBarState {
     val res = wordsNow()
-    val todos = rememberTodos(session.id, items, todosOf)
-    val input = wpGather(res, session, items, sending, todos, hub.agents(session.id))
+    val todos = rememberTodos(session.ref, items, todosOf)
+    val input = wpGather(res, session, items, sending, todos, hub.workers(session.ref))
     val status = wpStatusOf(res, input)
-    val memory = remember(session.id) { WpBarMemory() }
+    val memory = remember(session.ref) { WpBarMemory() }
 
     // An error folds by itself after 30 seconds unless kept; out of error, both reset.
     val inError = status.shown && status.tone == WpTone.Error
@@ -202,11 +202,11 @@ internal fun rememberStatusBar(
     // Leaving the chat folds it, unless the screen is only being rebuilt.
     val recreating = SharedUi.platform.device.recreating()
     val stillRecreating by rememberUpdatedState(recreating)
-    DisposableEffect(session.id) {
-        val id = session.id
+    DisposableEffect(session.ref) {
+        val id = session.ref
         onDispose { if (!stillRecreating()) wpOpenSessions.remove(id) }
     }
-    return StatusBarState(session.id, input, status, away, memory)
+    return StatusBarState(session.ref, input, status, away, memory)
 }
 
 /** The last state the panel showed, so it keeps saying it while it leaves. */
@@ -217,7 +217,7 @@ private class WpShown(var bar: StatusBarState? = null)
  * far, Stop, and a tap to open more. It appears and leaves animated, keeping what it last said while it leaves.
  */
 @Composable
-internal fun ChatStatusBar(hub: Hub, session: Session, bar: StatusBarState, modifier: Modifier = Modifier) {
+internal fun ChatStatusBar(hub: Station, session: Chat, bar: StatusBarState, modifier: Modifier = Modifier) {
     val last = remember { WpShown() }
     if (bar.visible) last.bar = bar
     val drawn = last.bar ?: bar
@@ -256,7 +256,7 @@ internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modif
 // The panel
 
 @Composable
-private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
+private fun WpPanel(hub: Station, session: Chat, bar: StatusBarState) {
     val look = kitLook()
     val res = wordsNow()
     val input = bar.wpInput
@@ -289,7 +289,7 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
     val tone by animateColorAsState(toneColour, tween(300), label = "tone")
 
     // Stop: one tap interrupts; Stopping… until the turn stops working or 3 seconds pass.
-    var stopping by remember(session.id) { mutableStateOf(false) }
+    var stopping by remember(session.ref) { mutableStateOf(false) }
     val canStop = status.stop && away == null
     LaunchedEffect(stopping, canStop) {
         if (!canStop) stopping = false
@@ -322,7 +322,7 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
                     onStop = {
                         if (!stopping) {
                             stopping = true
-                            hub.interrupt(session.id)
+                            hub.halt(session.ref)
                         }
                     },
                 )
@@ -410,7 +410,7 @@ private fun WpText(
 
 @Composable
 private fun WpHeadLine(
-    look: ConsoleLook, res: Strings, session: Session, bar: StatusBarState, kind: WpOpen, open: Boolean, tone: Color,
+    look: ConsoleLook, res: Strings, session: Chat, bar: StatusBarState, kind: WpOpen, open: Boolean, tone: Color,
     says: String, time: String, sentence: String, working: Boolean, canStop: Boolean, stopping: Boolean, onStop: () -> Unit,
 ) {
     val input = bar.wpInput
@@ -510,7 +510,7 @@ private fun WpStop(look: ConsoleLook, words: String, heard: String, enabled: Boo
 
 @Composable
 private fun WpOpened(
-    look: ConsoleLook, res: Strings, session: Session, input: WpInput, status: WpStatus, kind: WpOpen,
+    look: ConsoleLook, res: Strings, session: Chat, input: WpInput, status: WpStatus, kind: WpOpen,
     details: WpDetails?, now: Long, appearedAt: Long?,
 ) {
     val todos = input.todos
@@ -535,12 +535,12 @@ private fun WpOpened(
                 val agents = wpWorkflowAgents(wf)
                 val base = if (details != null) 1 else 0
                 val list = rememberLazyListState()
-                val newest = agents.withIndex().filter { it.value.running }.maxByOrNull { it.value.startedAt }
-                WpFollow(list, newest?.let { it.value.id to base + it.index } ?: wpActiveTodo(todos)?.let { (id, i) -> id to base + agents.size + 1 + i })
+                val newest = agents.withIndex().filter { it.value.inFlight }.maxByOrNull { it.value.launchTime }
+                WpFollow(list, newest?.let { it.value.ref to base + it.index } ?: wpActiveTodo(todos)?.let { (id, i) -> id to base + agents.size + 1 + i })
                 LazyColumn(Modifier.fillMaxWidth().panelViewport(list), state = list) {
                     if (details != null) item(key = "details") { WpDetailsRow(look, res, details) }
                     agents.forEachIndexed { i, a ->
-                        item(key = "wf-agent-$i-" + a.id) { WpWorkflowAgentRow(look, res, a, a.id in input.askingIds) }
+                        item(key = "wf-agent-$i-" + a.ref) { WpWorkflowAgentRow(look, res, a, a.ref in input.askingIds) }
                     }
                     wpTodoSection(look, res, todos)
                 }
@@ -566,9 +566,9 @@ private fun WpOpened(
 }
 
 /** The to-do being done and its place in the list. */
-private fun wpActiveTodo(todos: List<Todo>): Pair<String, Int>? {
-    val i = todos.indexOfFirst { it.status == TodoStatus.Active }
-    return if (i < 0) null else todos[i].id to i
+private fun wpActiveTodo(todos: List<Task>): Pair<String, Int>? {
+    val i = todos.indexOfFirst { it.standing == TaskStatus.Ongoing }
+    return if (i < 0) null else todos[i].ref to i
 }
 
 /**
@@ -624,7 +624,7 @@ private suspend fun wpBringIntoView(list: LazyListState, index: Int) {
 
 /** The to-do list as a column that scrolls, following the to-do being done. */
 @Composable
-private fun WpChecklist(todos: List<Todo>, modifier: Modifier) {
+private fun WpChecklist(todos: List<Task>, modifier: Modifier) {
     val scroll = rememberScrollState()
     WpFollowScroll(scroll, todos)
     Column(modifier.verticalScroll(scroll)) { TodoChecklist(todos) }
@@ -636,7 +636,7 @@ private fun WpChecklist(todos: List<Todo>, modifier: Modifier) {
  * else the column scrolls just far enough to bring it in at the bottom (or at the top when it is above).
  */
 @Composable
-private fun WpFollowScroll(scroll: ScrollState, todos: List<Todo>) {
+private fun WpFollowScroll(scroll: ScrollState, todos: List<Task>) {
     val active = wpActiveTodo(todos)
     LaunchedEffect(active?.first) {
         if (active == null || todos.size < 2) return@LaunchedEffect
@@ -658,7 +658,7 @@ private fun WpFollowScroll(scroll: ScrollState, todos: List<Todo>) {
 
 /** The whole question (scrolling when long), then the to-do list in the room left. */
 @Composable
-private fun WpQuestionOpened(look: ConsoleLook, question: String, todos: List<Todo>) {
+private fun WpQuestionOpened(look: ConsoleLook, question: String, todos: List<Task>) {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             WpText(question, look.body, look.ink, Modifier.fillMaxWidth().testTag(REPLY_TAG), silent = true)
@@ -671,9 +671,9 @@ private fun WpQuestionOpened(look: ConsoleLook, question: String, todos: List<To
 }
 
 /** The to-do list's heading (a heading to a screen reader) and its rows, when there are to-dos. */
-private fun LazyListScope.wpTodoSection(look: ConsoleLook, res: Strings, todos: List<Todo>) {
+private fun LazyListScope.wpTodoSection(look: ConsoleLook, res: Strings, todos: List<Task>) {
     if (todos.isEmpty()) return
-    val done = todos.count { it.status == TodoStatus.Done }
+    val done = todos.count { it.standing == TaskStatus.Finished }
     item(key = "todo-heading") {
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).semantics(mergeDescendants = true) {
@@ -731,42 +731,42 @@ private fun WpFact(look: ConsoleLook, name: String, value: String, spoken: Strin
 
 /** One agent of the workflow: its mark, its label, its state. */
 @Composable
-private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: AgentView, asks: Boolean) {
-    val doing = a.activity?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
-    val stateWords = when (a.state) {
-        AgentState.Running -> doing ?: res.getString(Str.status_agent_running)
-        AgentState.Done -> res.getString(Str.status_agent_done)
-        AgentState.Failed -> res.getString(Str.agent_failed_short)
-        AgentState.Stopped -> res.getString(Str.tool_stopped)
+private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: WorkerView, asks: Boolean) {
+    val doing = a.busyWith?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
+    val stateWords = when (a.condition) {
+        WorkerState.InFlight -> doing ?: res.getString(Str.status_agent_running)
+        WorkerState.Finished -> res.getString(Str.status_agent_done)
+        WorkerState.Broke -> res.getString(Str.agent_failed_short)
+        WorkerState.Halted -> res.getString(Str.tool_stopped)
     }
     val stateColour = when {
         asks -> look.ask
-        a.state == AgentState.Done -> HN.accentDim
-        a.state == AgentState.Failed -> look.stop
+        a.condition == WorkerState.Finished -> HN.accentDim
+        a.condition == WorkerState.Broke -> look.stop
         else -> look.dim
     }
-    val heard = if (a.running && doing != null) res.getString(Str.status_agent_said_doing, a.label, doing)
-    else res.getString(Str.status_agent_said, a.label, stateWords)
+    val heard = if (a.inFlight && doing != null) res.getString(Str.status_agent_said_doing, a.caption, doing)
+    else res.getString(Str.status_agent_said, a.caption, stateWords)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (a.running) look.live.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (a.inFlight) look.live.copy(alpha = 0.06f) else Color.Transparent)
             .heightIn(min = 36.dp)
             .semantics(mergeDescendants = true) { contentDescription = heard }
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            when (a.state) {
-                AgentState.Running -> Planet(if (asks) Activity.Alert else Activity.Live)
-                AgentState.Done -> Icon(Glyph.Check, size = 12.dp, color = HN.accentDim)
-                AgentState.Failed -> Icon(Glyph.Cross, size = 10.dp, color = look.stop)
-                AgentState.Stopped -> Canvas(Modifier.size(8.dp)) {
+            when (a.condition) {
+                WorkerState.InFlight -> Planet(if (asks) Activity.Alert else Activity.Live)
+                WorkerState.Finished -> Icon(Glyph.Check, size = 12.dp, color = HN.accentDim)
+                WorkerState.Broke -> Icon(Glyph.Cross, size = 10.dp, color = look.stop)
+                WorkerState.Halted -> Canvas(Modifier.size(8.dp)) {
                     drawCircle(look.dim, radius = size.minDimension / 2f - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
                 }
             }
         }
         Spacer(Modifier.width(10.dp))
-        WpText(a.label, consoleCodeLook(look).body, if (a.running) look.ink else look.muted, Modifier.weight(1f), maxLines = 2)
+        WpText(a.caption, consoleCodeLook(look).body, if (a.inFlight) look.ink else look.muted, Modifier.weight(1f), maxLines = 2)
         Spacer(Modifier.width(10.dp))
         WpText(stateWords, look.body, stateColour, Modifier.weight(1f, fill = false), maxLines = 2)
     }
@@ -803,7 +803,7 @@ private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs:
 
 /** One agent at work: one target that opens the agent. */
 @Composable
-private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Session, a: WpAgent, now: Long) {
+private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgent, now: Long) {
     val opener = LocalOpener.current
     val ms = (now - a.startedAt).coerceAtLeast(0L)
     val waitYou = res.getString(Str.status_wait_you)
@@ -821,7 +821,7 @@ private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Session, a: WpA
             .clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClickLabel = res.getString(Str.session_sheet_open_agent), role = Role.Button,
-                onClick = { opener.agent(session.id, a.id) },
+                onClick = { opener.agent(session.ref, a.id) },
             )
             .semantics(mergeDescendants = true) { contentDescription = heard }
             .padding(horizontal = 6.dp, vertical = 6.dp),
