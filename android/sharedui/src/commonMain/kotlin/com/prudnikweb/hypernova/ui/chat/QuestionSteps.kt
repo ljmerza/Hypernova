@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.ui.chat
 
 import androidx.compose.runtime.Immutable
-import com.prudnikweb.hypernova.data.Question
+import com.prudnikweb.hypernova.data.Inquiry
 
 /**
  * An AskUserQuestion card's answers, one question at a time (owner, 2026-10-31: with two questions
@@ -12,7 +12,7 @@ import com.prudnikweb.hypernova.data.Question
  */
 @Immutable
 internal data class QuestionSteps(
-    val questions: List<Question>,
+    val questions: List<Inquiry>,
     val at: Int = 0,
     /** Chosen option labels per question index. */
     val chosen: Map<Int, Set<String>> = emptyMap(),
@@ -26,7 +26,7 @@ internal data class QuestionSteps(
     /** Several questions: shown as steps, with Back and Next. */
     val stepped: Boolean get() = count > 1
 
-    val current: Question? get() = questions.getOrNull(at)
+    val current: Inquiry? get() = questions.getOrNull(at)
     val isFirst: Boolean get() = at <= 0
     val isLast: Boolean get() = at >= count - 1
 
@@ -35,11 +35,11 @@ internal data class QuestionSteps(
         val q = current ?: return this
         val sel = chosen[at].orEmpty()
         val next = when {
-            q.multiSelect && label in sel -> sel - label
-            q.multiSelect -> sel + label
+            q.pickMany && label in sel -> sel - label
+            q.pickMany -> sel + label
             else -> setOf(label)
         }
-        return copy(chosen = chosen + (at to next), otherOn = if (q.multiSelect) otherOn else otherOn - at)
+        return copy(chosen = chosen + (at to next), otherOn = if (q.pickMany) otherOn else otherOn - at)
     }
 
     /** Ticks or unticks "Other…" on the current question; ticked on a single-select one, it's the answer. */
@@ -48,7 +48,7 @@ internal data class QuestionSteps(
         val on = at in otherOn
         return copy(
             otherOn = if (on) otherOn - at else otherOn + at,
-            chosen = if (!q.multiSelect && !on) chosen + (at to emptySet()) else chosen,
+            chosen = if (!q.pickMany && !on) chosen + (at to emptySet()) else chosen,
         )
     }
 
@@ -62,7 +62,7 @@ internal data class QuestionSteps(
     fun labels(i: Int): List<String> {
         val q = questions.getOrNull(i) ?: return emptyList()
         val sel = chosen[i].orEmpty()
-        return q.options.map { it.label }.filter { it in sel } +
+        return q.alternatives.map { it.caption }.filter { it in sel } +
             listOfNotNull(other[i]?.trim()?.takeIf { i in otherOn && it.isNotEmpty() })
     }
 
@@ -83,8 +83,8 @@ internal data class QuestionSteps(
         val l = labels(i)
         when {
             l.isEmpty() -> null
-            questions[i].multiSelect -> questions[i].question to join(l)
-            else -> questions[i].question to l.first()
+            questions[i].pickMany -> questions[i].inquiry to join(l)
+            else -> questions[i].inquiry to l.first()
         }
     }.toMap()
 
