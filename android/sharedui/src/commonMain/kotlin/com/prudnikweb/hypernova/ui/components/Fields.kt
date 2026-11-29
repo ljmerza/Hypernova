@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleCheck
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.data.CommandRun
+import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -64,7 +64,7 @@ fun LoadingLine(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * How a prompt being typed is drawn: the command it starts with (as [CommandRun.lead] finds it) in the monospaced face and
+ * How a prompt being typed is drawn: the command it starts with (as [ShortcutCall.nameRange] finds it) in the monospaced face and
  * the accent colour on a faint accent wash; the text and its offsets stay exactly as typed (the identity mapping). A
  * prompt with no leading command comes back as it is.
  */
@@ -74,7 +74,7 @@ object CommandHighlight : VisualTransformation {
 
     /** Marks the leading command of [text], if it has one. */
     override fun filter(text: AnnotatedString): TransformedText {
-        val lead = CommandRun.lead(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
+        val lead = ShortcutCall.nameRange(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
         val marked = AnnotatedString.Builder(text).apply { addStyle(Lead, lead.first, lead.last + 1) }.toAnnotatedString()
         return TransformedText(marked, OffsetMapping.Identity)
     }
