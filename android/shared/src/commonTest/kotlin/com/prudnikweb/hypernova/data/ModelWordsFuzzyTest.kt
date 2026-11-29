@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelWordsFuzzyTest {
-    private fun w(word: String, text: String): Int = Fuzzy.word(word, text) ?: throw AssertionError("\"$word\" should match \"$text\"")
+    private fun w(word: String, text: String): Int = Loose.termHit(word, text) ?: throw AssertionError("\"$word\" should match \"$text\"")
 
     private fun above(word: String, better: String, worse: String) {
         val a = w(word, better)
@@ -15,29 +15,29 @@ class ModelWordsFuzzyTest {
         assertTrue("$word: \"$better\" ($a) should beat \"$worse\" ($b)", a > b)
     }
 
-    private fun strong(word: String, text: String) = assertTrue("$word in $text", w(word, text) >= Fuzzy.STRONG)
+    private fun strong(word: String, text: String) = assertTrue("$word in $text", w(word, text) >= Loose.SURE)
 
     private fun weak(word: String, text: String) {
         val s = w(word, text)
-        assertTrue("$word in $text: $s", s >= 1 && s < Fuzzy.STRONG)
+        assertTrue("$word in $text: $s", s >= 1 && s < Loose.SURE)
     }
 
-    @Test fun strongIsAboveOne() = assertTrue(Fuzzy.STRONG > 1)
+    @Test fun strongIsAboveOne() = assertTrue(Loose.SURE > 1)
 
     @Test fun words() {
-        assertEquals(listOf("lisbon", "trip"), Fuzzy.words("  Lisbon   TRIP "))
-        assertEquals(emptyList<String>(), Fuzzy.words(""))
-        assertEquals(emptyList<String>(), Fuzzy.words("   \t \n"))
-        assertEquals(listOf("a", "b", "c"), Fuzzy.words("a\tb\nc"))
-        assertEquals(listOf("one"), Fuzzy.words("ONE"))
+        assertEquals(listOf("lisbon", "trip"), Loose.split("  Lisbon   TRIP "))
+        assertEquals(emptyList<String>(), Loose.split(""))
+        assertEquals(emptyList<String>(), Loose.split("   \t \n"))
+        assertEquals(listOf("a", "b", "c"), Loose.split("a\tb\nc"))
+        assertEquals(listOf("one"), Loose.split("ONE"))
     }
 
     @Test fun missingOrOutOfOrderIsNull() {
-        assertNull(Fuzzy.word("xyz", "lisbon"))
-        assertNull(Fuzzy.word("nsl", "lisbon"))
-        assertNull(Fuzzy.word("lisbonn", "lisbon"))
-        assertNull(Fuzzy.word("a", ""))
-        assertNull(Fuzzy.word("ba", "ab"))
+        assertNull(Loose.termHit("xyz", "lisbon"))
+        assertNull(Loose.termHit("nsl", "lisbon"))
+        assertNull(Loose.termHit("lisbonn", "lisbon"))
+        assertNull(Loose.termHit("a", ""))
+        assertNull(Loose.termHit("ba", "ab"))
     }
 
     @Test fun eachKindOutranksTheNext() {
@@ -50,8 +50,8 @@ class ModelWordsFuzzyTest {
         assertTrue(prefix > wordStart)
         assertTrue(wordStart > inside)
         assertTrue(inside > letters)
-        assertTrue(inside >= Fuzzy.STRONG)
-        assertTrue(letters < Fuzzy.STRONG)
+        assertTrue(inside >= Loose.SURE)
+        assertTrue(letters < Loose.SURE)
     }
 
     @Test fun kindsHoldAcrossWorstAndBestCases() {
@@ -133,37 +133,37 @@ class ModelWordsFuzzyTest {
         assertEquals(w("lisbon", "lisbon"), w("lisbon", "LISBON"))
         assertEquals(w("lis", "lisbon"), w("lis", "LisBon"))
         strong("trip", "TRAVEL/LISBON-TRIP")
-        assertNotNull(Fuzzy.word("lsb", "LiSBoN"))
+        assertNotNull(Loose.termHit("lsb", "LiSBoN"))
     }
 
     @Test fun scoreSums() {
-        assertEquals(0, Fuzzy.score("", "anything"))
-        assertEquals(0, Fuzzy.score("   ", ""))
-        assertNull(Fuzzy.score("lisbon zzz", "travel/lisbon-trip"))
+        assertEquals(0, Loose.rate("", "anything"))
+        assertEquals(0, Loose.rate("   ", ""))
+        assertNull(Loose.rate("lisbon zzz", "travel/lisbon-trip"))
         val text = "travel/lisbon-trip"
-        assertEquals(w("lisbon", text) + w("trip", text), Fuzzy.score("  Lisbon TRIP ", text))
-        assertEquals(w("travel", text), Fuzzy.score("TRAVEL", text))
+        assertEquals(w("lisbon", text) + w("trip", text), Loose.rate("  Lisbon TRIP ", text))
+        assertEquals(w("travel", text), Loose.rate("TRAVEL", text))
     }
 
     @Test fun keepStrongMixed() {
-        val s = Fuzzy.STRONG
-        val got = Fuzzy.keepStrong(listOf("a" to 5, "b" to s, "c" to s - 1, "d" to s * 3, "e" to 1))
+        val s = Loose.SURE
+        val got = Loose.sureOnly(listOf("a" to 5, "b" to s, "c" to s - 1, "d" to s * 3, "e" to 1))
         assertEquals(listOf("b", "d"), got)
     }
 
     @Test fun keepStrongAllStrongKeepsOrder() {
-        val s = Fuzzy.STRONG
-        assertEquals(listOf("z", "a", "m"), Fuzzy.keepStrong(listOf("z" to s, "a" to s * 4, "m" to s + 1)))
+        val s = Loose.SURE
+        assertEquals(listOf("z", "a", "m"), Loose.sureOnly(listOf("z" to s, "a" to s * 4, "m" to s + 1)))
     }
 
     @Test fun keepStrongAllWeakKeepsAll() {
-        assertEquals(listOf(3, 1, 2), Fuzzy.keepStrong(listOf(3 to 1, 1 to 50, 2 to Fuzzy.STRONG - 1)))
-        assertEquals(emptyList<String>(), Fuzzy.keepStrong(emptyList<Pair<String, Int>>()))
+        assertEquals(listOf(3, 1, 2), Loose.sureOnly(listOf(3 to 1, 1 to 50, 2 to Loose.SURE - 1)))
+        assertEquals(emptyList<String>(), Loose.sureOnly(emptyList<Pair<String, Int>>()))
     }
 
     @Test fun realisticRanking() {
         val names = listOf("travel/lisbon-trip", "lisbon", "notes/lsb", "my-lisbon-notes", "elisbonx")
-        val scored = names.mapNotNull { n -> Fuzzy.score("lisbon", n)?.let { n to it } }
+        val scored = names.mapNotNull { n -> Loose.rate("lisbon", n)?.let { n to it } }
         val sorted = scored.sortedByDescending { it.second }.map { it.first }
         assertEquals(listOf("lisbon", "my-lisbon-notes", "travel/lisbon-trip", "elisbonx"), sorted)
     }

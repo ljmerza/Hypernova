@@ -7,7 +7,7 @@ package com.prudnikweb.hypernova.data
  * Ids come from Claude Code's aliases (`haiku`), its full ids (`claude-haiku-4-5-20251001`), ids with a
  * provider in front (`vendor/claude-opus-4.1`), a `[1m]` mark at the very end, and names a person typed.
  */
-object ModelNames {
+object LlmNames {
     private const val MILLION = "[1m]"
     private const val CLAUDE = "claude-"
     private const val FAMILIES = "opus|sonnet|haiku|fable"
@@ -17,7 +17,7 @@ object ModelNames {
     private val VERSION_FIRST = Regex("^([0-9]+)(?:[-.]([0-9]{1,2}))?-($FAMILIES)$", RegexOption.IGNORE_CASE)
 
     /** What a model label on screen reads: `claude-haiku-4-5-20251001` → `Haiku 4.5`, `CLAUDE-SONNET-4-6[1M]` → `Sonnet 4.6 1M`. */
-    fun chip(model: String): String {
+    fun short(model: String): String {
         val trimmed = model.trim()
         var s = trimmed.substringAfterLast('/')
         val million = s.endsWith(MILLION, ignoreCase = true)
@@ -49,8 +49,8 @@ object ModelNames {
     }
 
     /** Only the model line's name, without its version (`Sonnet`, `devstral`), or null when there is none to cut out. */
-    fun family(model: String): String? {
-        val c = chip(model)
+    fun line(model: String): String? {
+        val c = short(model)
         val space = c.indexOf(' ')
         val cut = if (space >= 0) space else dashBeforeDigit(c)
         if (cut <= 0) return null
@@ -66,7 +66,7 @@ object ModelNames {
     }
 
     /** The form two ids are compared in: `vendor/claude-opus-4.1` → `opus-4-1`. */
-    fun key(model: String): String {
+    fun rank(model: String): String {
         var s = model.trim().substringAfterLast('/').lowercase()
         if (s.endsWith(MILLION)) s = s.dropLast(MILLION.length)
         if (s.startsWith(CLAUDE)) s = s.substring(CLAUDE.length)
@@ -75,10 +75,10 @@ object ModelNames {
     }
 
     /** Whether [a] and [b] name one model: equal keys, or an alias (`haiku`) against a full id of that line. */
-    fun same(a: String?, b: String?): Boolean {
+    fun alike(a: String?, b: String?): Boolean {
         if (a.isNullOrBlank() || b.isNullOrBlank()) return false
-        val ka = key(a)
-        val kb = key(b)
+        val ka = rank(a)
+        val kb = rank(b)
         if (ka.isEmpty() || kb.isEmpty()) return false
         if (ka == kb) return true
         return aliasOf(ka, kb) || aliasOf(kb, ka)

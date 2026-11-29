@@ -14,19 +14,19 @@ package com.prudnikweb.hypernova.data
  * | 4    | found anywhere inside                  | 1000 + 100 − min(at, 100)     |
  * | 5    | only its letters, in order             | 1 .. 901                      |
  *
- * Kinds 1 to 4 are at or above [STRONG] (1000); kind 5 is always below it.
+ * Kinds 1 to 4 are at or above [SURE] (1000); kind 5 is always below it.
  */
-object Fuzzy {
+object Loose {
     /** Kinds 1 to 4 (a word found as itself) score at or above this; kind 5 below it. */
-    const val STRONG: Int = 1000
+    const val SURE: Int = 1000
 
     private const val CAP = 100
-    private const val EXACT = 4 * STRONG
-    private const val PREFIX = 3 * STRONG
-    private const val WORD_START = 2 * STRONG
-    private const val INSIDE = STRONG
+    private const val EXACT = 4 * SURE
+    private const val PREFIX = 3 * SURE
+    private const val WORD_START = 2 * SURE
+    private const val INSIDE = SURE
 
-    // Kind 5's parts; their sum plus one stays below STRONG.
+    // Kind 5's parts; their sum plus one stays below SURE.
     private const val SPREAD_PART = 500
     private const val NEIGHBOUR_PART = 200
     private const val START_PART = 200
@@ -34,11 +34,11 @@ object Fuzzy {
     private const val SEPARATORS = " -_./:~"
 
     /** The query trimmed, in lower case, split on runs of whitespace, without empty pieces. */
-    fun words(query: String): List<String> =
+    fun split(query: String): List<String> =
         lower(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /** How well one query word [w] matches [text], higher is better; null when its letters aren't all in the text in order. */
-    fun word(w: String, text: String): Int? {
+    fun termHit(w: String, text: String): Int? {
         if (w.isEmpty()) return null
         val q = lower(w)
         val t = lower(text)
@@ -94,15 +94,15 @@ object Fuzzy {
     }
 
     /** 0 for a query with no words; null when any word misses; otherwise the sum of its words' scores. */
-    fun score(query: String, text: String): Int? {
+    fun rate(query: String, text: String): Int? {
         var sum = 0
-        for (w in words(query)) sum += word(w, text) ?: return null
+        for (w in split(query)) sum += termHit(w, text) ?: return null
         return sum
     }
 
-    /** The candidates to list, in the order given: only those at or above [STRONG] when there are any, otherwise all. */
-    fun <T> keepStrong(scored: List<Pair<T, Int>>): List<T> {
-        val strong = scored.filter { it.second >= STRONG }
+    /** The candidates to list, in the order given: only those at or above [SURE] when there are any, otherwise all. */
+    fun <T> sureOnly(scored: List<Pair<T, Int>>): List<T> {
+        val strong = scored.filter { it.second >= SURE }
         return (if (strong.isNotEmpty()) strong else scored).map { it.first }
     }
 }

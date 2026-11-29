@@ -8,8 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.ModelWeeks
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.LlmWeeks
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.components.UsageMeter
@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 /** One meter per model with a weekly limit of its own, each after [gap] of space; nothing at all when there are none. */
 @Composable
-internal fun ModelWeekMeters(weeks: List<ModelWeek>, now: Long, gap: Dp = 12.dp) {
+internal fun ModelWeekMeters(weeks: List<LlmWeek>, now: Long, gap: Dp = 12.dp) {
     if (weeks.isEmpty()) return
     val is24 = SharedUi.platform.clock.style().is24Hour
     val words = wordsNow()
@@ -28,10 +28,10 @@ internal fun ModelWeekMeters(weeks: List<ModelWeek>, now: Long, gap: Dp = 12.dp)
     Column {
         for (week in weeks) {
             Spacer(Modifier.height(gap))
-            val p = UsageWindow.of(week.pct, week.resetsAt ?: 0L, now, limited = week.full)
-            val on = ModelWeeks.trail(week, now) as? ModelWeeks.Trail.On
+            val p = UsageWindow.of(week.percentUsed, week.refillTime ?: 0L, now, limited = week.whole)
+            val on = LlmWeeks.tail(week, now) as? LlmWeeks.Tail.At
             val resetAt = if (on != null) {
-                val (day, time) = ModelWeeks.weekdayTimeSaid(on.at, is24)
+                val (day, time) = LlmWeeks.dayAndTimeSpoken(on.moment, is24)
                 stringResource(Str.usage_reset_day_at, day, time)
             } else {
                 null
@@ -39,9 +39,9 @@ internal fun ModelWeekMeters(weeks: List<ModelWeek>, now: Long, gap: Dp = 12.dp)
             UsageMeter(
                 label = window,
                 p = p,
-                spoken = usageSaid(words, stringResource(Str.usage_name_model, week.label), p, resetAt),
-                resetText = on?.let { ModelWeeks.weekdayTime(it.at, is24) },
-                model = week.label,
+                spoken = usageSaid(words, stringResource(Str.usage_name_model, week.caption), p, resetAt),
+                resetText = on?.let { LlmWeeks.dayAndTime(it.moment, is24) },
+                model = week.caption,
             )
         }
     }
