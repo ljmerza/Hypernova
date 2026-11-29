@@ -4,24 +4,24 @@ package com.prudnikweb.hypernova.data
 import okhttp3.OkHttpClient
 
 /**
- * Where a session's live terminal socket is: the WebSocket [url] to open, and the [client] that must open it
+ * Where a session's live terminal socket is: the WebSocket [link] to open, and the [http] that must open it
  * (the local route's own client), or null for the app's ordinary one.
  */
-class TermTicket(val url: String, val client: OkHttpClient? = null) {
+class TtyPass(val link: String, val http: OkHttpClient? = null) {
     companion object {
         /** The server's ticket [url] moved onto [route], with a WebSocket scheme and the route's client when local. */
-        fun of(url: String, route: NetRoute): TermTicket {
-            val moved = RoutePolicy.rebase(url, route.base)
+        fun forLane(url: String, route: HttpLane): TtyPass {
+            val moved = LaneRules.moveTo(url, route.root)
             val ws = if (moved.startsWith("http")) "ws" + moved.substring(4) else moved
-            val client = when (route.kind) {
-                RouteKind.Local -> route.client
-                RouteKind.Remote -> null
+            val client = when (route.category) {
+                LaneKind.Near -> route.http
+                LaneKind.Far -> null
             }
-            return TermTicket(ws, client)
+            return TtyPass(ws, client)
         }
 
         /** [url] with `width=<cols>&height=<rows>` added to its query (the terminal socket route's query parameters). */
-        fun sized(url: String, cols: Int, rows: Int): String {
+        fun withCols(url: String, cols: Int, rows: Int): String {
             val sep = if (url.contains('?')) '&' else '?'
             return "$url${sep}width=$cols&height=$rows"
         }
