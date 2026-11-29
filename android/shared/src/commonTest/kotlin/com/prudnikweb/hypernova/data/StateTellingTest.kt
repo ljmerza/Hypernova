@@ -28,7 +28,7 @@ class StateTellingTest {
         assertTrue(h.events.notices.isEmpty())
         assertFalse(h.warned())
         h.battery(20)
-        assertEquals(listOf(Notice("battery", Notice.Kind.Power, null, "server", h.word(Str.notice_mac_battery, 20))), h.events.notices)
+        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "server", h.word(Str.notice_mac_battery, 20))), h.events.notices)
         assertTrue(h.warned())
         h.battery(12)
         assertEquals("warned once", 1, h.events.notices.size)
@@ -63,7 +63,7 @@ class StateTellingTest {
         h.snap(snapshot(mac = mac("os" to "linux", "handle" to "box")))
         h.battery(5)
         // The words are the host's for a Linux computer.
-        assertEquals(listOf(Notice("battery", Notice.Kind.Power, null, "box", h.words(Mac.LINUX).getString(Str.notice_mac_battery, 5))), h.banners())
+        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "box", h.words(Computer.LINUX).getString(Str.notice_mac_battery, 5))), h.banners())
     }
 
     @Test fun noBatteryNothingSaid() {
@@ -71,7 +71,7 @@ class StateTellingTest {
         h.snap(snapshot())
         h.battery(15)
         h.msg("""{"topic":"power.changed","power":null}""")
-        assertNull(h.state.mac(true, "local", null).battery)
+        assertNull(h.state.mac(true, "local", null).power)
         assertTrue("the flag stays", h.warned())
         assertEquals(1, h.events.notices.size)
     }
@@ -119,9 +119,9 @@ class StateTellingTest {
         h.snap(snap)
         h.snap(snap)
         h.msg("""{"topic":"latest_apk.changed","latestApk":{"build":200,"release":"2.0"}}""")
-        val update = AppUpdate("2.0", 200, "https://pair.example/download/android", server = "srv")
+        val update = AppOffer("2.0", 200, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
-        assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)
+        assertEquals(listOf(upgradeAlert(h.platform.strings, update)), h.events.notices)
     }
 
     @Test fun theAppUpdateIsNotOfferedOnScreenNorWithItsNotificationsOff() {
@@ -136,9 +136,9 @@ class StateTellingTest {
         // Neither used the version up.
         NotificationPrefsStore.set(h.platform.storage, NotificationPrefs())
         h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
-        val update = AppUpdate("", 200, "https://pair.example/download/android", server = "srv")
+        val update = AppOffer("", 200, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
-        assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)
+        assertEquals(listOf(upgradeAlert(h.platform.strings, update)), h.events.notices)
     }
 
     // ── Providers' news ──
@@ -150,14 +150,14 @@ class StateTellingTest {
             extra = arrayOf("backends" to JSONArray().put(StateKit.anthropic()).put(ex))))
         // One stored session on x is blocked: x's paused count is 1, the others' 0.
         val paused = mapOf("x" to 1)
-        var before: List<Provider> = listOf(Wire.provider(StateKit.anthropic()), Wire.provider(ex))
-        val notified = ArrayList<Notice>()
-        val bannered = ArrayList<Notice>()
-        /** Sends [p] (already in the state's order), working out what the host's ProviderWords says of each, on a copy of the storage as it is now. */
+        var before: List<BackendInfo> = listOf(Decode.backend(StateKit.anthropic()), Decode.backend(ex))
+        val notified = ArrayList<Alert>()
+        val bannered = ArrayList<Alert>()
+        /** Sends [p] (already in the state's order), working out what the host's BackendText says of each, on a copy of the storage as it is now. */
         fun send(vararg p: JSONObject) {
-            val after = p.map { Wire.provider(it) }
+            val after = p.map { Decode.backend(it) }
             val storage = h.platform.storage.copy()
-            val news = after.mapNotNull { a -> ProviderWords.notice(h.platform.strings, storage, before.firstOrNull { it.id == a.id }, a, paused[a.id] ?: 0, h.now()) }
+            val news = after.mapNotNull { a -> BackendText.alert(h.platform.strings, storage, before.firstOrNull { it.ref == a.ref }, a, paused[a.ref] ?: 0, h.now()) }
             (if (h.visible) bannered else notified) += news
             before = after
             h.msg(JSONObject().put("topic", "backends.changed").put("backends", JSONArray(p.toList())).toString())

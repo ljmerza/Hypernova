@@ -22,25 +22,25 @@ class StateApprovalsTest {
 
     @Test fun waitingAsksAreTheSessionsUnansweredOldestFirst() {
         val h = ready()
-        assertEquals(listOf("early", "late"), h.state.waitingAsks("s").map { it.id })
-        h.state.markAnswered(listOf("early"), Resolution.Allowed)
-        assertEquals(listOf("late"), h.state.waitingAsks("s").map { it.id })
-        assertEquals(listOf("other"), h.state.waitingAsks("t").map { it.id })
-        assertEquals(emptyList<String>(), h.state.waitingAsks("none").map { it.id })
+        assertEquals(listOf("early", "late"), h.state.waitingAsks("s").map { it.ref })
+        h.state.markAnswered(listOf("early"), Settlement.Granted)
+        assertEquals(listOf("late"), h.state.waitingAsks("s").map { it.ref })
+        assertEquals(listOf("other"), h.state.waitingAsks("t").map { it.ref })
+        assertEquals(emptyList<String>(), h.state.waitingAsks("none").map { it.ref })
         assertEquals(3, h.state.pendingApprovals.size)
     }
 
     @Test fun markAndUnmarkAnswered() {
         val h = ready()
         val before = h.state.answered
-        h.state.markAnswered(listOf("early", "late"), Resolution.Denied)
-        assertEquals(mapOf("early" to Resolution.Denied, "late" to Resolution.Denied), h.state.answered)
+        h.state.markAnswered(listOf("early", "late"), Settlement.Refused)
+        assertEquals(mapOf("early" to Settlement.Refused, "late" to Settlement.Refused), h.state.answered)
         assertNotSame(before, h.state.answered)
         val marked = h.state.answered
-        h.state.markAnswered(listOf("early"), Resolution.Denied)
+        h.state.markAnswered(listOf("early"), Settlement.Refused)
         assertSame("nothing changed", marked, h.state.answered)
         h.state.unmarkAnswered(listOf("early"))
-        assertEquals(mapOf("late" to Resolution.Denied), h.state.answered)
+        assertEquals(mapOf("late" to Settlement.Refused), h.state.answered)
         val after = h.state.answered
         h.state.unmarkAnswered(listOf("nope"))
         assertSame(after, h.state.answered)
@@ -52,7 +52,7 @@ class StateApprovalsTest {
         h.state.dropApprovals(listOf("other"))
         assertEquals(setOf("early", "late"), h.state.approvals.keys)
         assertEquals(published + 1, h.events.published)
-        assertEquals(SessionState.Idle, h.state.session("t")!!.state)
+        assertEquals(ChatState.Resting, h.state.session("t")!!.condition)
         val same = h.state.approvals
         h.state.dropApprovals(listOf("other"))
         assertSame(same, h.state.approvals)
@@ -60,17 +60,17 @@ class StateApprovalsTest {
 
     @Test fun answeredElsewhere() {
         val h = ready()
-        h.state.markAnswered(listOf("early"), Resolution.Allowed)
+        h.state.markAnswered(listOf("early"), Settlement.Granted)
         h.state.answeredElsewhere("early")
         assertTrue("early" !in h.state.answered)
         assertTrue("early" !in h.state.approvals)
-        assertEquals(Resolved("elsewhere", null), h.state.resolved["early"])
+        assertEquals(Decided("elsewhere", null), h.state.resolved["early"])
         // The server's own word replaces it when it comes.
         h.msg("""{"topic":"permit.settled","ref":"early","verdict":"grant","actor":"computer"}""")
-        assertEquals(Resolved("grant", "computer"), h.state.resolved["early"])
+        assertEquals(Decided("grant", "computer"), h.state.resolved["early"])
         // When the server already said, it stays.
         h.state.answeredElsewhere("early")
-        assertEquals(Resolved("grant", "computer"), h.state.resolved["early"])
+        assertEquals(Decided("grant", "computer"), h.state.resolved["early"])
     }
 
     // ── Announcing ──
@@ -80,8 +80,8 @@ class StateApprovalsTest {
         h.snap(snapshot(listOf(session("s"))))
         h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
         h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
-        assertEquals(listOf("1"), h.events.approvals.map { it.first.id })
-        assertEquals("s", h.events.approvals.single().second!!.id)
+        assertEquals(listOf("1"), h.events.approvals.map { it.first.ref })
+        assertEquals("s", h.events.approvals.single().second!!.ref)
         // A snapshot saying it again doesn't announce it again.
         h.snap(snapshot(listOf(session("s")), listOf(approval("1", "s"))))
         assertEquals(1, h.events.approvals.size)
@@ -97,10 +97,10 @@ class StateApprovalsTest {
         h.advance(10_000)
         assertEquals(
             listOf(
-                Notice("a:1", Notice.Kind.Approval, "s", "Title s", "Bash: npm test 1"),
-                Notice("a:q", Notice.Kind.Question, "s", "Title s", "Which?"),
-                Notice("a:p", Notice.Kind.Plan, "nosession", "The plan", "The plan"),
-                Notice("a:ag", Notice.Kind.Approval, "s", "Title s", h.word(Str.notice_agent_asks, "Reviewer", "Edit x")),
+                Alert("a:1", Alert.Sort.Permit, "s", "Title s", "Bash: npm test 1"),
+                Alert("a:q", Alert.Sort.Inquiry, "s", "Title s", "Which?"),
+                Alert("a:p", Alert.Sort.Proposal, "nosession", "The plan", "The plan"),
+                Alert("a:ag", Alert.Sort.Permit, "s", "Title s", h.word(Str.notice_agent_asks, "Reviewer", "Edit x")),
             ),
             h.banners(),
         )
@@ -114,7 +114,7 @@ class StateApprovalsTest {
         h.advance(9_999)
         assertTrue(h.events.approvals.isEmpty())
         h.advance(1)
-        assertEquals(listOf("ag"), h.events.approvals.map { it.first.id })
+        assertEquals(listOf("ag"), h.events.approvals.map { it.first.ref })
         // Said again: already seen.
         h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.advance(20_000)
@@ -134,10 +134,10 @@ class StateApprovalsTest {
         h.msg("""{"topic":"permit.opened","permit":${approval("k", "s", "workerRef" to "a1")}}""")
         h.advance(3_000)
         h.msg("""{"topic":"permit.settled","ref":"r","verdict":"grant"}""")
-        h.state.markAnswered(listOf("a"), Resolution.Allowed)
+        h.state.markAnswered(listOf("a"), Settlement.Granted)
         h.state.dropApprovals(listOf("d"))
         h.state.message(HubMessage.ApprovalResolved("k", "s", "grant", "agent"))
-        h.state.message(HubMessage.ApprovalAsked(StateKit.snapshotOf(snapshot(approvals = listOf(approval("k", "s", "workerRef" to "a1")))).approvals.single()))
+        h.state.message(HubMessage.ApprovalAsked(StateKit.snapshotOf(snapshot(approvals = listOf(approval("k", "s", "workerRef" to "a1")))).permits.single()))
         h.advance(10_000)
         assertTrue(h.events.approvals.isEmpty())
     }
@@ -162,14 +162,14 @@ class StateApprovalsTest {
         h.advance(5_999)
         assertTrue(h.events.approvals.isEmpty())
         h.advance(1)
-        assertEquals(listOf("ag"), h.events.approvals.map { it.first.id })
+        assertEquals(listOf("ag"), h.events.approvals.map { it.first.ref })
     }
 
     @Test fun aSnapshotsAgentApprovalThatHasWaitedIsNotifiedAtOnce() {
         val h = StateHarness(visible = false)
         h.advance(10_000)
         h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "workerRef" to "a1", "madeTime" to BASE))))
-        assertEquals(listOf("ag"), h.events.approvals.map { it.first.id })
+        assertEquals(listOf("ag"), h.events.approvals.map { it.first.ref })
     }
 
     @Test fun aSnapshotsAgentApprovalFromTheFutureCountsAsJustMade() {
@@ -195,6 +195,6 @@ class StateApprovalsTest {
         h.msg("""{"topic":"permit.opened","permit":${approval("ag2", "s", "workerRef" to "a1")}}""")
         h.state.foreground()
         h.advance(10_000)
-        assertEquals(listOf("ag2"), h.events.approvals.map { it.first.id })
+        assertEquals(listOf("ag2"), h.events.approvals.map { it.first.ref })
     }
 }

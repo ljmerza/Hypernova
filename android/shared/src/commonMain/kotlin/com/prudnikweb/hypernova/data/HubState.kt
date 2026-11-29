@@ -17,14 +17,14 @@ import org.json.JSONObject
 
 /** How the state tells the rest of the hub and the app (see SPEC.md, "How it runs"). */
 interface StateEvents {
-    fun approval(a: WApproval, s: Session?)
+    fun approval(a: PermitRecord, s: Chat?)
     fun approvalGone(id: String)
-    fun notice(n: Notice)
+    fun notice(n: Alert)
     fun sessionReplaced(old: String)
     fun accountFine()
     fun serverUpdateFine()
     fun published()
-    fun sessionUpdated(old: WSession, new: WSession)
+    fun sessionUpdated(old: ChatRecord, new: ChatRecord)
 }
 
 /**
@@ -35,9 +35,9 @@ interface StateEvents {
 class HubState(
     private val platform: Platform,
     private val scope: CoroutineScope,
-    private val pairing: Pairing,
+    private val pairing: Enrolment,
     private val serverId: String,
-    private val offline: OfflineQueue,
+    private val offline: Outbox,
     private val clock: () -> Long,
     private val isVisible: () -> Boolean,
     private val isActive: () -> Boolean,
@@ -46,26 +46,26 @@ class HubState(
     // ── Observable state ────────────────────────────────────────────────────────────────────────
 
     /** The latest snapshot's computer (with any later `app` applied); null before the first snapshot. */
-    private var facts by mutableStateOf<MacInfo?>(null)
-    private var battery by mutableStateOf<MacBattery?>(null)
+    private var facts by mutableStateOf<ComputerFacts?>(null)
+    private var battery by mutableStateOf<Power?>(null)
     private var browse by mutableStateOf<Boolean?>(null)
     private var update by mutableStateOf<ServerUpdate?>(null)
     private var debug by mutableStateOf<ServerDebug?>(null)
     private var projectsRootState by mutableStateOf<String?>(null)
 
     /** The stored sessions by id. */
-    private var stored by mutableStateOf<Map<String, WSession>>(emptyMap())
-    private var list by mutableStateOf<List<Session>>(emptyList())
-    private var approvalsState by mutableStateOf<Map<String, WApproval>>(emptyMap())
-    private var resolvedState by mutableStateOf<Map<String, Resolved>>(emptyMap())
-    private var answeredState by mutableStateOf<Map<String, Resolution>>(emptyMap())
+    private var stored by mutableStateOf<Map<String, ChatRecord>>(emptyMap())
+    private var list by mutableStateOf<List<Chat>>(emptyList())
+    private var approvalsState by mutableStateOf<Map<String, PermitRecord>>(emptyMap())
+    private var resolvedState by mutableStateOf<Map<String, Decided>>(emptyMap())
+    private var answeredState by mutableStateOf<Map<String, Settlement>>(emptyMap())
     private var settledState by mutableStateOf(false)
-    private var projectsState by mutableStateOf<List<Project>>(emptyList())
-    private var providersState by mutableStateOf<List<Provider>>(emptyList())
-    private var usageState by mutableStateOf(clock().let { now -> Usage(0f, 0f, now + FIVE_HOURS, now + SEVEN_DAYS, known = false) })
-    private var accountState by mutableStateOf(Account.Ok)
-    private var codexState by mutableStateOf<CodexState?>(null)
-    private var claudeState by mutableStateOf<ClaudeState?>(null)
+    private var projectsState by mutableStateOf<List<Workspace>>(emptyList())
+    private var providersState by mutableStateOf<List<BackendInfo>>(emptyList())
+    private var usageState by mutableStateOf(clock().let { now -> Allowance(0f, 0f, now + FIVE_HOURS, now + SEVEN_DAYS, heard = false) })
+    private var accountState by mutableStateOf(Identity.Fine)
+    private var codexState by mutableStateOf<CodexFacts?>(null)
+    private var claudeState by mutableStateOf<ClaudeFacts?>(null)
     private var settingsVersion by mutableIntStateOf(0)
     private var modelsEpochState by mutableIntStateOf(0)
     private var codexEpochState by mutableIntStateOf(0)
@@ -76,7 +76,7 @@ class HubState(
     // ── Plain bookkeeping (not drawn) ───────────────────────────────────────────────────────────
 
     /** The server's latest usage. */
-    private var wusage: WUsage? = null
+    private var wusage: AllowanceRecord? = null
     /** The session ids of the first snapshot; null before it. */
     private var firstIds: Set<String>? = null
     /** Sessions that count as known though the first snapshot didn't have them (a replacement's new id). */
@@ -96,124 +96,124 @@ class HubState(
     private var usageTimer: Job? = null
     private var closed = false
 
-    private val noticeFlow = MutableSharedFlow<Notice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val noticeFlow = MutableSharedFlow<Alert>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val serverNotes: ServerNotes by lazy { ServerNotes(platform.notes(serverId), isVisible) { noticeFlow.tryEmit(it) } }
 
     // ── What the screens and the hub's other parts read ─────────────────────────────────────────
 
     /** The app's words for this server (read afresh: it follows the snapshot's platform). */
     val words: Strings
-        get() = ComputerWords.wordedFor(platform.strings, facts?.platform ?: if (isActive()) ComputerWords.platform else Mac.DARWIN)
+        get() = HostWords.wordedFor(platform.strings, facts?.os ?: if (isActive()) HostWords.os else Computer.DARWIN)
 
-    fun mac(online: Boolean, via: String, url: String?): Mac {
+    fun mac(online: Boolean, via: String, url: String?): Computer {
         val f = facts
-        return Mac(
+        return Computer(
             name = macName(),
-            online = online,
-            via = via,
-            url = url,
-            daemonVersion = f?.daemonVersion,
-            claudeVersion = f?.claudeVersion,
-            battery = battery,
-            platform = f?.platform ?: Mac.DARWIN,
-            browseOutsideProjects = browse,
+            reachable = online,
+            over = via,
+            link = url,
+            release = f?.release,
+            claudeRelease = f?.claudeRelease,
+            power = battery,
+            os = f?.os ?: Computer.DARWIN,
+            browseOutsideWorkspaces = browse,
             update = update,
             debug = debug,
-            unavailable = f?.unavailable ?: emptyMap(),
+            missingFeatures = f?.missingFeatures ?: emptyMap(),
         )
     }
 
-    val appUpdate: AppUpdate?
+    val appUpdate: AppOffer?
         get() {
             val f = facts ?: return null
-            val code = f.appVersionCode ?: return null
+            val code = f.appBuild ?: return null
             if (code <= platform.appInfo.versionCode) return null
-            return AppUpdate(f.appVersionName ?: "", code, pairing.baseUrl.trimEnd('/') + "/download/android", server = serverId)
+            return AppOffer(f.appRelease ?: "", code, pairing.address.trimEnd('/') + "/download/android", server = serverId)
         }
 
-    val sessions: List<Session> get() = list
-    fun session(id: String): Session? = list.firstOrNull { it.id == id }
-    fun wire(id: String): WSession? = stored[id]
-    val approvals: Map<String, WApproval> get() = approvalsState
-    val resolved: Map<String, Resolved> get() = resolvedState
-    val answered: Map<String, Resolution> get() = answeredState
+    val sessions: List<Chat> get() = list
+    fun session(id: String): Chat? = list.firstOrNull { it.ref == id }
+    fun wire(id: String): ChatRecord? = stored[id]
+    val approvals: Map<String, PermitRecord> get() = approvalsState
+    val resolved: Map<String, Decided> get() = resolvedState
+    val answered: Map<String, Settlement> get() = answeredState
     val settled: Boolean get() = settledState
-    val pendingApprovals: Collection<WApproval> get() = approvalsState.values
+    val pendingApprovals: Collection<PermitRecord> get() = approvalsState.values
 
     /** The approval a stored session waits on; null for a session not stored or with none. */
-    fun approval(sessionId: String): WApproval? = stored[sessionId]?.let(::askOf)
+    fun approval(sessionId: String): PermitRecord? = stored[sessionId]?.let(::askOf)
 
     /** That session's pending approvals not answered here, oldest first. */
-    fun waitingAsks(sessionId: String): List<WApproval> {
+    fun waitingAsks(sessionId: String): List<PermitRecord> {
         val answered = answeredState
-        return approvalsState.values.filter { it.sessionId == sessionId && it.id !in answered }.sortedBy { it.createdAt }
+        return approvalsState.values.filter { it.chatRef == sessionId && it.ref !in answered }.sortedBy { it.madeTime }
     }
 
-    val projects: List<Project> get() = projectsState
+    val projects: List<Workspace> get() = projectsState
     val projectsRoot: String? get() = projectsRootState
-    val providers: List<Provider> get() = providersState
-    val usage: Usage get() = usageState
-    val account: Account get() = accountState
-    val codex: CodexState? get() = codexState
-    val claude: ClaudeState? get() = claudeState
+    val providers: List<BackendInfo> get() = providersState
+    val usage: Allowance get() = usageState
+    val account: Identity get() = accountState
+    val codex: CodexFacts? get() = codexState
+    val claude: ClaudeFacts? get() = claudeState
     val browseOutsideProjects: Boolean? get() = browse
     val serverUpdate: ServerUpdate? get() = update
     val serverDebug: ServerDebug? get() = debug
     val agentSettingsVersion: Int get() = settingsVersion
     val modelsEpoch: Int get() = modelsEpochState
     val codexEpoch: Int get() = codexEpochState
-    val notices: SharedFlow<Notice> = noticeFlow.asSharedFlow()
+    val notices: SharedFlow<Alert> = noticeFlow.asSharedFlow()
 
     fun replacedBy(id: String): String? = replacements[id]
 
     /** True exactly once per session id, for a session that is new. */
-    fun consumeReveal(s: Session): Boolean = s.isNew && revealed.add(s.id)
+    fun consumeReveal(s: Chat): Boolean = s.fresh && revealed.add(s.ref)
 
     fun deferredJson(sessionId: String): String = deferred[sessionId] ?: "[]"
     fun scheduledJson(): String = scheduled
 
     // ── A snapshot ──────────────────────────────────────────────────────────────────────────────
 
-    fun snapshot(s: Snapshot) {
-        val mac = s.mac
-        ServerUpdate.versionChange(facts?.daemonVersion, mac.daemonVersion)?.let {
-            ConnLog.add(ConnKind.Mac, ConnResult.Info, text = it)
+    fun snapshot(s: Overview) {
+        val mac = s.computer
+        ServerUpdate.versionChange(facts?.release, mac.release)?.let {
+            DialLog.put(DialKind.Computer, DialResult.Note, text = it)
         }
 
         // The computer.
         facts = mac
-        projectsRootState = mac.projectsRoot
-        if (isActive()) ComputerWords.set(platform.storage, mac.platform)
-        batteryHeard(mac.battery)
-        browse = mac.browseOutsideProjects
+        projectsRootState = mac.workspacesBase
+        if (isActive()) HostWords.set(platform.storage, mac.os)
+        batteryHeard(mac.power)
+        browse = mac.browseOutsideWorkspaces
         updateChanged(mac.update)
         debug = mac.debug
 
         // The sessions, exactly the snapshot's.
-        stored = s.sessions.associateBy { it.id }
+        stored = s.chats.associateBy { it.ref }
         s.replaced.forEach { (old, to) -> replace(old, to) }
 
         // The approvals, exactly the snapshot's.
         val before = approvalsState
-        val now = s.approvals.associateBy { it.id }
+        val now = s.permits.associateBy { it.ref }
         if (now != before) approvalsState = now
-        val gone = before.values.filter { it.id !in now }
-        gone.forEach { events.approvalGone(it.id) }
+        val gone = before.values.filter { it.ref !in now }
+        gone.forEach { events.approvalGone(it.ref) }
 
         settledState = true
-        setProjects(s.projects)
-        setProviders(s.providers)
-        wusage = s.usage
-        if (firstIds == null) firstIds = s.sessions.map { it.id }.toHashSet()
+        setProjects(s.workspaces)
+        setProviders(s.backends)
+        wusage = s.allowance
+        if (firstIds == null) firstIds = s.chats.map { it.ref }.toHashSet()
 
         claudeState = s.claude
         codexChanged(s.codex)
-        applyAccount(s.account ?: Account.Ok, live = false, inSnapshot = true)
+        applyAccount(s.identity ?: Identity.Fine, live = false, inSnapshot = true)
 
         // Then, once.
         rebuild()
         workOutUsage()
-        s.approvals.forEach { announce(it, fresh = false) }
+        s.permits.forEach { announce(it, fresh = false) }
         askedAgain(gone)
         offerAppUpdate()
     }
@@ -232,20 +232,20 @@ class HubState(
             is HubMessage.JobEnded -> {
                 val died = m.died
                 val name = session(died.sessionId)?.name
-                    ?: stored[died.sessionId]?.title?.takeIf { it.isNotBlank() }
+                    ?: stored[died.sessionId]?.heading?.takeIf { it.isNotBlank() }
                     ?: words.getString(Str.untitled_session)
                 val n = died.notice(name, words.getString(Str.notice_job_died))
-                if (said.add(n.id)) say(n)
+                if (said.add(n.ref)) say(n)
             }
             is HubMessage.ApprovalAsked -> {
                 val a = m.approval
-                approvalsState = approvalsState + (a.id to a)
+                approvalsState = approvalsState + (a.ref to a)
                 rebuild()
                 announce(a, fresh = true)
             }
             is HubMessage.ApprovalResolved -> {
                 if (m.id in approvalsState) approvalsState = approvalsState - m.id
-                val r = Resolved(m.decision, m.by)
+                val r = Decided(m.decision, m.by)
                 if (resolvedState[m.id] != r) resolvedState = resolvedState + (m.id to r)
                 rebuild()
                 events.approvalGone(m.id)
@@ -265,7 +265,7 @@ class HubState(
             is HubMessage.DebugChanged -> debug = m.debug
             is HubMessage.AgentSettingsChanged -> settingsVersion++
             is HubMessage.AppChanged -> facts?.let {
-                facts = Wire.withApp(it, m.app)
+                facts = Decode.withApp(it, m.app)
                 offerAppUpdate()
             }
             is HubMessage.DeferredChanged -> deferredHeard(m.items)
@@ -275,9 +275,9 @@ class HubState(
         }
     }
 
-    private fun sessionChanged(w: WSession) {
-        val old = stored[w.id]
-        stored = stored + (w.id to w)
+    private fun sessionChanged(w: ChatRecord) {
+        val old = stored[w.ref]
+        stored = stored + (w.ref to w)
         rebuild()
         if (old != null) {
             movedOn(old, w)
@@ -285,16 +285,16 @@ class HubState(
         }
     }
 
-    private fun providersChanged(next: List<Provider>) {
+    private fun providersChanged(next: List<BackendInfo>) {
         val before = providersState
         val sorted = sortProviders(next)
-        if (sorted.map { it.id to it.models } != before.map { it.id to it.models }) modelsEpochState++
+        if (sorted.map { it.ref to it.llms } != before.map { it.ref to it.llms }) modelsEpochState++
         if (sorted != before) providersState = sorted
         rebuild()
         val now = clock()
         for (p in sorted) {
-            val paused = stored.values.count { it.providerId == p.id && it.blocked != null }
-            ProviderWords.notice(platform.strings, platform.storage, before.firstOrNull { it.id == p.id }, p, paused, now)?.let(::say)
+            val paused = stored.values.count { it.backendRef == p.ref && it.heldUp != null }
+            BackendText.alert(platform.strings, platform.storage, before.firstOrNull { it.ref == p.ref }, p, paused, now)?.let(::say)
         }
     }
 
@@ -312,17 +312,17 @@ class HubState(
 
     // ── Requests' answers and local changes ─────────────────────────────────────────────────────
 
-    fun sessionFrom(answer: JSONObject): WSession? {
-        val o = answer.obj("chat") ?: return null
-        val w = try { Wire.session(o) } catch (e: Exception) { return null }
-        val old = stored[w.id]
-        stored = stored + (w.id to w)
+    fun sessionFrom(answer: JSONObject): ChatRecord? {
+        val o = answer.child("chat") ?: return null
+        val w = try { Decode.chat(o) } catch (e: Exception) { return null }
+        val old = stored[w.ref]
+        stored = stored + (w.ref to w)
         rebuild()
         if (old != null) events.sessionUpdated(old, w)
         return w
     }
 
-    fun patch(id: String, change: (WSession) -> WSession) {
+    fun patch(id: String, change: (ChatRecord) -> ChatRecord) {
         val old = stored[id] ?: return
         val new = change(old)
         if (new == old) return
@@ -336,7 +336,7 @@ class HubState(
         rebuild()
     }
 
-    fun markAnswered(ids: Collection<String>, how: Resolution) {
+    fun markAnswered(ids: Collection<String>, how: Settlement) {
         if (ids.all { answeredState[it] == how }) return
         answeredState = answeredState + ids.associateWith { how }
     }
@@ -355,24 +355,24 @@ class HubState(
     fun answeredElsewhere(id: String) {
         if (id in answeredState) answeredState = answeredState - id
         if (id in approvalsState) approvalsState = approvalsState - id
-        if (id !in resolvedState) resolvedState = resolvedState + (id to Resolved("elsewhere", null))
+        if (id !in resolvedState) resolvedState = resolvedState + (id to Decided("elsewhere", null))
         rebuild()
     }
 
     fun accountFrom(answer: JSONObject) {
-        val o = answer.obj("identity") ?: return
-        val a = try { Wire.account(o) } catch (e: Exception) { return }
+        val o = answer.child("identity") ?: return
+        val a = try { Decode.identity(o) } catch (e: Exception) { return }
         applyAccount(a, live = true)
     }
 
     fun loginCancelled() {
         val a = accountState
-        if (a.login != null) applyAccount(a.copy(login = null), live = true)
+        if (a.signinFlow != null) applyAccount(a.copy(signinFlow = null), live = true)
     }
 
     fun browseChanged(on: Boolean) { browse = on }
     fun debugChanged(d: ServerDebug?) { debug = d }
-    fun claudeChanged(c: ClaudeState) { claudeState = c }
+    fun claudeChanged(c: ClaudeFacts) { claudeState = c }
 
     fun updateChanged(u: ServerUpdate?) {
         update = u
@@ -385,20 +385,20 @@ class HubState(
         }
     }
 
-    fun codexChanged(c: CodexState?) {
+    fun codexChanged(c: CodexFacts?) {
         val old = codexState
-        if ((old?.enabled == true) != (c?.enabled == true) || (old?.available == true) != (c?.available == true)) codexEpochState++
+        if ((old?.isOn == true) != (c?.isOn == true) || (old?.present == true) != (c?.present == true)) codexEpochState++
         codexState = c
     }
 
-    fun providerChanged(p: Provider) {
-        providersState = sortProviders(providersState.filter { it.id != p.id } + p)
+    fun providerChanged(p: BackendInfo) {
+        providersState = sortProviders(providersState.filter { it.ref != p.ref } + p)
         rebuild()
     }
 
     fun providerRemoved(id: String) {
-        if (providersState.none { it.id == id }) return
-        providersState = providersState.filter { it.id != id }
+        if (providersState.none { it.ref == id }) return
+        providersState = providersState.filter { it.ref != id }
         rebuild()
     }
 
@@ -428,102 +428,102 @@ class HubState(
     /** Rebuilds [sessions] from the stored sessions (keeping the same list when nothing changed), then `published()`. */
     private fun rebuild() {
         val now = clock()
-        val next = stored.values.sortedByDescending { it.lastActivityAt }.map { build(it, now) }
+        val next = stored.values.sortedByDescending { it.recentTime }.map { build(it, now) }
         if (next != list) list = next
         events.published()
     }
 
     /** The approval [w] waits on: the first pending of its own ids, else any pending one of its session. */
-    private fun askOf(w: WSession): WApproval? {
+    private fun askOf(w: ChatRecord): PermitRecord? {
         val pending = approvalsState
-        for (id in w.pendingApprovalIds) pending[id]?.let { return it }
-        return pending.values.firstOrNull { it.sessionId == w.id }
+        for (id in w.openPermitRefs) pending[id]?.let { return it }
+        return pending.values.firstOrNull { it.chatRef == w.ref }
     }
 
-    private fun providerOf(w: WSession): Provider? = w.providerId?.let { id -> providersState.firstOrNull { it.id == id } }
+    private fun providerOf(w: ChatRecord): BackendInfo? = w.backendRef?.let { id -> providersState.firstOrNull { it.ref == id } }
 
-    private fun build(w: WSession, now: Long): Session {
+    private fun build(w: ChatRecord, now: Long): Chat {
         val words = words
         val ask = askOf(w)
-        val phase = when (w.state) {
-            "launching" -> Phase.Starting
-            "busy" -> Phase.Working
-            "your_turn" -> Phase.NeedsYou
-            "resting" -> Phase.Idle
-            "broke" -> Phase.Error
-            "over" -> Phase.Ended
-            else -> Phase.Unknown
+        val phase = when (w.condition) {
+            "launching" -> ChatStage.Launching
+            "busy" -> ChatStage.Busy
+            "your_turn" -> ChatStage.YourTurn
+            "resting" -> ChatStage.Resting
+            "broke" -> ChatStage.Broke
+            "over" -> ChatStage.Over
+            else -> ChatStage.Unclear
         }
         val state = when {
-            ask != null || phase == Phase.NeedsYou -> SessionState.NeedsYou
-            phase == Phase.Working || phase == Phase.Starting -> SessionState.Working
-            else -> SessionState.Idle
+            ask != null || phase == ChatStage.YourTurn -> ChatState.YourTurn
+            phase == ChatStage.Busy || phase == ChatStage.Launching -> ChatState.Busy
+            else -> ChatState.Resting
         }
         fun or(text: String?, fallback: Str): String = text?.takeIf { it.isNotBlank() } ?: words.getString(fallback)
         val line = when {
-            ask != null -> or(ask.summary, Str.activity_needs_you)
-            phase == Phase.NeedsYou && w.menu == null && !w.questionText.isNullOrBlank() -> w.questionText!!
-            phase == Phase.NeedsYou -> or(w.activity, Str.activity_needs_you)
-            w.stoppedForAway -> words.getString(Str.activity_paused_away)
-            phase == Phase.Starting -> or(w.activity, Str.activity_starting)
-            phase == Phase.Working -> or(w.activity, Str.activity_working)
-            phase == Phase.Error -> or(w.lastText, Str.activity_error)
-            phase == Phase.Ended -> or(w.lastText, Str.activity_ended)
-            phase == Phase.Idle && w.monitorsRunning > 0 && w.agentsRunning == 0 ->
+            ask != null -> or(ask.gist, Str.activity_needs_you)
+            phase == ChatStage.YourTurn && w.dialog == null && !w.questionText.isNullOrBlank() -> w.questionText!!
+            phase == ChatStage.YourTurn -> or(w.busyWith, Str.activity_needs_you)
+            w.pausedAway -> words.getString(Str.activity_paused_away)
+            phase == ChatStage.Launching -> or(w.busyWith, Str.activity_starting)
+            phase == ChatStage.Busy -> or(w.busyWith, Str.activity_working)
+            phase == ChatStage.Broke -> or(w.latestWords, Str.activity_error)
+            phase == ChatStage.Over -> or(w.latestWords, Str.activity_ended)
+            phase == ChatStage.Resting && w.monitorsRunning > 0 && w.busyWorkerCount == 0 ->
                 words.getQuantityString(Plural.status_waiting_monitors, w.monitorsRunning, w.monitorsRunning)
-            else -> or(w.lastText, Str.activity_waiting)
+            else -> or(w.latestWords, Str.activity_waiting)
         }
         val provider = providerOf(w)
-        val blocked = w.blocked
-        val activity = if (blocked != null && state == SessionState.Idle && phase != Phase.Ended && holds(blocked, now)) {
-            AccountWords.activity(platform.strings, blocked, accountState, provider?.name, now, p = provider)
+        val blocked = w.heldUp
+        val activity = if (blocked != null && state == ChatState.Resting && phase != ChatStage.Over && holds(blocked, now)) {
+            IdentityText.busyWith(platform.strings, blocked, accountState, provider?.name, now, p = provider)
         } else {
-            readableLine(line) ?: ""
+            plainLine(line) ?: ""
         }
-        val named = w.model?.takeIf { it.isNotBlank() }
-            ?: provider?.takeIf { it.kind != "anthropic" }?.models?.default?.takeIf { it.isNotBlank() }
+        val named = w.llm?.takeIf { it.isNotBlank() }
+            ?: provider?.takeIf { it.category != "anthropic" }?.llms?.main?.takeIf { it.isNotBlank() }
         val first = firstIds
-        return Session(
-            hex = w.id.filter { it.isLetterOrDigit() }.take(2).lowercase().ifEmpty { "··" },
-            id = w.id,
-            name = w.title.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: words.getString(Str.untitled_session),
-            project = w.projectName,
-            state = state,
-            model = named ?: words.getString(Str.model_default),
-            mode = w.permissionMode,
-            activity = activity,
-            updatedAt = w.lastActivityAt,
-            isNew = first != null && w.id !in first && w.id !in knownSince,
-            phase = phase,
-            cwd = w.cwd,
-            origin = w.origin,
-            stoppedForAway = w.stoppedForAway,
-            queued = w.queued,
-            providerId = w.providerId,
-            contextPct = w.contextPct?.toFloat(),
-            costUsd = w.costUsd,
-            term = w.term,
-            menu = w.menu,
+        return Chat(
+            tag = w.ref.filter { it.isLetterOrDigit() }.take(2).lowercase().ifEmpty { "··" },
+            ref = w.ref,
+            name = w.heading.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: words.getString(Str.untitled_session),
+            workspace = w.workspaceName,
+            condition = state,
+            llm = named ?: words.getString(Str.model_default),
+            permissionLevel = w.askMode,
+            busyWith = activity,
+            touchedTime = w.recentTime,
+            fresh = first != null && w.ref !in first && w.ref !in knownSince,
+            stage = phase,
+            workFolder = w.workFolder,
+            startedIn = w.startedIn,
+            pausedAway = w.pausedAway,
+            waitingCount = w.waitingCount,
+            backendRef = w.backendRef,
+            contextUsedPercent = w.contextUsedPercent?.toFloat(),
+            dollars = w.dollars,
+            tty = w.tty,
+            dialog = w.dialog,
             loginScreen = w.loginScreen,
-            createdAt = w.createdAt,
-            agentsRunning = w.agentsRunning,
+            madeTime = w.madeTime,
+            busyWorkerCount = w.busyWorkerCount,
             shellsRunning = w.shellsRunning,
             monitorsRunning = w.monitorsRunning,
-            blocked = blocked,
-            bypassAvailable = w.bypassAvailable,
-            endedBy = w.endedBy,
-            browsable = w.browsable,
-            outsideProjects = w.outsideProjects,
-            agent = w.agent,
-            switchedFrom = w.switchedFrom,
-            switchedTo = w.switchedTo,
+            heldUp = blocked,
+            canSkipAsking = w.canSkipAsking,
+            closedBy = w.closedBy,
+            canOpenFolder = w.canOpenFolder,
+            beyondWorkspaces = w.beyondWorkspaces,
+            engine = w.engine,
+            movedFrom = w.movedFrom,
+            movedTo = w.movedTo,
             agentJob = w.agentJob,
             agentRunning = w.agentRunning,
             removeLeavesOpen = w.removeLeavesOpen,
             agentOutdated = w.agentOutdated,
             died = w.died,
             question = w.question,
-            questionText = if (ask == null && w.menu == null) w.questionText else null,
+            questionText = if (ask == null && w.dialog == null) w.questionText else null,
             blockedCalls = w.blockedCalls,
             effort = w.effort,
             modelDefault = named == null,
@@ -535,10 +535,10 @@ class HubState(
     }
 
     /** A block holds unless it is a limit or model block whose reset has passed (and no resume armed or ready). */
-    private fun holds(b: Blocked, now: Long): Boolean {
-        if (b.kind != Blocked.LIMIT && b.kind != Blocked.MODEL) return true
-        val at = b.resetsAt ?: return true
-        if (b.resume?.armed == true || b.resume?.ready == true) return true
+    private fun holds(b: HoldUp, now: Long): Boolean {
+        if (b.cause != HoldUp.CAP && b.cause != HoldUp.LLM) return true
+        val at = b.refillTime ?: return true
+        if (b.pickUp?.scheduled == true || b.pickUp?.due == true) return true
         return at > now
     }
 
@@ -550,42 +550,42 @@ class HubState(
         events.sessionReplaced(old)
         SessionCarry.moved(old, to)
         offline.moved(old, to)
-        ReadState.moved(platform.storage, serverId, old, to, stored[to]?.lastActivityAt ?: 0L)
+        ReadState.moved(platform.storage, serverId, old, to, stored[to]?.recentTime ?: 0L)
     }
 
-    private fun setProjects(next: List<Project>) {
-        val sorted = next.sortedWith(compareBy(nullsLast(reverseOrder())) { it.lastActivityAt })
+    private fun setProjects(next: List<Workspace>) {
+        val sorted = next.sortedWith(compareBy(nullsLast(reverseOrder())) { it.recentTime })
         if (sorted != projectsState) projectsState = sorted
     }
 
-    private fun setProviders(next: List<Provider>) {
+    private fun setProviders(next: List<BackendInfo>) {
         val sorted = sortProviders(next)
         if (sorted != providersState) providersState = sorted
     }
 
-    private fun sortProviders(next: List<Provider>): List<Provider> =
-        next.sortedWith(compareBy<Provider> { !it.builtIn }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    private fun sortProviders(next: List<BackendInfo>): List<BackendInfo> =
+        next.sortedWith(compareBy<BackendInfo> { !it.shipped }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
     // ── The account ─────────────────────────────────────────────────────────────────────────────
 
-    private fun applyAccount(a: Account, live: Boolean, inSnapshot: Boolean = false) {
+    private fun applyAccount(a: Identity, live: Boolean, inSnapshot: Boolean = false) {
         val before = accountState
         val first = !accountHeard
         accountHeard = true
-        if (!a.needsYou && (before.needsYou || first)) events.accountFine()
+        if (!a.yourMove && (before.yourMove || first)) events.accountFine()
         if (a == before) return
         accountState = a
         if (!inSnapshot) {
-            if (stored.values.any { it.blocked != null }) rebuild()
+            if (stored.values.any { it.heldUp != null }) rebuild()
             workOutUsage()
         }
-        if (a.episode == before.episode) return
-        if (!AgentLead.claudeAvailable(claudeState)) return
-        val n = AccountWords.notice(platform.strings, a, macName(), clock(), both = AgentLead.both(claudeState, codexState)) ?: return
-        if (!accountNoticed(platform.storage, a.episode)) return
+        if (a.spell == before.spell) return
+        if (!EngineLead.hasClaude(claudeState)) return
+        val n = IdentityText.alert(platform.strings, a, macName(), clock(), both = EngineLead.twoEngines(claudeState, codexState)) ?: return
+        if (!identityAlerted(platform.storage, a.spell)) return
         if (isVisible()) {
             if (live) noticeFlow.tryEmit(n)
-        } else if (n.kind == Notice.Kind.Account) {
+        } else if (n.category == Alert.Sort.Identity) {
             events.notice(n)
         }
     }
@@ -595,57 +595,57 @@ class HubState(
     private fun workOutUsage() {
         val now = clock()
         var acct = accountState
-        val limit = acct.limit
-        if (acct.state == Account.LIMITED && limit?.resetsAt != null && limit.resetsAt <= now) {
-            acct = Account(plan = acct.plan, checkedAt = acct.checkedAt, loginExpiresAt = acct.loginExpiresAt)
+        val limit = acct.cap
+        if (acct.condition == Identity.CAPPED && limit?.refillTime != null && limit.refillTime <= now) {
+            acct = Identity(tier = acct.tier, verifiedTime = acct.verifiedTime, loginExpiresAt = acct.loginExpiresAt)
             accountState = acct
-            if (stored.values.any { it.blocked != null }) rebuild()
+            if (stored.values.any { it.heldUp != null }) rebuild()
         }
         val w = wusage
-        val official = w?.takeIf { it.source == "from_anthropic" }
-        val fh = official?.fiveHour
-        val sd = official?.sevenDay
-        fun passed(win: Window) = win.resetsAt in 1..now
-        val resting = acct.resting(now)?.takeIf { !it.usingCredits && it.resetsAt != null }
-        val hit5 = resting?.takeIf { it.window == "short_window" }
-        val hit7 = resting?.takeIf { it.window == "weekly_window" }
-        fun meter(hit: Account.Limit?, win: Window?): Float = when {
+        val official = w?.takeIf { it.comesFrom == "from_anthropic" }
+        val fh = official?.shortWindow
+        val sd = official?.weeklyWindow
+        fun passed(win: Bucket) = win.refillTime in 1..now
+        val resting = acct.capNow(now)?.takeIf { !it.onCredits && it.refillTime != null }
+        val hit5 = resting?.takeIf { it.bucket == "short_window" }
+        val hit7 = resting?.takeIf { it.bucket == "weekly_window" }
+        fun meter(hit: Identity.Cap?, win: Bucket?): Float = when {
             hit != null -> 1f
             win == null || passed(win) -> 0f
-            else -> (win.pct / 100).toFloat().coerceIn(0f, 1f)
+            else -> (win.percentUsed / 100).toFloat().coerceIn(0f, 1f)
         }
-        fun resetAt(hit: Account.Limit?, win: Window?, otherwise: Long): Long =
-            hit?.resetsAt ?: win?.takeIf { !passed(it) && it.resetsAt > 0 }?.resetsAt ?: otherwise
+        fun resetAt(hit: Identity.Cap?, win: Bucket?, otherwise: Long): Long =
+            hit?.refillTime ?: win?.takeIf { !passed(it) && it.refillTime > 0 }?.refillTime ?: otherwise
         val fiveHour = meter(hit5, fh)
         val sevenDay = meter(hit7, sd)
-        val reported = UsageWindow.fiveHourReported(w?.fiveHour, w?.sevenDay, hit5 != null)
+        val reported = UsageWindow.fiveHourReported(w?.shortWindow, w?.weeklyWindow, hit5 != null)
         val prev = usageState
         val limitedAt = if (fiveHour >= 0.999f && reported) {
-            prev.limitedAt ?: (if (hit5 != null) acct.since else null) ?: w?.observedAt ?: now
+            prev.cappedAt ?: (if (hit5 != null) acct.beganTime else null) ?: w?.seenTime ?: now
         } else null
         val weekLimitedAt = if (sevenDay >= 0.999f) {
-            prev.weekLimitedAt ?: (if (hit7 != null) acct.since else null) ?: w?.observedAt ?: now
+            prev.weekCappedAt ?: (if (hit7 != null) acct.beganTime else null) ?: w?.seenTime ?: now
         } else null
         val known = if (reported) (fh != null && !passed(fh)) || hit5 != null else (sd != null && !passed(sd)) || hit7 != null
-        val models = ModelWeeks.of(w?.models ?: emptyList(), acct, now)
-        var u = Usage(
-            fiveHour = fiveHour,
-            sevenDay = sevenDay,
-            fiveHourResetAt = resetAt(hit5, fh, now + FIVE_HOURS),
-            sevenDayResetAt = resetAt(hit7, sd, now + SEVEN_DAYS),
-            limitedAt = limitedAt,
-            weekLimitedAt = weekLimitedAt,
-            known = known,
-            stale = w?.source == "outdated",
-            models = models,
-            rate = official?.rate,
+        val models = LlmWeeks.build(w?.perLlm ?: emptyList(), acct, now)
+        var u = Allowance(
+            shortWindow = fiveHour,
+            weeklyWindow = sevenDay,
+            shortRefillTime = resetAt(hit5, fh, now + FIVE_HOURS),
+            weeklyRefillTime = resetAt(hit7, sd, now + SEVEN_DAYS),
+            cappedAt = limitedAt,
+            weekCappedAt = weekLimitedAt,
+            heard = known,
+            old = w?.comesFrom == "outdated",
+            perLlm = models,
+            pace = official?.pace,
             weekReported = UsageWindow.weekReported(sd, now, hit7 != null),
         )
         if (!reported) u = UsageWindow.weekAsDisk(u)
         if (u != usageState) usageState = u
 
         // The timer: the next moment anything resets.
-        val next = listOfNotNull(fh?.resetsAt, sd?.resetsAt, acct.limit?.resetsAt, *models.map { it.resetsAt }.toTypedArray())
+        val next = listOfNotNull(fh?.refillTime, sd?.refillTime, acct.cap?.refillTime, *models.map { it.refillTime }.toTypedArray())
             .filter { it > now }
             .minOrNull()
         usageTimer?.cancel()
@@ -667,77 +667,77 @@ class HubState(
     // ── Telling the owner ───────────────────────────────────────────────────────────────────────
 
     /** A banner on screen, else a notification. */
-    private fun say(n: Notice) {
+    private fun say(n: Alert) {
         if (isVisible()) noticeFlow.tryEmit(n) else events.notice(n)
     }
 
-    private fun macName(): String = facts?.name ?: pairing.macName
+    private fun macName(): String = facts?.name ?: pairing.computerName
 
     /** A shown name for session [id], else [title]. */
     private fun nameOf(id: String, title: String): String = session(id)?.name ?: title
 
-    private fun announce(a: WApproval, fresh: Boolean) {
-        if (a.id in seen) return
-        if (a.agentId == null) {
+    private fun announce(a: PermitRecord, fresh: Boolean) {
+        if (a.ref in seen) return
+        if (a.workerRef == null) {
             notify(a)
             return
         }
-        if (a.id in asks) return
+        if (a.ref in asks) return
         val wait = if (fresh) AGENT_WAIT else {
             val now = clock()
-            AGENT_WAIT - (now - minOf(a.createdAt, now))
+            AGENT_WAIT - (now - minOf(a.madeTime, now))
         }
         if (wait <= 0) {
             notify(a)
             return
         }
         if (closed) return
-        asks[a.id] = scope.launch {
+        asks[a.ref] = scope.launch {
             delay(wait)
-            asks.remove(a.id)
-            val now = approvalsState[a.id] ?: return@launch
-            if (a.id in answeredState || a.id in resolvedState) return@launch
+            asks.remove(a.ref)
+            val now = approvalsState[a.ref] ?: return@launch
+            if (a.ref in answeredState || a.ref in resolvedState) return@launch
             notify(now)
         }
     }
 
-    private fun notify(a: WApproval) {
-        if (!seen.add(a.id)) return
+    private fun notify(a: PermitRecord) {
+        if (!seen.add(a.ref)) return
         if (isVisible()) {
-            val kind = when (a.kind) {
-                "inquiry" -> Notice.Kind.Question
-                "proposal" -> Notice.Kind.Plan
-                else -> Notice.Kind.Approval
+            val kind = when (a.category) {
+                "inquiry" -> Alert.Sort.Inquiry
+                "proposal" -> Alert.Sort.Proposal
+                else -> Alert.Sort.Permit
             }
-            val title = session(a.sessionId)?.name ?: a.summary
-            val text = a.agentLabel?.let { words.getString(Str.notice_agent_asks, it, a.summary) } ?: a.summary
-            noticeFlow.tryEmit(Notice("a:${a.id}", kind, a.sessionId, title, text))
+            val title = session(a.chatRef)?.name ?: a.gist
+            val text = a.workerCaption?.let { words.getString(Str.notice_agent_asks, it, a.gist) } ?: a.gist
+            noticeFlow.tryEmit(Alert("a:${a.ref}", kind, a.chatRef, title, text))
         } else {
-            events.approval(a, session(a.sessionId))
+            events.approval(a, session(a.chatRef))
         }
     }
 
     /** "A session moved on": a socket's session whose state differs from the stored one's. */
-    private fun movedOn(old: WSession, new: WSession) {
-        if (old.state == new.state) return
-        val id = new.id
+    private fun movedOn(old: ChatRecord, new: ChatRecord) {
+        if (old.condition == new.condition) return
+        val id = new.ref
         moves.remove(id)?.cancel()
         when {
-            new.state == "resting" && old.state == "busy" -> later(id) {
+            new.condition == "resting" && old.condition == "busy" -> later(id) {
                 val cur = stored[id] ?: return@later
-                if (cur.state != "resting" || cur.agentsRunning > 0 || cur.monitorsRunning > 0 || cur.blocked != null) return@later
-                val text = cur.lastText?.let(::readableLine) ?: words.getString(Str.notice_finished)
-                val n = Notice("Finished:$id:${cur.lastActivityAt}", Notice.Kind.Finished, id, nameOf(id, cur.title), text)
-                if (said.add(n.id)) say(n)
+                if (cur.condition != "resting" || cur.busyWorkerCount > 0 || cur.monitorsRunning > 0 || cur.heldUp != null) return@later
+                val text = cur.latestWords?.let(::plainLine) ?: words.getString(Str.notice_finished)
+                val n = Alert("Finished:$id:${cur.recentTime}", Alert.Sort.Done, id, nameOf(id, cur.heading), text)
+                if (said.add(n.ref)) say(n)
             }
-            new.state == "your_turn" -> later(id) {
+            new.condition == "your_turn" -> later(id) {
                 val cur = stored[id] ?: return@later
-                if (cur.state != "your_turn" || askOf(cur) != null) return@later
+                if (cur.condition != "your_turn" || askOf(cur) != null) return@later
                 sayWaiting(cur)
             }
-            new.state == "broke" -> if (new.blocked == null) {
-                val text = new.lastText?.takeIf { it.isNotBlank() } ?: words.getString(Str.activity_error)
-                say(Notice("error:$id:${new.lastActivityAt}", Notice.Kind.Error, id, nameOf(id, new.title), text))
+            new.condition == "broke" -> if (new.heldUp == null) {
+                val text = new.latestWords?.takeIf { it.isNotBlank() } ?: words.getString(Str.activity_error)
+                say(Alert("error:$id:${new.recentTime}", Alert.Sort.Broke, id, nameOf(id, new.heading), text))
             }
         }
     }
@@ -751,42 +751,42 @@ class HubState(
         }
     }
 
-    /** The `Waiting` notice for [w], once per id. */
-    private fun sayWaiting(w: WSession) {
-        val text = w.question?.takeIf { it.isNotBlank() } ?: w.menu?.title?.takeIf { it.isNotBlank() } ?: words.getString(Str.notice_waiting)
-        val menu = if (w.term != null && w.agent != AgentKind.CODEX) w.menu else null
-        val n = Notice("Waiting:${w.id}:${w.lastActivityAt}", Notice.Kind.Waiting, w.id, nameOf(w.id, w.title), text, menu)
-        if (said.add(n.id)) say(n)
+    /** The `Pending`-kind notice for [w], once per id. */
+    private fun sayWaiting(w: ChatRecord) {
+        val text = w.question?.takeIf { it.isNotBlank() } ?: w.dialog?.heading?.takeIf { it.isNotBlank() } ?: words.getString(Str.notice_waiting)
+        val menu = if (w.tty != null && w.engine != EngineKind.CODEX) w.dialog else null
+        val n = Alert("Waiting:${w.ref}:${w.recentTime}", Alert.Sort.Pending, w.ref, nameOf(w.ref, w.heading), text, menu)
+        if (said.add(n.ref)) say(n)
     }
 
     /** After a snapshot: a session whose ask the snapshot dropped, now `your_turn` with none pending, is said waiting. */
-    private fun askedAgain(gone: List<WApproval>) {
-        for (sid in gone.map { it.sessionId }.distinct()) {
+    private fun askedAgain(gone: List<PermitRecord>) {
+        for (sid in gone.map { it.chatRef }.distinct()) {
             val w = stored[sid] ?: continue
-            if (w.state == "your_turn" && askOf(w) == null) sayWaiting(w)
+            if (w.condition == "your_turn" && askOf(w) == null) sayWaiting(w)
         }
     }
 
-    private fun batteryHeard(b: MacBattery?) {
+    private fun batteryHeard(b: Power?) {
         battery = b
         if (b == null) return
         val prefs = platform.storage.prefs("hypernova")
         val key = Servers.scoped("macBatteryWarned", serverId)
         val warned = prefs.getBoolean(key, false)
-        if (!b.draining || b.percent > 25) {
+        if (!b.onBattery || b.charge > 25) {
             if (warned) prefs.edit().remove(key).apply()
-        } else if (b.percent <= 20 && !warned) {
+        } else if (b.charge <= 20 && !warned) {
             prefs.edit().putBoolean(key, true).apply()
-            say(Notice("battery", Notice.Kind.Power, null, macName(), words.getString(Str.notice_mac_battery, b.percent)))
+            say(Alert("battery", Alert.Sort.Power, null, macName(), words.getString(Str.notice_mac_battery, b.charge)))
         }
     }
 
     private fun offerAppUpdate() {
         val u = appUpdate ?: return
         if (isVisible()) return
-        if (!NotificationPrefsStore.get(platform.storage).allows(Notice.Kind.Update)) return
-        if (!updateNoticed(platform.storage, u.versionCode)) return
-        events.notice(updateNotice(platform.strings, u))
+        if (!NotificationPrefsStore.get(platform.storage).allows(Alert.Sort.Upgrade)) return
+        if (!upgradeAlerted(platform.storage, u.build)) return
+        events.notice(upgradeAlert(platform.strings, u))
     }
 
     private companion object {

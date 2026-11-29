@@ -19,9 +19,9 @@ class StateMessagesTest {
 
     @Test fun snapshotReadsTheWholeState() {
         val m = readAs<HubMessage.Resync>("""{"topic":"overview.full","overview":{"computer":{"ref":"mac-id","handle":"server","os":"linux","latestApk":{"build":4200,"release":"0.42.0"}},"chats":[{"ref":"s1","condition":"resting"}],"permits":[],"supersededBy":{"a":"b"}}}""")
-        assertEquals("server", m.snapshot.mac.name)
-        assertEquals(Mac.LINUX, m.snapshot.mac.platform)
-        assertEquals(listOf("s1"), m.snapshot.sessions.map { it.id })
+        assertEquals("server", m.snapshot.computer.name)
+        assertEquals(Computer.LINUX, m.snapshot.computer.os)
+        assertEquals(listOf("s1"), m.snapshot.chats.map { it.ref })
         assertEquals(mapOf("a" to "b"), m.snapshot.replaced)
     }
 
@@ -33,7 +33,7 @@ class StateMessagesTest {
 
     @Test fun sessionReadsWithWire() {
         val m = readAs<HubMessage.SessionChanged>("""{"topic":"chat.changed","chat":{"ref":"sess-died","heading":"Crashy","condition":"resting","runsAsJob":"died0001","engineBusy":false,"died":{"cause":"exit 1"},"upcomingEdit":true}}""")
-        assertEquals("sess-died", m.session.id)
+        assertEquals("sess-died", m.session.ref)
         assertTrue(m.session.died)
         assertEquals(false, m.session.agentRunning)
     }
@@ -70,7 +70,7 @@ class StateMessagesTest {
     @Test fun eventArrives() {
         val m = readAs<HubMessage.EventArrived>("""{"topic":"post.added","chatRef":"s","post":{"ref":"n:1","category":"heads_up","stamp":1800000000000,"content":"Claude Code restarted","mood":"alert"}}""")
         assertEquals("s", m.sessionId)
-        assertEquals("n:1", m.event.id)
+        assertEquals("n:1", m.event.ref)
         readAs<HubMessage.EventArrived>("""{"topic":"post.added","chatRef":"s","post":{"ref":"a:1","category":"permit","stamp":1,"permitRef":"1","gist":"x","settledAs":null}}""")
     }
 
@@ -92,7 +92,7 @@ class StateMessagesTest {
         val m = readAs<HubMessage.ApprovalAsked>(
             """{"topic":"permit.opened","permit":{"chatRef":"s","category":"call","function":"Bash","gist":"Bash: npm test","toolArgs":{"command":"npm test"},"canRemember":true,"alwaysRules":["Bash(npm test *)"],"inquiries":null,"workerRef":null,"ref":"1","madeTime":1800000000000,"lapseTime":1800000000000}}""",
         )
-        assertEquals("1", m.approval.id)
+        assertEquals("1", m.approval.ref)
         assertEquals(listOf("Bash(npm test *)"), m.approval.alwaysRules)
         assertNull(read("""{"topic":"permit.opened"}"""))
         assertNull(read("""{"topic":"permit.opened","permit":{"chatRef":"s"}}"""))
@@ -108,15 +108,15 @@ class StateMessagesTest {
 
     @Test fun usageAndNullUsage() {
         val m = readAs<HubMessage.UsageChanged>("""{"topic":"allowance.changed","allowance":{"shortWindow":null,"weeklyWindow":{"percentUsed":62,"refillTime":1800000000000},"perLlm":[{"caption":"Sonnet","percentUsed":12,"refillTime":1800000000000}],"comesFrom":"from_anthropic","seenTime":1800000000000}}""")
-        assertEquals(62.0, m.usage!!.sevenDay!!.pct, 0.0)
-        assertNull(m.usage!!.fiveHour)
+        assertEquals(62.0, m.usage!!.weeklyWindow!!.percentUsed, 0.0)
+        assertNull(m.usage!!.shortWindow)
         assertEquals(HubMessage.UsageChanged(null), read("""{"topic":"allowance.changed"}"""))
         assertEquals(HubMessage.UsageChanged(null), read("""{"topic":"allowance.changed","allowance":null}"""))
     }
 
     @Test fun agentWithSuperseded() {
         val m = readAs<HubMessage.AgentChanged>("""{"topic":"worker.changed","worker":{"ref":"a01","chatRef":"s","caption":"Review","variety":"Explore","progress":"in_flight","launchTime":1800000000000}}""")
-        assertEquals("a01", m.agent.id)
+        assertEquals("a01", m.agent.ref)
         assertFalse(m.superseded)
         assertTrue(readAs<HubMessage.AgentChanged>("""{"topic":"worker.changed","worker":{"ref":"a01","outdated":true}}""").superseded)
         assertTrue(readAs<HubMessage.AgentChanged>("""{"topic":"worker.changed","worker":{"ref":"a01","outdated":"TRUE"}}""").superseded)
@@ -141,25 +141,25 @@ class StateMessagesTest {
         assertEquals(listOf("demo"), p.projects.map { it.name })
         assertEquals(HubMessage.ProjectsChanged(emptyList()), read("""{"topic":"workspaces.changed"}"""))
         val v = readAs<HubMessage.ProvidersChanged>("""{"topic":"backends.changed","backends":[{"ref":"anthropic","handle":"Claude (your subscription)","category":"anthropic","llms":{},"shipped":true}]}""")
-        assertEquals("anthropic", v.providers.single().id)
+        assertEquals("anthropic", v.providers.single().ref)
         assertEquals(HubMessage.ProvidersChanged(emptyList()), read("""{"topic":"backends.changed","backends":"x"}"""))
     }
 
     @Test fun account() {
         val json = """{"topic":"identity.changed","identity":{"condition":"capped","cap":{"bucket":"short_window","refillTime":1800000000000,"onCredits":false},"beganTime":1800000000000}}"""
         val m = readAs<HubMessage.AccountChanged>(json)
-        assertEquals(Wire.account(JSONObject(json).getJSONObject("identity")), m.account)
-        assertEquals(Account.LIMITED, m.account.state)
+        assertEquals(Decode.identity(JSONObject(json).getJSONObject("identity")), m.account)
+        assertEquals(Identity.CAPPED, m.account.condition)
         assertNull(read("""{"topic":"identity.changed"}"""))
         assertNull(read("""{"topic":"identity.changed","identity":"fine"}"""))
     }
 
     @Test fun codexAndClaude() {
         val codex = """{"topic":"codex.changed","codex":{"present":true,"isOn":false,"linked":false,"release":"0.163.0"}}"""
-        assertEquals(HubMessage.CodexChanged(CodexWire.state(JSONObject(codex).getJSONObject("codex"))), read(codex))
-        assertEquals(HubMessage.CodexChanged(CodexWire.state(null)), read("""{"topic":"codex.changed"}"""))
+        assertEquals(HubMessage.CodexChanged(CodexDecode.facts(JSONObject(codex).getJSONObject("codex"))), read(codex))
+        assertEquals(HubMessage.CodexChanged(CodexDecode.facts(null)), read("""{"topic":"codex.changed"}"""))
         val claude = """{"topic":"claude.changed","claude":{"present":true,"release":"2.1.314","asJobs":true}}"""
-        assertEquals(viaHost(claude, { ClaudeState.parse(it.optJSONObject("claude")) }) { HubMessage.ClaudeChanged(it) }, read(claude))
+        assertEquals(viaHost(claude, { ClaudeFacts.read(it.optJSONObject("claude")) }) { HubMessage.ClaudeChanged(it) }, read(claude))
         assertTrue(read(claude) is HubMessage.ClaudeChanged)
         assertNull(read("""{"topic":"claude.changed"}"""))
         assertNull(read("""{"topic":"claude.changed","claude":[]}"""))
@@ -167,7 +167,7 @@ class StateMessagesTest {
 
     @Test fun battery() {
         val b = readAs<HubMessage.BatteryChanged>("""{"topic":"power.changed","power":{"charge":84,"plugged":false,"onMains":false,"runtimeLeft":312}}""")
-        assertEquals(84, b.battery!!.percent)
+        assertEquals(84, b.battery!!.charge)
         assertEquals(HubMessage.BatteryChanged(null), read("""{"topic":"power.changed","power":null}"""))
         assertEquals(HubMessage.BatteryChanged(null), read("""{"topic":"power.changed","power":{"charge":"lots"}}"""))
     }
@@ -201,7 +201,7 @@ class StateMessagesTest {
         val noId = """{"topic":"notice.raised","notice":{"handle":"no id"}}"""
         assertEquals(viaHost(noId, { ServerNote.of(it.optJSONObject("notice")) }) { HubMessage.NoteArrived(it) }, read(noId))
         val lan = readAs<HubMessage.LanChanged>("""{"topic":"local_net.changed","localNet":{"listenOn":47323,"ips":["192.168.1.20"],"certHash":"${"ab".repeat(32)}"}}""")
-        assertEquals(47323, lan.lan!!.port)
+        assertEquals(47323, lan.lan!!.listenOn)
         assertEquals(HubMessage.LanChanged(null), read("""{"topic":"local_net.changed","localNet":{"certHash":"short"}}"""))
         assertEquals(HubMessage.LanChanged(null), read("""{"topic":"local_net.changed"}"""))
         val app = readAs<HubMessage.AppChanged>("""{"topic":"latest_apk.changed","latestApk":{"build":4300,"release":"0.43.0"}}""")
@@ -257,13 +257,13 @@ class StateMessagesTest {
         val signIn = readAs<HubMessage.AccountChanged>(
             """{"topic":"identity.changed","identity":{"condition":"signed_out","backendRef":"anthropic","tier":null,"cap":null,"cause":"signed_out","content":null,"beganTime":1800000000000,"chatRef":null,"verifiedTime":1800000000000,"accessLapseTime":null,"signinFlow":{"condition":"code_awaited","link":"https://claude.ai/oauth/authorize?code=true","place":"handset","signinWay":"plan_signin","trouble":null}}}""",
         )
-        assertEquals("code_awaited", signIn.account.login!!.state)
-        assertEquals(Account.LOGGED_OUT, signIn.account.state)
+        assertEquals("code_awaited", signIn.account.signinFlow!!.condition)
+        assertEquals(Identity.SIGNED_OUT, signIn.account.condition)
         // ws-account-signed-in.
-        assertEquals(Account.OK, readAs<HubMessage.AccountChanged>("""{"topic":"identity.changed","identity":{"condition":"fine","tier":"max","cap":null,"beganTime":null,"verifiedTime":1800000000000,"accessLapseTime":1800000000000,"signinFlow":null}}""").account.state)
+        assertEquals(Identity.FINE, readAs<HubMessage.AccountChanged>("""{"topic":"identity.changed","identity":{"condition":"fine","tier":"max","cap":null,"beganTime":null,"verifiedTime":1800000000000,"accessLapseTime":1800000000000,"signinFlow":null}}""").account.condition)
         // ws-session-limited: a blocked session.
         val limited = readAs<HubMessage.SessionChanged>("""{"topic":"chat.changed","chat":{"ref":"c0ffee00-beef","heading":"Port the plugin","condition":"resting","heldUp":{"cause":"cap_hit","content":"You've hit your session limit","refillTime":1800000000000,"wakeTime":null,"pickUp":null}}}""")
-        assertEquals(Blocked.LIMIT, limited.session.blocked!!.kind)
+        assertEquals(HoldUp.CAP, limited.session.heldUp!!.cause)
         // ws-session-monitors / ws-session-shells.
         val monitors = readAs<HubMessage.SessionChanged>("""{"topic":"chat.changed","chat":{"ref":"sess-shells","condition":"resting","shellsRunning":3,"monitorsRunning":1}}""")
         assertEquals(1, monitors.session.monitorsRunning)
@@ -279,12 +279,12 @@ class StateMessagesTest {
         assertEquals(HubMessage.SessionRemoved("1", "2"), read("""{"topic":"chat.gone","ref":"1","replacedBy":"2"}"""))
         // ws-usage-limited.
         val full = readAs<HubMessage.UsageChanged>("""{"topic":"allowance.changed","allowance":{"shortWindow":{"percentUsed":100,"refillTime":1800000000000},"weeklyWindow":{"percentUsed":62,"refillTime":1800000000000},"perLlm":[{"caption":"Sonnet","percentUsed":12,"refillTime":1800000000000}],"perModelSeenTime":1800000000000,"perModelOld":false,"sampler":{"success":true,"beganTime":null},"comesFrom":"from_anthropic","seenTime":1800000000000,"pace":{"shortWindow":null,"weeklyWindow":null,"isBusy":true}}}""")
-        assertEquals(100.0, full.usage!!.fiveHour!!.pct, 0.0)
-        assertEquals("Sonnet", full.usage!!.models.single().label)
+        assertEquals(100.0, full.usage!!.shortWindow!!.percentUsed, 0.0)
+        assertEquals("Sonnet", full.usage!!.perLlm.single().caption)
         // ws-claude-update.
         val claudeUpdate = """{"topic":"claude.changed","claude":{"present":true,"release":"2.1.314","hasAgentKit":true,"asJobs":true,"loginContinue":true,"startMode":"acceptEdits","upgrade":{"latest":"2.1.320","canUpgrade":true,"invocation":null,"updating":false}}}"""
         readAs<HubMessage.ClaudeChanged>(claudeUpdate)
-        assertEquals(viaHost(claudeUpdate, { ClaudeState.parse(it.optJSONObject("claude")) }) { HubMessage.ClaudeChanged(it) }, read(claudeUpdate))
+        assertEquals(viaHost(claudeUpdate, { ClaudeFacts.read(it.optJSONObject("claude")) }) { HubMessage.ClaudeChanged(it) }, read(claudeUpdate))
         // ws-deferred-new-session: an item with no session.
         assertEquals(1, readAs<HubMessage.DeferredChanged>("""{"topic":"later.changed","scheduled":[{"ref":"1","chatRef":null,"startChat":{"directory":"/tmp/hn/later-folder","engine":"claude"},"content":"Write the report.","schedule":{"category":"weekly","weekPattern":[1,2],"clock":"09:00"},"documents":[]}]}""").items.length())
         // ws-update (no failure) and ws-debug-off.

@@ -14,12 +14,12 @@ class StateAccountTest {
     private fun limited(since: Long = BASE) = obj("condition" to "capped", "beganTime" to since, "cap" to obj("bucket" to "short_window", "refillTime" to BASE + 3_600_000))
     private val ok = obj("condition" to "fine", "tier" to "max")
 
-    /** What the host's [AccountWords.notice] says of [a] on the computer named [name], as the state must ask it. */
-    private fun StateHarness.expected(a: JSONObject, name: String = "server", claude: JSONObject? = null, codex: JSONObject? = null): Notice? =
-        AccountWords.notice(platform.strings, Wire.account(a), name, now(), both = AgentLead.both(ClaudeState.parse(claude), CodexWire.state(codex)))
+    /** What the host's [IdentityText.alert] says of [a] on the computer named [name], as the state must ask it. */
+    private fun StateHarness.expected(a: JSONObject, name: String = "server", claude: JSONObject? = null, codex: JSONObject? = null): Alert? =
+        IdentityText.alert(platform.strings, Decode.identity(a), name, now(), both = EngineLead.twoEngines(ClaudeFacts.read(claude), CodexDecode.facts(codex)))
 
-    /** Off screen, only a notice of kind Account is notified (a plain limit's notification is the background one). */
-    private fun StateHarness.offScreen(n: Notice?): List<Notice> = listOfNotNull(n?.takeIf { it.kind == Notice.Kind.Account })
+    /** Off screen, only a notice of kind Identity is notified (a plain limit's notification is the background one). */
+    private fun StateHarness.offScreen(n: Alert?): List<Alert> = listOfNotNull(n?.takeIf { it.category == Alert.Sort.Identity })
 
     private fun StateHarness.account(a: JSONObject) = msg(JSONObject().put("topic", "identity.changed").put("identity", a).toString())
     private fun StateHarness.snapWith(a: JSONObject?, claude: JSONObject? = null, sessions: List<JSONObject> = emptyList()) =
@@ -65,9 +65,9 @@ class StateAccountTest {
         h.snapWith(ok, sessions = listOf(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t"))))
         val published = h.events.published
         h.account(limited())
-        assertEquals(Account.LIMITED, h.state.account.state)
+        assertEquals(Identity.CAPPED, h.state.account.condition)
         assertEquals(published + 1, h.events.published)
-        assertEquals("the hit fills the meter at once", 1f, h.state.usage.fiveHour, 0f)
+        assertEquals("the hit fills the meter at once", 1f, h.state.usage.shortWindow, 0f)
         // No blocked session: no rebuild.
         val h2 = StateHarness()
         h2.snapWith(ok, sessions = listOf(session("s")))
@@ -159,7 +159,7 @@ class StateAccountTest {
         h.snapWith(ok, claude = obj("present" to false))
         h.account(loggedOut)
         assertTrue(h.events.notices.isEmpty())
-        assertEquals("the account is still taken", Account.LOGGED_OUT, h.state.account.state)
+        assertEquals("the account is still taken", Identity.SIGNED_OUT, h.state.account.condition)
         // With it back, a new episode is said.
         h.msg("""{"topic":"claude.changed","claude":{"present":true}}""")
         h.account(JSONObject(loggedOut.toString()).put("beganTime", BASE + 9))
