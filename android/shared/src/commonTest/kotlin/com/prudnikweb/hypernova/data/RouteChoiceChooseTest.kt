@@ -22,14 +22,14 @@ class RouteChoiceChooseTest {
     @Test
     fun noCandidatesNoProbe() = runTest {
         var called = false
-        assertNull(RoutePolicy.choose(emptyList()) { called = true; true })
+        assertNull(LaneRules.pick(emptyList()) { called = true; true })
         assertFalse(called)
         assertEquals(0L, testScheduler.currentTime)
     }
 
     @Test
     fun quickestWins() = runTest {
-        val r = RoutePolicy.choose(listOf("10.0.0.2", "10.0.0.3", "10.0.0.4")) { c ->
+        val r = LaneRules.pick(listOf("10.0.0.2", "10.0.0.3", "10.0.0.4")) { c ->
             when (c) {
                 "10.0.0.2" -> { delay(300); true }
                 "10.0.0.3" -> { delay(50); true }
@@ -42,18 +42,18 @@ class RouteChoiceChooseTest {
 
     @Test
     fun alwaysThrowingProbeGivesNull() = runTest {
-        assertNull(RoutePolicy.choose(listOf("a", "b")) { throw IllegalStateException("no") })
+        assertNull(LaneRules.pick(listOf("a", "b")) { throw IllegalStateException("no") })
     }
 
     @Test
     fun slowProbeTimesOut() = runTest {
-        assertNull(RoutePolicy.choose(listOf("a"), timeoutMs = 100) { delay(10_000); true })
+        assertNull(LaneRules.pick(listOf("a"), timeoutMs = 100) { delay(10_000); true })
         assertEquals(100L, testScheduler.currentTime)
     }
 
     @Test
     fun nobodyAnswersNullOnceAllFinished() = runTest {
-        assertNull(RoutePolicy.choose(listOf("a", "b", "c")) { c -> delay(if (c == "b") 700L else 200L); false })
+        assertNull(LaneRules.pick(listOf("a", "b", "c")) { c -> delay(if (c == "b") 700L else 200L); false })
         assertEquals(700L, testScheduler.currentTime)
     }
 
@@ -63,7 +63,7 @@ class RouteChoiceChooseTest {
         val started = mutableListOf<String>()
         var running = 0
         var most = 0
-        val r = RoutePolicy.choose(cands, parallel = 3) { c ->
+        val r = LaneRules.pick(cands, parallel = 3) { c ->
             started += c
             running++
             most = maxOf(most, running)
@@ -83,7 +83,7 @@ class RouteChoiceChooseTest {
     @Test
     fun nextStartsAsSoonAsOneFinishes() = runTest {
         val startedAt = mutableMapOf<String, Long>()
-        val r = RoutePolicy.choose(listOf("a", "b", "c"), parallel = 2) { c ->
+        val r = LaneRules.pick(listOf("a", "b", "c"), parallel = 2) { c ->
             startedAt[c] = testScheduler.currentTime
             delay(if (c == "a") 30L else 200L)
             c == "c"
@@ -97,21 +97,21 @@ class RouteChoiceChooseTest {
         var running = 0
         var most = 0
         val started = mutableListOf<String>()
-        val r = RoutePolicy.choose(listOf("a", "b", "c"), timeoutMs = 1_000, parallel = 0) { c ->
+        val r = LaneRules.pick(listOf("a", "b", "c"), timeoutMs = 1_000, parallel = 0) { c ->
             started += c; running++; most = maxOf(most, running)
             try { delay(10); c == "c" } finally { running-- }
         }
         assertEquals("c", r)
         assertEquals(1, most)
         assertEquals(listOf("a", "b", "c"), started)
-        assertEquals("a", RoutePolicy.choose(listOf("a"), parallel = -5) { true })
+        assertEquals("a", LaneRules.pick(listOf("a"), parallel = -5) { true })
     }
 
     @Test
     fun losersSeeTheirCancellation() = runTest {
         val cancelled = mutableSetOf<String>()
         val started = mutableSetOf<String>()
-        val r = RoutePolicy.choose(listOf("slow1", "fast", "slow2", "waiting"), parallel = 3) { c ->
+        val r = LaneRules.pick(listOf("slow1", "fast", "slow2", "waiting"), parallel = 3) { c ->
             started += c
             try {
                 if (c == "fast") { delay(10); true } else { delay(3_000); true }
@@ -130,7 +130,7 @@ class RouteChoiceChooseTest {
     @Test
     fun waitingCandidatesNeverStartAfterAWin() = runTest {
         val started = mutableListOf<String>()
-        val r = RoutePolicy.choose(listOf("a", "b", "c", "d"), parallel = 2) { c ->
+        val r = LaneRules.pick(listOf("a", "b", "c", "d"), parallel = 2) { c ->
             started += c
             delay(10)
             true
@@ -143,7 +143,7 @@ class RouteChoiceChooseTest {
     fun callerCancellationCancelsEveryProbeAndPropagates() = runTest {
         val cancelled = mutableListOf<String>()
         val job = async {
-            RoutePolicy.choose(listOf("a", "b", "c"), timeoutMs = 10_000) { c ->
+            LaneRules.pick(listOf("a", "b", "c"), timeoutMs = 10_000) { c ->
                 try { awaitCancellation() } finally { cancelled += c }
             }
         }
@@ -164,7 +164,7 @@ class RouteChoiceChooseTest {
         val gate = CompletableDeferred<Unit>()
         var after = false
         val job = launch {
-            RoutePolicy.choose(listOf("a")) { gate.await(); true }
+            LaneRules.pick(listOf("a")) { gate.await(); true }
             after = true
         }
         runCurrent()
@@ -177,37 +177,37 @@ class RouteChoiceChooseTest {
     @Test
     fun overallTimeIsWavesTimesTimeoutPlusHalfASecond() = runTest {
         // Probes that never finish: each wave ends at its timeout; whole call bounded.
-        val r = RoutePolicy.choose(List(7) { "h$it" }, timeoutMs = 1_000, parallel = 3) { awaitCancellation() }
+        val r = LaneRules.pick(List(7) { "h$it" }, timeoutMs = 1_000, parallel = 3) { awaitCancellation() }
         assertNull(r)
         assertTrue(testScheduler.currentTime <= 3 * 1_000 + 500)
     }
 
     @Test
     fun sweepDecidedBeforeTwoConnectTimes() = runTest {
-        val cands = RoutePolicy.candidates(listOf("192.168.1.20", "10.0.0.5"), listOf("192.168.43.1"))
+        val cands = LaneRules.addressesToTry(listOf("192.168.1.20", "10.0.0.5"), listOf("192.168.43.1"))
         assertEquals(255, cands.size)
         assertEquals("192.168.43.254", cands.last())
-        val r = RoutePolicy.choose(cands) { c ->
-            if (c == "192.168.43.254") { delay(30); true } else { delay(RoutePolicy.SWEEP_CONNECT_MS); false }
+        val r = LaneRules.pick(cands) { c ->
+            if (c == "192.168.43.254") { delay(30); true } else { delay(LaneRules.SWEEP_DIAL_MS); false }
         }
         assertEquals("192.168.43.254", r)
-        assertTrue(testScheduler.currentTime < 2 * RoutePolicy.SWEEP_CONNECT_MS)
-        assertEquals(RoutePolicy.SWEEP_CONNECT_MS + 30, testScheduler.currentTime)
+        assertTrue(testScheduler.currentTime < 2 * LaneRules.SWEEP_DIAL_MS)
+        assertEquals(LaneRules.SWEEP_DIAL_MS + 30, testScheduler.currentTime)
     }
 
     @Test
     fun sweepWithHangingProbesLastHostStillWins() = runTest {
-        val cands = RoutePolicy.candidates(listOf("192.168.1.20", "10.0.0.5"), listOf("192.168.43.1"))
-        val r = RoutePolicy.choose(cands) { c ->
+        val cands = LaneRules.addressesToTry(listOf("192.168.1.20", "10.0.0.5"), listOf("192.168.43.1"))
+        val r = LaneRules.pick(cands) { c ->
             if (c == "192.168.43.254") { delay(30); true } else { delay(60_000); true }
         }
         assertEquals("192.168.43.254", r)
-        assertEquals(RoutePolicy.PROBE_TIMEOUT_MS + 30, testScheduler.currentTime)
+        assertEquals(LaneRules.PING_TIMEOUT_MS + 30, testScheduler.currentTime)
     }
 
     @Test
     fun aProbeThatAnswersAfterAFalseStillWins() = runTest {
-        val r = RoutePolicy.choose(listOf("no", "yes"), timeoutMs = 500) { c -> if (c == "no") false else { delay(499); true } }
+        val r = LaneRules.pick(listOf("no", "yes"), timeoutMs = 500) { c -> if (c == "no") false else { delay(499); true } }
         assertEquals("yes", r)
     }
 }

@@ -8,62 +8,62 @@ import org.junit.Test
 
 class RouteChoiceWordsTest {
 
-    private fun rep(winner: RouteKind?, vararg tries: RouteTry) =
-        RouteReport(at = 1_700_000_000_000L, net = NetKind.Wifi, near = false, tries = tries.toList(), winner = winner)
+    private fun rep(winner: LaneKind?, vararg tries: LaneTry) =
+        LaneReport(moment = 1_700_000_000_000L, carrier = Carrier.Wireless, local = false, attempts = tries.toList(), pick = winner)
 
-    private fun local(r: ConnResult, why: String? = null) = RouteTry(RouteKind.Local, r, target = "192.168.1.20:47323", ms = 5, why = why)
-    private fun remote(r: ConnResult, why: String? = null) = RouteTry(RouteKind.Remote, r, target = "mac.example.com:47321", ms = 50, why = why)
+    private fun local(r: DialResult, why: String? = null) = LaneTry(LaneKind.Near, r, aim = "192.168.1.20:47323", timeSpent = 5, because = why)
+    private fun remote(r: DialResult, why: String? = null) = LaneTry(LaneKind.Far, r, aim = "mac.example.com:47321", timeSpent = 50, because = why)
 
     @Test
     fun resultForEveryValue() {
         val expected = mapOf(
-            ConnResult.Ok to "answered", ConnResult.Refused to "refused", ConnResult.Timeout to "no answer",
-            ConnResult.Unreachable to "unreachable", ConnResult.NoName to "no such name",
-            ConnResult.PinWrong to "another certificate", ConnResult.PinExpired to "certificate out of date",
-            ConnResult.Tls to "TLS failed", ConnResult.Http to "an error status", ConnResult.Closed to "closed",
-            ConnResult.Failed to "failed", ConnResult.Skipped to "not tried", ConnResult.Info to "noted",
+            DialResult.Fine to "answered", DialResult.Rejected to "refused", DialResult.TooSlow to "no answer",
+            DialResult.NoRoute to "unreachable", DialResult.NoDns to "no such name",
+            DialResult.AnchorWrong to "another certificate", DialResult.AnchorStale to "certificate out of date",
+            DialResult.BadTls to "TLS failed", DialResult.BadHttp to "an error status", DialResult.Shut to "closed",
+            DialResult.Broke to "failed", DialResult.Passed to "not tried", DialResult.Note to "noted",
         )
-        assertEquals(ConnResult.entries.toSet(), expected.keys)
-        for ((r, w) in expected) assertEquals(w, RouteWords.result(r))
+        assertEquals(DialResult.entries.toSet(), expected.keys)
+        for ((r, w) in expected) assertEquals(w, LaneText.outcomeText(r))
     }
 
     @Test
     fun summaryExamples() {
         assertEquals(
             "the base URL answered as it is; Local refused",
-            RouteWords.summary(rep(RouteKind.Remote, local(ConnResult.Refused), remote(ConnResult.Ok)), upgrade = false),
+            LaneText.gist(rep(LaneKind.Far, local(DialResult.Rejected), remote(DialResult.Fine)), upgrade = false),
         )
         assertEquals(
             "Local answered after all: moving to it; base URL answered",
-            RouteWords.summary(rep(RouteKind.Local, remote(ConnResult.Ok), local(ConnResult.Ok)), upgrade = true),
+            LaneText.gist(rep(LaneKind.Near, remote(DialResult.Fine), local(DialResult.Fine)), upgrade = true),
         )
         assertEquals(
             "nothing answered: Local not tried (no network), base URL no such name; the base URL is the fallback",
-            RouteWords.summary(rep(null, local(ConnResult.Skipped, why = "no network"), remote(ConnResult.NoName)), upgrade = false),
+            LaneText.gist(rep(null, local(DialResult.Passed, why = "no network"), remote(DialResult.NoDns)), upgrade = false),
         )
     }
 
     @Test
     fun summaryShapes() {
-        assertEquals("Local answered", RouteWords.summary(rep(RouteKind.Local, local(ConnResult.Ok)), upgrade = false))
-        assertEquals("Local answered after all: moving to it", RouteWords.summary(rep(RouteKind.Local, local(ConnResult.Ok)), upgrade = true))
-        assertEquals("Local answered; base URL no answer", RouteWords.summary(rep(RouteKind.Local, local(ConnResult.Ok), remote(ConnResult.Timeout)), upgrade = false))
-        assertEquals("the base URL answered as it is", RouteWords.summary(rep(RouteKind.Remote, remote(ConnResult.Ok)), upgrade = false))
-        assertEquals("the base URL answered as it is", RouteWords.summary(rep(RouteKind.Remote, remote(ConnResult.Ok)), upgrade = true))
+        assertEquals("Local answered", LaneText.gist(rep(LaneKind.Near, local(DialResult.Fine)), upgrade = false))
+        assertEquals("Local answered after all: moving to it", LaneText.gist(rep(LaneKind.Near, local(DialResult.Fine)), upgrade = true))
+        assertEquals("Local answered; base URL no answer", LaneText.gist(rep(LaneKind.Near, local(DialResult.Fine), remote(DialResult.TooSlow)), upgrade = false))
+        assertEquals("the base URL answered as it is", LaneText.gist(rep(LaneKind.Far, remote(DialResult.Fine)), upgrade = false))
+        assertEquals("the base URL answered as it is", LaneText.gist(rep(LaneKind.Far, remote(DialResult.Fine)), upgrade = true))
         assertEquals(
             "the base URL answered as it is; Local not tried (nothing to try)",
-            RouteWords.summary(rep(RouteKind.Remote, local(ConnResult.Skipped), remote(ConnResult.Ok)), upgrade = false),
+            LaneText.gist(rep(LaneKind.Far, local(DialResult.Passed), remote(DialResult.Fine)), upgrade = false),
         )
-        assertEquals("nothing answered; the base URL is the fallback", RouteWords.summary(rep(null), upgrade = false))
+        assertEquals("nothing answered; the base URL is the fallback", LaneText.gist(rep(null), upgrade = false))
         assertEquals(
             "nothing answered: base URL TLS failed; the base URL is the fallback",
-            RouteWords.summary(rep(null, remote(ConnResult.Tls)), upgrade = false),
+            LaneText.gist(rep(null, remote(DialResult.BadTls)), upgrade = false),
         )
         // the last try of a route is the one told; Local always before the base URL
         assertEquals(
             "nothing answered: Local another certificate, base URL not tried (paired with the listener); the base URL is the fallback",
-            RouteWords.summary(
-                rep(null, remote(ConnResult.Skipped, why = "paired with the listener"), local(ConnResult.Timeout), local(ConnResult.PinWrong)),
+            LaneText.gist(
+                rep(null, remote(DialResult.Passed, why = "paired with the listener"), local(DialResult.TooSlow), local(DialResult.AnchorWrong)),
                 upgrade = false,
             ),
         )
@@ -71,37 +71,37 @@ class RouteChoiceWordsTest {
 
     @Test
     fun problemCases() {
-        assertNull(RouteWords.problem(null))
-        assertNull(RouteWords.problem(rep(RouteKind.Remote, local(ConnResult.PinWrong), remote(ConnResult.Ok))))
-        assertNull(RouteWords.problem(rep(RouteKind.Local, local(ConnResult.Ok))))
-        assertNull(RouteWords.problem(rep(null, remote(ConnResult.Timeout))))
-        assertNull(RouteWords.problem(rep(null, local(ConnResult.Skipped, why = "no network"), remote(ConnResult.Timeout))))
-        assertNull(RouteWords.problem(rep(null, local(ConnResult.PinWrong), local(ConnResult.Skipped))))
-        assertEquals(RouteProblem.WrongMac, RouteWords.problem(rep(null, local(ConnResult.PinWrong), remote(ConnResult.NoName))))
-        assertEquals(RouteProblem.WrongMac, RouteWords.problem(rep(null, local(ConnResult.Timeout), local(ConnResult.PinWrong))))
-        assertEquals(RouteProblem.LocalOnly, RouteWords.problem(rep(null, local(ConnResult.Timeout), remote(ConnResult.NoName))))
-        assertEquals(RouteProblem.LocalOnly, RouteWords.problem(rep(null, local(ConnResult.PinExpired))))
-        assertEquals(RouteProblem.LocalOnly, RouteWords.problem(rep(null, local(ConnResult.PinWrong), local(ConnResult.Refused))))
+        assertNull(LaneText.issue(null))
+        assertNull(LaneText.issue(rep(LaneKind.Far, local(DialResult.AnchorWrong), remote(DialResult.Fine))))
+        assertNull(LaneText.issue(rep(LaneKind.Near, local(DialResult.Fine))))
+        assertNull(LaneText.issue(rep(null, remote(DialResult.TooSlow))))
+        assertNull(LaneText.issue(rep(null, local(DialResult.Passed, why = "no network"), remote(DialResult.TooSlow))))
+        assertNull(LaneText.issue(rep(null, local(DialResult.AnchorWrong), local(DialResult.Passed))))
+        assertEquals(LaneIssue.WrongComputer, LaneText.issue(rep(null, local(DialResult.AnchorWrong), remote(DialResult.NoDns))))
+        assertEquals(LaneIssue.WrongComputer, LaneText.issue(rep(null, local(DialResult.TooSlow), local(DialResult.AnchorWrong))))
+        assertEquals(LaneIssue.NearOnly, LaneText.issue(rep(null, local(DialResult.TooSlow), remote(DialResult.NoDns))))
+        assertEquals(LaneIssue.NearOnly, LaneText.issue(rep(null, local(DialResult.AnchorStale))))
+        assertEquals(LaneIssue.NearOnly, LaneText.issue(rep(null, local(DialResult.AnchorWrong), local(DialResult.Rejected))))
     }
 
     @Test
     fun tryAndReport() {
-        assertFalse(RouteTry(RouteKind.Local, ConnResult.Skipped).tried)
-        for (r in ConnResult.entries.filter { it != ConnResult.Skipped }) assertTrue(RouteTry(RouteKind.Local, r).tried)
-        val t1 = local(ConnResult.Timeout)
-        val t2 = local(ConnResult.Ok)
-        val r = rep(RouteKind.Local, t1, remote(ConnResult.Refused), t2)
-        assertEquals(t2, r.of(RouteKind.Local))
-        assertEquals(ConnResult.Refused, r.of(RouteKind.Remote)!!.result)
-        assertNull(rep(null).of(RouteKind.Local))
-        val d = RouteTry(RouteKind.Remote, ConnResult.Ok)
-        assertNull(d.target); assertNull(d.ms); assertNull(d.why)
+        assertFalse(LaneTry(LaneKind.Near, DialResult.Passed).attempted)
+        for (r in DialResult.entries.filter { it != DialResult.Passed }) assertTrue(LaneTry(LaneKind.Near, r).attempted)
+        val t1 = local(DialResult.TooSlow)
+        val t2 = local(DialResult.Fine)
+        val r = rep(LaneKind.Near, t1, remote(DialResult.Rejected), t2)
+        assertEquals(t2, r.forLane(LaneKind.Near))
+        assertEquals(DialResult.Rejected, r.forLane(LaneKind.Far)!!.outcome)
+        assertNull(rep(null).forLane(LaneKind.Near))
+        val d = LaneTry(LaneKind.Far, DialResult.Fine)
+        assertNull(d.aim); assertNull(d.timeSpent); assertNull(d.because)
     }
 
     @Test
     fun enumsInOrder() {
-        assertEquals(listOf("Local", "Remote"), RouteKind.entries.map { it.name })
-        assertEquals(listOf("None", "Mobile", "Wifi"), NetKind.entries.map { it.name })
-        assertEquals(listOf("LocalOnly", "WrongMac"), RouteProblem.entries.map { it.name })
+        assertEquals(listOf("Near", "Far"), LaneKind.entries.map { it.name })
+        assertEquals(listOf("Offline", "Cellular", "Wireless"), Carrier.entries.map { it.name })
+        assertEquals(listOf("NearOnly", "WrongComputer"), LaneIssue.entries.map { it.name })
     }
 }

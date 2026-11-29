@@ -31,11 +31,11 @@ class RouteChoiceSecurityTest {
     }
 
     private fun assertOnlyAllowed(known: List<String>, gateways: List<String>) {
-        val c = RoutePolicy.candidates(known, gateways)
+        val c = LaneRules.addressesToTry(known, gateways)
         val ok = allowed(known, gateways)
         for (a in c) assertTrue("unexpected candidate $a", a in ok)
         assertEquals("duplicates in $c", c.size, c.toSet().size)
-        assertTrue(c.size <= RoutePolicy.MAX_CANDIDATES)
+        assertTrue(c.size <= LaneRules.MOST_ADDRESSES)
         // A gateway is only ever there because it was handed in as known, never from its own sweep.
         for (g in gateways) if (known.none { it.trim() == g.trim() }) assertFalse("gateway $g is a candidate", g.trim() in c)
     }
@@ -44,14 +44,14 @@ class RouteChoiceSecurityTest {
     fun rule1_candidatesAreOnlyKnownAndHotspotSubnets() {
         assertOnlyAllowed(listOf("192.168.1.20", " 192.168.1.20", "fd7a:115c::1"), listOf("192.168.43.1"))
         assertOnlyAllowed(listOf("10.0.0.5"), emptyList())
-        assertEquals(listOf("10.0.0.5"), RoutePolicy.candidates(listOf("10.0.0.5"), emptyList()))
+        assertEquals(listOf("10.0.0.5"), LaneRules.addressesToTry(listOf("10.0.0.5"), emptyList()))
     }
 
     @Test
     fun rule1_blankAndDuplicatedKnownAddresses() {
-        val c = RoutePolicy.candidates(listOf("", "   ", "a", " a ", "a\t", "b"), emptyList())
+        val c = LaneRules.addressesToTry(listOf("", "   ", "a", " a ", "a\t", "b"), emptyList())
         assertEquals(listOf("a", "b"), c)
-        assertEquals(emptyList<String>(), RoutePolicy.candidates(listOf(" ", ""), emptyList()))
+        assertEquals(emptyList<String>(), LaneRules.addressesToTry(listOf(" ", ""), emptyList()))
     }
 
     @Test
@@ -62,7 +62,7 @@ class RouteChoiceSecurityTest {
             "١٩٢.168.43.1", // non-ASCII digits
         )
         for (g in bad) {
-            assertEquals("gateway '$g'", listOf("10.0.0.5"), RoutePolicy.candidates(listOf("10.0.0.5"), listOf(g)))
+            assertEquals("gateway '$g'", listOf("10.0.0.5"), LaneRules.addressesToTry(listOf("10.0.0.5"), listOf(g)))
         }
     }
 
@@ -70,14 +70,14 @@ class RouteChoiceSecurityTest {
     fun rule1_neverTheGatewayNeverTwiceNeverOverCap() {
         val gws = listOf("192.168.43.1", "192.168.43.1", "172.20.10.1", "10.9.8.7")
         val known = listOf("192.168.43.5", "192.168.43.1", "x")
-        val c = RoutePolicy.candidates(known, gws)
-        assertEquals(RoutePolicy.MAX_CANDIDATES, c.size)
+        val c = LaneRules.addressesToTry(known, gws)
+        assertEquals(LaneRules.MOST_ADDRESSES, c.size)
         assertEquals(c.size, c.toSet().size)
         // The gateway itself was in known, so it is there as given; but never added from its own /24 sweep.
         assertEquals(1, c.count { it == "192.168.43.1" })
         assertFalse("172.20.10.1" in c)
         assertOnlyAllowed(known, gws)
-        val c2 = RoutePolicy.candidates(emptyList(), gws)
+        val c2 = LaneRules.addressesToTry(emptyList(), gws)
         assertFalse("192.168.43.1" in c2)
         assertFalse("172.20.10.1" in c2)
         assertOnlyAllowed(emptyList(), gws)
@@ -86,13 +86,13 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule1_moreKnownThanTheCapKeepsTheFirst() {
         val known = (1..500).map { "k$it" }
-        val c = RoutePolicy.candidates(known, listOf("192.168.43.1"))
+        val c = LaneRules.addressesToTry(known, listOf("192.168.43.1"))
         assertEquals(known.take(300), c)
     }
 
     @Test
     fun rule1_nothingOutsideTheGatewaysOwnSlash24() {
-        val c = RoutePolicy.candidates(emptyList(), listOf("192.168.43.77"))
+        val c = LaneRules.addressesToTry(emptyList(), listOf("192.168.43.77"))
         assertEquals(253, c.size)
         assertTrue(c.all { it.startsWith("192.168.43.") })
         assertFalse("192.168.43.0" in c)
@@ -109,19 +109,19 @@ class RouteChoiceSecurityTest {
             "mac.example.com", "%", "::", "a b", "HTTP://x",
         )
         for (a in inputs) for (port in listOf(47323, 1, 65535, 0, -1)) {
-            val b = RoutePolicy.baseOf(a, port)
-            assertTrue("baseOf('$a') = $b", b.startsWith("https://"))
+            val b = LaneRules.urlFor(a, port)
+            assertTrue("urlFor('$a') = $b", b.startsWith("https://"))
         }
     }
 
     @Test
     fun rule2_noFunctionProducesHttpFromHttpsOrAddresses() {
-        val ch = RouteChooser("https://mac.example.com:47321", 47323)
-        ch.settle("192.168.1.20")
-        assertTrue(ch.base.startsWith("https://"))
-        ch.settle("fe80::1%wlan0", lanPort = 47000)
-        assertEquals("https://[fe80::1]:47000", ch.base)
-        assertTrue(RoutePolicy.rebase("http://x/p?q", "https://192.168.1.20:47323").startsWith("https://"))
+        val ch = LaneChooser("https://mac.example.com:47321", 47323)
+        ch.fix("192.168.1.20")
+        assertTrue(ch.url.startsWith("https://"))
+        ch.fix("fe80::1%wlan0", lanPort = 47000)
+        assertEquals("https://[fe80::1]:47000", ch.url)
+        assertTrue(LaneRules.moveTo("http://x/p?q", "https://192.168.1.20:47323").startsWith("https://"))
     }
 
     // ---- rule 3: a base URL counts as the listener only exactly ----
@@ -129,22 +129,22 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule3_isListenerOnlyExactly() {
         val a = listOf("192.168.1.48", "fd00::1")
-        assertTrue(RoutePolicy.isListener("https://192.168.1.48:47323", a, 47323))
-        assertTrue(RoutePolicy.isListener("https://[fd00::1]:47323/", a, 47323))
-        assertFalse("http", RoutePolicy.isListener("http://192.168.1.48:47323", a, 47323))
-        assertFalse("wss", RoutePolicy.isListener("wss://192.168.1.48:47323", a, 47323))
-        assertFalse("port", RoutePolicy.isListener("https://192.168.1.48:47321", a, 47323))
-        assertFalse("default port", RoutePolicy.isListener("https://192.168.1.48", a, 47323))
-        assertFalse("host", RoutePolicy.isListener("https://192.168.1.49:47323", a, 47323))
-        assertFalse("name", RoutePolicy.isListener("https://mac.example.com:47323", a, 47323))
-        assertFalse("prefix", RoutePolicy.isListener("https://192.168.1.4:47323", a, 47323))
-        assertFalse("suffix", RoutePolicy.isListener("https://192.168.1.48.evil.com:47323", a, 47323))
-        assertFalse("unparsable", RoutePolicy.isListener("https://192.168.1.48:47323/a b", a, 47323))
-        assertFalse("unparsable2", RoutePolicy.isListener("::::", a, 47323))
-        assertFalse("empty", RoutePolicy.isListener("", a, 47323))
-        assertFalse("no addresses", RoutePolicy.isListener("https://192.168.1.48:47323", emptyList(), 47323))
-        assertFalse("blank address", RoutePolicy.isListener("https://192.168.1.48:47323", listOf("", " "), 47323))
-        assertFalse(RoutePolicy.isListener("http://10.0.2.2:47321", a, 47323))
+        assertTrue(LaneRules.isListener("https://192.168.1.48:47323", a, 47323))
+        assertTrue(LaneRules.isListener("https://[fd00::1]:47323/", a, 47323))
+        assertFalse("http", LaneRules.isListener("http://192.168.1.48:47323", a, 47323))
+        assertFalse("wss", LaneRules.isListener("wss://192.168.1.48:47323", a, 47323))
+        assertFalse("port", LaneRules.isListener("https://192.168.1.48:47321", a, 47323))
+        assertFalse("default port", LaneRules.isListener("https://192.168.1.48", a, 47323))
+        assertFalse("host", LaneRules.isListener("https://192.168.1.49:47323", a, 47323))
+        assertFalse("name", LaneRules.isListener("https://mac.example.com:47323", a, 47323))
+        assertFalse("prefix", LaneRules.isListener("https://192.168.1.4:47323", a, 47323))
+        assertFalse("suffix", LaneRules.isListener("https://192.168.1.48.evil.com:47323", a, 47323))
+        assertFalse("unparsable", LaneRules.isListener("https://192.168.1.48:47323/a b", a, 47323))
+        assertFalse("unparsable2", LaneRules.isListener("::::", a, 47323))
+        assertFalse("empty", LaneRules.isListener("", a, 47323))
+        assertFalse("no addresses", LaneRules.isListener("https://192.168.1.48:47323", emptyList(), 47323))
+        assertFalse("blank address", LaneRules.isListener("https://192.168.1.48:47323", listOf("", " "), 47323))
+        assertFalse(LaneRules.isListener("http://10.0.2.2:47321", a, 47323))
     }
 
     // ---- rule 4: same origin means scheme, host and port ----
@@ -152,17 +152,17 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule4_sameOriginNeedsAllThree() {
         val p = "https://192.168.1.20:47323/p/x"
-        assertTrue(RoutePolicy.sameOrigin(p, "https://192.168.1.20:47323/other?q=1"))
-        assertFalse("scheme", RoutePolicy.sameOrigin(p, "http://192.168.1.20:47323/p/x"))
-        assertFalse("host", RoutePolicy.sameOrigin(p, "https://192.168.1.21:47323/p/x"))
-        assertFalse("port", RoutePolicy.sameOrigin(p, "https://192.168.1.20:47324/p/x"))
-        assertFalse("default port", RoutePolicy.sameOrigin(p, "https://192.168.1.20/p/x"))
-        assertFalse("unparsable", RoutePolicy.sameOrigin(p, "https://192.168.1.20:47323/a b"))
-        assertFalse("unparsable both", RoutePolicy.sameOrigin("a b", "a b"))
-        assertFalse("no host", RoutePolicy.sameOrigin("file:/x", "file:/x"))
-        assertFalse("relative", RoutePolicy.sameOrigin("/x", "/x"))
-        assertFalse("http default vs https default", RoutePolicy.sameOrigin("http://h", "https://h"))
-        assertFalse("http:443 vs https", RoutePolicy.sameOrigin("http://h:443", "https://h"))
+        assertTrue(LaneRules.sameSite(p, "https://192.168.1.20:47323/other?q=1"))
+        assertFalse("scheme", LaneRules.sameSite(p, "http://192.168.1.20:47323/p/x"))
+        assertFalse("host", LaneRules.sameSite(p, "https://192.168.1.21:47323/p/x"))
+        assertFalse("port", LaneRules.sameSite(p, "https://192.168.1.20:47324/p/x"))
+        assertFalse("default port", LaneRules.sameSite(p, "https://192.168.1.20/p/x"))
+        assertFalse("unparsable", LaneRules.sameSite(p, "https://192.168.1.20:47323/a b"))
+        assertFalse("unparsable both", LaneRules.sameSite("a b", "a b"))
+        assertFalse("no host", LaneRules.sameSite("file:/x", "file:/x"))
+        assertFalse("relative", LaneRules.sameSite("/x", "/x"))
+        assertFalse("http default vs https default", LaneRules.sameSite("http://h", "https://h"))
+        assertFalse("http:443 vs https", LaneRules.sameSite("http://h:443", "https://h"))
     }
 
     // ---- rule 5: no fingerprint, no listener ----
@@ -170,17 +170,17 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule5_parseNeedsA64HexFingerprint() {
         val good = "AB".repeat(32)
-        assertEquals(good.lowercase(), LanInfo.parse(JSONObject().put("certHash", good))!!.fingerprint)
-        assertNull("missing", LanInfo.parse(JSONObject().put("listenOn", 47323)))
-        assertNull("null", LanInfo.parse(JSONObject("{\"certHash\":null}")))
-        assertNull("short", LanInfo.parse(JSONObject().put("certHash", "ab".repeat(31) + "a")))
-        assertNull("long", LanInfo.parse(JSONObject().put("certHash", "ab".repeat(32) + "a")))
-        assertNull("non-hex", LanInfo.parse(JSONObject().put("certHash", "ag".repeat(32))))
-        assertNull("colons", LanInfo.parse(JSONObject().put("certHash", List(32) { "ab" }.joinToString(":"))))
-        assertNull("spaces", LanInfo.parse(JSONObject().put("certHash", " " + "ab".repeat(32))))
-        assertNull("number", LanInfo.parse(JSONObject().put("certHash", 12345)))
-        assertNull("empty", LanInfo.parse(JSONObject().put("certHash", "")))
-        assertNull("null object", LanInfo.parse(null))
+        assertEquals(good.lowercase(), LocalNetFacts.read(JSONObject().put("certHash", good))!!.certHash)
+        assertNull("missing", LocalNetFacts.read(JSONObject().put("listenOn", 47323)))
+        assertNull("null", LocalNetFacts.read(JSONObject("{\"certHash\":null}")))
+        assertNull("short", LocalNetFacts.read(JSONObject().put("certHash", "ab".repeat(31) + "a")))
+        assertNull("long", LocalNetFacts.read(JSONObject().put("certHash", "ab".repeat(32) + "a")))
+        assertNull("non-hex", LocalNetFacts.read(JSONObject().put("certHash", "ag".repeat(32))))
+        assertNull("colons", LocalNetFacts.read(JSONObject().put("certHash", List(32) { "ab" }.joinToString(":"))))
+        assertNull("spaces", LocalNetFacts.read(JSONObject().put("certHash", " " + "ab".repeat(32))))
+        assertNull("number", LocalNetFacts.read(JSONObject().put("certHash", 12345)))
+        assertNull("empty", LocalNetFacts.read(JSONObject().put("certHash", "")))
+        assertNull("null object", LocalNetFacts.read(null))
     }
 
     // ---- rule 6: a pin refusal is recognised as one ----
@@ -190,9 +190,9 @@ class RouteChoiceSecurityTest {
         val wrong = RuntimeException("io", SSLHandshakeException("handshake failed").apply {
             initCause(CertificateException("pinned certificate: Wrong"))
         })
-        assertEquals(ConnResult.PinWrong to null, RoutePolicy.classify(wrong))
+        assertEquals(DialResult.AnchorWrong to null, LaneRules.sortOut(wrong))
         val expired = IllegalStateException("x", RuntimeException("connection reset", CertificateException("pinned certificate: Expired")))
-        assertEquals(ConnResult.PinExpired to null, RoutePolicy.classify(expired))
+        assertEquals(DialResult.AnchorStale to null, LaneRules.sortOut(expired))
     }
 
     @Test
@@ -200,14 +200,14 @@ class RouteChoiceSecurityTest {
         val e = java.net.ConnectException("Connection refused timed out unreachable").apply {
             initCause(CertificateException("pinned certificate: Wrong"))
         }
-        assertEquals(ConnResult.PinWrong, RoutePolicy.classify(e).first)
+        assertEquals(DialResult.AnchorWrong, LaneRules.sortOut(e).first)
     }
 
     // ---- rule 7: only an answer is an answer ----
 
     @Test
     fun rule7_chooseNeverReturnsFalseThrowingOrLateProbe() = runTest {
-        val r = RoutePolicy.choose(listOf("false", "throws", "late", "cancels"), timeoutMs = 1_000) { c ->
+        val r = LaneRules.pick(listOf("false", "throws", "late", "cancels"), timeoutMs = 1_000) { c ->
             when (c) {
                 "false" -> false
                 "throws" -> throw IllegalStateException("boom")
@@ -220,7 +220,7 @@ class RouteChoiceSecurityTest {
 
     @Test
     fun rule7_chooseReturnsOnlyTheAnsweringOne() = runTest {
-        val r = RoutePolicy.choose(listOf("false", "throws", "late", "ok"), timeoutMs = 1_000) { c ->
+        val r = LaneRules.pick(listOf("false", "throws", "late", "ok"), timeoutMs = 1_000) { c ->
             when (c) {
                 "false" -> false
                 "throws" -> throw IllegalStateException("boom")
@@ -235,7 +235,7 @@ class RouteChoiceSecurityTest {
     fun rule7_nothingAfterTheOverallTime() = runTest {
         // A probe that ignores its own timeout (it never suspends cancellably) cannot win after the round ends.
         val start = testScheduler.currentTime
-        val r = RoutePolicy.choose(listOf("a"), timeoutMs = 100) {
+        val r = LaneRules.pick(listOf("a"), timeoutMs = 100) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(10_000) }
             true
         }
@@ -246,17 +246,17 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule7_roundEndsWithinItsOverallTime() = runTest {
         val start = testScheduler.currentTime
-        val r = RoutePolicy.choose(List(10) { "h$it" }, timeoutMs = 100, parallel = 5) { delay(1_000_000); true }
+        val r = LaneRules.pick(List(10) { "h$it" }, timeoutMs = 100, parallel = 5) { delay(1_000_000); true }
         assertNull(r)
         assertTrue(testScheduler.currentTime - start <= 2 * 100 + 500)
     }
 
     @Test
     fun rule7_settleOnlyFromAnswered() {
-        val all = RouteKind.entries.toList()
-        val sets = listOf(emptySet(), setOf(RouteKind.Local), setOf(RouteKind.Remote), all.toSet())
+        val all = LaneKind.entries.toList()
+        val sets = listOf(emptySet(), setOf(LaneKind.Near), setOf(LaneKind.Far), all.toSet())
         for (wait in listOf(true, false)) for (dem in sets) for (ans in sets) for (pend in sets) {
-            val s = RoundJudge(waitForLocal = wait, demoted = dem).settle(answered = ans, pending = pend)
+            val s = RoundReferee(waitForLocal = wait, demoted = dem).decide(answered = ans, pending = pend)
             if (ans.isEmpty()) assertNull(s)
             if (s != null) assertTrue("$s not in $ans", s in ans)
         }
@@ -267,39 +267,39 @@ class RouteChoiceSecurityTest {
     @Test
     fun rule8_wordsHoldNoFingerprintOrUrl() {
         val fp = "ab".repeat(32)
-        val rep = RouteReport(
-            at = 1L, net = NetKind.Wifi, near = true,
-            tries = listOf(
-                RouteTry(RouteKind.Local, ConnResult.PinWrong, target = "192.168.1.20:47323", ms = 12),
-                RouteTry(RouteKind.Remote, ConnResult.Timeout, target = "mac.example.com:47321/secret?token=$fp", ms = 4000),
+        val rep = LaneReport(
+            moment = 1L, carrier = Carrier.Wireless, local = true,
+            attempts = listOf(
+                LaneTry(LaneKind.Near, DialResult.AnchorWrong, aim = "192.168.1.20:47323", timeSpent = 12),
+                LaneTry(LaneKind.Far, DialResult.TooSlow, aim = "mac.example.com:47321/secret?token=$fp", timeSpent = 4000),
             ),
-            winner = null,
+            pick = null,
         )
         for (up in listOf(true, false)) {
-            val s = RouteWords.summary(rep, up)
+            val s = LaneText.gist(rep, up)
             assertFalse(s.contains(fp))
             assertFalse(s.contains("secret"))
             assertFalse(s.contains("192.168"))
             assertFalse(s.contains("mac.example"))
             assertFalse(s.contains("://"))
         }
-        for (r in ConnResult.entries) assertFalse(RouteWords.result(r).contains("://"))
+        for (r in DialResult.entries) assertFalse(LaneText.outcomeText(r).contains("://"))
     }
 
     @Test
     fun rule8_classifyDetailOnlyFromFixedWordsOrTheExceptionsOwnMessage() {
         val withUrlCause = RuntimeException("connection reset", RuntimeException("https://x/secret?token=abc"))
-        assertEquals(ConnResult.Closed to "connection reset", RoutePolicy.classify(withUrlCause))
+        assertEquals(DialResult.Shut to "connection reset", LaneRules.sortOut(withUrlCause))
         // A cause's message never reaches the detail: only e's own.
         val tls = javax.net.ssl.SSLException("short", RuntimeException("https://x/secret?token=abc"))
-        assertEquals(ConnResult.Tls to "short", RoutePolicy.classify(tls))
+        assertEquals(DialResult.BadTls to "short", LaneRules.sortOut(tls))
         val failed = IllegalStateException(null, RuntimeException("https://x/secret?token=abc"))
-        assertEquals(ConnResult.Failed to "IllegalStateException: ", RoutePolicy.classify(failed))
+        assertEquals(DialResult.Broke to "IllegalStateException: ", LaneRules.sortOut(failed))
         val pin = SSLHandshakeException("handshake failed").apply { initCause(CertificateException("pinned certificate: Wrong $SECRET")) }
-        assertNull(RoutePolicy.classify(pin).second)
+        assertNull(LaneRules.sortOut(pin).second)
         // and it is short
-        assertTrue(RoutePolicy.classify(IllegalStateException("x".repeat(500))).second!!.length <= 100)
-        assertTrue(RoutePolicy.classify(javax.net.ssl.SSLException("x".repeat(500))).second!!.length <= 80)
+        assertTrue(LaneRules.sortOut(IllegalStateException("x".repeat(500))).second!!.length <= 100)
+        assertTrue(LaneRules.sortOut(javax.net.ssl.SSLException("x".repeat(500))).second!!.length <= 80)
     }
 
     private companion object {
