@@ -44,7 +44,7 @@ test('removeFromHome makes its calls in order and ends with the final patch', ()
         ['endSessionAgents', 's1'],
         ['forgetBlocked', 's1'],
         ['runsAgain', 's1'],
-        ['upsertSession', 's1', { condition: 'over', busyWith: null, inquiry: null, pid: null, pausedAway: false, engineOutdated: undefined, heldUp: null }],
+        ['upsertSession', 's1', { condition: 'over', busyWith: null, inquiry: null, pid: null, pausedAway: false, engineOutdated: undefined, heldUp: null, reviewPrCount: undefined }],
       ],
     )
     assert.equal(reg.agentJobOf('s1'), null)

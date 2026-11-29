@@ -73,6 +73,8 @@ export function openRegistry(host: RegistryHost): Registry {
   const mainStop = new Map<string, number>()
   // session id → whether it was last seen open in a foreign terminal
   const foreign = new Map<string, boolean>()
+  // session id → the entry's status (a string, else null) of its job process that counted in the most recent poll
+  const jobProcStatus = new Map<string, string | null>()
 
   // ── Files ──────────────────────────────────────────────────────────────
 
@@ -188,6 +190,39 @@ export function openRegistry(host: RegistryHost): Registry {
     host.removeRecord(id)
   }
 
+  // ── Pull requests waiting for review ───────────────────────────────────
+
+  /** How many of [job]'s pull requests wait for review: a whole number of 1 or more, else 0. Never throws. */
+  function reviewCount(id: string, job: string, rec: Rec): number {
+    const state = stateFile(job)
+    if (!state) return 0
+    let status: string | null = null
+    if (jobProcStatus.has(id)) {
+      status = host.hasPending(id) || rec.dialog?.permission != null ? 'waiting' : (jobProcStatus.get(id) ?? null)
+    }
+    try {
+      const n: unknown = host.reviewOf(state, status)
+      return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : 0
+    } catch {
+      return 0
+    }
+  }
+
+  /** Puts each known job's review count on its session; returns the sessions it covered. */
+  function updateReviews(): Set<string> {
+    const covered = new Set<string>()
+    if (!host.claudeAgentsOn()) return covered
+    for (const [id, job] of [...jobOf]) {
+      const rec = host.getSession(id)
+      if (!rec || rec.condition === 'over' || host.isSdk(id)) continue
+      covered.add(id)
+      const n = reviewCount(id, job, rec)
+      const value = n >= 1 ? n : undefined
+      if (host.getSession(id)?.reviewPrCount !== value) host.upsertSession(id, { reviewPrCount: value })
+    }
+    return covered
+  }
+
   // ── The job list ───────────────────────────────────────────────────────
 
   function applyAgentList(list: AgentJob[]): void {
@@ -300,6 +335,9 @@ export function openRegistry(host: RegistryHost): Registry {
       host.log('claude agents job died:', d.job, d.reason ?? '(no reason given)')
       host.broadcast({ topic: 'job.died', chatRef: d.sessionId, chore: d.job, cause: d.reason, moment: d.at })
     }
+
+    // Its pull requests waiting for review.
+    updateReviews()
   }
 
   // ── The process registry ───────────────────────────────────────────────
@@ -312,6 +350,7 @@ export function openRegistry(host: RegistryHost): Registry {
       if (!installed) installed = { v: host.installedClaudeVersion() }
       return installed.v
     }
+    jobProcStatus.clear()
 
     for (const e of readEntries()) {
       const id = e.sessionId
@@ -342,6 +381,7 @@ export function openRegistry(host: RegistryHost): Registry {
         const job = e.jobId as string
         handleClear(job, id)
         jobOf.set(id, job)
+        jobProcStatus.set(id, typeof e.status === 'string' ? e.status : null)
       }
 
       // 4. Its record.
@@ -424,6 +464,12 @@ export function openRegistry(host: RegistryHost): Registry {
     for (const id of host.noteOpen(open)) {
       if (host.getSession(id)) host.upsertSession(id, {})
     }
+
+    // Pull requests waiting for review: put on the jobs' sessions, taken off every other record.
+    const reviewed = updateReviews()
+    for (const rec of host.listSessionRecs()) {
+      if (rec.reviewPrCount !== undefined && !reviewed.has(rec.ref)) host.upsertSession(rec.ref, { reviewPrCount: undefined })
+    }
   }
 
   // ── The Registry ───────────────────────────────────────────────────────
@@ -485,6 +531,7 @@ export function openRegistry(host: RegistryHost): Registry {
         pausedAway: false,
         engineOutdated: undefined,
         heldUp: null,
+        reviewPrCount: undefined,
       })
     },
 

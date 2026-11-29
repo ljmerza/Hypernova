@@ -528,6 +528,14 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   writeFileSync(join(jobDir, 'state.json'), JSON.stringify({ state: 'failed', detail: 'exit 1 — Error: the API refused the request', tempo: 'idle', updatedAt: new Date().toISOString() }))
   dead.state = 'failed'
   hub.applyAgentList([...listed])
+  // A finished job whose open pull request fails a check: Claude Code's "Ready for review", sent as a count only.
+  const reviewDir = join(process.env.CLAUDE_CONFIG_DIR!, 'jobs', 'review01')
+  mkdirSync(reviewDir, { recursive: true })
+  const pull = 'https://github.com/example/widgets/pull/41'
+  writeFileSync(join(reviewDir, 'state.json'), JSON.stringify({ state: 'done', tempo: 'idle', template: 'bg', backend: 'daemon', respawnFlags: [], children: [{ id: '41', href: pull, kind: 'pr' }], updatedAt: new Date().toISOString() }))
+  writeFileSync(join(process.env.CLAUDE_CONFIG_DIR!, 'gh-pr-status-cache.json'), JSON.stringify({ [pull]: { number: 41, title: 'Sort the widget list', state: 'OPEN', checks: { passed: 3, failed: 1, pending: 0 }, review: null, additions: 40, deletions: 12 } }))
+  listed.push({ id: 'review01', sessionId: 'sess-review', cwd, state: 'done', name: 'Sort the widgets' })
+  hub.applyAgentList([...listed])
 
   // Usage from the status line with the week only (no five-hour window), and a model's own week.
   hub.offerUsage(null, { percentUsed: 62, refillTime: Date.now() + 3 * 86400_000 }, Date.now(), false, true)
@@ -539,6 +547,9 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   snap.chats.sort((a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref))
   snap.workspaces.sort((a: { location: string }, b: { location: string }) => a.location.localeCompare(b.location))
   contract('snapshot', snap)
+  // The review job is only the snapshot's: gone from the list, it leaves the later fixtures' projects as they were.
+  listed.splice(listed.findIndex((j) => j.id === 'review01'), 1)
+  hub.applyAgentList([...listed])
   // The health fixture names the app on offer now (before {t:"app"} below offers a newer one).
   contract('rest-health', await ok(call('GET', '/api/health', undefined, null)))
 })

@@ -229,6 +229,7 @@ export function openRecords(host: RecordsHost): Records {
       upcomingEdit: r.tty?.unqueue === true || job != null || host.isSdk(id) || r.engine === 'codex' ? true : undefined,
       removeLeavesOpen: inForeignTerminal(r) ? true : undefined,
       verb: isStr(r.verb) && r.verb.trim() !== '' ? r.verb : undefined,
+      reviewPrCount: Number.isInteger(r.reviewPrCount) && (r.reviewPrCount as number) >= 1 ? r.reviewPrCount : undefined,
     }
     // Optional fields the record doesn't have are absent, not undefined keys.
     const o = s as Record<string, unknown>

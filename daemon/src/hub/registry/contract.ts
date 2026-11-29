@@ -89,6 +89,12 @@ export type RegistryHost = {
   forgetBlocked(id: string): void
   outdatedClaude(runs: unknown, installed: string | null): { runs: string; installed: string } | undefined
   installedClaudeVersion(): string | null
+  /**
+   * How many of a job's pull requests wait for the person's review, by Claude Code's own rule: 0 when none do, or when
+   * the job isn't in that section. [state] is the job's state file as read (an object); [status] the `status` of its
+   * process's registry entry ("busy", "waiting", "idle"…), or null when it has no live process.
+   */
+  reviewOf(state: Record<string, unknown>, status: string | null): number
   claudeDir(): string
   transcriptPathFor(cwd: string, id: string): string
   trimText(s: string | null | undefined, max: number): string | null

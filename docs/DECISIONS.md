@@ -6316,3 +6316,59 @@ Settings started under the bar. History started 16 dp higher than Sessions but c
    `tip_history` and `tip_about` were cut again with their crops moved by the same amounts, so they show the same part.
    Only the chart behind them differs, and `tips_page` changed only there. Not proven: a real phone with a real status
    bar inset (Robolectric's is 0).
+
+## Claude Code 2.1.332: Ready for review on Home (owner, 2026-11-27)
+
+The owner, with a screenshot of `claude agents` on 2.1.332: "claude agents view has 4 sections while we only have 3".
+Claude Code's agents view has, in this order, Ready for review, Needs input, Working and Completed. Home had the last
+three.
+
+1. **Claude Code's rule, read from the 2.1.332 binary** (its agents view's section function, its pull request verdict,
+   its "wakes itself" test, its link filter and how it derives a job's outcome) and mapped exactly in
+   `daemon/src/pr-review.ts`. For a job's `state.json` and its process's registry status, in order:
+   busy is Working; an outcome of failure or stopped is Completed; waiting is Needs input; then, unless the job wakes
+   itself (a `routine`, `selfWake`, `session_cron` in flight, or an `intent` or `initialPrompt` starting `/loop`), one
+   child link (any whose address has no control character) to an open pull request that's an error (a failed check
+   or changes requested) or a warning (pending checks or review required) not approved makes it Ready for review;
+   then an outcome of success is Completed; tempo `blocked` is Needs input; anything else Working. The outcome is
+   `done`/`failed`/`stopped` while the tempo isn't `active` (a self-driving job's `done` excepted), or success for a
+   job on the default template `claude` whose non-frame links are all merged. An `exec` job with no respawn flags and
+   a remote job take their live status from their own tempo. The binary's check needs no `kind` filter at that step:
+   a frame child has no cached pull request, so it never counts.
+2. **Checked against the binary itself:** a scratch script (not committed) cut those functions out of 2.1.332 and ran
+   them and `pr-review.ts` on 200,000 random jobs and caches: no difference.
+3. **The pull requests' statuses are Claude Code's own**, `<claude dir>/gh-pr-status-cache.json`, an object keyed by
+   pull request address (`{number, title, state, checks: {passed, failed, pending}, review, additions, deletions}`;
+   malformed entries are dropped as Claude Code drops them). The daemon reads that file only, again when its inode,
+   size or time changes (a stat on each registry poll), and never reaches GitHub or the network. Missing, broken,
+   or over 2 MB: no statuses, never a crash. Claude Code writes it when its agents view's statuses change (they come from
+   `gh`); whether anything else writes it wasn't traced, so a computer that never opens that view may have none, and
+   then no group.
+4. **On the wire, one field:** a session gets `reviewPrCount`, how many of its pull requests want the owner, only
+   while it's in Ready for review. No title or address leaves the server. Mapping row `key Session reviewPrCount`
+   (added) in the wire plan's `wiremap.py`, block "review-group"; `build` and `expected` rerun against `wire-b1` (first
+   shown to reproduce today's `mapping.tsv` and all 246 expected fixtures byte for byte); the expected fixtures don't
+   change, since they come from the old names' fixtures, which never had the field. `snapshot.json` gains
+   `sess-review`, in its old key order, and is the only fixture that changed: the job is taken off the list after the
+   snapshot, so the projects' session counts the Kotlin ContractTest checks stay as they were.
+5. **Sealed changes**, each audited (every file path under `/job`; no command running `claude`, `/opt`, `curl` or
+   `wget`, reading `/home/sealed/.claude` or naming another `/home`) and copied in with only import paths changed,
+   the mapping first shown to reproduce every untouched file byte for byte: nebrio-clean `dhub-records` CHANGE-6
+   (the record holds `reviewPrCount` and the view sends it only as a whole number of 1 or more; 6 new tests, 128
+   there) and `dhub-registry` CHANGE-3 (the host's `reviewOf(state, status)`; at the end of each poll and each list,
+   every known job's session gets the count, `"waiting"` passed while an ask or a permission dialog is open here,
+   taken off when the job is forgotten, the setting is off, the session is over, or it's removed; 11 new tests, 86
+   there, 9 failing first). Hand-written, new: `pr-review.ts`, the host's one line in `hub.ts`, and the tests. Of
+   their 134 added lines over 25 characters, one matches a line of the fork point's daemon
+   (`if (!Array.isArray(c)) return []`).
+6. **The apps aren't done yet.** Every file the group needs is sealed (`Models.kt`, `Protocol.kt`, `HubState.kt`,
+   `HomeGroups.kt`, `HomeCards.kt`), and `hub-state` and `home-cards` are mid-rename to the K1 Kotlin names (their
+   `work/` already renamed, `hub-state` run again on 2026-11-29). A change run there can't be copied into a branch with
+   the old names, and one on the old names would clash with the lanes. Until then an app ignores the field and the
+   job stays in its group as before. The planned change: `Session` carries the count; `HomeGroup.ReadyForReview`
+   (`group-review`) first, holding a session with a count that isn't ended or working, before Needs input; the heading
+   "Ready for review" in the ink tone, with the same fold; swipes as Completed's; the filter sheet's word; the desktop's
+   `Group` and seam the same.
+7. **Not proven:** a real Claude Code writing the cache. An e2e would need `gh` signed in and a real pull request, so
+   there is none; the shapes come from this computer's cache and job files (shapes and counts only) and the rule from
+   the binary.
