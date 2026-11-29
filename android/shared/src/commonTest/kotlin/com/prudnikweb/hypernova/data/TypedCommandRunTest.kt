@@ -5,69 +5,69 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The computed properties of CommandRun: bash, type, bare. */
+/** The computed properties of ShortcutCall: shell, variety, plainName. */
 class TypedCommandRunTest {
     @Test fun bashIsTrueForKindBash() {
-        assertTrue(CommandRun("!", "ls", "shell_command").bash)
-        assertTrue(CommandRun("/x", "", "shell_command").bash)
+        assertTrue(ShortcutCall("!", "ls", "shell_command").shell)
+        assertTrue(ShortcutCall("/x", "", "shell_command").shell)
     }
 
     @Test fun bashIsTrueForBangWhateverTheKind() {
-        assertTrue(CommandRun("!", "ls", "words_sent").bash)
-        assertTrue(CommandRun("!", "ls", "local").bash)
-        assertTrue(CommandRun("!", "ls", "mystery").bash)
+        assertTrue(ShortcutCall("!", "ls", "words_sent").shell)
+        assertTrue(ShortcutCall("!", "ls", "local").shell)
+        assertTrue(ShortcutCall("!", "ls", "mystery").shell)
     }
 
     @Test fun bashIsFalseOtherwise() {
-        assertFalse(CommandRun("/deploy", "", "words_sent").bash)
-        assertFalse(CommandRun("/compact", "", "local").bash)
-        assertFalse(CommandRun("/x", "", "ability").bash)
-        assertFalse(CommandRun("/x", "", "SHELL_COMMAND").bash)
+        assertFalse(ShortcutCall("/deploy", "", "words_sent").shell)
+        assertFalse(ShortcutCall("/compact", "", "local").shell)
+        assertFalse(ShortcutCall("/x", "", "ability").shell)
+        assertFalse(ShortcutCall("/x", "", "SHELL_COMMAND").shell)
     }
 
     @Test fun typeForEveryKind() {
-        assertEquals(CommandKind.Bash, CommandRun("!", "ls", "shell_command").type)
-        assertEquals(CommandKind.Bash, CommandRun("/x", "", "shell_command").type)
-        assertEquals(CommandKind.Local, CommandRun("/compact", "", "local").type)
-        assertEquals(CommandKind.Skill, CommandRun("/x", "", "ability").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "words_sent").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "mystery").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "Local").type)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("!", "ls", "shell_command").variety)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("/x", "", "shell_command").variety)
+        assertEquals(ShortcutKind.Native, ShortcutCall("/compact", "", "local").variety)
+        assertEquals(ShortcutKind.Ability, ShortcutCall("/x", "", "ability").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "words_sent").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "mystery").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "Local").variety)
     }
 
     @Test fun typeIsBashForBangWithAnotherKind() {
-        assertEquals(CommandKind.Bash, CommandRun("!", "ls", "local").type)
-        assertEquals(CommandKind.Bash, CommandRun("!", "ls", "ability").type)
-        assertEquals(CommandKind.Bash, CommandRun("!", "ls", "words_sent").type)
-        assertEquals(CommandKind.Bash, CommandRun("!", "ls", "mystery").type)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("!", "ls", "local").variety)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("!", "ls", "ability").variety)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("!", "ls", "words_sent").variety)
+        assertEquals(ShortcutKind.ShellCommand, ShortcutCall("!", "ls", "mystery").variety)
     }
 
     @Test fun bareTakesOffOneSlash() {
-        assertEquals("deploy", CommandRun("/deploy", "", "words_sent").bare)
-        assertEquals("team:notes", CommandRun("/team:notes", "", "words_sent").bare)
+        assertEquals("deploy", ShortcutCall("/deploy", "", "words_sent").plainName)
+        assertEquals("team:notes", ShortcutCall("/team:notes", "", "words_sent").plainName)
     }
 
     @Test fun bareWithoutSlashIsTheName() {
-        assertEquals("deploy", CommandRun("deploy", "", "words_sent").bare)
-        assertEquals("!", CommandRun("!", "ls", "shell_command").bare)
-        assertEquals("", CommandRun("", "", "words_sent").bare)
+        assertEquals("deploy", ShortcutCall("deploy", "", "words_sent").plainName)
+        assertEquals("!", ShortcutCall("!", "ls", "shell_command").plainName)
+        assertEquals("", ShortcutCall("", "", "words_sent").plainName)
     }
 
     @Test fun bareWithTwoSlashesKeepsOne() {
-        assertEquals("/deploy", CommandRun("//deploy", "", "words_sent").bare)
+        assertEquals("/deploy", ShortcutCall("//deploy", "", "words_sent").plainName)
     }
 
     @Test fun oldWireKindWordsAreNoLongerRead() {
         // Protocol 1's kind words now count as unknown kinds: no shell line, drawn as a prompt.
-        assertFalse(CommandRun("/x", "", "bash").bash)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "bash").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "skill").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/x", "", "prompt").type)
-        assertEquals(CommandKind.Local, CommandRun("/x", "", "local").type)
+        assertFalse(ShortcutCall("/x", "", "bash").shell)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "bash").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "skill").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/x", "", "prompt").variety)
+        assertEquals(ShortcutKind.Native, ShortcutCall("/x", "", "local").variety)
     }
 
     @Test fun guessedDefaultsToFalse() {
-        assertFalse(CommandRun("/x", "", "words_sent").guessed)
+        assertFalse(ShortcutCall("/x", "", "words_sent").assumed)
     }
 }

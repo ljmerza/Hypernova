@@ -10,65 +10,65 @@ import androidx.compose.runtime.mutableStateMapOf
 // helpers (own-command set, name grammar, whitespace tests) and the private snapshot-state store.
 
 /**
- * One entry of the list of commands the agent offers in a project. [name] and [aliases] have no slash.
+ * One entry of the list of commands the agent offers in a project. [name] and [otherNames] have no slash.
  * [connector] is the name of the MCP server the command is a skill of, as the person named the server
  * (for example `issue tracker`, with [name] then starting with a form of it such as `issue_tracker:`),
  * or null for every other command. It changes no behaviour: such a command is found, compared, refined
  * and stored like any other.
  */
 @Immutable
-data class SlashCommand(
+data class Shortcut(
     val name: String,
-    val description: String,
-    val argumentHint: String,
-    val aliases: List<String>,
-    val builtin: Boolean,
+    val about: String,
+    val argsHint: String,
+    val otherNames: List<String>,
+    val stock: Boolean,
     val terminal: Boolean = false,
     val connector: String? = null,
 )
 
 /**
- * A command someone ran. [name] keeps its slash (`/deploy`) or is `!` for a shell line; [args] is the rest;
- * [kind] is the server's word (`local`, `ability`, `words_sent`, `shell_command`, or one not known yet);
- * [guessed] is true when this device made it from typed text before the server confirmed it.
+ * A command someone ran. [name] keeps its slash (`/deploy`) or is `!` for a shell line; [arguments] is the rest;
+ * [category] is the server's word (`local`, `ability`, `words_sent`, `shell_command`, or one not known yet);
+ * [assumed] is true when this device made it from typed text before the server confirmed it.
  */
 @Immutable
-data class CommandRun(val name: String, val args: String, val kind: String, val guessed: Boolean = false) {
-    /** True for a shell line: kind `shell_command`, or name `!` whatever the kind. */
-    val bash: Boolean
-        get() = kind == KIND_BASH || name == BANG
+data class ShortcutCall(val name: String, val arguments: String, val category: String, val assumed: Boolean = false) {
+    /** True for a shell line: category `shell_command`, or name `!` whatever the category. */
+    val shell: Boolean
+        get() = category == KIND_BASH || name == BANG
 
     /** How the chat draws it. Unknown kinds are drawn as prompts. */
-    val type: CommandKind
+    val variety: ShortcutKind
         get() = when {
-            bash -> CommandKind.Bash
-            kind == KIND_LOCAL -> CommandKind.Local
-            kind == KIND_SKILL -> CommandKind.Skill
-            else -> CommandKind.Prompt
+            shell -> ShortcutKind.ShellCommand
+            category == KIND_LOCAL -> ShortcutKind.Native
+            category == KIND_SKILL -> ShortcutKind.Ability
+            else -> ShortcutKind.WordsSent
         }
 
     /** [name] with one leading slash taken off, if it has one. */
-    val bare: String
+    val plainName: String
         get() = name.removePrefix(SLASH)
 
     /**
      * This guess corrected with the project's list [known] (null when not fetched yet). Returns this very
      * instance whenever nothing would change.
      */
-    fun refined(known: List<SlashCommand>?): CommandRun {
-        if (!guessed || bash || known == null) return this
-        val entry = known.find(name) ?: return this
+    fun checked(known: List<Shortcut>?): ShortcutCall {
+        if (!assumed || shell || known == null) return this
+        val entry = known.named(name) ?: return this
         val wanted = if (entry.runsItself()) KIND_LOCAL else KIND_PROMPT
-        return if (wanted == kind) this else copy(kind = wanted)
+        return if (wanted == category) this else copy(category = wanted)
     }
 
     companion object {
         /** What a message about to be sent will be taken as, or null when it is plain words. */
-        fun typed(text: String): CommandRun? {
+        fun fromText(text: String): ShortcutCall? {
             val message = text.trim()
             if (message.startsWith(BANG)) {
                 val line = message.substring(1).trim()
-                return if (line.isEmpty()) null else CommandRun(BANG, line, KIND_BASH, guessed = true)
+                return if (line.isEmpty()) null else ShortcutCall(BANG, line, KIND_BASH, assumed = true)
             }
             if (!message.startsWith(SLASH)) return null
             var end = 0
@@ -77,11 +77,11 @@ data class CommandRun(val name: String, val args: String, val kind: String, val 
             if (!isCommandName(word)) return null
             val args = message.substring(end).trim()
             val kind = if (word.substring(1).lowercase() in OWN_COMMANDS) KIND_LOCAL else KIND_PROMPT
-            return CommandRun(word, args, kind, guessed = true)
+            return ShortcutCall(word, args, kind, assumed = true)
         }
 
         /** The range of a half-typed [text] the input box colours as the command, or null. */
-        fun lead(text: String): IntRange? {
+        fun nameRange(text: String): IntRange? {
             val start = text.indexOfFirst { !it.isWhitespace() }
             if (start < 0) return null
             return when (text[start]) {
@@ -103,29 +103,29 @@ data class CommandRun(val name: String, val args: String, val kind: String, val 
 
 /**
  * The entry for [name] (one leading slash ignored): the first whose name matches, else the first whose
- * aliases contain it, else null.
+ * [Shortcut.otherNames] contain it, else null.
  */
-fun List<SlashCommand>.find(name: String): SlashCommand? {
+fun List<Shortcut>.named(name: String): Shortcut? {
     val word = name.removePrefix(SLASH)
-    return firstOrNull { it.name == word } ?: firstOrNull { word in it.aliases }
+    return firstOrNull { it.name == word } ?: firstOrNull { word in it.otherNames }
 }
 
 /** Whether [a] and [b] name the same command: equal strings, or both found as one entry of [known]. */
-fun sameCommand(a: String, b: String, known: List<SlashCommand>?): Boolean {
+fun sameShortcut(a: String, b: String, known: List<Shortcut>?): Boolean {
     if (a == b) return true
     if (known == null) return false
-    val first = known.find(a) ?: return false
-    return known.find(b) == first
+    val first = known.named(a) ?: return false
+    return known.named(b) == first
 }
 
 /** The latest list noted for [cwd] (null and `""` are one folder), or null when none was. Snapshot state. */
-fun knownCommands(cwd: String?): List<SlashCommand>? = commandStore[cwd.orEmpty()]?.get(0)
+fun knownShortcuts(cwd: String?): List<Shortcut>? = commandStore[cwd.orEmpty()]?.get(0)
 
 /**
  * Keeps [list] itself (not a copy) as the list for [cwd] (null and `""` are one folder), replacing what
  * was there. Callers hand over lists nobody changes afterwards and may compare by identity.
  */
-fun noteCommands(cwd: String?, list: List<SlashCommand>) {
+fun alertShortcuts(cwd: String?, list: List<Shortcut>) {
     val key = cwd.orEmpty()
     if (commandStore[key]?.get(0) === list) return
     commandStore[key] = arrayOf(list)
@@ -139,7 +139,7 @@ fun noteCommands(cwd: String?, list: List<SlashCommand>) {
  * to, but not the same instance as, the stored one really replaces it (the map's persistent backing
  * keeps the old value when the new one is `==`).
  */
-private val commandStore = mutableStateMapOf<String, Array<List<SlashCommand>>>()
+private val commandStore = mutableStateMapOf<String, Array<List<Shortcut>>>()
 
 private const val SLASH = "/"
 private const val BANG = "!"
@@ -160,8 +160,8 @@ private val OWN_COMMANDS: Set<String> = setOf(
 )
 
 /** A built-in entry runs by itself when its name or an alias is one of Claude Code's own commands. */
-private fun SlashCommand.runsItself(): Boolean =
-    builtin && (name in OWN_COMMANDS || aliases.any { it in OWN_COMMANDS })
+private fun Shortcut.runsItself(): Boolean =
+    stock && (name in OWN_COMMANDS || otherNames.any { it in OWN_COMMANDS })
 
 private fun Char.isAsciiLetterOrDigit(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 

@@ -10,41 +10,41 @@ import org.junit.Test
 
 /** Change 3: a command can name the MCP server (connector) it is a skill of. */
 class TypedCommandConnectorTest {
-    private val triage = SlashCommand(
-        "tracker:triage", "triage issues", "[issue]", listOf("tt"), builtin = false, connector = "tracker",
+    private val triage = Shortcut(
+        "tracker:triage", "triage issues", "[issue]", listOf("tt"), stock = false, connector = "tracker",
     )
-    private val list = listOf(SlashCommand("deploy", "ship it", "", emptyList(), false), triage)
+    private val list = listOf(Shortcut("deploy", "ship it", "", emptyList(), false), triage)
 
     @Test fun connectorDefaultsToNull() {
-        assertNull(SlashCommand("deploy", "ship it", "", emptyList(), false).connector)
-        assertNull(SlashCommand("deploy", "ship it", "", emptyList(), false, terminal = true).connector)
+        assertNull(Shortcut("deploy", "ship it", "", emptyList(), false).connector)
+        assertNull(Shortcut("deploy", "ship it", "", emptyList(), false, terminal = true).connector)
         assertEquals("tracker", triage.connector)
     }
 
     @Test fun connectorTakesPartInEquality() {
-        val plain = SlashCommand("tracker:triage", "triage issues", "[issue]", listOf("tt"), false)
+        val plain = Shortcut("tracker:triage", "triage issues", "[issue]", listOf("tt"), false)
         assertNotEquals(plain, triage)
         assertNotEquals(triage.copy(connector = "issue tracker"), triage)
         assertEquals(triage.copy(), triage)
     }
 
     @Test fun findByFullNameWithConnector() {
-        assertSame(triage, list.find("/tracker:triage"))
-        assertSame(triage, list.find("tracker:triage"))
-        assertSame(triage, list.find("/tt"))
-        assertNull(list.find("/triage"))
+        assertSame(triage, list.named("/tracker:triage"))
+        assertSame(triage, list.named("tracker:triage"))
+        assertSame(triage, list.named("/tt"))
+        assertNull(list.named("/triage"))
     }
 
     @Test fun refinedTreatsConnectorSkillAsSentToModel() {
-        val guess = CommandRun.typed("/tracker:triage 42")!!
-        assertEquals("words_sent", guess.kind)
-        assertSame(guess, guess.refined(list))
-        val wrong = CommandRun("/tracker:triage", "42", "local", guessed = true)
-        val out = wrong.refined(list)
+        val guess = ShortcutCall.fromText("/tracker:triage 42")!!
+        assertEquals("words_sent", guess.category)
+        assertSame(guess, guess.checked(list))
+        val wrong = ShortcutCall("/tracker:triage", "42", "local", assumed = true)
+        val out = wrong.checked(list)
         assertNotSame(wrong, out)
-        assertEquals("words_sent", out.kind)
+        assertEquals("words_sent", out.category)
         assertEquals("/tracker:triage", out.name)
-        assertEquals("42", out.args)
-        assertTrue(out.guessed)
+        assertEquals("42", out.arguments)
+        assertTrue(out.assumed)
     }
 }
