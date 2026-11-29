@@ -97,7 +97,7 @@ internal fun rememberTakeRewound(hub: Station): (WentBack) -> Unit {
 
 internal fun rewindAsk(session: Chat, items: List<Post>, item: Post): BacktrackAsk? {
     if (item !is Post.Mine || item.delivery != null) return null
-    val kind = item.invocation?.kind
+    val kind = item.invocation?.category
     if (kind == KIND_LOCAL || kind == KIND_SHELL) return null
     val at = items.indexOfFirst { it.rowId == item.rowId }
     if (at < 0) return null
