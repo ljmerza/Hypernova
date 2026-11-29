@@ -28,16 +28,16 @@ import kotlin.coroutines.cancellation.CancellationException
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.data.find
-import com.prudnikweb.hypernova.data.noteCommands
+import com.prudnikweb.hypernova.data.named
+import com.prudnikweb.hypernova.data.alertShortcuts
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 // ─── Reading the box ────────────────────────────────────────────────────────
@@ -58,18 +58,18 @@ fun commandOf(text: String): String? {
 }
 
 /** A folder's "/" list ([list] null until it has come) and why asking failed ([error], null unless it did). */
-class CommandsState(val list: List<SlashCommand>?, val error: String?)
+class ShortcutsState(val list: List<Shortcut>?, val error: String?)
 
 /** The command whose argument hint to show: its name is complete and nothing is typed after it yet. */
-fun CommandsState.picked(text: String): SlashCommand? {
+fun ShortcutsState.picked(text: String): Shortcut? {
     val all = list ?: return null
     val name = commandOf(text) ?: return null
     if (text.trimEnd() != "/$name") return null
-    return all.find(name)
+    return all.named(name)
 }
 
 /** Whether picking [command] sends it at once rather than putting it in the box: those that take no words. */
-fun sendsAtOnce(command: SlashCommand): Boolean = command.name in sentAtOnce
+fun sendsAtOnce(command: Shortcut): Boolean = command.name in sentAtOnce
 
 private val sentAtOnce = setOf("clear", "reset", "new")
 
@@ -80,15 +80,15 @@ private val sentAtOnce = setOf("clear", "reset", "new")
  * is never asked for again; after a failure it's asked again only when [wanted] goes false and then true.
  */
 @Composable
-fun rememberCommands(hub: Hub, cwd: String?, wanted: Boolean): CommandsState {
-    var list by remember(cwd) { mutableStateOf<List<SlashCommand>?>(null) }
+fun rememberCommands(hub: Station, cwd: String?, wanted: Boolean): ShortcutsState {
+    var list by remember(cwd) { mutableStateOf<List<Shortcut>?>(null) }
     var error by remember(cwd) { mutableStateOf<String?>(null) }
     val currentHub by rememberUpdatedState(hub)
     // Keyed by wanted too: going false cancels nothing that has come and going true again starts a fresh ask.
     LaunchedEffect(cwd, wanted) {
         if (!wanted || list != null) return@LaunchedEffect
         val answer = try {
-            currentHub.commands(cwd)
+            currentHub.shortcuts(cwd)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -98,12 +98,12 @@ fun rememberCommands(hub: Hub, cwd: String?, wanted: Boolean): CommandsState {
             onSuccess = {
                 list = it
                 error = null
-                noteCommands(cwd, it)
+                alertShortcuts(cwd, it)
             },
             onFailure = { error = whyFailed(it) },
         )
     }
-    return CommandsState(list, error)
+    return ShortcutsState(list, error)
 }
 
 /** A failure's words: its message, or (when it has none) what it is, so a failure never reads as "still asking". */
@@ -115,18 +115,18 @@ private fun whyFailed(t: Throwable): String = t.message?.takeIf { it.isNotBlank(
  * The commands for [q] (what follows "/"), best first. When [q] is empty, everything: the owner's own, then MCP
  * servers' skills grouped by server, then Claude Code's.
  */
-fun matching(all: List<SlashCommand>, q: String): List<SlashCommand> {
+fun matching(all: List<Shortcut>, q: String): List<Shortcut> {
     if (q.isEmpty()) return all.sortedWith(byPartThenName)
     return all.mapNotNull { c -> rankOf(c, q)?.let { it to c } }
-        .sortedWith(compareBy<Pair<Int, SlashCommand>> { it.first }.thenBy(ownersFirstByName) { it.second })
+        .sortedWith(compareBy<Pair<Int, Shortcut>> { it.first }.thenBy(ownersFirstByName) { it.second })
         .map { it.second }
 }
 
-private val ownersFirstByName: Comparator<SlashCommand> = compareBy<SlashCommand> { it.builtin }.thenBy { it.name }
+private val ownersFirstByName: Comparator<Shortcut> = compareBy<Shortcut> { it.stock }.thenBy { it.name }
 
 /** Which part of the whole list [c] is in: 0 the owner's own, 1 a server's skill, 2 Claude Code's. */
-private fun partOf(c: SlashCommand): Int = when {
-    c.builtin -> PART_BUILTIN
+private fun partOf(c: Shortcut): Int = when {
+    c.stock -> PART_BUILTIN
     c.connector != null -> PART_CONNECTOR
     else -> PART_YOURS
 }
@@ -136,17 +136,17 @@ private const val PART_CONNECTOR = 1
 private const val PART_BUILTIN = 2
 
 /** The whole list's order: by part, a server's skills by their server, then by name. */
-private val byPartThenName: Comparator<SlashCommand> = compareBy<SlashCommand> { partOf(it) }
+private val byPartThenName: Comparator<Shortcut> = compareBy<Shortcut> { partOf(it) }
     .thenBy { if (partOf(it) == PART_CONNECTOR) it.connector else null }
     .thenBy { it.name }
 
 /** How well [c] matches [q] (0 best), or null when it doesn't. */
-private fun rankOf(c: SlashCommand, q: String): Int? = when {
+private fun rankOf(c: Shortcut, q: String): Int? = when {
     c.name.startsWith(q, ignoreCase = true) -> 0
-    c.aliases.any { it.startsWith(q, ignoreCase = true) } ||
+    c.otherNames.any { it.startsWith(q, ignoreCase = true) } ||
         c.name.split(':', '-').any { it.startsWith(q, ignoreCase = true) } -> 1
     c.name.contains(q, ignoreCase = true) -> 2
-    q.length > 2 && c.description.contains(q, ignoreCase = true) -> 3
+    q.length > 2 && c.about.contains(q, ignoreCase = true) -> 3
     else -> null
 }
 
@@ -156,10 +156,10 @@ private fun rankOf(c: SlashCommand, q: String): Int? = when {
 private sealed class SuggestionLine {
     /** A heading: the words of [words], with [server] put in when it's a server's. */
     class Heading(val words: Str, val server: String? = null) : SuggestionLine()
-    class Command(val command: SlashCommand) : SuggestionLine()
+    class Command(val command: Shortcut) : SuggestionLine()
 }
 
-private fun suggestionLines(list: List<SlashCommand>, query: String): List<SuggestionLine> {
+private fun suggestionLines(list: List<Shortcut>, query: String): List<SuggestionLine> {
     val shown = matching(list, query)
     if (query.isNotEmpty()) return shown.map { SuggestionLine.Command(it) }
     val lines = ArrayList<SuggestionLine>(shown.size + 2)
@@ -186,9 +186,9 @@ private val rowGap = 2.dp
 /** The "/" list over the message box: the commands matching [query], a tap calls [onPick]. */
 @Composable
 fun CommandSuggestions(
-    state: CommandsState,
+    state: ShortcutsState,
     query: String,
-    onPick: (SlashCommand) -> Unit,
+    onPick: (Shortcut) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     KitScreen {
@@ -211,7 +211,7 @@ fun CommandSuggestions(
 }
 
 @Composable
-private fun Suggestions(lines: List<SuggestionLine>, onPick: (SlashCommand) -> Unit) {
+private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit) {
     val pick by rememberUpdatedState(onPick)
     LazyColumn(
         Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
@@ -229,8 +229,8 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (SlashCommand) -> U
                     val c = line.command
                     ListRow(
                         title = "/" + c.name,
-                        detail = c.description.takeIf { it.isNotBlank() },
-                        value = c.argumentHint.takeIf { it.isNotBlank() },
+                        detail = c.about.takeIf { it.isNotBlank() },
+                        value = c.argsHint.takeIf { it.isNotBlank() },
                         chevron = false,
                         onClick = { pick(c) },
                     )
@@ -258,12 +258,12 @@ private fun FetchingCommands() {
 
 /** Under the box once a command's name is complete: "/name  [what it takes]". */
 @Composable
-fun CommandHint(c: SlashCommand, modifier: Modifier = Modifier) {
-    val words = remember(c.name, c.argumentHint) {
+fun CommandHint(c: Shortcut, modifier: Modifier = Modifier) {
+    val words = remember(c.name, c.argsHint) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = HN.accent)) { append("/") }
             withStyle(SpanStyle(color = HN.inkMuted)) { append(c.name) }
-            withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argumentHint) }
+            withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argsHint) }
         }
     }
     HText(words, modifier, style = Type.monoSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
