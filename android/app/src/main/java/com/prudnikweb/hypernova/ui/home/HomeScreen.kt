@@ -60,9 +60,9 @@ import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.console.ConsoleBar
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Attention
-import com.prudnikweb.hypernova.ui.components.AttentionStore
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Callout
+import com.prudnikweb.hypernova.ui.components.CalloutStore
 import androidx.activity.compose.BackHandler
 import com.prudnikweb.hypernova.ui.components.BlurredBottom
 import com.prudnikweb.hypernova.ui.components.BlurredTop
@@ -75,9 +75,9 @@ import android.view.HapticFeedbackConstants
 import com.prudnikweb.hypernova.data.HomeFolds
 import com.prudnikweb.hypernova.ui.components.HomeMark
 import com.prudnikweb.hypernova.data.HomeSearch
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.components.LocalAttentionFrom
@@ -88,23 +88,23 @@ import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.data.LoginExpiry
-import com.prudnikweb.hypernova.data.ModelCatalog
+import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.data.OutdatedJobs
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ReadState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
-import com.prudnikweb.hypernova.data.bothAgents
-import com.prudnikweb.hypernova.data.claudeAvailable
+import com.prudnikweb.hypernova.data.bothEngines
+import com.prudnikweb.hypernova.data.hasClaude
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
@@ -126,7 +126,7 @@ const val HOME_SOURCE = "home"
 
 /** "All servers": every paired server with its hub, in the order paired; [pickedName] the one picked last; where a card opens and a new session goes. */
 class Everywhere(
-    val servers: List<Pair<ServerStatus, Hub>>,
+    val servers: List<Pair<ServerStatus, Station>>,
     val pickedName: String,
     val onOpen: (server: String, id: String) -> Unit,
     val onNewSession: (server: String) -> Unit,
@@ -146,7 +146,7 @@ private const val BACK_AGAIN_MS = 2_000L
 
 @Composable
 fun HomeScreen(
-    hub: Hub,
+    hub: Station,
     project: String?,
     onClearProject: () -> Unit,
     onOpen: (String) -> Unit,
@@ -208,7 +208,7 @@ fun HomeScreen(
     var usageSheet by rememberSaveable { mutableStateOf(false) }
     var switcher by rememberSaveable { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf(false) }
-    var signInFor by remember { mutableStateOf<Hub?>(null) }
+    var signInFor by remember { mutableStateOf<Station?>(null) }
 
     // ── Back ──
     var backArmed by remember { mutableStateOf(false) }
@@ -230,28 +230,28 @@ fun HomeScreen(
     }
 
     // ── Settings asked for elsewhere ──
-    val jumpAsked = SettingsJump.asked
-    LaunchedEffect(jumpAsked) { if (SettingsJump.wanted() != null) tab = Tab.Settings }
+    val jumpAsked = SettingsLink.asked
+    LaunchedEffect(jumpAsked) { if (SettingsLink.wanted() != null) tab = Tab.Settings }
 
     // ── What the list holds ──
-    val all = remember(hub.sessions) { AllHome.homeSessions(hub.sessions) }
-    val ofProjectOne = if (project != null) all.filter { it.project == project } else all
+    val all = remember(hub.chats) { AllHome.homeSessions(hub.chats) }
+    val ofProjectOne = if (project != null) all.filter { it.workspace == project } else all
     val kept = filter.apply(ofProjectOne)
     val hubText = rememberFullText(hub, if (searchOpen && everywhere == null) words else "")
-    val byProject: (List<Session>) -> List<Session> = { l -> if (project != null) l.filter { it.project == project } else l }
-    val narrowBy: (List<Session>) -> List<Session> = { l -> filter.apply(byProject(l)) }
+    val byProject: (List<Chat>) -> List<Chat> = { l -> if (project != null) l.filter { it.workspace == project } else l }
+    val narrowBy: (List<Chat>) -> List<Chat> = { l -> filter.apply(byProject(l)) }
 
     val partsAndText = everywhere?.servers?.map { (st, h) ->
         key(st.id) {
             val text = rememberFullText(h, if (searchOpen) words else "")
-            ServerPart(st.id, st.name, st.state, h, h.sessions, text.hits) to text
+            ServerPart(st.id, st.name, st.state, h, h.chats, text.hits) to text
         }
     }
-    val parts: List<ServerPart<Hub>>? = partsAndText?.map { it.first }
+    val parts: List<ServerPart<Station>>? = partsAndText?.map { it.first }
 
     val nothing: Boolean
-    val narrowed: List<HomeCard<Hub>>
-    val cards: List<HomeCard<Hub>>
+    val narrowed: List<HomeCard<Station>>
+    val cards: List<HomeCard<Station>>
     val waiting: Int
     val waitingEverywhere: Int
     if (parts != null) {
@@ -265,54 +265,54 @@ fun HomeScreen(
         narrowed = emptyList()
         val shown = if (typed) HomeSearch.find(kept, words, hubText.hits) else kept
         cards = shown.map { HomeCard(null, null, hub, it) }
-        waiting = kept.count { it.state == SessionState.NeedsYou }
-        waitingEverywhere = all.count { it.state == SessionState.NeedsYou }
+        waiting = kept.count { it.condition == ChatState.YourTurn }
+        waitingEverywhere = all.count { it.condition == ChatState.YourTurn }
     }
     val searching = hubText.searching || partsAndText.orEmpty().any { it.second.searching }
     val partial = hubText.hits?.partial == true || partsAndText.orEmpty().any { it.second.hits?.partial == true }
     val narrowing = project != null || filter.on
-    val bothAgentsHere = hub.bothAgents
-    val hitsOf: (HomeCard<Hub>) -> TextHits? = { c ->
+    val bothAgentsHere = hub.bothEngines
+    val hitsOf: (HomeCard<Station>) -> TextHits? = { c ->
         if (c.server == null) hubText.hits else parts?.firstOrNull { it.id == c.server }?.hits
     }
 
     // ── The notices ──
     // A server out of step with this app can't be swiped away: an earlier dismissal never hides its update note.
     // Nor is the empty card drawn under it: nothing is known about that server's sessions.
-    val outOfStep = hub.link.state == LinkState.Offline && VersionGap.of(hub.link.problem) != null
-    val offlineShown = hub.link.state == LinkState.Offline && (outOfStep ||
-        AttentionStore.show("offline", offlineAttention(hub.link)) != Attention.Show.Nothing)
-    val accountShown = hub.claudeAvailable && accountCardShown(hub.account, now) &&
-        AttentionStore.show(ACCOUNT_CARD, accountAttention(hub.account, now)) != Attention.Show.Nothing
-    val removed = remember(hub.providers, all) { removedProviderSessions(hub.providers, all) }
+    val outOfStep = hub.reach.condition == ReachState.Cut && VersionGap.of(hub.reach.issue) != null
+    val offlineShown = hub.reach.condition == ReachState.Cut && (outOfStep ||
+        CalloutStore.show("offline", offlineAttention(hub.reach)) != Callout.Display.Blank)
+    val accountShown = hub.hasClaude && accountCardShown(hub.identity, now) &&
+        CalloutStore.show(ACCOUNT_CARD, accountAttention(hub.identity, now)) != Callout.Display.Blank
+    val removed = remember(hub.backends, all) { removedProviderSessions(hub.backends, all) }
     val removedShown = removed.isNotEmpty() &&
-        AttentionStore.show(REMOVED_CARD, removed.size.toString()) != Attention.Show.Nothing
-    val gone = AttentionStore.gone
-    val troubled = remember(hub.providers, hub.sessions, gone) {
-        troubledProviders(hub.providers, hub.sessions).filter { t ->
+        CalloutStore.show(REMOVED_CARD, removed.size.toString()) != Callout.Display.Blank
+    val gone = CalloutStore.gone
+    val troubled = remember(hub.backends, hub.chats, gone) {
+        troubledProviders(hub.backends, hub.chats).filter { t ->
             val st = t.provider.status ?: return@filter true
-            AttentionStore.show("provider:" + t.provider.id, providerAttention(st)) != Attention.Show.Nothing
+            CalloutStore.show("provider:" + t.provider.id, providerAttention(st)) != Callout.Display.Blank
         }
     }
     // Read afresh on every composition, whatever caused it; never kept from an earlier one.
     val expiryNow = LoginExpiryClock.now()
     val noticeHubs = everywhere?.servers?.map { it.second } ?: listOf(hub)
     val expiryHubs = noticeHubs.filter {
-        it.claudeAvailable && LoginExpiry.notice(it.account, expiryNow) != null
+        it.hasClaude && LoginExpiry.notice(it.identity, expiryNow) != null
     }
     // State that also does the asking: called on every composition with the full list, never remembered.
     val statusHubs = claudeStatusHubs(noticeHubs)
     val outdated = remember(all) { OutdatedJobs.of(all) }
     // State: read on every composition.
     val tipsShown = tipsNoteShown()
-    val orphaned = hub.orphanedPrompts()
+    val orphaned = hub.strayPrompts()
     val browsePath = if (project == null) null else
-        hub.projects.firstOrNull { it.name == project }?.path ?: ofProjectOne.firstOrNull { it.cwd != null }?.cwd
+        hub.workspaces.firstOrNull { it.name == project }?.path ?: ofProjectOne.firstOrNull { it.workFolder != null }?.workFolder
 
     // ── Opening and New session ──
-    val opening: (HomeCard<Hub>) -> Unit = { c ->
+    val opening: (HomeCard<Station>) -> Unit = { c ->
         val server = c.server
-        if (everywhere != null && server != null) everywhere.onOpen(server, c.session.id) else onOpen(c.session.id)
+        if (everywhere != null && server != null) everywhere.onOpen(server, c.session.ref) else onOpen(c.session.ref)
     }
     val newSession: () -> Unit = { if (everywhere != null) picker = true else onNewSession() }
 
@@ -333,7 +333,7 @@ fun HomeScreen(
     // ── toAccount ──
     val latestTab by rememberUpdatedState(tab)
     val latestTyped by rememberUpdatedState(typed)
-    val latestAccount by rememberUpdatedState(hub.account)
+    val latestAccount by rememberUpdatedState(hub.identity)
     val latestNow by rememberUpdatedState(now)
     val latestHead by rememberUpdatedState(homeHeadIndex(narrowing, offlineShown))
     val accountOffset = with(density) { (statusTop + 72.dp).roundToPx() }
@@ -346,7 +346,7 @@ fun HomeScreen(
                 tab = Tab.Sessions
                 closeSearch()
                 if (!accountCardShown(latestAccount, latestNow)) return@collectLatest
-                AttentionStore.undo(ACCOUNT_CARD)
+                CalloutStore.undo(ACCOUNT_CARD)
                 if (stale) snapshotFlow { listState.layoutInfo }.drop(1).first()
                 snapshotFlow { listState.layoutInfo.totalItemsCount > latestHead }.first { it }
                 listState.animateScrollToItem(latestHead, -accountOffset)
@@ -357,17 +357,17 @@ fun HomeScreen(
     // ── The default models' names ──
     val defaultHubs = cards.filter { it.session.modelDefault }.map { it.hub }.toSet()
     val codexHubs = cards.filter { it.session.modelDefault && it.session.codex }.map { it.hub }.toSet()
-    val claudeNames = remember { mutableStateMapOf<Hub, String?>() }
-    val codexNames = remember { mutableStateMapOf<Hub, String?>() }
+    val claudeNames = remember { mutableStateMapOf<Station, String?>() }
+    val codexNames = remember { mutableStateMapOf<Station, String?>() }
     LaunchedEffect(defaultHubs, codexHubs) {
         for (h in defaultHubs) {
             launch {
-                val lists = h.models().getOrNull()
-                claudeNames[h] = ModelCatalog.defaultName(lists, null, isCodex = false)
+                val lists = h.llms().getOrNull()
+                claudeNames[h] = LlmCatalog.defaultName(lists, null, isCodex = false)
             }
             if (h in codexHubs) launch {
-                val models = h.codexModels().getOrNull()
-                codexNames[h] = ModelCatalog.defaultName(null, models, isCodex = true)
+                val models = h.codexLlms().getOrNull()
+                codexNames[h] = LlmCatalog.defaultName(null, models, isCodex = true)
             }
         }
     }
@@ -428,7 +428,7 @@ fun HomeScreen(
                     if (removedShown && !typed) item(key = REMOVED_CARD) {
                         RemovedProviderCard(removed, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
-                    if (!typed) for (w in orphaned) item(key = "gone:" + w.waitingId) {
+                    if (!typed) for (w in orphaned) item(key = "gone:" + w.pendingId) {
                         GonePromptCard(hub, w, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (!typed) for (t in troubled) item(key = "provider:" + t.provider.id) {
@@ -470,8 +470,8 @@ fun HomeScreen(
                         if (!folded) for (c in inGroup) item(key = c.key) {
                             CardItem(
                                 c, group, now, typed,
-                                hit = if (typed) hitsOf(c)?.of(c.session.id) else null,
-                                codex = c.session.codex && (if (everywhere != null) c.hub.bothAgents else bothAgentsHere),
+                                hit = if (typed) hitsOf(c)?.of(c.session.ref) else null,
+                                codex = c.session.codex && (if (everywhere != null) c.hub.bothEngines else bothAgentsHere),
                                 defaultModel = if (c.session.codex) codexNames[c.hub] else claudeNames[c.hub],
                                 onOpen = { opening(c) },
                             )
@@ -525,7 +525,7 @@ fun HomeScreen(
     // ── The sheets ──
     if (filterSheet && tab == Tab.Sessions) {
         val listed = parts?.flatMap { AllHome.homeSessions(it.sessions) } ?: all
-        val agents = (parts?.any { it.hub.bothAgents } ?: hub.bothAgents) || listed.any { it.codex }
+        val agents = (parts?.any { it.hub.bothEngines } ?: hub.bothEngines) || listed.any { it.codex }
         HomeFilterSheet(
             filter = filter,
             onChange = { f -> HomeFilterPref.set(context, if (everywhere == null) f.copy(server = keptFilter.server) else f) },
@@ -563,7 +563,7 @@ private fun HomeNote(text: String, modifier: Modifier = Modifier) {
 /** One card in the list, with its ask, swipes, menu and read state. */
 @Composable
 private fun LazyItemScope.CardItem(
-    c: HomeCard<Hub>,
+    c: HomeCard<Station>,
     group: HomeGroup,
     now: Long,
     typed: Boolean,
@@ -577,7 +577,7 @@ private fun LazyItemScope.CardItem(
     val appScope = LocalAppScope.current
     val s = c.session
     val h = c.hub
-    val approval = h.approval(s.id)
+    val approval = h.approval(s.ref)
     val ask = remember(approval, s, c.offline) { if (c.offline) null else CardAsk.of(approval, s) }
     val serverKey = ReadState.server(h)
     val unread = group == HomeGroup.Completed && serverKey != null &&
@@ -586,19 +586,19 @@ private fun LazyItemScope.CardItem(
     val left = if (c.offline) null else CardSwipe.of(swipes.left, group, s, unread)
     val right = if (c.offline) null else CardSwipe.of(swipes.right, group, s, unread)
     var menuPage by rememberSaveable(c.key) { mutableStateOf<String?>(null) }
-    val scramble = remember(c.key) { h.consumeReveal(s) }
+    val scramble = remember(c.key) { h.takeReveal(s) }
     val onSwipe: (CardSwipe) -> Unit = { swipe ->
         when (swipe) {
             CardSwipe.Open -> onOpen()
             CardSwipe.Stop -> appScope.launch {
-                h.stopSession(s.id).onFailure { e ->
+                h.stopSession(s.ref).onFailure { e ->
                     toast(e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.err_stop_session))
                 }
             }
             CardSwipe.Delete -> menuPage = MenuPage.Delete.name
             CardSwipe.Rename -> menuPage = MenuPage.Rename.name
             CardSwipe.Restart -> menuPage = MenuPage.Restart.name
-            CardSwipe.MarkRead -> if (serverKey != null) ReadState.mark(context.storage, serverKey, s.id, s.updatedAt)
+            CardSwipe.MarkRead -> if (serverKey != null) ReadState.mark(context.storage, serverKey, s.ref, s.touchedTime)
         }
     }
     val modifier = Modifier
@@ -613,15 +613,15 @@ private fun LazyItemScope.CardItem(
         scramble = scramble,
         onClick = onOpen,
         modifier = modifier,
-        block = s.activeBlock(h.account, h.providers, now),
-        waiting = h.waitingCount(s.id),
-        held = h.heldCount(s.id),
+        block = s.stopNow(h.identity, h.backends, now),
+        waiting = h.pendingCount(s.ref),
+        held = h.heldCount(s.ref),
         codex = codex,
         ask = ask,
         onAnswer = { id, answer ->
             val a = ask
             if (a is CardAsk.Terminal && a.id == id) {
-                h.answerMenu(s.id, id, if (answer == Answer.Allow) a.ask.allow else a.ask.deny).isSuccess
+                h.pickInDialog(s.ref, id, if (answer == Ruling.Grant) a.ask.allow else a.ask.deny).isSuccess
             } else {
                 h.answerApproval(id, answer)
             }
@@ -632,7 +632,7 @@ private fun LazyItemScope.CardItem(
         hit = if (typed) hit else null,
         server = c.name,
         offline = c.offline,
-        place = c.name ?: h.mac.name.takeIf { it.isNotBlank() },
+        place = c.name ?: h.computer.name.takeIf { it.isNotBlank() },
         defaultModel = defaultModel,
         stateTag = false,
     )
@@ -711,7 +711,7 @@ private fun HomeSearchBox(words: String, onChange: (String) -> Unit, onClose: ()
 private fun HomeBar(
     look: ConsoleLook,
     tab: Tab,
-    hub: Hub,
+    hub: Station,
     servers: ServerChoice?,
     everywhere: Everywhere?,
     filterOn: Boolean,
@@ -786,7 +786,7 @@ private fun SquareKey(
 
 /** The server key: a tap opens the switcher; with several servers a hold steps to the next. */
 @Composable
-private fun ServerKey(look: ConsoleLook, hub: Hub, servers: ServerChoice?, everywhere: Everywhere?, onSwitcher: () -> Unit) {
+private fun ServerKey(look: ConsoleLook, hub: Station, servers: ServerChoice?, everywhere: Everywhere?, onSwitcher: () -> Unit) {
     val haptics = rememberHaptics()
     val onLongClick: (() -> Unit)? = if (servers != null && servers.several) {
         {
@@ -816,15 +816,15 @@ private fun ServerKey(look: ConsoleLook, hub: Hub, servers: ServerChoice?, every
             )
         } else {
             ConnectionChip(
-                hub.link.state,
-                name = hub.mac.name,
-                battery = hub.mac.battery,
-                via = hub.mac.via,
+                hub.reach.condition,
+                name = hub.computer.name,
+                battery = hub.computer.power,
+                via = hub.computer.over,
                 named = servers?.several == true,
                 elsewhere = servers?.elsewhere ?: 0,
                 glass = false,
                 routeMark = false,
-                problem = hub.link.problem,
+                problem = hub.reach.issue,
             )
         }
     }
@@ -834,7 +834,7 @@ private fun ServerKey(look: ConsoleLook, hub: Hub, servers: ServerChoice?, every
 
 /** The usage pop-up: each slot's section at the countdown's clock, in the phone's clock style. */
 @Composable
-private fun UsagePopup(slots: List<UsageSlot<Hub>>, onDismiss: () -> Unit) {
+private fun UsagePopup(slots: List<UsageSlot<Station>>, onDismiss: () -> Unit) {
     val now = rememberCountdownNow()
     val style = SharedUi.platform.clock.style()
     val clock = remember(style) { usageClock(style) }
