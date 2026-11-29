@@ -7,51 +7,51 @@ import kotlin.test.assertTrue
 
 class SlashRunTest {
     @Test fun bashByKind() {
-        val r = CommandRun("/x", "", "shell_command")
-        assertTrue(r.bash)
-        assertEquals(CommandKind.Bash, r.type)
+        val r = ShortcutCall("/x", "", "shell_command")
+        assertTrue(r.shell)
+        assertEquals(ShortcutKind.ShellCommand, r.variety)
     }
 
     @Test fun bashByBangNameWithOtherKind() {
-        val r = CommandRun("!", "ls", "words_sent")
-        assertTrue(r.bash)
-        assertEquals(CommandKind.Bash, r.type)
-        val l = CommandRun("!", "ls", "local")
-        assertEquals(CommandKind.Bash, l.type)
+        val r = ShortcutCall("!", "ls", "words_sent")
+        assertTrue(r.shell)
+        assertEquals(ShortcutKind.ShellCommand, r.variety)
+        val l = ShortcutCall("!", "ls", "local")
+        assertEquals(ShortcutKind.ShellCommand, l.variety)
     }
 
     @Test fun typeLocal() {
-        val r = CommandRun("/model", "opus", "local")
-        assertFalse(r.bash)
-        assertEquals(CommandKind.Local, r.type)
+        val r = ShortcutCall("/model", "opus", "local")
+        assertFalse(r.shell)
+        assertEquals(ShortcutKind.Native, r.variety)
     }
 
     @Test fun typeSkill() {
-        assertEquals(CommandKind.Skill, CommandRun("/s", "", "ability").type)
-        assertFalse(CommandRun("/s", "", "ability").bash)
+        assertEquals(ShortcutKind.Ability, ShortcutCall("/s", "", "ability").variety)
+        assertFalse(ShortcutCall("/s", "", "ability").shell)
     }
 
     @Test fun typePrompt() {
-        assertEquals(CommandKind.Prompt, CommandRun("/p", "", "words_sent").type)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/p", "", "words_sent").variety)
     }
 
     @Test fun typeUnknownKindIsPrompt() {
-        val r = CommandRun("/p", "", "mystery")
-        assertFalse(r.bash)
-        assertEquals(CommandKind.Prompt, r.type)
-        assertEquals(CommandKind.Prompt, CommandRun("/p", "", "").type)
-        assertEquals(CommandKind.Prompt, CommandRun("/p", "", "Local").type)
+        val r = ShortcutCall("/p", "", "mystery")
+        assertFalse(r.shell)
+        assertEquals(ShortcutKind.WordsSent, r.variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/p", "", "").variety)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall("/p", "", "Local").variety)
     }
 
     @Test fun bare() {
-        assertEquals("telegram:access", CommandRun("/telegram:access", "", "words_sent").bare)
-        assertEquals("!", CommandRun("!", "ls", "shell_command").bare)
-        assertEquals("model", CommandRun("model", "", "local").bare)
-        assertEquals("/x", CommandRun("//x", "", "local").bare)
+        assertEquals("telegram:access", ShortcutCall("/telegram:access", "", "words_sent").plainName)
+        assertEquals("!", ShortcutCall("!", "ls", "shell_command").plainName)
+        assertEquals("model", ShortcutCall("model", "", "local").plainName)
+        assertEquals("/x", ShortcutCall("//x", "", "local").plainName)
     }
 
     @Test fun computedPropertiesAreNotFields() {
-        assertEquals(CommandRun("/a", "b", "local"), CommandRun("/a", "b", "local", false))
-        assertFalse(CommandRun("/a", "b", "local").guessed)
+        assertEquals(ShortcutCall("/a", "b", "local"), ShortcutCall("/a", "b", "local", false))
+        assertFalse(ShortcutCall("/a", "b", "local").assumed)
     }
 }

@@ -6,44 +6,44 @@ import kotlin.test.assertNull
 
 class SlashLeadTest {
     @Test fun specExamples() {
-        assertEquals(0..5, CommandRun.lead("/model opus"))
-        assertEquals(2..5, CommandRun.lead("  /mod"))
-        assertEquals(0..0, CommandRun.lead("/"))
-        assertNull(CommandRun.lead("/ "))
-        assertEquals(0..0, CommandRun.lead("!ls"))
-        assertEquals(2..2, CommandRun.lead("  ! ls"))
-        assertNull(CommandRun.lead("/Users/me/a.png"))
-        assertNull(CommandRun.lead(""))
-        assertNull(CommandRun.lead("   "))
-        assertNull(CommandRun.lead("hi /model"))
+        assertEquals(0..5, ShortcutCall.nameRange("/model opus"))
+        assertEquals(2..5, ShortcutCall.nameRange("  /mod"))
+        assertEquals(0..0, ShortcutCall.nameRange("/"))
+        assertNull(ShortcutCall.nameRange("/ "))
+        assertEquals(0..0, ShortcutCall.nameRange("!ls"))
+        assertEquals(2..2, ShortcutCall.nameRange("  ! ls"))
+        assertNull(ShortcutCall.nameRange("/Users/me/a.png"))
+        assertNull(ShortcutCall.nameRange(""))
+        assertNull(ShortcutCall.nameRange("   "))
+        assertNull(ShortcutCall.nameRange("hi /model"))
     }
 
     @Test fun tabOrLineFeedEndsWord() {
-        assertEquals(0..5, CommandRun.lead("/model\topus"))
-        assertEquals(0..5, CommandRun.lead("/model\nopus"))
-        assertEquals(1..6, CommandRun.lead("\n/model\n"))
+        assertEquals(0..5, ShortcutCall.nameRange("/model\topus"))
+        assertEquals(0..5, ShortcutCall.nameRange("/model\nopus"))
+        assertEquals(1..6, ShortcutCall.nameRange("\n/model\n"))
     }
 
     @Test fun slashOnlyAtEndAfterSpaces() {
-        assertEquals(3..3, CommandRun.lead("   /"))
-        assertNull(CommandRun.lead("/\t"))
-        assertNull(CommandRun.lead("/\n"))
+        assertEquals(3..3, ShortcutCall.nameRange("   /"))
+        assertNull(ShortcutCall.nameRange("/\t"))
+        assertNull(ShortcutCall.nameRange("/\n"))
     }
 
     @Test fun badWords() {
-        assertNull(CommandRun.lead("/-x"))
-        assertNull(CommandRun.lead("/model, please"))
-        assertNull(CommandRun.lead("/é"))
-        assertNull(CommandRun.lead("x/model"))
+        assertNull(ShortcutCall.nameRange("/-x"))
+        assertNull(ShortcutCall.nameRange("/model, please"))
+        assertNull(ShortcutCall.nameRange("/é"))
+        assertNull(ShortcutCall.nameRange("x/model"))
     }
 
     @Test fun bangAlone() {
-        assertEquals(0..0, CommandRun.lead("!"))
-        assertEquals(1..1, CommandRun.lead(" !"))
+        assertEquals(0..0, ShortcutCall.nameRange("!"))
+        assertEquals(1..1, ShortcutCall.nameRange(" !"))
     }
 
     @Test fun wholeTextIsName() {
-        assertEquals(0..15, CommandRun.lead("/telegram:access"))
-        assertEquals("/telegram:access", "/telegram:access x".substring(CommandRun.lead("/telegram:access x")!!))
+        assertEquals(0..15, ShortcutCall.nameRange("/telegram:access"))
+        assertEquals("/telegram:access", "/telegram:access x".substring(ShortcutCall.nameRange("/telegram:access x")!!))
     }
 }

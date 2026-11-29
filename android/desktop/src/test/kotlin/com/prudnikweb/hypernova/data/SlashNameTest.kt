@@ -5,11 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-/** Command-name rules, seen through both typed() and lead(). */
+/** Command-name rules, seen through both fromText() and nameRange(). */
 class SlashNameTest {
     private fun isName(word: String): Boolean {
-        val t = CommandRun.typed(word)
-        val l = CommandRun.lead(word)
+        val t = ShortcutCall.fromText(word)
+        val l = ShortcutCall.nameRange(word)
         val viaTyped = t != null
         val viaLead = l != null && word != "/"
         assertEquals(viaTyped, viaLead, "typed and lead disagree on $word")
@@ -36,15 +36,15 @@ class SlashNameTest {
     }
 
     @Test fun nonAsciiLetter() {
-        assertNull(CommandRun.typed("/é"))
-        assertNull(CommandRun.typed("/ñame"))
-        assertNull(CommandRun.typed("/naïve"))
-        assertNull(CommandRun.lead("/é"))
-        assertNull(CommandRun.lead("/Σ"))
+        assertNull(ShortcutCall.fromText("/é"))
+        assertNull(ShortcutCall.fromText("/ñame"))
+        assertNull(ShortcutCall.fromText("/naïve"))
+        assertNull(ShortcutCall.nameRange("/é"))
+        assertNull(ShortcutCall.nameRange("/Σ"))
     }
 
     @Test fun pathIsNotCommand() {
-        assertNull(CommandRun.typed("/Users/me/shot.png what's this"))
-        assertNotNull(CommandRun.typed("/v2.1 x"))
+        assertNull(ShortcutCall.fromText("/Users/me/shot.png what's this"))
+        assertNotNull(ShortcutCall.fromText("/v2.1 x"))
     }
 }
