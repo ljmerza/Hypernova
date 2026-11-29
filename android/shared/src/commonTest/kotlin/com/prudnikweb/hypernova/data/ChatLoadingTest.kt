@@ -22,7 +22,7 @@ class ChatLoadingTest {
         val r = rig.requestsTo("GET", "/api/chats/s1/posts").single()
         assertEquals("/api/chats/s1/posts?most=200&tail=8192", r.path)
         rig.pump { rig.requestsTo("GET", "/api/chats/s1/workers").isNotEmpty() }
-        assertEquals(listOf("e1", "e2"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("e1", "e2"), chat.transcript("s1").map { it.rowId })
         assertFalse(chat.loadingTranscript("s1"))
     }
 
@@ -40,7 +40,7 @@ class ChatLoadingTest {
         assertNull(chat.transcriptError("s1"))
         assertTrue(chat.transcript("s1").isEmpty())
         assertFalse(chat.hasEarlier("s1"))
-        assertTrue(chat.agents("s1").agents.isEmpty())
+        assertTrue(chat.agents("s1").workers.isEmpty())
     }
 
     @Test fun liveEventsAndWithdrawalsDuringALoadAreAppliedOnTop() {
@@ -56,8 +56,8 @@ class ChatLoadingTest {
         latch.countDown()
         rig.pump { !chat.loadingTranscript("s1") }
         val rows = chat.transcript("s1")
-        assertEquals(listOf("a2", "a3", "a4"), rows.map { it.key })
-        assertEquals("changed", (rows[0] as Item.Assistant).text)
+        assertEquals(listOf("a2", "a3", "a4"), rows.map { it.rowId })
+        assertEquals("changed", (rows[0] as Post.Reply).content)
     }
 
     @Test fun hasEarlierWhenTheAnswerFilledTheLimit() {
@@ -95,13 +95,13 @@ class ChatLoadingTest {
         rig.pump { !chat.loadingTranscript("s1") }
         assertEquals("Try later", chat.transcriptError("s1"))
         assertEquals(listOf("Try later"), rig.toasts)
-        assertEquals(listOf("e1"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("e1"), chat.transcript("s1").map { it.rowId })
         rig.history("s1", ChatEvents("e1", "e2"))
         chat.reloadTranscript("s1")
         assertNull(chat.transcriptError("s1"))
         rig.pump { !chat.loadingTranscript("s1") }
         assertNull(chat.transcriptError("s1"))
-        assertEquals(listOf("e1", "e2"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("e1", "e2"), chat.transcript("s1").map { it.rowId })
     }
 
     @Test fun a401UnpairsAndSetsNoError() {

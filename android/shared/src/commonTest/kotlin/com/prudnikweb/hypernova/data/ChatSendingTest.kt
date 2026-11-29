@@ -19,7 +19,7 @@ class ChatSendingTest {
 
     @After fun close() = rig.close()
 
-    private fun copies(id: String = "s1") = chat.transcript(id).filterIsInstance<Item.User>().filter { it.key.startsWith("local-") }
+    private fun copies(id: String = "s1") = chat.transcript(id).filterIsInstance<Post.Mine>().filter { it.rowId.startsWith("local-") }
 
     @Test fun nothingToSendSendsNothing() {
         rig.snapshot(ChatSession("s1"))
@@ -31,35 +31,35 @@ class ChatSendingTest {
 
     @Test fun whileTheServerIsAwayThePromptWaitsOnTheDevice() {
         rig.snapshot(ChatSession("s1"))
-        for ((i, s) in listOf(LinkState.Offline, LinkState.Connecting, LinkState.Reconnecting).withIndex()) {
+        for ((i, s) in listOf(ReachState.Cut, ReachState.Opening, ReachState.Reopening).withIndex()) {
             rig.link = s
             assertEquals("s1", rig.call { chat.send("s1", " wait $i ") }.getOrThrow())
         }
-        val w = rig.offline.of("s1")
-        assertEquals(listOf("wait 0", "wait 1", "wait 2"), w.map { it.text })
-        assertEquals("/p/s1", w[0].cwd)
-        assertEquals("acceptEdits", w[0].mode)
+        val w = rig.offline.forChat("s1")
+        assertEquals(listOf("wait 0", "wait 1", "wait 2"), w.map { it.content })
+        assertEquals("/p/s1", w[0].workFolder)
+        assertEquals("acceptEdits", w[0].permissionLevel)
         assertTrue(rig.requests.isEmpty())
-        assertEquals(listOf("waiting:${w[0].id}", "waiting:${w[1].id}", "waiting:${w[2].id}"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("waiting:${w[0].ref}", "waiting:${w[1].ref}", "waiting:${w[2].ref}"), chat.transcript("s1").map { it.rowId })
         assertEquals(3, chat.waitingCount("s1"))
-        assertEquals(w.map { "waiting:${it.id}" }, chat.waiting("s1").map { it.key })
+        assertEquals(w.map { "waiting:${it.ref}" }, chat.waiting("s1").map { it.rowId })
     }
 
     @Test fun aReplaceWhileAwayIsSentNow() {
         rig.snapshot(ChatSession("s1"))
-        rig.link = LinkState.Offline
+        rig.link = ReachState.Cut
         rig.answerPrompt("s1")
         rig.call { chat.send("s1", "again", replace = true) }
         val body = rig.bodyOf(rig.requestsTo("POST", promptPath).single())
         assertTrue(body.getBoolean("overwrite"))
         assertFalse(body.has("park"))
-        assertTrue(rig.offline.of("s1").isEmpty())
+        assertTrue(rig.offline.forChat("s1").isEmpty())
     }
 
     @Test fun sendingNowPostsTheTextItsNameAndFilesAndAppliesTheAnswer() {
         rig.snapshot(ChatSession("s1"))
         rig.answerPrompt("s1", JSONObject().put("chat", ChatSession("s1").put("heading", "Renamed")).put("addedToUpcoming", false))
-        val file = Attachment("/up/a.png", "a.png", "image/png", 3)
+        val file = Enclosure("/up/a.png", "a.png", "image/png", 3)
         assertEquals("s1", rig.call { chat.send("s1", "  look  ", listOf(file)) }.getOrThrow())
         val body = rig.bodyOf(rig.requestsTo("POST", promptPath).single())
         assertEquals("look", body.getString("content"))
@@ -67,11 +67,11 @@ class ChatSendingTest {
         assertEquals(JSONArray(listOf("/up/a.png")).toString(), body.getJSONArray("uploads").toString())
         assertTrue(body.getBoolean("park"))
         assertFalse(body.has("overwrite"))
-        assertEquals("Renamed", rig.state.wire("s1")?.title)
+        assertEquals("Renamed", rig.state.wire("s1")?.heading)
         val c = copies().single()
-        assertEquals("look", c.text)
-        assertEquals(listOf(file), c.files)
-        assertNull("a prompt with files isn't read as a command", c.command)
+        assertEquals("look", c.content)
+        assertEquals(listOf(file), c.documents)
+        assertNull("a prompt with files isn't read as a command", c.invocation)
     }
 
     @Test fun aPromptWithoutFilesHasNoAttachmentsAndAReplaceIsNotHeld() {
@@ -82,7 +82,7 @@ class ChatSendingTest {
         assertFalse(body.has("uploads"))
         assertTrue(body.getBoolean("overwrite"))
         assertFalse(body.has("park"))
-        assertEquals("/model", copies().single().command?.name)
+        assertEquals("/model", copies().single().invocation?.name)
     }
 
     @Test fun anAnswerFromAnotherSessionIsAForkAndItsIdTheResult() {
@@ -98,9 +98,9 @@ class ChatSendingTest {
         rig.drop("POST", promptPath)
         assertEquals("s1", rig.call { chat.send("s1", "lost?") }.getOrThrow())
         val first = rig.bodyOf(rig.requestsTo("POST", promptPath).first()).getString("sendRef")
-        val w = rig.offline.of("s1").single()
-        assertEquals(first, w.id)
-        assertEquals("lost?", w.text)
+        val w = rig.offline.forChat("s1").single()
+        assertEquals(first, w.ref)
+        assertEquals("lost?", w.content)
         assertTrue(copies().isEmpty())
         rig.undrop("POST", promptPath)
         rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", false))
@@ -109,7 +109,7 @@ class ChatSendingTest {
         rig.drain(50)
         assertEquals(tries, rig.requestsTo("POST", promptPath).size)
         rig.advance(1_000)
-        rig.pump { rig.offline.all.isEmpty() }
+        rig.pump { rig.offline.everything.isEmpty() }
         assertEquals(first, rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("sendRef"))
     }
 
@@ -117,16 +117,16 @@ class ChatSendingTest {
         rig.snapshot(ChatSession("s1"))
         rig.drop("POST", promptPath)
         val r = rig.call { chat.send("s1", "x", replace = true) }
-        assertTrue(r.exceptionOrNull() is HubException)
-        assertTrue(rig.offline.all.isEmpty())
+        assertTrue(r.exceptionOrNull() is StationException)
+        assertTrue(rig.offline.everything.isEmpty())
     }
 
     @Test fun aBusyTerminalIsTerminalBusyAndTheCopyGoes() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
         rig.refuse("POST", promptPath, 409, "unsent_text", "Something is typed there") { put("unsentText", "half a line") }
         val e = rig.call { chat.send("s1", "hi") }.exceptionOrNull()
-        assertTrue(e is TerminalBusy)
-        assertEquals("half a line", (e as TerminalBusy).pending)
+        assertTrue(e is TtyBusy)
+        assertEquals("half a line", (e as TtyBusy).unsentText)
         assertEquals("Something is typed there", e.message)
         assertTrue(copies().isEmpty())
         assertFalse(chat.sending("s1"))
@@ -136,15 +136,15 @@ class ChatSendingTest {
         rig.snapshot(ChatSession("s1"))
         rig.refuse("POST", promptPath, 409, "moved_on", "Went on elsewhere") { put("nowIn", "s9") }
         val e = rig.call { chat.send("s1", "hi") }.exceptionOrNull()
-        assertTrue(e is SessionSwitched)
-        assertEquals("s9", (e as SessionSwitched).to)
+        assertTrue(e is ChatMoved)
+        assertEquals("s9", (e as ChatMoved).toward)
         assertEquals("Went on elsewhere", e.message)
         rig.refuse("POST", promptPath, 409, "moved_on", null) { put("nowIn", "s9") }
         assertEquals("cx_went_on", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
         // Without `to` it's an ordinary refusal.
         rig.refuse("POST", promptPath, 409, "moved_on", "No target")
         val plain = rig.call { chat.send("s1", "hi") }.exceptionOrNull()
-        assertTrue(plain !is SessionSwitched && plain is HubException)
+        assertTrue(plain !is ChatMoved && plain is StationException)
         assertTrue(copies().isEmpty())
     }
 
@@ -155,8 +155,8 @@ class ChatSendingTest {
         rig.refuse("POST", promptPath, 500, null, null)
         assertEquals("err_send", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
         rig.refuse("POST", promptPath, 409, "unsent_text", "no pending field")
-        assertFalse(rig.call { chat.send("s1", "hi") }.exceptionOrNull() is TerminalBusy)
-        assertTrue(rig.offline.all.isEmpty())
+        assertFalse(rig.call { chat.send("s1", "hi") }.exceptionOrNull() is TtyBusy)
+        assertTrue(rig.offline.everything.isEmpty())
         assertTrue(copies().isEmpty())
         assertTrue(rig.toasts.isEmpty())
     }
@@ -175,9 +175,9 @@ class ChatSendingTest {
         rig.scope.launch { d.complete(chat.send("s1", "on its way")) }
         rig.pump { rig.requestsTo("POST", promptPath).isNotEmpty() }
         val c = copies().single()
-        assertEquals("local-1", c.key)
-        assertEquals(SendStatus.Sending, c.status)
-        assertEquals(ChatT0, c.sentAt)
+        assertEquals("local-1", c.rowId)
+        assertEquals(Delivery.Delivering, c.delivery)
+        assertEquals(ChatT0, c.deliveredAt)
         assertTrue(chat.sending("s1"))
         latch.countDown()
         rig.pump { d.isCompleted }

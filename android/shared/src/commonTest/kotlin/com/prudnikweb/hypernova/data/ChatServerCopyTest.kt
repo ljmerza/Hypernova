@@ -15,10 +15,10 @@ class ChatServerCopyTest {
 
     @After fun close() = rig.close()
 
-    private fun keys() = chat.transcript("s1").map { it.key }
-    private fun copies() = chat.transcript("s1").filterIsInstance<Item.User>().filter { it.key.startsWith("local-") }
+    private fun keys() = chat.transcript("s1").map { it.rowId }
+    private fun copies() = chat.transcript("s1").filterIsInstance<Post.Mine>().filter { it.rowId.startsWith("local-") }
 
-    private fun send(text: String, files: List<Attachment> = emptyList(), answer: JSONObject = JSONObject().put("addedToUpcoming", false)): String {
+    private fun send(text: String, files: List<Enclosure> = emptyList(), answer: JSONObject = JSONObject().put("addedToUpcoming", false)): String {
         rig.answerPrompt("s1", answer)
         rig.call { chat.send("s1", text, files) }.getOrThrow()
         return rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("sendRef")
@@ -57,7 +57,7 @@ class ChatServerCopyTest {
 
     @Test fun filesMustBeTheSame() {
         begin()
-        val f = Attachment("/up/a.txt", "a.txt", "text/plain", 1)
+        val f = Enclosure("/up/a.txt", "a.txt", "text/plain", 1)
         send("see", listOf(f))
         rig.live("s1", ChatUser("u1", ChatT0 + 100, "see"))
         assertEquals(listOf("a0", "local-1", "u1"), keys())
@@ -66,7 +66,7 @@ class ChatServerCopyTest {
     }
 
     @Test fun aCommandMatchesByItsOtherName() {
-        noteCommands("/p/alias", listOf(SlashCommand("usage", "", "", listOf("cost"), true)))
+        alertShortcuts("/p/alias", listOf(Shortcut("usage", "", "", listOf("cost"), true)))
         begin(cwd = "/p/alias")
         send("/cost  now")
         rig.live("s1", ChatUser("u1", ChatT0 + 100, "/usage now"))
@@ -109,7 +109,7 @@ class ChatServerCopyTest {
         begin()
         send("/compact")
         rig.advance(8_000)
-        assertEquals(null, copies().single().status)
+        assertEquals(null, copies().single().delivery)
         rig.live("s1", ChatUser("u1", ChatT0 + 3 * 60_000, "/compact"))
         assertEquals(listOf("a0", "u1"), keys())
     }
@@ -136,15 +136,15 @@ class ChatServerCopyTest {
         send("/clear")
         rig.advance(8_000)
         send("/clear")
-        assertEquals(listOf(null, SendStatus.Sending), copies().map { it.status })
+        assertEquals(listOf(null, Delivery.Delivering), copies().map { it.delivery })
         rig.live("s1", ChatUser("u1", ChatT0 + 100, "/clear"))
-        assertEquals("the one on its way first", listOf("local-1"), copies().map { it.key })
+        assertEquals("the one on its way first", listOf("local-1"), copies().map { it.rowId })
         send("again")
         send("again")
         rig.live("s1", ChatUser("u2", ChatT0 + 200, "again"))
-        assertEquals(listOf("local-1", "local-4"), copies().map { it.key })
+        assertEquals(listOf("local-1", "local-4"), copies().map { it.rowId })
         rig.live("s1", ChatUser("u3", ChatT0 + 300, "again"))
-        assertEquals(listOf("local-1"), copies().map { it.key })
+        assertEquals(listOf("local-1"), copies().map { it.rowId })
     }
 
     @Test fun anEventStandsInOnceEvenAcrossAReloadOrResend() {

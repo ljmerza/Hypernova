@@ -21,14 +21,14 @@ import java.util.UUID
 class HubChat(
     private val platform: Platform,
     private val scope: CoroutineScope,
-    private val api: Api,
+    private val api: Caller,
     private val state: HubState,
     private val failures: HubFailures,
-    private val offline: OfflineQueue,
+    private val offline: Outbox,
     private val clock: () -> Long,
     private val toast: (String) -> Unit,
-    private val link: () -> LinkState,
-    private val start: suspend (NewSessionRequest) -> Result<String>,
+    private val link: () -> ReachState,
+    private val start: suspend (ChatOrder) -> Result<String>,
 ) {
     // ═══ Types ═══════════════════════════════════════════════════════════════════════════════════════
 
@@ -42,7 +42,7 @@ class HubChat(
     internal data class Copy(
         val key: String,
         val n: Int,
-        val row: Item.User,
+        val row: Post.Mine,
         val sentAt: Long,
         /** The id of the event it follows; null when the list was empty. */
         val after: String?,
@@ -54,25 +54,25 @@ class HubChat(
         val seen: Boolean,
         val stage: Stage,
     ) {
-        val text: String get() = row.text
-        val files: List<Attachment> get() = row.files
-        val command: CommandRun? get() = row.command
+        val text: String get() = row.content
+        val files: List<Enclosure> get() = row.documents
+        val command: ShortcutCall? get() = row.invocation
     }
 
     /** What happened to a session's list while its history was loading. */
     private sealed interface Op {
-        class Arrived(val e: WEvent) : Op
+        class Arrived(val e: PostRecord) : Op
         class Withdrawn(val id: String) : Op
     }
 
     /** A send refused or not reached, with what the offline queue needs to know. */
-    internal class SendFailed(message: String, val status: Int, val code: String?, val unreached: Boolean) : HubException(message)
+    internal class SendFailed(message: String, val status: Int, val code: String?, val unreached: Boolean) : StationException(message)
 
     /** What [transcript] was last built from; identity where the spec says identity, else value. */
     private class Built(
-        val events: List<WEvent>, val copies: List<Copy>, val approvals: Any, val resolved: Any, val answered: Any,
-        val settled: Boolean, val active: Boolean, val hasTerm: Boolean, val queue: List<WQueued>, val held: List<WQueued>,
-        val step: Boolean, val board: AgentBoard, val version: Int, val asides: Any, val queueEdit: Boolean, val cwd: String?,
+        val events: List<PostRecord>, val copies: List<Copy>, val approvals: Any, val resolved: Any, val answered: Any,
+        val settled: Boolean, val active: Boolean, val hasTerm: Boolean, val queue: List<UpcomingRecord>, val held: List<UpcomingRecord>,
+        val step: Boolean, val board: WorkerBoard, val version: Int, val asides: Any, val queueEdit: Boolean, val cwd: String?,
     ) {
         fun same(o: Built): Boolean =
             events === o.events && copies === o.copies && approvals === o.approvals && resolved === o.resolved &&
@@ -83,18 +83,18 @@ class HubChat(
 
     /** What an agent's rows were last built from. */
     private class AgentBuilt(
-        val events: List<WEvent>, val running: Boolean, val workflows: Any, val children: Map<String, List<WAgent>>,
-        val approvals: Any, val resolved: Any, val answered: Any, val settled: Boolean, val rows: List<Item>,
+        val events: List<PostRecord>, val running: Boolean, val workflows: Any, val children: Map<String, List<WorkerRecord>>,
+        val approvals: Any, val resolved: Any, val answered: Any, val settled: Boolean, val rows: List<Post>,
     )
 
     /** An agent's transcript as last fetched. */
-    private class Kept(val events: List<WEvent>, val cursor: String?)
+    private class Kept(val events: List<PostRecord>, val cursor: String?)
 
     /** One session's chat. Observable where the screens read it. */
-    private inner class Chat(val id: String) {
-        var events by mutableStateOf<List<WEvent>>(emptyList(), referentialEqualityPolicy())
+    private inner class ChatSlot(val id: String) {
+        var events by mutableStateOf<List<PostRecord>>(emptyList(), referentialEqualityPolicy())
         var copies by mutableStateOf<List<Copy>>(emptyList(), referentialEqualityPolicy())
-        var board by mutableStateOf(AgentBoard.Empty, referentialEqualityPolicy())
+        var board by mutableStateOf(WorkerBoard.Nothing, referentialEqualityPolicy())
         var loading by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
         var earlier by mutableStateOf(false)
@@ -111,17 +111,17 @@ class HubChat(
         val consumed = HashSet<String>()
         /** When a menu in this session was last answered from this device. */
         var menuAnsweredAt: Long? = null
-        val cache = Items.Cache()
+        val cache = Posts.Memo()
         var built: Built? = null
-        var rows: List<Item> = emptyList()
-        var timesEvents: List<WEvent>? = null
+        var rows: List<Post> = emptyList()
+        var timesEvents: List<PostRecord>? = null
         var timesAsides: Any? = null
         var times: ChatTimes = ChatTimes.Empty
     }
 
     // ═══ State ═══════════════════════════════════════════════════════════════════════════════════════
 
-    private val chats = HashMap<String, Chat>()
+    private val chats = HashMap<String, ChatSlot>()
     private var open: String? = null
     /** Counts copies and "too late" notices. */
     private var counter = 0
@@ -138,13 +138,13 @@ class HubChat(
     private var sendingJob: Job? = null
     private var retryJob: Job? = null
 
-    private fun chat(id: String): Chat = chats.getOrPut(id) { Chat(id) }
+    private fun chat(id: String): ChatSlot = chats.getOrPut(id) { ChatSlot(id) }
     private fun words(key: Str): String = state.words.getString(key)
     private fun away(): Boolean = when (link()) {
-        LinkState.Connecting, LinkState.Reconnecting, LinkState.Offline -> true
+        ReachState.Opening, ReachState.Reopening, ReachState.Cut -> true
         else -> false
     }
-    private fun isConnected(): Boolean = link() == LinkState.Connected
+    private fun isConnected(): Boolean = link() == ReachState.Open
 
     // ═══ 1. A session's events ══════════════════════════════════════════════════════════════════════
 
@@ -175,9 +175,9 @@ class HubChat(
     fun hasEarlier(id: String): Boolean = chat(id).earlier
     fun loadingEarlier(id: String): Boolean = chat(id).loadingEarlier
 
-    private fun cap(c: Chat): Int = maxOf(LIVE_CAP, c.limit + STEP)
+    private fun cap(c: ChatSlot): Int = maxOf(LIVE_CAP, c.limit + STEP)
 
-    private fun load(c: Chat) {
+    private fun load(c: ChatSlot) {
         c.error = null
         c.loading = true
         c.loaded = true
@@ -188,8 +188,8 @@ class HubChat(
         c.loadJob = scope.launch {
             try {
                 val answer = api.get("/api/chats/${c.id}/posts?most=$n&tail=8192", HISTORY_MAX)
-                val history = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
-                var list: List<WEvent> = history
+                val history = withContext(Dispatchers.Default) { answer.optJSONArray("posts").eachChild { Decode.post(it) } }
+                var list: List<PostRecord> = history
                 for (op in c.ops.orEmpty()) list = when (op) {
                     is Op.Arrived -> applied(list, op.e, cap(c))
                     is Op.Withdrawn -> withoutEvents(list, listOf(op.id))
@@ -208,8 +208,8 @@ class HubChat(
                 c.ops = null
                 c.loading = false
                 c.loaded = false
-                val a = Net.classify(e)
-                if (a.problem == Problem.Unauthorized) {
+                val a = Http.problemOf(e)
+                if (a.issue == Issue.Unenrolled) {
                     failures.failure(e, Str.err_history)
                 } else {
                     val said = failures.said(a, Str.err_history)
@@ -225,10 +225,10 @@ class HubChat(
     }
 
     /** After a history load: the server's copies, the unsent notices, the warnings, in that order. */
-    private fun afterHistory(c: Chat) {
-        for (e in c.events.toList()) if (e is WEvent.User) serverCopy(c, e)
-        for (e in c.events.toList()) if (e is WEvent.Notice && e.unsent != null) unsent(c, e)
-        for (e in c.events.toList()) if (e is WEvent.Notice && isWarning(e)) warning(c, e)
+    private fun afterHistory(c: ChatSlot) {
+        for (e in c.events.toList()) if (e is PostRecord.Mine) serverCopy(c, e)
+        for (e in c.events.toList()) if (e is PostRecord.Alert && e.notDelivered != null) unsent(c, e)
+        for (e in c.events.toList()) if (e is PostRecord.Alert && isWarning(e)) warning(c, e)
     }
 
     fun loadEarlier(id: String) {
@@ -239,7 +239,7 @@ class HubChat(
         scope.launch {
             try {
                 val answer = api.get("/api/chats/$id/posts?most=$n&tail=8192", HISTORY_MAX)
-                val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
+                val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").eachChild { Decode.post(it) } }
                 c.events = merged(c.events, got)
                 c.limit = n
                 c.earlier = got.size >= n
@@ -254,24 +254,24 @@ class HubChat(
     }
 
     /** "Show earlier"'s answer merged with what's shown (SPEC 1). */
-    private fun merged(shown: List<WEvent>, got: List<WEvent>): List<WEvent> {
+    private fun merged(shown: List<PostRecord>, got: List<PostRecord>): List<PostRecord> {
         if (shown.isEmpty()) return got
-        val first = shown.first().id
-        val at = got.indexOfFirst { it.id == first }
+        val first = shown.first().ref
+        val at = got.indexOfFirst { it.ref == first }
         if (at >= 0) return got.subList(0, at) + shown
-        val ids = got.mapTo(HashSet()) { it.id }
-        val since = got.lastOrNull()?.ts ?: 0L
-        return got + shown.filter { it.id !in ids && it.ts >= since }
+        val ids = got.mapTo(HashSet()) { it.ref }
+        val since = got.lastOrNull()?.stamp ?: 0L
+        return got + shown.filter { it.ref !in ids && it.stamp >= since }
     }
 
-    fun event(sessionId: String, e: WEvent) {
+    fun event(sessionId: String, e: PostRecord) {
         val c = chat(sessionId)
         c.ops?.add(Op.Arrived(e))
         c.events = applied(c.events, e, cap(c))
         when {
-            e is WEvent.User -> serverCopy(c, e)
-            e is WEvent.Notice && e.unsent != null -> unsent(c, e)
-            e is WEvent.Notice && isWarning(e) -> warning(c, e)
+            e is PostRecord.Mine -> serverCopy(c, e)
+            e is PostRecord.Alert && e.notDelivered != null -> unsent(c, e)
+            e is PostRecord.Alert && isWarning(e) -> warning(c, e)
         }
     }
 
@@ -282,52 +282,52 @@ class HubChat(
     }
 
     /** [list] with [e] in it: replacing the same id (looked for from the end), else at the end; the newest [cap] kept. */
-    private fun applied(list: List<WEvent>, e: WEvent, cap: Int): List<WEvent> {
-        val i = list.indexOfLast { it.id == e.id }
+    private fun applied(list: List<PostRecord>, e: PostRecord, cap: Int): List<PostRecord> {
+        val i = list.indexOfLast { it.ref == e.ref }
         val next = if (i >= 0) list.toMutableList().also { it[i] = e } else list + e
         return if (next.size > cap) ArrayList(next.subList(next.size - cap, next.size)) else next
     }
 
     // ═══ 2. What the screens draw ═══════════════════════════════════════════════════════════════════
 
-    fun transcript(id: String): List<Item> {
+    fun transcript(id: String): List<Post> {
         val c = chat(id)
         val events = c.events
         val copies = c.copies
         val asides = Asides.of(id)
         val w = state.wire(id)
         val s = state.session(id)
-        val active = s == null || s.phase == Phase.Working || s.phase == Phase.Starting || s.phase == Phase.NeedsYou
-        val hasTerm = w?.term != null
+        val active = s == null || s.stage == ChatStage.Busy || s.stage == ChatStage.Launching || s.stage == ChatStage.YourTurn
+        val hasTerm = w?.tty != null
         val approvals = state.approvals
         val resolved = state.resolved
         val answered = state.answered
         val key = Built(
             events, copies, approvals, resolved, answered, state.settled, active, hasTerm,
-            w?.queue.orEmpty(), w?.held.orEmpty(), hasTerm || (s?.origin ?: w?.origin) == "tty", c.board,
-            offline.version, asides, w?.queueEdit == true, w?.cwd ?: s?.cwd,
+            w?.upcoming.orEmpty(), w?.held.orEmpty(), hasTerm || (s?.startedIn ?: w?.startedIn) == "tty", c.board,
+            offline.layoutNo, asides, w?.queueEdit == true, w?.workFolder ?: s?.workFolder,
         )
         val last = c.built
         if (last != null && last.same(key)) return c.rows
         val withAsides = if (asides.isEmpty()) events else Asides.into(events, asides)
-        val rows = Items.build(
+        val rows = Posts.assemble(
             withAsides, approvals, resolved, answered, id, key.cwd, clock(),
             settled = key.settled, cache = c.cache, active = active, board = key.board,
         )
-        val out = ArrayList<Item>(rows.size + copies.size + 8)
+        val out = ArrayList<Post>(rows.size + copies.size + 8)
         placed(c, rows, withAsides, key, out)
         out.addAll(Held.items(key.held, events, key.queue))
-        offline.of(id).forEach { out.add(it.item()) }
+        offline.forChat(id).forEach { out.add(it.post()) }
         c.built = key
         c.rows = out
         return out
     }
 
     /** The rows with this device's copies placed among them, then the queue tail (SPEC 4, "Where they're drawn"). */
-    private fun placed(c: Chat, rows: List<Item>, events: List<WEvent>, key: Built, out: MutableList<Item>) {
+    private fun placed(c: ChatSlot, rows: List<Post>, events: List<PostRecord>, key: Built, out: MutableList<Post>) {
         val copies = key.copies
         val queue = key.queue
-        val tail = ArrayList<Item>()
+        val tail = ArrayList<Post>()
         val queuedCopies = copies.filter { it.stage == Stage.Queued }
         if (queue.isNotEmpty() || queuedCopies.isNotEmpty()) {
             val matched = matchQueue(queue, copies)
@@ -336,13 +336,13 @@ class HubChat(
             for ((i, q) in queue.withIndex()) {
                 val m = matched[i]
                 if (m != null) {
-                    if (m.stage == Stage.Queued) tail.add(rowOf(m, if (key.queueEdit) q.id else null))
-                } else if ((q.clientId == null || q.clientId !in mine) && !delivered(q, key.events)) {
+                    if (m.stage == Stage.Queued) tail.add(rowOf(m, if (key.queueEdit) q.ref else null))
+                } else if ((q.sendRef == null || q.sendRef !in mine) && !delivered(q, key.events)) {
                     tail.add(
-                        Item.User(
-                            "queued:${q.id}", q.text, if (key.step) SendStatus.QueuedStep else SendStatus.QueuedReply, q.files,
-                            if (q.files.isEmpty()) CommandRun.typed(q.text) else null,
-                            queueId = if (key.queueEdit) q.id else null,
+                        Post.Mine(
+                            "queued:${q.ref}", q.content, if (key.step) Delivery.UpcomingStep else Delivery.UpcomingReply, q.documents,
+                            if (q.documents.isEmpty()) ShortcutCall.fromText(q.content) else null,
+                            queueId = if (key.queueEdit) q.ref else null,
                         ),
                     )
                 }
@@ -356,11 +356,11 @@ class HubChat(
             out.addAll(rows)
         } else {
             val index = HashMap<String, Int>(events.size * 2)
-            events.forEachIndexed { i, e -> index[e.id] = i }
+            events.forEachIndexed { i, e -> index[e.ref] = i }
             val anchored = inPlace.map { it to anchorIn(events, index, it) }.sortedWith(compareBy({ it.second }, { it.first.n }))
             var next = 0
             for (r in rows) {
-                val pos = index[r.key] ?: Int.MAX_VALUE
+                val pos = index[r.rowId] ?: Int.MAX_VALUE
                 while (next < anchored.size && anchored[next].second < pos) out.add(rowOf(anchored[next++].first, null))
                 out.add(r)
             }
@@ -371,23 +371,23 @@ class HubChat(
     }
 
     /** Where an in-place copy goes: after the event it follows, else the last stamped at or before its server time, else -1. */
-    private fun anchorIn(events: List<WEvent>, index: Map<String, Int>, c: Copy): Int {
+    private fun anchorIn(events: List<PostRecord>, index: Map<String, Int>, c: Copy): Int {
         c.after?.let { index[it] }?.let { return it }
-        return events.indexOfLast { it.ts <= c.serverAt }
+        return events.indexOfLast { it.stamp <= c.serverAt }
     }
 
-    private fun anchorIndex(events: List<WEvent>, c: Copy): Int {
-        val a = c.after?.let { id -> events.indexOfLast { it.id == id } } ?: -1
-        return if (a >= 0) a else events.indexOfLast { it.ts <= c.serverAt }
+    private fun anchorIndex(events: List<PostRecord>, c: Copy): Int {
+        val a = c.after?.let { id -> events.indexOfLast { it.ref == id } } ?: -1
+        return if (a >= 0) a else events.indexOfLast { it.stamp <= c.serverAt }
     }
 
-    private fun rowOf(c: Copy, queueId: String?): Item.User {
+    private fun rowOf(c: Copy, queueId: String?): Post.Mine {
         val status = when (c.stage) {
-            Stage.OnWay, Stage.Posted -> SendStatus.Sending
-            Stage.Queued -> if (c.typed == false) SendStatus.QueuedReply else SendStatus.QueuedStep
+            Stage.OnWay, Stage.Posted -> Delivery.Delivering
+            Stage.Queued -> if (c.typed == false) Delivery.UpcomingReply else Delivery.UpcomingStep
             Stage.Settled -> null
         }
-        return if (c.row.status == status && c.row.queueId == queueId) c.row else c.row.copy(status = status, queueId = queueId)
+        return if (c.row.delivery == status && c.row.queueId == queueId) c.row else c.row.copy(delivery = status, queueId = queueId)
     }
 
     fun chatTimes(id: String): ChatTimes {
@@ -405,74 +405,74 @@ class HubChat(
 
     // ═══ 3. Agents ══════════════════════════════════════════════════════════════════════════════════
 
-    fun agents(sessionId: String): AgentBoard = chat(sessionId).board
+    fun agents(sessionId: String): WorkerBoard = chat(sessionId).board
 
-    fun agentChanged(a: WAgent, superseded: Boolean) {
-        val c = chat(a.sessionId)
-        c.board = if (superseded) c.board.without(a.id) else c.board.with(a)
+    fun agentChanged(a: WorkerRecord, superseded: Boolean) {
+        val c = chat(a.chatRef)
+        c.board = if (superseded) c.board.minus(a.ref) else c.board.plus(a)
     }
 
-    fun workflowChanged(w: WWorkflow) {
-        val c = chat(w.sessionId)
-        c.board = c.board.with(w)
+    fun workflowChanged(w: PipelineRecord) {
+        val c = chat(w.chatRef)
+        c.board = c.board.plus(w)
     }
 
     fun shellChanged(s: WShell) {
         val c = chat(s.sessionId)
-        c.board = c.board.with(s)
+        c.board = c.board.plus(s)
     }
 
-    private fun loadBoard(c: Chat) {
+    private fun loadBoard(c: ChatSlot) {
         scope.launch {
             try {
                 val answer = api.get("/api/chats/${c.id}/workers", BOARD_MAX)
                 val loaded = withContext(Dispatchers.Default) {
-                    AgentBoard(
-                        answer.optJSONArray("workers").mapObjects { Wire.agent(it) }.associateBy { it.id },
-                        answer.optJSONArray("pipelines").mapObjects { Wire.workflow(it) }.associateBy { it.id },
-                        answer.optJSONArray("processes").mapObjects { Wire.shell(it) }.associateBy { it.id },
+                    WorkerBoard(
+                        answer.optJSONArray("workers").eachChild { Decode.worker(it) }.associateBy { it.ref },
+                        answer.optJSONArray("pipelines").eachChild { Decode.pipeline(it) }.associateBy { it.ref },
+                        answer.optJSONArray("processes").eachChild { Decode.shell(it) }.associateBy { it.id },
                     )
                 }
                 val now = c.board
-                val agents = LinkedHashMap(loaded.agents)
-                for ((id, a) in now.agents) {
-                    val l = loaded.agents[id]
-                    if (l == null || a.lastActivityAt > l.lastActivityAt || (!a.running && l.running)) agents[id] = a
+                val agents = LinkedHashMap(loaded.workers)
+                for ((id, a) in now.workers) {
+                    val l = loaded.workers[id]
+                    if (l == null || a.recentTime > l.recentTime || (!a.inFlight && l.inFlight)) agents[id] = a
                 }
-                val workflows = LinkedHashMap(loaded.workflows)
-                for ((id, w) in now.workflows) {
-                    val l = loaded.workflows[id]
-                    if (l == null || (!w.running && l.running)) workflows[id] = w
+                val workflows = LinkedHashMap(loaded.pipelines)
+                for ((id, w) in now.pipelines) {
+                    val l = loaded.pipelines[id]
+                    if (l == null || (!w.inFlight && l.inFlight)) workflows[id] = w
                 }
                 val shells = LinkedHashMap(loaded.shells)
                 for ((id, s) in now.shells) {
                     val l = loaded.shells[id]
                     if (l == null || (!s.running && l.running)) shells[id] = s
                 }
-                c.board = AgentBoard(agents, workflows, shells)
+                c.board = WorkerBoard(agents, workflows, shells)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (Net.classify(e).problem == Problem.Unauthorized) failures.failure(e, Str.err_agent)
+                if (Http.problemOf(e).issue == Issue.Unenrolled) failures.failure(e, Str.err_agent)
             }
         }
     }
 
-    suspend fun agentEvents(sessionId: String, agentId: String): Result<List<WEvent>> {
+    suspend fun agentEvents(sessionId: String, agentId: String): Result<List<PostRecord>> {
         val k = sessionId + "\u0000" + agentId
         val have = kept[k]
-        val running = chat(sessionId).board.agents[agentId]?.running == true
+        val running = chat(sessionId).board.workers[agentId]?.inFlight == true
         val cursor = have?.cursor?.takeIf { it.isNotBlank() }
-        var path = "/api/chats/$sessionId/workers/${Api.q(agentId)}/posts?most=$AGENT_LIMIT"
+        var path = "/api/chats/$sessionId/workers/${Caller.escape(agentId)}/posts?most=$AGENT_LIMIT"
         val after = running && cursor != null
-        if (after) path += "&fromMark=${Api.q(cursor)}"
+        if (after) path += "&fromMark=${Caller.escape(cursor)}"
         return try {
             val answer = api.get(path, HISTORY_MAX)
             if (answer.optBoolean("launching")) {
                 kept.remove(k)
                 return Result.failure(AgentStarting())
             }
-            val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
+            val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").eachChild { Decode.post(it) } }
             // Asked without a cursor, the answer is the whole transcript whatever it says.
             val whole = have == null || !after || !answer.has("whole") || answer.optBoolean("whole")
             val list = when {
@@ -481,7 +481,7 @@ class HubChat(
                 else -> {
                     val next = have!!.events.toMutableList()
                     for (e in got) {
-                        val i = next.indexOfLast { it.id == e.id }
+                        val i = next.indexOfLast { it.ref == e.ref }
                         if (i >= 0) next[i] = e else next.add(e)
                     }
                     if (next.size > AGENT_CAP) listOf(next.first()) + next.subList(next.size - (AGENT_CAP - 1), next.size) else next
@@ -497,33 +497,33 @@ class HubChat(
         }
     }
 
-    fun agentTranscript(sessionId: String, agentId: String, events: List<WEvent>): List<Item> {
+    fun agentTranscript(sessionId: String, agentId: String, events: List<PostRecord>): List<Post> {
         val board = chat(sessionId).board
-        val running = board.agents[agentId]?.running == true
+        val running = board.workers[agentId]?.inFlight == true
         val approvals = state.approvals
         val resolved = state.resolved
         val answered = state.answered
         val settled = state.settled
         val k = sessionId + "\u0000" + agentId
         val last = agentRows[k]
-        val children = board.children
-        if (last != null && last.events === events && last.running == running && last.workflows === board.workflows &&
+        val children = board.underlings
+        if (last != null && last.events === events && last.running == running && last.workflows === board.pipelines &&
             last.children == children && last.approvals === approvals && last.resolved === resolved &&
             last.answered === answered && last.settled == settled
         ) return last.rows
         val w = state.wire(sessionId)
-        val rows = Items.build(
-            events, approvals.filterValues { it.agentId == agentId }, resolved, answered, sessionId, w?.cwd ?: state.session(sessionId)?.cwd,
+        val rows = Posts.assemble(
+            events, approvals.filterValues { it.workerRef == agentId }, resolved, answered, sessionId, w?.workFolder ?: state.session(sessionId)?.workFolder,
             clock(), settled = settled, active = running, board = board, orphans = false,
         )
         if (agentRows.size >= AGENT_ROWS && k !in agentRows) agentRows.clear()
-        agentRows[k] = AgentBuilt(events, running, board.workflows, children, approvals, resolved, answered, settled, rows)
+        agentRows[k] = AgentBuilt(events, running, board.pipelines, children, approvals, resolved, answered, settled, rows)
         return rows
     }
 
     // ═══ 4. This device's prompts ═══════════════════════════════════════════════════════════════════
 
-    suspend fun send(sessionId: String, text: String, files: List<Attachment> = emptyList(), replace: Boolean = false): Result<String> {
+    suspend fun send(sessionId: String, text: String, files: List<Enclosure> = emptyList(), replace: Boolean = false): Result<String> {
         val t = text.trim()
         if (t.isEmpty() && files.isEmpty()) return Result.success(sessionId)
         if (away() && !replace) {
@@ -547,31 +547,31 @@ class HubChat(
         return r
     }
 
-    private fun wait(sessionId: String, text: String, files: List<Attachment>, id: String) {
+    private fun wait(sessionId: String, text: String, files: List<Enclosure>, id: String) {
         val w = state.wire(sessionId)
         val s = state.session(sessionId)
-        offline.add(sessionId, text, files, cwd = w?.cwd ?: s?.cwd, mode = w?.permissionMode ?: s?.mode, id = id)
+        offline.put(sessionId, text, files, cwd = w?.workFolder ?: s?.workFolder, mode = w?.askMode ?: s?.permissionLevel, id = id)
     }
 
     /** Sends a prompt now under [clientId], drawing its copy meanwhile (SPEC 4, "Sending now"). */
-    private suspend fun sendNow(sessionId: String, text: String, files: List<Attachment>, replace: Boolean, clientId: String): Result<String> {
+    private suspend fun sendNow(sessionId: String, text: String, files: List<Enclosure>, replace: Boolean, clientId: String): Result<String> {
         val c = chat(sessionId)
         val now = clock()
         val n = ++counter
         val copy = Copy(
             key = "local-$n", n = n,
-            row = Item.User("local-$n", text, SendStatus.Sending, files, if (files.isEmpty()) CommandRun.typed(text) else null, sentAt = now),
-            sentAt = now, after = c.events.lastOrNull()?.id, serverAt = serverNow(c), typed = null, clientId = clientId,
+            row = Post.Mine("local-$n", text, Delivery.Delivering, files, if (files.isEmpty()) ShortcutCall.fromText(text) else null, deliveredAt = now),
+            sentAt = now, after = c.events.lastOrNull()?.ref, serverAt = serverNow(c), typed = null, clientId = clientId,
             seen = false, stage = Stage.OnWay,
         )
         mine += clientId
         c.copies = c.copies + copy
-        val hadTerm = state.wire(sessionId)?.term != null
+        val hadTerm = state.wire(sessionId)?.tty != null
         val body = JSONObject().put("content", text).put("sendRef", clientId)
-        if (files.isNotEmpty()) body.put("uploads", JSONArray(files.map { it.path }))
+        if (files.isNotEmpty()) body.put("uploads", JSONArray(files.map { it.location }))
         if (replace) body.put("overwrite", true) else body.put("park", true)
         val answer = try {
-            api.post("/api/chats/$sessionId/say", body)
+            api.send("/api/chats/$sessionId/say", body)
         } catch (e: CancellationException) {
             drop(c, copy.key)
             throw e
@@ -580,40 +580,40 @@ class HubChat(
             return Result.failure(sendFailure(e))
         }
         val s = state.sessionFrom(answer)
-        val resultId = s?.id ?: sessionId
+        val resultId = s?.ref ?: sessionId
         when {
             answer.optBoolean("wasParked") -> drop(c, copy.key)
-            s != null && s.id != sessionId -> drop(c, copy.key)
+            s != null && s.ref != sessionId -> drop(c, copy.key)
             else -> landed(c, copy.key, hadTerm, s, answer)
         }
         return Result.success(resultId)
     }
 
-    private fun sendFailure(e: Throwable): HubException {
-        val a = Net.classify(e)
-        val err = a.error
+    private fun sendFailure(e: Throwable): StationException {
+        val a = Http.problemOf(e)
+        val err = a.trouble
         val pending = err?.opt("unsentText") as? String
-        if (a.code == "unsent_text" && pending != null) return TerminalBusy(e.message.orEmpty(), pending)
+        if (a.causeWord == "unsent_text" && pending != null) return TtyBusy(e.message.orEmpty(), pending)
         val to = (err?.opt("nowIn") as? String)?.takeIf { it.isNotBlank() }
-        if (a.code == "moved_on" && to != null) {
-            return SessionSwitched(a.serverMessage?.takeIf { it.isNotBlank() } ?: words(Str.cx_went_on), to)
+        if (a.causeWord == "moved_on" && to != null) {
+            return ChatMoved(a.sentence?.takeIf { it.isNotBlank() } ?: words(Str.cx_went_on), to)
         }
         val f = failures.failure(e, Str.err_send)
-        return SendFailed(f.message.orEmpty(), a.status, a.code, a.problem == Problem.Unreachable || a.problem == Problem.NoNetwork)
+        return SendFailed(f.message.orEmpty(), a.httpCode, a.causeWord, a.issue == Issue.NoRoute || a.issue == Issue.Offline)
     }
 
     /** The request came back for a copy that wasn't held or forked (SPEC 4, "When the request comes back"). */
-    private fun landed(c: Chat, key: String, hadTerm: Boolean, answered: WSession?, answer: JSONObject) {
+    private fun landed(c: ChatSlot, key: String, hadTerm: Boolean, answered: ChatRecord?, answer: JSONObject) {
         val cur = c.copies.firstOrNull { it.key == key } ?: return
         val w = answered ?: state.wire(c.id)
-        val typed = hadTerm || w?.term != null
-        val queued = if (answer.has("addedToUpcoming")) answer.optBoolean("addedToUpcoming") else !typed && (w?.queued ?: 0) > 0
+        val typed = hadTerm || w?.tty != null
+        val queued = if (answer.has("addedToUpcoming")) answer.optBoolean("addedToUpcoming") else !typed && (w?.waitingCount ?: 0) > 0
         if (queued) {
             change(c, key) { it.copy(typed = typed, stage = Stage.Queued) }
             watchQueue(c)
             return
         }
-        val menuNow = w?.menu != null
+        val menuNow = w?.dialog != null
         val menuAnswered = c.menuAnsweredAt?.let { it >= cur.sentAt } == true
         val warned = typed && warnedAfter(c, cur)
         if (typed && (menuNow || menuAnswered || warned)) {
@@ -629,20 +629,20 @@ class HubChat(
         }
     }
 
-    private fun warnedAfter(c: Chat, cp: Copy): Boolean {
+    private fun warnedAfter(c: ChatSlot, cp: Copy): Boolean {
         val events = c.events
         for (i in events.indices) {
             val e = events[i]
-            if (e is WEvent.Notice && isWarning(e) && loggedAfter(events, i, cp)) return true
+            if (e is PostRecord.Alert && isWarning(e) && loggedAfter(events, i, cp)) return true
         }
         return false
     }
 
     /** The server's time now as near as the device can tell. */
-    private fun serverNow(c: Chat): Long =
-        maxOf(c.events.maxOfOrNull { it.ts } ?: 0L, state.wire(c.id)?.lastActivityAt ?: 0L)
+    private fun serverNow(c: ChatSlot): Long =
+        maxOf(c.events.maxOfOrNull { it.stamp } ?: 0L, state.wire(c.id)?.recentTime ?: 0L)
 
-    private fun change(c: Chat, key: String, f: (Copy) -> Copy?) {
+    private fun change(c: ChatSlot, key: String, f: (Copy) -> Copy?) {
         val list = c.copies
         val i = list.indexOfFirst { it.key == key }
         if (i < 0) return
@@ -652,7 +652,7 @@ class HubChat(
         if (next == null || next.stage == Stage.Settled) cancelTimers(key)
     }
 
-    private fun drop(c: Chat, key: String) = change(c, key) { null }
+    private fun drop(c: ChatSlot, key: String) = change(c, key) { null }
 
     private fun cancelTimers(key: String) {
         postedTimers.remove(key)?.cancel()
@@ -660,58 +660,58 @@ class HubChat(
     }
 
     /** [cp] settled where the chat is now: it follows the last event, at the server's time now. */
-    private fun settleHere(c: Chat, key: String) =
-        change(c, key) { it.copy(stage = Stage.Settled, after = c.events.lastOrNull()?.id, serverAt = serverNow(c)) }
+    private fun settleHere(c: ChatSlot, key: String) =
+        change(c, key) { it.copy(stage = Stage.Settled, after = c.events.lastOrNull()?.ref, serverAt = serverNow(c)) }
 
     /** Whether the event at [idx] was logged after [cp] went. */
-    private fun loggedAfter(events: List<WEvent>, idx: Int, cp: Copy): Boolean {
-        val a = cp.after?.let { id -> events.indexOfLast { it.id == id } } ?: -1
-        return if (a >= 0) idx > a else events[idx].ts > cp.serverAt
+    private fun loggedAfter(events: List<PostRecord>, idx: Int, cp: Copy): Boolean {
+        val a = cp.after?.let { id -> events.indexOfLast { it.ref == id } } ?: -1
+        return if (a >= 0) idx > a else events[idx].stamp > cp.serverAt
     }
 
     // ── The server's copy ──
 
-    private fun serverCopy(c: Chat, e: WEvent.User) {
-        if (e.id in c.consumed) return
+    private fun serverCopy(c: ChatSlot, e: PostRecord.Mine) {
+        if (e.ref in c.consumed) return
         val copies = c.copies
         if (copies.isEmpty()) return
         val events = c.events
-        val idx = events.indexOfLast { it.id == e.id }
+        val idx = events.indexOfLast { it.ref == e.ref }
         if (idx < 0) return
-        val found = if (e.clientId != null) {
-            copies.firstOrNull { it.clientId == e.clientId }
+        val found = if (e.sendRef != null) {
+            copies.firstOrNull { it.clientId == e.sendRef }
         } else {
-            val known = knownCommands(state.wire(c.id)?.cwd ?: state.session(c.id)?.cwd)
+            val known = knownShortcuts(state.wire(c.id)?.workFolder ?: state.session(c.id)?.workFolder)
             val all = copies.filter { matches(it, e, events, idx, known) }
             all.firstOrNull { it.stage != Stage.Settled } ?: all.firstOrNull()
         } ?: return
-        c.consumed += e.id
+        c.consumed += e.ref
         c.copies = copies.mapNotNull { o ->
             when {
                 o.key == found.key -> null
-                o.n > found.n && anchorIndex(events, o) < idx -> o.copy(after = e.id, serverAt = maxOf(o.serverAt, e.ts))
+                o.n > found.n && anchorIndex(events, o) < idx -> o.copy(after = e.ref, serverAt = maxOf(o.serverAt, e.stamp))
                 else -> o
             }
         }
         cancelTimers(found.key)
     }
 
-    private fun matches(cp: Copy, e: WEvent.User, events: List<WEvent>, idx: Int, known: List<SlashCommand>?): Boolean {
-        if (cp.files.map { it.path } != e.files.map { it.path }) return false
-        if (!sameSentText(cp.text, e.text) && !sameCommandText(cp, e, known)) return false
+    private fun matches(cp: Copy, e: PostRecord.Mine, events: List<PostRecord>, idx: Int, known: List<Shortcut>?): Boolean {
+        if (cp.files.map { it.location } != e.documents.map { it.location }) return false
+        if (!sameSentText(cp.text, e.content) && !sameCommandText(cp, e, known)) return false
         if (!loggedAfter(events, idx, cp)) return false
-        if (cp.stage == Stage.Settled && e.ts - cp.serverAt > LATE_MS) {
-            for (j in 0 until idx) if (events[j] is WEvent.User && loggedAfter(events, j, cp)) return false
+        if (cp.stage == Stage.Settled && e.stamp - cp.serverAt > LATE_MS) {
+            for (j in 0 until idx) if (events[j] is PostRecord.Mine && loggedAfter(events, j, cp)) return false
         }
         return true
     }
 
-    private fun sameCommandText(cp: Copy, e: WEvent.User, known: List<SlashCommand>?): Boolean {
+    private fun sameCommandText(cp: Copy, e: PostRecord.Mine, known: List<Shortcut>?): Boolean {
         val a = cp.command ?: return false
-        val b = e.command ?: (if (e.files.isEmpty()) CommandRun.typed(e.text) else null) ?: return false
-        if (a.bash || b.bash) return false
-        if (spaced(a.args) != spaced(b.args)) return false
-        return sameCommand(a.name.removePrefix("/"), b.name.removePrefix("/"), known)
+        val b = e.slashCall ?: (if (e.documents.isEmpty()) ShortcutCall.fromText(e.content) else null) ?: return false
+        if (a.shell || b.shell) return false
+        if (spaced(a.arguments) != spaced(b.arguments)) return false
+        return sameShortcut(a.name.removePrefix("/"), b.name.removePrefix("/"), known)
     }
 
     // ── Watching the queue ──
@@ -720,7 +720,7 @@ class HubChat(
         for (c in chats.values.toList()) {
             if (c.copies.isEmpty()) continue
             watchQueue(c)
-            if (state.wire(c.id)?.menu != null && c.copies.any(::landing)) land(c)
+            if (state.wire(c.id)?.dialog != null && c.copies.any(::landing)) land(c)
         }
     }
 
@@ -728,7 +728,7 @@ class HubChat(
         cp.typed == true && (cp.stage == Stage.Posted || (cp.stage == Stage.Queued && !cp.seen && cp.command != null))
 
     /** Every landing copy settles: queued ones where they are now, posted ones as they are. */
-    private fun land(c: Chat, only: (Copy) -> Boolean = { true }) {
+    private fun land(c: ChatSlot, only: (Copy) -> Boolean = { true }) {
         for (cp in c.copies.toList()) {
             if (!landing(cp) || !only(cp)) continue
             if (cp.stage == Stage.Queued) settleHere(c, cp.key) else change(c, cp.key) { it.copy(stage = Stage.Settled) }
@@ -741,12 +741,12 @@ class HubChat(
         land(c)
     }
 
-    private fun busy(w: WSession?): Boolean = w != null && (w.state == "busy" || w.state == "launching" || w.state == "your_turn")
+    private fun busy(w: ChatRecord?): Boolean = w != null && (w.condition == "busy" || w.condition == "launching" || w.condition == "your_turn")
 
-    private fun watchQueue(c: Chat) {
+    private fun watchQueue(c: ChatSlot) {
         if (c.copies.none { it.stage == Stage.Posted || it.stage == Stage.Queued }) return
         val w = state.wire(c.id)
-        val matched = matchQueue(w?.queue.orEmpty(), c.copies).filterNotNull().mapTo(HashSet()) { it.key }
+        val matched = matchQueue(w?.upcoming.orEmpty(), c.copies).filterNotNull().mapTo(HashSet()) { it.key }
         val list = c.copies
         var changed = false
         val next = list.map { cp ->
@@ -775,31 +775,31 @@ class HubChat(
                 val now = c.copies.firstOrNull { it.key == key } ?: return@launch
                 if (now.stage != Stage.Queued) return@launch
                 val w2 = state.wire(c.id)
-                val stillOut = w2 == null || matchQueue(w2.queue, c.copies).none { it?.key == key }
+                val stillOut = w2 == null || matchQueue(w2.upcoming, c.copies).none { it?.key == key }
                 if (w2 == null || (stillOut && (now.seen || !busy(w2)))) settleHere(c, key)
             }
         }
     }
 
     /** Each queue entry's copy, or null (SPEC 4, "Matching queue entries to copies"). */
-    private fun matchQueue(queue: List<WQueued>, copies: List<Copy>): Array<Copy?> {
+    private fun matchQueue(queue: List<UpcomingRecord>, copies: List<Copy>): Array<Copy?> {
         val out = arrayOfNulls<Copy>(queue.size)
         if (queue.isEmpty() || copies.isEmpty()) return out
         val used = HashSet<String>()
         for ((i, q) in queue.withIndex()) {
-            val id = q.clientId ?: continue
+            val id = q.sendRef ?: continue
             val cp = copies.firstOrNull { it.clientId == id } ?: continue
             out[i] = cp
             used += cp.key
         }
         for ((i, q) in queue.withIndex()) {
-            if (q.clientId != null) continue
-            val qn = normal(q.text)
-            val paths = q.files.map { it.path }
-            val cut = q.text.endsWith("…") && q.text.length >= QUEUE_CUT
-            val head = if (cut) normal(q.text.removeSuffix("…")).trimEnd() else null
+            if (q.sendRef != null) continue
+            val qn = normal(q.content)
+            val paths = q.documents.map { it.location }
+            val cut = q.content.endsWith("…") && q.content.length >= QUEUE_CUT
+            val head = if (cut) normal(q.content.removeSuffix("…")).trimEnd() else null
             val cp = copies.firstOrNull {
-                it.key !in used && it.stage != Stage.Settled && it.files.map { f -> f.path } == paths &&
+                it.key !in used && it.stage != Stage.Settled && it.files.map { f -> f.location } == paths &&
                     (normal(it.text) == qn || (head != null && normal(it.text).startsWith(head)))
             } ?: continue
             out[i] = cp
@@ -808,13 +808,13 @@ class HubChat(
         return out
     }
 
-    private fun delivered(q: WQueued, events: List<WEvent>): Boolean {
-        val qn = normal(q.text)
+    private fun delivered(q: UpcomingRecord, events: List<PostRecord>): Boolean {
+        val qn = normal(q.content)
         for (e in events.takeLast(DELIVERED_WINDOW)) {
-            if (e !is WEvent.User) continue
-            if (q.clientId != null) {
-                if (e.clientId == q.clientId) return true
-            } else if (e.ts >= q.at - DELIVERED_SLACK_MS && normal(e.text) == qn) {
+            if (e !is PostRecord.Mine) continue
+            if (q.sendRef != null) {
+                if (e.sendRef == q.sendRef) return true
+            } else if (e.stamp >= q.moment - DELIVERED_SLACK_MS && normal(e.content) == qn) {
                 return true
             }
         }
@@ -823,26 +823,26 @@ class HubChat(
 
     // ── Warnings and unsent notices ──
 
-    private fun isWarning(e: WEvent.Notice): Boolean = (e.tone == "alert" || e.tone == "broke") && e.command == null && e.unsent == null
+    private fun isWarning(e: PostRecord.Alert): Boolean = (e.mood == "alert" || e.mood == "broke") && e.slashCall == null && e.notDelivered == null
 
-    private fun warning(c: Chat, e: WEvent.Notice) {
+    private fun warning(c: ChatSlot, e: PostRecord.Alert) {
         val events = c.events
-        val idx = events.indexOfLast { it.id == e.id }
+        val idx = events.indexOfLast { it.ref == e.ref }
         if (idx < 0) return
         land(c) { loggedAfter(events, idx, it) }
     }
 
-    private fun unsent(c: Chat, e: WEvent.Notice) {
-        val u = e.unsent ?: return
+    private fun unsent(c: ChatSlot, e: PostRecord.Alert) {
+        val u = e.notDelivered ?: return
         val events = c.events
-        val idx = events.indexOfLast { it.id == e.id }
+        val idx = events.indexOfLast { it.ref == e.ref }
         val gone = ArrayList<Copy>()
-        for (p in u.prompts) {
+        for (p in u.drafts) {
             val list = c.copies
-            val cp = if (p.clientId != null) {
-                list.firstOrNull { it.clientId == p.clientId }
+            val cp = if (p.sendRef != null) {
+                list.firstOrNull { it.clientId == p.sendRef }
             } else {
-                val pn = normal(p.text)
+                val pn = normal(p.content)
                 list.firstOrNull { it.stage == Stage.Queued && normal(it.text) == pn && (idx < 0 || loggedAfter(events, idx, it)) }
             } ?: continue
             drop(c, cp.key)
@@ -850,37 +850,37 @@ class HubChat(
         }
         if (gone.isEmpty()) return
         for (cp in gone) {
-            if (cp.text.isNotBlank()) AttachDrafts.giveBack(c.id, cp.text)
+            if (cp.text.isNotBlank()) EncloseDrafts.handBack(c.id, cp.text)
             if (cp.files.isNotEmpty()) {
-                AttachDrafts.restore(c.id, cp.files.map { f ->
-                    DraftFile(AttachDrafts.nextId(), f.name, f.isImage).also {
-                        it.attachment = f
-                        it.thumb = platform.thumbOf(f.path)
+                EncloseDrafts.putBack(c.id, cp.files.map { f ->
+                    DraftDocument(EncloseDrafts.freshId(), f.name, f.picture).also {
+                        it.upload = f
+                        it.preview = platform.thumbOf(f.location)
                     }
                 })
             }
         }
-        toast(words(if (u.returned) Str.queued_returned else Str.queued_dropped))
+        toast(words(if (u.cameBack) Str.queued_returned else Str.queued_dropped))
     }
 
     // ── Held prompts leaving ──
 
-    fun sessionUpdated(old: WSession, new: WSession) {
+    fun sessionUpdated(old: ChatRecord, new: ChatRecord) {
         val left = Held.left(old.held, new.held, takenBack)
         if (left.isEmpty()) return
-        val c = chat(new.id)
+        val c = chat(new.ref)
         for (h in left) {
-            val cid = h.clientId
-            if (cid != null && c.events.takeLast(DELIVERED_WINDOW).any { it is WEvent.User && it.clientId == cid }) continue
+            val cid = h.sendRef
+            if (cid != null && c.events.takeLast(DELIVERED_WINDOW).any { it is PostRecord.Mine && it.sendRef == cid }) continue
             if (cid != null) mine += cid
             val n = ++counter
             val key = "local-$n"
             val now = clock()
             val cp = Copy(
                 key = key, n = n,
-                row = Held.item(h).copy(key = key, status = SendStatus.Sending, heldId = null, sentAt = now),
-                sentAt = now, after = c.events.lastOrNull()?.id,
-                serverAt = maxOf(c.events.maxOfOrNull { it.ts } ?: 0L, new.lastActivityAt),
+                row = Held.item(h).copy(rowId = key, delivery = Delivery.Delivering, heldId = null, deliveredAt = now),
+                sentAt = now, after = c.events.lastOrNull()?.ref,
+                serverAt = maxOf(c.events.maxOfOrNull { it.stamp } ?: 0L, new.recentTime),
                 typed = true, clientId = cid, seen = false, stage = Stage.Posted,
             )
             c.copies = c.copies + cp
@@ -896,12 +896,12 @@ class HubChat(
 
     // ═══ 5. Prompts waiting on the device ═══════════════════════════════════════════════════════════
 
-    fun waiting(sessionId: String): List<Item.User> = offline.of(sessionId).map { it.item() }
-    fun waitingCount(sessionId: String): Int = offline.count(sessionId)
-    fun orphanedPrompts(): List<Item.User> = offline.orphans().map { it.item() }
-    fun editWaiting(waitingId: String, text: String): Boolean = offline.edit(waitingId, text)
+    fun waiting(sessionId: String): List<Post.Mine> = offline.forChat(sessionId).map { it.post() }
+    fun waitingCount(sessionId: String): Int = offline.sizeFor(sessionId)
+    fun orphanedPrompts(): List<Post.Mine> = offline.strays().map { it.post() }
+    fun editWaiting(waitingId: String, text: String): Boolean = offline.reword(waitingId, text)
     fun removeWaiting(waitingId: String) {
-        offline.remove(waitingId)
+        offline.drop(waitingId)
     }
 
     fun connected() {
@@ -919,47 +919,47 @@ class HubChat(
             val passed = HashSet<String>()
             var again = false
             while (isConnected()) {
-                val w = offline.due().firstOrNull { it.sessionId !in passed } ?: break
-                if (!offline.sending(w.id)) {
-                    passed += w.sessionId
+                val w = offline.ready().firstOrNull { it.chatId !in passed } ?: break
+                if (!offline.delivering(w.ref)) {
+                    passed += w.chatId
                     continue
                 }
                 val r = try {
-                    sendNow(w.sessionId, w.text, w.files, false, w.id)
+                    sendNow(w.chatId, w.content, w.documents, false, w.ref)
                 } catch (e: CancellationException) {
-                    offline.failed(w.id)
+                    offline.broke(w.ref)
                     throw e
                 }
                 val e = r.exceptionOrNull()
                 when {
-                    e == null -> offline.sent(w.id)
-                    e is SessionSwitched -> {
-                        offline.failed(w.id)
-                        passed += w.sessionId
+                    e == null -> offline.delivered(w.ref)
+                    e is ChatMoved -> {
+                        offline.broke(w.ref)
+                        passed += w.chatId
                     }
                     e !is SendFailed -> {
-                        offline.failed(w.id)
-                        passed += w.sessionId
+                        offline.broke(w.ref)
+                        passed += w.chatId
                         again = true
                     }
                     e.status == 404 && e.code == "chat_missing" -> {
-                        offline.failed(w.id)
-                        offline.markEnded(w.id)
+                        offline.broke(w.ref)
+                        offline.markOver(w.ref)
                     }
                     e.code == "upload_missing" -> {
-                        offline.failed(w.id)
+                        offline.broke(w.ref)
                         // Already without files: the server is refusing something else; don't loop on it.
-                        if (w.files.isEmpty()) passed += w.sessionId
-                        offline.dropFiles(w.id)
+                        if (w.documents.isEmpty()) passed += w.chatId
+                        offline.dropDocuments(w.ref)
                         toast(words(Str.waiting_files_gone))
                     }
                     e.unreached -> {
-                        offline.failed(w.id)
+                        offline.broke(w.ref)
                         return
                     }
                     else -> {
-                        offline.failed(w.id)
-                        passed += w.sessionId
+                        offline.broke(w.ref)
+                        passed += w.chatId
                         again = true
                         if (round == 1) toast(e.message.orEmpty())
                     }
@@ -971,23 +971,23 @@ class HubChat(
     }
 
     suspend fun startFromWaiting(waitingId: String): Result<String> {
-        val w = offline.get(waitingId) ?: return Result.failure(HubException(words(Str.err_start)))
-        val cwd = w.cwd?.takeIf { it.isNotBlank() } ?: return Result.failure(HubException(words(Str.waiting_no_folder)))
-        if (!offline.sending(waitingId)) return Result.failure(HubException(words(Str.err_start)))
+        val w = offline.get(waitingId) ?: return Result.failure(StationException(words(Str.err_start)))
+        val cwd = w.workFolder?.takeIf { it.isNotBlank() } ?: return Result.failure(StationException(words(Str.waiting_no_folder)))
+        if (!offline.delivering(waitingId)) return Result.failure(StationException(words(Str.err_start)))
         val r = try {
             start(
-                NewSessionRequest(
-                    projectPath = cwd, newProject = null, prompt = w.text, providerId = null, model = null,
-                    permissionMode = w.mode ?: "default", files = w.files,
+                ChatOrder(
+                    workspacePath = cwd, createWorkspace = null, firstWords = w.content, backendRef = null, llm = null,
+                    askMode = w.permissionLevel ?: "default", documents = w.documents,
                 ),
             )
         } catch (e: CancellationException) {
-            offline.failed(waitingId)
+            offline.broke(waitingId)
             throw e
         } catch (e: Throwable) {
             Result.failure(e)
         }
-        if (r.isSuccess) offline.sent(waitingId) else offline.failed(waitingId)
+        if (r.isSuccess) offline.delivered(waitingId) else offline.broke(waitingId)
         return r
     }
 
@@ -996,7 +996,7 @@ class HubChat(
     fun heldCount(sessionId: String): Int = state.wire(sessionId)?.held?.size ?: 0
 
     suspend fun editHeld(sessionId: String, heldId: String, text: String): Result<Unit> = try {
-        state.sessionFrom(api.put("/api/chats/$sessionId/parked/$heldId", JSONObject().put("content", text)))
+        state.sessionFrom(api.replace("/api/chats/$sessionId/parked/$heldId", JSONObject().put("content", text)))
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -1009,7 +1009,7 @@ class HubChat(
     private suspend fun takeBackHeld(sessionId: String, heldId: String, failure: (Throwable) -> Throwable): Result<Unit> {
         takenBack += heldId
         return try {
-            state.sessionFrom(api.delete("/api/chats/$sessionId/parked/$heldId"))
+            state.sessionFrom(api.erase("/api/chats/$sessionId/parked/$heldId"))
             Result.success(Unit)
         } catch (e: CancellationException) {
             takenBack -= heldId
@@ -1022,9 +1022,9 @@ class HubChat(
 
     /** A server refusal saying it is too late is [WaitingTooLate]; anything else is said with [fallback]. */
     private fun tooLateOrNot(e: Throwable, fallback: Str): Throwable {
-        val a = e as? ApiException ?: Net.classify(e)
-        if (a.code == "parked_missing" || a.code == "no_queued" || a.code == "sending") {
-            return WaitingTooLate(a.serverMessage ?: a.message.orEmpty())
+        val a = e as? CallerException ?: Http.problemOf(e)
+        if (a.causeWord == "parked_missing" || a.causeWord == "no_queued" || a.causeWord == "sending") {
+            return WaitingTooLate(a.sentence ?: a.message.orEmpty())
         }
         return failures.failure(e, fallback)
     }
@@ -1034,26 +1034,26 @@ class HubChat(
         val c = chat(sessionId)
         val said = words(Str.waiting_too_late)
         val n = ++counter
-        c.events = applied(c.events, WEvent.Notice("local-n-$n", serverNow(c), said, "plain"), cap(c))
+        c.events = applied(c.events, PostRecord.Alert("local-n-$n", serverNow(c), said, "plain"), cap(c))
         return Result.failure(WaitingTooLate(said))
     }
 
-    suspend fun openWaitingEdit(sessionId: String, item: Item.User): Result<WaitingEdit> {
-        val waitingId = item.waitingId
+    suspend fun openWaitingEdit(sessionId: String, item: Post.Mine): Result<WaitingEdit> {
+        val waitingId = item.pendingId
         val heldId = item.heldId
         val queueId = item.queueId
         return when {
             waitingId != null ->
                 if (offline.startEditing(waitingId)) {
-                    Result.success(WaitingEdit(sessionId, offline.get(waitingId)?.text ?: item.text, waitingId, emptyOk = item.files.isNotEmpty()))
+                    Result.success(WaitingEdit(sessionId, offline.get(waitingId)?.content ?: item.content, waitingId, emptyOk = item.documents.isNotEmpty()))
                 } else tooLate(sessionId)
             heldId != null -> try {
                 try {
-                    state.sessionFrom(api.put("/api/chats/$sessionId/parked/$heldId", JSONObject().put("openForChange", true)))
-                } catch (e: ApiException) {
-                    if (e.code != "nothing_given") throw e
+                    state.sessionFrom(api.replace("/api/chats/$sessionId/parked/$heldId", JSONObject().put("openForChange", true)))
+                } catch (e: CallerException) {
+                    if (e.causeWord != "nothing_given") throw e
                 }
-                Result.success(WaitingEdit(sessionId, item.text, heldId = heldId))
+                Result.success(WaitingEdit(sessionId, item.content, heldId = heldId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -1062,12 +1062,12 @@ class HubChat(
             queueId != null -> try {
                 val c = chat(sessionId)
                 val copyKey = queuedCopyOf(c, queueId)
-                val answer = api.post("/api/chats/$sessionId/upcoming/$queueId/reopen", JSONObject())
+                val answer = api.send("/api/chats/$sessionId/upcoming/$queueId/reopen", JSONObject())
                 state.sessionFrom(answer)
                 copyKey?.let { drop(c, it) }
                 Result.success(
                     WaitingEdit(
-                        sessionId, (answer.opt("content") as? String) ?: item.text,
+                        sessionId, (answer.opt("content") as? String) ?: item.content,
                         heldId = (answer.opt("parkedRef") as? String)?.takeIf { it.isNotBlank() },
                     ),
                 )
@@ -1076,14 +1076,14 @@ class HubChat(
             } catch (e: Throwable) {
                 Result.failure(tooLateOrNot(e, Str.held_err_edit))
             }
-            else -> Result.failure(HubException(words(Str.held_err_edit)))
+            else -> Result.failure(StationException(words(Str.held_err_edit)))
         }
     }
 
     /** The key of this device's copy matched to queue entry [queueId] now, if any. */
-    private fun queuedCopyOf(c: Chat, queueId: String): String? {
-        val queue = state.wire(c.id)?.queue.orEmpty()
-        val i = queue.indexOfFirst { it.id == queueId }
+    private fun queuedCopyOf(c: ChatSlot, queueId: String): String? {
+        val queue = state.wire(c.id)?.upcoming.orEmpty()
+        val i = queue.indexOfFirst { it.ref == queueId }
         if (i < 0) return null
         return matchQueue(queue, c.copies)[i]?.key
     }
@@ -1093,20 +1093,20 @@ class HubChat(
         val heldId = edit.heldId
         return when {
             waitingId != null ->
-                if (offline.edit(waitingId, text)) {
+                if (offline.reword(waitingId, text)) {
                     if (isConnected()) startSending()
                     Result.success(Unit)
                 } else tooLate(edit.sessionId)
             heldId != null -> try {
-                state.sessionFrom(api.put("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("content", text.trim())))
+                state.sessionFrom(api.replace("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("content", text.trim())))
                 Result.success(Unit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                AttachDrafts.giveBack(edit.sessionId, text.trim())
+                EncloseDrafts.handBack(edit.sessionId, text.trim())
                 Result.failure(tooLateOrNot(e, Str.held_err_edit))
             }
-            else -> Result.failure(HubException(words(Str.held_err_edit)))
+            else -> Result.failure(StationException(words(Str.held_err_edit)))
         }
     }
 
@@ -1120,7 +1120,7 @@ class HubChat(
             }
             heldId != null -> scope.launch {
                 try {
-                    state.sessionFrom(api.put("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("openForChange", false)))
+                    state.sessionFrom(api.replace("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("openForChange", false)))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -1130,17 +1130,17 @@ class HubChat(
         }
     }
 
-    suspend fun removeWaitingMessage(sessionId: String, item: Item.User): Result<Unit> {
-        val waitingId = item.waitingId
+    suspend fun removeWaitingMessage(sessionId: String, item: Post.Mine): Result<Unit> {
+        val waitingId = item.pendingId
         val heldId = item.heldId
         val queueId = item.queueId
         return when {
-            waitingId != null -> if (offline.remove(waitingId)) Result.success(Unit) else tooLate(sessionId)
+            waitingId != null -> if (offline.drop(waitingId)) Result.success(Unit) else tooLate(sessionId)
             heldId != null -> takeBackHeld(sessionId, heldId) { tooLateOrNot(it, Str.held_err_remove) }
             queueId != null -> try {
                 val c = chat(sessionId)
                 val copyKey = queuedCopyOf(c, queueId)
-                state.sessionFrom(api.delete("/api/chats/$sessionId/upcoming/$queueId"))
+                state.sessionFrom(api.erase("/api/chats/$sessionId/upcoming/$queueId"))
                 copyKey?.let { drop(c, it) }
                 Result.success(Unit)
             } catch (e: CancellationException) {
@@ -1148,7 +1148,7 @@ class HubChat(
             } catch (e: Throwable) {
                 Result.failure(tooLateOrNot(e, Str.held_err_remove))
             }
-            else -> Result.failure(HubException(words(Str.held_err_remove)))
+            else -> Result.failure(StationException(words(Str.held_err_remove)))
         }
     }
 
@@ -1191,9 +1191,9 @@ fun sameSentText(mine: String, theirs: String): Boolean =
     mine.filterNot { it.isWhitespace() } == theirs.filterNot { it.isWhitespace() }
 
 /** [list] without the events whose ids are in [gone]; the very same list when none of them is there. */
-fun withoutEvents(list: List<WEvent>, gone: Collection<String>): List<WEvent> {
+fun withoutEvents(list: List<PostRecord>, gone: Collection<String>): List<PostRecord> {
     if (gone.isEmpty()) return list
     val set = gone as? Set<String> ?: gone.toHashSet()
-    if (list.none { it.id in set }) return list
-    return list.filter { it.id !in set }
+    if (list.none { it.ref in set }) return list
+    return list.filter { it.ref !in set }
 }
