@@ -11,20 +11,20 @@ import org.junit.Test
 class DataApiCodexTest {
 
     @Test fun agentKind() {
-        assertEquals("claude", AgentKind.CLAUDE)
-        assertEquals("codex", AgentKind.CODEX)
-        assertEquals("codex", AgentKind.CODEX_PROVIDER)
-        assertEquals(listOf("read-only", "workspace-write"), AgentKind.CODEX_MODES)
-        assertTrue(AgentKind.codexMode("read-only"))
-        assertTrue(AgentKind.codexMode("workspace-write"))
-        assertFalse(AgentKind.codexMode(null))
-        assertFalse(AgentKind.codexMode("Read-only"))
-        assertFalse(AgentKind.codexMode("danger-full-access"))
+        assertEquals("claude", EngineKind.CLAUDE)
+        assertEquals("codex", EngineKind.CODEX)
+        assertEquals("codex", EngineKind.CODEX_BACKEND)
+        assertEquals(listOf("read-only", "workspace-write"), EngineKind.CODEX_SANDBOXES)
+        assertTrue(EngineKind.isCodexSandbox("read-only"))
+        assertTrue(EngineKind.isCodexSandbox("workspace-write"))
+        assertFalse(EngineKind.isCodexSandbox(null))
+        assertFalse(EngineKind.isCodexSandbox("Read-only"))
+        assertFalse(EngineKind.isCodexSandbox("danger-full-access"))
     }
 
     @Test fun stateNullAndEmpty() {
-        assertNull(CodexWire.state(null))
-        assertEquals(CodexState(false, false, false), CodexWire.state(JSONObject()))
+        assertNull(CodexDecode.facts(null))
+        assertEquals(CodexFacts(false, false, false), CodexDecode.facts(JSONObject()))
     }
 
     @Test fun stateFull() {
@@ -34,21 +34,21 @@ class DataApiCodexTest {
                "allowance":{"shortWindow":{"percentUsed":12.5,"refillTime":99},"weeklyWindow":{"percentUsed":"40"},"capped":true,"seenTime":7},
                "upgrade":{"latest":"0.51.0","canUpgrade":true}}""",
         )
-        val s = CodexWire.state(o)!!
+        val s = CodexDecode.facts(o)!!
         assertEquals(
-            CodexState(
-                available = true, enabled = true, connected = true, version = "0.50.0", problem = "Not signed in",
-                account = CodexAccount(true, "secretKey", null),
-                usage = CodexUsage(Window(12.5, 99), Window(40.0, 0), true, 7),
-                min = "0.40.0", path = "/usr/bin/codex", startMode = "read-only",
+            CodexFacts(
+                present = true, isOn = true, linked = true, release = "0.50.0", issue = "Not signed in",
+                identity = CodexIdentity(true, "secretKey", null),
+                allowance = CodexAllowance(Bucket(12.5, 99), Bucket(40.0, 0), true, 7),
+                lower = "0.40.0", location = "/usr/bin/codex", startMode = "read-only",
                 // Read by the host's own reader, whatever it reads inside the object.
                 update = AgentUpdateNotice.wire(o.getJSONObject("upgrade")),
             ),
             s,
         )
         assertEquals("0.51.0", s.update!!.latest)
-        assertTrue(s.canSwitchTo)
-        assertTrue(s.account!!.paid)
+        assertTrue(s.canMoveTo)
+        assertTrue(s.identity!!.onKey)
     }
 
     @Test fun stateBlanksAndMalformedParts() {
@@ -56,32 +56,32 @@ class DataApiCodexTest {
             """{"present":true,"release":" ","issue":" ","lower":"","location":" ","startMode":"",
                "identity":"x","allowance":{"shortWindow":{"refillTime":5},"weeklyWindow":"x"},"upgrade":{"latest":""}}""",
         )
-        val s = CodexWire.state(o)!!
-        assertEquals(" ", s.version)
-        assertNull(s.problem); assertNull(s.min); assertNull(s.path)
+        val s = CodexDecode.facts(o)!!
+        assertEquals(" ", s.release)
+        assertNull(s.issue); assertNull(s.lower); assertNull(s.location)
         assertEquals("", s.startMode)
-        assertNull(s.account)
-        assertEquals(CodexUsage(null, null, false, null), s.usage)
+        assertNull(s.identity)
+        assertEquals(CodexAllowance(null, null, false, null), s.allowance)
         assertNull(s.update)
-        assertFalse(s.canSwitchTo)
-        assertNull(CodexWire.state(JSONObject("""{"identity":{}}"""))!!.account!!.type)
-        assertEquals(CodexAccount(false, null, null), CodexWire.state(JSONObject("""{"identity":{}}"""))!!.account)
+        assertFalse(s.canMoveTo)
+        assertNull(CodexDecode.facts(JSONObject("""{"identity":{}}"""))!!.identity!!.variety)
+        assertEquals(CodexIdentity(false, null, null), CodexDecode.facts(JSONObject("""{"identity":{}}"""))!!.identity)
     }
 
     @Test fun getters() {
-        assertTrue(CodexState(true, true, false).canSwitchTo)
-        assertFalse(CodexState(true, false, true).canSwitchTo)
-        assertFalse(CodexState(false, true, true).canSwitchTo)
-        assertTrue(CodexAccount(true, "secretKey", null).paid)
-        assertFalse(CodexAccount(true, "chatgpt", "plus").paid)
-        assertFalse(CodexAccount(true, "secretkey", null).paid)
-        assertFalse(CodexAccount(false, null, null).paid)
+        assertTrue(CodexFacts(true, true, false).canMoveTo)
+        assertFalse(CodexFacts(true, false, true).canMoveTo)
+        assertFalse(CodexFacts(false, true, true).canMoveTo)
+        assertTrue(CodexIdentity(true, "secretKey", null).onKey)
+        assertFalse(CodexIdentity(true, "chatgpt", "plus").onKey)
+        assertFalse(CodexIdentity(true, "secretkey", null).onKey)
+        assertFalse(CodexIdentity(false, null, null).onKey)
     }
 
     @Test fun models() {
-        assertEquals(emptyList<CodexModel>(), CodexWire.models(JSONObject()))
-        assertEquals(emptyList<CodexModel>(), CodexWire.models(JSONObject("""{"llms":{}}""")))
-        val list = CodexWire.models(
+        assertEquals(emptyList<CodexLlm>(), CodexDecode.llms(JSONObject()))
+        assertEquals(emptyList<CodexLlm>(), CodexDecode.llms(JSONObject("""{"llms":{}}""")))
+        val list = CodexDecode.llms(
             JSONObject(
                 """{"llms":[{"setTo":"gpt-5","handle":"GPT-5","about":"Big","thinkingLevels":["low"," ","high",null],"usualEffort":"high","isUsual":true},
                    {"setTo":" ","handle":"Blank"}, 4, {"handle":"No value"},
@@ -90,40 +90,40 @@ class DataApiCodexTest {
         )
         assertEquals(
             listOf(
-                CodexModel("gpt-5", "GPT-5", "Big", listOf("low", "high"), "high", true),
-                CodexModel("mini", "mini", null, emptyList(), null, false),
+                CodexLlm("gpt-5", "GPT-5", "Big", listOf("low", "high"), "high", true),
+                CodexLlm("mini", "mini", null, emptyList(), null, false),
             ),
             list,
         )
     }
 
     @Test fun preview() {
-        assertEquals(SwitchPreview("", 0, 0, 98_304), CodexWire.preview(JSONObject()))
-        assertEquals(98_304, CodexWire.SWITCH_MAX_BYTES)
-        assertEquals(SwitchPreview("Hello", 3, 120, 2048), CodexWire.preview(JSONObject("""{"content":"Hello","turnCount":3,"length":"120","byteCap":2048}""")))
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":0}""")).maxBytes)
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":-1}""")).maxBytes)
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":"lots"}""")).maxBytes)
+        assertEquals(MoveDryRun("", 0, 0, 98_304), CodexDecode.dryRun(JSONObject()))
+        assertEquals(98_304, CodexDecode.MOVE_MAX_BYTES)
+        assertEquals(MoveDryRun("Hello", 3, 120, 2048), CodexDecode.dryRun(JSONObject("""{"content":"Hello","turnCount":3,"length":"120","byteCap":2048}""")))
+        assertEquals(98_304, CodexDecode.dryRun(JSONObject("""{"byteCap":0}""")).byteCap)
+        assertEquals(98_304, CodexDecode.dryRun(JSONObject("""{"byteCap":-1}""")).byteCap)
+        assertEquals(98_304, CodexDecode.dryRun(JSONObject("""{"byteCap":"lots"}""")).byteCap)
     }
 
     @Test fun pick() {
-        val a = CodexModel("a", "A", null, emptyList(), null, false)
-        val b = CodexModel("b", "B", null, emptyList(), null, true)
-        val c = CodexModel("c", "C", null, emptyList(), null, true)
-        assertSame(b, listOf(a, b, c).pick(null))
-        assertSame(a, listOf(a).pick(null))
-        assertNull(emptyList<CodexModel>().pick(null))
-        assertSame(c, listOf(a, b, c).pick("c"))
-        assertNull(listOf(a, b).pick("z"))
+        val a = CodexLlm("a", "A", null, emptyList(), null, false)
+        val b = CodexLlm("b", "B", null, emptyList(), null, true)
+        val c = CodexLlm("c", "C", null, emptyList(), null, true)
+        assertSame(b, listOf(a, b, c).byValue(null))
+        assertSame(a, listOf(a).byValue(null))
+        assertNull(emptyList<CodexLlm>().byValue(null))
+        assertSame(c, listOf(a, b, c).byValue("c"))
+        assertNull(listOf(a, b).byValue("z"))
     }
 
     @Test fun exceptions() {
-        val r = SwitchRefused("Too big", "window_overflow", maxBytes = 1000)
-        assertEquals("Too big", r.message); assertEquals("window_overflow", r.code); assertNull(r.to); assertEquals(1000, r.maxBytes)
-        val s = SwitchRefused("Moved", "moved_on", "s2")
-        assertEquals("s2", s.to); assertNull(s.maxBytes)
-        val w = SessionSwitched("Went on", "s3")
-        assertEquals("s3", w.to); assertEquals("Went on", w.message)
-        assertTrue(w is HubException && r is HubException)
+        val r = MoveRefused("Too big", "window_overflow", byteCap = 1000)
+        assertEquals("Too big", r.message); assertEquals("window_overflow", r.causeWord); assertNull(r.toward); assertEquals(1000, r.byteCap)
+        val s = MoveRefused("Moved", "moved_on", "s2")
+        assertEquals("s2", s.toward); assertNull(s.byteCap)
+        val w = ChatMoved("Went on", "s3")
+        assertEquals("s3", w.toward); assertEquals("Went on", w.message)
+        assertTrue(w is StationException && r is StationException)
     }
 }
