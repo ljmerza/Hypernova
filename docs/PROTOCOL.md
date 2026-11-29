@@ -663,6 +663,9 @@ Session = {
                               // installed ("2.1.312", "2.1.314"): `version` in its registry entry against the file
                               // `claude` resolves to (versions/<version>; else `claude --version`, once per install).
                               // Absent otherwise and for a job with no process. Restart: see Session menu
+  reviewPrCount?: number,     // a `claude agents` job in Claude Code's own "Ready for review": how many of its open
+                              // pull requests want the owner (1 or more; see Session menu, "Ready for review").
+                              // Absent otherwise and from an older daemon. Never a title or address
   died?: {cause: string | null},  // a `claude agents` job Claude Code marked failed: it died, with why in its
                               // words (null when it doesn't say). Until it works again or is deleted; absent
                               // otherwise and from an older daemon. Home's Completed card says it (see Session
@@ -5852,6 +5855,14 @@ removed here and a rewind's replaced original. Home also has what that list's sc
 `claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. `hypernova setup`
 turns the setting on while settings.json doesn't say, never over a `false`, and a client turns it on
 or off (`POST /api/claude-engine {asJobs}`); the daemon takes it without a restart (each poll reads it).
+
+**Ready for review.** Claude Code 2.1.332's agents view sorts jobs into Ready for review, Needs input, Working
+and Completed, and Home groups them in that order. A job is ready for review by Claude Code's own rule
+(`daemon/src/pr-review.ts`): not working, failed, stopped or waiting on the owner; not one that wakes itself (a
+routine, a self-wake, a scheduled wake, a `/loop` prompt); and one of its pull requests open with a failing
+check or changes requested, or still pending or needing review and not approved. The pull requests' statuses
+are the ones Claude Code keeps in `<claude dir>/gh-pr-status-cache.json` (it fetches them with `gh`); the daemon reads that file, again when it changes, and never the network. The session
+carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
 
 - **Rename:** Claude Code's `/rename <name>`, typed into its terminal (a `claude agents` job through
   `claude attach`, which wakes a stopped one).
