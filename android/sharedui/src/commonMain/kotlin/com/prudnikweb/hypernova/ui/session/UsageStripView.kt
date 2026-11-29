@@ -62,21 +62,21 @@ import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphFigure
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.components.ModeTag
 import com.prudnikweb.hypernova.ui.components.ModelChip
-import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.ui.home.ModelWeekMeters
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.ui.components.StatusChip
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
-import com.prudnikweb.hypernova.data.UsageRefresh
+import com.prudnikweb.hypernova.data.AllowanceRefresh
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.data.compactCount
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
@@ -107,7 +107,7 @@ private val DetailsNoteGap = 8.dp
  * enough, and the session isn't Codex, a Compact button ([onCompact]) follows the card.
  */
 @Composable
-internal fun UsageStrip(hub: Hub, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?,
+internal fun UsageStrip(hub: Station, session: Chat, usage: ChatSpend, agents: Int, git: SheetGit?,
     onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, more: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     val facts = rememberStripFacts(hub, session, usage, agents, git, more)
@@ -170,7 +170,7 @@ private val StripSilent: Modifier = Modifier.semantics(mergeDescendants = true) 
 /** One part of the strip, as the table in the specification draws it. */
 @Composable
 private fun StripPart(
-    part: TopBarItem, facts: StripFacts, look: ConsoleLook, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?,
+    part: TopBarItem, facts: StripFacts, look: ConsoleLook, session: Chat, usage: ChatSpend, agents: Int, git: SheetGit?,
     onAgents: () -> Unit,
 ) {
     val words = look.body
@@ -180,10 +180,10 @@ private fun StripPart(
             ContextRing(facts.pct, size = StripRingSize)
             Spacer(Modifier.width(StripInnerGap))
             val pct = facts.pct
-            val share = if (pct == null) "—" else (if (usage.contextExact) "" else "≈") + stringResource(Str.percent, pct)
+            val share = if (pct == null) "—" else (if (usage.windowExact) "" else "≈") + stringResource(Str.percent, pct)
             StripWord(share, figures, ringColor(pct))
         }
-        TopBarItem.MODE -> Box(StripSilent) { ModeTag(session.mode, facts.mode, color = look.muted) }
+        TopBarItem.MODE -> Box(StripSilent) { ModeTag(session.permissionLevel, facts.mode, color = look.muted) }
         TopBarItem.EFFORT -> facts.effort?.let { StripRow { StripWord(it.lowercase(), words, look.muted) } }
         TopBarItem.FIVE_HOUR -> Box(StripSilent) {
             UsageMeterCompact(stringResource(Str.usage_five_short), facts.five, barWidth = StripMeterBar)
@@ -191,8 +191,8 @@ private fun StripPart(
         TopBarItem.SEVEN_DAY -> Box(StripSilent) {
             UsageMeterCompact(stringResource(Str.usage_seven_short), facts.seven, barWidth = StripMeterBar)
         }
-        TopBarItem.MODEL -> Box(StripSilent) { ModelChip(ModelNames.chip(facts.model)) }
-        TopBarItem.TOKENS -> Box(StripSilent) { GlyphFigure(Glyph.Token, compactCount(wordsNow(), usage.tokens)) }
+        TopBarItem.MODEL -> Box(StripSilent) { ModelChip(LlmNames.short(facts.model)) }
+        TopBarItem.TOKENS -> Box(StripSilent) { GlyphFigure(Glyph.Token, compactCount(wordsNow(), usage.units)) }
         TopBarItem.COST -> StripRow { StripWord(costWords(usage), figures, look.muted) }
         TopBarItem.AGENTS -> StripAgentsKey(agents, facts.facts.shells, words, onAgents)
         TopBarItem.TURN -> Box(StripSilent) { GlyphFigure(Glyph.Timer, turnShort(facts.turnMs)) }
@@ -377,11 +377,11 @@ internal fun BlockedMark(count: Int, onClick: () -> Unit, modifier: Modifier = M
  * own week, and a note saying the windows are shared by every session. Asks for fresh numbers once when it first shows.
  */
 @Composable
-internal fun UsageDetails(hub: Hub) {
-    LaunchedEffect(Unit) { UsageRefresh.ask() }
+internal fun UsageDetails(hub: Station) {
+    LaunchedEffect(Unit) { AllowanceRefresh.request() }
     val look = kitLook()
-    val usage = hub.usage
-    val now = rememberCountdownNow(usage.fiveHourResetAt, usage.sevenDayResetAt)
+    val usage = hub.allowance
+    val now = rememberCountdownNow(usage.shortRefillTime, usage.weeklyRefillTime)
     Column(Modifier.fillMaxWidth()) {
         if (usage.fiveHourReported) {
             val five = UsageWindow.fiveHour(usage, now)
@@ -390,8 +390,8 @@ internal fun UsageDetails(hub: Hub) {
         }
         val seven = UsageWindow.sevenDay(usage, now)
         UsageMeter(stringResource(Str.seven_days), seven, usageSaid(stringResource(Str.usage_name_seven), seven))
-        if (usage.models.isNotEmpty()) Spacer(Modifier.height(DetailsGap))
-        ModelWeekMeters(usage.models, now, gap = DetailsGap)
+        if (usage.perLlm.isNotEmpty()) Spacer(Modifier.height(DetailsGap))
+        ModelWeekMeters(usage.perLlm, now, gap = DetailsGap)
         Spacer(Modifier.height(DetailsNoteGap))
         BasicText(AnnotatedString(stringResource(Str.chat_plan_note)), style = look.body.copy(color = look.dim), softWrap = true)
     }
