@@ -30,7 +30,7 @@ private const val REST_ANSWER = """{
 }"""
 
 class HistoryFindWireTest {
-    private fun wire(text: String) = HistorySearch.wire(JSONObject(text))
+    private fun wire(text: String) = PastSearch.wire(JSONObject(text))
 
     @Test fun realAnswer() {
         val th = wire(REST_ANSWER)
@@ -128,7 +128,7 @@ class HistoryFindWireTest {
 class HistoryFindMarksTest {
     private val s = "abcdefghij" // length 10
 
-    private fun m(snippet: String, vararg p: Pair<Int, Int>) = HistorySearch.marks(snippet, p.toList())
+    private fun m(snippet: String, vararg p: Pair<Int, Int>) = PastSearch.marks(snippet, p.toList())
 
     @Test fun inOrder() {
         assertEquals(listOf(0 until 2, 4 until 6), m(s, 0 to 2, 4 to 6))
