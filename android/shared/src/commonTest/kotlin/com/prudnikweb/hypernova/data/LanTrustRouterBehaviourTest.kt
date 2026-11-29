@@ -44,18 +44,18 @@ import java.util.concurrent.locks.LockSupport
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LanTrustRouterBehaviourTest {
     @Before
-    fun clearLog() = ConnLog.clear()
+    fun clearLog() = DialLog.clear()
 
     private fun refusedBase() = "http://127.0.0.1:${closedPort()}"
 
-    private fun networkLines() = logOf(ConnKind.Network).map { it.text!! }
+    private fun networkLines() = logOf(DialKind.Net).map { it.content!! }
 
     /** A router on a [StandardTestDispatcher] that only the test pumps; virtual time moves only on purpose. */
-    private class Virtual(val pairing: Pairing, val net: FakeNet = FakeNet(), val id: DeviceIdentity? = null) {
+    private class Virtual(val pairing: Enrolment, val net: FakeNet = FakeNet(), val id: PhoneKeys? = null) {
         val scheduler = TestCoroutineScheduler()
         val scope = CoroutineScope(StandardTestDispatcher(scheduler) + SupervisorJob())
-        val routes = CopyOnWriteArrayList<NetRoute>()
-        val router = LanRouter(net, Ticks { scheduler.currentTime }, scope, pairing, { id }) { routes += it }
+        val routes = CopyOnWriteArrayList<HttpLane>()
+        val router = LocalNetLanes(net, Ticks { scheduler.currentTime }, scope, pairing, { id }) { routes += it }
 
         /** Runs what is due now until [cond] holds (real sockets and IO work on other threads meanwhile). */
         fun until(what: String, cond: () -> Boolean) {
@@ -77,7 +77,7 @@ class LanTrustRouterBehaviourTest {
         }
 
         fun close() {
-            router.close()
+            router.shut()
             scope.cancel()
         }
     }
@@ -91,19 +91,19 @@ class LanTrustRouterBehaviourTest {
         val rig = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
         try {
             rig.start()
-            assertEquals(RouteKind.Local, rig.nextRoute().kind)
+            assertEquals(LaneKind.Near, rig.nextRoute().category)
             rig.waitIdle()
             rig.published.clear()
-            rig.on { failed(RouteKind.Remote) } // whichever kind is named, Local is left
-            val r = rig.router.route
-            assertEquals(RouteKind.Remote, r.kind)
-            assertEquals(rig.pairing.baseUrl, r.base)
-            assertSame(Net.client, r.client)
-            assertNull(r.fingerprint)
-            assertNull(r.identity)
-            assertSame(r, ActiveRoutes.route(rig.pairing.baseUrl))
+            rig.on { broke(LaneKind.Far) } // whichever kind is named, Local is left
+            val r = rig.router.lane
+            assertEquals(LaneKind.Far, r.category)
+            assertEquals(rig.pairing.address, r.root)
+            assertSame(Http.plain, r.http)
+            assertNull(r.certHash)
+            assertNull(r.keys)
+            assertSame(r, OpenLanes.lane(rig.pairing.address))
             assertTrue("no onRoute", rig.published.isEmpty())
-            assertTrue(logOf(ConnKind.Wait).isEmpty()) // the first failure is a hiccup: no hold, no words
+            assertTrue(logOf(DialKind.Pause).isEmpty()) // the first failure is a hiccup: no hold, no words
         } finally {
             closeAll(rig, s)
         }
@@ -117,19 +117,19 @@ class LanTrustRouterBehaviourTest {
         try {
             rig.start()
             rig.nextRoute()
-            waitFor("Local") { rig.router.report?.winner == RouteKind.Local }
+            waitFor("Local") { rig.router.findings?.pick == LaneKind.Near }
             rig.waitIdle()
-            val before = rig.router.report
-            val r1 = rig.router.route
+            val before = rig.router.findings
+            val r1 = rig.router.lane
             rig.published.clear()
-            rig.on { recheck("once more") }
+            rig.on { retest("once more") }
             waitFor("the second round's decision") {
-                val r = rig.router.report
-                r !== before && r?.winner == RouteKind.Local && networkLines().contains("once more: Wi-Fi")
+                val r = rig.router.findings
+                r !== before && r?.pick == LaneKind.Near && networkLines().contains("once more: Wi-Fi")
             }
             rig.on { } // whatever that decision queued on the main thread has run
-            assertSame(r1, rig.router.route)
-            assertSame(r1.client, rig.router.route.client)
+            assertSame(r1, rig.router.lane)
+            assertSame(r1.http, rig.router.lane.http)
             assertTrue("no onRoute", rig.published.isEmpty())
         } finally {
             closeAll(rig, s)
@@ -145,18 +145,18 @@ class LanTrustRouterBehaviourTest {
         val v = Virtual(pairing(base, null, 47391))
         val other = Virtual(pairing(base, null, 47391))
         try {
-            v.router.start()
-            assertSame(v.router.route, ActiveRoutes.route(base)) // registered once start() returns
-            ActiveRoutes.register(base, other.router)
-            v.router.start() // does nothing: in particular, doesn't register again over the other one
-            assertSame(other.router.route, ActiveRoutes.route(base))
-            v.until("the first round") { v.router.report != null }
+            v.router.begin()
+            assertSame(v.router.lane, OpenLanes.lane(base)) // registered once start() returns
+            OpenLanes.enlist(base, other.router)
+            v.router.begin() // does nothing: in particular, doesn't register again over the other one
+            assertSame(other.router.lane, OpenLanes.lane(base))
+            v.until("the first round") { v.router.findings != null }
             v.settleBriefly()
             assertEquals(1, v.net.watchCalls.get())
             assertEquals(listOf("network is Wi-Fi: Wi-Fi"), networkLines())
-            assertEquals(1, logOf(ConnKind.Route).size)
+            assertEquals(1, logOf(DialKind.Lane).size)
         } finally {
-            ActiveRoutes.unregister(base, other.router)
+            OpenLanes.delist(base, other.router)
             v.close()
             other.close()
         }
@@ -172,28 +172,28 @@ class LanTrustRouterBehaviourTest {
         val t = Thread {
             out.set(
                 try {
-                    runBlocking { withTimeout(30_000) { v.router.prepare("waiting") } }
+                    runBlocking { withTimeout(30_000) { v.router.ready("waiting") } }
                 } catch (e: Throwable) {
                     e
                 },
             )
         }.apply { isDaemon = true }
         try {
-            v.router.start()
+            v.router.begin()
             v.until("the probe to reach the listener") { s.requests.isNotEmpty() }
             t.start()
             v.until("prepare to wait") { t.state == Thread.State.WAITING || t.state == Thread.State.TIMED_WAITING }
             v.settleBriefly()
             assertTrue(t.isAlive)
-            v.router.close()
+            v.router.shut()
             v.until("prepare to end") { !t.isAlive }
             assertTrue(out.get().toString(), out.get() is CancellationException)
             gate.countDown()
             v.settleBriefly()
-            assertNull(v.router.report)
-            assertEquals(RouteKind.Remote, v.router.kind)
+            assertNull(v.router.findings)
+            assertEquals(LaneKind.Far, v.router.category)
             assertTrue(v.routes.isEmpty())
-            assertTrue(logOf(ConnKind.Route).isEmpty())
+            assertTrue(logOf(DialKind.Lane).isEmpty())
         } finally {
             gate.countDown()
             v.close()
@@ -210,39 +210,39 @@ class LanTrustRouterBehaviourTest {
         val both = Rig(pairing("https://127.0.0.1:47392", null, 47392))
         try {
             val rep = both.startAndSettle()
-            assertEquals(listOf(RouteKind.Local, RouteKind.Remote), rep.tries.map { it.route })
-            assertEquals(listOf(ConnResult.Skipped, ConnResult.Skipped), rep.tries.map { it.result })
+            assertEquals(listOf(LaneKind.Near, LaneKind.Far), rep.attempts.map { it.lane })
+            assertEquals(listOf(DialResult.Passed, DialResult.Passed), rep.attempts.map { it.outcome })
         } finally {
             both.close()
         }
         // The base URL skipped (it is the listener) and Local answering: the skip comes first.
-        ConnLog.clear()
+        DialLog.clear()
         val a = serverCert()
         val s = TlsServer(a)
         val listener = Rig(pairing(s.base, fp(a), s.port), identity = identity())
         try {
             val rep = listener.startAndSettle()
-            assertEquals(listOf(RouteKind.Remote to ConnResult.Skipped, RouteKind.Local to ConnResult.Ok), rep.tries.map { it.route to it.result })
+            assertEquals(listOf(LaneKind.Far to DialResult.Passed, LaneKind.Near to DialResult.Fine), rep.attempts.map { it.lane to it.outcome })
         } finally {
             closeAll(listener, s)
         }
         // Local skipped (no address) and the base URL answering.
-        ConnLog.clear()
+        DialLog.clear()
         val base = PlainServer()
         val noAddress = Rig(pairing(base.base, fp(a), closedPort(), addresses = emptyList()))
         try {
             val rep = noAddress.startAndSettle()
-            assertEquals(listOf(RouteKind.Local to ConnResult.Skipped, RouteKind.Remote to ConnResult.Ok), rep.tries.map { it.route to it.result })
-            assertEquals("no local address known", rep.tries.first().why)
+            assertEquals(listOf(LaneKind.Near to DialResult.Passed, LaneKind.Far to DialResult.Fine), rep.attempts.map { it.lane to it.outcome })
+            assertEquals("no local address known", rep.attempts.first().because)
         } finally {
             closeAll(noAddress, base)
         }
     }
 
     /** Waits (on a server's own thread) until the log has a probe line of [route], at most 20 s. */
-    private fun awaitProbeLine(route: RouteKind) {
+    private fun awaitProbeLine(route: LaneKind) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (log().none { it.kind == ConnKind.Probe && it.route == route && it.result != ConnResult.Skipped } && System.nanoTime() < end) {
+        while (log().none { it.category == DialKind.Ping && it.lane == route && it.outcome != DialResult.Passed } && System.nanoTime() < end) {
             LockSupport.parkNanos(2_000_000)
         }
     }
@@ -250,26 +250,26 @@ class LanTrustRouterBehaviourTest {
     @Test
     fun theReportsTries_inTheOrderTheyFinished() {
         // Local refused at once; the base URL answers 500 only once Local's probe is in the log.
-        val base = PlainServer(respond = { awaitProbeLine(RouteKind.Local); MockResponse().setResponseCode(500) })
+        val base = PlainServer(respond = { awaitProbeLine(LaneKind.Near); MockResponse().setResponseCode(500) })
         val first = Rig(pairing(base.base, fp(serverCert()), closedPort()))
         try {
             val rep = first.startAndSettle()
-            assertNull(rep.winner)
-            assertEquals(listOf(RouteKind.Local to ConnResult.Refused, RouteKind.Remote to ConnResult.Http), rep.tries.map { it.route to it.result })
-            assertEquals("HTTP 500", rep.tries[1].why)
+            assertNull(rep.pick)
+            assertEquals(listOf(LaneKind.Near to DialResult.Rejected, LaneKind.Far to DialResult.BadHttp), rep.attempts.map { it.lane to it.outcome })
+            assertEquals("HTTP 500", rep.attempts[1].because)
         } finally {
             closeAll(first, base)
         }
         // The base URL refused at once; the pinned listener answers 500 only once the base URL's probe is in the log.
-        ConnLog.clear()
+        DialLog.clear()
         val a = serverCert()
-        val s = TlsServer(a, respond = { awaitProbeLine(RouteKind.Remote); MockResponse().setResponseCode(500) })
+        val s = TlsServer(a, respond = { awaitProbeLine(LaneKind.Far); MockResponse().setResponseCode(500) })
         val second = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
         try {
             val rep = second.startAndSettle()
-            assertNull(rep.winner)
-            assertEquals(listOf(RouteKind.Remote to ConnResult.Refused, RouteKind.Local to ConnResult.Http), rep.tries.map { it.route to it.result })
-            assertEquals("127.0.0.1:${s.port}", rep.tries[1].target)
+            assertNull(rep.pick)
+            assertEquals(listOf(LaneKind.Far to DialResult.Rejected, LaneKind.Near to DialResult.BadHttp), rep.attempts.map { it.lane to it.outcome })
+            assertEquals("127.0.0.1:${s.port}", rep.attempts[1].aim)
         } finally {
             closeAll(second, s)
         }
@@ -284,23 +284,23 @@ class LanTrustRouterBehaviourTest {
         // Near: were the schedule consulted, a re-check would be due at the very first tick.
         val v = Virtual(pairing(refusedBase(), fp(a), s.port), net = FakeNet(subnets = listOf("127.0.0.9" to 8)), id = identity())
         try {
-            v.router.start()
-            v.until("Local") { v.router.kind == RouteKind.Local && v.router.report != null }
+            v.router.begin()
+            v.until("Local") { v.router.category == LaneKind.Near && v.router.findings != null }
             v.settleBriefly()
             val lines = networkLines()
             val requests = s.requests.size
             repeat(10) { // five minutes of ticks
-                v.scheduler.advanceTimeBy(RoutePolicy.TICK_MS)
+                v.scheduler.advanceTimeBy(LaneRules.BEAT_MS)
                 v.settleBriefly()
             }
             assertEquals(0, v.net.activeCalls.get()) // nothing looked at
             assertEquals(lines, networkLines()) // no round
             assertEquals(requests, s.requests.size)
-            assertEquals(RouteKind.Local, v.router.kind)
+            assertEquals(LaneKind.Near, v.router.category)
             // The control: off Local, the next tick looks and, near, looks for Local again at once.
-            v.router.failed(RouteKind.Local)
-            assertEquals(RouteKind.Remote, v.router.kind)
-            v.scheduler.advanceTimeBy(RoutePolicy.TICK_MS)
+            v.router.broke(LaneKind.Near)
+            assertEquals(LaneKind.Far, v.router.category)
+            v.scheduler.advanceTimeBy(LaneRules.BEAT_MS)
             v.until("the near re-check") {
                 networkLines().contains("looking for Local again (same subnet as the Mac): Wi-Fi, same subnet as the Mac")
             }
@@ -315,10 +315,10 @@ class LanTrustRouterBehaviourTest {
     fun theScheduleStartsAfreshAtEachNetworkReport_underVirtualTime() {
         val v = Virtual(pairing("https://127.0.0.1:47393", null, 47393))
         try {
-            v.router.start()
-            v.until("the first round") { v.router.report != null }
+            v.router.begin()
+            v.until("the first round") { v.router.findings != null }
             for (tick in 1..3) { // 30, 60, 90 s
-                v.scheduler.advanceTimeBy(RoutePolicy.TICK_MS)
+                v.scheduler.advanceTimeBy(LaneRules.BEAT_MS)
                 v.until("tick $tick") { v.net.activeCalls.get() >= tick }
             }
             v.settleBriefly()
@@ -326,12 +326,12 @@ class LanTrustRouterBehaviourTest {
             v.until("its round") { networkLines().contains("network changed: Wi-Fi") }
             v.settleBriefly()
             for (tick in 4..6) { // 120 s (the old schedule's due time), 150, 180 s
-                v.scheduler.advanceTimeBy(RoutePolicy.TICK_MS)
+                v.scheduler.advanceTimeBy(LaneRules.BEAT_MS)
                 v.until("tick $tick") { v.net.activeCalls.get() >= tick }
                 v.settleBriefly()
                 assertTrue(networkLines().none { it.startsWith("periodic re-check") })
             }
-            v.scheduler.advanceTimeBy(RoutePolicy.TICK_MS) // 210 s: two minutes after the report
+            v.scheduler.advanceTimeBy(LaneRules.BEAT_MS) // 210 s: two minutes after the report
             v.until("the periodic re-check") { networkLines().contains("periodic re-check: Wi-Fi") }
         } finally {
             v.close()
@@ -345,26 +345,26 @@ class LanTrustRouterBehaviourTest {
         val base = PlainServer(respond = { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) })
         val v = Virtual(pairing(base.base, null, closedPort())) // no pin: only the base URL is tried
         try {
-            v.router.start()
+            v.router.begin()
             v.until("the base URL's probe") { base.requests.isNotEmpty() }
             v.settleBriefly()
-            assertNull(v.router.report)
-            v.scheduler.advanceTimeBy(RoutePolicy.BASE_PROBE_MS)
-            v.until("the decision") { v.router.report != null }
-            val rep = v.router.report!!
-            assertNull(rep.winner)
-            val t = rep.of(RouteKind.Remote)!!
-            assertEquals(ConnResult.Timeout, t.result)
-            assertEquals("no answer in 8s", t.why)
-            assertEquals(RoutePolicy.BASE_PROBE_MS, t.ms)
-            assertEquals("127.0.0.1:${base.port}", t.target)
-            val line = logOf(ConnKind.Probe).single { it.route == RouteKind.Remote }
-            assertEquals(ConnResult.Timeout, line.result)
-            assertEquals("the base URL as it is: no answer in 8s", line.text)
-            assertEquals(RoutePolicy.BASE_PROBE_MS, line.ms)
+            assertNull(v.router.findings)
+            v.scheduler.advanceTimeBy(LaneRules.LANE_PING_MS)
+            v.until("the decision") { v.router.findings != null }
+            val rep = v.router.findings!!
+            assertNull(rep.pick)
+            val t = rep.forLane(LaneKind.Far)!!
+            assertEquals(DialResult.TooSlow, t.outcome)
+            assertEquals("no answer in 8s", t.because)
+            assertEquals(LaneRules.LANE_PING_MS, t.timeSpent)
+            assertEquals("127.0.0.1:${base.port}", t.aim)
+            val line = logOf(DialKind.Ping).single { it.lane == LaneKind.Far }
+            assertEquals(DialResult.TooSlow, line.outcome)
+            assertEquals("the base URL as it is: no answer in 8s", line.content)
+            assertEquals(LaneRules.LANE_PING_MS, line.elapsed)
             assertEquals(
                 "nothing answered: Local not tried (no certificate pin from the Mac yet), base URL no answer; the base URL is the fallback",
-                logOf(ConnKind.Route).single().text,
+                logOf(DialKind.Lane).single().content,
             )
         } finally {
             v.close()

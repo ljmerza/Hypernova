@@ -26,7 +26,7 @@ import org.junit.Test
  */
 class LanTrustProbeProtocolTest {
     @Before
-    fun clearLog() = ConnLog.clear()
+    fun clearLog() = DialLog.clear()
 
     private fun refusedBase() = "http://127.0.0.1:${closedPort()}"
 
@@ -53,9 +53,9 @@ class LanTrustProbeProtocolTest {
         val rig = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
         try {
             rig.start()
-            waitFor("Local") { rig.router.kind == RouteKind.Local }
-            assertEquals(RouteKind.Local, rig.router.report!!.winner)
-            assertEquals(ConnResult.Ok, rig.router.report!!.of(RouteKind.Local)!!.result)
+            waitFor("Local") { rig.router.category == LaneKind.Near }
+            assertEquals(LaneKind.Near, rig.router.findings!!.pick)
+            assertEquals(DialResult.Fine, rig.router.findings!!.forLane(LaneKind.Near)!!.outcome)
             assertEquals("/api/health", s.requests.first().path)
             assertTrue(s.requests.none { it.path == "/v1/health" })
             assertProbeRequests(s.requests)
@@ -68,15 +68,15 @@ class LanTrustProbeProtocolTest {
     fun anOlderListener_401or404OnTheNewCheck_200OnTheOld_wins_withBothRequestsInOrder() {
         val a = serverCert()
         for (refusal in listOf(401, 404)) {
-            ConnLog.clear()
+            DialLog.clear()
             val s = TlsServer(a, respond = { if (it.path == "/v1/health") status(200) else status(refusal) })
             val rig = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
             try {
                 rig.start()
-                waitFor("Local after $refusal") { rig.router.kind == RouteKind.Local }
-                val t = rig.router.report!!.of(RouteKind.Local)!!
-                assertEquals(ConnResult.Ok, t.result)
-                assertNull(t.why)
+                waitFor("Local after $refusal") { rig.router.category == LaneKind.Near }
+                val t = rig.router.findings!!.forLane(LaneKind.Near)!!
+                assertEquals(DialResult.Fine, t.outcome)
+                assertNull(t.because)
                 assertEquals(listOf("/api/health", "/v1/health"), s.requests.take(2).map { it.path })
                 assertProbeRequests(s.requests)
             } finally {
@@ -92,13 +92,13 @@ class LanTrustProbeProtocolTest {
         val rig = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
         try {
             rig.start()
-            waitFor("Local's verdict") { rig.router.report?.of(RouteKind.Local) != null }
-            val rep = rig.router.report!!
-            val t = rep.of(RouteKind.Local)!!
-            assertEquals(ConnResult.Http, t.result)
-            assertEquals("HTTP 401", t.why)
-            assertNull(rep.winner)
-            assertEquals(RouteKind.Remote, rig.router.kind)
+            waitFor("Local's verdict") { rig.router.findings?.forLane(LaneKind.Near) != null }
+            val rep = rig.router.findings!!
+            val t = rep.forLane(LaneKind.Near)!!
+            assertEquals(DialResult.BadHttp, t.outcome)
+            assertEquals("HTTP 401", t.because)
+            assertNull(rep.pick)
+            assertEquals(LaneKind.Far, rig.router.category)
             assertEquals(listOf("/api/health", "/v1/health"), s.requests.take(2).map { it.path })
             assertProbeRequests(s.requests)
         } finally {
@@ -113,10 +113,10 @@ class LanTrustProbeProtocolTest {
         val rig = Rig(pairing(stored, null, closedPort())) // no pin: Local is skipped
         try {
             rig.start()
-            waitFor("the base URL") { rig.router.report?.winner == RouteKind.Remote }
-            assertEquals(ConnResult.Ok, rig.router.report!!.of(RouteKind.Remote)!!.result)
+            waitFor("the base URL") { rig.router.findings?.pick == LaneKind.Far }
+            assertEquals(DialResult.Fine, rig.router.findings!!.forLane(LaneKind.Far)!!.outcome)
             assertEquals(listOf("/lantrust/api/health", "/lantrust/v1/health"), base.requests.take(2).map { it.path })
-            assertEquals(stored, rig.router.route.base) // the route is still the base URL exactly as stored
+            assertEquals(stored, rig.router.lane.root) // the route is still the base URL exactly as stored
             assertProbeRequests(base.requests)
         } finally {
             closeAll(rig, base)
@@ -135,11 +135,11 @@ class LanTrustProbeProtocolTest {
         val rig = Rig(pairing(refusedBase(), fp(a), s.port), identity = identity())
         try {
             rig.start()
-            waitFor("Local's verdict") { rig.router.report?.of(RouteKind.Local) != null }
-            val t = rig.router.report!!.of(RouteKind.Local)!!
-            assertEquals(ConnResult.Http, t.result)
-            assertEquals("HTTP 403", t.why)
-            assertEquals(RouteKind.Remote, rig.router.kind)
+            waitFor("Local's verdict") { rig.router.findings?.forLane(LaneKind.Near) != null }
+            val t = rig.router.findings!!.forLane(LaneKind.Near)!!
+            assertEquals(DialResult.BadHttp, t.outcome)
+            assertEquals("HTTP 403", t.because)
+            assertEquals(LaneKind.Far, rig.router.category)
             assertTrue(s.requests.all { it.path == "/api/health" })
             assertProbeRequests(s.requests)
         } finally {

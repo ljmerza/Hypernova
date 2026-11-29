@@ -49,12 +49,12 @@ internal object LanTrustKit {
         return b.build()
     }
 
-    fun fp(c: HeldCertificate): String = Pin.fingerprint(c.certificate)
+    fun fp(c: HeldCertificate): String = Anchor.certHash(c.certificate)
 
-    fun identity(name: String = "lantrust-device"): DeviceIdentity {
+    fun identity(name: String = "lantrust-device"): PhoneKeys {
         val ca = HeldCertificate.Builder().commonName("lantrust-device-ca").certificateAuthority(0).build()
         val leaf = HeldCertificate.Builder().commonName(name).signedBy(ca).build()
-        return DeviceIdentity(arrayOf(leaf.certificate, ca.certificate), leaf.keyPair.private)
+        return PhoneKeys(arrayOf(leaf.certificate, ca.certificate), leaf.keyPair.private)
     }
 
     // ---- servers --------------------------------------------------------------------------------
@@ -186,7 +186,7 @@ internal object LanTrustKit {
 
     /** A stand-in network: never the machine's real interfaces. */
     class FakeNet(
-        @Volatile var kind: NetKind = NetKind.Wifi,
+        @Volatile var kind: Carrier = Carrier.Wireless,
         @Volatile var words: String = WIFI_WORDS,
         @Volatile var subnets: List<Pair<String, Int>> = emptyList(),
         @Volatile var gateways: List<String> = emptyList(),
@@ -201,8 +201,8 @@ internal object LanTrustKit {
         val stopped = AtomicBoolean()
         @Volatile var report: ((String) -> Unit)? = null
 
-        override fun hasNetwork() = kind != NetKind.None
-        override fun kind(): NetKind {
+        override fun hasNetwork() = kind != Carrier.Offline
+        override fun kind(): Carrier {
             kindCalls.incrementAndGet()
             if (broken) throw IllegalStateException("lantrust watcher broke")
             return kind
@@ -251,36 +251,36 @@ internal object LanTrustKit {
         port: Int,
         addresses: List<String> = listOf("127.0.0.1"),
         token: String = TOKEN,
-    ) = Pairing(
-        baseUrl = base, token = token, macName = "LanTrust Mac", macId = "lantrust-mac", deviceId = "lantrust-device",
-        fingerprint = fingerprint, lanAddresses = addresses, lanPort = port,
+    ) = Enrolment(
+        address = base, secret = token, computerName = "LanTrust Mac", computerId = "lantrust-mac", phoneId = "lantrust-device",
+        certHash = fingerprint, localnetAddresses = addresses, localnetPort = port,
     )
 
     /** A router on its own main thread, with a stand-in network and clock; collects every `onRoute`. */
     class Rig(
-        val pairing: Pairing,
+        val pairing: Enrolment,
         val net: FakeNet = FakeNet(),
-        @Volatile var identity: DeviceIdentity? = null,
+        @Volatile var identity: PhoneKeys? = null,
         val clock: Clock = Clock(),
     ) : Closeable {
         val main = Main()
-        val published = LinkedBlockingQueue<NetRoute>()
-        val router = LanRouter(net, clock, main.scope, pairing, { identity }) { published.add(it) }
+        val published = LinkedBlockingQueue<HttpLane>()
+        val router = LocalNetLanes(net, clock, main.scope, pairing, { identity }) { published.add(it) }
 
-        fun start() = main.on { router.start() }
+        fun start() = main.on { router.begin() }
 
-        fun <T> on(block: LanRouter.() -> T): T = main.on { router.block() }
+        fun <T> on(block: LocalNetLanes.() -> T): T = main.on { router.block() }
 
-        fun prepare(reason: String = "lantrust prepare"): RouteReport =
-            runBlocking { withTimeout(30_000) { router.prepare(reason) } }
+        fun prepare(reason: String = "lantrust prepare"): LaneReport =
+            runBlocking { withTimeout(30_000) { router.ready(reason) } }
 
-        fun nextRoute(): NetRoute = published.poll(20, TimeUnit.SECONDS) ?: run { fail("no onRoute"); throw AssertionError() }
+        fun nextRoute(): HttpLane = published.poll(20, TimeUnit.SECONDS) ?: run { fail("no onRoute"); throw AssertionError() }
 
         /** Starts the router and waits for the first round to decide. */
-        fun startAndSettle(): RouteReport {
+        fun startAndSettle(): LaneReport {
             start()
-            waitFor("the first decision") { router.report != null }
-            return router.report!!
+            waitFor("the first decision") { router.findings != null }
+            return router.findings!!
         }
 
         /**
@@ -290,13 +290,13 @@ internal object LanTrustKit {
          */
         fun waitIdle() = waitFor("the router to be idle") {
             val l = log()
-            val lastNet = l.indexOfLast { it.kind == ConnKind.Network }
-            lastNet >= 0 && l.drop(lastNet + 1).any { it.kind == ConnKind.Route }
+            val lastNet = l.indexOfLast { it.category == DialKind.Net }
+            lastNet >= 0 && l.drop(lastNet + 1).any { it.category == DialKind.Lane }
         }
 
         override fun close() {
             try {
-                main.on { router.close() }
+                main.on { router.shut() }
             } finally {
                 main.close()
             }
@@ -311,9 +311,9 @@ internal object LanTrustKit {
         }
     }
 
-    fun log(): List<ConnEntry> = ConnLog.entries().reversed() // oldest first
+    fun log(): List<DialEntry> = DialLog.entries().reversed() // oldest first
 
-    fun logOf(kind: ConnKind): List<ConnEntry> = log().filter { it.kind == kind }
+    fun logOf(kind: DialKind): List<DialEntry> = log().filter { it.category == kind }
 
     /** Closes everything given, even when one throws. */
     fun closeAll(vararg cs: Closeable?) {
