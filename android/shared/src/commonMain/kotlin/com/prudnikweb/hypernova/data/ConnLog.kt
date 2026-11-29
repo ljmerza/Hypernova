@@ -15,55 +15,98 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class ConnKind { Network, Probe, Route, Link, Socket, Wait, Mac }
+enum class DialKind { Net, Ping, Lane, Reach, Live, Pause, Computer }
 
-enum class ConnResult {
-    Ok, Refused, Timeout, Unreachable, NoName, PinWrong, PinExpired, Tls, Http, Closed, Failed, Skipped, Info;
+enum class DialResult {
+    Fine, Rejected, TooSlow, NoRoute, NoDns, AnchorWrong, AnchorStale, BadTls, BadHttp, Shut, Broke, Passed, Note;
 
-    val ok: Boolean get() = this == Ok
+    val fine: Boolean get() = this == Fine
 
     /** A verdict that the route doesn't work now. */
-    val failed: Boolean get() = this != Ok && this != Skipped && this != Info
+    val broke: Boolean get() = this != Fine && this != Passed && this != Note
 }
 
 @Immutable
-data class ConnEntry(
-    val at: Long,
-    val kind: ConnKind,
-    val result: ConnResult = ConnResult.Info,
-    val route: RouteKind? = null,
-    val target: String? = null,
-    val text: String? = null,
-    val ms: Long? = null,
+data class DialEntry(
+    val moment: Long,
+    val category: DialKind,
+    val outcome: DialResult = DialResult.Note,
+    val lane: LaneKind? = null,
+    val aim: String? = null,
+    val content: String? = null,
+    val elapsed: Long? = null,
 )
 
+/**
+ * The words the log stores (`k`, `r`, `rt`) and shows (in lower case) for each entry: the entries' names before
+ * Change 4, kept as data so a log written before the rename still reads and the lines read as before.
+ */
+internal object DialWords {
+    fun of(k: DialKind): String = when (k) {
+        DialKind.Net -> "Network"
+        DialKind.Ping -> "Probe"
+        DialKind.Lane -> "Route"
+        DialKind.Reach -> "Link"
+        DialKind.Live -> "Socket"
+        DialKind.Pause -> "Wait"
+        DialKind.Computer -> "Mac"
+    }
+
+    fun of(r: DialResult): String = when (r) {
+        DialResult.Fine -> "Ok"
+        DialResult.Rejected -> "Refused"
+        DialResult.TooSlow -> "Timeout"
+        DialResult.NoRoute -> "Unreachable"
+        DialResult.NoDns -> "NoName"
+        DialResult.AnchorWrong -> "PinWrong"
+        DialResult.AnchorStale -> "PinExpired"
+        DialResult.BadTls -> "Tls"
+        DialResult.BadHttp -> "Http"
+        DialResult.Shut -> "Closed"
+        DialResult.Broke -> "Failed"
+        DialResult.Passed -> "Skipped"
+        DialResult.Note -> "Info"
+    }
+
+    fun of(r: LaneKind): String = when (r) {
+        LaneKind.Near -> "Local"
+        LaneKind.Far -> "Remote"
+    }
+
+    fun kind(word: String?): DialKind? = DialKind.entries.firstOrNull { of(it) == word }
+
+    fun result(word: String?): DialResult? = DialResult.entries.firstOrNull { of(it) == word }
+
+    fun lane(word: String?): LaneKind? = LaneKind.entries.firstOrNull { of(it) == word }
+}
+
 /** The newest [capacity] entries, oldest first inside; safe from any thread. */
-class ConnRing(private val capacity: Int) {
-    private val items = ArrayDeque<ConnEntry>()
+class DialRing(private val capacity: Int) {
+    private val items = ArrayDeque<DialEntry>()
     private val lock = Any()
 
-    fun add(e: ConnEntry) = synchronized(lock) {
+    fun put(e: DialEntry) = synchronized(lock) {
         items.addLast(e)
         trim()
     }
 
     /** Older entries in front: only those no later than the oldest one here (all, when empty), in their order. */
-    fun prepend(older: List<ConnEntry>) = synchronized(lock) {
-        val first = items.firstOrNull()?.at
-        val keep = if (first == null) older else older.filter { it.at <= first }
+    fun putOlder(older: List<DialEntry>) = synchronized(lock) {
+        val first = items.firstOrNull()?.moment
+        val keep = if (first == null) older else older.filter { it.moment <= first }
         items.addAll(0, keep)
         trim()
     }
 
-    fun newestFirst(): List<ConnEntry> = synchronized(lock) { items.reversed() }
+    fun latestFirst(): List<DialEntry> = synchronized(lock) { items.reversed() }
 
-    fun last(n: Int): List<ConnEntry> = synchronized(lock) {
+    fun tail(n: Int): List<DialEntry> = synchronized(lock) {
         if (n <= 0) emptyList() else items.toList().takeLast(n)
     }
 
-    fun clear() = synchronized(lock) { items.clear() }
+    fun wipe() = synchronized(lock) { items.clear() }
 
-    val size: Int get() = synchronized(lock) { items.size }
+    val length: Int get() = synchronized(lock) { items.size }
 
     private fun trim() {
         val cap = capacity.coerceAtLeast(0)
@@ -72,8 +115,8 @@ class ConnRing(private val capacity: Int) {
 }
 
 /** Rule 14: what may be kept of a phrase or a target. */
-object ConnScrub {
-    const val MAX = 200
+object DialScrub {
+    const val LIMIT = 200
 
     private const val CUT = "…"
     private val URL = Regex("[A-Za-z][A-Za-z0-9+.-]*://\\S*")
@@ -83,7 +126,7 @@ object ConnScrub {
     private val LONG_RUN = Regex("[A-Za-z0-9_+/=-]{32,}")
     private val SPACES = Regex("[\\s\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+")
 
-    fun text(s: String?): String? {
+    fun clean(s: String?): String? {
         if (s == null) return null
         var t = URL.replace(s) { m -> hostPortAsWritten(m.value) }
         t = AUTH.replace(t) { m -> "${m.groupValues[1]} $CUT" }
@@ -93,17 +136,17 @@ object ConnScrub {
         // Control characters are breaks too: an entry is one line.
         t = buildString(t.length) { for (c in t) append(if (Character.isISOControl(c)) ' ' else c) }
         t = SPACES.replace(t, " ").trim()
-        return t.take(MAX).ifEmpty { null }
+        return t.take(LIMIT).ifEmpty { null }
     }
 
     /** `host:port` of a base URL, the scheme's default port filled in; null for something that isn't one. */
-    fun hostPort(base: String?): String? {
-        val o = RoutePolicy.originOf(base ?: return null) ?: return null
-        val host = if (o.host.contains(':')) "[${o.host}]" else o.host
-        return if (o.port >= 0) "$host:${o.port}" else host
+    fun where(base: String?): String? {
+        val o = LaneRules.siteOf(base ?: return null) ?: return null
+        val host = if (o.hostname.contains(':')) "[${o.hostname}]" else o.hostname
+        return if (o.listenOn >= 0) "$host:${o.listenOn}" else host
     }
 
-    fun entry(e: ConnEntry): ConnEntry = e.copy(target = text(e.target), text = text(e.text))
+    fun masked(e: DialEntry): DialEntry = e.copy(aim = clean(e.aim), content = clean(e.content))
 
     /** A URL's host and port as written: nothing up to an `@`, nothing from the first `/`, `?` or `#` on. */
     private fun hostPortAsWritten(url: String): String {
@@ -115,8 +158,8 @@ object ConnScrub {
 }
 
 /** The log as text. */
-object ConnText {
-    fun ago(now: Long, at: Long): String {
+object DialText {
+    fun since(now: Long, at: Long): String {
         val s = Math.floorDiv(now - at, 1000L).coerceAtLeast(0)
         return when {
             s < 5 -> "now"
@@ -127,73 +170,73 @@ object ConnText {
         }
     }
 
-    fun routeName(r: RouteKind?): String = when (r) {
-        RouteKind.Local -> "local"
-        RouteKind.Remote -> "base-url"
+    fun laneName(r: LaneKind?): String = when (r) {
+        LaneKind.Near -> "local"
+        LaneKind.Far -> "base-url"
         null -> "-"
     }
 
-    fun line(e: ConnEntry, time: (Long) -> String = { clock(it) }): String {
+    fun row(e: DialEntry, time: (Long) -> String = { clock(it) }): String {
         val cols = arrayListOf(
-            time(e.at),
-            e.kind.name.lowercase(Locale.ROOT).padEnd(7),
-            routeName(e.route).padEnd(8),
-            e.result.name.lowercase(Locale.ROOT).padEnd(11),
+            time(e.moment),
+            DialWords.of(e.category).lowercase(Locale.ROOT).padEnd(7),
+            laneName(e.lane).padEnd(8),
+            DialWords.of(e.outcome).lowercase(Locale.ROOT).padEnd(11),
         )
-        e.target?.takeIf { it.isNotEmpty() }?.let { cols += it }
-        e.ms?.let { cols += "${it}ms" }
-        e.text?.takeIf { it.isNotEmpty() }?.let { cols += it }
+        e.aim?.takeIf { it.isNotEmpty() }?.let { cols += it }
+        e.elapsed?.let { cols += "${it}ms" }
+        e.content?.takeIf { it.isNotEmpty() }?.let { cols += it }
         return cols.joinToString("  ").trimEnd()
     }
 
-    fun said(e: ConnEntry): String {
-        val parts = arrayListOf(e.kind.name.lowercase(Locale.ROOT))
-        if (e.route != null) parts += routeName(e.route)
-        if (e.result != ConnResult.Info) parts += e.result.name.lowercase(Locale.ROOT)
-        e.target?.takeIf { it.isNotEmpty() }?.let { parts += it }
-        e.ms?.let { parts += "$it ms" }
-        e.text?.takeIf { it.isNotEmpty() }?.let { parts += it }
+    fun said(e: DialEntry): String {
+        val parts = arrayListOf(DialWords.of(e.category).lowercase(Locale.ROOT))
+        if (e.lane != null) parts += laneName(e.lane)
+        if (e.outcome != DialResult.Note) parts += DialWords.of(e.outcome).lowercase(Locale.ROOT)
+        e.aim?.takeIf { it.isNotEmpty() }?.let { parts += it }
+        e.elapsed?.let { parts += "$it ms" }
+        e.content?.takeIf { it.isNotEmpty() }?.let { parts += it }
         return parts.joinToString(", ")
     }
 
-    fun copy(entries: List<ConnEntry>, header: String, time: (Long) -> String = { clock(it) }): String {
+    fun clipboard(entries: List<DialEntry>, header: String, time: (Long) -> String = { clock(it) }): String {
         val sb = StringBuilder(header)
         if (header.isNotEmpty() && !header.endsWith('\n')) sb.append('\n')
-        for (e in entries.sortedBy { it.at }) sb.append(line(e, time)).append('\n')
+        for (e in entries.sortedBy { it.moment }) sb.append(row(e, time)).append('\n')
         return sb.toString()
     }
 
-    fun encode(e: ConnEntry): String {
+    fun pack(e: DialEntry): String {
         val o = JSONObject()
-            .put("at", e.at)
-            .put("k", e.kind.name)
-            .put("r", e.result.name)
-        e.route?.let { o.put("rt", it.name) }
-        e.target?.let { o.put("t", it) }
-        e.text?.let { o.put("x", it) }
-        e.ms?.let { o.put("ms", it) }
+            .put("at", e.moment)
+            .put("k", DialWords.of(e.category))
+            .put("r", DialWords.of(e.outcome))
+        e.lane?.let { o.put("rt", DialWords.of(it)) }
+        e.aim?.let { o.put("t", it) }
+        e.content?.let { o.put("x", it) }
+        e.elapsed?.let { o.put("ms", it) }
         return o.toString()
     }
 
-    fun decode(line: String): ConnEntry? {
+    fun unpack(line: String): DialEntry? {
         val o = try {
             JSONObject(line)
         } catch (e: Exception) {
             return null
         }
-        val at = o.long("at") ?: return null
-        val k = o.str("k")
-        val kind = ConnKind.entries.firstOrNull { it.name == k } ?: return null
-        val r = o.str("r")
-        val rt = o.str("rt")
-        return ConnEntry(
-            at = at,
-            kind = kind,
-            result = ConnResult.entries.firstOrNull { it.name == r } ?: ConnResult.Info,
-            route = RouteKind.entries.firstOrNull { it.name == rt },
-            target = o.str("t")?.takeIf { it.isNotEmpty() },
-            text = o.str("x")?.takeIf { it.isNotEmpty() },
-            ms = o.long("ms"),
+        val at = o.bigNumber("at") ?: return null
+        val k = o.text("k")
+        val kind = DialWords.kind(k) ?: return null
+        val r = o.text("r")
+        val rt = o.text("rt")
+        return DialEntry(
+            moment = at,
+            category = kind,
+            outcome = DialWords.result(r) ?: DialResult.Note,
+            lane = DialWords.lane(rt),
+            aim = o.text("t")?.takeIf { it.isNotEmpty() },
+            content = o.text("x")?.takeIf { it.isNotEmpty() },
+            elapsed = o.bigNumber("ms"),
         )
     }
 
@@ -202,41 +245,41 @@ object ConnText {
 }
 
 /** Single process-wide instance of the connection log; any thread may add to it. */
-object ConnLog {
+object DialLog {
     const val TAG = "HypernovaConn"
-    const val CAPACITY = 600
-    const val KEPT = 250
+    const val ROOM = 600
+    const val RETAINED = 250
 
     private val book = Book()
 
     /** Bumped on the main thread after new entries; Compose snapshot state, so a screen reading it redraws. */
-    val version: Int get() = book.version
+    val layoutNo: Int get() = book.version
 
-    fun init(filesDir: File, main: MainThread, log: Log) = book.init(filesDir, main, log)
+    fun open(filesDir: File, main: MainThread, log: Log) = book.init(filesDir, main, log)
 
-    fun add(e: ConnEntry) = book.add(e)
+    fun put(e: DialEntry) = book.add(e)
 
-    fun add(
-        kind: ConnKind,
-        result: ConnResult = ConnResult.Info,
-        route: RouteKind? = null,
+    fun put(
+        kind: DialKind,
+        result: DialResult = DialResult.Note,
+        route: LaneKind? = null,
         target: String? = null,
         text: String? = null,
         ms: Long? = null,
-    ) = book.add(ConnEntry(System.currentTimeMillis(), kind, result, route, target, text, ms))
+    ) = book.add(DialEntry(System.currentTimeMillis(), kind, result, route, target, text, ms))
 
     /** Newest first. */
-    fun entries(): List<ConnEntry> = book.entries()
+    fun entries(): List<DialEntry> = book.entries()
 
     /** Empties what's in memory, not the file. */
     fun clear() = book.clear()
 
     /**
-     * The log's workings, one per run: [ConnLog] holds the app's one; a test makes its own to see a new run read
+     * The log's workings, one per run: [DialLog] holds the app's one; a test makes its own to see a new run read
      * the file an earlier one wrote.
      */
     internal class Book(private val saveDelayMs: Long = SAVE_DELAY_MS) {
-        private val ring = ConnRing(CAPACITY)
+        private val ring = DialRing(ROOM)
         private val versionState = mutableIntStateOf(0)
         private val lock = Any()
         @Volatile private var main: MainThread? = null
@@ -266,17 +309,17 @@ object ConnLog {
             }
         }
 
-        fun add(e: ConnEntry) {
-            val s = ConnScrub.entry(e) // rule 14: before it is kept anywhere
-            ring.add(s)
+        fun add(e: DialEntry) {
+            val s = DialScrub.masked(e) // rule 14: before it is kept anywhere
+            ring.put(s)
             try {
-                log?.d(TAG, ConnText.line(s))
+                log?.d(TAG, DialText.row(s))
             } catch (x: Exception) {
                 // ignored: the developer's log is a nicety
             }
             if (DebugLog.on) {
                 try {
-                    DebugLog.put(if (s.result.failed) DebugLevel.W else DebugLevel.I, "conn", ConnText.said(s), null)
+                    DebugLog.put(if (s.outcome.broke) DebugLevel.W else DebugLevel.I, "conn", DialText.said(s), null)
                 } catch (x: Exception) {
                     // ignored likewise
                 }
@@ -285,10 +328,10 @@ object ConnLog {
             saveSoon()
         }
 
-        fun entries(): List<ConnEntry> = ring.newestFirst()
+        fun entries(): List<DialEntry> = ring.latestFirst()
 
         fun clear() {
-            ring.clear()
+            ring.wipe()
             bump()
         }
 
@@ -320,16 +363,16 @@ object ConnLog {
         private fun read(f: File) {
             val read = try {
                 if (f.isFile) {
-                    f.readLines(Charsets.UTF_8).mapNotNull { line -> ConnText.decode(line)?.let(ConnScrub::entry) }
+                    f.readLines(Charsets.UTF_8).mapNotNull { line -> DialText.unpack(line)?.let(DialScrub::masked) }
                 } else {
                     emptyList()
                 }
             } catch (x: Exception) {
                 emptyList()
             }
-            val before = ring.size
+            val before = ring.length
             if (read.isNotEmpty()) {
-                ring.prepend(read)
+                ring.putOlder(read)
                 bump()
             }
             // Entries added before init were never saved: now they can be.
@@ -339,7 +382,7 @@ object ConnLog {
         private fun save(f: File) {
             try {
                 val text = buildString {
-                    for (e in ring.last(KEPT)) append(ConnText.encode(e)).append('\n')
+                    for (e in ring.tail(RETAINED)) append(DialText.pack(e)).append('\n')
                 }
                 val tmp = File(f.parentFile, "$FILE.tmp")
                 tmp.writeText(text, Charsets.UTF_8)

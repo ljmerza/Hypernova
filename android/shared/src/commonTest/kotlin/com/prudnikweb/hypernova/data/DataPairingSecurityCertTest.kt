@@ -61,8 +61,8 @@ class DataPairingSecurityCertTest {
     @Test
     fun rule11_theRequestCarriesOnlyThePublicKeyAndTheDeviceId() {
         val keys = MemKeys()
-        val store = DeviceCertStore(MemStorage(), keys)
-        val der = Base64.getDecoder().decode(store.csr("device-42"))
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        val der = Base64.getDecoder().decode(store.signingRequest("device-42"))
         val pair = keys.pair!!
         assertTrue(containsRun(der, pair.public.encoded))
         assertTrue(containsRun(der, "device-42".toByteArray()))
@@ -70,7 +70,7 @@ class DataPairingSecurityCertTest {
         assertFalse("never the private scalar", containsRun(der, s))
         assertFalse("never the private key's encoding", containsRun(der, pair.private.encoded))
         // The request is exactly the info (version, subject, the public key, no attributes), the algorithm, the signature.
-        val info = Csr.info("device-42", pair.public.encoded)
+        val info = SigningRequest.body("device-42", pair.public.encoded)
         assertTrue(containsRun(der, info))
     }
 
@@ -86,13 +86,13 @@ class DataPairingSecurityCertTest {
             override fun delete() {}
         }
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        val csr = store.csr("dev-1") // signs with the sealed key
+        val store = PhoneCredentialStore(storage, keys)
+        val csr = store.signingRequest("dev-1") // signs with the sealed key
         assertTrue(csr.isNotEmpty())
         val cert = certFor(real)
-        store.install(b64(cert.certificate), b64(ca.certificate), "ab".repeat(32))
-        val id = store.identity()!!
-        assertSame(sealed, id.key)
+        store.setUp(b64(cert.certificate), b64(ca.certificate), "ab".repeat(32))
+        val id = store.keys()!!
+        assertSame(sealed, id.secret)
         assertEquals("the key was never read out", 0, sealed.readOuts)
 
         val kept = storage.mem("hypernova.cert").all
@@ -115,60 +115,60 @@ class DataPairingSecurityCertTest {
     fun rule12_noIdentityUntilBothCertificatesAndTheKeyAreThere() {
         val keys = MemKeys()
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        assertNull(store.identity())
-        store.csr("dev-1")
-        assertNull("nothing stored yet", store.identity())
+        val store = PhoneCredentialStore(storage, keys)
+        assertNull(store.keys())
+        store.signingRequest("dev-1")
+        assertNull("nothing stored yet", store.keys())
         storage.mem("hypernova.cert").edit().putString("cert", b64(certFor(keys.pair!!).certificate)).apply()
-        assertNull("no CA", store.identity())
-        store.install(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
-        assertNotNull(store.identity())
+        assertNull("no CA", store.keys())
+        store.setUp(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
+        assertNotNull(store.keys())
         keys.pair = null
-        assertNull("no private key", store.identity())
+        assertNull("no private key", store.keys())
     }
 
     @Test
     fun rule12_aCertificateForAnotherKeyIsNeverPresented() {
         val keys = MemKeys()
-        val store = DeviceCertStore(MemStorage(), keys)
-        store.csr("dev-1")
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        store.signingRequest("dev-1")
         val other = DataPairingFakes.ecPair()
-        store.install(b64(certFor(other).certificate), b64(ca.certificate), null)
-        assertNull(store.identity())
+        store.setUp(b64(certFor(other).certificate), b64(ca.certificate), null)
+        assertNull(store.keys())
         // The right one is.
-        store.install(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
-        assertNotNull(store.identity())
+        store.setUp(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
+        assertNotNull(store.keys())
     }
 
     @Test
     fun rule12_whenTheKeysCannotSayTheirPublicHalfTheStoredCertificateIsTrusted() {
         val keys = MemKeys(knowsPublic = false)
-        val store = DeviceCertStore(MemStorage(), keys)
-        store.csr("dev-1")
-        store.install(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
-        val id = store.identity()!!
-        assertEquals(keys.pair!!.public, id.chain[0].publicKey)
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        store.signingRequest("dev-1")
+        store.setUp(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
+        val id = store.keys()!!
+        assertEquals(keys.pair!!.public, id.certificates[0].publicKey)
     }
 
     @Test
     fun rule12_aMalformedInstallChangesNothing() {
         val keys = MemKeys()
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        store.csr("dev-1")
+        val store = PhoneCredentialStore(storage, keys)
+        store.signingRequest("dev-1")
         val good = certFor(keys.pair!!).certificate
-        store.install(b64(good), b64(ca.certificate), "11".repeat(32))
+        store.setUp(b64(good), b64(ca.certificate), "11".repeat(32))
         val before = storage.mem("hypernova.cert").all
         for ((cert, caText) in listOf("not base64 at all!" to b64(ca.certificate), b64(good) to "AAAA", "" to b64(ca.certificate), b64(good) to "")) {
             try {
-                store.install(cert, caText, "22".repeat(32))
+                store.setUp(cert, caText, "22".repeat(32))
                 fail("a malformed answer must throw")
             } catch (e: Exception) {
                 // expected
             }
             assertEquals(before, storage.mem("hypernova.cert").all)
         }
-        assertEquals(good, store.identity()!!.chain[0])
+        assertEquals(good, store.keys()!!.certificates[0])
     }
 
     @Test
@@ -177,7 +177,7 @@ class DataPairingSecurityCertTest {
         val storage = MemStorage()
         keys.ensure()
         storage.mem("hypernova.cert").edit().putString("cert", "%%%").putString("ca", "AAAA").apply()
-        assertNull(DeviceCertStore(storage, keys).identity())
+        assertNull(PhoneCredentialStore(storage, keys).keys())
         val throwing = object : DeviceKeys {
             override fun ensure() = throw IllegalStateException()
             override fun privateKey() = throw IllegalStateException("keystore locked")
@@ -185,8 +185,8 @@ class DataPairingSecurityCertTest {
         }
         val s2 = MemStorage()
         val k2 = MemKeys().also { it.ensure() }
-        DeviceCertStore(s2, k2).install(b64(certFor(k2.pair!!).certificate), b64(ca.certificate), null)
-        assertNull(DeviceCertStore(s2, throwing).identity())
+        PhoneCredentialStore(s2, k2).setUp(b64(certFor(k2.pair!!).certificate), b64(ca.certificate), null)
+        assertNull(PhoneCredentialStore(s2, throwing).keys())
     }
 
     // ---- rule 13 ----
@@ -195,31 +195,31 @@ class DataPairingSecurityCertTest {
     fun rule13_theKeyManagerOffersOnlyItsOwnChainOnlyAsAClient() {
         val pair = DataPairingFakes.ecPair()
         val chain = arrayOf(certFor(pair).certificate, ca.certificate)
-        val km = DeviceIdentity(chain, pair.private).keyManager()
+        val km = PhoneKeys(chain, pair.private).keyChooser()
         for (type in listOf("EC", "RSA", null)) {
-            assertArrayEquals(arrayOf(DeviceIdentity.ALIAS), km.getClientAliases(type, null))
+            assertArrayEquals(arrayOf(PhoneKeys.KEY_NAME), km.getClientAliases(type, null))
             assertNull(km.getServerAliases(type, null))
             assertNull(km.chooseServerAlias(type, null, null))
             assertNull(km.chooseEngineServerAlias(type, null, null))
         }
-        assertEquals(DeviceIdentity.ALIAS, km.chooseClientAlias(arrayOf("EC"), null, null))
-        assertEquals(DeviceIdentity.ALIAS, km.chooseEngineClientAlias(arrayOf("RSA", "EC"), null, null))
-        assertArrayEquals(chain, km.getCertificateChain(DeviceIdentity.ALIAS))
-        assertSame(pair.private, km.getPrivateKey(DeviceIdentity.ALIAS))
+        assertEquals(PhoneKeys.KEY_NAME, km.chooseClientAlias(arrayOf("EC"), null, null))
+        assertEquals(PhoneKeys.KEY_NAME, km.chooseEngineClientAlias(arrayOf("RSA", "EC"), null, null))
+        assertArrayEquals(chain, km.getCertificateChain(PhoneKeys.KEY_NAME))
+        assertSame(pair.private, km.getPrivateKey(PhoneKeys.KEY_NAME))
         for (alias in listOf("other", "", null, "HYPERNOVA-DEVICE")) {
             assertNull(km.getCertificateChain(alias))
             assertNull(km.getPrivateKey(alias))
         }
-        assertEquals("hypernova-device", DeviceIdentity.ALIAS)
+        assertEquals("hypernova-device", PhoneKeys.KEY_NAME)
     }
 
     @Test
     fun rule13_aServerAskingForAClientCertificateReceivesExactlyTheChain() {
         val keys = MemKeys()
-        val store = DeviceCertStore(MemStorage(), keys)
-        store.csr("dev-1")
-        store.install(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
-        val id = store.identity()!!
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        store.signingRequest("dev-1")
+        store.setUp(b64(certFor(keys.pair!!).certificate), b64(ca.certificate), null)
+        val id = store.keys()!!
 
         val serverCert = DataPairingFakes.serverCert()
         val hs = HandshakeCertificates.Builder().heldCertificate(serverCert).addTrustedCertificate(ca.certificate).build()
@@ -229,12 +229,12 @@ class DataPairingSecurityCertTest {
         server.start(DataPairingFakes.LOOPBACK, 0)
         server.enqueue(MockResponse().setBody("ok"))
         try {
-            val client = PinnedTls.client(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), id)
+            val client = AnchoredTls.http(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), id)
             client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/api/health").build()).execute().use {
                 assertEquals(200, it.code)
             }
             val r = server.takeRequest(10, TimeUnit.SECONDS)!!
-            assertEquals(id.chain.toList(), r.handshake!!.peerCertificates)
+            assertEquals(id.certificates.toList(), r.handshake!!.peerCertificates)
         } finally {
             closeAll(server)
         }
@@ -243,10 +243,10 @@ class DataPairingSecurityCertTest {
     @Test
     fun rule13_withoutTheMatchingKeyNothingIsPresentedAndAServerRequiringOneRefuses() = runBlocking {
         val keys = MemKeys()
-        val store = DeviceCertStore(MemStorage(), keys)
-        store.csr("dev-1")
-        store.install(b64(certFor(DataPairingFakes.ecPair()).certificate), b64(ca.certificate), null)
-        assertNull("another key's certificate is not an identity", store.identity())
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        store.signingRequest("dev-1")
+        store.setUp(b64(certFor(DataPairingFakes.ecPair()).certificate), b64(ca.certificate), null)
+        assertNull("another key's certificate is not an identity", store.keys())
         val serverCert = DataPairingFakes.serverCert()
         val hs = HandshakeCertificates.Builder().heldCertificate(serverCert).addTrustedCertificate(ca.certificate).build()
         val server = okhttp3.mockwebserver.MockWebServer()
@@ -255,7 +255,7 @@ class DataPairingSecurityCertTest {
         server.start(DataPairingFakes.LOOPBACK, 0)
         server.enqueue(MockResponse().setBody("ok"))
         try {
-            val client = PinnedTls.client(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), store.identity())
+            val client = AnchoredTls.http(DataPairingFakes.sha256Hex(serverCert.certificate.encoded), store.keys())
             val ok = try {
                 client.newCall(Request.Builder().url("https://127.0.0.1:${server.port}/api/health").build()).execute().use { it.code == 200 }
             } catch (e: java.io.IOException) {

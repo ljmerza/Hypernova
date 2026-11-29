@@ -18,7 +18,7 @@ import org.junit.Test
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
-/** DeviceCertStore: csr, install and identity per server, clear, request. */
+/** PhoneCredentialStore: signingRequest, setUp and keys per server, forget, obtain. */
 class DataPairingCertStoreTest {
     private val ca = HeldCertificate.Builder().certificateAuthority(0).commonName("device CA").build()
     private val servers = ArrayList<MockWebServer>()
@@ -34,9 +34,9 @@ class DataPairingCertStoreTest {
     @Test
     fun csrMakesTheKeyOnce() {
         val keys = MemKeys()
-        val store = DeviceCertStore(MemStorage(), keys)
-        val a = store.csr("dev-1")
-        val b = store.csr("dev-1")
+        val store = PhoneCredentialStore(MemStorage(), keys)
+        val a = store.signingRequest("dev-1")
+        val b = store.signingRequest("dev-1")
         assertEquals(1, keys.made)
         assertTrue(a.isNotEmpty() && b.isNotEmpty())
         assertTrue(!a.contains('\n'))
@@ -46,72 +46,72 @@ class DataPairingCertStoreTest {
     fun installAndIdentityPerServer() {
         val keys = MemKeys()
         val storage = MemStorage()
-        val legacy = DeviceCertStore(storage, keys)
-        val second = DeviceCertStore(storage, keys, "abc123")
-        legacy.csr("dev-legacy")
+        val legacy = PhoneCredentialStore(storage, keys)
+        val second = PhoneCredentialStore(storage, keys, "abc123")
+        legacy.signingRequest("dev-legacy")
         val c1 = certFor(keys, "dev-legacy")
         val c2 = certFor(keys, "dev-second")
-        legacy.install(b64(c1), b64(ca.certificate), "11".repeat(32))
-        assertNull("the other server has none yet", second.identity())
-        second.install(mime(c2), mime(ca.certificate), null)
-        assertEquals(c1, legacy.identity()!!.chain[0])
-        assertEquals(ca.certificate, legacy.identity()!!.chain[1])
-        assertEquals(c2, second.identity()!!.chain[0])
-        assertEquals(keys.pair!!.private, second.identity()!!.key)
+        legacy.setUp(b64(c1), b64(ca.certificate), "11".repeat(32))
+        assertNull("the other server has none yet", second.keys())
+        second.setUp(mime(c2), mime(ca.certificate), null)
+        assertEquals(c1, legacy.keys()!!.certificates[0])
+        assertEquals(ca.certificate, legacy.keys()!!.certificates[1])
+        assertEquals(c2, second.keys()!!.certificates[0])
+        assertEquals(keys.pair!!.private, second.keys()!!.secret)
         assertEquals(setOf("hypernova.cert", "hypernova.cert.abc123"), storage.files.keys)
         assertEquals("11".repeat(32), storage.mem("hypernova.cert").getString("fp", null))
         assertTrue(!storage.mem("hypernova.cert.abc123").contains("fp"))
         assertEquals(b64(c2), storage.mem("hypernova.cert.abc123").getString("cert", null))
-        assertEquals(2, legacy.identity()!!.chain.size)
+        assertEquals(2, legacy.keys()!!.certificates.size)
     }
 
     @Test
     fun clearDropsTheKeyByDefault() {
         val keys = MemKeys()
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        store.csr("dev-1")
-        store.install(b64(certFor(keys)), b64(ca.certificate), "ab".repeat(32))
-        store.clear()
+        val store = PhoneCredentialStore(storage, keys)
+        store.signingRequest("dev-1")
+        store.setUp(b64(certFor(keys)), b64(ca.certificate), "ab".repeat(32))
+        store.forget()
         assertEquals(emptyMap<String, Any?>(), storage.mem("hypernova.cert").all)
         assertEquals(1, keys.deletes)
         assertNull(keys.pair)
-        assertNull(store.identity())
+        assertNull(store.keys())
     }
 
     @Test
     fun clearWithoutDroppingTheKeyKeepsItForTheOtherServer() {
         val keys = MemKeys()
         val storage = MemStorage()
-        val a = DeviceCertStore(storage, keys)
-        val b = DeviceCertStore(storage, keys, "s2")
-        a.csr("dev-1")
-        a.install(b64(certFor(keys)), b64(ca.certificate), null)
-        b.install(b64(certFor(keys)), b64(ca.certificate), null)
-        a.clear(dropKey = false)
+        val a = PhoneCredentialStore(storage, keys)
+        val b = PhoneCredentialStore(storage, keys, "s2")
+        a.signingRequest("dev-1")
+        a.setUp(b64(certFor(keys)), b64(ca.certificate), null)
+        b.setUp(b64(certFor(keys)), b64(ca.certificate), null)
+        a.forget(dropKey = false)
         assertEquals(0, keys.deletes)
-        assertNull(a.identity())
-        assertNotNull(b.identity())
+        assertNull(a.keys())
+        assertNotNull(b.keys())
     }
 
     @Test
     fun clearIgnoresADeleteThatThrows() {
         val keys = MemKeys(deleteThrows = true)
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        store.csr("dev-1")
-        store.install(b64(certFor(keys)), b64(ca.certificate), null)
-        store.clear()
+        val store = PhoneCredentialStore(storage, keys)
+        store.signingRequest("dev-1")
+        store.setUp(b64(certFor(keys)), b64(ca.certificate), null)
+        store.forget()
         assertEquals(1, keys.deletes)
         assertEquals(emptyMap<String, Any?>(), storage.mem("hypernova.cert").all)
     }
 
-    // ---- request ----
+    // ---- obtain ----
 
     private fun server(vararg answers: okhttp3.mockwebserver.MockResponse) =
         DataPairingFakes.plain().also { s -> servers += s; answers.forEach(s::enqueue) }
 
-    private fun api(s: MockWebServer) = Api(DataPairingFakes.baseOf(s), "hn_tok_certstore01", NetRoute.remote(DataPairingFakes.baseOf(s)))
+    private fun api(s: MockWebServer) = Caller(DataPairingFakes.baseOf(s), "hn_tok_certstore01", HttpLane.far(DataPairingFakes.baseOf(s)))
 
     @Test
     fun requestPostsTheCsrWithTheBearerAndInstallsTheAnswer() = runBlocking {
@@ -120,8 +120,8 @@ class DataPairingCertStoreTest {
         val cert = certFor(keys)
         val s = server(json(200, JSONObject().put("certificate", mime(cert)).put("authority", b64(ca.certificate)).put("certHash", "cd".repeat(32)).toString()))
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        store.request(api(s), "dev-1")
+        val store = PhoneCredentialStore(storage, keys)
+        store.obtain(api(s), "dev-1")
         val r = s.takeRequest(10, TimeUnit.SECONDS)!!
         assertEquals("POST", r.method)
         assertEquals("/api/phones/certificate", r.path)
@@ -130,7 +130,7 @@ class DataPairingCertStoreTest {
         assertEquals(setOf("certRequest"), body.keys().asSequence().toSet())
         val der = Base64.getDecoder().decode(body.getString("certRequest"))
         assertEquals(0x30, der[0].toInt() and 0xff)
-        assertEquals(cert, store.identity()!!.chain[0])
+        assertEquals(cert, store.keys()!!.certificates[0])
         assertEquals("cd".repeat(32), storage.mem("hypernova.cert").getString("fp", null))
     }
 
@@ -145,19 +145,19 @@ class DataPairingCertStoreTest {
             JSONObject().put("certificate", cert) to "no_ca",
         )) {
             val s = server(json(200, answer.toString()))
-            val store = DeviceCertStore(MemStorage(), keys)
+            val store = PhoneCredentialStore(MemStorage(), keys)
             val e = runBlocking {
                 try {
-                    store.request(api(s), "dev-1"); null
-                } catch (x: ApiException) {
+                    store.obtain(api(s), "dev-1"); null
+                } catch (x: CallerException) {
                     x
                 }
             }
             assertNotNull(expected, e)
-            assertEquals(Problem.Server, e!!.problem)
-            assertEquals(200, e.status)
-            assertEquals(expected, e.code)
-            assertNull(store.identity())
+            assertEquals(Issue.HostFault, e!!.issue)
+            assertEquals(200, e.httpCode)
+            assertEquals(expected, e.causeWord)
+            assertNull(store.keys())
         }
     }
 
@@ -165,19 +165,19 @@ class DataPairingCertStoreTest {
     fun aFailedRequestThrowsAsPostDoes() {
         val keys = MemKeys()
         val s = server(json(403, """{"refusal":{"cause":"off_limits","sentence":"no"}}"""))
-        val store = DeviceCertStore(MemStorage(), keys)
+        val store = PhoneCredentialStore(MemStorage(), keys)
         val e = runBlocking {
             try {
-                store.request(api(s), "dev-1"); fail(); null
-            } catch (x: ApiException) {
+                store.obtain(api(s), "dev-1"); fail(); null
+            } catch (x: CallerException) {
                 x
             }
         }!!
-        assertEquals(Problem.Server, e.problem)
-        assertEquals(403, e.status)
-        assertEquals("off_limits", e.code)
-        assertEquals("no", e.serverMessage)
-        assertNull(store.identity())
+        assertEquals(Issue.HostFault, e.issue)
+        assertEquals(403, e.httpCode)
+        assertEquals("off_limits", e.causeWord)
+        assertEquals("no", e.sentence)
+        assertNull(store.keys())
     }
 
     @Test
@@ -186,18 +186,18 @@ class DataPairingCertStoreTest {
         keys.ensure()
         val good = certFor(keys)
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
-        store.install(b64(good), b64(ca.certificate), null)
+        val store = PhoneCredentialStore(storage, keys)
+        store.setUp(b64(good), b64(ca.certificate), null)
         val s = server(json(200, JSONObject().put("certificate", "bm90IGEgY2VydA==").put("authority", b64(ca.certificate)).toString()))
         val e = runBlocking {
             try {
-                store.request(api(s), "dev-1"); null
-            } catch (x: ApiException) {
+                store.obtain(api(s), "dev-1"); null
+            } catch (x: CallerException) {
                 x
             }
         }
-        assertEquals("bad_cert", e!!.code)
-        assertEquals(good, store.identity()!!.chain[0])
+        assertEquals("bad_cert", e!!.causeWord)
+        assertEquals(good, store.keys()!!.certificates[0])
     }
 
     @Test
@@ -207,16 +207,16 @@ class DataPairingCertStoreTest {
         val old = JSONObject().put("cert", b64(certFor(keys))).put("ca", b64(ca.certificate)).put("fingerprint", "cd".repeat(32))
         val s = server(json(200, old.toString()))
         val storage = MemStorage()
-        val store = DeviceCertStore(storage, keys)
+        val store = PhoneCredentialStore(storage, keys)
         val e = runBlocking {
             try {
-                store.request(api(s), "dev-1"); null
-            } catch (x: ApiException) {
+                store.obtain(api(s), "dev-1"); null
+            } catch (x: CallerException) {
                 x
             }
         }
-        assertEquals("no_cert", e!!.code)
-        assertNull(store.identity())
+        assertEquals("no_cert", e!!.causeWord)
+        assertNull(store.keys())
         assertEquals(emptyMap<String, Any?>(), storage.mem("hypernova.cert").all)
     }
 }

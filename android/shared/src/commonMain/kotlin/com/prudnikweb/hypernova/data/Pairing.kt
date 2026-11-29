@@ -10,64 +10,64 @@ import java.net.URLDecoder
 import java.util.UUID
 
 /**
- * A server this device is paired with. [token] is a secret; [pinnedAt] is only ever set by [Pairer.pair] when the
+ * A server this device is paired with. [secret] is a secret; [pinnedAt] is only ever set by [Enroller.enrol] when the
  * answer came over the pinned listener (rule 9) and is never stored.
  */
 @Immutable
-data class Pairing(
-    val baseUrl: String,
-    val token: String,
-    val macName: String,
-    val macId: String?,
-    val deviceId: String?,
-    val fingerprint: String? = null,
-    val lanAddresses: List<String> = emptyList(),
-    val lanPort: Int = LanInfo.DEFAULT_PORT,
+data class Enrolment(
+    val address: String,
+    val secret: String,
+    val computerName: String,
+    val computerId: String?,
+    val phoneId: String?,
+    val certHash: String? = null,
+    val localnetAddresses: List<String> = emptyList(),
+    val localnetPort: Int = LocalNetFacts.USUAL_PORT,
     val pinnedAt: String? = null,
 ) {
     /** Rule 1: the name only, never the token, the fingerprint or the addresses. */
-    override fun toString(): String = "Pairing($macName)"
+    override fun toString(): String = "Pairing($computerName)"
 }
 
-/** What a pairing link carries. [code] is a secret. */
+/** What a pairing link carries. [passcode] is a secret. */
 @Immutable
-data class PairLink(
-    val baseUrl: String,
-    val code: String,
-    val macName: String,
-    val fingerprint: String? = null,
-    val lan: List<String> = emptyList(),
-    val lanPort: Int = LanInfo.DEFAULT_PORT,
+data class EnrolUrl(
+    val address: String,
+    val passcode: String,
+    val computerName: String,
+    val certHash: String? = null,
+    val localNet: List<String> = emptyList(),
+    val localnetPort: Int = LocalNetFacts.USUAL_PORT,
 ) {
     /** The link names a listener: a fingerprint and at least one address. */
-    val hasLan: Boolean
-        get() = fingerprint != null && lan.isNotEmpty()
+    val hasLocalnet: Boolean
+        get() = certHash != null && localNet.isNotEmpty()
 
-    /** Every place [Pairer.pair] may send [code], in the order it tries them, as `host:port`. */
+    /** Every place [Enroller.enrol] may send [passcode], in the order it tries them, as `host:port`. */
     val places: List<String>
         get() {
             val out = ArrayList<String>()
-            if (hasLan) for (a in lan) out += PairLinks.place(RoutePolicy.baseOf(a, lanPort))
-            out += PairLinks.place(baseUrl)
+            if (hasLocalnet) for (a in localNet) out += EnrolUrls.place(LaneRules.urlFor(a, localnetPort))
+            out += EnrolUrls.place(address)
             return out.distinct()
         }
 
     /** Rule 1: the name only, never the code, the fingerprint or the addresses. */
-    override fun toString(): String = "PairLink($macName)"
+    override fun toString(): String = "PairLink($computerName)"
 }
 
 /** Reading the app's links. */
-object PairLinks {
-    const val LINK_HOST = "hypernova.observer"
+object EnrolUrls {
+    const val URL_HOST = "hypernova.observer"
 
-    enum class Kind { Pair }
+    enum class Sort { Enrol }
 
     private const val APP_SCHEME = "hypernova"
     private const val APP_HOST = "pair"
     private const val MAX_NAME = 60
 
     /** Rule 4: hosts that are the upstream link domain, never a server. */
-    private val UPSTREAM = setOf(LINK_HOST, "api.$LINK_HOST")
+    private val UPSTREAM = setOf(URL_HOST, "api.$URL_HOST")
 
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*$")
     private val OLD_LINK = Regex("(?i)https://hypernova\\.observer/pair#\\S*")
@@ -78,7 +78,7 @@ object PairLinks {
     private val DIGITS = Regex("^[0-9]{1,5}$")
 
     /** Which of the app's own links [uri] is: `hypernova://pair` with no path, or null. */
-    fun kind(uri: String?): Kind? {
+    fun sortOf(uri: String?): Sort? {
         val s = uri?.trim() ?: return null
         val sep = s.indexOf("://")
         if (sep <= 0) return null
@@ -90,11 +90,11 @@ object PairLinks {
         val afterAuthority = rest.substring(authorityEnd)
         val path = afterAuthority.substring(0, firstOf(afterAuthority, "?#"))
         if (path.isNotEmpty() && path != "/") return null
-        return Kind.Pair
+        return Sort.Enrol
     }
 
     /** A pairing link found in [text], words around it allowed; null when there is none or it fails its checks. */
-    fun parse(text: String?): PairLink? {
+    fun read(text: String?): EnrolUrl? {
         val t = text?.trim() ?: return null
         if (t.isEmpty()) return null
         OLD_LINK.find(t)?.let { m ->
@@ -138,24 +138,24 @@ object PairLinks {
 
     /** [url]'s `host:port` as a connection reads it; else [cleanName] of what follows its `://`. */
     fun place(url: String): String {
-        val o = RoutePolicy.originOf(url)
-        if (o != null && o.port >= 0) return "${bracketed(o.host)}:${o.port}"
+        val o = LaneRules.siteOf(url)
+        if (o != null && o.listenOn >= 0) return "${bracketed(o.hostname)}:${o.listenOn}"
         val i = url.indexOf("://")
         return cleanName(if (i >= 0) url.substring(i + 3) else url)
     }
 
     /** The query of [raw] (after its first `?`, before any `#`) as a map in first-appearance order. */
-    fun query(raw: String): Map<String, String> {
+    fun fields(raw: String): Map<String, String> {
         val q = raw.indexOf('?')
         if (q < 0) return emptyMap()
         return pairs(raw.substring(q + 1).substringBefore('#'))
     }
 
     /** The base URL a new pairing keeps (see SPEC.md, `keptBase`). */
-    fun keptBase(link: PairLink, winner: String?): String {
-        if (winner == null) return link.baseUrl
-        if (link.baseUrl.trim().startsWith("https://", ignoreCase = true)) return link.baseUrl
-        return RoutePolicy.baseOf(winner, link.lanPort)
+    fun keptBase(link: EnrolUrl, winner: String?): String {
+        if (winner == null) return link.address
+        if (link.address.trim().startsWith("https://", ignoreCase = true)) return link.address
+        return LaneRules.urlFor(winner, link.localnetPort)
     }
 
     // ---- internals ------------------------------------------------------------------------------
@@ -187,7 +187,7 @@ object PairLinks {
 
     /** A host (brackets and a trailing dot aside, any letter case) of the upstream link domain (rule 4). */
     private fun isUpstream(host: String): Boolean =
-        RoutePolicy.hostOf(host).trimEnd('.') in UPSTREAM
+        LaneRules.normalHost(host).trimEnd('.') in UPSTREAM
 
     /** The host of a URL's authority as written: `[v6]` through its bracket, else up to the first `:`. */
     private fun hostOfAuthority(authority: String): String {
@@ -200,17 +200,17 @@ object PairLinks {
     }
 
     /** The app link `hypernova://pair?…`: its scheme and host checked, then its query. */
-    private fun appLink(s: String): PairLink? {
+    private fun appLink(s: String): EnrolUrl? {
         val sep = s.indexOf("://")
         if (sep <= 0 || !s.substring(0, sep).equals(APP_SCHEME, ignoreCase = true)) return null
         val rest = s.substring(sep + 3)
         val authority = rest.substring(0, firstOf(rest, "/?#"))
         if (authority.contains('@') || !authority.substringBefore(':').equals(APP_HOST, ignoreCase = true)) return null
-        return appParams(query(s))
+        return appParams(fields(s))
     }
 
     /** The app link's parameters (also an older link's fragment). */
-    private fun appParams(q: Map<String, String>): PairLink? {
+    private fun appParams(q: Map<String, String>): EnrolUrl? {
         val v = q["v"]
         if (v != null && v.trim() != "1") return null
         val base = q["u"]?.trim()?.trimEnd('/') ?: return null
@@ -222,16 +222,16 @@ object PairLinks {
         val name = q["n"]?.let(::cleanName)?.takeIf { it.isNotEmpty() }
             ?: cleanName(host).takeIf { it.isNotEmpty() }
             ?: "Mac"
-        return withListener(PairLink(base, code, name), q)
+        return withListener(EnrolUrl(base, code, name), q)
     }
 
     /** The server's own pairing page `http(s)://<host>[:port]/pair?…`. */
-    private fun webLink(m: MatchResult): PairLink? {
+    private fun webLink(m: MatchResult): EnrolUrl? {
         val scheme = m.groupValues[1].lowercase()
         val authority = m.groupValues[2]
         val host = hostOfAuthority(authority)
         if (host.isEmpty() || isUpstream(host)) return null // rule 4
-        val q = query(m.value)
+        val q = fields(m.value)
         val code = q["c"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val u = q["u"]?.trim()?.trimEnd('/')
         val base = if (u != null && (u.startsWith("https://") || u.startsWith("http://"))) {
@@ -244,20 +244,20 @@ object PairLinks {
         val name = q["n"]?.let(::cleanName)?.takeIf { it.isNotEmpty() }
             ?: cleanName(host.substringBefore('.')).takeIf { it.isNotEmpty() }
             ?: "Mac"
-        return withListener(PairLink(base, code, name), q)
+        return withListener(EnrolUrl(base, code, name), q)
     }
 
     /** Rule 5: `fp`, `lan` and `lp` only together, and only with a real fingerprint. */
-    private fun withListener(link: PairLink, q: Map<String, String>): PairLink {
+    private fun withListener(link: EnrolUrl, q: Map<String, String>): EnrolUrl {
         val fp = q["fp"]?.trim()?.takeIf { HEX64.matches(it) }?.lowercase() ?: return link
         val lan = q["lan"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        val lp = q["lp"]?.trim()?.takeIf { DIGITS.matches(it) }?.toInt()?.takeIf { it in 1..65535 } ?: LanInfo.DEFAULT_PORT
-        return link.copy(fingerprint = fp, lan = lan, lanPort = lp)
+        val lp = q["lp"]?.trim()?.takeIf { DIGITS.matches(it) }?.toInt()?.takeIf { it in 1..65535 } ?: LocalNetFacts.USUAL_PORT
+        return link.copy(certHash = fp, localNet = lan, localnetPort = lp)
     }
 }
 
 /** The first server's pairing and the app's few preferences, in `storage.prefs("hypernova")`. */
-class PairingStore(storage: Storage) : LegacyPairing {
+class EnrolmentStore(storage: Storage) : LegacyPairing {
     private val prefs: Prefs = storage.prefs(PREFS)
 
     val servers: ServerBook = ServerBook(PrefsKeyValue(prefs), this)
@@ -266,37 +266,37 @@ class PairingStore(storage: Storage) : LegacyPairing {
         if (prefs.contains(DEMO)) prefs.edit().remove(DEMO).apply()
     }
 
-    override fun load(): Pairing? {
+    override fun load(): Enrolment? {
         val base = prefs.getString(BASE, null)?.takeIf { it.isNotEmpty() } ?: return null
         val token = prefs.getString(TOKEN, null)?.takeIf { it.isNotEmpty() } ?: return null
-        return Pairing(
-            baseUrl = base,
-            token = token,
-            macName = prefs.getString(NAME, null) ?: "Mac",
-            macId = prefs.getString(MAC_ID, null),
-            deviceId = prefs.getString(DEVICE_ID, null),
-            fingerprint = prefs.getString(FINGERPRINT, null),
-            lanAddresses = prefs.getString(LAN, null).orEmpty().split(',').filter { it.isNotEmpty() },
-            lanPort = try {
-                prefs.getInt(LAN_PORT, LanInfo.DEFAULT_PORT)
+        return Enrolment(
+            address = base,
+            secret = token,
+            computerName = prefs.getString(NAME, null) ?: "Mac",
+            computerId = prefs.getString(MAC_ID, null),
+            phoneId = prefs.getString(DEVICE_ID, null),
+            certHash = prefs.getString(FINGERPRINT, null),
+            localnetAddresses = prefs.getString(LAN, null).orEmpty().split(',').filter { it.isNotEmpty() },
+            localnetPort = try {
+                prefs.getInt(LAN_PORT, LocalNetFacts.USUAL_PORT)
             } catch (e: Exception) {
-                LanInfo.DEFAULT_PORT
+                LocalNetFacts.USUAL_PORT
             },
             pinnedAt = null, // rule 9: never stored, never loaded
         )
     }
 
-    /** Every key of the pairing in one edit; [Pairing.pinnedAt] is never written (rule 9). */
-    override fun save(p: Pairing) {
+    /** Every key of the pairing in one edit; [Enrolment.pinnedAt] is never written (rule 9). */
+    override fun save(p: Enrolment) {
         val e = prefs.edit()
-        e.string(BASE, p.baseUrl)
-        e.string(TOKEN, p.token)
-        e.string(NAME, p.macName)
-        e.string(MAC_ID, p.macId)
-        e.string(DEVICE_ID, p.deviceId)
-        e.string(FINGERPRINT, p.fingerprint)
-        e.string(LAN, p.lanAddresses.joinToString(","))
-        e.putInt(LAN_PORT, p.lanPort)
+        e.string(BASE, p.address)
+        e.string(TOKEN, p.secret)
+        e.string(NAME, p.computerName)
+        e.string(MAC_ID, p.computerId)
+        e.string(DEVICE_ID, p.phoneId)
+        e.string(FINGERPRINT, p.certHash)
+        e.string(LAN, p.localnetAddresses.joinToString(","))
+        e.putInt(LAN_PORT, p.localnetPort)
         e.apply()
     }
 
@@ -306,11 +306,11 @@ class PairingStore(storage: Storage) : LegacyPairing {
         e.apply()
     }
 
-    var background: Boolean
+    var detached: Boolean
         get() = prefs.getBoolean(BACKGROUND, true)
         set(v) = prefs.edit().putBoolean(BACKGROUND, v).apply()
 
-    var askedNotifications: Boolean
+    var askedForAlerts: Boolean
         get() = prefs.getBoolean(ASKED, false)
         set(v) = prefs.edit().putBoolean(ASKED, v).apply()
 
@@ -337,7 +337,7 @@ class PairingStore(storage: Storage) : LegacyPairing {
 }
 
 /** Pairing itself. */
-object Pairer {
+object Enroller {
     private const val INSTALL_ID = "installId"
     private const val PATH = "/api/link-phone"
     private const val TOO_MANY_TRIES = "attempts_used_up"
@@ -345,8 +345,8 @@ object Pairer {
     private val INSTALL_SHAPE = Regex("^[A-Za-z0-9_-]{8,64}$")
 
     /** This install's stable id, kept with the app's data (not with a pairing). */
-    fun installId(storage: Storage): String {
-        val prefs = storage.prefs(PairingStore.PREFS)
+    fun copyId(storage: Storage): String {
+        val prefs = storage.prefs(EnrolmentStore.PREFS)
         val kept = prefs.getString(INSTALL_ID, null)
         if (kept != null && INSTALL_SHAPE.matches(kept)) return kept
         val id = UUID.randomUUID().toString()
@@ -355,48 +355,48 @@ object Pairer {
     }
 
     /** Pairs with the server [link] names (SPEC.md, `pair`; rules 2, 3, 6 to 10). */
-    suspend fun pair(platform: Platform, link: PairLink): Pairing {
+    suspend fun enrol(platform: Platform, link: EnrolUrl): Enrolment {
         // Rule 2: the code is named to the debug log before anything travels; one developer-log line.
-        DebugScrub.remember(link.code)
-        platform.log.d("Hypernova", "pair: base=${link.baseUrl} lan=${link.hasLan}")
+        DebugScrub.remember(link.passcode)
+        platform.log.d("Hypernova", "pair: base=${link.address} lan=${link.hasLocalnet}")
 
         // Rule 3: the code goes only in this body, only by POST /api/link-phone. Built once, and only when a route has
         // passed the version check, so a server that speaks another protocol leaves nothing stored (not even the
         // install id).
         val body by lazy {
             JSONObject()
-                .put("passcode", link.code)
+                .put("passcode", link.passcode)
                 .put("phoneName", platform.device.name)
                 .put("llm", platform.device.model)
                 .put("appRelease", platform.appInfo.versionName)
-                .put("appCopyRef", installId(platform.storage))
+                .put("appCopyRef", copyId(platform.storage))
                 .toString()
         }
 
         var answer: JSONObject? = null
         var winner: String? = null
 
-        if (link.hasLan) {
-            val fp = link.fingerprint!!
+        if (link.hasLocalnet) {
+            val fp = link.certHash!!
             // Rule 6: pinned to the link's fingerprint, presenting nothing.
-            val client = PinnedTls.client(fp, identity = null)
+            val client = AnchoredTls.http(fp, identity = null)
             val answers = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
-            val refusals = java.util.concurrent.ConcurrentLinkedQueue<ApiException>()
-            val outdated = java.util.concurrent.atomic.AtomicReference<ApiException?>(null)
-            winner = RoutePolicy.choose(link.lan.distinct(), timeoutMs = LISTENER_TIMEOUT_MS) { address ->
-                val api = Api(link.baseUrl, token = null, fixed = NetRoute(RoutePolicy.baseOf(address, link.lanPort), RouteKind.Local, client))
+            val refusals = java.util.concurrent.ConcurrentLinkedQueue<CallerException>()
+            val outdated = java.util.concurrent.atomic.AtomicReference<CallerException?>(null)
+            winner = LaneRules.pick(link.localNet.distinct(), timeoutMs = LISTENER_TIMEOUT_MS) { address ->
+                val api = Caller(link.address, token = null, fixed = HttpLane(LaneRules.urlFor(address, link.localnetPort), LaneKind.Near, client))
                 try {
                     checkWire(api)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val a = Net.classify(e)
-                    if (!isOutdated(a)) return@choose false // this address failed: silence, never a refusal
+                    val a = Http.problemOf(e)
+                    if (!isOutdated(a)) return@pick false // this address failed: silence, never a refusal
                     outdated.compareAndSet(null, a)
-                    return@choose true // final: ends the race at once
+                    return@pick true // final: ends the race at once
                 }
                 try {
-                    answers[address] = api.post(PATH, JSONObject(body))
+                    answers[address] = api.send(PATH, JSONObject(body))
                     true
                 } catch (e: CancellationException) {
                     throw e
@@ -405,7 +405,7 @@ object Pairer {
                     when {
                         // An outdated answer is final: it ends the race at once (no other address goes on).
                         isOutdated(r) -> { outdated.compareAndSet(null, r); true }
-                        r.problem == Problem.CodeExpired || r.code == TOO_MANY_TRIES -> { refusals.add(r); false }
+                        r.issue == Issue.CodeSpent || r.causeWord == TOO_MANY_TRIES -> { refusals.add(r); false }
                         else -> false
                     }
                 }
@@ -422,22 +422,22 @@ object Pairer {
         if (answer == null) {
             winner = null
             // Rule 8: the listener isn't tried twice.
-            if (link.hasLan && RoutePolicy.isListener(link.baseUrl, link.lan, link.lanPort)) {
-                throw ApiException(Problem.Unreachable)
+            if (link.hasLocalnet && LaneRules.isListener(link.address, link.localNet, link.localnetPort)) {
+                throw CallerException(Issue.NoRoute)
             }
-            // Rule 3 (b): the base URL exactly as given, on a route of its own (never ActiveRoutes).
-            val api = Api(link.baseUrl, token = null, fixed = NetRoute.remote(link.baseUrl))
+            // Rule 3 (b): the base URL exactly as given, on a route of its own (never OpenLanes).
+            val api = Caller(link.address, token = null, fixed = HttpLane.far(link.address))
             try {
                 checkWire(api)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The version check failed: never "the code is no good", since the code wasn't sent.
-                val a = Net.classify(e)
+                val a = Http.problemOf(e)
                 throw if (isOutdated(a)) a else failedOverBase(a, link)
             }
             answer = try {
-                api.post(PATH, JSONObject(body))
+                api.send(PATH, JSONObject(body))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -446,52 +446,52 @@ object Pairer {
             }
         }
 
-        val token = answer.str("secret")?.takeIf { it.isNotEmpty() }
-            ?: throw ApiException(Problem.Server, 200, "no_token")
+        val token = answer.text("secret")?.takeIf { it.isNotEmpty() }
+            ?: throw CallerException(Issue.HostFault, 200, "no_token")
         DebugScrub.remember(token)
-        val mac = answer.obj("computer")
-        val name = mac?.str("handle")?.let(PairLinks::cleanName)?.takeIf { it.isNotEmpty() } ?: link.macName
-        return Pairing(
-            baseUrl = PairLinks.keptBase(link, winner),
-            token = token,
-            macName = name,
-            macId = mac?.str("ref"),
-            deviceId = answer.str("phoneRef"),
-            fingerprint = link.fingerprint,
-            lanAddresses = link.lan,
-            lanPort = link.lanPort,
+        val mac = answer.child("computer")
+        val name = mac?.text("handle")?.let(EnrolUrls::cleanName)?.takeIf { it.isNotEmpty() } ?: link.computerName
+        return Enrolment(
+            address = EnrolUrls.keptBase(link, winner),
+            secret = token,
+            computerName = name,
+            computerId = mac?.text("ref"),
+            phoneId = answer.text("phoneRef"),
+            certHash = link.certHash,
+            localnetAddresses = link.localNet,
+            localnetPort = link.localnetPort,
             // Rule 9: proof that the answer came over the pinned listener, and nothing else.
-            pinnedAt = winner?.let { RoutePolicy.baseOf(it, link.lanPort) },
+            pinnedAt = winner?.let { LaneRules.urlFor(it, link.localnetPort) },
         )
     }
 
     /**
      * The server's protocol, asked before the code goes to it: returns when it speaks this app's; throws
-     * [Problem.AppOutdated] (`app_too_old`) when it speaks a newer one, and whatever [WireCheck.check] threw otherwise.
+     * [Issue.AppOutdated] (`app_too_old`) when it speaks a newer one, and whatever [WireCheck.check] threw otherwise.
      */
-    private suspend fun checkWire(api: Api) {
+    private suspend fun checkWire(api: Caller) {
         val fit = WireCheck.check(api)
-        if (fit.newer) throw ApiException(Problem.AppOutdated, 200, WireCheck.APP_TOO_OLD)
+        if (fit.newer) throw CallerException(Issue.AppOutdated, 200, WireCheck.APP_TOO_OLD)
     }
 
     /** One side or the other must be updated: final wherever it comes from. */
-    private fun isOutdated(e: ApiException) = e.problem == Problem.AppOutdated || e.problem == Problem.ServerOutdated
+    private fun isOutdated(e: CallerException) = e.issue == Issue.AppOutdated || e.issue == Issue.ServerOutdated
 
     /** A failure over the base URL as thrown (SPEC.md, `pair` step 3). */
-    private fun failedOverBase(r: ApiException, link: PairLink): ApiException =
-        if (r.problem == Problem.CodeExpired || r.problem == Problem.Server || !link.hasLan) r
-        else ApiException(Problem.Unreachable, cause = r)
+    private fun failedOverBase(r: CallerException, link: EnrolUrl): CallerException =
+        if (r.issue == Issue.CodeSpent || r.issue == Issue.HostFault || !link.hasLocalnet) r
+        else CallerException(Issue.NoRoute, cause = r)
 
     /**
-     * Any failure as an [ApiException]; a 401 or another 4xx but 429 is the code being no good. A 426 (the
+     * Any failure as an [CallerException]; a 401 or another 4xx but 429 is the code being no good. A 426 (the
      * protocol doesn't fit) keeps its own problem.
      */
-    private fun refused(e: Exception): ApiException {
-        val a = e as? ApiException ?: Net.classify(e)
-        val s = a.status
+    private fun refused(e: Exception): CallerException {
+        val a = e as? CallerException ?: Http.problemOf(e)
+        val s = a.httpCode
         if (isOutdated(a)) return a
         if (s == 401 || (s in 400..499 && s != 429)) {
-            return ApiException(Problem.CodeExpired, s, a.code, a.serverMessage, cause = a, error = a.error)
+            return CallerException(Issue.CodeSpent, s, a.causeWord, a.sentence, cause = a, trouble = a.trouble)
         }
         return a
     }

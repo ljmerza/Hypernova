@@ -99,7 +99,7 @@ object DataPairingFakes {
         override fun post(block: () -> Unit) { posts++; block() }
     }
 
-    /** What [Pairer.pair] uses of a platform; the rest throws. */
+    /** What [Enroller.enrol] uses of a platform; the rest throws. */
     class FakePlatform(override val storage: Storage = MemStorage(), override val log: MemLog = MemLog()) : Platform {
         override val appInfo: AppInfo = object : AppInfo {
             override val versionCode = 42
@@ -118,7 +118,7 @@ object DataPairingFakes {
         override val background: BackgroundLink get() = throw UnsupportedOperationException()
         override fun retryAlarm(): RetryAlarm = throw UnsupportedOperationException()
         override fun notes(server: String?): NoteNotifier = throw UnsupportedOperationException()
-        override fun notifier(): Notifier = throw UnsupportedOperationException()
+        override fun notifier(): Alerter = throw UnsupportedOperationException()
         override fun thumbOf(path: String): Any? = throw UnsupportedOperationException()
         override fun started() = throw UnsupportedOperationException()
     }
