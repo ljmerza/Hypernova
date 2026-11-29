@@ -40,19 +40,19 @@ import java.io.OutputStream
 
 // The update's Android side: each piece a thin translation into or out of nebrio.update.flow, which decides everything.
 
-object AppUpdater {
-    /** Where the update stands. Compose state: screens read it and recompose; it changes on the main thread. Starts Idle. */
-    val state: UpdateState get() = updater.state
+object AppUpgrader {
+    /** Where the update stands. Compose state: screens read it and recompose; it changes on the main thread. Starts Quiet. */
+    val state: UpgradeState get() = updater.state
 
     /** The offer the update is for, or null. Compose state, like [state]. */
-    val target: AppUpdate? get() = updater.target
+    val target: AppOffer? get() = updater.target
 
     fun canInstall(c: Context): Boolean {
         bind(c)
         return updater.canInstall()
     }
 
-    fun start(c: Context, u: AppUpdate) {
+    fun start(c: Context, u: AppOffer) {
         bind(c)
         updater.start(u)
     }
@@ -120,7 +120,7 @@ private val app: Context get() = checkNotNull(appContext) { "AppUpdater used bef
 
 private val updater: SelfUpdater by lazy {
     SelfUpdater(
-        scope = Core.scope,
+        scope = Kernel.jobs,
         io = Dispatchers.IO,
         cacheDir = { app.cacheDir },
         servers = HostPairedServers,
@@ -128,7 +128,7 @@ private val updater: SelfUpdater by lazy {
         app = AndroidApp,
         archives = AndroidArchives,
         installer = AndroidInstaller,
-        screen = Screen { Core.visible },
+        screen = Screen { Kernel.inView },
         mark = AndroidMark,
         buildVersion = BuildConfig.VERSION_CODE,
         log = { line -> if (BuildConfig.DEBUG) Log.d(SelfUpdateNames.LOG_TAG, line) },
@@ -229,9 +229,9 @@ private object AndroidMark : HandOverMark {
 }
 
 private object AndroidNotice : UpdatedNotice {
-    override fun canPost(): Boolean = Core.notifier.canPost()
+    override fun canPost(): Boolean = Kernel.alerts.canPost()
 
-    override fun allowed(): Boolean = NotificationPrefsStore.get(app.storage).allows(Notice.Kind.Update)
+    override fun allowed(): Boolean = NotificationPrefsStore.get(app.storage).allows(Alert.Sort.Upgrade)
 
     override fun post() {
         val c = app
@@ -245,7 +245,7 @@ private object AndroidNotice : UpdatedNotice {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .addExtras(AndroidNotifier.silenceable(Notice.Kind.Update))
+            .addExtras(AndroidNotifier.silenceable(Alert.Sort.Upgrade))
             .build()
         c.getSystemService(NotificationManager::class.java)?.notify(SelfUpdateNames.UPDATED_NOTICE_ID, notification)
     }

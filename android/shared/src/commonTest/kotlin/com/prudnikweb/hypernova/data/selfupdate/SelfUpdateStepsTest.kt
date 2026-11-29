@@ -1,9 +1,5 @@
 package com.prudnikweb.hypernova.data.selfupdate
 
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateFlow
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.data.selfupdate.SelfUpdateRigTest.Companion.apkBytes
 import com.prudnikweb.hypernova.data.selfupdate.SelfUpdateRigTest.Companion.bodyOf
 import okhttp3.mockwebserver.MockResponse
@@ -17,6 +13,10 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeSteps
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /** The tables of start, resumed, dismiss and cleanUp, and deletions never racing a download. */
 class SelfUpdateStepsTest {
@@ -38,7 +38,7 @@ class SelfUpdateStepsTest {
     fun start_confirmingForTheSameVersionShowsTheHeldConfirmationAgainWithNoDownload() {
         val server = rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         assertEquals(1, c.starts)
 
         rig.onMain { start(rig.offer()) }
@@ -46,7 +46,7 @@ class SelfUpdateStepsTest {
         assertEquals(2, c.starts)
         assertEquals(1, server.requestCount)
         assertEquals(1, rig.installer.specs.size)
-        assertEquals(UpdateState.Confirming(101, shown = true), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = true), rig.state)
     }
 
     @Test
@@ -59,21 +59,21 @@ class SelfUpdateStepsTest {
         assertEquals(2, rig.installer.specs.size)
         assertArrayEquals(bytes, rig.installer.written[2])
         assertEquals(setOf(2), rig.installer.open)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
     fun start_whileBusyDoesNothing() {
         val a = slowServer()
         rig.onMain { start(rig.offer(101)) }
-        rig.awaitState { it is UpdateState.Downloading && it.read > 0 }
+        rig.awaitState { it is UpgradeState.Fetching && it.got > 0 }
         rig.onMain { start(rig.offer(102)) }
         val s = rig.state
-        assertTrue(s is UpdateState.Downloading && s.versionCode == 101)
-        assertEquals(101, rig.target!!.versionCode)
+        assertTrue(s is UpgradeState.Fetching && s.build == 101)
+        assertEquals(101, rig.target!!.build)
         Thread.sleep(100)
         assertEquals(1, a.requestCount)
-        assertEquals(1, rig.events.count { it is UpdateFlow.Event.Start })
+        assertEquals(1, rig.events.count { it is UpgradeSteps.Signal.Begin })
     }
 
     @Test
@@ -81,8 +81,8 @@ class SelfUpdateStepsTest {
         rig.visible = false
         val a = rig.downloadToConfirming(rig.offer(101))
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         val newer = apkBytes(6000)
         rig.serve(a, newer)
         rig.archive = ArchiveFacts(SelfUpdateRigTest.PKG, 102)
@@ -90,11 +90,11 @@ class SelfUpdateStepsTest {
         rig.onMain { start(rig.offer(102)) }
         rig.settle()
 
-        val kinds = rig.events.filter { it !is UpdateFlow.Event.Progress }.map { it.toString() }
-        val dismissAt = kinds.indexOf("Dismiss")
-        assertTrue(dismissAt >= 0 && dismissAt < kinds.indexOf(UpdateFlow.Event.Start(102, true).toString()))
-        assertEquals(UpdateState.Confirming(102, shown = false), rig.state)
-        assertEquals(102, rig.target!!.versionCode)
+        val kinds = rig.events.filter { it !is UpgradeSteps.Signal.Advance }.map { it.toString() }
+        val dismissAt = kinds.indexOf("Wave")
+        assertTrue(dismissAt >= 0 && dismissAt < kinds.indexOf(UpgradeSteps.Signal.Begin(102, true).toString()))
+        assertEquals(UpgradeState.AskingOwner(102, onScreen = false), rig.state)
+        assertEquals(102, rig.target!!.build)
         assertEquals(2, a.requestCount)
         assertArrayEquals(newer, rig.apk.readBytes())
         assertTrue(rig.log.indexOf("abandon 1") in 0 until rig.log.indexOf("create 2"))
@@ -112,7 +112,7 @@ class SelfUpdateStepsTest {
         val u = rig.offer()
         rig.onMain { start(u) }
         rig.settle()
-        assertEquals(UpdateState.NeedsPermission(101), rig.state)
+        assertEquals(UpgradeState.AwaitingLeave(101), rig.state)
         assertEquals(u, rig.target)
         assertEquals(0, a.requestCount)
         assertTrue(rig.routesAsked.isEmpty())
@@ -126,11 +126,11 @@ class SelfUpdateStepsTest {
         rig.servers = listOf(rig.pair("a", a))
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        assertEquals(UpdateFailure.Network, (rig.state as UpdateState.Failed).failure)
+        assertEquals(UpgradeTrouble.Offline, (rig.state as UpgradeState.Broke).trouble)
 
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertEquals(2, a.requestCount)
     }
 
@@ -158,9 +158,9 @@ class SelfUpdateStepsTest {
         rig.canInstall = true
         rig.onMain { resumed() }
         rig.settle()
-        assertTrue(rig.events.contains(UpdateFlow.Event.Allowed))
+        assertTrue(rig.events.contains(UpgradeSteps.Signal.Permitted))
         assertEquals(1, a.requestCount)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
@@ -171,7 +171,7 @@ class SelfUpdateStepsTest {
         rig.onMain { start(rig.offer()) }
         rig.onMain { resumed() }
         rig.settle()
-        assertEquals(UpdateState.NeedsPermission(101), rig.state)
+        assertEquals(UpgradeState.AwaitingLeave(101), rig.state)
         assertEquals(0, a.requestCount)
     }
 
@@ -179,7 +179,7 @@ class SelfUpdateStepsTest {
     fun resumed_confirmingAlreadyShownDoesNothing() {
         rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         rig.onMain { resumed() }
         assertEquals(1, c.starts)
     }
@@ -197,7 +197,7 @@ class SelfUpdateStepsTest {
     @Test
     fun resumed_idleDoesNothing() {
         rig.onMain { resumed() }
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertTrue(rig.events.isEmpty())
     }
 
@@ -207,11 +207,11 @@ class SelfUpdateStepsTest {
     fun dismiss_whileBusyDoesNothing() {
         slowServer()
         rig.onMain { start(rig.offer()) }
-        rig.awaitState { it is UpdateState.Downloading && it.read > 0 }
+        rig.awaitState { it is UpgradeState.Fetching && it.got > 0 }
         rig.onMain { dismiss() }
-        assertTrue(rig.state is UpdateState.Downloading)
+        assertTrue(rig.state is UpgradeState.Fetching)
         assertTrue(rig.target != null)
-        assertFalse(rig.events.contains(UpdateFlow.Event.Dismiss))
+        assertFalse(rig.events.contains(UpgradeSteps.Signal.Wave))
         assertTrue(rig.calls.none { it.isCanceled() })
     }
 
@@ -226,7 +226,7 @@ class SelfUpdateStepsTest {
         rig.installer.open += 9
         rig.onMain { dismiss() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertNull(rig.target)
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
@@ -237,10 +237,10 @@ class SelfUpdateStepsTest {
         rig.downloadToConfirming()
         rig.visible = false
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         rig.onMain { dismiss() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertNull(rig.target)
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
@@ -255,7 +255,7 @@ class SelfUpdateStepsTest {
         rig.onMain { start(rig.offer()) }
         rig.onMain { dismiss() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertNull(rig.target)
     }
 
@@ -266,13 +266,13 @@ class SelfUpdateStepsTest {
         rig.downloadToConfirming()
         rig.visible = false
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         rig.installer.open += 5
         val before = rig.events.size
         rig.onMain { cleanUp() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
-        assertEquals(listOf(UpdateFlow.Event.Dismiss), rig.events.drop(before))
+        assertEquals(UpgradeState.Quiet, rig.state)
+        assertEquals(listOf(UpgradeSteps.Signal.Wave), rig.events.drop(before))
         assertNull(rig.target)
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
@@ -288,7 +288,7 @@ class SelfUpdateStepsTest {
         rig.installer.open += listOf(3, 4)
         rig.onMain { cleanUp() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
     }
@@ -297,14 +297,14 @@ class SelfUpdateStepsTest {
     fun cleanUp_midDownloadIsIdleAtOnceAndNothingLaterChangesIt() {
         slowServer()
         rig.onMain { start(rig.offer()) }
-        rig.awaitState { it is UpdateState.Downloading && it.read > 0 }
+        rig.awaitState { it is UpgradeState.Fetching && it.got > 0 }
         val (stateAfter, before) = rig.onMain {
             cleanUp()
             state to rig.events.size
         }
-        assertEquals("Idle before cleanUp returned", UpdateState.Idle, stateAfter)
+        assertEquals("Idle before cleanUp returned", UpgradeState.Quiet, stateAfter)
         assertEquals(
-            listOf(UpdateFlow.Event.Failed(UpdateFailure.Network), UpdateFlow.Event.Dismiss),
+            listOf(UpgradeSteps.Signal.Broke(UpgradeTrouble.Offline), UpgradeSteps.Signal.Wave),
             rig.events.subList(before - 2, before).toList(),
         )
         assertTrue(rig.eventThreads.all { it.startsWith(SelfUpdateRigTest.MAIN_THREAD) })
@@ -312,7 +312,7 @@ class SelfUpdateStepsTest {
         rig.settle()
         Thread.sleep(300)
         assertEquals("no event after cleanUp", before, rig.events.size)
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertTrue(rig.calls.single().isCanceled())
         assertFalse(rig.updateDir.exists())
     }
@@ -330,21 +330,21 @@ class SelfUpdateStepsTest {
         }
         rig.onMain { start(rig.offer()) }
         assertTrue(reading.await(10, TimeUnit.SECONDS))
-        assertEquals(UpdateState.Checking(101), rig.state)
+        assertEquals(UpgradeState.Verifying(101), rig.state)
         val before = rig.onMain {
             cleanUp()
-            assertEquals(UpdateState.Idle, state)
+            assertEquals(UpgradeState.Quiet, state)
             rig.events.size
         }
         assertEquals(
-            listOf(UpdateFlow.Event.Failed(UpdateFailure.Network), UpdateFlow.Event.Dismiss),
+            listOf(UpgradeSteps.Signal.Broke(UpgradeTrouble.Offline), UpgradeSteps.Signal.Wave),
             rig.events.subList(before - 2, before).toList(),
         )
         release.countDown()
         rig.settle()
         Thread.sleep(200)
         assertEquals("the check's verdict changed nothing", before, rig.events.size)
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertFalse(rig.updateDir.exists())
         assertTrue("no session after the cancelled check", rig.installer.specs.isEmpty())
         assertNull(rig.target)
@@ -356,14 +356,14 @@ class SelfUpdateStepsTest {
         val bytes = apkBytes(5000)
         rig.serve(a, bytes)
         rig.onMain { start(rig.offer()) }
-        rig.awaitState { it is UpdateState.Downloading && it.read > 0 }
+        rig.awaitState { it is UpgradeState.Fetching && it.got > 0 }
         rig.onMain {
             cleanUp()
             start(rig.offer())
         }
-        assertTrue(rig.state.let { it is UpdateState.Downloading || it is UpdateState.Checking || it is UpdateState.Confirming })
+        assertTrue(rig.state.let { it is UpgradeState.Fetching || it is UpgradeState.Verifying || it is UpgradeState.AskingOwner })
         rig.settle()
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertEquals(2, a.requestCount)
         assertArrayEquals(bytes, rig.apk.readBytes())
         assertEquals(rig.offer(), rig.target)
@@ -373,18 +373,18 @@ class SelfUpdateStepsTest {
     fun cleanUp_whenFailedOrNeedingPermissionDismisses() {
         rig.canInstall = false
         rig.onMain { start(rig.offer()) }
-        assertEquals(UpdateState.NeedsPermission(101), rig.state)
+        assertEquals(UpgradeState.AwaitingLeave(101), rig.state)
         rig.onMain { cleanUp() }
-        assertEquals(UpdateState.Idle, rig.state)
-        assertEquals(UpdateFlow.Event.Dismiss, rig.events.last())
+        assertEquals(UpgradeState.Quiet, rig.state)
+        assertEquals(UpgradeSteps.Signal.Wave, rig.events.last())
 
         rig.canInstall = true
         rig.servers = emptyList()
         rig.onMain { start(rig.offer()) }
-        assertTrue(rig.state is UpdateState.Failed)
+        assertTrue(rig.state is UpgradeState.Broke)
         rig.onMain { cleanUp() }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
     }
 
     // ---- Deleting never races a download ----
@@ -406,7 +406,7 @@ class SelfUpdateStepsTest {
         }
         rig.settle()
 
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertArrayEquals(bytes, rig.apk.readBytes())
         assertEquals(setOf(10), rig.installer.open)
     }

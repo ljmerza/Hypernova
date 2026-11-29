@@ -1,12 +1,6 @@
 package com.prudnikweb.hypernova.data.selfupdate
 
-import com.prudnikweb.hypernova.data.ArchiveVerdict
-import com.prudnikweb.hypernova.data.Pairing
 import com.prudnikweb.hypernova.data.Server
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateFlow
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.data.selfupdate.SelfUpdateRigTest.Companion.apkBytes
 import com.prudnikweb.hypernova.data.selfupdate.SelfUpdateRigTest.Companion.bodyOf
 import okhttp3.OkHttpClient
@@ -29,6 +23,12 @@ import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import com.prudnikweb.hypernova.data.PackageCheck
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeSteps
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /** Rules 1 to 3 and the download's table: what is fetched, from where, how, and what is kept. */
 class SelfUpdateNetworkTest {
@@ -37,10 +37,10 @@ class SelfUpdateNetworkTest {
     @After
     fun tearDown() = rig.close()
 
-    private fun failedWith(failure: UpdateFailure): UpdateState.Failed {
+    private fun failedWith(failure: UpgradeTrouble): UpgradeState.Broke {
         val s = rig.state
-        assertTrue("expected Failed($failure), was $s", s is UpdateState.Failed)
-        assertEquals(failure, (s as UpdateState.Failed).failure)
+        assertTrue("expected Failed($failure), was $s", s is UpgradeState.Broke)
+        assertEquals(failure, (s as UpgradeState.Broke).trouble)
         return s
     }
 
@@ -65,11 +65,11 @@ class SelfUpdateNetworkTest {
         assertEquals(0, a.requestCount)
         assertEquals(1, b.requestCount)
         val req = b.takeRequest()
-        assertEquals(UpdatePolicy.APK_PATH, req.path)
+        assertEquals(UpgradeRules.DOWNLOAD_FILE, req.path)
         // Only the route's own client stamps this header: the request went through that client.
-        assertEquals(rig.servers[1].pairing.baseUrl, req.getHeader("X-Route-Client"))
-        assertEquals(listOf(rig.servers[1].pairing.baseUrl), rig.routesAsked)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(rig.servers[1].pairing.address, req.getHeader("X-Route-Client"))
+        assertEquals(listOf(rig.servers[1].pairing.address), rig.routesAsked)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertArrayEquals(bytes, rig.apk.readBytes())
     }
 
@@ -83,7 +83,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer(server = "a")) }
         rig.settle()
 
-        assertEquals("/relay/xyz" + UpdatePolicy.APK_PATH, a.takeRequest().path)
+        assertEquals("/relay/xyz" + UpgradeRules.DOWNLOAD_FILE, a.takeRequest().path)
     }
 
     @Test
@@ -99,7 +99,7 @@ class SelfUpdateNetworkTest {
 
         assertEquals(0, evil.requestCount)
         assertEquals(1, a.requestCount)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
@@ -132,7 +132,7 @@ class SelfUpdateNetworkTest {
 
         assertEquals(0, a.requestCount)
         assertEquals(1, b.requestCount)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
@@ -155,7 +155,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer(server = "a", url = evil.url("/x.apk").toString())) }
         rig.settle()
 
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertEquals(0, evil.requestCount)
         assertTrue(rig.calls.isEmpty())
         assertTrue(rig.routesAsked.isEmpty())
@@ -198,7 +198,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
         assertTrue(rig.archivesRead.isEmpty())
         assertTrue(rig.installer.specs.isEmpty())
@@ -214,7 +214,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertArrayEquals(bytes, rig.apk.readBytes())
         assertArrayEquals(bytes, rig.archivesRead.single())
     }
@@ -226,7 +226,7 @@ class SelfUpdateNetworkTest {
         rig.servers = listOf(rig.pair("a", a))
 
         rig.onMain { start(rig.offer()) }
-        rig.awaitState("some bytes") { it is UpdateState.Downloading && it.read > 0 }
+        rig.awaitState("some bytes") { it is UpgradeState.Fetching && it.got > 0 }
         val before = rig.onMain { cleanUp(); rig.events.size }
         rig.settle()
 
@@ -236,11 +236,11 @@ class SelfUpdateNetworkTest {
         val ended = rig.events.subList(before - 2, rig.events.size).toList()
         assertEquals(
             "cleanUp's own events, and none after",
-            listOf(UpdateFlow.Event.Failed(UpdateFailure.Network), UpdateFlow.Event.Dismiss),
+            listOf(UpgradeSteps.Signal.Broke(UpgradeTrouble.Offline), UpgradeSteps.Signal.Wave),
             ended,
         )
-        assertEquals(UpdateState.Idle, rig.state)
-        assertFalse(rig.events.any { it == UpdateFlow.Event.Downloaded })
+        assertEquals(UpgradeState.Quiet, rig.state)
+        assertFalse(rig.events.any { it == UpgradeSteps.Signal.Fetched })
         assertTrue(rig.archivesRead.isEmpty())
     }
 
@@ -255,7 +255,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        failedWith(UpdateFailure.Missing)
+        failedWith(UpgradeTrouble.Absent)
         assertNothingKept()
     }
 
@@ -271,7 +271,7 @@ class SelfUpdateNetworkTest {
             rig.onMain { start(rig.offer()) }
             rig.settle()
 
-            assertEquals("for $code", UpdateFailure.Network, (rig.state as UpdateState.Failed).failure)
+            assertEquals("for $code", UpgradeTrouble.Offline, (rig.state as UpgradeState.Broke).trouble)
             assertNothingKept()
         }
     }
@@ -285,12 +285,12 @@ class SelfUpdateNetworkTest {
 
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
 
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
         assertTrue(rig.archivesRead.isEmpty())
     }
@@ -305,19 +305,19 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        val steps = rig.events.filterIsInstance<UpdateFlow.Event.Progress>()
+        val steps = rig.events.filterIsInstance<UpgradeSteps.Signal.Advance>()
         assertTrue(steps.size in 2..101)
         var last = 0L
         for (p in steps) {
-            assertEquals(size.toLong(), p.total)
-            assertTrue("step $p after $last", UpdatePolicy.progressWorthShowing(last, p.read, p.total))
-            last = p.read
+            assertEquals(size.toLong(), p.count)
+            assertTrue("step $p after $last", UpgradeRules.worthRedraw(last, p.got, p.count))
+            last = p.got
         }
-        assertEquals(size.toLong(), steps.last().read)
+        assertEquals(size.toLong(), steps.last().got)
         assertTrue(rig.eventThreads.all { it.startsWith(SelfUpdateRigTest.MAIN_THREAD) })
         val order = rig.events.map { it::class.simpleName }
-        assertEquals(listOf("Start"), order.take(1))
-        assertEquals(listOf("Downloaded", "Checked"), order.filter { it != "Progress" }.drop(1))
+        assertEquals(listOf("Begin"), order.take(1))
+        assertEquals(listOf("Fetched", "Vetted"), order.filter { it != "Advance" }.drop(1))
     }
 
     @Test
@@ -330,15 +330,15 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        val steps = rig.events.filterIsInstance<UpdateFlow.Event.Progress>()
+        val steps = rig.events.filterIsInstance<UpgradeSteps.Signal.Advance>()
         assertEquals(4, steps.size) // 256K, 512K, 768K, 1024K
         var last = 0L
         for (p in steps) {
-            assertEquals(-1L, p.total)
-            assertTrue(UpdatePolicy.progressWorthShowing(last, p.read, -1))
-            last = p.read
+            assertEquals(-1L, p.count)
+            assertTrue(UpgradeRules.worthRedraw(last, p.got, -1))
+            last = p.got
         }
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
@@ -352,7 +352,7 @@ class SelfUpdateNetworkTest {
         rig.onMain { start(rig.offer()) }
         rig.settle()
 
-        failedWith(UpdateFailure.Storage)
+        failedWith(UpgradeTrouble.NoRoom)
         assertFalse(rig.apk.isFile)
         assertEquals(listOf("Hypernova.apk"), rig.filesInUpdateDir())
         assertTrue(rig.archivesRead.isEmpty())
@@ -372,7 +372,7 @@ class SelfUpdateNetworkTest {
         failingWith(IOException("write failed: ENOSPC (No space left on device)"))
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Storage)
+        failedWith(UpgradeTrouble.NoRoom)
         assertNothingKept()
     }
 
@@ -381,7 +381,7 @@ class SelfUpdateNetworkTest {
         failingWith(IOException("NO SPACE on volume"))
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Storage)
+        failedWith(UpgradeTrouble.NoRoom)
         assertNothingKept()
     }
 
@@ -390,7 +390,7 @@ class SelfUpdateNetworkTest {
         failingWith(IOException("connection reset"))
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
     }
 
@@ -401,20 +401,20 @@ class SelfUpdateNetworkTest {
         rig.servers = listOf(rig.pair("a", a))
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
     }
 
     /**
-     * A server that sends part of the body and then stops for good. The route's `uploads` keeps its own 2-minute read
-     * timeout whatever the route's `client` says, so the test sets a whole-call timeout on `client`, which `uploads`
-     * (made with `client.newBuilder()`) keeps.
+     * A server that sends part of the body and then stops for good. The route's `transfers` keeps its own 2-minute read
+     * timeout whatever the route's `http` says, so the test sets a whole-call timeout on `http`, which `transfers`
+     * (made with `http.newBuilder()`) keeps.
      */
     @Test
     fun download_aStalledDownloadTimesOutAsNetwork() {
         val stalled = StalledServer(declared = 100_000, sent = 3_000)
         try {
-            rig.servers = listOf(Server("a", Pairing(stalled.baseUrl, "t", "Mac a", null, null)))
+            rig.servers = listOf(Server("a", Enrolment(stalled.baseUrl, "t", "Mac a", null, null)))
             val plain = rig.paired
             rig.clientFor = { base -> rig.routeClient(base, OkHttpClient.Builder().callTimeout(800, TimeUnit.MILLISECONDS)) }
             val t0 = System.nanoTime()
@@ -423,14 +423,14 @@ class SelfUpdateNetworkTest {
             rig.settle()
             val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0)
             assertTrue("ended by the call's own timeout ($ms ms)", ms < 15_000)
-            failedWith(UpdateFailure.Network)
+            failedWith(UpgradeTrouble.Offline)
             assertNothingKept()
             assertEquals(1, rig.calls.size)
             assertEquals(1, stalled.connections)
-            // The client used is the route's uploads: its read timeout is the host's 2 minutes, not the client's.
+            // The client used is the route's transfers: its read timeout is the host's 2 minutes, not the client's.
             val route = plain.route(stalled.baseUrl)
-            assertEquals(120_000, route.uploads.readTimeoutMillis)
-            assertEquals(800, route.uploads.callTimeoutMillis)
+            assertEquals(120_000, route.transfers.readTimeoutMillis)
+            assertEquals(800, route.transfers.callTimeoutMillis)
         } finally {
             stalled.close()
         }
@@ -484,13 +484,13 @@ class SelfUpdateNetworkTest {
         a.enqueue(MockResponse().setBody(bodyOf(apkBytes(3000))))
         a.enqueue(MockResponse().setBody(bodyOf(apkBytes(3000))))
         rig.servers = listOf(rig.pair("a", a))
-        assertTrue(rig.servers[0].pairing.baseUrl.startsWith("https://"))
+        assertTrue(rig.servers[0].pairing.address.startsWith("https://"))
 
         // A route whose client doesn't trust the server's certificate: refused.
         rig.clientFor = { base -> rig.routeClient(base) }
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        failedWith(UpdateFailure.Network)
+        failedWith(UpgradeTrouble.Offline)
         assertNothingKept()
 
         // The route's client pinned to the server's certificate: fetched.
@@ -500,19 +500,19 @@ class SelfUpdateNetworkTest {
         }
         rig.onMain { start(rig.offer()) }
         rig.settle()
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
     fun download_theWholeFileIsDownloadedThenChecked() {
         val bytes = apkBytes(9000)
         rig.downloadToConfirming(bytes = bytes)
-        val kinds = rig.events.filter { it !is UpdateFlow.Event.Progress }
+        val kinds = rig.events.filter { it !is UpgradeSteps.Signal.Advance }
         assertEquals(
             listOf(
-                UpdateFlow.Event.Start(101, true),
-                UpdateFlow.Event.Downloaded,
-                UpdateFlow.Event.Checked(ArchiveVerdict.Ok),
+                UpgradeSteps.Signal.Begin(101, true),
+                UpgradeSteps.Signal.Fetched,
+                UpgradeSteps.Signal.Vetted(PackageCheck.Fine),
             ),
             kinds,
         )

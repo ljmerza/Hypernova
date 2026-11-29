@@ -7,13 +7,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.NetRoute
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.RouteKind
 import com.prudnikweb.hypernova.data.Server
-import com.prudnikweb.hypernova.data.UpdateFlow
-import com.prudnikweb.hypernova.data.UpdateState
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
@@ -30,6 +24,12 @@ import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.HttpLane
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.LaneKind
+import com.prudnikweb.hypernova.data.UpgradeSteps
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /**
  * The tests' rig: a [SelfUpdater] on a single-threaded "main" dispatcher, real HTTP on loopback, and fakes of every phone
@@ -80,18 +80,18 @@ class SelfUpdateRigTest {
     var routeBaseFor: (String) -> String = { it }
 
     var servers: List<Server> = emptyList()
-    var onScreenOverride: Pairing? = null
+    var onScreenOverride: Enrolment? = null
     var useFirstAsOnScreen = true
 
     fun pair(id: String, server: MockWebServer, token: String = "secret-token-$id"): Server =
-        Server(id, Pairing(baseUrl = server.url("/").toString(), token = token, macName = "Mac $id", macId = null, deviceId = null))
+        Server(id, Enrolment(address = server.url("/").toString(), secret = token, computerName = "Mac $id", computerId = null, phoneId = null))
 
     val paired = object : PairedServers {
         override fun servers(): List<Server> = servers
-        override fun onScreen(): Pairing? = onScreenOverride ?: if (useFirstAsOnScreen) servers.firstOrNull()?.pairing else null
-        override fun route(baseUrl: String): NetRoute {
+        override fun onScreen(): Enrolment? = onScreenOverride ?: if (useFirstAsOnScreen) servers.firstOrNull()?.pairing else null
+        override fun route(baseUrl: String): HttpLane {
             routesAsked += baseUrl
-            return NetRoute(routeBaseFor(baseUrl), RouteKind.Local, clientFor(baseUrl))
+            return HttpLane(routeBaseFor(baseUrl), LaneKind.Near, clientFor(baseUrl))
         }
     }
 
@@ -101,7 +101,7 @@ class SelfUpdateRigTest {
     @Volatile var installed: Long? = BUILD.toLong()
     @Volatile var archive: ArchiveFacts? = ArchiveFacts(PKG, 101)
     @Volatile var archiveThrows: Exception? = null
-    /** Run while the archive is read (for holding the update in Checking). */
+    /** Run while the archive is read (for holding the update in Verifying). */
     @Volatile var whileReading: () -> Unit = {}
     val archivesRead: MutableList<ByteArray> = Collections.synchronizedList(mutableListOf())
 
@@ -173,7 +173,7 @@ class SelfUpdateRigTest {
     }
 
     // ---- what the updater did ----
-    val events: MutableList<UpdateFlow.Event> = Collections.synchronizedList(mutableListOf())
+    val events: MutableList<UpgradeSteps.Signal> = Collections.synchronizedList(mutableListOf())
     val eventThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val logLines: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -207,14 +207,14 @@ class SelfUpdateRigTest {
     // ---- driving it ----
     fun <T> onMain(block: SelfUpdater.() -> T): T = runBlocking(main) { updater.block() }
 
-    val state: UpdateState get() = onMain { state }
-    val target: AppUpdate? get() = onMain { target }
+    val state: UpgradeState get() = onMain { state }
+    val target: AppOffer? get() = onMain { target }
 
     /** Waits until all the updater's work and chores are done. */
     fun settle() = runBlocking { withTimeout(20_000) { updater.settle() } }
 
     /** Waits until [pred] holds of the state (checked on main), failing after a while. */
-    fun awaitState(what: String = "state", pred: (UpdateState) -> Boolean): UpdateState {
+    fun awaitState(what: String = "state", pred: (UpgradeState) -> Boolean): UpgradeState {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (System.nanoTime() < deadline) {
             val s = state
@@ -225,15 +225,15 @@ class SelfUpdateRigTest {
     }
 
     fun offer(versionCode: Int = 101, server: String? = null, url: String = "https://example.invalid/Hypernova.apk") =
-        AppUpdate("1.0.$versionCode", versionCode, url, server)
+        AppOffer("1.0.$versionCode", versionCode, url, server)
 
     /** Serves [bytes] once from [server], with its size said. */
     fun serve(server: MockWebServer, bytes: ByteArray = apkBytes(4096)) {
         server.enqueue(MockResponse().setBody(bodyOf(bytes)))
     }
 
-    /** Pairs one server serving [bytes], starts [u] and waits until it is Confirming or Failed. */
-    fun downloadToConfirming(u: AppUpdate = offer(), bytes: ByteArray = apkBytes(4096)): MockWebServer {
+    /** Pairs one server serving [bytes], starts [u] and waits until it is AskingOwner or Broke. */
+    fun downloadToConfirming(u: AppOffer = offer(), bytes: ByteArray = apkBytes(4096)): MockWebServer {
         val s = server()
         serve(s, bytes)
         servers = listOf(pair("a", s))
@@ -257,7 +257,7 @@ class SelfUpdateRigTest {
     fun theRigsApkIsInTheCachesUpdateFolder() {
         try {
             assertEquals(File(File(cache, "update"), "Hypernova.apk"), apk)
-            assertEquals(UpdateState.Idle, state)
+            assertEquals(UpgradeState.Quiet, state)
         } finally {
             close()
         }
