@@ -8,48 +8,48 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private fun agent(id: String, status: String, phase: String?, startedAt: Long = 0, workflowId: String = "w") = WAgent(
-    id = id, sessionId = "s", label = id, type = "workflow-subagent", status = status, startedAt = startedAt,
-    lastActivityAt = startedAt, toolUseId = null, parentAgentId = null, workflowId = workflowId, phase = phase,
-    model = null, background = true, activity = null, endedAt = null, tokens = null, toolUses = null, result = null,
+private fun agent(id: String, status: String, phase: String?, startedAt: Long = 0, workflowId: String = "w") = WorkerRecord(
+    ref = id, chatRef = "s", caption = id, variety = "workflow-subagent", progress = status, launchTime = startedAt,
+    recentTime = startedAt, callRef = null, parentWorkerRef = null, pipelineRef = workflowId, stage = phase,
+    llm = null, detached = true, busyWith = null, closeTime = null, units = null, callCount = null, finalWords = null,
 )
 
 private fun workflow(
-    phases: List<WPhase> = listOf(WPhase(title = "A", detail = "first"), WPhase(title = "B", detail = null)),
+    phases: List<StageRecord> = listOf(StageRecord(heading = "A", subline = "first"), StageRecord(heading = "B", subline = null)),
     agentCount: Int = 0,
     done: Int = 0,
     failed: Int = 0,
     status: String = "in_flight",
-) = WWorkflow(
-    id = "w", sessionId = "s", name = "flow", status = status, phases = phases, startedAt = 5, toolUseId = "tw",
-    summary = "sum", agentCount = agentCount, done = done, failed = failed, endedAt = 9, tokens = 77L, toolUses = 3,
+) = PipelineRecord(
+    ref = "w", chatRef = "s", name = "flow", progress = status, stages = phases, launchTime = 5, callRef = "tw",
+    gist = "sum", workerCount = agentCount, finishedCount = done, brokeCount = failed, closeTime = 9, units = 77L, callCount = 3,
 )
 
-private fun board(vararg agents: WAgent) =
-    AgentBoard(agents = linkedMapOf(*agents.map { it.id to it }.toTypedArray()), workflows = emptyMap())
+private fun board(vararg agents: WorkerRecord) =
+    WorkerBoard(workers = linkedMapOf(*agents.map { it.ref to it }.toTypedArray()), pipelines = emptyMap())
 
 private fun JSONObject.nLong(k: String): Long? = if (isNull(k)) null else getLong(k)
 private fun JSONObject.nInt(k: String): Int? = if (isNull(k)) null else getInt(k)
 private fun JSONObject.nStr(k: String): String? = if (isNull(k)) null else getString(k)
 
-private fun readAgent(o: JSONObject) = WAgent(
-    id = o.getString("ref"), sessionId = o.getString("chatRef"), label = o.getString("caption"),
-    type = o.getString("variety"), status = o.getString("progress"), startedAt = o.getLong("launchTime"),
-    lastActivityAt = o.getLong("recentTime"), toolUseId = o.nStr("callRef"),
-    parentAgentId = o.nStr("parentWorkerRef"), workflowId = o.nStr("pipelineRef"), phase = o.nStr("stage"),
-    model = o.nStr("llm"), background = o.getBoolean("detached"), activity = o.nStr("busyWith"),
-    endedAt = o.nLong("closeTime"), tokens = o.nLong("units"), toolUses = o.nInt("callCount"), result = o.nStr("finalWords"),
+private fun readAgent(o: JSONObject) = WorkerRecord(
+    ref = o.getString("ref"), chatRef = o.getString("chatRef"), caption = o.getString("caption"),
+    variety = o.getString("variety"), progress = o.getString("progress"), launchTime = o.getLong("launchTime"),
+    recentTime = o.getLong("recentTime"), callRef = o.nStr("callRef"),
+    parentWorkerRef = o.nStr("parentWorkerRef"), pipelineRef = o.nStr("pipelineRef"), stage = o.nStr("stage"),
+    llm = o.nStr("llm"), detached = o.getBoolean("detached"), busyWith = o.nStr("busyWith"),
+    closeTime = o.nLong("closeTime"), units = o.nLong("units"), callCount = o.nInt("callCount"), finalWords = o.nStr("finalWords"),
 )
 
-private fun readWorkflow(o: JSONObject): WWorkflow {
+private fun readWorkflow(o: JSONObject): PipelineRecord {
     val ps = o.getJSONArray("stages")
-    return WWorkflow(
-        id = o.getString("ref"), sessionId = o.getString("chatRef"), name = o.getString("handle"),
-        status = o.getString("progress"),
-        phases = (0 until ps.length()).map { ps.getJSONObject(it).let { p -> WPhase(title = p.getString("heading"), detail = p.nStr("subline")) } },
-        startedAt = o.getLong("launchTime"), toolUseId = o.nStr("callRef"), summary = o.nStr("gist"),
-        agentCount = o.getInt("workerCount"), done = o.getInt("finishedCount"), failed = o.getInt("brokeCount"),
-        endedAt = o.nLong("closeTime"), tokens = o.nLong("units"), toolUses = o.nInt("callCount"),
+    return PipelineRecord(
+        ref = o.getString("ref"), chatRef = o.getString("chatRef"), name = o.getString("handle"),
+        progress = o.getString("progress"),
+        stages = (0 until ps.length()).map { ps.getJSONObject(it).let { p -> StageRecord(heading = p.getString("heading"), subline = p.nStr("subline")) } },
+        launchTime = o.getLong("launchTime"), callRef = o.nStr("callRef"), gist = o.nStr("gist"),
+        workerCount = o.getInt("workerCount"), finishedCount = o.getInt("finishedCount"), brokeCount = o.getInt("brokeCount"),
+        closeTime = o.nLong("closeTime"), units = o.nLong("units"), callCount = o.nInt("callCount"),
     )
 }
 
@@ -63,28 +63,28 @@ private const val REST_AGENTS_SHELLS = """{"workers":[],"pipelines":[],"processe
 class BoardLeadWorkflowTest {
     private fun fixture(json: String) = JSONObject(json)
 
-    private fun phaseState(vararg statuses: String): PhaseState {
+    private fun phaseState(vararg statuses: String): StageState {
         val agents = statuses.mapIndexed { i, s -> agent("x$i", s, "A", startedAt = i.toLong()) }
-        return board(*agents.toTypedArray()).workflowView(workflow(), emptySet()).phases[0].state
+        return board(*agents.toTypedArray()).pipelineView(workflow(), emptySet()).stages[0].condition
     }
 
     @Test fun phaseStates() {
-        assertEquals(PhaseState.Waiting, phaseState())
-        assertEquals(PhaseState.Live, phaseState("in_flight"))
-        assertEquals(PhaseState.Live, phaseState("broke", "in_flight"))
-        assertEquals(PhaseState.Live, phaseState("finished", "in_flight", "broke"))
-        assertEquals(PhaseState.Failed, phaseState("finished", "broke"))
-        assertEquals(PhaseState.Failed, phaseState("broke"))
-        assertEquals(PhaseState.Done, phaseState("finished", "finished"))
-        assertEquals(PhaseState.Done, phaseState("halted"))
-        assertEquals(PhaseState.Done, phaseState("finished", "halted"))
+        assertEquals(StageState.QueuedUp, phaseState())
+        assertEquals(StageState.Running, phaseState("in_flight"))
+        assertEquals(StageState.Running, phaseState("broke", "in_flight"))
+        assertEquals(StageState.Running, phaseState("finished", "in_flight", "broke"))
+        assertEquals(StageState.Broke, phaseState("finished", "broke"))
+        assertEquals(StageState.Broke, phaseState("broke"))
+        assertEquals(StageState.Finished, phaseState("finished", "finished"))
+        assertEquals(StageState.Finished, phaseState("halted"))
+        assertEquals(StageState.Finished, phaseState("finished", "halted"))
     }
 
     @Test fun phaseTitlesMatchExactly() {
         val b = board(agent("lower", "finished", "a"), agent("space", "finished", "A "), agent("exact", "finished", "A"))
-        val v = b.workflowView(workflow(), emptySet())
-        assertEquals(listOf("exact"), v.phases[0].agents.map { it.id })
-        assertEquals(listOf("lower", "space"), v.loose.map { it.id })
+        val v = b.pipelineView(workflow(), emptySet())
+        assertEquals(listOf("exact"), v.stages[0].workers.map { it.ref })
+        assertEquals(listOf("lower", "space"), v.unstaged.map { it.ref })
     }
 
     @Test fun phasesInScriptOrderWithAgentsOldestFirst() {
@@ -95,143 +95,143 @@ class BoardLeadWorkflowTest {
             agent("a1", "finished", "A", startedAt = 15),
             agent("other", "finished", "A", workflowId = "elsewhere"),
         )
-        val v = b.workflowView(workflow(), emptySet())
-        assertEquals(listOf("A", "B"), v.phases.map { it.title })
-        assertEquals(listOf("first", null), v.phases.map { it.detail })
-        assertEquals(listOf("a1", "a2"), v.phases[0].agents.map { it.id })
-        assertEquals(listOf("b1", "b2"), v.phases[1].agents.map { it.id })
-        assertEquals(1, v.phases[0].done)
-        assertEquals(1, v.phases[1].done)
-        assertEquals(PhaseState.Live, v.phases[0].state)
-        assertEquals(PhaseState.Failed, v.phases[1].state)
-        assertEquals(1, v.running)
-        assertEquals(4, v.agentCount)
+        val v = b.pipelineView(workflow(), emptySet())
+        assertEquals(listOf("A", "B"), v.stages.map { it.heading })
+        assertEquals(listOf("first", null), v.stages.map { it.subline })
+        assertEquals(listOf("a1", "a2"), v.stages[0].workers.map { it.ref })
+        assertEquals(listOf("b1", "b2"), v.stages[1].workers.map { it.ref })
+        assertEquals(1, v.stages[0].finished)
+        assertEquals(1, v.stages[1].finished)
+        assertEquals(StageState.Running, v.stages[0].condition)
+        assertEquals(StageState.Broke, v.stages[1].condition)
+        assertEquals(1, v.inFlight)
+        assertEquals(4, v.workerCount)
         assertEquals(3, v.finished)
-        assertTrue(v.loose.isEmpty())
+        assertTrue(v.unstaged.isEmpty())
     }
 
     @Test fun donePerPhaseCountsOnlyDone() {
         val b = board(agent("1", "finished", "A"), agent("2", "finished", "A"), agent("3", "halted", "A"), agent("4", "broke", "A"), agent("5", "finished", "B"))
-        val v = b.workflowView(workflow(), emptySet())
-        assertEquals(2, v.phases[0].done)
-        assertEquals(1, v.phases[1].done)
+        val v = b.pipelineView(workflow(), emptySet())
+        assertEquals(2, v.stages[0].finished)
+        assertEquals(1, v.stages[1].finished)
     }
 
     @Test fun looseHoldsNullAndUnknownPhasesOldestFirst() {
         val b = board(agent("unknown", "finished", "Z", startedAt = 2), agent("none", "in_flight", null, startedAt = 1), agent("in", "finished", "B"))
-        val v = b.workflowView(workflow(), emptySet())
-        assertEquals(listOf("none", "unknown"), v.loose.map { it.id })
-        assertEquals(listOf("in"), v.phases[1].agents.map { it.id })
+        val v = b.pipelineView(workflow(), emptySet())
+        assertEquals(listOf("none", "unknown"), v.unstaged.map { it.ref })
+        assertEquals(listOf("in"), v.stages[1].workers.map { it.ref })
     }
 
     @Test fun headerFieldsFromTheWorkflow() {
-        val v = AgentBoard.Empty.workflowView(workflow(status = "finished"), emptySet())
-        assertEquals("w", v.id)
+        val v = WorkerBoard.Nothing.pipelineView(workflow(status = "finished"), emptySet())
+        assertEquals("w", v.ref)
         assertEquals("flow", v.name)
-        assertEquals("sum", v.summary)
-        assertEquals(AgentState.Done, v.state)
-        assertEquals(5L, v.startedAt)
-        assertEquals(9L, v.endedAt)
-        assertEquals(77L, v.tokens)
-        assertEquals(AgentState.Failed, AgentBoard.Empty.workflowView(workflow(status = "broke"), emptySet()).state)
-        assertEquals(AgentState.Stopped, AgentBoard.Empty.workflowView(workflow(status = "cancelled"), emptySet()).state)
+        assertEquals("sum", v.gist)
+        assertEquals(WorkerState.Finished, v.condition)
+        assertEquals(5L, v.launchTime)
+        assertEquals(9L, v.closeTime)
+        assertEquals(77L, v.units)
+        assertEquals(WorkerState.Broke, WorkerBoard.Nothing.pipelineView(workflow(status = "broke"), emptySet()).condition)
+        assertEquals(WorkerState.Halted, WorkerBoard.Nothing.pipelineView(workflow(status = "cancelled"), emptySet()).condition)
     }
 
     @Test fun serverCountsLarger() {
         val b = board(agent("1", "finished", "A"), agent("2", "in_flight", "A"))
-        val v = b.workflowView(workflow(agentCount = 9, done = 4, failed = 2), emptySet())
-        assertEquals(9, v.agentCount)
+        val v = b.pipelineView(workflow(agentCount = 9, done = 4, failed = 2), emptySet())
+        assertEquals(9, v.workerCount)
         assertEquals(6, v.finished)
-        assertEquals(1, v.running)
+        assertEquals(1, v.inFlight)
     }
 
     @Test fun boardCountsLarger() {
         val b = board(agent("1", "finished", "A"), agent("2", "broke", "B"), agent("3", "halted", null), agent("4", "in_flight", "A"))
-        val v = b.workflowView(workflow(agentCount = 1, done = 1, failed = 0), emptySet())
-        assertEquals(4, v.agentCount)
+        val v = b.pipelineView(workflow(agentCount = 1, done = 1, failed = 0), emptySet())
+        assertEquals(4, v.workerCount)
         assertEquals(3, v.finished)
-        assertEquals(1, v.running)
+        assertEquals(1, v.inFlight)
     }
 
     @Test fun workflowWithNoAgents() {
-        val v = AgentBoard.Empty.workflowView(workflow(agentCount = 3, done = 1, failed = 1), emptySet())
-        assertEquals(3, v.agentCount)
-        assertEquals(0, v.running)
+        val v = WorkerBoard.Nothing.pipelineView(workflow(agentCount = 3, done = 1, failed = 1), emptySet())
+        assertEquals(3, v.workerCount)
+        assertEquals(0, v.inFlight)
         assertEquals(2, v.finished)
-        assertEquals(listOf(PhaseState.Waiting, PhaseState.Waiting), v.phases.map { it.state })
-        assertTrue(v.phases.all { it.agents.isEmpty() && it.done == 0 })
-        assertTrue(v.loose.isEmpty())
+        assertEquals(listOf(StageState.QueuedUp, StageState.QueuedUp), v.stages.map { it.condition })
+        assertTrue(v.stages.all { it.workers.isEmpty() && it.finished == 0 })
+        assertTrue(v.unstaged.isEmpty())
     }
 
     @Test fun workflowWithNoPhases() {
         val b = board(agent("1", "finished", "A", startedAt = 2), agent("2", "in_flight", null, startedAt = 1))
-        val v = b.workflowView(workflow(phases = emptyList()), emptySet())
-        assertTrue(v.phases.isEmpty())
-        assertEquals(listOf("2", "1"), v.loose.map { it.id })
+        val v = b.pipelineView(workflow(phases = emptyList()), emptySet())
+        assertTrue(v.stages.isEmpty())
+        assertEquals(listOf("2", "1"), v.unstaged.map { it.ref })
     }
 
     @Test fun askingAndDepthOnEveryCard() {
         val b = board(agent("p", "in_flight", "A"), agent("q", "finished", "A", startedAt = 1), agent("l", "finished", null, startedAt = 2))
-        val v = b.workflowView(workflow(), setOf("q", "l"))
-        val cards = v.phases.flatMap { it.agents } + v.loose
-        assertEquals(mapOf("p" to false, "q" to true, "l" to true), cards.associate { it.id to it.asking })
-        assertTrue(cards.all { it.depth == 0 })
+        val v = b.pipelineView(workflow(), setOf("q", "l"))
+        val cards = v.stages.flatMap { it.workers } + v.unstaged
+        assertEquals(mapOf("p" to false, "q" to true, "l" to true), cards.associate { it.ref to it.waitsOnYou })
+        assertTrue(cards.all { it.level == 0 })
     }
 
     @Test fun fixtureBoardAndWorkflowCard() {
         val root = fixture(REST_AGENTS)
         val agents = root.getJSONArray("workers").let { a -> (0 until a.length()).map { readAgent(a.getJSONObject(it)) } }
         val wfs = root.getJSONArray("pipelines").let { a -> (0 until a.length()).map { readWorkflow(a.getJSONObject(it)) } }
-        val b = AgentBoard(
-            agents = linkedMapOf(*agents.map { it.id to it }.toTypedArray()),
-            workflows = linkedMapOf(*wfs.map { it.id to it }.toTypedArray()),
+        val b = WorkerBoard(
+            workers = linkedMapOf(*agents.map { it.ref to it }.toTypedArray()),
+            pipelines = linkedMapOf(*wfs.map { it.ref to it }.toTypedArray()),
         )
-        assertFalse(b.isEmpty())
-        assertEquals(setOf("toolu_agent"), b.byCall.keys)
-        assertEquals("a0123456789abcdef", b.byCall["toolu_agent"]!!.id)
-        val w = b.workflowByCall["toolu_wf"]!!
-        assertSame(b.workflows["wf_0a1b2c3d-4e5"], w)
-        assertEquals(listOf("a2222222222222222"), b.inWorkflow["wf_0a1b2c3d-4e5"]!!.map { it.id })
-        assertTrue(b.children.isEmpty())
+        assertFalse(b.bare())
+        assertEquals(setOf("toolu_agent"), b.perCall.keys)
+        assertEquals("a0123456789abcdef", b.perCall["toolu_agent"]!!.ref)
+        val w = b.pipelinePerCall["toolu_wf"]!!
+        assertSame(b.pipelines["wf_0a1b2c3d-4e5"], w)
+        assertEquals(listOf("a2222222222222222"), b.inPipeline["wf_0a1b2c3d-4e5"]!!.map { it.ref })
+        assertTrue(b.underlings.isEmpty())
 
-        val v = b.workflowView(w, emptySet())
+        val v = b.pipelineView(w, emptySet())
         assertEquals("parser-survey", v.name)
-        assertEquals("Survey the parser, then fix it", v.summary)
-        assertEquals(AgentState.Running, v.state)
-        assertEquals(2, v.phases.size)
-        val survey = v.phases[0]
-        assertEquals("Survey", survey.title)
-        assertEquals("Read the code", survey.detail)
-        assertEquals(listOf("a2222222222222222"), survey.agents.map { it.id })
-        assertEquals("The parser never trims", survey.agents[0].result)
-        assertEquals(1, survey.done)
-        assertEquals(PhaseState.Done, survey.state)
-        val impl = v.phases[1]
-        assertEquals("Implement", impl.title)
-        assertNull(impl.detail)
-        assertTrue(impl.agents.isEmpty())
-        assertEquals(PhaseState.Waiting, impl.state)
-        assertEquals(1, v.agentCount)
-        assertEquals(0, v.running)
+        assertEquals("Survey the parser, then fix it", v.gist)
+        assertEquals(WorkerState.InFlight, v.condition)
+        assertEquals(2, v.stages.size)
+        val survey = v.stages[0]
+        assertEquals("Survey", survey.heading)
+        assertEquals("Read the code", survey.subline)
+        assertEquals(listOf("a2222222222222222"), survey.workers.map { it.ref })
+        assertEquals("The parser never trims", survey.workers[0].finalWords)
+        assertEquals(1, survey.finished)
+        assertEquals(StageState.Finished, survey.condition)
+        val impl = v.stages[1]
+        assertEquals("Implement", impl.heading)
+        assertNull(impl.subline)
+        assertTrue(impl.workers.isEmpty())
+        assertEquals(StageState.QueuedUp, impl.condition)
+        assertEquals(1, v.workerCount)
+        assertEquals(0, v.inFlight)
         assertEquals(1, v.finished)
-        assertTrue(v.loose.isEmpty())
+        assertTrue(v.unstaged.isEmpty())
     }
 
     @Test fun fixtureLiveMessagesUpdateTheBoard() {
         val a = readAgent(fixture(WS_AGENT).getJSONObject("worker"))
         val w = readWorkflow(fixture(WS_WORKFLOW).getJSONObject("pipeline"))
-        val b = AgentBoard.Empty.with(a).with(w)
-        assertEquals(a, b.byCall["toolu_agent"])
-        assertEquals(w, b.workflowByCall["toolu_wf"])
-        assertEquals(AgentState.Running, b.agents[a.id]!!.view().state)
+        val b = WorkerBoard.Nothing.plus(a).plus(w)
+        assertEquals(a, b.perCall["toolu_agent"])
+        assertEquals(w, b.pipelinePerCall["toolu_wf"])
+        assertEquals(WorkerState.InFlight, b.workers[a.ref]!!.shown().condition)
     }
 
     @Test fun fixtureShellsOnlyBoardIsEmpty() {
         val arr = fixture(REST_AGENTS_SHELLS).getJSONArray("processes")
-        var b = AgentBoard.Empty
+        var b = WorkerBoard.Nothing
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            b = b.with(
+            b = b.plus(
                 WShell(
                     id = o.getString("ref"), sessionId = o.getString("chatRef"), status = o.getString("progress"),
                     startedAt = o.getLong("launchTime"), monitor = false, command = o.nStr("invocation"),
@@ -240,7 +240,7 @@ class BoardLeadWorkflowTest {
             )
         }
         assertEquals(3, b.shells.size)
-        assertTrue(b.isEmpty())
+        assertTrue(b.bare())
         assertEquals(3, b.shells["bbuild002"]!!.exitCode)
     }
 }
