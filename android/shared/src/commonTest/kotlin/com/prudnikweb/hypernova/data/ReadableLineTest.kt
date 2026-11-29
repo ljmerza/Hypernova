@@ -7,7 +7,7 @@ import org.junit.Test
 
 class ReadableLineTest {
 
-    private fun check(text: String, expected: String?) = assertEquals(expected, readableLine(text))
+    private fun check(text: String, expected: String?) = assertEquals(expected, plainLine(text))
 
     // ---- examples from the specification ----
 
@@ -99,7 +99,7 @@ class ReadableLineTest {
         val text = sb.toString()
         assertTrue(text.count { it == '\n' } >= 100_000)
         val start = System.nanoTime()
-        assertEquals("The end", readableLine(text))
+        assertEquals("The end", plainLine(text))
         val ms = (System.nanoTime() - start) / 1_000_000
         assertTrue("took $ms ms", ms < 1000)
     }
@@ -110,8 +110,8 @@ class ReadableLineTest {
         repeat(50_000) { sb.append("| a |\n|\nb\n") }
         sb.append("[".repeat(100_000)).append("x")
         val start = System.nanoTime()
-        assertEquals("b", readableLine(sb.toString()))
-        assertEquals("[".repeat(100_000) + "x", readableLine("[".repeat(100_000) + "x"))
+        assertEquals("b", plainLine(sb.toString()))
+        assertEquals("[".repeat(100_000) + "x", plainLine("[".repeat(100_000) + "x"))
         val ms = (System.nanoTime() - start) / 1_000_000
         assertTrue("took $ms ms", ms < 1000)
     }
@@ -151,5 +151,5 @@ class ReadableLineTest {
     @Test fun taskBoxNeedsBullet() = check("[x] done", "[x] done")
     @Test fun bulletNeedsSpace() = check("-x", "-x")
     @Test fun bodyEndsAtLineWithoutPipe() = check("| A | B |\n|---|---|\n| 1 | 2 |\nprose", "prose")
-    @Test fun nullForOnlyRows() = assertNull(readableLine("| a |\n| b |"))
+    @Test fun nullForOnlyRows() = assertNull(plainLine("| a |\n| b |"))
 }
