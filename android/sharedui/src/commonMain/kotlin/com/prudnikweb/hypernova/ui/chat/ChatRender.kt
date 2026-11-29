@@ -206,7 +206,7 @@ fun UserMessage(
         lead = shape.lead,
         links = shape.links,
         command = shape.command,
-        pending = item.pending,
+        pending = item.notSent,
         status = status,
         note = hint,
         spoken = heard,
