@@ -139,10 +139,10 @@ internal fun wpCanStop(session: Chat): Boolean = session.tty != null || session.
 /** The agents at work on [board] (those in no running workflow), oldest first, in the panel's words. */
 internal fun wpAgentsAtWork(res: Strings, board: WorkerBoard, askingIds: Set<String>): List<WpAgent> =
     sheetAgents(board).loose.map { a ->
-        val title = a.label.ifBlank { a.type }
-        val kind = a.type.takeIf { it.isNotBlank() && it != "agent" && it != title }
-        val doing = a.activity?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
-        WpAgent(a.id, title, kind, doing, a.startedAt, a.tokens, a.id in askingIds)
+        val title = a.caption.ifBlank { a.variety }
+        val kind = a.variety.takeIf { it.isNotBlank() && it != "agent" && it != title }
+        val doing = a.busyWith?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
+        WpAgent(a.ref, title, kind, doing, a.launchTime, a.units, a.ref in askingIds)
     }
 
 /** Gathers what the rules read. */
