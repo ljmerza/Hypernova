@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
  * A one-shot "go to this part of Settings": another screen asks, Home switches to the Settings tab, the tab opens
  * the server's page, and the page scrolls to the part once ([shown]). An ask is fresh for 10 seconds.
  */
-object SettingsJump {
+object SettingsLink {
     const val FILES = "files"
     const val SERVER = "mac"
     /** A server's page › Claude Code, its /status (Home's notice opens it). */

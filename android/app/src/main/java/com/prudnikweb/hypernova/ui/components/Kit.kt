@@ -55,7 +55,7 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Toast
+import com.prudnikweb.hypernova.data.Flash
 import com.prudnikweb.hypernova.ui.console.body
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.res.stringResource
@@ -163,11 +163,11 @@ private val KtToastTop = 12.dp
 private val KtToastTravel = 16.dp
 
 @Composable
-fun ToastHost(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun ToastHost(toast: Flash?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val reduced = LocalMotion.current.reduced
     val last = remember { arrayOfNulls<String>(1) }
-    if (toast != null) last[0] = toast.text
+    if (toast != null) last[0] = toast.content
     val words = last[0]
     val keyboard = WindowInsets.ime.getBottom(density) > 0
     val travel = with(density) { KtToastTravel.roundToPx() }

@@ -16,7 +16,7 @@ import android.app.Application
 import com.prudnikweb.hypernova.ui.fx.LimitFeel
 import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 
 private const val NOTICE_SHORT_MS = 6_000L
 private const val NOTICE_LONG_MS = 9_000L
@@ -25,65 +25,65 @@ private const val TOAST_MS = 3_600L
 // The pairing refusal's error object: how long the server asks the person to wait, in whole seconds.
 private const val WAIT_SECONDS_KEY = "waitSeconds"
 
-/** The root state of the app's screens, above the process-wide [Core]. All calls on the main thread. */
-class HubViewModel(application: Application) : AndroidViewModel(application) {
+/** The root state of the app's screens, above the process-wide [Kernel]. All calls on the main thread. */
+class StationViewModel(application: Application) : AndroidViewModel(application) {
     init {
         AndroidCore.init(application)
     }
 
     internal val limitFeel: LimitFeel = LimitFeel()
     val clock: AmbientClock = AmbientClock()
-    val nav: Nav = Nav()
+    val nav: Navigator = Navigator()
 
     private val sink: (String) -> Unit = { showToast(it) }
 
     init {
-        Core.toastSink = sink
+        Kernel.flashSink = sink
     }
 
     override fun onCleared() {
-        if (Core.toastSink === sink) Core.toastSink = null
+        if (Kernel.flashSink === sink) Kernel.flashSink = null
     }
 
-    // ---- Read from Core each time ----
+    // ---- Read from Kernel each time ----
 
-    val pairing: Pairing? get() = Core.pairing
-    val live: LiveHub? get() = Core.live
-    val hub: Hub? get() = Core.live
-    val servers: List<ServerStatus> get() = Core.statuses
-    val allServers: Boolean get() = Core.all
-    val everyHub: List<Pair<ServerStatus, LiveHub>> get() = Core.everyHub
-    val agentUpdateWaiting: Boolean get() = Core.everyHub.any { it.second.agentUpdateWaiting }
-    fun hubOf(server: String): Hub? = Core.hub(server)
+    val pairing: Enrolment? get() = Kernel.enrolment
+    val live: NetStation? get() = Kernel.running
+    val hub: Station? get() = Kernel.running
+    val servers: List<ServerStatus> get() = Kernel.statuses
+    val allServers: Boolean get() = Kernel.all
+    val everyHub: List<Pair<ServerStatus, NetStation>> get() = Kernel.everyHub
+    val agentUpdateWaiting: Boolean get() = Kernel.everyHub.any { it.second.agentUpdateWaiting }
+    fun hubOf(server: String): Station? = Kernel.hub(server)
 
     // ---- The computer on screen ----
 
     fun switchServer(id: String) {
-        if (id == Core.activeId && !Core.all) return
-        Core.switchTo(id)
-        nav.reset()
+        if (id == Kernel.activeId && !Kernel.all) return
+        Kernel.switchTo(id)
+        nav.home()
         notice = null
     }
 
     fun nextServer() {
-        val next = Servers.nextAfter(Core.servers, Core.activeId, Core.all) ?: return
+        val next = Servers.nextAfter(Kernel.servers, Kernel.activeId, Kernel.all) ?: return
         switchServer(next)
     }
 
     fun showAll() {
-        if (Core.all) return
-        Core.showAll()
-        nav.reset()
+        if (Kernel.all) return
+        Kernel.showAll()
+        nav.home()
         notice = null
     }
 
-    fun visit(server: String) = Core.visit(server)
+    fun visit(server: String) = Kernel.visit(server)
 
-    fun backToPicked() = Core.backToPicked()
+    fun backToPicked() = Kernel.backToPicked()
 
     fun openServerSettings(server: String?) {
-        nav.reset()
-        SettingsJump.show(SettingsJump.SERVER, server ?: Core.activeId)
+        nav.home()
+        SettingsLink.show(SettingsLink.SERVER, server ?: Kernel.activeId)
     }
 
     var addingServer: Boolean by mutableStateOf(false)
@@ -95,15 +95,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Pairing ----
 
-    var pairFlow: PairFlow? by mutableStateOf(null)
+    var pairFlow: EnrolSteps? by mutableStateOf(null)
         private set
-    var offeredLink: PairLink? by mutableStateOf(null)
+    var offeredLink: EnrolUrl? by mutableStateOf(null)
         private set
 
     private var pairJob: Job? = null
 
     fun offerLink(text: String?) {
-        val link = PairLinks.parse(text)
+        val link = EnrolUrls.read(text)
         if (link != null) {
             offeredLink = link
         } else if (pairFlow == null && offeredLink == null) {
@@ -123,7 +123,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleLink(text: String?) {
-        val link = PairLinks.parse(text)
+        val link = EnrolUrls.read(text)
         if (link == null) {
             pairFlow = unreadable()
             return
@@ -132,13 +132,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         pair(link)
     }
 
-    fun pair(link: PairLink) {
+    fun pair(link: EnrolUrl) {
         pairJob?.cancel()
         pairJob = null
-        pairFlow = PairFlow.Working(link)
+        pairFlow = EnrolSteps.Busy(link)
         pairJob = viewModelScope.launch {
             val p = try {
-                Pairer.pair(Core.platform, link)
+                Enroller.enrol(Kernel.platform, link)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -148,9 +148,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             currentCoroutineContext().ensureActive()
-            Core.paired(p)
-            nav.reset()
-            pairFlow = PairFlow.Done(p.macName)
+            Kernel.enrolled(p)
+            nav.home()
+            pairFlow = EnrolSteps.Finished(p.computerName)
         }
     }
 
@@ -160,26 +160,26 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         pairFlow = null
     }
 
-    private fun unreadable(): PairFlow = PairFlow.Failed(null, null, null)
+    private fun unreadable(): EnrolSteps = EnrolSteps.Broke(null, null, null)
 
-    private fun failed(link: PairLink, e: Throwable): PairFlow {
-        val c = Net.classify(e)
-        val problem = if (c.problem != Problem.CodeExpired && !Core.platform.network.hasNetwork()) Problem.NoNetwork else c.problem
-        return PairFlow.Failed(link, problem, c.serverMessage, c.code, c.error?.optInt(WAIT_SECONDS_KEY) ?: 0)
+    private fun failed(link: EnrolUrl, e: Throwable): EnrolSteps {
+        val c = Http.problemOf(e)
+        val problem = if (c.issue != Issue.CodeSpent && !Kernel.platform.network.hasNetwork()) Issue.Offline else c.issue
+        return EnrolSteps.Broke(link, problem, c.sentence, c.causeWord, c.trouble?.optInt(WAIT_SECONDS_KEY) ?: 0)
     }
 
     // ---- Forgetting ----
 
     fun forget(server: String? = null, onDone: (reachedMac: Boolean) -> Unit = {}) {
         val id: String?
-        val target: LiveHub?
+        val target: NetStation?
         if (server == null) {
-            id = Core.activeId
-            target = Core.live
+            id = Kernel.activeId
+            target = Kernel.running
         } else {
-            if (Core.servers.none { it.id == server }) return
+            if (Kernel.servers.none { it.id == server }) return
             id = server
-            target = Core.everyHub.firstOrNull { it.first.id == server }?.second
+            target = Kernel.everyHub.firstOrNull { it.first.id == server }?.second
         }
         viewModelScope.launch {
             val reached = if (target == null) true else try {
@@ -189,34 +189,34 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Throwable) {
                 false
             }
-            if (id != null) Core.forget(id)
-            nav.reset()
+            if (id != null) Kernel.forget(id)
+            nav.home()
             onDone(reached)
         }
     }
 
     fun clearPairing() {
-        Core.clear()
-        nav.reset()
+        Kernel.wipe()
+        nav.home()
     }
 
     fun pairAgain() {
         clearPairing()
-        if (Core.servers.isNotEmpty()) addingServer = true
+        if (Kernel.servers.isNotEmpty()) addingServer = true
     }
 
     // ---- Banners ----
 
-    var notice: Notice? by mutableStateOf(null)
+    var notice: Alert? by mutableStateOf(null)
         private set
 
     private val putAway = PutAway()
 
-    fun showNotice(n: Notice): Boolean {
+    fun showNotice(n: Alert): Boolean {
         if (putAway.quiet(n, SystemClock.elapsedRealtime())) return false
         notice = n
-        val lasts = when (n.kind) {
-            Notice.Kind.Finished, Notice.Kind.Update -> NOTICE_SHORT_MS
+        val lasts = when (n.category) {
+            Alert.Sort.Done, Alert.Sort.Upgrade -> NOTICE_SHORT_MS
             else -> NOTICE_LONG_MS
         }
         viewModelScope.launch {
@@ -238,17 +238,17 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Toasts ----
 
-    var toast: Toast? by mutableStateOf(null)
+    var toast: Flash? by mutableStateOf(null)
         private set
 
     private var nextToastId = 0L
 
     fun showToast(text: String) {
-        val t = Toast(nextToastId++, text)
+        val t = Flash(nextToastId++, text)
         toast = t
         viewModelScope.launch {
             delay(TOAST_MS)
-            if (toast?.id == t.id) toast = null
+            if (toast?.ref == t.ref) toast = null
         }
     }
 
@@ -258,19 +258,19 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Plain state for the screens ----
 
-    var confirm: Confirm? by mutableStateOf(null)
+    var confirm: AreYouSure? by mutableStateOf(null)
     var pendingOpen: String? by mutableStateOf(null)
     var pendingServer: String? by mutableStateOf(null)
 
     // ---- The rest ----
 
-    val background: Boolean get() = Core.background
-    fun stayConnected(on: Boolean) = Core.stayConnected(on)
-    fun setVisible(v: Boolean) = Core.setVisible(v)
-    val appScope: CoroutineScope get() = Core.scope
+    val background: Boolean get() = Kernel.behind
+    fun stayConnected(on: Boolean) = Kernel.holdReach(on)
+    fun setVisible(v: Boolean) = Kernel.markInView(v)
+    val appScope: CoroutineScope get() = Kernel.jobs
     var askedNotifications: Boolean
-        get() = Core.store.askedNotifications
+        get() = Kernel.pairings.askedForAlerts
         set(value) {
-            Core.store.askedNotifications = value
+            Kernel.pairings.askedForAlerts = value
         }
 }

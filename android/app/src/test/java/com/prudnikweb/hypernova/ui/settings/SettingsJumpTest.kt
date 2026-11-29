@@ -8,69 +8,69 @@ import org.junit.Test
 class SettingsJumpTest {
     @Before
     fun clean() {
-        SettingsJump.show("x", "s", 0L)
-        SettingsJump.shown()
+        SettingsLink.show("x", "s", 0L)
+        SettingsLink.shown()
     }
 
     @Test
     fun freshFromTheAskThroughTenSeconds() {
-        SettingsJump.show(SettingsJump.FILES, "srv", 1_000L)
-        assertEquals("files", SettingsJump.wanted(1_000L))
-        assertEquals("files", SettingsJump.wanted(6_000L))
-        assertEquals("files", SettingsJump.wanted(11_000L))
+        SettingsLink.show(SettingsLink.FILES, "srv", 1_000L)
+        assertEquals("files", SettingsLink.wanted(1_000L))
+        assertEquals("files", SettingsLink.wanted(6_000L))
+        assertEquals("files", SettingsLink.wanted(11_000L))
     }
 
     @Test
     fun staleJustAfterTenSeconds() {
-        SettingsJump.show(SettingsJump.FILES, "srv", 1_000L)
-        assertNull(SettingsJump.wanted(11_001L))
+        SettingsLink.show(SettingsLink.FILES, "srv", 1_000L)
+        assertNull(SettingsLink.wanted(11_001L))
     }
 
     @Test
     fun notFreshBeforeTheAsk() {
-        SettingsJump.show(SettingsJump.FILES, "srv", 1_000L)
-        assertNull(SettingsJump.wanted(999L))
+        SettingsLink.show(SettingsLink.FILES, "srv", 1_000L)
+        assertNull(SettingsLink.wanted(999L))
     }
 
     @Test
     fun wantedDoesNotConsume() {
-        SettingsJump.show(SettingsJump.SERVER, null, 0L)
-        assertEquals("mac", SettingsJump.wanted(1L))
-        assertEquals("mac", SettingsJump.wanted(2L))
-        assertEquals("mac", SettingsJump.asked)
+        SettingsLink.show(SettingsLink.SERVER, null, 0L)
+        assertEquals("mac", SettingsLink.wanted(1L))
+        assertEquals("mac", SettingsLink.wanted(2L))
+        assertEquals("mac", SettingsLink.asked)
     }
 
     @Test
     fun shownClearsAskedKeepsServer() {
-        SettingsJump.show(SettingsJump.FILES, "srv", 0L)
-        SettingsJump.shown()
-        assertNull(SettingsJump.asked)
-        assertEquals("srv", SettingsJump.server)
-        assertNull(SettingsJump.wanted(1L))
+        SettingsLink.show(SettingsLink.FILES, "srv", 0L)
+        SettingsLink.shown()
+        assertNull(SettingsLink.asked)
+        assertEquals("srv", SettingsLink.server)
+        assertNull(SettingsLink.wanted(1L))
     }
 
     @Test
     fun secondShowReplacesFirst() {
-        SettingsJump.show(SettingsJump.FILES, "a", 0L)
-        SettingsJump.show(SettingsJump.SERVER, "b", 5_000L)
-        assertEquals("mac", SettingsJump.asked)
-        assertEquals("b", SettingsJump.server)
+        SettingsLink.show(SettingsLink.FILES, "a", 0L)
+        SettingsLink.show(SettingsLink.SERVER, "b", 5_000L)
+        assertEquals("mac", SettingsLink.asked)
+        assertEquals("b", SettingsLink.server)
         // The time is the second ask's: still fresh 12 s after the first.
-        assertEquals("mac", SettingsJump.wanted(12_000L))
-        assertNull(SettingsJump.wanted(15_001L))
+        assertEquals("mac", SettingsLink.wanted(12_000L))
+        assertNull(SettingsLink.wanted(15_001L))
     }
 
     @Test
     fun serverDefaultsToNull() {
-        SettingsJump.show(SettingsJump.FILES, "a", 0L)
-        SettingsJump.show(SettingsJump.FILES)
-        assertNull(SettingsJump.server)
-        assertEquals("files", SettingsJump.wanted())
+        SettingsLink.show(SettingsLink.FILES, "a", 0L)
+        SettingsLink.show(SettingsLink.FILES)
+        assertNull(SettingsLink.server)
+        assertEquals("files", SettingsLink.wanted())
     }
 
     @Test
     fun nothingAskedNothingWanted() {
-        assertNull(SettingsJump.asked)
-        assertNull(SettingsJump.wanted(0L))
+        assertNull(SettingsLink.asked)
+        assertNull(SettingsLink.wanted(0L))
     }
 }
