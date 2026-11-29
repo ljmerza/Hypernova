@@ -86,6 +86,8 @@ export type Session = {
   removeLeavesOpen?: true
   /** The agent's own working word for the turn under way, without a trailing ellipsis (Change 2). */
   verb?: string
+  /** How many pull requests wait for the person's review: a whole number, 1 or more; absent otherwise (Change 6). */
+  reviewPrCount?: number
 }
 
 /**

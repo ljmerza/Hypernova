@@ -38,6 +38,7 @@ import { clearedFrom, linkCleared, namingTitle } from './cleared.ts'
 import { TODO_TOOLS, todoNow, type TodoNow } from './todos.ts'
 import { ruleString } from './always.ts'
 import { deaths, jobEnd } from './job-deaths.ts'
+import { prCacheReader, reviewCount } from './pr-review.ts'
 import { openRecords, type Client, type Rec as RecordsRec, type Session as RecordsSession } from './hub/records/records.ts'
 import { openTranscripts } from './hub/transcripts/transcripts.ts'
 import type { TranscriptsHost } from './hub/transcripts/contract.ts'
@@ -226,6 +227,8 @@ const approvals = openApprovals({
   log: (line, ...rest) => log(line, ...rest),
 })
 
+const prStatuses = prCacheReader(join(CLAUDE_DIR, 'gh-pr-status-cache.json'))
+
 const registry = openRegistry({
   getSession: (id) => records.getSession(id) as never,
   listSessionRecs: () => records.listSessionRecs() as never,
@@ -269,6 +272,8 @@ const registry = openRegistry({
     return o ? ({ tally: o.runs, present: o.installed } as never) : undefined
   },
   installedClaudeVersion: () => installedClaudeVersion(),
+  // Claude Code's "Ready for review" (pr-review.ts): its own pull request cache, read again only when it changes.
+  reviewOf: (state, status) => reviewCount(state, prStatuses(), status),
   claudeDir: () => CLAUDE_DIR,
   transcriptPathFor: (cwd, id) => records.transcriptPathFor(cwd, id),
   trimText: (s, max) => trimText(s, max),

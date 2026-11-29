@@ -22,7 +22,11 @@ export type FakeOptions = {
   jobEnds?: Map<string, { state: string; reason: string | null; respawning: boolean }>
   cleared?: Set<string> // "from>to"
   noteOpenReturns?: string[]
+  /** Change 3: what `reviewOf` answers, by the state file's `job` field (default 0); a function may throw. */
+  reviews?: Map<string, unknown | (() => unknown)>
 }
+
+export type ReviewCall = { state: Record<string, unknown>; status: string | null }
 
 export type Fake = RegistryHost & {
   dir: string
@@ -31,8 +35,9 @@ export type Fake = RegistryHost & {
   alive: Set<number>
   removals: Map<string, RemovalMark>
   replaced: Map<string, ReplacedMark & { by: string }>
-  opts: Required<Omit<FakeOptions, 'beforeBoot'>> & { beforeBoot: (s: unknown) => boolean }
+  opts: Required<Omit<FakeOptions, 'beforeBoot' | 'reviews'>> & { beforeBoot: (s: unknown) => boolean }
   lastSeen: Map<string, string>
+  reviewCalls: ReviewCall[]
   called(fn: string): Call[]
   upserts(id?: string): Record<string, unknown>[]
   clearCalls(): void
@@ -55,6 +60,8 @@ export function makeFake(o: FakeOptions = {}): Fake {
   const removals = new Map<string, RemovalMark>()
   const replaced = new Map<string, ReplacedMark & { by: string }>()
   const lastSeen = new Map<string, string>() // job → "alive" | "failed" | other
+  const reviewCalls: ReviewCall[] = []
+  const reviews = o.reviews ?? new Map<string, unknown>()
   const opts = {
     sdk: o.sdk ?? new Set<string>(),
     hiddenCwds: o.hiddenCwds ?? new Set<string>(),
@@ -83,6 +90,7 @@ export function makeFake(o: FakeOptions = {}): Fake {
     replaced,
     opts,
     lastSeen,
+    reviewCalls,
     called: (fn) => calls.filter((c) => c.fn === fn),
     upserts: (id) =>
       calls.filter((c) => c.fn === 'upsertSession' && (id === undefined || c.args[0] === id)).map((c) => c.args[1] as Record<string, unknown>),
@@ -214,6 +222,12 @@ export function makeFake(o: FakeOptions = {}): Fake {
     installedClaudeVersion() {
       rec('installedClaudeVersion')
       return opts.installed
+    },
+    reviewOf(state, status) {
+      reviewCalls.push({ state, status })
+      const key = typeof state.job === 'string' ? state.job : ''
+      const a = reviews.has(key) ? reviews.get(key) : 0
+      return (typeof a === 'function' ? (a as () => unknown)() : a) as number
     },
     claudeDir: () => dir,
     transcriptPathFor: (cwd, id) => join(dir, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${id}.jsonl`),

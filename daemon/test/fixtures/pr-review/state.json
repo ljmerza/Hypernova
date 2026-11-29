@@ -1,0 +1,30 @@
+{
+  "state": "done",
+  "detail": "opened a pull request",
+  "tempo": "idle",
+  "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
+  "tokens": 48211,
+  "output": null,
+  "children": [
+    { "id": "41", "href": "https://github.com/example/widgets/pull/41", "kind": "pr" },
+    { "id": "42", "href": "https://github.com/example/widgets/pull/42", "kind": "pr" }
+  ],
+  "linkScanOffset": 90211,
+  "linkScanPath": "/tmp/example/transcript.jsonl",
+  "template": "bg",
+  "respawnFlags": ["--settings", "{}"],
+  "providerEnv": {},
+  "intent": "[Hypernova test] tidy the widget list",
+  "name": "Tidy the widget list",
+  "nameSource": "auto",
+  "sessionId": "3f1c2a90-0000-4000-8000-000000000001",
+  "resumeSessionId": "3f1c2a90-0000-4000-8000-000000000001",
+  "daemonShort": "a1b2c3d4",
+  "cliVersion": "2.1.332",
+  "cwd": "/tmp/example/widgets",
+  "createdAt": "2026-11-27T09:00:00.000Z",
+  "updatedAt": "2026-11-27T09:40:00.000Z",
+  "firstTerminalAt": "2026-11-27T09:40:00.000Z",
+  "lastTerminalAt": "2026-11-27T09:40:00.000Z",
+  "backend": "daemon"
+}
