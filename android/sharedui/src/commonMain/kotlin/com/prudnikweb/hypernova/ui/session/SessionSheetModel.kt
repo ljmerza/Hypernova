@@ -101,7 +101,7 @@ internal data class SheetAgents(val workflows: List<SheetWorkflow>, val loose: L
  * step's earlier attempts are in neither (the daemon leaves them out, the phone takes them off).
  */
 internal fun sheetAgents(board: WorkerBoard): SheetAgents {
-    val live = board.pipelines.values.filter { it.inFlight }.sortedBy { it.startedAt }
+    val live = board.pipelines.values.filter { it.inFlight }.sortedBy { it.launchTime }
     val ids = live.mapTo(HashSet()) { it.ref }
     val workflows = live.map { w ->
         val mine = board.inPipeline[w.ref].orEmpty()
@@ -112,7 +112,7 @@ internal fun sheetAgents(board: WorkerBoard): SheetAgents {
             agents = mine.filter { it.inFlight },
         )
     }
-    val loose = board.workers.values.filter { a -> a.inFlight && (a.pipelineRef == null || a.pipelineRef !in ids) }.sortedBy { it.startedAt }
+    val loose = board.workers.values.filter { a -> a.inFlight && (a.pipelineRef == null || a.pipelineRef !in ids) }.sortedBy { it.launchTime }
     return SheetAgents(workflows, loose)
 }
 

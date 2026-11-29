@@ -48,7 +48,7 @@ fun groupOf(s: Chat): Group = when {
 
 /** The sessions by group, empty groups left out; each A to Z by name, then id, so a card moves only when its group changes (the phone's default sort). */
 fun groupsOf(sessions: List<Chat>): List<Pair<Group, List<Chat>>> {
-    val order = compareBy<Chat, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id }
+    val order = compareBy<Chat, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.ref }
     return Group.entries.mapNotNull { g ->
         sessions.filter { groupOf(it) == g }.sortedWith(order).takeIf { it.isNotEmpty() }?.let { g to it }
     }

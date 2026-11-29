@@ -48,7 +48,7 @@ internal object Asks {
     fun split(items: List<Post>): Pair<List<Post>, List<Post.Permit>> {
         if (items.none(::waiting)) return items to emptyList()
         val (asks, rest) = items.partition(::waiting)
-        return rest to asks.map { it as Post.Permit }.sortedBy { it.expiresAt ?: Long.MAX_VALUE }
+        return rest to asks.map { it as Post.Permit }.sortedBy { it.lapseTime ?: Long.MAX_VALUE }
     }
 
     /**

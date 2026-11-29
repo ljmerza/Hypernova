@@ -128,7 +128,7 @@ internal fun HistoryList(
                     when (line) {
                         is HistoryLine.Day -> HText(line.label.uppercase(), width.padding(start = 8.dp, end = 8.dp, top = 8.dp).semantics { heading() }, style = Type.label, color = HN.inkDim, maxLines = 1)
                         is HistoryLine.Row -> {
-                            val id = line.entry.session.id
+                            val id = line.entry.chat.ref
                             HistoryRow(hub, line, now, id == chosen, id == cursor, { onChoose(id) }, width.graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f })
                         }
                     }
