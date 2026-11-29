@@ -6349,7 +6349,8 @@ three.
    (added) in the wire plan's `wiremap.py`, block "review-group"; `build` and `expected` rerun against `wire-b1` (first
    shown to reproduce today's `mapping.tsv` and all 246 expected fixtures byte for byte); the expected fixtures don't
    change, since they come from the old names' fixtures, which never had the field. `snapshot.json` gains
-   `sess-review`; only the three fixtures whose content changed were rewritten, in their old key order.
+   `sess-review`, in its old key order, and is the only fixture that changed: the job is taken off the list after the
+   snapshot, so the projects' session counts the Kotlin ContractTest checks stay as they were.
 5. **Sealed changes**, each audited (every file path under `/job`; no command running `claude`, `/opt`, `curl` or
    `wget`, reading `/home/sealed/.claude` or naming another `/home`) and copied in with only import paths changed,
    the mapping first shown to reproduce every untouched file byte for byte: nebrio-clean `dhub-records` CHANGE-6
