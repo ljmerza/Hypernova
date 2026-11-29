@@ -547,6 +547,9 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   snap.chats.sort((a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref))
   snap.workspaces.sort((a: { location: string }, b: { location: string }) => a.location.localeCompare(b.location))
   contract('snapshot', snap)
+  // The review job is only the snapshot's: gone from the list, it leaves the later fixtures' projects as they were.
+  listed.splice(listed.findIndex((j) => j.id === 'review01'), 1)
+  hub.applyAgentList([...listed])
   // The health fixture names the app on offer now (before {t:"app"} below offers a newer one).
   contract('rest-health', await ok(call('GET', '/api/health', undefined, null)))
 })
