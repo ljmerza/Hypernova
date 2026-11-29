@@ -18,90 +18,90 @@ data class AgentSettingsReply(val claude: AgentSettingsFile, val codex: AgentSet
         const val CLAUDE = "claude"
         const val CODEX = "codex"
 
-        fun wire(o: JSONObject) = AgentSettingsReply(file(o.obj(CLAUDE)), file(o.obj(CODEX)))
+        fun wire(o: JSONObject) = AgentSettingsReply(file(o.child(CLAUDE)), file(o.child(CODEX)))
 
         private fun file(o: JSONObject?): AgentSettingsFile {
             if (o == null) return AgentSettingsFile(AgentSettingsFile.UNREADABLE, emptyList(), null, null)
-            val summary = o.obj("gist")
+            val summary = o.child("gist")
             return AgentSettingsFile(
-                state = o.str("condition") ?: AgentSettingsFile.UNREADABLE,
-                values = o.arr("readings").mapObjects(::shown),
+                state = o.text("condition") ?: AgentSettingsFile.UNREADABLE,
+                values = o.list("readings").eachChild(::shown),
                 claude = summary?.takeIf { it.has("policies") }?.let(::claudeSummary),
                 codex = summary?.takeIf { it.has("workspaces") }?.let(::codexSummary),
-                hash = o.str("digest"),
-                editable = o.arr("editable").mapObjects(::editable),
-                undo = o.obj("undo")?.let(::undo),
-                whyNot = o.str("whyNot"),
-                mcp = o.obj("mcp")?.let(::mcp),
-                effort = o.obj("depthPerModel")?.let(::effort),
+                hash = o.text("digest"),
+                editable = o.list("editable").eachChild(::editable),
+                undo = o.child("undo")?.let(::undo),
+                whyNot = o.text("whyNot"),
+                mcp = o.child("mcp")?.let(::mcp),
+                effort = o.child("depthPerModel")?.let(::effort),
             )
         }
 
         private fun effort(o: JSONObject): EffortTable {
-            val rows = o.arr("fields").mapObjects { r ->
-                val shown = shown(r) ?: return@mapObjects null
-                val model = r.str("llm") ?: return@mapObjects null
-                EffortRow(model, r.str("handle") ?: model, shown, r.bool("editable"))
+            val rows = o.list("fields").eachChild { r ->
+                val shown = shown(r) ?: return@eachChild null
+                val model = r.text("llm") ?: return@eachChild null
+                EffortRow(model, r.text("handle") ?: model, shown, r.flag("editable"))
             }
-            return EffortTable(rows, o.arr("choices").mapObjects(::choice))
+            return EffortTable(rows, o.list("choices").eachChild(::choice))
         }
 
         private fun editable(o: JSONObject): EditableSetting? {
-            val key = o.str("field") ?: return null
-            return EditableSetting(key, o.arr("choices").mapObjects(::choice)).takeIf { it.choices.isNotEmpty() }
+            val key = o.text("field") ?: return null
+            return EditableSetting(key, o.list("choices").eachChild(::choice)).takeIf { it.choices.isNotEmpty() }
         }
 
         private fun choice(o: JSONObject): SettingChoice? = when (val v = o.opt("setTo")) {
-            is String -> SettingChoice(v, null, o.bool("loosens"), o.str("caption"))
-            is Boolean -> SettingChoice(null, v, o.bool("loosens"), null)
+            is String -> SettingChoice(v, null, o.flag("loosens"), o.text("caption"))
+            is Boolean -> SettingChoice(null, v, o.flag("loosens"), null)
             // Take it out of the file: a model's effort, back to the model's own default.
             else -> if (o.has("setTo") && o.isNull("setTo")) SettingChoice(null, null, false, null) else null
         }
 
         private fun undo(o: JSONObject): SettingUndo? {
-            val key = o.str("field") ?: return null
+            val key = o.text("field") ?: return null
             val to = o.opt("toward")
-            return SettingUndo(key, to as? String, to as? Boolean, o.bool("loosens"))
+            return SettingUndo(key, to as? String, to as? Boolean, o.flag("loosens"))
         }
 
         private fun shown(o: JSONObject): ShownSetting? {
-            val key = o.str("field") ?: return null
+            val key = o.text("field") ?: return null
             val value = o.opt("setTo")
             return when {
-                o.str("condition") == ShownSetting.UNSET -> ShownSetting(key, ShownSetting.UNSET, null, null)
-                o.str("condition") == ShownSetting.SET && value is Boolean -> ShownSetting(key, ShownSetting.SET, null, value)
-                o.str("condition") == ShownSetting.SET && value is String -> ShownSetting(key, ShownSetting.SET, value, null)
+                o.text("condition") == ShownSetting.UNSET -> ShownSetting(key, ShownSetting.UNSET, null, null)
+                o.text("condition") == ShownSetting.SET && value is Boolean -> ShownSetting(key, ShownSetting.SET, null, value)
+                o.text("condition") == ShownSetting.SET && value is String -> ShownSetting(key, ShownSetting.SET, value, null)
                 else -> ShownSetting(key, ShownSetting.UNRECOGNISED, null, null)
             }
         }
 
         private fun mcp(o: JSONObject) = ClaudeMcp(
-            state = o.str("condition") ?: AgentSettingsFile.UNREADABLE,
-            servers = o.arr("connectors").mapObjects { s ->
-                val name = s.str("handle") ?: return@mapObjects null
-                McpName(name, s.str("reach") ?: ClaudeMcp.USER, s.str("workspace"))
+            state = o.text("condition") ?: AgentSettingsFile.UNREADABLE,
+            servers = o.list("connectors").eachChild { s ->
+                val name = s.text("handle") ?: return@eachChild null
+                McpName(name, s.text("reach") ?: ClaudeMcp.USER, s.text("workspace"))
             },
-            hidden = o.int("notShown") ?: 0,
-            foldersNotRead = o.int("foldersNotRead") ?: 0,
+            hidden = o.wholeNumber("notShown") ?: 0,
+            foldersNotRead = o.wholeNumber("foldersNotRead") ?: 0,
         )
 
         private fun claudeSummary(o: JSONObject): ClaudeSettingsSummary {
-            val rules = o.obj("policies")
+            val rules = o.child("policies")
             return ClaudeSettingsSummary(
-                allow = rules?.int("permitList"),
-                ask = rules?.int("checkFirst"),
-                deny = rules?.int("refuseList"),
-                plugins = o.arr("extensions")?.let { list ->
-                    list.mapObjects { p -> p.str("handle")?.let { PluginSetting(it, if (p.isNull("engaged")) null else p.bool("engaged")) } }
+                allow = rules?.wholeNumber("permitList"),
+                ask = rules?.wholeNumber("checkFirst"),
+                deny = rules?.wholeNumber("refuseList"),
+                plugins = o.list("extensions")?.let { list ->
+                    list.eachChild { p -> p.text("handle")?.let { PluginSetting(it, if (p.isNull("engaged")) null else p.flag("engaged")) } }
                 },
-                mcpServers = names(o.arr("mcpServers")),
-                hookEvents = names(o.arr("hookTriggers")),
-                hidden = o.int("notShown") ?: 0,
-                hiddenHooks = o.int("hiddenHooks") ?: 0,
+                mcpServers = names(o.list("mcpServers")),
+                hookEvents = names(o.list("hookTriggers")),
+                hidden = o.wholeNumber("notShown") ?: 0,
+                hiddenHooks = o.wholeNumber("hiddenHooks") ?: 0,
             )
         }
 
-        private fun codexSummary(o: JSONObject) = CodexSettingsSummary(o.int("workspaces"), names(o.arr("mcpServers")), o.int("notShown") ?: 0)
+        private fun codexSummary(o: JSONObject) = CodexSettingsSummary(o.wholeNumber("workspaces"), names(o.list("mcpServers")), o.wholeNumber("notShown") ?: 0)
 
         private fun names(a: JSONArray?): List<String>? = a?.let { list -> (0 until list.length()).mapNotNull { i -> list.optString(i).takeIf { it.isNotEmpty() } } }
     }
@@ -176,12 +176,12 @@ data class SettingUndo(val key: String, val toText: String?, val toOn: Boolean?,
 @Immutable
 data class SettingChange(val changed: Boolean, val loosened: Boolean, val hash: String?) {
     companion object {
-        fun wire(o: JSONObject) = SettingChange(o.bool("altered"), o.bool("loosened"), o.str("digest"))
+        fun wire(o: JSONObject) = SettingChange(o.flag("altered"), o.flag("loosened"), o.text("digest"))
     }
 }
 
 /** The server refused a change or an undo: its [code], and in [message] its own words to show. */
-class AgentSettingRefused(val code: String?, message: String) : HubException(message) {
+class AgentSettingRefused(val code: String?, message: String) : StationException(message) {
     companion object {
         const val FILE_CHANGED = "file_changed"
     }
@@ -230,4 +230,4 @@ data class ClaudeMcp(val state: String, val servers: List<McpName>, val hidden: 
 }
 
 /** The server has no `GET /api/engines/preferences`: it's older than this app. */
-class AgentSettingsTooOld(message: String) : HubException(message)
+class AgentSettingsTooOld(message: String) : StationException(message)

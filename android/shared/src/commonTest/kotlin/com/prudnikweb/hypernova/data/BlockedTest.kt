@@ -10,7 +10,7 @@ import org.junit.Test
  * session, and the list as the Mac sends it, read with defaults; an older Mac reads as nothing blocked.
  */
 class BlockedTest {
-    private fun session(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting"$extra}"""))
+    private fun session(extra: String) = Decode.chat(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting"$extra}"""))
 
     @Test fun theCountIsOnTheSession() {
         assertEquals(3, session(""","blockedCalls":3""").blockedCalls)

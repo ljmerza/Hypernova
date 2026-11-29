@@ -21,9 +21,9 @@ object ServerFiles {
     }
 
     /** What a send of [text] with the box's [files] gives the server: the words, server files mentioned in them, and the uploads. */
-    fun forSend(text: String, files: List<DraftFile>): Pair<String, List<Attachment>> {
+    fun forSend(text: String, files: List<DraftDocument>): Pair<String, List<Enclosure>> {
         val (server, uploaded) = files.partition { it.onServer }
-        return withMentions(text, server.mapNotNull { it.attachment?.path }) to uploaded.mapNotNull { it.attachment }
+        return withMentions(text, server.mapNotNull { it.upload?.location }) to uploaded.mapNotNull { it.upload }
     }
 
     /**
@@ -33,13 +33,13 @@ object ServerFiles {
     fun add(key: String, picked: List<Pair<String, Long>>): Int {
         var added = 0
         for ((path, size) in picked) {
-            val box = AttachDrafts.of(key)
-            if (box.size >= AttachDrafts.MAX) break
-            if (!mentionable(path) || box.any { it.onServer && it.attachment?.path == path }) continue
+            val box = EncloseDrafts.forKey(key)
+            if (box.size >= EncloseDrafts.LIMIT) break
+            if (!mentionable(path) || box.any { it.onServer && it.upload?.location == path }) continue
             val name = path.trimEnd('/').substringAfterLast('/')
-            val chip = DraftFile(AttachDrafts.nextId(), name, isImage = false, onServer = true)
-            chip.attachment = Attachment(path, name, null, size)
-            AttachDrafts.add(key, chip)
+            val chip = DraftDocument(EncloseDrafts.freshId(), name, picture = false, onServer = true)
+            chip.upload = Enclosure(path, name, null, size)
+            EncloseDrafts.put(key, chip)
             added++
         }
         return added

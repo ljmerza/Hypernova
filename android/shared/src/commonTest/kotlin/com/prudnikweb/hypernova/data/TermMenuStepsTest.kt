@@ -11,17 +11,17 @@ import org.junit.Test
  * (owner, 2026-10-31). It's still a menu card, never an approval.
  */
 class TermMenuStepsTest {
-    private fun menu(extra: String) = Wire.session(
+    private fun menu(extra: String) = Decode.chat(
         JSONObject(
             """{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1},
             "dialog":{"ref":"q1","heading":"Which versioning scheme should releases use?","mainText":[],
             "alternatives":[{"caption":"Semver","subline":"MAJOR.MINOR.PATCH"},{"caption":"CalVer"},{"caption":"Type something."},{"caption":"Chat about this"}],
             "caret":0,"beyondShown":false,"backOut":true,"alternate":null,"permission":null$extra}}""",
         ),
-    ).menu
+    ).dialog
 
     @Test fun aTerminalShowingClaudeCodesOwnSignInSaysSoAndAnOlderDaemonDoesnt() {
-        fun session(extra: String) = Wire.session(JSONObject("""{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1}$extra}"""))
+        fun session(extra: String) = Decode.chat(JSONObject("""{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1}$extra}"""))
         assertEquals(true, session(""","loginScreen":true""").loginScreen)
         assertEquals(false, session(""","loginScreen":false""").loginScreen)
         assertEquals(false, session("").loginScreen)
@@ -29,7 +29,7 @@ class TermMenuStepsTest {
 
     @Test fun readsTheTabs() {
         val m = menu(""","pages":{"captions":["Versioning","First version"],"repliedTo":[true,false]}""")!!
-        assertEquals(TermMenu.Steps(listOf("Versioning", "First version"), listOf(true, false)), m.steps)
+        assertEquals(Dialog.Steps(listOf("Versioning", "First version"), listOf(true, false)), m.steps)
         assertNull(TerminalAsk.of(m))
     }
 

@@ -104,77 +104,77 @@ data class SettingsFormReply(
 
     companion object {
         fun wire(o: JSONObject): SettingsFormReply {
-            val source = o.obj("comesFrom")
+            val source = o.child("comesFrom")
             return SettingsFormReply(
-                agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-                from = source?.str("startPoint").orEmpty(),
-                checkedAgainst = source?.str("checkedAgainst").orEmpty(),
-                placeholder = o.str("maskText").orEmpty(),
-                state = o.str("condition") ?: AgentSettingsFile.UNREADABLE,
-                hash = o.str("digest"),
-                whyNot = o.str("whyNot"),
-                undo = o.obj("undo")?.let { u -> u.str("field")?.let { FormUndo(it, u.bool("wantsConfirm")) } },
-                rows = o.arr("fields").mapObjects(::row),
-                hiddenKeys = o.int("hiddenKeys") ?: 0,
+                agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+                from = source?.text("startPoint").orEmpty(),
+                checkedAgainst = source?.text("checkedAgainst").orEmpty(),
+                placeholder = o.text("maskText").orEmpty(),
+                state = o.text("condition") ?: AgentSettingsFile.UNREADABLE,
+                hash = o.text("digest"),
+                whyNot = o.text("whyNot"),
+                undo = o.child("undo")?.let { u -> u.text("field")?.let { FormUndo(it, u.flag("wantsConfirm")) } },
+                rows = o.list("fields").eachChild(::row),
+                hiddenKeys = o.wholeNumber("hiddenKeys") ?: 0,
             )
         }
 
         private fun row(o: JSONObject): FormRow? {
-            val key = o.str("field") ?: return null
+            val key = o.text("field") ?: return null
             val value = o.opt("setTo")
             val fallback = o.opt("fallback")
             return FormRow(
                 key = key,
-                group = o.str("group").orEmpty(),
-                groupTitle = o.str("groupTitle").orEmpty(),
-                title = o.str("heading") ?: key,
-                description = o.str("about").orEmpty(),
-                control = o.str("widget") ?: FormRow.READONLY,
-                state = o.str("condition") ?: FormRow.UNSET,
+                group = o.text("group").orEmpty(),
+                groupTitle = o.text("groupTitle").orEmpty(),
+                title = o.text("heading") ?: key,
+                description = o.text("about").orEmpty(),
+                control = o.text("widget") ?: FormRow.READONLY,
+                state = o.text("condition") ?: FormRow.UNSET,
                 on = value as? Boolean,
                 string = value as? String,
                 number = (value as? Number)?.let(SettingsFormLogic::numberWords),
                 items = (value as? JSONArray)?.let(::strings),
-                json = o.str("content"),
-                hidden = o.int("notShown") ?: 0,
+                json = o.text("content"),
+                hidden = o.wholeNumber("notShown") ?: 0,
                 defaultOn = fallback as? Boolean,
                 defaultWords = when (fallback) {
                     is String -> fallback
                     is Number -> SettingsFormLogic.numberWords(fallback)
                     else -> null
                 },
-                choices = o.arr("choicesList").mapObjects(::choice),
-                rules = o.obj("policies")?.let(::rules) ?: FormRules(),
-                asks = o.str("wantsConfirm"),
-                readOnly = o.str("fixed"),
-                removable = o.bool("removable"),
-                screen = o.str("page"),
-                notRead = o.bool("notRead"),
-                notInSchema = o.bool("notInSchema"),
-                applies = o.str("takesEffect"),
+                choices = o.list("choicesList").eachChild(::choice),
+                rules = o.child("policies")?.let(::rules) ?: FormRules(),
+                asks = o.text("wantsConfirm"),
+                readOnly = o.text("fixed"),
+                removable = o.flag("removable"),
+                screen = o.text("page"),
+                notRead = o.flag("notRead"),
+                notInSchema = o.flag("notInSchema"),
+                applies = o.text("takesEffect"),
             )
         }
 
         private fun strings(a: JSONArray): List<String>? = (0 until a.length()).map { i -> a.opt(i) as? String ?: return null }
 
         private fun choice(o: JSONObject): FormChoice? = when (val v = o.opt("setTo")) {
-            is String -> FormChoice(v, null, o.str("caption"), o.str("wantsConfirm"))
-            is Boolean -> FormChoice(null, v, null, o.str("wantsConfirm"))
+            is String -> FormChoice(v, null, o.text("caption"), o.text("wantsConfirm"))
+            is Boolean -> FormChoice(null, v, null, o.text("wantsConfirm"))
             else -> null
         }
 
         private fun rules(o: JSONObject) = FormRules(
-            min = o.dbl("lower"),
-            max = o.dbl("upper"),
-            above = o.dbl("earlier"),
-            integer = o.bool("integer"),
-            minLength = o.int("minLength"),
-            maxLength = o.int("maxLength"),
-            pattern = o.str("regex"),
-            minItems = o.int("minItems"),
-            maxItems = o.int("maxItems"),
-            unique = o.bool("noRepeats"),
-            itemMinLength = o.int("itemMinLength"),
+            min = o.real("lower"),
+            max = o.real("upper"),
+            above = o.real("earlier"),
+            integer = o.flag("integer"),
+            minLength = o.wholeNumber("minLength"),
+            maxLength = o.wholeNumber("maxLength"),
+            pattern = o.text("regex"),
+            minItems = o.wholeNumber("minItems"),
+            maxItems = o.wholeNumber("maxItems"),
+            unique = o.flag("noRepeats"),
+            itemMinLength = o.wholeNumber("itemMinLength"),
         )
     }
 }
@@ -183,7 +183,7 @@ data class SettingsFormReply(
 @Immutable
 data class FormSaved(val changed: Boolean, val hash: String?) {
     companion object {
-        fun wire(o: JSONObject) = FormSaved(o.bool("altered"), o.str("digest"))
+        fun wire(o: JSONObject) = FormSaved(o.flag("altered"), o.text("digest"))
     }
 }
 
@@ -280,18 +280,18 @@ object SettingsFormLogic {
 /** Carries a [FormProblem] through a [Result]. */
 class ProblemException(val problem: FormProblem) : Exception()
 
-suspend fun Hub.settingsForm(agent: String): Result<SettingsFormReply> =
+suspend fun Station.settingsForm(agent: String): Result<SettingsFormReply> =
     agentExt("GET", "/api/engines/preferences/all-fields" + McpWire.query("engine" to agent), slow = true).map(SettingsFormReply::wire)
 
 /** [value]: a string, a boolean, a number, a list of strings, or [JSONObject.NULL] to take the key out. */
-suspend fun Hub.changeFormSetting(agent: String, key: String, value: Any, expected: String?, confirm: Boolean = false): Result<FormSaved> =
+suspend fun Station.changeFormSetting(agent: String, key: String, value: Any, expected: String?, confirm: Boolean = false): Result<FormSaved> =
     agentExt("PUT", "/api/engines/preferences/all-fields", formBody(agent, key, expected, confirm).put("setTo", if (value is List<*>) JSONArray(value) else value), slow = true).map(FormSaved::wire)
 
 /** A JSON editor's [text], sent as text so its keys stay in the order typed. */
-suspend fun Hub.changeFormSettingJson(agent: String, key: String, text: String, expected: String?, confirm: Boolean = false): Result<FormSaved> =
+suspend fun Station.changeFormSettingJson(agent: String, key: String, text: String, expected: String?, confirm: Boolean = false): Result<FormSaved> =
     agentExt("PUT", "/api/engines/preferences/all-fields", formBody(agent, key, expected, confirm).put("valueJson", text), slow = true).map(FormSaved::wire)
 
-suspend fun Hub.undoFormSetting(agent: String, expected: String, confirm: Boolean = false): Result<JSONObject> =
+suspend fun Station.undoFormSetting(agent: String, expected: String, confirm: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/preferences/all-fields/revert", JSONObject().put("engine", agent).put("expected", expected).also { if (confirm) it.put("sure", true) }, slow = true)
 
 private fun formBody(agent: String, key: String, expected: String?, confirm: Boolean): JSONObject =

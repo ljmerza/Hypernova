@@ -43,26 +43,26 @@ class WhyAskedTest {
         assertEquals(listOf(Why.Span("Bash(x)", true), Why.Span(" asks.", false)), Why("ask_rule", "Bash(x) asks.", "Bash(x)", "claude").spans())
     }
 
-    private fun approval(json: String) = Wire.approval(JSONObject(json))
+    private fun approval(json: String) = Decode.permit(JSONObject(json))
 
     @Test fun anApprovalAndADialogCarryIt() {
         val a = approval("""{"ref":"a1","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: python x.py","toolArgs":{"command":"python x.py"},"because":{"category":"ask_rule","content":"Ask rule Bash(python:*) in your user settings matches this command.","policy":"Bash(python:*)","comesFrom":"this_app"}}""")
         assertEquals("Bash(python:*)", a.why!!.rule)
         assertNull(approval("""{"ref":"a2","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: ls","toolArgs":{}}""").why)
-        val m = Wire.session(
+        val m = Decode.chat(
             JSONObject(
                 """{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1},
                 "dialog":{"ref":"m1","heading":"Bash command","mainText":["Ask rule Bash(python:*) overrides auto mode for this command.","Do you want to proceed?"],
                 "alternatives":[{"caption":"Yes"},{"caption":"No"}],"caret":0,"beyondShown":false,"backOut":true,"alternate":null,
                 "permission":{"function":"Bash command","invocation":"python x.py","inquiry":"Do you want to proceed?","because":{"category":"ask_rule","content":"Ask rule Bash(python:*) overrides auto mode for this command.","policy":"Bash(python:*)","comesFrom":"claude"}}}}""",
             ),
-        ).menu!!
+        ).dialog!!
         assertEquals(askRule, m.permission!!.why)
     }
 
-    private fun ask(id: String, at: Long, command: String, why: Why?, kind: String = "call") = WApproval(
-        id = id, sessionId = "s", createdAt = at, expiresAt = null, kind = kind, toolName = if (kind == "call") "Bash" else "AskUserQuestion",
-        summary = "Bash: $command", input = mapOf("command" to command), reason = null, canAlways = true, questions = emptyList(), plan = null, why = why,
+    private fun ask(id: String, at: Long, command: String, why: Why?, kind: String = "call") = PermitRecord(
+        ref = id, chatRef = "s", madeTime = at, lapseTime = null, category = kind, function = if (kind == "call") "Bash" else "AskUserQuestion",
+        gist = "Bash: $command", toolArgs = mapOf("command" to command), cause = null, canRemember = true, inquiries = emptyList(), proposal = null, why = why,
     )
     private val none = Why("no_rule", "No allow rule matches this command.", null, "hypernova")
 
@@ -71,19 +71,19 @@ class WhyAskedTest {
         // An ask that says nothing, and a question, aren't listed.
         assertEquals(emptyList<WhyAsk>(), whyAsksOf(listOf(ask("a", 1, "ls", null), ask("q", 2, "", none, kind = "inquiry")), null))
         // Claude Code's own dialog in the terminal, after the ask (a Bash title reads with "$ ").
-        val dialog = TermMenu.Permission("Bash command · from the Explore agent", "make deploy", "Do you want to proceed?", none)
+        val dialog = Dialog.Permission("Bash command · from the Explore agent", "make deploy", "Do you want to proceed?", none)
         assertEquals(listOf(WhyAsk("Bash", "make deploy", none)), whyAsksOf(emptyList(), dialog))
-        assertEquals(listOf(WhyAsk("Edit file", "Do you want to make this edit?", none)), whyAsksOf(emptyList(), TermMenu.Permission("Edit file", null, "Do you want to make this edit?", none)))
-        assertEquals(emptyList<WhyAsk>(), whyAsksOf(emptyList(), TermMenu.Permission("Bash command", "ls", "Do you want to proceed?", null)))
+        assertEquals(listOf(WhyAsk("Edit file", "Do you want to make this edit?", none)), whyAsksOf(emptyList(), Dialog.Permission("Edit file", null, "Do you want to make this edit?", none)))
+        assertEquals(emptyList<WhyAsk>(), whyAsksOf(emptyList(), Dialog.Permission("Bash command", "ls", "Do you want to proceed?", null)))
         // Two tool asks: "Asks waiting" says why under each instead.
         assertEquals(emptyList<WhyAsk>(), whyAsksOf(listOf(ask("a", 1, "python x.py", askRule), ask("b", 2, "make", none)), dialog))
     }
 
     @Test fun theApprovalItemCarriesItForTheAlwaysSheet() {
         val a = ask("ap1", 1, "python x.py", askRule)
-        val items = Items.build(listOf(WEvent.Approval("e1", 1L, "ap1", a.summary, null)), mapOf("ap1" to a), emptyMap(), emptyMap(), "s", "/p", now = 2L)
-        assertEquals(askRule, (items.single() as Item.Approval).why)
+        val items = Posts.assemble(listOf(PostRecord.Permit("e1", 1L, "ap1", a.gist, null)), mapOf("ap1" to a), emptyMap(), emptyMap(), "s", "/p", now = 2L)
+        assertEquals(askRule, (items.single() as Post.Permit).why)
         // Its `reason` (shown on the card) stays Claude Code's own, empty here: the card is unchanged.
-        assertEquals("", (items.single() as Item.Approval).reason)
+        assertEquals("", (items.single() as Post.Permit).cause)
     }
 }

@@ -15,18 +15,18 @@ data class RawFile(val scope: String, val folder: String?, val folders: List<Mcp
         const val MALFORMED = "malformed"
 
         fun wire(o: JSONObject) = RawFile(
-            scope = o.str("reach") ?: Mcp.USER,
-            folder = o.str("directory"),
+            scope = o.text("reach") ?: Mcp.USER,
+            folder = o.text("directory"),
             folders = PluginsReply.folders(o),
-            where = o.str("place").orEmpty(),
-            state = o.str("condition") ?: "cannot_read",
-            hash = o.str("digest"),
-            text = o.str("content"),
-            placeholder = o.str("maskText").orEmpty(),
-            hidden = o.int("notShown") ?: 0,
-            line = o.int("rowNumber"),
-            column = o.int("column"),
-            undo = o.obj("undo")?.let { u -> RawUndo(u.str("reach") ?: Mcp.USER, u.str("directory"), u.bool("needsCheck")) },
+            where = o.text("place").orEmpty(),
+            state = o.text("condition") ?: "cannot_read",
+            hash = o.text("digest"),
+            text = o.text("content"),
+            placeholder = o.text("maskText").orEmpty(),
+            hidden = o.wholeNumber("notShown") ?: 0,
+            line = o.wholeNumber("rowNumber"),
+            column = o.wholeNumber("column"),
+            undo = o.child("undo")?.let { u -> RawUndo(u.text("reach") ?: Mcp.USER, u.text("directory"), u.flag("needsCheck")) },
         )
     }
 }
@@ -39,16 +39,16 @@ data class RawUndo(val scope: String, val folder: String?, val needsCheck: Boole
 @Immutable
 data class RawSaved(val changed: Boolean, val hash: String?) {
     companion object {
-        fun wire(o: JSONObject) = RawSaved(o.bool("altered"), o.str("digest"))
+        fun wire(o: JSONObject) = RawSaved(o.flag("altered"), o.text("digest"))
     }
 }
 
-suspend fun Hub.rawFile(agent: String, scope: String, folder: String?): Result<RawFile> =
+suspend fun Station.rawFile(agent: String, scope: String, folder: String?): Result<RawFile> =
     agentExt("GET", "/api/engines/settings-file" + McpWire.query("engine" to agent, "reach" to scope, "directory" to folder), slow = true).map(RawFile::wire)
-suspend fun Hub.rawSave(agent: String, scope: String, folder: String?, text: String, expected: String?, confirmRun: Boolean = false): Result<RawSaved> =
+suspend fun Station.rawSave(agent: String, scope: String, folder: String?, text: String, expected: String?, confirmRun: Boolean = false): Result<RawSaved> =
     agentExt("POST", "/api/engines/settings-file", JSONObject().put("engine", agent).put("reach", scope).put("content", text).put("expected", expected ?: JSONObject.NULL).also { o ->
         folder?.let { o.put("directory", it) }
         if (confirmRun) o.put("confirmRun", true)
     }, slow = true).map(RawSaved::wire)
-suspend fun Hub.rawUndo(agent: String, confirmRun: Boolean = false): Result<JSONObject> =
+suspend fun Station.rawUndo(agent: String, confirmRun: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/settings-file/revert", JSONObject().put("engine", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)

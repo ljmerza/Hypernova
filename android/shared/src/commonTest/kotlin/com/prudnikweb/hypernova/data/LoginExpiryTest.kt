@@ -12,18 +12,18 @@ class LoginExpiryTest {
     private val day = 24 * hour
     private val now = 1_800_000_000_000L
 
-    private fun ok(at: Long?) = Account(loginExpiresAt = at)
+    private fun ok(at: Long?) = Identity(loginExpiresAt = at)
     /** An account whose earliest end ([LoginExpiry.earliest]) is [at]: Claude Code reports 3 days later. */
-    private fun early(at: Long) = Account(loginExpiresAt = at + LoginExpiry.EARLY_MS)
+    private fun early(at: Long) = Identity(loginExpiresAt = at + LoginExpiry.EARLY_MS)
 
     @Test fun theWireFieldIsReadAndNullWhenAbsentOrNull() {
         val at = 1_802_000_000_000L
-        assertEquals(at, Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":$at}""")).loginExpiresAt)
+        assertEquals(at, Decode.identity(JSONObject("""{"condition":"fine","accessLapseTime":$at}""")).loginExpiresAt)
         // An older server sends none; a server that knows none sends null.
-        assertNull(Wire.account(JSONObject("""{"condition":"fine"}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":null}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":0}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":"soon"}""")).loginExpiresAt)
+        assertNull(Decode.identity(JSONObject("""{"condition":"fine"}""")).loginExpiresAt)
+        assertNull(Decode.identity(JSONObject("""{"condition":"fine","accessLapseTime":null}""")).loginExpiresAt)
+        assertNull(Decode.identity(JSONObject("""{"condition":"fine","accessLapseTime":0}""")).loginExpiresAt)
+        assertNull(Decode.identity(JSONObject("""{"condition":"fine","accessLapseTime":"soon"}""")).loginExpiresAt)
     }
 
     @Test fun theWordsCountHoursInTheLast48HoursADateBeforeAndPastAfter() {
@@ -64,23 +64,23 @@ class LoginExpiryTest {
         // Past the end, and signed out, no plan or on hold: the account's own card, not this.
         assertNull(LoginExpiry.notice(early(now), now))
         assertNull(LoginExpiry.notice(early(now - hour), now))
-        for (s in listOf(Account.LOGGED_OUT, Account.NO_SUBSCRIPTION, Account.ON_HOLD)) {
-            assertNull(s, LoginExpiry.notice(Account(state = s, loginExpiresAt = now + day), now))
+        for (s in listOf(Identity.SIGNED_OUT, Identity.PLAN_ABSENT, Identity.PAUSED_NOW)) {
+            assertNull(s, LoginExpiry.notice(Identity(condition = s, loginExpiresAt = now + day), now))
         }
         // At a limit the sign-in still ends: both say so.
-        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(Account(state = Account.LIMITED, loginExpiresAt = now + day + LoginExpiry.EARLY_MS), now))
+        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(Identity(condition = Identity.CAPPED, loginExpiresAt = now + day + LoginExpiry.EARLY_MS), now))
     }
 
     @Test fun aDismissalLastsUntilTheNextDayAnotherDateOrTheAmberDays() {
         val at = now + 5 * day
-        val gone = Attention.dismiss(emptyMap(), "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), now)
-        val later = now + Attention.UNDO_MS + 1
-        assertEquals(Attention.Show.Nothing, Attention.show(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), later))
-        assertEquals(Attention.Show.Card, Attention.show(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 101), later))
-        assertEquals(Attention.Show.Card, Attention.show(gone, "login-expiry:a", LoginExpiry.attention(at + day, LoginExpiry.Tone.Calm, 100), later))
-        assertEquals(Attention.Show.Card, Attention.show(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Amber, 100), later))
+        val gone = Callout.wave(emptyMap(), "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), now)
+        val later = now + Callout.REVERT_MS + 1
+        assertEquals(Callout.Display.Blank, Callout.display(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), later))
+        assertEquals(Callout.Display.Panel, Callout.display(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 101), later))
+        assertEquals(Callout.Display.Panel, Callout.display(gone, "login-expiry:a", LoginExpiry.attention(at + day, LoginExpiry.Tone.Calm, 100), later))
+        assertEquals(Callout.Display.Panel, Callout.display(gone, "login-expiry:a", LoginExpiry.attention(at, LoginExpiry.Tone.Amber, 100), later))
         // Another server's notice isn't the one swiped.
-        assertEquals(Attention.Show.Card, Attention.show(gone, "login-expiry:b", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), later))
+        assertEquals(Callout.Display.Panel, Callout.display(gone, "login-expiry:b", LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), later))
         assertNotEquals(LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 100), LoginExpiry.attention(at, LoginExpiry.Tone.Calm, 101))
     }
 }

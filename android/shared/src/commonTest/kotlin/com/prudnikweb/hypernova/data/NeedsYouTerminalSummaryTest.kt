@@ -16,9 +16,9 @@ class NeedsYouTerminalSummaryTest {
     private val yesNo = listOf("Yes", "Yes, and don't ask again for git commands in this folder", "No")
 
     private fun dialog(command: String?, tool: String? = "Bash command", question: String = "Do you want to proceed?", options: List<String> = yesNo) =
-        TermMenu(
-            "m7", tool, listOf("Runs the build"), options.map { TermMenu.Option(it, null, false) }, 0, false, true, null,
-            permission = TermMenu.Permission(tool, command, question), shownAt = 42L,
+        Dialog(
+            "m7", tool, listOf("Runs the build"), options.map { Dialog.Choice(it, null, false) }, 0, false, true, null,
+            permission = Dialog.Permission(tool, command, question), shownAt = 42L,
         )
 
     @Test fun aShortCommandIsExactWithTheDialogsTitleAsItsTool() {
@@ -69,7 +69,7 @@ class NeedsYouTerminalSummaryTest {
     }
 
     @Test fun anyOtherMenuHasNoSummary() {
-        val pick = TermMenu("m8", "Pick one", emptyList(), listOf(TermMenu.Option("A", null, false)), 0, false, true, null)
+        val pick = Dialog("m8", "Pick one", emptyList(), listOf(Dialog.Choice("A", null, false)), 0, false, true, null)
         assertNull(NeedsYouSummary.of(pick, "Nebrio"))
     }
 

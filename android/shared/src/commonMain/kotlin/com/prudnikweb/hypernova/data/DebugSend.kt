@@ -17,14 +17,14 @@ import java.io.File
 data class ClientLogSaved(val path: String, val name: String, val size: Long, val at: Long) {
     companion object {
         fun wire(o: JSONObject?): ClientLogSaved? {
-            val path = o?.str("location")?.takeIf { it.isNotEmpty() } ?: return null
-            return ClientLogSaved(path, o.str("handle").orEmpty(), o.long("byteCount") ?: 0, o.long("moment") ?: 0)
+            val path = o?.text("location")?.takeIf { it.isNotEmpty() } ?: return null
+            return ClientLogSaved(path, o.text("handle").orEmpty(), o.bigNumber("byteCount") ?: 0, o.bigNumber("moment") ?: 0)
         }
     }
 }
 
 /** The server doesn't have the route: it's from before there were client logs. Share still works. */
-class ClientLogTooOld : HubException("")
+class ClientLogTooOld : StationException("")
 
 /** Where Send logs stands, for either client's Settings. */
 sealed interface DebugSendState {
@@ -46,7 +46,7 @@ sealed interface DebugSendState {
 class DebugSendFlow(
     private val scope: CoroutineScope,
     private val logger: () -> DebugLogger? = { DebugLog.logger },
-    private val servers: () -> List<Pair<ServerStatus, Hub>> = { Core.everyHub },
+    private val servers: () -> List<Pair<ServerStatus, Station>> = { Kernel.everyHub },
 ) {
     var state by mutableStateOf<DebugSendState>(DebugSendState.Idle)
         private set
@@ -73,11 +73,11 @@ class DebugSendFlow(
         state = DebugSendState.Idle
     }
 
-    private suspend fun upload(l: DebugLogger, hub: Hub, name: String): DebugSendState {
+    private suspend fun upload(l: DebugLogger, hub: Station, name: String): DebugSendState {
         val file = File(File(l.folder, "outgoing"), "bundle.log")
         return try {
             val size = l.bundle(file)
-            val r = hub.sendClientLog(Upload("hypernova-debug.log", "text/plain; charset=utf-8", size) { out -> file.inputStream().use { it.copyTo(out) } })
+            val r = hub.sendClientLog(Transfer("hypernova-debug.log", "text/plain; charset=utf-8", size) { out -> file.inputStream().use { it.copyTo(out) } })
             r.fold(
                 { saved -> DebugSendState.Sent(name, saved) },
                 { e -> if (e is ClientLogTooOld) DebugSendState.TooOld(name) else DebugSendState.Failed(name, e.message.orEmpty()) },

@@ -13,14 +13,14 @@ class AllServersTest {
         override fun put(key: String, value: String?) { if (value == null) map.remove(key) else map[key] = value }
     }
 
-    private class Old(var p: Pairing?) : LegacyPairing {
+    private class Old(var p: Enrolment?) : LegacyPairing {
         override fun load() = p
-        override fun save(p: Pairing) { this.p = p }
+        override fun save(p: Enrolment) { this.p = p }
         override fun clear() { p = null }
     }
 
-    private val z2 = Pairing(baseUrl = "http://10.0.2.2:47321", token = "tok-z2", macName = "z2", macId = "m-z2", deviceId = "d1")
-    private val gym = Pairing(baseUrl = "http://10.0.2.3:47321", token = "tok-gym", macName = "gym", macId = "m-gym", deviceId = "d2")
+    private val z2 = Enrolment(address = "http://10.0.2.2:47321", secret = "tok-z2", computerName = "z2", computerId = "m-z2", phoneId = "d1")
+    private val gym = Enrolment(address = "http://10.0.2.3:47321", secret = "tok-gym", computerName = "gym", computerId = "m-gym", phoneId = "d2")
 
     @Test fun offUntilChosen() {
         assertFalse(ServerBook(Mem(), Old(null)).all)
@@ -57,24 +57,24 @@ class AllServersTest {
     }
 
     @Test fun theChipIsTheWorstLink() {
-        assertEquals(LinkState.Connected, Servers.worst(listOf(LinkState.Connected, LinkState.Connected)))
-        assertEquals(LinkState.Reconnecting, Servers.worst(listOf(LinkState.Connected, LinkState.Reconnecting)))
-        assertEquals(LinkState.Offline, Servers.worst(listOf(LinkState.Reconnecting, LinkState.Offline, LinkState.Connected)))
-        assertEquals(LinkState.Unpaired, Servers.worst(listOf(LinkState.Offline, LinkState.Unpaired)))
-        assertEquals(LinkState.Connecting, Servers.worst(listOf(LinkState.Connected, LinkState.Connecting)))
-        assertEquals(LinkState.Connecting, Servers.worst(emptyList()))
+        assertEquals(ReachState.Open, Servers.worst(listOf(ReachState.Open, ReachState.Open)))
+        assertEquals(ReachState.Reopening, Servers.worst(listOf(ReachState.Open, ReachState.Reopening)))
+        assertEquals(ReachState.Cut, Servers.worst(listOf(ReachState.Reopening, ReachState.Cut, ReachState.Open)))
+        assertEquals(ReachState.Unenrolled, Servers.worst(listOf(ReachState.Cut, ReachState.Unenrolled)))
+        assertEquals(ReachState.Opening, Servers.worst(listOf(ReachState.Open, ReachState.Opening)))
+        assertEquals(ReachState.Opening, Servers.worst(emptyList()))
     }
 
     @Test fun countsTheOnesNotLinked() {
-        assertEquals(0, Servers.notLinked(listOf(LinkState.Connected, LinkState.Connected)))
-        assertEquals(2, Servers.notLinked(listOf(LinkState.Connected, LinkState.Offline, LinkState.Connecting)))
+        assertEquals(0, Servers.notLinked(listOf(ReachState.Open, ReachState.Open)))
+        assertEquals(2, Servers.notLinked(listOf(ReachState.Open, ReachState.Cut, ReachState.Opening)))
     }
 
     @Test fun aListIsCurrentWhileLinkedOrReconnecting() {
-        assertTrue(Servers.fresh(LinkState.Connected))
-        assertTrue(Servers.fresh(LinkState.Reconnecting))
-        assertFalse(Servers.fresh(LinkState.Connecting))
-        assertFalse(Servers.fresh(LinkState.Offline))
-        assertFalse(Servers.fresh(LinkState.Unpaired))
+        assertTrue(Servers.fresh(ReachState.Open))
+        assertTrue(Servers.fresh(ReachState.Reopening))
+        assertFalse(Servers.fresh(ReachState.Opening))
+        assertFalse(Servers.fresh(ReachState.Cut))
+        assertFalse(Servers.fresh(ReachState.Unenrolled))
     }
 }

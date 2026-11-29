@@ -18,13 +18,13 @@ import java.util.UUID
 
 /** A paired computer: its pairing, kept under [id] (the key of everything that is its own on the phone). */
 @Immutable
-data class Server(val id: String, val pairing: Pairing)
+data class Server(val id: String, val pairing: Enrolment)
 
 /** What the switcher and the chip say about one computer; [problem] is why its link is down, when it knows. */
 @Immutable
 data class ServerStatus(
-    val id: String, val name: String, val state: LinkState, val needsYou: Int, val active: Boolean,
-    val problem: Problem? = null,
+    val id: String, val name: String, val state: ReachState, val needsYou: Int, val active: Boolean,
+    val problem: Issue? = null,
 )
 
 /** Where the list of computers is kept: a few strings (the app's SharedPreferences, a map in tests). */
@@ -40,10 +40,10 @@ class PrefsKeyValue(private val prefs: Prefs) : KeyValue {
     }
 }
 
-/** The one pairing the app kept before it knew several (data/Pairing.kt, [PairingStore]). */
+/** The one pairing the app kept before it knew several (data/Pairing.kt, [EnrolmentStore]). */
 interface LegacyPairing {
-    fun load(): Pairing?
-    fun save(p: Pairing)
+    fun load(): Enrolment?
+    fun save(p: Enrolment)
     fun clear()
 }
 
@@ -111,9 +111,9 @@ object Servers {
      * name ([replacesAnother]'s rule). Pairing
      * one again (it forgot this phone, say) takes its old place in the list.
      */
-    fun sameComputer(a: Pairing, b: Pairing): Boolean {
-        if (a.macId != null && b.macId != null) return a.macId == b.macId
-        return a.macName.equals(b.macName, ignoreCase = true)
+    fun sameComputer(a: Enrolment, b: Enrolment): Boolean {
+        if (a.computerId != null && b.computerId != null) return a.computerId == b.computerId
+        return a.computerName.equals(b.computerName, ignoreCase = true)
     }
 
     /**
@@ -122,27 +122,27 @@ object Servers {
      * (docs/DECISIONS.md, "Scan in the app"): it must also have answered with [old]'s certificate,
      * pinned, or at [old]'s very address, which is where [old]'s requests go anyway.
      */
-    fun takesPlaceOf(old: Pairing, new: Pairing): Boolean {
+    fun takesPlaceOf(old: Enrolment, new: Enrolment): Boolean {
         if (!sameComputer(old, new)) return false
-        return if (new.pinnedAt != null) old.fingerprint == new.fingerprint else sameBase(old, new.baseUrl)
+        return if (new.pinnedAt != null) old.certHash == new.certHash else sameBase(old, new.address)
     }
 
-    private fun sameBase(p: Pairing, base: String) = p.baseUrl.trimEnd('/') == base.trimEnd('/')
+    private fun sameBase(p: Enrolment, base: String) = p.address.trimEnd('/') == base.trimEnd('/')
 
     /**
      * The list with [p] in it: in the place of the same computer ([takesPlaceOf]; its id kept), or
      * added at the end under [newId], on a base URL no other server has when it can (the routes go
-     * by it: [ActiveRoutes]). Returns the list and the id [p] is kept under.
+     * by it: [OpenLanes]). Returns the list and the id [p] is kept under.
      */
-    fun withPairing(list: List<Server>, p: Pairing, newId: () -> String = ::newId): Pair<List<Server>, String> {
+    fun withPairing(list: List<Server>, p: Enrolment, newId: () -> String = ::newId): Pair<List<Server>, String> {
         val i = list.indexOfFirst { takesPlaceOf(it.pairing, p) }
         if (i >= 0) {
             val id = list[i].id
             return list.toMutableList().also { it[i] = Server(id, p.copy(pinnedAt = null)) } to id
         }
         val id = generateSequence { newId() }.first { n -> list.none { it.id == n } }
-        val base = p.pinnedAt?.takeIf { list.any { s -> sameBase(s.pairing, p.baseUrl) } } ?: p.baseUrl
-        return list + Server(id, p.copy(baseUrl = base, pinnedAt = null)) to id
+        val base = p.pinnedAt?.takeIf { list.any { s -> sameBase(s.pairing, p.address) } } ?: p.address
+        return list + Server(id, p.copy(address = base, pinnedAt = null)) to id
     }
 
     /** The active server after [removed] goes: the same one, or the first left (null: none left). */
@@ -185,32 +185,32 @@ object Servers {
     }
 
     /** Sessions that need the owner now (the permanent notification's rule): alive and waiting on them. */
-    fun needsYou(sessions: List<Session>): Int = sessions.count { it.phase != Phase.Ended && it.state == SessionState.NeedsYou }
+    fun needsYou(sessions: List<Chat>): Int = sessions.count { it.stage != ChatStage.Over && it.condition == ChatState.YourTurn }
 
     /**
      * What the chip's amber count says: the other servers' sessions that need the owner, counted
      * from those that are linked or only reconnecting (an offline one's list is too old to say).
      */
     fun elsewhere(statuses: List<ServerStatus>): Int =
-        statuses.filter { !it.active && (it.state == LinkState.Connected || it.state == LinkState.Reconnecting) }.sumOf { it.needsYou }
+        statuses.filter { !it.active && (it.state == ReachState.Open || it.state == ReachState.Reopening) }.sumOf { it.needsYou }
 
     /** Whether Home shows every computer together: "All servers" chosen, and two or more paired. */
     fun allShown(chosen: Boolean, paired: Int): Boolean = chosen && paired > 1
 
     /** A computer's list is current enough to act on: linked, or only reconnecting (the rule of [elsewhere]). */
-    fun fresh(state: LinkState): Boolean = state == LinkState.Connected || state == LinkState.Reconnecting
+    fun fresh(state: ReachState): Boolean = state == ReachState.Open || state == ReachState.Reopening
 
     /**
      * The "All" chip's link: the worst of the computers' (unpaired, offline, reconnecting, connecting,
      * connected), so one in trouble shows in the mark's colour. Connecting for none.
      */
-    fun worst(states: List<LinkState>): LinkState {
-        val order = listOf(LinkState.Unpaired, LinkState.Offline, LinkState.Reconnecting, LinkState.Connecting, LinkState.Connected)
-        return order.firstOrNull { it in states } ?: LinkState.Connecting
+    fun worst(states: List<ReachState>): ReachState {
+        val order = listOf(ReachState.Unenrolled, ReachState.Cut, ReachState.Reopening, ReachState.Opening, ReachState.Open)
+        return order.firstOrNull { it in states } ?: ReachState.Opening
     }
 
     /** How many computers aren't linked now (for the "All" chip's TalkBack line). */
-    fun notLinked(states: List<LinkState>): Int = states.count { it != LinkState.Connected }
+    fun notLinked(states: List<ReachState>): Int = states.count { it != ReachState.Open }
 
     fun encode(list: List<Server>): String = JSONArray().apply { for (s in list) put(encode(s)) }.toString()
 
@@ -218,10 +218,10 @@ object Servers {
         val p = s.pairing
         return JSONObject()
             .put("id", s.id)
-            .put("baseUrl", p.baseUrl).put("token", p.token).put("macName", p.macName)
-            .putOpt("macId", p.macId).putOpt("deviceId", p.deviceId)
-            .putOpt("fingerprint", p.fingerprint)
-            .put("lan", JSONArray(p.lanAddresses)).put("lanPort", p.lanPort)
+            .put("baseUrl", p.address).put("token", p.secret).put("macName", p.computerName)
+            .putOpt("macId", p.computerId).putOpt("deviceId", p.phoneId)
+            .putOpt("fingerprint", p.certHash)
+            .put("lan", JSONArray(p.localnetAddresses)).put("lanPort", p.localnetPort)
     }
 
     /** The list as kept; an entry without its id, base URL or token is dropped, a list that isn't one is empty. */
@@ -237,15 +237,15 @@ object Servers {
             val lan = o.optJSONArray("lan")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotEmpty() } } }.orEmpty()
             out += Server(
                 id,
-                Pairing(
-                    baseUrl = base,
-                    token = token,
-                    macName = o.optString("macName").takeIf { it.isNotEmpty() } ?: "Mac",
-                    macId = o.str("macId"),
-                    deviceId = o.str("deviceId"),
-                    fingerprint = o.str("fingerprint"),
-                    lanAddresses = lan,
-                    lanPort = o.optInt("lanPort", LanInfo.DEFAULT_PORT),
+                Enrolment(
+                    address = base,
+                    secret = token,
+                    computerName = o.optString("macName").takeIf { it.isNotEmpty() } ?: "Mac",
+                    computerId = o.text("macId"),
+                    phoneId = o.text("deviceId"),
+                    certHash = o.text("fingerprint"),
+                    localnetAddresses = lan,
+                    localnetPort = o.optInt("lanPort", LocalNetFacts.USUAL_PORT),
                 ),
             )
         }

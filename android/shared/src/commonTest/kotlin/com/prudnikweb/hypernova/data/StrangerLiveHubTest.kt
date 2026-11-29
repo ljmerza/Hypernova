@@ -26,16 +26,16 @@ class StrangerLiveHubTest {
         rig.server.reply("GET", "/api/overview", 401, """{"refusal":{"cause":"not_signed","sentence":"this device was removed"}}""")
         val hub = rig.make()
         hub.start()
-        rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }
+        rig.pump("unpaired") { hub.reach.condition == ReachState.Unenrolled }
         val before = rig.server.requests.size
         LoopbackStranger.knock(rig.server.port)
-        hub.retry()
-        hub.foreground(true)
+        hub.tryAgain()
+        hub.inView(true)
         hub.start()
         rig.later(5 * 60_000)
         rig.idle(100)
         assertEquals("requests: ${rig.server.requests.map { "${it.method} ${it.path}" }}", before, rig.server.requests.size)
-        assertEquals(LinkState.Unpaired, hub.link.state)
+        assertEquals(ReachState.Unenrolled, hub.reach.condition)
     }
 
     @Test
@@ -51,7 +51,7 @@ class StrangerLiveHubTest {
     fun theAppsOwnClientAskingForTheRoot_isCounted() {
         runBlocking {
             withContext(Dispatchers.IO) {
-                Net.client.newCall(Request.Builder().url(rig.server.baseUrl + "/").build()).execute().close()
+                Http.plain.newCall(Request.Builder().url(rig.server.baseUrl + "/").build()).execute().close()
             }
         }
         LoopbackStranger.knock(rig.server.port)

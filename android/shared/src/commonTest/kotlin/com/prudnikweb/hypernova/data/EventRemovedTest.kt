@@ -12,8 +12,8 @@ import org.junit.Test
  * when it went (LiveHub's dropEvent and load).
  */
 class EventRemovedTest {
-    private val notice = WEvent.Notice("n:1", 10L, "Still waiting for your answer below.", "info")
-    private val reply = WEvent.Assistant("t:1", 5L, "Running the tests.", false)
+    private val notice = PostRecord.Alert("n:1", 10L, "Still waiting for your answer below.", "info")
+    private val reply = PostRecord.Reply("t:1", 5L, "Running the tests.", false)
 
     @Test fun theMessageNamesTheSessionAndTheEvent() {
         assertEquals("s1" to "n:1", removedEvent(JSONObject("""{"topic":"post.gone","chatRef":"s1","ref":"n:1"}""")))

@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -28,7 +28,7 @@ class MacOnlyTest {
 
     private fun fx(name: String) = JSONObject(javaClass.classLoader!!.getResource("fixtures/$name.json")!!.readText())
 
-    private fun mac(platform: String = Mac.DARWIN, unavailable: JSONObject? = null) {
+    private fun mac(platform: String = Computer.DARWIN, unavailable: JSONObject? = null) {
         daemon.snapshot = snapshot(platform = platform, sessions = listOf(session("s1"))) {
             if (unavailable != null) getJSONObject("computer").put("missingFeatures", unavailable)
         }
@@ -37,43 +37,43 @@ class MacOnlyTest {
 
     @Test fun aMacsBatteryComesFromItsMessage() {
         mac()
-        assertNull(rig.hub.mac.battery)
-        rig.push(fx("ws-battery")) { rig.hub.mac.battery != null }
-        val b = rig.hub.mac.battery!!
-        assertEquals(84, b.percent)
-        assertFalse(b.charging)
-        assertFalse(b.onAC)
-        assertEquals(312, b.minutesLeft)
+        assertNull(rig.hub.computer.power)
+        rig.push(fx("ws-battery")) { rig.hub.computer.power != null }
+        val b = rig.hub.computer.power!!
+        assertEquals(84, b.charge)
+        assertFalse(b.plugged)
+        assertFalse(b.onMains)
+        assertEquals(312, b.runtimeLeft)
     }
 
     @Test fun openOnTheMacSaysWhichAppAndWhetherItWasOpenAlready() {
         mac()
         daemon.ok("POST", "/api/chats/s1/show-window", JSONObject().put("program", "iTerm").put("beforehand", true))
-        assertEquals("iTerm" to true, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())
+        assertEquals("iTerm" to true, rig.call { rig.hub.openOnComputer("s1") }.getOrThrow())
         daemon.ok("POST", "/api/chats/s1/show-window", JSONObject())
-        assertEquals("Terminal" to false, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())
+        assertEquals("Terminal" to false, rig.call { rig.hub.openOnComputer("s1") }.getOrThrow())
         assertEquals(2, daemon.count("POST", "/api/chats/s1/show-window"))
     }
 
     @Test fun aLinuxServerLacksThemAndSaysWhyWhenAskedAnyway() {
         val lacks = JSONObject()
-            .put(Mac.FEATURE_OPEN_WINDOW, fx("rest-session-open-unavailable").getJSONObject("refusal").getString("sentence"))
-        mac(Mac.LINUX, lacks)
-        val m = rig.hub.mac
-        assertFalse(m.isMac)
-        assertFalse(m.has(Mac.FEATURE_OPEN_WINDOW))
-        assertEquals(lacks.getString(Mac.FEATURE_OPEN_WINDOW), m.unavailable[Mac.FEATURE_OPEN_WINDOW])
+            .put(Computer.FEATURE_RAISE_WINDOW, fx("rest-session-open-unavailable").getJSONObject("refusal").getString("sentence"))
+        mac(Computer.LINUX, lacks)
+        val m = rig.hub.computer
+        assertFalse(m.onDarwin)
+        assertFalse(m.offers(Computer.FEATURE_RAISE_WINDOW))
+        assertEquals(lacks.getString(Computer.FEATURE_RAISE_WINDOW), m.missingFeatures[Computer.FEATURE_RAISE_WINDOW])
 
         // Asked anyway (an older app's way): the server's own sentence, nothing unpaired.
         daemon.on("POST", "/api/chats/s1/show-window") { json(501, fx("rest-session-open-unavailable")) }
-        val open = rig.call { rig.hub.openOnMac("s1") }
-        assertEquals(lacks.getString(Mac.FEATURE_OPEN_WINDOW), open.exceptionOrNull()?.message)
-        assertEquals(com.prudnikweb.hypernova.data.LinkState.Connected, rig.hub.link.state)
+        val open = rig.call { rig.hub.openOnComputer("s1") }
+        assertEquals(lacks.getString(Computer.FEATURE_RAISE_WINDOW), open.exceptionOrNull()?.message)
+        assertEquals(com.prudnikweb.hypernova.data.ReachState.Open, rig.hub.reach.condition)
     }
 
     @Test fun aMacHasEveryFeature() {
-        mac(Mac.DARWIN, JSONObject())
-        assertTrue(rig.hub.mac.isMac)
-        assertTrue(rig.hub.mac.has(Mac.FEATURE_OPEN_WINDOW))
+        mac(Computer.DARWIN, JSONObject())
+        assertTrue(rig.hub.computer.onDarwin)
+        assertTrue(rig.hub.computer.offers(Computer.FEATURE_RAISE_WINDOW))
     }
 }

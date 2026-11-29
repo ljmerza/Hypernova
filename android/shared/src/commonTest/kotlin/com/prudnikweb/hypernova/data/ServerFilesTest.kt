@@ -11,7 +11,7 @@ class ServerFilesTest {
     private val key = "server-files-test"
 
     @After fun tearDown() {
-        AttachDrafts.take(key)
+        EncloseDrafts.claim(key)
     }
 
     @Test fun anAbsolutePathWithSpacesAndOtherQuotesCanBeMentioned() {
@@ -47,24 +47,24 @@ class ServerFilesTest {
     @Test fun addingPutsReadyChipsInTheBoxOnceEach() {
         assertEquals(2, ServerFiles.add(key, listOf("/p/a.kt" to 10L, "/p/b c.txt" to 20L)))
         assertEquals(1, ServerFiles.add(key, listOf("/p/a.kt" to 10L, "/p/d.kt" to 0L)))
-        val box = AttachDrafts.of(key)
+        val box = EncloseDrafts.forKey(key)
         assertEquals(listOf("a.kt", "b c.txt", "d.kt"), box.map { it.name })
-        assertEquals(listOf("/p/a.kt", "/p/b c.txt", "/p/d.kt"), box.map { it.attachment?.path })
-        assertEquals(listOf(10L, 20L, 0L), box.map { it.attachment?.size })
-        assertTrue(box.all { it.onServer && !it.uploading && it.failed == null && !it.isImage })
+        assertEquals(listOf("/p/a.kt", "/p/b c.txt", "/p/d.kt"), box.map { it.upload?.location })
+        assertEquals(listOf(10L, 20L, 0L), box.map { it.upload?.byteCount })
+        assertTrue(box.all { it.onServer && !it.inTransit && it.broke == null && !it.picture })
     }
 
     @Test fun addingNeverMentionsWhatCantBeQuotedNorGoesPastTheBoxsLimit() {
         assertEquals(0, ServerFiles.add(key, listOf("/p/say \"hi\".txt" to 1L)))
-        assertEquals(AttachDrafts.MAX, ServerFiles.add(key, List(AttachDrafts.MAX + 3) { "/p/f$it.kt" to 1L }))
-        assertEquals(AttachDrafts.MAX, AttachDrafts.of(key).size)
+        assertEquals(EncloseDrafts.LIMIT, ServerFiles.add(key, List(EncloseDrafts.LIMIT + 3) { "/p/f$it.kt" to 1L }))
+        assertEquals(EncloseDrafts.LIMIT, EncloseDrafts.forKey(key).size)
     }
 
     @Test fun aSendSplitsServerFilesFromUploads() {
-        val up = DraftFile(1, "shot.png", true).also { it.attachment = Attachment("/support/attachments/abc/shot.png", "shot.png", "image/png", 9) }
+        val up = DraftDocument(1, "shot.png", true).also { it.upload = Enclosure("/support/attachments/abc/shot.png", "shot.png", "image/png", 9) }
         ServerFiles.add(key, listOf("/p/a.kt" to 1L))
-        val (text, uploads) = ServerFiles.forSend("look", listOf(up) + AttachDrafts.of(key))
+        val (text, uploads) = ServerFiles.forSend("look", listOf(up) + EncloseDrafts.forKey(key))
         assertEquals("@\"/p/a.kt\"\n\nlook", text)
-        assertEquals(listOf(up.attachment), uploads)
+        assertEquals(listOf(up.upload), uploads)
     }
 }

@@ -7,7 +7,7 @@ import org.json.JSONObject
 /**
  * An agent's MCP servers on a server, to see and to manage (docs/PROTOCOL.md, "An agent's MCP servers"). The server decides
  * what may leave: env and header values never do, and arguments and URLs come masked. Calls go through
- * [Hub.agentExt], so the words of a refusal are the server's.
+ * [Station.agentExt], so the words of a refusal are the server's.
  */
 @Immutable
 data class McpFolder(val id: String, val name: String)
@@ -20,22 +20,22 @@ data class McpRow(val name: String, val scope: String, val folder: String?, val 
 data class McpList(val agent: String, val state: String, val servers: List<McpRow>, val folders: List<McpFolder>, val hidden: Int, val foldersNotRead: Int, val scopes: List<String>, val undo: McpUndo? = null) {
     companion object {
         fun wire(o: JSONObject) = McpList(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            state = o.str("condition") ?: AgentSettingsFile.UNREADABLE,
-            servers = o.arr("connectors").mapObjects { s ->
-                val name = s.str("handle") ?: return@mapObjects null
-                McpRow(name, s.str("reach") ?: Mcp.USER, s.str("directory"), s.str("workspace"), s.str("connectVia"), s.str("gist"), s.str("permit"))
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            state = o.text("condition") ?: AgentSettingsFile.UNREADABLE,
+            servers = o.list("connectors").eachChild { s ->
+                val name = s.text("handle") ?: return@eachChild null
+                McpRow(name, s.text("reach") ?: Mcp.USER, s.text("directory"), s.text("workspace"), s.text("connectVia"), s.text("gist"), s.text("permit"))
             },
-            folders = o.arr("directories").mapObjects { f ->
-                val id = f.str("ref") ?: return@mapObjects null
-                McpFolder(id, f.str("handle") ?: id)
+            folders = o.list("directories").eachChild { f ->
+                val id = f.text("ref") ?: return@eachChild null
+                McpFolder(id, f.text("handle") ?: id)
             },
-            hidden = o.int("notShown") ?: 0,
-            foldersNotRead = o.int("foldersNotRead") ?: 0,
-            scopes = McpWire.strings(o.arr("scopes")),
-            undo = o.obj("undo")?.let { u ->
-                val name = u.str("handle") ?: return@let null
-                McpUndo(u.str("operation") ?: "insert", name, u.str("reach") ?: Mcp.USER, u.str("directory"), u.bool("needsCheck"), u.str("launcher"))
+            hidden = o.wholeNumber("notShown") ?: 0,
+            foldersNotRead = o.wholeNumber("foldersNotRead") ?: 0,
+            scopes = McpWire.strings(o.list("scopes")),
+            undo = o.child("undo")?.let { u ->
+                val name = u.text("handle") ?: return@let null
+                McpUndo(u.text("operation") ?: "insert", name, u.text("reach") ?: Mcp.USER, u.text("directory"), u.flag("needsCheck"), u.text("launcher"))
             },
         )
     }
@@ -68,24 +68,24 @@ data class McpSetup(
 ) {
     companion object {
         fun wire(o: JSONObject): McpSetup {
-            val oauth = o.obj("oauth")
+            val oauth = o.child("oauth")
             return McpSetup(
-                transport = o.str("connectVia"),
-                command = o.str("launcher"),
-                args = McpWire.strings(o.arr("arguments")),
-                url = o.str("link"),
-                envNames = McpWire.strings(o.arr("envNames")),
-                headerNames = McpWire.strings(o.arr("headerNames")),
-                headersHelper = o.str("headersHelper"),
-                clientId = oauth?.str("clientId"),
-                callbackPort = oauth?.int("callbackPort"),
-                timeout = o.int("waitLimit"),
-                hidden = o.int("notShown") ?: 0,
-                bearerEnv = o.str("bearerEnv"),
-                cwd = o.str("workFolder"),
-                toolsOn = McpWire.strings(o.arr("toolsOn")),
-                toolsOff = McpWire.strings(o.arr("toolsOff")),
-                startupTimeout = o.int("startupTimeout"),
+                transport = o.text("connectVia"),
+                command = o.text("launcher"),
+                args = McpWire.strings(o.list("arguments")),
+                url = o.text("link"),
+                envNames = McpWire.strings(o.list("envNames")),
+                headerNames = McpWire.strings(o.list("headerNames")),
+                headersHelper = o.text("headersHelper"),
+                clientId = oauth?.text("clientId"),
+                callbackPort = oauth?.wholeNumber("callbackPort"),
+                timeout = o.wholeNumber("waitLimit"),
+                hidden = o.wholeNumber("notShown") ?: 0,
+                bearerEnv = o.text("bearerEnv"),
+                cwd = o.text("workFolder"),
+                toolsOn = McpWire.strings(o.list("toolsOn")),
+                toolsOff = McpWire.strings(o.list("toolsOff")),
+                startupTimeout = o.wholeNumber("startupTimeout"),
             )
         }
     }
@@ -109,18 +109,18 @@ data class McpServer(
 ) {
     companion object {
         fun wire(o: JSONObject) = McpServer(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            name = o.str("handle").orEmpty(),
-            scope = o.str("reach") ?: Mcp.USER,
-            folder = o.str("directory"),
-            project = o.str("workspace"),
-            where = o.str("place"),
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            name = o.text("handle").orEmpty(),
+            scope = o.text("reach") ?: Mcp.USER,
+            folder = o.text("directory"),
+            project = o.text("workspace"),
+            where = o.text("place"),
             setup = McpSetup.wire(o),
-            approval = o.str("permit"),
-            hash = o.str("digest"),
-            editable = o.bool("editable"),
-            enabled = if (o.has("isOn")) o.bool("isOn") else null,
-            authStatus = o.str("authStatus"),
+            approval = o.text("permit"),
+            hash = o.text("digest"),
+            editable = o.flag("editable"),
+            enabled = if (o.has("isOn")) o.flag("isOn") else null,
+            authStatus = o.text("authStatus"),
         )
     }
 }
@@ -136,23 +136,23 @@ data class McpLive(val name: String, val status: String, val source: String, val
 data class McpLiveReply(val folder: String, val servers: List<McpLive>) {
     companion object {
         fun one(o: JSONObject): McpLive? {
-            val name = o.str("handle") ?: return null
+            val name = o.text("handle") ?: return null
             return McpLive(
                 name = name,
-                status = o.str("standing") ?: Mcp.FAILED,
-                source = o.str("comesFrom") ?: "unknown",
-                serverName = o.str("serverName"),
-                version = o.str("release"),
-                error = o.str("trouble"),
-                tools = o.arr("functions").mapObjects { t ->
-                    val n = t.str("handle") ?: return@mapObjects null
-                    McpLiveTool(n, t.bool("sideEffectFree"), t.bool("destructive"), t.bool("openWorld"))
+                status = o.text("standing") ?: Mcp.FAILED,
+                source = o.text("comesFrom") ?: "unknown",
+                serverName = o.text("serverName"),
+                version = o.text("release"),
+                error = o.text("trouble"),
+                tools = o.list("functions").eachChild { t ->
+                    val n = t.text("handle") ?: return@eachChild null
+                    McpLiveTool(n, t.flag("sideEffectFree"), t.flag("destructive"), t.flag("openWorld"))
                 },
-                setup = o.obj("connectInfo")?.let(McpSetup::wire),
+                setup = o.child("connectInfo")?.let(McpSetup::wire),
             )
         }
 
-        fun wire(o: JSONObject) = McpLiveReply(o.str("directory") ?: Mcp.HOME, o.arr("connectors").mapObjects(::one))
+        fun wire(o: JSONObject) = McpLiveReply(o.text("directory") ?: Mcp.HOME, o.list("connectors").eachChild(::one))
     }
 }
 
@@ -182,36 +182,36 @@ data class McpThing(val name: String, val description: String?, val uri: String?
 @Immutable
 data class McpFacts(val tools: List<McpTool>, val prompts: List<McpThing>, val resources: List<McpThing>, val instructions: String?, val moreTools: Int, val whyNot: String?) {
     companion object {
-        private fun flag(o: JSONObject?, k: String): Boolean? = if (o != null && o.has(k)) o.bool(k) else null
+        private fun flag(o: JSONObject?, k: String): Boolean? = if (o != null && o.has(k)) o.flag(k) else null
         private fun thing(o: JSONObject): McpThing? {
-            val name = o.str("handle") ?: return null
-            return McpThing(name, o.str("about"), o.str("uri"), McpWire.strings(o.arr("arguments")))
+            val name = o.text("handle") ?: return null
+            return McpThing(name, o.text("about"), o.text("uri"), McpWire.strings(o.list("arguments")))
         }
 
         fun wire(o: JSONObject) = McpFacts(
-            tools = o.arr("functions").mapObjects { t ->
-                val name = t.str("handle") ?: return@mapObjects null
-                val a = t.obj("annotations")
+            tools = o.list("functions").eachChild { t ->
+                val name = t.text("handle") ?: return@eachChild null
+                val a = t.child("annotations")
                 McpTool(
                     name = name,
-                    title = a?.str("heading"),
-                    description = t.str("about"),
+                    title = a?.text("heading"),
+                    description = t.text("about"),
                     readOnly = flag(a, "sideEffectFree"),
                     destructive = flag(a, "destructive"),
                     idempotent = flag(a, "idempotent"),
                     openWorld = flag(a, "openWorld"),
-                    params = t.arr("inputs").mapObjects { p ->
-                        val n = p.str("handle") ?: return@mapObjects null
-                        McpParam(n, p.str("variety") ?: "any", p.bool("mandatory"), p.str("about"), p.str("fallback"), McpWire.strings(p.arr("choices")))
+                    params = t.list("inputs").eachChild { p ->
+                        val n = p.text("handle") ?: return@eachChild null
+                        McpParam(n, p.text("variety") ?: "any", p.flag("mandatory"), p.text("about"), p.text("fallback"), McpWire.strings(p.list("choices")))
                     },
-                    schema = t.str("schema"),
+                    schema = t.text("schema"),
                 )
             },
-            prompts = o.arr("drafts").mapObjects(::thing),
-            resources = o.arr("resources").mapObjects(::thing),
-            instructions = o.str("guidance"),
-            moreTools = o.int("moreTools") ?: 0,
-            whyNot = o.str("whyNot"),
+            prompts = o.list("drafts").eachChild(::thing),
+            resources = o.list("resources").eachChild(::thing),
+            instructions = o.text("guidance"),
+            moreTools = o.wholeNumber("moreTools") ?: 0,
+            whyNot = o.text("whyNot"),
         )
     }
 }
@@ -240,19 +240,19 @@ object Mcp {
 
 internal object McpWire {
     fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotEmpty() } }
-    fun query(vararg parts: Pair<String, String?>): String = parts.filter { it.second != null }.joinToString("&", prefix = "?") { "${it.first}=${Api.q(it.second!!)}" }
+    fun query(vararg parts: Pair<String, String?>): String = parts.filter { it.second != null }.joinToString("&", prefix = "?") { "${it.first}=${Caller.escape(it.second!!)}" }
 }
 
-suspend fun Hub.mcpList(agent: String): Result<McpList> =
+suspend fun Station.mcpList(agent: String): Result<McpList> =
     agentExt("GET", "/api/engines/tool-servers" + McpWire.query("engine" to agent)).map(McpList::wire)
 
-suspend fun Hub.mcpLive(agent: String, folder: String?, fresh: Boolean = false): Result<McpLiveReply> =
+suspend fun Station.mcpLive(agent: String, folder: String?, fresh: Boolean = false): Result<McpLiveReply> =
     agentExt("GET", "/api/engines/tool-servers/health" + McpWire.query("engine" to agent, "directory" to folder, "recheck" to if (fresh) "1" else null), slow = true).map(McpLiveReply::wire)
 
-suspend fun Hub.mcpServer(agent: String, name: String, scope: String, folder: String?): Result<McpServer> =
+suspend fun Station.mcpServer(agent: String, name: String, scope: String, folder: String?): Result<McpServer> =
     agentExt("GET", "/api/engines/tool-servers/one" + McpWire.query("engine" to agent, "handle" to name, "reach" to scope, "directory" to folder), slow = true).map(McpServer::wire)
 
-suspend fun Hub.mcpTools(agent: String, name: String, scope: String, folder: String?): Result<McpFacts> =
+suspend fun Station.mcpTools(agent: String, name: String, scope: String, folder: String?): Result<McpFacts> =
     agentExt("GET", "/api/engines/tool-servers/tool-list" + McpWire.query("engine" to agent, "handle" to name, "reach" to scope, "directory" to folder), slow = true).map(McpFacts::wire)
 
 /** A sign-in started: the page to open, then the address it ends at goes to [mcpLoginFinish]. [done]: nothing to sign in to, and [words] says why. */
@@ -310,15 +310,15 @@ data class McpForm(
     }
 }
 
-suspend fun Hub.mcpAdd(form: McpForm): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers", form.wire(), slow = true)
-suspend fun Hub.mcpEdit(form: McpForm): Result<JSONObject> = agentExt("PUT", "/api/engines/tool-servers", form.wire(), slow = true)
-suspend fun Hub.mcpRemove(s: McpServer): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/drop", JSONObject().put("engine", s.agent).put("reach", s.scope).put("handle", s.name).put("expected", s.hash ?: "").also { o -> s.folder?.let { o.put("directory", it) } }, slow = true)
-suspend fun Hub.mcpToggle(agent: String, name: String, folder: String?, enabled: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/switch-on-off", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME).put("isOn", enabled), slow = true)
-suspend fun Hub.mcpReconnect(agent: String, name: String, folder: String?): Result<McpLive?> = agentExt("POST", "/api/engines/tool-servers/relink", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true).map { o -> o.obj("connector")?.let(McpLiveReply::one) }
-suspend fun Hub.mcpApproval(agent: String, name: String, folder: String?, approved: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/trust", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME).put("approved", approved).also { if (approved) it.put("confirmRun", true) }, slow = true)
-suspend fun Hub.mcpResetChoices(agent: String, folder: String?): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/forget-trust", JSONObject().put("engine", agent).put("directory", folder ?: Mcp.HOME), slow = true)
-suspend fun Hub.mcpLogin(agent: String, name: String, folder: String?): Result<McpLogin> = agentExt("POST", "/api/engines/tool-servers/signin", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true).map { o -> McpLogin(o.bool("finished"), o.str("signinFlow"), o.str("link"), o.str("phrase")) }
-suspend fun Hub.mcpLoginFinish(agent: String, login: String, address: String): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signin/complete", JSONObject().put("engine", agent).put("signinFlow", login).put("ip", address), slow = true)
-suspend fun Hub.mcpLoginCancel(agent: String, login: String): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signin/abandon", JSONObject().put("engine", agent).put("signinFlow", login))
-suspend fun Hub.mcpLogout(agent: String, name: String, folder: String?): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signout", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true)
-suspend fun Hub.mcpUndo(agent: String, confirmRun: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/revert", JSONObject().put("engine", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)
+suspend fun Station.mcpAdd(form: McpForm): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers", form.wire(), slow = true)
+suspend fun Station.mcpEdit(form: McpForm): Result<JSONObject> = agentExt("PUT", "/api/engines/tool-servers", form.wire(), slow = true)
+suspend fun Station.mcpRemove(s: McpServer): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/drop", JSONObject().put("engine", s.agent).put("reach", s.scope).put("handle", s.name).put("expected", s.hash ?: "").also { o -> s.folder?.let { o.put("directory", it) } }, slow = true)
+suspend fun Station.mcpToggle(agent: String, name: String, folder: String?, enabled: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/switch-on-off", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME).put("isOn", enabled), slow = true)
+suspend fun Station.mcpReconnect(agent: String, name: String, folder: String?): Result<McpLive?> = agentExt("POST", "/api/engines/tool-servers/relink", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true).map { o -> o.child("connector")?.let(McpLiveReply::one) }
+suspend fun Station.mcpApproval(agent: String, name: String, folder: String?, approved: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/trust", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME).put("approved", approved).also { if (approved) it.put("confirmRun", true) }, slow = true)
+suspend fun Station.mcpResetChoices(agent: String, folder: String?): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/forget-trust", JSONObject().put("engine", agent).put("directory", folder ?: Mcp.HOME), slow = true)
+suspend fun Station.mcpLogin(agent: String, name: String, folder: String?): Result<McpLogin> = agentExt("POST", "/api/engines/tool-servers/signin", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true).map { o -> McpLogin(o.flag("finished"), o.text("signinFlow"), o.text("link"), o.text("phrase")) }
+suspend fun Station.mcpLoginFinish(agent: String, login: String, address: String): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signin/complete", JSONObject().put("engine", agent).put("signinFlow", login).put("ip", address), slow = true)
+suspend fun Station.mcpLoginCancel(agent: String, login: String): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signin/abandon", JSONObject().put("engine", agent).put("signinFlow", login))
+suspend fun Station.mcpLogout(agent: String, name: String, folder: String?): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/signout", JSONObject().put("engine", agent).put("handle", name).put("directory", folder ?: Mcp.HOME), slow = true)
+suspend fun Station.mcpUndo(agent: String, confirmRun: Boolean): Result<JSONObject> = agentExt("POST", "/api/engines/tool-servers/revert", JSONObject().put("engine", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)

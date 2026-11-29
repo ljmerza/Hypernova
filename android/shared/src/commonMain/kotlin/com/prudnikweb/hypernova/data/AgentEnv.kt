@@ -34,29 +34,29 @@ data class EnvReply(val agent: String, val folder: String, val folders: List<Mcp
         const val CONFIRM_RUN = "confirm_run"
 
         fun undo(o: JSONObject): EnvUndo? {
-            val name = o.str("handle") ?: return null
-            return EnvUndo(name, o.str("reach") ?: Mcp.USER, o.str("directory"), o.bool("needsCheck"), o.str("edit") ?: name)
+            val name = o.text("handle") ?: return null
+            return EnvUndo(name, o.text("reach") ?: Mcp.USER, o.text("directory"), o.flag("needsCheck"), o.text("edit") ?: name)
         }
 
         fun wire(o: JSONObject) = EnvReply(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            folder = o.str("directory") ?: Mcp.HOME,
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            folder = o.text("directory") ?: Mcp.HOME,
             folders = PluginsReply.folders(o),
-            files = o.arr("documents").mapObjects { f ->
-                val scope = f.str("reach") ?: return@mapObjects null
-                EnvFile(scope, f.str("place").orEmpty(), f.str("condition") ?: "cannot_read", f.str("digest"))
+            files = o.list("documents").eachChild { f ->
+                val scope = f.text("reach") ?: return@eachChild null
+                EnvFile(scope, f.text("place").orEmpty(), f.text("condition") ?: "cannot_read", f.text("digest"))
             },
-            vars = o.arr("vars").mapObjects { v ->
-                val name = v.str("handle") ?: return@mapObjects null
-                EnvVar(name, v.str("reach") ?: Mcp.USER, v.bool("isHidden"), v.str("setTo"), if (v.has("isToggle")) v.bool("isToggle") else null, !v.has("effective") || v.bool("effective"), v.str("overriddenBy"), v.bool("guarded"), v.bool("blockedName"))
+            vars = o.list("vars").eachChild { v ->
+                val name = v.text("handle") ?: return@eachChild null
+                EnvVar(name, v.text("reach") ?: Mcp.USER, v.flag("isHidden"), v.text("setTo"), if (v.has("isToggle")) v.flag("isToggle") else null, !v.has("effective") || v.flag("effective"), v.text("overriddenBy"), v.flag("guarded"), v.flag("blockedName"))
             },
-            hidden = o.int("notShown") ?: 0,
-            undo = o.obj("undo")?.let(::undo),
+            hidden = o.wholeNumber("notShown") ?: 0,
+            undo = o.child("undo")?.let(::undo),
         )
     }
 }
 
-suspend fun Hub.agentEnv(agent: String, folder: String?): Result<EnvReply> =
+suspend fun Station.agentEnv(agent: String, folder: String?): Result<EnvReply> =
     agentExt("GET", "/api/engines/env-vars" + McpWire.query("engine" to agent, "directory" to folder), slow = true).map(EnvReply::wire)
 
 private fun envBody(agent: String, scope: String, folder: String?, name: String, expected: String?, confirmRun: Boolean) =
@@ -65,11 +65,11 @@ private fun envBody(agent: String, scope: String, folder: String?, name: String,
         if (confirmRun) o.put("confirmRun", true)
     }
 
-suspend fun Hub.envSet(agent: String, scope: String, folder: String?, name: String, value: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
+suspend fun Station.envSet(agent: String, scope: String, folder: String?, name: String, value: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/env-vars", envBody(agent, scope, folder, name, expected, confirmRun).put("setTo", value), slow = true)
-suspend fun Hub.envFlip(agent: String, scope: String, folder: String?, name: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
+suspend fun Station.envFlip(agent: String, scope: String, folder: String?, name: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/env-vars", envBody(agent, scope, folder, name, expected, confirmRun).put("flip", true), slow = true)
-suspend fun Hub.envRemove(agent: String, scope: String, folder: String?, name: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
+suspend fun Station.envRemove(agent: String, scope: String, folder: String?, name: String, expected: String?, confirmRun: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/env-vars/drop", envBody(agent, scope, folder, name, expected, confirmRun), slow = true)
-suspend fun Hub.envUndo(agent: String, confirmRun: Boolean = false): Result<JSONObject> =
+suspend fun Station.envUndo(agent: String, confirmRun: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/env-vars/revert", JSONObject().put("engine", agent).also { if (confirmRun) it.put("confirmRun", true) }, slow = true)

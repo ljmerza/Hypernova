@@ -13,15 +13,15 @@ import org.junit.Test
 class NotifyButtonsTest {
     private val open = listOf(Button(Press.Open, Word.Open))
 
-    private fun ask(kind: String, questions: List<Question> = emptyList()) = WApproval(
-        id = "a1", sessionId = "s1", createdAt = 0L, expiresAt = null, kind = kind, toolName = "Bash", summary = "Bash: ls",
-        input = mapOf("command" to "ls"), reason = null, canAlways = false, questions = questions, plan = null,
+    private fun ask(kind: String, questions: List<Inquiry> = emptyList()) = PermitRecord(
+        ref = "a1", chatRef = "s1", madeTime = 0L, lapseTime = null, category = kind, function = "Bash", gist = "Bash: ls",
+        toolArgs = mapOf("command" to "ls"), cause = null, canRemember = false, inquiries = questions, proposal = null,
     )
 
-    private fun q(vararg labels: String, multi: Boolean = false) = Question("Which?", "Pick", multi, labels.map { Question.Option(it, null) })
+    private fun q(vararg labels: String, multi: Boolean = false) = Inquiry("Which?", "Pick", multi, labels.map { Inquiry.Choice(it, null) })
 
-    private fun menu(vararg labels: String, shownAt: Long? = 5L, permission: TermMenu.Permission? = null, more: Boolean = false, submit: Int? = null, checked: Boolean? = null) =
-        TermMenu("m1", "Which?", emptyList(), labels.map { TermMenu.Option(it, null, false, checked) }, 0, more, true, null, permission, null, submit, shownAt)
+    private fun menu(vararg labels: String, shownAt: Long? = 5L, permission: Dialog.Permission? = null, more: Boolean = false, submit: Int? = null, checked: Boolean? = null) =
+        Dialog("m1", "Which?", emptyList(), labels.map { Dialog.Choice(it, null, false, checked) }, 0, more, true, null, permission, null, submit, shownAt)
 
     @Test fun aToolsAskKeepsItsOwnDenyAndAllow() = assertNull(NotifyButtons.forApproval(ask("call")))
 
@@ -53,7 +53,7 @@ class NotifyButtonsTest {
         assertFalse(NotifyButtons.choosable(emptyList()))
     }
 
-    private val perm = TermMenu.Permission("Bash command", "npm test", "Do you want to proceed?")
+    private val perm = Dialog.Permission("Bash command", "npm test", "Do you want to proceed?")
 
     @Test fun aPermissionDialogHasNoAndYesBesideItsWholeCommand() {
         val m = menu("Yes", "Yes, and don’t ask again", "No", permission = perm)

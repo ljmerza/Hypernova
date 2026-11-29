@@ -7,13 +7,13 @@ import org.junit.Test
 
 /** Home's Restart all (data/OutdatedJobs.kt; docs/PROTOCOL.md, `POST /v1/jobs/respawn`). */
 class OutdatedJobsTest {
-    private fun job(id: String, runs: String? = "2.1.312", installed: String = "2.1.314", agentJob: String? = "j$id", phase: Phase = Phase.Idle) =
-        Session(id, id, id, "p", SessionState.Idle, "claude-opus-5-5", "default", "", 0L, phase = phase, agentJob = agentJob, agentOutdated = runs?.let { OutdatedClaude(it, installed) })
+    private fun job(id: String, runs: String? = "2.1.312", installed: String = "2.1.314", agentJob: String? = "j$id", phase: ChatStage = ChatStage.Resting) =
+        Chat(id, id, id, "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, agentJob = agentJob, agentOutdated = runs?.let { OutdatedClaude(it, installed) })
 
     @Test fun onlyOpenJobsOnAnOlderClaudeCodeAreRestarted() {
-        val list = listOf(job("a"), job("b", runs = null), job("c", agentJob = null), job("d", phase = Phase.Ended), job("e"))
-        assertEquals(listOf("a", "e"), OutdatedJobs.of(list).map { it.id })
-        assertEquals(emptyList<Session>(), OutdatedJobs.of(listOf(job("b", runs = null))))
+        val list = listOf(job("a"), job("b", runs = null), job("c", agentJob = null), job("d", phase = ChatStage.Over), job("e"))
+        assertEquals(listOf("a", "e"), OutdatedJobs.of(list).map { it.ref })
+        assertEquals(emptyList<Chat>(), OutdatedJobs.of(listOf(job("b", runs = null))))
     }
 
     /** Swiped away, the notice comes back for another job behind, or once Claude Code updates again; not for the same ones. */

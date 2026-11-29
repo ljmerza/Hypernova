@@ -43,7 +43,7 @@ class AsidesTest {
     @Test fun anUpdateReplacesItInPlaceAndKeepsWhereItWasAsked() {
         val a = aside("a", 100)
         val list = Asides.merged(emptyList(), a, chat = true)
-        val answered = a.copy(state = Aside.ANSWERED, answer = "Because.")
+        val answered = a.copy(condition = Aside.ANSWERED, answer = "Because.")
         // The poll doesn't know where it was asked: it stays the prompt box's.
         val next = Asides.merged(list, answered, chat = false)
         assertEquals(1, next.size)
@@ -63,39 +63,39 @@ class AsidesTest {
 
     @Test fun itsLineIsClaudeCodesOwnCommandAsTyped() {
         val e = Asides.event(Asides.Entry(aside("x", 5, q = "I'm testing the btw"), chat = true))
-        assertEquals("${Asides.KEY}x", e.id)
-        assertEquals("/btw I'm testing the btw", e.text)
-        assertEquals(CommandRun("/btw", "I'm testing the btw", "local"), e.command)
-        assertEquals(CommandKind.Local, e.command!!.type)
+        assertEquals("${Asides.KEY}x", e.ref)
+        assertEquals("/btw I'm testing the btw", e.content)
+        assertEquals(ShortcutCall("/btw", "I'm testing the btw", "local"), e.slashCall)
+        assertEquals(ShortcutKind.Native, e.slashCall!!.variety)
     }
 
     @Test fun claudeCodesOwnCommandsReadAsTyped() {
         // Typed on the phone, before the Mac's copy (or with none: /btw never reaches the transcript).
-        assertEquals(CommandKind.Local, CommandRun.typed("/btw I'm testing the btw")!!.type)
-        assertEquals("I'm testing the btw", CommandRun.typed("/btw I'm testing the btw")!!.args)
-        assertEquals(CommandKind.Local, CommandRun.typed("/model opus")!!.type)
-        assertEquals(CommandKind.Local, CommandRun.typed("/stop")!!.type)
+        assertEquals(ShortcutKind.Native, ShortcutCall.fromText("/btw I'm testing the btw")!!.variety)
+        assertEquals("I'm testing the btw", ShortcutCall.fromText("/btw I'm testing the btw")!!.arguments)
+        assertEquals(ShortcutKind.Native, ShortcutCall.fromText("/model opus")!!.variety)
+        assertEquals(ShortcutKind.Native, ShortcutCall.fromText("/stop")!!.variety)
         // A skill or the owner's own command stays a message with its chip.
-        assertEquals(CommandKind.Prompt, CommandRun.typed("/hyper-cosmos make it glow")!!.type)
+        assertEquals(ShortcutKind.WordsSent, ShortcutCall.fromText("/hyper-cosmos make it glow")!!.variety)
     }
 
     @Test fun aSkillsChipKeepsEverySentenceAndLineAfterIt() {
         val words = "look at the auth changes and ignore the tests. Also check the migrations.\n\nAnd the docs."
-        val c = CommandRun.typed("/code-review $words")!!
+        val c = ShortcutCall.fromText("/code-review $words")!!
         assertEquals("/code-review", c.name)
-        assertEquals(words, c.args)
-        assertEquals(CommandKind.Prompt, c.type)
-        assertEquals(words, CommandRun.typed("/code-review\n$words")!!.args)
+        assertEquals(words, c.arguments)
+        assertEquals(ShortcutKind.WordsSent, c.variety)
+        assertEquals(words, ShortcutCall.fromText("/code-review\n$words")!!.arguments)
     }
 
     @Test fun linesGoWhereTheyFallInTime() {
-        val events = listOf<WEvent>(
-            WEvent.User("u1", 100, "fix it"),
-            WEvent.Assistant("a1", 200, "On it.", streaming = false),
-            WEvent.Assistant("a2", 400, "Done.", streaming = false),
+        val events = listOf<PostRecord>(
+            PostRecord.Mine("u1", 100, "fix it"),
+            PostRecord.Reply("a1", 200, "On it.", stillComing = false),
+            PostRecord.Reply("a2", 400, "Done.", stillComing = false),
         )
         val asides = listOf(Asides.Entry(aside("late", 900), true), Asides.Entry(aside("mid", 300), true), Asides.Entry(aside("first", 50), false))
-        val out = Asides.into(events, asides).map { it.id }
+        val out = Asides.into(events, asides).map { it.ref }
         assertEquals(listOf("aside:first", "u1", "a1", "aside:mid", "a2", "aside:late"), out)
         // None: the same list back.
         assertTrue(Asides.into(events, emptyList()) === events)

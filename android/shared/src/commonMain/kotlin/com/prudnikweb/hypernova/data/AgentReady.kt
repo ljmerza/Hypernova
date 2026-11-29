@@ -30,7 +30,7 @@ enum class NotReady {
  *
  * - **Claude Code** is set up when it's installed (an older server that doesn't say always had it) and its account
  *   isn't signed out or without a plan, unless a provider other than the subscription can run it, as the sheet's
- *   provider choice already allows ([healthyOther]). A limit, a hold or no credit isn't "not set up": the sheet
+ *   provider choice already allows ([sparePick]). A limit, a hold or no credit isn't "not set up": the sheet
  *   says those as before.
  * - **Codex** is set up when it's installed, not too old, signed in, with no problem reported. Off for Hypernova
  *   still counts: its first session turns it on by design, and while it's off the
@@ -47,16 +47,16 @@ data class AgentReady(val claude: NotReady?, val codex: NotReady?, val codexProb
     /** Both agents installed: the sheet offers the choice, the one that isn't ready greyed. */
     val choice: Boolean get() = claude != NotReady.ClaudeMissing && codex != NotReady.CodexMissing
 
-    fun ready(agent: String): Boolean = if (agent == AgentKind.CODEX) codexReady else claudeReady
+    fun ready(agent: String): Boolean = if (agent == EngineKind.CODEX) codexReady else claudeReady
 
-    private fun installed(agent: String): Boolean = if (agent == AgentKind.CODEX) codex != NotReady.CodexMissing else claude != NotReady.ClaudeMissing
+    private fun installed(agent: String): Boolean = if (agent == EngineKind.CODEX) codex != NotReady.CodexMissing else claude != NotReady.ClaudeMissing
 
     /**
      * The agent the sheet is on, for the one [picked] (or remembered): that one while it's ready, else the other one
      * if that is. With neither ready, [picked], unless only the other one is installed.
      */
     fun on(picked: String): String {
-        val other = if (picked == AgentKind.CODEX) AgentKind.CLAUDE else AgentKind.CODEX
+        val other = if (picked == EngineKind.CODEX) EngineKind.CLAUDE else EngineKind.CODEX
         return when {
             ready(picked) -> picked
             ready(other) -> other
@@ -89,23 +89,23 @@ data class AgentReady(val claude: NotReady?, val codex: NotReady?, val codexProb
     }
 
     companion object {
-        fun of(claude: ClaudeState?, codex: CodexState?, account: Account, providers: List<Provider>, now: Long): AgentReady {
-            val otherProvider = providers.healthyOther(account, null, now) != null
+        fun of(claude: ClaudeFacts?, codex: CodexFacts?, account: Identity, providers: List<BackendInfo>, now: Long): AgentReady {
+            val otherProvider = providers.sparePick(account, null, now) != null
             val c = when {
-                !AgentLead.claudeAvailable(claude) -> NotReady.ClaudeMissing
+                !EngineLead.hasClaude(claude) -> NotReady.ClaudeMissing
                 otherProvider -> null
-                account.state == Account.LOGGED_OUT -> NotReady.ClaudeSignedOut
-                account.state == Account.NO_SUBSCRIPTION -> NotReady.ClaudeNoPlan
+                account.condition == Identity.SIGNED_OUT -> NotReady.ClaudeSignedOut
+                account.condition == Identity.PLAN_ABSENT -> NotReady.ClaudeNoPlan
                 else -> null
             }
             val x = when {
                 codex == null -> NotReady.CodexMissing
-                !codex.available -> NotReady.CodexTooOld
-                !codex.problem.isNullOrBlank() -> NotReady.CodexProblem
-                codex.account?.signedIn == false -> NotReady.CodexSignedOut
+                !codex.present -> NotReady.CodexTooOld
+                !codex.issue.isNullOrBlank() -> NotReady.CodexProblem
+                codex.identity?.loggedIn == false -> NotReady.CodexSignedOut
                 else -> null
             }
-            val problem = codex?.problem?.takeIf { it.isNotBlank() && (x == NotReady.CodexTooOld || x == NotReady.CodexProblem) }
+            val problem = codex?.issue?.takeIf { it.isNotBlank() && (x == NotReady.CodexTooOld || x == NotReady.CodexProblem) }
             return AgentReady(c, x, problem)
         }
     }

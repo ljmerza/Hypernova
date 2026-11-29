@@ -1,9 +1,9 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.LanRouter
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.LocalNetLanes
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Computer
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -35,27 +35,27 @@ class ConnectTest {
             approvals = listOf(approval("a1", "s1")),
             usage = usage(40.0, 10.0, in5h, in7d),
         )
-        assertEquals(LinkState.Connecting, rig.hub.link.state)
+        assertEquals(ReachState.Opening, rig.hub.reach.condition)
         assertFalse(rig.hub.synced)
         rig.connect()
 
         val hub = rig.hub
         assertTrue(hub.synced)
         // Newest activity first.
-        assertEquals(listOf("s2", "s1"), hub.sessions.map { it.id })
+        assertEquals(listOf("s2", "s1"), hub.chats.map { it.ref })
         // s1 waits on a1: it needs the owner, whatever its state says.
-        assertEquals(SessionState.NeedsYou, hub.session("s1")!!.state)
-        assertEquals(SessionState.Idle, hub.session("s2")!!.state)
-        assertEquals(listOf("a1"), hub.pendingApprovals.map { it.id })
-        assertEquals("a1", hub.approval("s1")?.id)
-        assertEquals(0.4f, hub.usage.fiveHour, 0.001f)
-        assertEquals(0.1f, hub.usage.sevenDay, 0.001f)
-        assertEquals(in5h, hub.usage.fiveHourResetAt)
-        assertTrue(hub.usage.known)
-        assertEquals("z2", hub.mac.name)
-        assertEquals(Mac.LINUX, hub.mac.platform)
-        assertTrue(hub.mac.online)
-        assertEquals(Mac.VIA_REMOTE, hub.mac.via)
+        assertEquals(ChatState.YourTurn, hub.chat("s1")!!.condition)
+        assertEquals(ChatState.Resting, hub.chat("s2")!!.condition)
+        assertEquals(listOf("a1"), hub.pendingApprovals.map { it.ref })
+        assertEquals("a1", hub.approval("s1")?.ref)
+        assertEquals(0.4f, hub.allowance.shortWindow, 0.001f)
+        assertEquals(0.1f, hub.allowance.weeklyWindow, 0.001f)
+        assertEquals(in5h, hub.allowance.shortRefillTime)
+        assertTrue(hub.allowance.heard)
+        assertEquals("z2", hub.computer.name)
+        assertEquals(Computer.LINUX, hub.computer.os)
+        assertTrue(hub.computer.reachable)
+        assertEquals(Computer.OVER_REMOTE, hub.computer.over)
     }
 
     @Test fun everyRequestCarriesTheToken() {
@@ -78,11 +78,11 @@ class ConnectTest {
      * the link stayed on "trying again".
      */
     @Test fun aRoundReplacedBeforeItBeganLetsTheAttemptWaitingOnItGoOn() {
-        val router = LanRouter(rig.platform.network, rig.platform.ticks, rig.scope, rig.pairing, rig.certs()) {}
-        val attempt = rig.scope.async { router.prepare("the attempt") }
-        rig.scope.launch { router.recheck("the network changed") }
+        val router = LocalNetLanes(rig.platform.network, rig.platform.ticks, rig.scope, rig.pairing, rig.certs()) {}
+        val attempt = rig.scope.async { router.ready("the attempt") }
+        rig.scope.launch { router.retest("the network changed") }
         rig.until("the attempt goes on") { attempt.isCompleted }
-        router.close()
+        router.shut()
     }
 
     @Test fun aPingIsAnsweredWithAPong() {
@@ -94,21 +94,21 @@ class ConnectTest {
     @Test fun anApprovalInTheSnapshotIsAnnouncedOnceAsABannerOnScreen() {
         daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "your_turn")), approvals = listOf(approval("a1", "s1", summary = "Bash: rm -rf build")))
         rig.connect()
-        rig.until("the banner") { rig.banners.any { it.id == "a:a1" } }
+        rig.until("the banner") { rig.banners.any { it.ref == "a:a1" } }
         assertTrue(rig.notified.isEmpty())
         // A resync with the same approval says nothing again.
         daemon.push(msg("overview.full") { put("overview", daemon.snapshot) })
         rig.sync()
-        assertEquals(1, rig.banners.count { it.id == "a:a1" })
+        assertEquals(1, rig.banners.count { it.ref == "a:a1" })
     }
 
     @Test fun offScreenAnApprovalInTheSnapshotIsANotification() {
         daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "your_turn")), approvals = listOf(approval("a1", "s1")))
         rig.visible = false
         rig.connect()
-        assertEquals(listOf("a1"), rig.notified.map { it.first.id })
-        assertEquals("s1", rig.notified.single().second?.id)
-        assertTrue(rig.banners.none { it.id == "a:a1" })
+        assertEquals(listOf("a1"), rig.notified.map { it.first.ref })
+        assertEquals("s1", rig.notified.single().second?.ref)
+        assertTrue(rig.banners.none { it.ref == "a:a1" })
     }
 
     @Test fun aSnapshotWithoutAnApprovalLetsItsNotificationGo() {

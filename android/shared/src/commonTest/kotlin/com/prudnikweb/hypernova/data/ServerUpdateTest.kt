@@ -62,8 +62,8 @@ class ServerUpdateTest {
     }
 
     @Test fun theSnapshotCarriesIt() {
-        val mac = Wire.mac(JSONObject("""{"ref":"m","handle":"z2","upgrade":{"automatic":true,"present":true,"condition":"resting"}}"""))
+        val mac = Decode.computer(JSONObject("""{"ref":"m","handle":"z2","upgrade":{"automatic":true,"present":true,"condition":"resting"}}"""))
         assertTrue(mac.update!!.auto)
-        assertNull(Wire.mac(JSONObject("""{"ref":"m","handle":"z2"}""")).update)
+        assertNull(Decode.computer(JSONObject("""{"ref":"m","handle":"z2"}""")).update)
     }
 }

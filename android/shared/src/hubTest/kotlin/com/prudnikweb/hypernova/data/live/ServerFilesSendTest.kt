@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Attachment
-import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Enclosure
+import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.data.ServerFiles
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -28,8 +28,8 @@ class ServerFilesSendTest {
 
     @After fun tearDown() {
         rig.close()
-        AttachDrafts.take("s1")
-        AttachDrafts.takeBack("s1")
+        EncloseDrafts.claim("s1")
+        EncloseDrafts.reclaim("s1")
     }
 
     private fun connect() {
@@ -37,16 +37,16 @@ class ServerFilesSendTest {
         rig.connect()
     }
 
-    private val upload = Attachment("/home/owner/.local/share/hypernova/attachments/0123456789ab/shot.png", "shot.png", "image/png", 2048)
+    private val upload = Enclosure("/home/owner/.local/share/hypernova/attachments/0123456789ab/shot.png", "shot.png", "image/png", 2048)
 
-    private fun box(): List<DraftFile> {
-        val up = DraftFile(AttachDrafts.nextId(), "shot.png", true).also { it.attachment = upload }
-        AttachDrafts.add("s1", up)
+    private fun box(): List<DraftDocument> {
+        val up = DraftDocument(EncloseDrafts.freshId(), "shot.png", true).also { it.upload = upload }
+        EncloseDrafts.put("s1", up)
         ServerFiles.add("s1", listOf("/home/owner/projects/app/src/a.kt" to 120L, "/home/owner/projects/app/notes with space.txt" to 8L))
-        return AttachDrafts.take("s1")
+        return EncloseDrafts.claim("s1")
     }
 
-    private fun send(words: String, files: List<DraftFile>): List<String> {
+    private fun send(words: String, files: List<DraftDocument>): List<String> {
         val said = ArrayList<String>()
         rig.call {
             sendPrompt(rig.hub, "s1", words, files, false, onSwitch = { said += "switch $it" }, onBusy = { said += "busy $it" }, onFail = { said += "fail $it" })
@@ -66,7 +66,7 @@ class ServerFilesSendTest {
         )
         val sent = body.getJSONArray("uploads")
         assertEquals(1, sent.length())
-        assertEquals(upload.path, sent.getString(0))
+        assertEquals(upload.location, sent.getString(0))
     }
 
     /** The hub trims what it sends (and the daemon trims what it gets), so the mentions' space goes: the holder adds one for a prompt ending in a mention. */
@@ -74,7 +74,7 @@ class ServerFilesSendTest {
         connect()
         daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1")))
         ServerFiles.add("s1", listOf("/home/owner/projects/app/a.kt" to 1L))
-        send("", AttachDrafts.take("s1"))
+        send("", EncloseDrafts.claim("s1"))
         val body = JSONObject(daemon.calls("POST", "/api/chats/s1/say").single().body)
         assertEquals("@\"/home/owner/projects/app/a.kt\"", body.getString("content"))
         assertFalse("no attachments at all", body.has("uploads") && body.getJSONArray("uploads").length() > 0)
@@ -85,8 +85,8 @@ class ServerFilesSendTest {
         daemon.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", "There's text in the terminal") { put("unsentText", "half") } }
         val said = send("what do these do", box())
         assertTrue(said.toString(), said.isNotEmpty())
-        assertEquals("what do these do", AttachDrafts.takeBack("s1"))
-        val back = AttachDrafts.of("s1")
+        assertEquals("what do these do", EncloseDrafts.reclaim("s1"))
+        val back = EncloseDrafts.forKey("s1")
         assertEquals(listOf("shot.png", "a.kt", "notes with space.txt"), back.map { it.name })
         assertEquals(listOf(false, true, true), back.map { it.onServer })
     }

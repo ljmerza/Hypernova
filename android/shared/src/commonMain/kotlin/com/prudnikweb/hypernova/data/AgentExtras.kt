@@ -17,22 +17,22 @@ data class Marketplace(val name: String, val type: String?, val where: String?)
 @Immutable
 data class PluginsReply(val agent: String, val plugins: List<PluginRow>, val marketplaces: List<Marketplace>, val scopes: List<String>, val folders: List<McpFolder>) {
     companion object {
-        fun folders(o: JSONObject) = o.arr("directories").mapObjects { f ->
-            val id = f.str("ref") ?: return@mapObjects null
-            McpFolder(id, f.str("handle") ?: id)
+        fun folders(o: JSONObject) = o.list("directories").eachChild { f ->
+            val id = f.text("ref") ?: return@eachChild null
+            McpFolder(id, f.text("handle") ?: id)
         }
 
         fun wire(o: JSONObject) = PluginsReply(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            plugins = o.arr("extensions").mapObjects { p ->
-                val id = p.str("ref") ?: return@mapObjects null
-                PluginRow(id, p.str("handle") ?: id, p.str("marketplace"), p.str("release"), p.str("reach") ?: Mcp.USER, p.bool("isOn"), p.bool("hasConfig"), McpWire.strings(p.arr("mcpServers")), p.str("comesFrom"), p.str("issue"), p.bool("shipped"))
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            plugins = o.list("extensions").eachChild { p ->
+                val id = p.text("ref") ?: return@eachChild null
+                PluginRow(id, p.text("handle") ?: id, p.text("marketplace"), p.text("release"), p.text("reach") ?: Mcp.USER, p.flag("isOn"), p.flag("hasConfig"), McpWire.strings(p.list("mcpServers")), p.text("comesFrom"), p.text("issue"), p.flag("shipped"))
             },
-            marketplaces = o.arr("marketplaces").mapObjects { m ->
-                val name = m.str("handle") ?: return@mapObjects null
-                Marketplace(name, m.str("variety"), m.str("place"))
+            marketplaces = o.list("marketplaces").eachChild { m ->
+                val name = m.text("handle") ?: return@eachChild null
+                Marketplace(name, m.text("variety"), m.text("place"))
             },
-            scopes = McpWire.strings(o.arr("scopes")),
+            scopes = McpWire.strings(o.list("scopes")),
             folders = folders(o),
         )
     }
@@ -46,10 +46,10 @@ data class AvailablePlugin(val id: String, val description: String?, val marketp
 data class AvailableReply(val total: Int, val plugins: List<AvailablePlugin>) {
     companion object {
         fun wire(o: JSONObject) = AvailableReply(
-            o.int("count") ?: 0,
-            o.arr("extensions").mapObjects { p ->
-                val id = p.str("ref") ?: return@mapObjects null
-                AvailablePlugin(id, p.str("about"), p.str("marketplace"), p.str("release"), p.str("comesFrom"), p.str("marketplaceSource"))
+            o.wholeNumber("count") ?: 0,
+            o.list("extensions").eachChild { p ->
+                val id = p.text("ref") ?: return@eachChild null
+                AvailablePlugin(id, p.text("about"), p.text("marketplace"), p.text("release"), p.text("comesFrom"), p.text("marketplaceSource"))
             },
         )
     }
@@ -76,19 +76,19 @@ data class PluginDetail(
 ) {
     companion object {
         fun wire(o: JSONObject) = PluginDetail(
-            id = o.str("ref").orEmpty(),
-            description = o.str("about"),
-            skills = McpWire.strings(o.arr("abilities")),
-            agents = McpWire.strings(o.arr("workers")),
-            hooks = McpWire.strings(o.arr("scriptCount")),
-            mcpServers = McpWire.strings(o.arr("mcpServers")),
-            lspServers = McpWire.strings(o.arr("lspServers")),
-            commands = McpWire.strings(o.arr("shortcuts")),
-            apps = McpWire.strings(o.arr("programCount")),
-            alwaysOnTokens = o.int("alwaysOnTokens"),
-            options = o.arr("alternatives").mapObjects { p ->
-                val key = p.str("field") ?: return@mapObjects null
-                PluginOption(key, p.str("heading"), p.str("about"), p.bool("sensitive"), p.bool("applied"), p.str("setTo"))
+            id = o.text("ref").orEmpty(),
+            description = o.text("about"),
+            skills = McpWire.strings(o.list("abilities")),
+            agents = McpWire.strings(o.list("workers")),
+            hooks = McpWire.strings(o.list("scriptCount")),
+            mcpServers = McpWire.strings(o.list("mcpServers")),
+            lspServers = McpWire.strings(o.list("lspServers")),
+            commands = McpWire.strings(o.list("shortcuts")),
+            apps = McpWire.strings(o.list("programCount")),
+            alwaysOnTokens = o.wholeNumber("alwaysOnTokens"),
+            options = o.list("alternatives").eachChild { p ->
+                val key = p.text("field") ?: return@eachChild null
+                PluginOption(key, p.text("heading"), p.text("about"), p.flag("sensitive"), p.flag("applied"), p.text("setTo"))
             },
         )
     }
@@ -99,8 +99,8 @@ data class PluginDetail(
 data class PluginChange(val ok: Boolean, val message: String?, val command: String?, val acceptCommand: String?) {
     companion object {
         fun wire(o: JSONObject): PluginChange {
-            val a = o.obj("needsAccept")
-            return PluginChange(o.bool("success"), o.str("sentence"), a?.str("invocation"), a?.str("sha256"))
+            val a = o.child("needsAccept")
+            return PluginChange(o.flag("success"), o.text("sentence"), a?.text("invocation"), a?.text("sha256"))
         }
     }
 }
@@ -110,28 +110,28 @@ private fun JSONObject.at(scope: String?, folder: String?) = also { o ->
     folder?.let { o.put("directory", it) }
 }
 
-suspend fun Hub.plugins(agent: String, folder: String?): Result<PluginsReply> =
+suspend fun Station.plugins(agent: String, folder: String?): Result<PluginsReply> =
     agentExt("GET", "/api/engines/extensions" + McpWire.query("engine" to agent, "directory" to folder), slow = true).map(PluginsReply::wire)
-suspend fun Hub.pluginsAvailable(agent: String, folder: String?, q: String): Result<AvailableReply> =
+suspend fun Station.pluginsAvailable(agent: String, folder: String?, q: String): Result<AvailableReply> =
     agentExt("GET", "/api/engines/extensions/catalogue" + McpWire.query("engine" to agent, "directory" to folder, "find" to q.ifBlank { null }), slow = true).map(AvailableReply::wire)
-suspend fun Hub.pluginDetail(agent: String, id: String, folder: String?): Result<PluginDetail> =
+suspend fun Station.pluginDetail(agent: String, id: String, folder: String?): Result<PluginDetail> =
     agentExt("GET", "/api/engines/extensions/one" + McpWire.query("engine" to agent, "extension" to id, "directory" to folder), slow = true).map(PluginDetail::wire)
-suspend fun Hub.pluginInstall(agent: String, id: String, scope: String, folder: String?, accept: String? = null): Result<PluginChange> =
+suspend fun Station.pluginInstall(agent: String, id: String, scope: String, folder: String?, accept: String? = null): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/add", JSONObject().put("engine", agent).put("extension", id).put("confirmRun", true).at(scope, folder).also { o -> accept?.let { o.put("acceptCommand", it) } }, slow = true).map(PluginChange::wire)
-suspend fun Hub.pluginUninstall(agent: String, id: String, scope: String, folder: String?): Result<PluginChange> =
+suspend fun Station.pluginUninstall(agent: String, id: String, scope: String, folder: String?): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/drop", JSONObject().put("engine", agent).put("extension", id).at(scope, folder), slow = true).map(PluginChange::wire)
-suspend fun Hub.pluginToggle(agent: String, id: String, scope: String, folder: String?, on: Boolean): Result<PluginChange> =
+suspend fun Station.pluginToggle(agent: String, id: String, scope: String, folder: String?, on: Boolean): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/switch-on-off", JSONObject().put("engine", agent).put("extension", id).put("isOn", on).at(scope, folder), slow = true).map(PluginChange::wire)
-suspend fun Hub.pluginUpdate(agent: String, id: String, scope: String, folder: String?, accept: String? = null): Result<PluginChange> =
+suspend fun Station.pluginUpdate(agent: String, id: String, scope: String, folder: String?, accept: String? = null): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/upgrade", JSONObject().put("engine", agent).put("extension", id).put("confirmRun", true).at(scope, folder).also { o -> accept?.let { o.put("acceptCommand", it) } }, slow = true).map(PluginChange::wire)
-suspend fun Hub.pluginConfigure(agent: String, id: String, folder: String?, values: Map<String, String>): Result<PluginChange> =
+suspend fun Station.pluginConfigure(agent: String, id: String, folder: String?, values: Map<String, String>): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/options", JSONObject().put("engine", agent).put("extension", id).put("readings", JSONObject().also { v -> values.forEach { (k, x) -> v.put(k, x) } }).at(null, folder), slow = true).map(PluginChange::wire)
-suspend fun Hub.marketplaceAdd(agent: String, source: String, scope: String, folder: String?): Result<PluginChange> =
+suspend fun Station.marketplaceAdd(agent: String, source: String, scope: String, folder: String?): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/stores/new", JSONObject().put("engine", agent).put("comesFrom", source).put("confirmRun", true).at(scope, folder), slow = true).map(PluginChange::wire)
-suspend fun Hub.marketplaceRemove(agent: String, name: String, folder: String?): Result<PluginChange> =
+suspend fun Station.marketplaceRemove(agent: String, name: String, folder: String?): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/stores/drop", JSONObject().put("engine", agent).put("handle", name).at(null, folder), slow = true).map(PluginChange::wire)
 /** Codex's also updates its plugins, so there the caller has confirmed first. */
-suspend fun Hub.marketplaceUpdate(agent: String, name: String?, folder: String?): Result<PluginChange> =
+suspend fun Station.marketplaceUpdate(agent: String, name: String?, folder: String?): Result<PluginChange> =
     agentExt("POST", "/api/engines/extensions/stores/refresh", JSONObject().put("engine", agent).also { o -> name?.let { o.put("handle", it) }; if (agent == AgentSettingsReply.CODEX) o.put("confirmRun", true) }.at(null, folder), slow = true).map(PluginChange::wire)
 
 /** One skill. [source]: the agent's word for where it's from. [lockedBy]: why it can't be changed here; null: it can. */
@@ -148,19 +148,19 @@ data class SkillsReply(val agent: String, val folder: String, val states: List<S
         const val OFF = "inactive"
 
         fun wire(o: JSONObject) = SkillsReply(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            folder = o.str("directory") ?: Mcp.HOME,
-            states = McpWire.strings(o.arr("conditions")),
-            skills = o.arr("abilities").mapObjects { s ->
-                val name = s.str("handle") ?: return@mapObjects null
-                SkillRow(name, s.str("shownName"), s.str("about"), s.str("comesFrom"), s.str("condition") ?: ON, s.int("units"), s.str("lockedBy"))
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            folder = o.text("directory") ?: Mcp.HOME,
+            states = McpWire.strings(o.list("conditions")),
+            skills = o.list("abilities").eachChild { s ->
+                val name = s.text("handle") ?: return@eachChild null
+                SkillRow(name, s.text("shownName"), s.text("about"), s.text("comesFrom"), s.text("condition") ?: ON, s.wholeNumber("units"), s.text("lockedBy"))
             },
             folders = PluginsReply.folders(o),
         )
     }
 }
 
-suspend fun Hub.skills(agent: String, folder: String?): Result<SkillsReply> =
+suspend fun Station.skills(agent: String, folder: String?): Result<SkillsReply> =
     agentExt("GET", "/api/engines/abilities" + McpWire.query("engine" to agent, "directory" to folder), slow = true).map(SkillsReply::wire)
-suspend fun Hub.skillState(agent: String, name: String, folder: String?, state: String): Result<JSONObject> =
+suspend fun Station.skillState(agent: String, name: String, folder: String?, state: String): Result<JSONObject> =
     agentExt("POST", "/api/engines/abilities", JSONObject().put("engine", agent).put("handle", name).put("condition", state).at(null, folder), slow = true)
