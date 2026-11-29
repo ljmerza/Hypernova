@@ -80,12 +80,12 @@ class LiveStorage : Storage {
 
 class LiveNetwork : NetworkWatcher {
     @Volatile var online = true
-    @Volatile var netKind = NetKind.Mobile
+    @Volatile var netKind = Carrier.Cellular
     @Volatile var nets: List<Pair<String, Int>> = emptyList()
     @Volatile var linkChanged: (() -> Unit)? = null
     val stopped = AtomicInteger()
     override fun hasNetwork(): Boolean = online
-    override fun kind(): NetKind = netKind
+    override fun kind(): Carrier = netKind
     override fun words(): String = "test network ($netKind)"
     // Never the real interfaces: nothing may be swept but what a test names.
     override fun subnets(): List<Pair<String, Int>> = nets
@@ -145,18 +145,18 @@ class LiveNotes : NoteNotifier {
     override fun post(key: String, title: String, text: String) { posted += Triple(key, title, text) }
 }
 
-class LiveNotifier : Notifier {
-    override fun canPost(): Boolean = true
-    override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {}
-    override fun answered(id: String) {}
-    override fun notice(n: Notice, server: String?) {}
-    override fun replied(sessionId: String, server: String?) {}
+class LiveNotifier : Alerter {
+    override fun mayAlert(): Boolean = true
+    override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {}
+    override fun permitSettled(id: String) {}
+    override fun alert(n: Alert, server: String?) {}
+    override fun gotReply(sessionId: String, server: String?) {}
     override fun cancelSilenced() {}
-    override fun replyFailed(sessionId: String, title: String, why: String, server: String?) {}
-    override fun cancelAccount(server: String?) {}
+    override fun replyBroke(sessionId: String, title: String, why: String, server: String?) {}
+    override fun cancelIdentity(server: String?) {}
     override fun cancelServerUpdate(server: String?) {}
-    override fun cancelApproval(id: String) {}
-    override fun cancelAllApprovals(server: String?) {}
+    override fun cancelPermit(id: String) {}
+    override fun cancelAllPermits(server: String?) {}
 }
 
 /** A whole device under the test's control: network, screen, alarm and the clock the ticks follow. */
@@ -196,7 +196,7 @@ class LivePlatform(private val elapsed: () -> Long) : Platform {
     }
     override fun retryAlarm(): RetryAlarm = LiveAlarm().also { alarms += it }
     override fun notes(server: String?): NoteNotifier = notesByServer.getOrPut(server ?: "") { LiveNotes() }
-    override fun notifier(): Notifier = LiveNotifier()
+    override fun notifier(): Alerter = LiveNotifier()
     override fun thumbOf(path: String): Any? = null
     override fun started() { started++ }
 }
@@ -246,7 +246,7 @@ class LiveServer(tls: HeldCertificate? = null) : Closeable {
 
     private fun answer(r: RecordedRequest): MockResponse {
         val seen = LiveSeen(r.method.orEmpty(), r.path.orEmpty(), r.body.readUtf8(), r.getHeader("Authorization"), r.getHeader("Protocol"))
-        // Change 3: only OkHttp's requests (the hub's, Net.client's, a test's) are counted; any other
+        // Change 3: only OkHttp's requests (the hub's, Http.plain's, a test's) are counted; any other
         // program on this machine that knocks on the port is set aside, answered 404, and changes nothing.
         if (!r.getHeader("User-Agent").orEmpty().startsWith("okhttp/")) {
             strangers += seen
@@ -381,11 +381,11 @@ object LiveJson {
     const val BEAT_BACK = """{"topic":"beat.returned"}"""
 }
 
-// ═══ The rig: a LiveHub, its device, its server and its dispatcher ═══════════════════════════════════
+// ═══ The rig: a NetStation, its device, its server and its dispatcher ═══════════════════════════════════
 
 /**
  * A [StandardTestDispatcher] scope advanced by hand ([pump] runs what is due while real time lets the
- * requests and the socket go), a [LivePlatform] and a [LiveServer]; [make] builds the real [LiveHub] with
+ * requests and the socket go), a [LivePlatform] and a [LiveServer]; [make] builds the real [NetStation] with
  * every callback recorded here.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -399,9 +399,9 @@ class LiveRig(val server: LiveServer = LiveServer()) : Closeable {
     val clock: () -> Long = { now }
     val platform = LivePlatform { now - LiveJson.NOW + 1_000_000 }
 
-    val approvals = CopyOnWriteArrayList<Pair<WApproval, Session?>>()
+    val approvals = CopyOnWriteArrayList<Pair<PermitRecord, Chat?>>()
     val gone = CopyOnWriteArrayList<String>()
-    val notices = CopyOnWriteArrayList<Notice>()
+    val notices = CopyOnWriteArrayList<Alert>()
     val replaced = CopyOnWriteArrayList<String>()
     val toasts = CopyOnWriteArrayList<String>()
     val accountFine = AtomicInteger()
@@ -412,12 +412,12 @@ class LiveRig(val server: LiveServer = LiveServer()) : Closeable {
     @Volatile var active = true
     @Volatile var heldOpen = true
 
-    private val hubs = ArrayList<LiveHub>()
+    private val hubs = ArrayList<NetStation>()
 
-    fun pairing(deviceId: String? = null, base: String = server.baseUrl): Pairing =
-        Pairing(base, TOKEN, "Studio", "mac-1", deviceId)
+    fun pairing(deviceId: String? = null, base: String = server.baseUrl): Enrolment =
+        Enrolment(base, TOKEN, "Studio", "mac-1", deviceId)
 
-    fun make(serverId: String = "srv-1", pairing: Pairing = pairing()): LiveHub = LiveHub(
+    fun make(serverId: String = "srv-1", pairing: Enrolment = pairing()): NetStation = NetStation(
         platform, scope, pairing,
         toast = { toasts += it },
         onApproval = { a, s -> approvals += a to s },
@@ -435,12 +435,12 @@ class LiveRig(val server: LiveServer = LiveServer()) : Closeable {
     ).also { adopt(it) }
 
     /** Closes [hub] with the rig. */
-    fun adopt(hub: LiveHub) { synchronized(hubs) { hubs += hub } }
+    fun adopt(hub: NetStation) { synchronized(hubs) { hubs += hub } }
 
     /** Starts [hub] and waits for its socket. */
-    fun connect(hub: LiveHub) {
+    fun connect(hub: NetStation) {
         hub.start()
-        pump("the socket to open") { hub.link.state == LinkState.Connected && server.opened.get() >= 1 }
+        pump("the socket to open") { hub.reach.condition == ReachState.Open && server.opened.get() >= 1 }
     }
 
     /** Runs what is due on the dispatcher until [until] holds, letting real time pass for the network. */
@@ -486,7 +486,7 @@ class LiveRig(val server: LiveServer = LiveServer()) : Closeable {
     }
 
     override fun close() {
-        synchronized(hubs) { hubs.forEach { runCatching { it.close() } } }
+        synchronized(hubs) { hubs.forEach { runCatching { it.shut() } } }
         runCatching { scheduler.runCurrent() }
         scope.cancel()
         server.close()

@@ -87,7 +87,7 @@ class LiveServerTest {
 
     @Test
     fun netClientIsCountedSoAStrayRequestFromTheAppStillShows() {
-        Net.client.newCall(Request.Builder().url("${server.baseUrl}/").build()).execute().use { assertEquals(200, it.code) }
+        Http.plain.newCall(Request.Builder().url("${server.baseUrl}/").build()).execute().use { assertEquals(200, it.code) }
         assertEquals(listOf("GET /"), server.requests.map { "${it.method} ${it.path}" })
         // `strangers` can't be required empty: the real other program may knock meanwhile with its own `GET /`.
         // That the app's request is in the list of requests above is what shows it wasn't set aside.
@@ -106,7 +106,7 @@ class LiveServerTest {
         server.reply("GET", "/api/overview", 401, LiveJson.refusal("not_signed", "this device was removed"))
         val hub = rig.make()
         hub.start()
-        rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }
+        rig.pump("unpaired") { hub.reach.condition == ReachState.Unenrolled }
         val before = server.requests.size
         theTwoKnocks()
         rig.idle(200)
