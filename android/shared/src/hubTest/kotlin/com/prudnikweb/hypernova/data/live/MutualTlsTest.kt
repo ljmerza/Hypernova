@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.ActiveRoutes
-import com.prudnikweb.hypernova.data.DeviceCertStore
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.RouteKind
+import com.prudnikweb.hypernova.data.OpenLanes
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Computer
+import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import kotlinx.coroutines.cancel
@@ -44,13 +44,13 @@ class MutualTlsTest {
 
     private fun FakeDaemon.lanCalls(method: String, path: String) = calls(method, path).filter { it.overLan }
 
-    private fun routeOf(r: HubRig) = ActiveRoutes.route(r.pairing.baseUrl)
+    private fun routeOf(r: HubRig) = OpenLanes.lane(r.pairing.address)
 
     /** Linked over the listener, the socket included, with the newest certificate the daemon issued. */
     private fun linkedWithCert(r: HubRig, what: String) = r.until(what, timeoutMs = 15_000) {
         val d = r.daemon
         val cert = d.issued.lastOrNull()
-        r.hub.link.state == LinkState.Connected && cert != null &&
+        r.hub.reach.condition == ReachState.Open && cert != null &&
             d.lanCalls("GET", "/api/live").any { it.clientCert?.encoded?.contentEquals(cert.encoded) == true }
     }
 
@@ -74,16 +74,16 @@ class MutualTlsTest {
         assertArrayEquals(csr.publicKey.encoded, cert.publicKey.encoded)
         // Then the snapshot and the socket with it, over the pinned route.
         assertEquals(cert, daemon.lanCalls("GET", "/api/overview").last().clientCert)
-        assertEquals(RouteKind.Local, routeOf(r).kind)
-        assertEquals(Mac.VIA_LOCAL, r.hub.mac.via)
-        assertEquals(listOf("s1"), r.hub.sessions.map { it.id })
+        assertEquals(LaneKind.Near, routeOf(r).category)
+        assertEquals(Computer.OVER_LOCAL, r.hub.computer.over)
+        assertEquals(listOf("s1"), r.hub.chats.map { it.ref })
         // Nothing went to the plain base URL: the base is the listener.
         assertTrue(daemon.requests.filter { !it.overLan }.joinToString { it.method + " " + it.path }, daemon.requests.all { it.overLan })
         // Kept for this computer: its chain, then the CA, and the key behind it.
-        val id = r.certs().identity()!!
-        assertEquals(cert, id.chain[0])
-        assertEquals(daemon.deviceCa!!.certificate, id.chain[1])
-        assertArrayEquals(cert.encoded, id.keyManager().getCertificateChain("hypernova-device")[0].encoded)
+        val id = r.certs().keys()!!
+        assertEquals(cert, id.certificates[0])
+        assertEquals(daemon.deviceCa!!.certificate, id.certificates[1])
+        assertArrayEquals(cert.encoded, id.keyChooser().getCertificateChain("hypernova-device")[0].encoded)
     }
 
     @Test fun theCertificateIsKeptAndShownFromTheFirstHandshakeNextTime() {
@@ -92,7 +92,7 @@ class MutualTlsTest {
         first.hub.start()
         linkedWithCert(first, "the first connection")
         // The app starts again (a new hub for the same computer); the daemon still has the certificate.
-        first.hub.close()
+        first.hub.shut()
         first.pump()
         rigs.remove(first)
         first.scope.cancel()
@@ -124,8 +124,8 @@ class MutualTlsTest {
         linkedWithCert(r, "linked with the new one")
         val renewed = daemon.issued.single()
         assertTrue(!renewed.encoded.contentEquals(old.encoded))
-        assertEquals(renewed, r.certs().identity()!!.chain[0])
-        assertTrue(r.hub.link.state != LinkState.Unpaired)
+        assertEquals(renewed, r.certs().keys()!!.certificates[0])
+        assertTrue(r.hub.reach.condition != ReachState.Unenrolled)
     }
 
     @Test fun aCertificateTheServerWontIssueLeavesTheBaseUrlToServe() {
@@ -134,10 +134,10 @@ class MutualTlsTest {
         val r = rig(daemon, baseIsListener = false)
         r.hub.start()
         r.until("linked over the base URL", timeoutMs = 15_000) {
-            r.hub.link.state == LinkState.Connected && daemon.count("POST", "/api/phones/certificate") > 0 && routeOf(r).kind == RouteKind.Remote
+            r.hub.reach.condition == ReachState.Open && daemon.count("POST", "/api/phones/certificate") > 0 && routeOf(r).category == LaneKind.Far
         }
-        assertEquals(Mac.VIA_REMOTE, r.hub.mac.via)
-        assertNull(r.certs().identity())
+        assertEquals(Computer.OVER_REMOTE, r.hub.computer.over)
+        assertNull(r.certs().keys())
         // The socket is the base URL's, without a certificate.
         assertTrue(!daemon.calls("GET", "/api/live").last().overLan)
     }
@@ -147,7 +147,7 @@ class MutualTlsTest {
         daemon.certRefusal = 401 to "unauthorized"
         val r = rig(daemon)
         r.hub.start()
-        r.until("unpaired") { r.hub.link.state == LinkState.Unpaired }
+        r.until("unpaired") { r.hub.reach.condition == ReachState.Unenrolled }
         assertEquals(1, daemon.count("POST", "/api/phones/certificate"))
         assertEquals(0, daemon.opened.get())
     }
@@ -162,10 +162,10 @@ class MutualTlsTest {
         val r = HubRig(daemon, serverId = "srv-z2", viaLan = false).also { rigs += it }
         r.connect()
         r.sync()
-        assertEquals(RouteKind.Remote, routeOf(r).kind)
+        assertEquals(LaneKind.Far, routeOf(r).category)
         // The handshake failed on the pin, so not one request reached the listener.
         assertTrue(daemon.requests.none { it.overLan })
-        assertNotNull(r.hub.link)
-        assertEquals(Mac.VIA_REMOTE, r.hub.mac.via)
+        assertNotNull(r.hub.reach)
+        assertEquals(Computer.OVER_REMOTE, r.hub.computer.over)
     }
 }

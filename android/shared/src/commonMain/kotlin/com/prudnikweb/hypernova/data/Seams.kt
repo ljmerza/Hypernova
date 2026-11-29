@@ -14,7 +14,7 @@ import java.util.Locale
 
 /**
  * The app's strings ([Str], [Plural]; R.string and R.plurals on Android), in the words they are worded
- * in ([ComputerWords]). [getString] and [getQuantityString] format as Android's Resources do.
+ * in ([HostWords]). [getString] and [getQuantityString] format as Android's Resources do.
  */
 interface Strings {
     /** A string as it is, not formatted. */
@@ -22,7 +22,7 @@ interface Strings {
     fun quantityText(key: Plural, quantity: Int): String
     val locale: Locale
 
-    /** These strings without a rewording of the paired computer's ([ComputerWords.wordedFor] starts from them). */
+    /** These strings without a rewording of the paired computer's ([HostWords.wordedFor] starts from them). */
     val plain: Strings get() = this
 
     /** The phone's own style of clock, as a [java.text.SimpleDateFormat] pattern: a time, or a day and a time. */
@@ -111,13 +111,13 @@ interface NetworkWatcher {
     /** The default network reaches the internet, as far as the device says. True when it can't tell. */
     fun hasNetwork(): Boolean
     /** The default network's kind, for the route choice. */
-    fun kind(): NetKind
+    fun kind(): Carrier
     /** The default network in a few words, for the log: "Wi-Fi", "a VPN over mobile data, not validated yet". */
     fun words(): String
-    /** This device's own addresses with their prefix lengths, for the route choice ([RoutePolicy.sameSubnet]). */
-    fun subnets(): List<Pair<String, Int>> = LanRouter.phoneSubnets()
+    /** This device's own addresses with their prefix lengths, for the route choice ([LaneRules.sameSubnet]). */
+    fun subnets(): List<Pair<String, Int>> = LocalNetLanes.ownSubnets()
     /** The gateways of hotspots this device seems to host. */
-    fun hotspotGateways(): List<String> = LanRouter.hotspotGateways()
+    fun hotspotGateways(): List<String> = LocalNetLanes.tetherGateways()
     /** Which network is the default one, as something to compare; null with none. */
     fun active(): Any?
 
@@ -172,28 +172,28 @@ interface BackgroundLink {
 }
 
 /** The system's notifications: approvals, a session's news, the account's and a server's (data/Core.kt). */
-interface Notifier {
+interface Alerter {
     /** The system lets this app post them. */
-    fun canPost(): Boolean
+    fun mayAlert(): Boolean
     /** An approval waits: one naming what asks, Allow and Deny where it can, on [server]. */
-    fun approval(a: WApproval, s: Session?, failed: Boolean = false, server: String? = null)
+    fun permit(a: PermitRecord, s: Chat?, failed: Boolean = false, server: String? = null)
     /** Answered from the notification and the computer has it: the notification goes. */
-    fun answered(id: String)
+    fun permitSettled(id: String)
     /** A session finished, waits or failed (or a newer app is on the computer): one per session, replaced by its next. */
-    fun notice(n: Notice, server: String? = null)
+    fun alert(n: Alert, server: String? = null)
     /** A reply from a session's notice reached the computer: the notice goes. */
-    fun replied(sessionId: String, server: String? = null)
+    fun gotReply(sessionId: String, server: String? = null)
     /** What the switches now silence goes from the shade. */
     fun cancelSilenced()
     /** A reply that didn't get through: the notice says so, and Reply is there again. */
-    fun replyFailed(sessionId: String, title: String, why: String, server: String? = null)
+    fun replyBroke(sessionId: String, title: String, why: String, server: String? = null)
     /** The account needs nothing from the owner any more: its notification goes. */
-    fun cancelAccount(server: String? = null)
+    fun cancelIdentity(server: String? = null)
     /** That server's update went through after all, or the setting was turned off: its notification goes. */
     fun cancelServerUpdate(server: String? = null)
-    fun cancelApproval(id: String)
+    fun cancelPermit(id: String)
     /** Every approval notified for [server] goes; null: every one. */
-    fun cancelAllApprovals(server: String? = null)
+    fun cancelAllPermits(server: String? = null)
     /**
      * A notification's answer to a question, a plan or a terminal's menu was refused because it had
      * moved on (answered elsewhere, changed, gone): that notification ([approvalId]'s, else
@@ -201,7 +201,7 @@ interface Notifier {
      */
     fun answerMoved(sessionId: String, approvalId: String?, server: String? = null) {}
     /** A notification's answer to its terminal's menu ([n]) didn't get through: it says so, with its buttons again. */
-    fun noticeFailed(n: Notice, server: String? = null) {}
+    fun noticeFailed(n: Alert, server: String? = null) {}
 }
 
 /** Everything the data layer needs from the platform, one place to hand it over. */
@@ -221,9 +221,9 @@ interface Platform {
     /** A hub's own alarm. */
     fun retryAlarm(): RetryAlarm
     fun notes(server: String?): NoteNotifier
-    fun notifier(): Notifier
-    /** The preview this device already has of an attached picture, by its path on the computer ([DraftFile.thumb]). */
+    fun notifier(): Alerter
+    /** The preview this device already has of an attached picture, by its path on the computer ([DraftDocument.thumb]). */
     fun thumbOf(path: String): Any?
-    /** [Core] has started: what follows it on this platform (the home screen widgets on Android) can too. */
+    /** [Kernel] has started: what follows it on this platform (the home screen widgets on Android) can too. */
     fun started()
 }

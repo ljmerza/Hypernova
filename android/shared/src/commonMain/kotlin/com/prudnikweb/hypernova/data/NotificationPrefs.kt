@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 
 /**
  * What the owner can turn off, a switch each (docs/DECISIONS.md, "Which notifications"). Every
- * [Notice.Kind] belongs to one; a new kind doesn't compile until it says which.
+ * [Alert.Sort] belongs to one; a new kind doesn't compile until it says which.
  */
 enum class NotifyGroup(val key: String) {
     Answers("answers"),
@@ -20,15 +20,15 @@ enum class NotifyGroup(val key: String) {
     ;
 
     companion object {
-        fun of(kind: Notice.Kind): NotifyGroup = when (kind) {
-            Notice.Kind.Approval, Notice.Kind.Question, Notice.Kind.Plan -> Answers
-            Notice.Kind.Finished -> Finished
-            Notice.Kind.Waiting -> Waiting
-            Notice.Kind.Error -> Errors
+        fun of(kind: Alert.Sort): NotifyGroup = when (kind) {
+            Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal -> Answers
+            Alert.Sort.Done -> Finished
+            Alert.Sort.Pending -> Waiting
+            Alert.Sort.Broke -> Errors
             // What stops the sessions from outside: a limit, the account, a Mac about to sleep.
-            Notice.Kind.Limit, Notice.Kind.Account, Notice.Kind.Power -> Limits
-            Notice.Kind.Later -> Later
-            Notice.Kind.Update, Notice.Kind.ServerUpdateFailed -> Updates
+            Alert.Sort.Cap, Alert.Sort.Identity, Alert.Sort.Power -> Limits
+            Alert.Sort.Later -> Later
+            Alert.Sort.Upgrade, Alert.Sort.ServerUpdateFailed -> Updates
         }
     }
 }
@@ -47,7 +47,7 @@ data class NotificationPrefs(
     val off: Set<NotifyGroup> = emptySet(),
 ) {
     /** Whether [kind] may be a notification, from whichever server. */
-    fun allows(kind: Notice.Kind): Boolean = master && NotifyGroup.of(kind) !in off
+    fun allows(kind: Alert.Sort): Boolean = master && NotifyGroup.of(kind) !in off
 
     fun withDefault(group: NotifyGroup, on: Boolean) = copy(off = if (on) off - group else off + group)
 

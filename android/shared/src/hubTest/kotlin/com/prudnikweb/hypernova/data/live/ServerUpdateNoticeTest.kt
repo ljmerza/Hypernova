@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE
 import com.prudnikweb.hypernova.data.ServerUpdate
 import com.prudnikweb.hypernova.data.Servers
@@ -53,13 +53,13 @@ class ServerUpdateNoticeTest {
         connect()
         rig.push(fx("ws-update-failed")) { rig.banners.isNotEmpty() }
         val n = rig.banners.single()
-        assertEquals(SERVER_UPDATE_NOTICE, n.id)
-        assertEquals(Notice.Kind.ServerUpdateFailed, n.kind)
-        assertEquals("z2", n.title)
-        assertTrue(n.text, n.text.startsWith(rig.res.getString(Str.su_failed_why, "0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0")))
-        assertTrue(n.text, n.text.endsWith(rig.res.getString(Str.su_failed_again)))
+        assertEquals(SERVER_UPDATE_NOTICE, n.ref)
+        assertEquals(Alert.Sort.ServerUpdateFailed, n.category)
+        assertEquals("z2", n.heading)
+        assertTrue(n.content, n.content.startsWith(rig.res.getString(Str.su_failed_why, "0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0")))
+        assertTrue(n.content, n.content.endsWith(rig.res.getString(Str.su_failed_again)))
         assertTrue("no notification while on screen", rig.notices.isEmpty())
-        assertEquals(ServerUpdate.Failure("v0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0", 1_800_000_000_000L, 1_800_003_600_000L), rig.hub.mac.update?.failure)
+        assertEquals(ServerUpdate.Failure("v0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0", 1_800_000_000_000L, 1_800_003_600_000L), rig.hub.computer.update?.failure)
 
         // The same failure again (the next try's, a reconnect's): not said again.
         rig.push(fx("ws-update-failed"))  { true }
@@ -68,7 +68,7 @@ class ServerUpdateNoticeTest {
 
         // It gives up on that release.
         rig.push(message(update(failure = failure("v0.9.0", next = null)))) { rig.banners.size == 2 }
-        assertTrue(rig.banners[1].text, rig.banners[1].text.endsWith(rig.res.getString(Str.su_failed_final)))
+        assertTrue(rig.banners[1].content, rig.banners[1].content.endsWith(rig.res.getString(Str.su_failed_final)))
 
         // A newer release fails: news again.
         rig.push(message(update(failure = failure("v0.10.0")))) { rig.banners.size == 3 }
@@ -79,7 +79,7 @@ class ServerUpdateNoticeTest {
         connect(u = update(failure = failure()))
         rig.until("the notice") { rig.notices.isNotEmpty() }
         val n = rig.notices.single()
-        assertEquals(Notice.Kind.ServerUpdateFailed, n.kind)
+        assertEquals(Alert.Sort.ServerUpdateFailed, n.category)
         assertTrue(rig.banners.isEmpty())
         // The app started again, the same failure in the snapshot: remembered on the phone.
         val again = HubRig(FakeDaemon("z2"), dispatcher = StandardTestDispatcher())
@@ -102,8 +102,8 @@ class ServerUpdateNoticeTest {
             connect(gym, update(failure = failure()))
             z2.until("z2's banner") { z2.banners.isNotEmpty() }
             gym.until("gym's notification") { gym.notices.isNotEmpty() }
-            assertEquals("z2", z2.banners.single().title)
-            assertEquals("gym", gym.notices.single().title)
+            assertEquals("z2", z2.banners.single().heading)
+            assertEquals("gym", gym.notices.single().heading)
             assertTrue(gym.banners.isEmpty())
         } finally {
             z2.close()
@@ -113,18 +113,18 @@ class ServerUpdateNoticeTest {
 
     @Test fun anUpdateGoingWell_orAnOlderDaemon_saysNothing() {
         connect(u = update())
-        rig.push(message(update(state = "setting_up", target = "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.INSTALLING }
+        rig.push(message(update(state = "setting_up", target = "v0.14.0"))) { rig.hub.computer.update?.state == ServerUpdate.INSTALLING }
         rig.sync()
         assertTrue(rig.banners.isEmpty())
         assertTrue(rig.notices.isEmpty())
         // A daemon from before: "queued_up" for a quiet moment, no failure field.
-        rig.push(message(JSONObject().put("automatic", true).put("present", true).put("condition", "queued_up").put("aim", "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.WAITING }
+        rig.push(message(JSONObject().put("automatic", true).put("present", true).put("condition", "queued_up").put("aim", "v0.14.0"))) { rig.hub.computer.update?.state == ServerUpdate.WAITING }
         rig.sync()
-        assertNull(rig.hub.mac.update?.failure)
+        assertNull(rig.hub.computer.update?.failure)
         assertTrue(rig.banners.isEmpty())
         // A state this app doesn't know: idle.
-        rig.push(message(update(state = "something-new", target = "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.IDLE }
-        assertNull(rig.hub.mac.update?.target)
+        rig.push(message(update(state = "something-new", target = "v0.14.0"))) { rig.hub.computer.update?.state == ServerUpdate.IDLE }
+        assertNull(rig.hub.computer.update?.target)
     }
 
     @Test fun anApprovalARestartTookAway_itsSessionStillAsking_isSaidAgain() {
@@ -138,8 +138,8 @@ class ServerUpdateNoticeTest {
         daemon.closeSocket()
         rig.until("back") { daemon.opened.get() > opened }
         rig.until("the approval's notification goes") { rig.gone.contains("a1") }
-        rig.until("said again") { rig.notices.any { it.kind == Notice.Kind.Waiting && it.sessionId == "s1" } }
-        assertNotNull(rig.notices.single { it.kind == Notice.Kind.Waiting })
+        rig.until("said again") { rig.notices.any { it.category == Alert.Sort.Pending && it.chatId == "s1" } }
+        assertNotNull(rig.notices.single { it.category == Alert.Sort.Pending })
     }
 
     @Test fun anApprovalAnsweredWhileAway_isNotSaidAgain() {
@@ -153,6 +153,6 @@ class ServerUpdateNoticeTest {
         rig.until("back") { daemon.opened.get() > opened }
         rig.until("the approval's notification goes") { rig.gone.contains("a1") }
         rig.sync()
-        assertTrue(rig.notices.none { it.kind == Notice.Kind.Waiting })
+        assertTrue(rig.notices.none { it.category == Alert.Sort.Pending })
     }
 }

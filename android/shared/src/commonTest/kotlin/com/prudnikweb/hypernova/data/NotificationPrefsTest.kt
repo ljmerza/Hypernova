@@ -16,7 +16,7 @@ class NotificationPrefsTest {
         }
     }
 
-    private val every = Notice.Kind.entries
+    private val every = Alert.Sort.entries
 
     @Test fun everythingIsOnByDefault() {
         val p = NotificationPrefs()
@@ -25,18 +25,18 @@ class NotificationPrefsTest {
 
     @Test fun eachKindIsInTheGroupTheOwnerChose() {
         val want = mapOf(
-            Notice.Kind.Approval to NotifyGroup.Answers,
-            Notice.Kind.Question to NotifyGroup.Answers,
-            Notice.Kind.Plan to NotifyGroup.Answers,
-            Notice.Kind.Finished to NotifyGroup.Finished,
-            Notice.Kind.Waiting to NotifyGroup.Waiting,
-            Notice.Kind.Error to NotifyGroup.Errors,
-            Notice.Kind.Limit to NotifyGroup.Limits,
-            Notice.Kind.Account to NotifyGroup.Limits,
-            Notice.Kind.Power to NotifyGroup.Limits,
-            Notice.Kind.Later to NotifyGroup.Later,
-            Notice.Kind.Update to NotifyGroup.Updates,
-            Notice.Kind.ServerUpdateFailed to NotifyGroup.Updates,
+            Alert.Sort.Permit to NotifyGroup.Answers,
+            Alert.Sort.Inquiry to NotifyGroup.Answers,
+            Alert.Sort.Proposal to NotifyGroup.Answers,
+            Alert.Sort.Done to NotifyGroup.Finished,
+            Alert.Sort.Pending to NotifyGroup.Waiting,
+            Alert.Sort.Broke to NotifyGroup.Errors,
+            Alert.Sort.Cap to NotifyGroup.Limits,
+            Alert.Sort.Identity to NotifyGroup.Limits,
+            Alert.Sort.Power to NotifyGroup.Limits,
+            Alert.Sort.Later to NotifyGroup.Later,
+            Alert.Sort.Upgrade to NotifyGroup.Updates,
+            Alert.Sort.ServerUpdateFailed to NotifyGroup.Updates,
         )
         assertEquals("every kind is mapped here", every.toSet(), want.keys)
         for ((k, g) in want) assertEquals("$k", g, NotifyGroup.of(k))
@@ -44,17 +44,17 @@ class NotificationPrefsTest {
 
     @Test fun aSwitchTurnedOffSilencesItsKindsAlone() {
         val p = NotificationPrefs().withDefault(NotifyGroup.Updates, on = false)
-        assertFalse(p.allows(Notice.Kind.Update))
-        assertFalse(p.allows(Notice.Kind.ServerUpdateFailed))
-        assertTrue(p.allows(Notice.Kind.Finished))
-        assertTrue("back on", p.withDefault(NotifyGroup.Updates, on = true).allows(Notice.Kind.Update))
+        assertFalse(p.allows(Alert.Sort.Upgrade))
+        assertFalse(p.allows(Alert.Sort.ServerUpdateFailed))
+        assertTrue(p.allows(Alert.Sort.Done))
+        assertTrue("back on", p.withDefault(NotifyGroup.Updates, on = true).allows(Alert.Sort.Upgrade))
     }
 
     @Test fun masterOffIsNothingAtAll() {
         val on = NotificationPrefs()
         val p = on.copy(master = false)
         for (k in every) assertFalse("$k", p.allows(k))
-        assertTrue("and back", on.allows(Notice.Kind.Approval))
+        assertTrue("and back", on.allows(Alert.Sort.Permit))
     }
 
     @Test fun whatTheConfirmAsksAbout() {

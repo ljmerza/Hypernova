@@ -9,10 +9,10 @@ import org.json.JSONObject
  */
 object WireCheck {
     /** The protocol this app speaks. It goes up only when the wire breaks. */
-    const val VERSION = Api.PROTOCOL
+    const val VERSION = Caller.PROTOCOL
 
     /** The request header carrying [VERSION] on every request and socket. */
-    const val HEADER = Api.PROTOCOL_HEADER
+    const val HEADER = Caller.PROTOCOL_HEADER
 
     /** Refusal causes of a 426: the server is newer than the app, or older. */
     const val APP_TOO_OLD = "app_too_old"
@@ -30,41 +30,41 @@ object WireCheck {
         val newer: Boolean get() = version > VERSION
 
         /** The offer as an update for the app on this device, from the server at [base]; null when none. */
-        fun offer(base: String, server: String? = null): AppUpdate? {
+        fun offer(base: String, server: String? = null): AppOffer? {
             val code = offerCode ?: return null
-            return AppUpdate(offerName.orEmpty(), code, base.trimEnd('/') + UpdatePolicy.PAGE_PATH, server)
+            return AppOffer(offerName.orEmpty(), code, base.trimEnd('/') + UpgradeRules.DOWNLOAD_PAGE, server)
         }
     }
 
     /**
      * Asks [api]'s server which protocol it speaks. Returns its [Fit] when it speaks this app's or a newer one
-     * ([Fit.newer]: the app must be updated, and the server may offer the update). Throws an [ApiException] otherwise:
-     * - [Problem.ServerOutdated] for an older server: it doesn't know [HEALTH] (an older server answers an
+     * ([Fit.newer]: the app must be updated, and the server may offer the update). Throws an [CallerException] otherwise:
+     * - [Issue.ServerOutdated] for an older server: it doesn't know [HEALTH] (an older server answers an
      *   unknown path with 401 or 404) but answers [OLD_HEALTH];
      * - whatever the request failed with when the server can't be reached or isn't one at all. A refusal of
      *   this open check never reads as "unpaired".
      */
-    suspend fun check(api: Api): Fit {
+    suspend fun check(api: Caller): Fit {
         val o: JSONObject = try {
             api.get(HEALTH)
-        } catch (e: ApiException) {
-            if (e.status != 401 && e.status != 404) throw e
+        } catch (e: CallerException) {
+            if (e.httpCode != 401 && e.httpCode != 404) throw e
             throw olderOrNot(api, e)
         }
-        val version = o.int("wireVersion")
-        if (version == null || version < VERSION) throw ApiException(Problem.ServerOutdated, 200, SERVER_TOO_OLD)
-        val offer = o.obj("latestApk")
-        val code = offer?.int("build")
-        return Fit(version, o.str("handle"), code, if (code != null) offer.str("release") else null)
+        val version = o.wholeNumber("wireVersion")
+        if (version == null || version < VERSION) throw CallerException(Issue.ServerOutdated, 200, SERVER_TOO_OLD)
+        val offer = o.child("latestApk")
+        val code = offer?.wholeNumber("build")
+        return Fit(version, o.text("handle"), code, if (code != null) offer.text("release") else null)
     }
 
     /** After [HEALTH] wasn't known: an older server when [OLD_HEALTH] answers, else why neither did. */
-    private suspend fun olderOrNot(api: Api, first: ApiException): ApiException {
+    private suspend fun olderOrNot(api: Caller, first: CallerException): CallerException {
         try {
             api.get(OLD_HEALTH)
-        } catch (e: ApiException) {
-            return if (e.problem == Problem.Unauthorized) ApiException(Problem.Server, e.status, e.code, e.serverMessage, e) else e
+        } catch (e: CallerException) {
+            return if (e.issue == Issue.Unenrolled) CallerException(Issue.HostFault, e.httpCode, e.causeWord, e.sentence, e) else e
         }
-        return ApiException(Problem.ServerOutdated, first.status, SERVER_TOO_OLD)
+        return CallerException(Issue.ServerOutdated, first.httpCode, SERVER_TOO_OLD)
     }
 }

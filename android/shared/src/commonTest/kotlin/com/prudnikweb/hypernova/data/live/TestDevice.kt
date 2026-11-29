@@ -3,25 +3,25 @@ package com.prudnikweb.hypernova.data.live
 import com.prudnikweb.hypernova.data.AppInfo
 import com.prudnikweb.hypernova.data.NoteNotifier
 import com.prudnikweb.hypernova.data.BackgroundLink
-import com.prudnikweb.hypernova.data.ComputerWords
+import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.DeviceInfo
 import com.prudnikweb.hypernova.data.DeviceKeys
 import com.prudnikweb.hypernova.data.Log
 import com.prudnikweb.hypernova.data.MainThread
-import com.prudnikweb.hypernova.data.NetKind
+import com.prudnikweb.hypernova.data.Carrier
 import com.prudnikweb.hypernova.data.NetworkWatcher
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Notifier
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.data.Platform
 import com.prudnikweb.hypernova.data.Prefs
 import com.prudnikweb.hypernova.data.PrefsEditor
 import com.prudnikweb.hypernova.data.RetryAlarm
 import com.prudnikweb.hypernova.data.ScreenWatcher
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Storage
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Ticks
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.Watch
 import org.junit.runners.BlockJUnit4ClassRunner
 import org.junit.runners.model.FrameworkMethod
@@ -101,7 +101,7 @@ class TestNetwork : NetworkWatcher {
     private val current = Any()
 
     override fun hasNetwork(): Boolean = online
-    override fun kind(): NetKind = if (online) NetKind.Wifi else NetKind.None
+    override fun kind(): Carrier = if (online) Carrier.Wireless else Carrier.Offline
     override fun words(): String = if (online) "Wi-Fi" else "no network"
     override fun active(): Any? = current.takeIf { online }
     // This machine's own interfaces aren't the test's: a Docker bridge at .1 looks like a hotspot, and the router then re-checks.
@@ -178,7 +178,7 @@ class TestNotes : NoteNotifier {
 
 class FakePlatform : Platform {
     // Read each time, as the app's Resources follow the computer paired now.
-    override val strings: Strings get() = ComputerWords.wordedFor(XmlStrings, ComputerWords.platform)
+    override val strings: Strings get() = HostWords.wordedFor(XmlStrings, HostWords.os)
     override val storage: Storage get() = TestDevice.storage
     override val ticks: Ticks = Ticks { TestDevice.elapsed }
     override val main: MainThread = MainThread { it() }
@@ -204,18 +204,18 @@ class FakePlatform : Platform {
     }
     override fun retryAlarm(): RetryAlarm = TestAlarm().also { TestDevice.alarms += it }
     override fun notes(server: String?): NoteNotifier = TestNotes()
-    override fun notifier(): Notifier = object : Notifier {
-        override fun canPost(): Boolean = true
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) = Unit
-        override fun answered(id: String) = Unit
-        override fun notice(n: Notice, server: String?) = Unit
-        override fun replied(sessionId: String, server: String?) = Unit
+    override fun notifier(): Alerter = object : Alerter {
+        override fun mayAlert(): Boolean = true
+        override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) = Unit
+        override fun permitSettled(id: String) = Unit
+        override fun alert(n: Alert, server: String?) = Unit
+        override fun gotReply(sessionId: String, server: String?) = Unit
         override fun cancelSilenced() = Unit
-        override fun replyFailed(sessionId: String, title: String, why: String, server: String?) = Unit
-        override fun cancelAccount(server: String?) = Unit
+        override fun replyBroke(sessionId: String, title: String, why: String, server: String?) = Unit
+        override fun cancelIdentity(server: String?) = Unit
         override fun cancelServerUpdate(server: String?) = Unit
-        override fun cancelApproval(id: String) = Unit
-        override fun cancelAllApprovals(server: String?) = Unit
+        override fun cancelPermit(id: String) = Unit
+        override fun cancelAllPermits(server: String?) = Unit
     }
     override fun thumbOf(path: String): Any? = null
     override fun started() = Unit
