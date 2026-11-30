@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.voice.BoxVoice
 import com.prudnikweb.hypernova.ui.components.CommandHighlight
-import com.prudnikweb.hypernova.data.CommandRun
+import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.ui.console.ConsoleMessageBox
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
@@ -66,7 +66,7 @@ internal fun Composer(
     text: String,
     hint: String,
     onText: (String) -> Unit,
-    attach: AttachState,
+    attach: EncloseState,
     trayOpen: Boolean,
     onTray: (() -> Unit)?,
     voiceBox: VoiceBox,
@@ -152,7 +152,7 @@ internal fun Composer(
 }
 
 /** Can enter and enter, reading the voice, the files and the latest text fresh on every call. */
-private class EnterMoves(private val v: BoxVoice, private val attach: AttachState, private val text: State<String>) {
+private class EnterMoves(private val v: BoxVoice, private val attach: EncloseState, private val text: State<String>) {
     fun canEnter(): Boolean = when {
         v.openMic -> true
         v.micOpen -> false
@@ -196,7 +196,7 @@ internal data class ComposerLook(val tail: IntRange?, val commands: Boolean) : O
     override fun TextFieldBuffer.transformOutput() {
         val whole = asCharSequence().toString()
         if (commands) {
-            CommandRun.lead(whole)?.let { lead ->
+            ShortcutCall.nameRange(whole)?.let { lead ->
                 val start = lead.first.coerceIn(0, whole.length)
                 val end = (lead.last + 1).coerceIn(start, whole.length)
                 if (end > start) addStyle(CommandHighlight.Lead, start, end)

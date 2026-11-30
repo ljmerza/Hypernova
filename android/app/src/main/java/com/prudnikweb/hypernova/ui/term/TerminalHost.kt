@@ -34,7 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.prudnikweb.hypernova.data.reply.LinkRules
@@ -42,12 +42,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.ui.LocalToast
 import androidx.compose.ui.platform.LocalView
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.term.TermKey
-import com.prudnikweb.hypernova.data.TermTicket
+import com.prudnikweb.hypernova.data.TtyPass
 import com.prudnikweb.hypernova.data.term.TermWords
 import com.prudnikweb.hypernova.ui.theme.Type
 import androidx.core.view.ViewCompat
@@ -217,7 +217,7 @@ private fun firstVisit(context: Context): Boolean {
 
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
-fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
+fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val toast = LocalToast.current
@@ -225,8 +225,8 @@ fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
     val latestView = rememberUpdatedState(view)
     val latestUri = rememberUpdatedState(LocalUriHandler.current)
 
-    val session = hub.session(sessionId)
-    val term = session?.term
+    val session = hub.chat(sessionId)
+    val term = session?.tty
 
     val look = remember {
         TermLook(
@@ -246,23 +246,23 @@ fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
     val engine = remember { TermEnginePref.state(context).value }
     val page = remember { PageHolder() }
     val socket = remember {
-        PageSocket(deliver = { id, items -> page.run(pageCall(id, items)) }, sized = TermTicket::sized)
+        PageSocket(deliver = { id, items -> page.run(pageCall(id, items)) }, sized = TtyPass::withCols)
     }
     val state = remember {
         TerminalState(
             connect = {
-                hub.terminal(sessionId).map { ticket ->
-                    val client = ticket.client
+                hub.tty(sessionId).map { ticket ->
+                    val client = ticket.http
                     if (client != null) {
-                        socket.prepare(ticket.url, client)
+                        socket.prepare(ticket.link, client)
                         page.run(PageScripts.connect(null))
                     } else {
                         socket.forget()
-                        page.run(PageScripts.connect(ticket.url))
+                        page.run(PageScripts.connect(ticket.link))
                     }
                 }
             },
-            hasTerminal = { hub.session(sessionId)?.term != null },
+            hasTerminal = { hub.chat(sessionId)?.tty != null },
         )
     }
     val haptic: (Int) -> Unit = remember { { kind -> latestView.value.performHapticFeedback(kind) } }
@@ -307,14 +307,14 @@ fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
         sourceKey = "terminal:$sessionId",
         title = session?.name ?: context.getString(R.string.terminal),
         subtitle = terminalSubtitle(
-            TermWords.default, info?.cols, info?.rows, info?.windows ?: term?.mac ?: 0, session?.project,
+            TermWords.default, info?.cols, info?.rows, info?.windows ?: term?.computerCols ?: 0, session?.workspace,
         ),
         onBack = onBack,
         actions = {
-            if (term != null && hub.mac.has(Mac.FEATURE_OPEN_WINDOW)) {
+            if (term != null && hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
                 GlyphButton(Glyph.Laptop, context.getString(R.string.open_on_mac), onClick = {
                     scope.launch {
-                        hub.openOnMac(sessionId).fold(
+                        hub.openOnComputer(sessionId).fold(
                             onSuccess = { (app, already) ->
                                 toast(context.getString(if (already) R.string.already_on_mac else R.string.opened_on_mac, app))
                             },
