@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.ui.term
 
 import android.os.Handler
 import android.os.Looper
+import com.prudnikweb.hypernova.data.Caller
 import com.prudnikweb.hypernova.data.term.PageClock
 import com.prudnikweb.hypernova.data.term.PagePacer
 import com.prudnikweb.hypernova.data.term.PageQueue
@@ -12,14 +13,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.decodeBase64
-import com.prudnikweb.hypernova.data.Caller
-
-/**
- * The upgrade request for a terminal's socket at [url]. Every /api/… upgrade must carry the app's protocol
- * (Caller.PROTOCOL_HEADER) or the server answers a plain 426 and the page says the connection dropped (0.28.140).
- */
-internal fun upgradeRequest(url: String): Request =
-    Request.Builder().url(url).header(Caller.PROTOCOL_HEADER, Caller.PROTOCOL.toString()).build()
 
 /**
  * The terminal's socket, held by the app when the page can't hold it itself. What arrives is queued
@@ -92,9 +85,8 @@ class PageSocket(
             val id = nextId++
             val queue = PageQueue()
             switchTo(id to queue)
-            val request = upgradeRequest(sized(url, cols, rows))
             live = Live(id, queue)
-            live.socket = client.newWebSocket(request, Listener(live))
+            live.socket = openPageWebSocket(client, url, cols, rows, sized, Listener(live))
             current = live
         }
         old?.close()
@@ -195,4 +187,24 @@ class PageSocket(
             pacer.wake()
         }
     }
+}
+
+/**
+ * Opens the websocket to `sized(url, cols, rows)` with [client], its upgrade request carrying the host's protocol header
+ * ([Caller.PROTOCOL_HEADER], [Caller.PROTOCOL] in decimal). Kept outside [PageSocket], with nothing of
+ * Android in it, so a test can reach the request without loading Android.
+ */
+internal fun openPageWebSocket(
+    client: OkHttpClient,
+    url: String,
+    cols: Int,
+    rows: Int,
+    sized: (url: String, cols: Int, rows: Int) -> String,
+    listener: WebSocketListener,
+): WebSocket {
+    val request = Request.Builder()
+        .url(sized(url, cols, rows))
+        .header(Caller.PROTOCOL_HEADER, Caller.PROTOCOL.toString())
+        .build()
+    return client.newWebSocket(request, listener)
 }
