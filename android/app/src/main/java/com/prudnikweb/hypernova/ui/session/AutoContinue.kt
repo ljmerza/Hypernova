@@ -20,26 +20,26 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.data.AccountWords
-import com.prudnikweb.hypernova.data.Blocked
+import com.prudnikweb.hypernova.data.IdentityText
+import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.Provider
-import com.prudnikweb.hypernova.data.ProviderStatus
-import com.prudnikweb.hypernova.data.ProviderWords
+import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.BackendStatus
+import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Resume
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.PickUp
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.home.continueLabel
 import com.prudnikweb.hypernova.data.openLink
@@ -48,11 +48,11 @@ import com.prudnikweb.hypernova.data.strings
 
 // ─── The contract ───────────────────────────────────────────────────────────
 
-internal fun Blocked.takenByLimitCard(): Boolean = kind == Blocked.PROVIDER || resume?.ready == true
+internal fun HoldUp.takenByLimitCard(): Boolean = cause == HoldUp.BACKEND || pickUp?.due == true
 
 @Composable
-internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsAt: Long?, onMoved: (String) -> Unit = {}) {
-    if (!r.armed && !r.off) return
+internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resetsAt: Long?, onMoved: (String) -> Unit = {}) {
+    if (!r.scheduled && !r.inactive) return
     val res = LocalContext.current.strings
     val scope = LocalAppScope.current
     val toast = LocalToast.current
@@ -60,11 +60,11 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
     val moved by rememberUpdatedState(onMoved)
     val tone = if (amber) HN.amber else HN.accentDim
     val now = System.currentTimeMillis()
-    val watchOnly = r.byClaude && !r.canCancel && !r.canArm
+    val watchOnly = r.claudeDoesIt && !r.canAbort && !r.canSchedule
 
     // What's on its way, remembered per session and the server's state: the setting asked for, and continuing.
-    var asking by remember(s.id, r.state) { mutableStateOf<Boolean?>(null) }
-    var continuing by remember(s.id, r.state) { mutableStateOf(false) }
+    var asking by remember(s.ref, r.condition) { mutableStateOf<Boolean?>(null) }
+    var continuing by remember(s.ref, r.condition) { mutableStateOf(false) }
 
     fun toastFailure(e: Throwable) = toast(e.message?.takeIf { it.isNotBlank() } ?: failed)
 
@@ -72,7 +72,7 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
         if (asking != null) return
         asking = on
         scope.launch {
-            val result = try { resumeCall { hub.autoContinue(s.id, on) } } finally { asking = null }
+            val result = try { resumeCall { hub.keepGoing(s.ref, on) } } finally { asking = null }
             result.onFailure(::toastFailure)
         }
     }
@@ -81,7 +81,7 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
         if (continuing) return
         continuing = true
         scope.launch {
-            val result = try { resumeCall { hub.continueAfterLimit(s.id) } } finally { continuing = false }
+            val result = try { resumeCall { hub.goOnAfterCap(s.ref) } } finally { continuing = false }
             result.fold({ moved(it) }, ::toastFailure)
         }
     }
@@ -93,15 +93,15 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (r.armed) {
-            val at = r.at
+        if (r.scheduled) {
+            val at = r.moment
             TimeLine(
-                if (at != null && at > now) stringResource(R.string.resume_carries_on, AccountWords.atClock(res, at, now))
+                if (at != null && at > now) stringResource(R.string.resume_carries_on, IdentityText.atTimeText(res, at, now))
                 else stringResource(R.string.resume_carries_on_soon),
             )
             if (!watchOnly) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (r.canCancel) {
+                    if (r.canAbort) {
                         Button(
                             stringResource(if (asking == false) R.string.resume_turning_off else R.string.resume_dont),
                             onClick = { ask(false) },
@@ -118,11 +118,11 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
                 }
             }
         } else {
-            val back = (r.at ?: resetsAt)?.takeIf { it > now }
-            val backClock = back?.let { AccountWords.atClock(res, it, now) }
+            val back = (r.moment ?: resetsAt)?.takeIf { it > now }
+            val backClock = back?.let { IdentityText.atTimeText(res, it, now) }
             if (backClock != null) TimeLine(stringResource(R.string.resume_back, backClock))
-            whyWords(r.why)?.let { HText(stringResource(it), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim) }
-            if (r.canArm) {
+            whyWords(r.because)?.let { HText(stringResource(it), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim) }
+            if (r.canSchedule) {
                 Button(
                     when {
                         asking == true -> stringResource(R.string.resume_turning_on)
@@ -139,45 +139,45 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMoved: (String) -> Unit) {
+internal fun LimitCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, onMoved: (String) -> Unit) {
     val res = LocalContext.current.strings
     val context = LocalContext.current
     val opener = LocalOpener.current
     val now = System.currentTimeMillis()
     val act = rememberLimitAct(onMoved)
 
-    val provider = hub.providers.firstOrNull { it.id == s.providerId }
-    val name = provider?.name ?: s.model
-    val st = if (b.kind == Blocked.PROVIDER) provider?.status else null
-    val r = b.resume
-    val ready = r?.ready == true
-    val needsYou = !ready && (ProviderWords.needsYou(st) || (st == null && r == null))
-    val creditBack = ready && b.kind == Blocked.PROVIDER && (CREDIT_402.containsMatchIn(b.text) || b.text.contains("credit", ignoreCase = true))
-    val balance = ProviderWords.balance(res, provider?.balance, provider?.status)
-    val resumeShown = r != null && (r.armed || r.off) && r.why != "no_refill"
+    val provider = hub.backends.firstOrNull { it.ref == s.backendRef }
+    val name = provider?.name ?: s.llm
+    val st = if (b.cause == HoldUp.BACKEND) provider?.standing else null
+    val r = b.pickUp
+    val ready = r?.due == true
+    val needsYou = !ready && (BackendText.yourMove(st) || (st == null && r == null))
+    val creditBack = ready && b.cause == HoldUp.BACKEND && (CREDIT_402.containsMatchIn(b.content) || b.content.contains("credit", ignoreCase = true))
+    val balance = BackendText.creditText(res, provider?.credit, provider?.standing)
+    val resumeShown = r != null && (r.scheduled || r.inactive) && r.because != "no_refill"
 
     val title = when {
-        ready && b.kind == Blocked.PROVIDER ->
+        ready && b.cause == HoldUp.BACKEND ->
             stringResource(if (creditBack) R.string.provider_credit_back_title else R.string.provider_back_title, name)
-        ready && b.kind == Blocked.SIGNED_IN && r.why != "discarded" -> stringResource(R.string.resume_ready_login)
-        ready && r.why == "suspended" -> stringResource(R.string.resume_ready_slept)
-        ready && r.why == "discarded" -> stringResource(R.string.resume_ready_dropped)
+        ready && b.cause == HoldUp.SIGNED_IN && r.because != "discarded" -> stringResource(R.string.resume_ready_login)
+        ready && r.because == "suspended" -> stringResource(R.string.resume_ready_slept)
+        ready && r.because == "discarded" -> stringResource(R.string.resume_ready_dropped)
         ready -> stringResource(R.string.resume_ready_limit)
-        else -> ProviderWords.title(res, name, st)
+        else -> BackendText.heading(res, name, st)
     }
 
     val line: String? = when {
-        ready -> (if (b.kind == Blocked.PROVIDER) balance else null)
-            ?: r.at?.let { stringResource(R.string.resume_ready_line, AccountWords.clock(res, it, now)) }
+        ready -> (if (b.cause == HoldUp.BACKEND) balance else null)
+            ?: r.moment?.let { stringResource(R.string.resume_ready_line, IdentityText.timeText(res, it, now)) }
         resumeShown -> null
-        st?.state == ProviderStatus.NO_CREDIT -> balance ?: st.text.takeIf { it.isNotBlank() }
-        st?.state == ProviderStatus.BAD_KEY -> stringResource(R.string.provider_key_line)
-        st?.state == ProviderStatus.DOWN -> stringResource(R.string.provider_down_line)
-        st?.state == ProviderStatus.LIMITED -> stringResource(R.string.provider_no_reset)
-        else -> b.text.takeIf { it.isNotBlank() }
+        st?.condition == BackendStatus.CREDIT_OUT -> balance ?: st.content.takeIf { it.isNotBlank() }
+        st?.condition == BackendStatus.KEY_REFUSED -> stringResource(R.string.provider_key_line)
+        st?.condition == BackendStatus.UNREACHABLE_NOW -> stringResource(R.string.provider_down_line)
+        st?.condition == BackendStatus.CAPPED -> stringResource(R.string.provider_no_reset)
+        else -> b.content.takeIf { it.isNotBlank() }
     }
 
-    val ways = limitWays(ready, st?.state, provider?.kind == "openrouter", r, other != null, needsYou)
+    val ways = limitWays(ready, st?.condition, provider?.category == "openrouter", r, other != null, needsYou)
 
     KitScreen {
         Card(Modifier.fillMaxWidth(), edge = if (needsYou) HN.amber else HN.accent) {
@@ -187,7 +187,7 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
                     HText(line, Modifier.fillMaxWidth(), style = Type.monoSmall, color = if (needsYou) HN.amber else HN.accentDim)
                 }
                 if (!ready && r != null && resumeShown) {
-                    ResumeLine(hub, s, r, amber = needsYou, resetsAt = st?.resetsAt ?: b.resetsAt, onMoved = onMoved)
+                    ResumeLine(hub, s, r, amber = needsYou, resetsAt = st?.refillTime ?: b.refillTime, onMoved = onMoved)
                 }
                 if (ways.isNotEmpty()) {
                     FlowRow(
@@ -196,14 +196,14 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (way in ways) when (way) {
-                            LimitWay.Continue -> Button(stringResource(R.string.resume_continue), onClick = { act.go { hub.continueAfterLimit(s.id) } }, kind = ButtonKind.Main, glyph = Glyph.Play)
+                            LimitWay.Continue -> Button(stringResource(R.string.resume_continue), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, kind = ButtonKind.Main, glyph = Glyph.Play)
                             LimitWay.AddCredits -> Button(stringResource(R.string.provider_add_credits), onClick = { openLink(context, OPENROUTER_CREDITS) }, glyph = Glyph.Globe)
-                            LimitWay.TryAgainQuiet -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.continueAfterLimit(s.id) } }, kind = ButtonKind.Quiet)
+                            LimitWay.TryAgainQuiet -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, kind = ButtonKind.Quiet)
                             LimitWay.FixKey -> Button(stringResource(R.string.provider_fix_key), onClick = { opener.providers() })
-                            LimitWay.TryAgain -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.continueAfterLimit(s.id) } }, glyph = Glyph.Reload)
+                            LimitWay.TryAgain -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, glyph = Glyph.Reload)
                             LimitWay.OtherMain, LimitWay.OtherOutline -> if (other != null) Button(
                                 continueLabel(other),
-                                onClick = { act.go { hub.switchProvider(s.id, other.id) } },
+                                onClick = { act.go { hub.moveBackend(s.ref, other.ref) } },
                                 kind = if (way == LimitWay.OtherMain) ButtonKind.Main else ButtonKind.Outline,
                             )
                         }
@@ -232,16 +232,16 @@ private fun whyWords(why: String?): Int? = when (why) {
 private enum class LimitWay { Continue, AddCredits, TryAgainQuiet, FixKey, TryAgain, OtherMain, OtherOutline }
 
 /** The limit card's buttons, in order: what the rules give for its state ([state] the provider's, when it's the cause). */
-private fun limitWays(ready: Boolean, state: String?, openRouter: Boolean, r: Resume?, hasOther: Boolean, needsYou: Boolean): List<LimitWay> {
+private fun limitWays(ready: Boolean, state: String?, openRouter: Boolean, r: PickUp?, hasOther: Boolean, needsYou: Boolean): List<LimitWay> {
     if (ready) return listOf(LimitWay.Continue)
     val ways = mutableListOf<LimitWay>()
     when (state) {
-        ProviderStatus.NO_CREDIT -> {
+        BackendStatus.CREDIT_OUT -> {
             if (openRouter) ways += LimitWay.AddCredits
             ways += LimitWay.TryAgainQuiet
         }
-        ProviderStatus.BAD_KEY -> ways += LimitWay.FixKey
-        ProviderStatus.DOWN, ProviderStatus.LIMITED -> if (r == null || r.why == "no_refill") ways += LimitWay.TryAgain
+        BackendStatus.KEY_REFUSED -> ways += LimitWay.FixKey
+        BackendStatus.UNREACHABLE_NOW, BackendStatus.CAPPED -> if (r == null || r.because == "no_refill") ways += LimitWay.TryAgain
     }
     if (hasOther) ways += if (needsYou) LimitWay.OtherMain else LimitWay.OtherOutline
     return ways
