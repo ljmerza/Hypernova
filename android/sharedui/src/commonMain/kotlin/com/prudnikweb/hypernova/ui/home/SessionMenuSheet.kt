@@ -29,17 +29,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.SESSION_NAME_MAX
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.components.DialogButton
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.ListRow
@@ -74,14 +74,14 @@ typealias MenuOffer = com.prudnikweb.hypernova.data.MenuOffer
  * then opens Rename or Delete here).
  */
 @Composable
-internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions) {
+internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions) {
     val res = wordsNow()
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
-    var page by rememberSaveable(s.id) { mutableStateOf(start) }
+    var page by rememberSaveable(s.ref) { mutableStateOf(start) }
     when (page) {
         MenuPage.Actions -> PopupSheet(s.name, onDismiss) {
-            HText(consoleCase(s.project), style = Type.label, color = HN.inkDim)
+            HText(consoleCase(s.workspace), style = Type.label, color = HN.inkDim)
             Spacer(Modifier.height(6.dp))
             HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
@@ -97,7 +97,7 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
         }
         MenuPage.Model -> ModelPage(hub, s, onDismiss)
         MenuPage.Effort -> {
-            var shown by remember(s.id, s.effort) { mutableStateOf(s.effort) }
+            var shown by remember(s.ref, s.effort) { mutableStateOf(s.effort) }
             EffortPicker(hub, s, shown, onShown = { shown = it }, onClose = onDismiss)
         }
         MenuPage.Delete -> when (val kind = DeleteKind.of(s)) {
@@ -116,7 +116,7 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
                 danger = true,
                 onConfirm = {
                     onDismiss()
-                    appScope.launch { hub.deleteSession(s.id).onFailure { toast(it.message ?: res.getString(Str.err_delete_session)) } }
+                    appScope.launch { hub.deleteSession(s.ref).onFailure { toast(it.message ?: res.getString(Str.err_delete_session)) } }
                 },
                 onDismiss = onDismiss,
             )
@@ -134,10 +134,10 @@ internal enum class MenuPage { Actions, Rename, Delete, Restart, Mcp, Mode, Mode
  * it, then the menu goes ([onDismiss]).
  */
 @Composable
-private fun ModelPage(hub: Hub, s: Session, onDismiss: () -> Unit) {
-    var open by remember(s.id) { mutableStateOf(true) }
+private fun ModelPage(hub: Station, s: Chat, onDismiss: () -> Unit) {
+    var open by remember(s.ref) { mutableStateOf(true) }
     ModelPickerHost(hub, s, open, onDismiss = { open = false })
-    val over = (!open || !canChangeModel(s)) && !modelSwitchWaits(s.id)
+    val over = (!open || !canChangeModel(s)) && !modelSwitchWaits(s.ref)
     LaunchedEffect(over) { if (over) onDismiss() }
 }
 
@@ -157,7 +157,7 @@ private fun deleteBody(kind: DeleteKind): Str = when (kind) {
  * it can't restart says why. The Mac's words come back when it can't.
  */
 @Composable
-private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
+private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
@@ -165,7 +165,7 @@ private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
     val go = {
         onDismiss()
         appScope.launch {
-            (if (kind == RestartKind.Job) hub.respawnSession(s.id) else hub.restartSession(s.id))
+            (if (kind == RestartKind.Job) hub.respawnSession(s.ref) else hub.restartSession(s.ref))
                 .onSuccess { toast(res.getString(Str.session_restarting, s.name)) }
                 .onFailure { toast(it.message ?: res.getString(Str.err_restart_session)) }
         }
@@ -181,12 +181,12 @@ private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
         RestartKind.asksFirst(s) -> ConfirmDialog(
             visible = true,
             title = stringResource(Str.session_restart_q, s.name),
-            body = stringResource(if (s.state != SessionState.Idle || s.goesOn) Str.session_restart_body_work else Str.session_restart_body_watched),
+            body = stringResource(if (s.condition != ChatState.Resting || s.goesOn) Str.session_restart_body_work else Str.session_restart_body_watched),
             confirm = stringResource(Str.session_restart),
             onConfirm = go,
             onDismiss = onDismiss,
         )
-        else -> LaunchedEffect(s.id) { go() }
+        else -> LaunchedEffect(s.ref) { go() }
     }
 }
 
@@ -197,7 +197,7 @@ private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
  * which the Home card's menu has and the session sheet has on its own tabs.
  */
 @Composable
-internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false) {
+internal fun MenuActions(hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false) {
     val res = wordsNow()
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
@@ -215,7 +215,7 @@ internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDis
     if (offer.stop) {
         SheetAction(ChatGlyph.Stop, stringResource(Str.session_stop), {
             onDismiss()
-            appScope.launch { hub.stopSession(s.id).onFailure { toast(it.message ?: res.getString(Str.err_stop_session)) } }
+            appScope.launch { hub.stopSession(s.ref).onFailure { toast(it.message ?: res.getString(Str.err_stop_session)) } }
         })
     }
     if (offer.restart && s.agentOutdated == null) restart()
@@ -230,7 +230,7 @@ internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDis
  * Effort is where the sheet has it: a Claude Code session on the subscription (Codex's goes with its model).
  */
 @Composable
-private fun ChangeRows(s: Session, onPage: (MenuPage) -> Unit) {
+private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
     val look = kitLook()
     val mode = canChangeMode(s)
     val model = canChangeModel(s)
@@ -238,11 +238,11 @@ private fun ChangeRows(s: Session, onPage: (MenuPage) -> Unit) {
     val icon: (Glyph) -> @Composable (androidx.compose.ui.graphics.Color) -> Unit = { g -> { _ -> Icon(g, size = 16.dp, color = look.live) } }
     val row = Modifier.padding(bottom = 8.dp)
     ListRow(
-        stringResource(Str.session_menu_mode), row, value = modeWords(s.mode), lead = icon(modeGlyph(s.mode)), enabled = mode,
+        stringResource(Str.session_menu_mode), row, value = modeWords(s.permissionLevel), lead = icon(modeGlyph(s.permissionLevel)), enabled = mode,
         chevron = mode, onClick = { onPage(MenuPage.Mode) }, onClickLabel = stringResource(Str.mode_change),
     )
     ListRow(
-        stringResource(Str.model), row, value = ModelNames.chip(s.model), lead = icon(Glyph.Token), enabled = model,
+        stringResource(Str.model), row, value = LlmNames.short(s.llm), lead = icon(Glyph.Token), enabled = model,
         chevron = model, onClick = { onPage(MenuPage.Model) }, onClickLabel = stringResource(Str.model_change),
     )
     val effortShown = ClaudeEffort.shown(s)
@@ -258,10 +258,10 @@ private fun ChangeRows(s: Session, onPage: (MenuPage) -> Unit) {
 
 /** The new name, prefilled with the old one. It stays open while the Mac renames it, and says why when it can't. */
 @Composable
-private fun RenameSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
+private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
     val appScope = LocalAppScope.current
-    var value by rememberSaveable(s.id) { mutableStateOf(s.name) }
+    var value by rememberSaveable(s.ref) { mutableStateOf(s.name) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val canSave = value.isNotBlank() && value.trim() != s.name && !saving
@@ -269,7 +269,7 @@ private fun RenameSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
         saving = true
         error = null
         appScope.launch {
-            hub.renameSession(s.id, value)
+            hub.renameSession(s.ref, value)
                 .onSuccess { onDismiss() }
                 .onFailure {
                     error = it.message ?: res.getString(Str.err_rename)

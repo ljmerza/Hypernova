@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.ComputerWords
+import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
@@ -456,11 +456,11 @@ enum class Ui {
     debuglog_cleared,
     ;
 
-    /** This word, as the computer on screen words things ([ComputerWords]). */
+    /** This word, as the computer on screen words things ([HostWords]). */
     fun text(): String = words(DesktopStrings.named(name))
 
     fun format(vararg args: Any?): String = String.format(DesktopStrings.locale, text(), *args)
 
     private fun words(text: String): String =
-        if (ComputerWords.platform == com.prudnikweb.hypernova.data.Mac.LINUX) ComputerWords.reword(text) else text
+        if (HostWords.os == com.prudnikweb.hypernova.data.Computer.LINUX) HostWords.swap(text) else text
 }

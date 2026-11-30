@@ -16,13 +16,13 @@ import kotlin.test.assertTrue
 class ItemsApprovalTest {
     private fun itemsRow(
         resolution: String? = null,
-        a: WApproval? = null,
-        r: Resolved? = null,
-        mine: Resolution? = null,
+        a: PermitRecord? = null,
+        r: Decided? = null,
+        mine: Settlement? = null,
         summary: String? = "Bash: ls",
         ts: Long = NOW,
         settled: Boolean = false,
-    ): Item.Approval {
+    ): Post.Permit {
         val rows = build(
             listOf(approvalEvent("e1", "p1", summary = summary, resolution = resolution, ts = ts)),
             approvals = if (a != null) mapOf("p1" to a) else emptyMap(),
@@ -30,7 +30,7 @@ class ItemsApprovalTest {
             answered = if (mine != null) mapOf("p1" to mine) else emptyMap(),
             settled = settled,
         )
-        return rows.single() as Item.Approval
+        return rows.single() as Post.Permit
     }
 
     private val itemsTool = approval("p1")
@@ -38,92 +38,92 @@ class ItemsApprovalTest {
     private val itemsPlan = approval("p1", kind = "proposal", toolName = "ExitPlanMode", summary = "Plan", input = emptyMap())
 
     @Test fun mineFirst() {
-        assertEquals(Resolution.AllowedSession, itemsRow("refuse", itemsTool, Resolved("closed", "tty"), Resolution.AllowedSession).resolved)
+        assertEquals(Settlement.GrantedForChat, itemsRow("refuse", itemsTool, Decided("closed", "tty"), Settlement.GrantedForChat).settled)
     }
 
     @Test fun noDecisionIsWaiting() {
-        assertNull(itemsRow(a = itemsTool).resolved)
+        assertNull(itemsRow(a = itemsTool).settled)
     }
 
     @Test fun decisionFromServerBeforeEvent() {
-        assertEquals(Resolution.Denied, itemsRow("grant", itemsTool, Resolved("refuse", null)).resolved)
-        assertEquals(Resolution.Allowed, itemsRow("grant", itemsTool).resolved)
+        assertEquals(Settlement.Refused, itemsRow("grant", itemsTool, Decided("refuse", null)).settled)
+        assertEquals(Settlement.Granted, itemsRow("grant", itemsTool).settled)
     }
 
     @Test fun closedBeforeBy() {
-        assertEquals(Resolution.Closed, itemsRow(a = itemsTool, r = Resolved("closed", "tty")).resolved)
-        assertEquals(Resolution.Closed, itemsRow("closed").resolved)
-        assertEquals(Resolution.AnsweredElsewhere, itemsRow(a = itemsTool, r = Resolved("elsewhere", "timed_out")).resolved)
+        assertEquals(Settlement.Shut, itemsRow(a = itemsTool, r = Decided("closed", "tty")).settled)
+        assertEquals(Settlement.Shut, itemsRow("closed").settled)
+        assertEquals(Settlement.RepliedElsewhere, itemsRow(a = itemsTool, r = Decided("elsewhere", "timed_out")).settled)
     }
 
     @Test fun ttyAndUnknown() {
-        assertEquals(Resolution.AnsweredOnMac, itemsRow("tty").resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow("unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("grant", "tty")).resolved)
-        assertEquals(Resolution.AnsweredOnMac, itemsRow(r = Resolved("timed_out", "tty")).resolved)
+        assertEquals(Settlement.RepliedOnComputer, itemsRow("tty").settled)
+        assertEquals(Settlement.RepliedOnComputer, itemsRow("unknown").settled)
+        assertEquals(Settlement.RepliedOnComputer, itemsRow(r = Decided("grant", "tty")).settled)
+        assertEquals(Settlement.RepliedOnComputer, itemsRow(r = Decided("timed_out", "tty")).settled)
     }
 
     @Test fun timeout() {
-        assertEquals(Resolution.TimedOut, itemsRow("timed_out").resolved)
-        assertEquals(Resolution.TimedOut, itemsRow(r = Resolved("refuse", "timed_out")).resolved)
+        assertEquals(Settlement.Lapsed, itemsRow("timed_out").settled)
+        assertEquals(Settlement.Lapsed, itemsRow(r = Decided("refuse", "timed_out")).settled)
     }
 
     @Test fun allowByKind() {
-        assertEquals(Resolution.Allowed, itemsRow("grant", itemsTool).resolved)
-        assertEquals(Resolution.AllowedAlways, itemsRow("remember", itemsTool).resolved)
-        assertEquals(Resolution.Allowed, itemsRow("grant").resolved)
-        assertEquals(Resolution.Answered, itemsRow("grant", itemsQuestion).resolved)
-        assertEquals(Resolution.Answered, itemsRow("remember", itemsQuestion).resolved)
-        assertEquals(Resolution.PlanApproved, itemsRow("grant", itemsPlan).resolved)
-        assertEquals(Resolution.PlanApproved, itemsRow("remember", itemsPlan).resolved)
+        assertEquals(Settlement.Granted, itemsRow("grant", itemsTool).settled)
+        assertEquals(Settlement.Remembered, itemsRow("remember", itemsTool).settled)
+        assertEquals(Settlement.Granted, itemsRow("grant").settled)
+        assertEquals(Settlement.Replied, itemsRow("grant", itemsQuestion).settled)
+        assertEquals(Settlement.Replied, itemsRow("remember", itemsQuestion).settled)
+        assertEquals(Settlement.WentAhead, itemsRow("grant", itemsPlan).settled)
+        assertEquals(Settlement.WentAhead, itemsRow("remember", itemsPlan).settled)
     }
 
     @Test fun otherDecisions() {
-        assertEquals(Resolution.Denied, itemsRow("refuse", itemsTool).resolved)
-        assertEquals(Resolution.Denied, itemsRow("whatever", itemsQuestion).resolved)
-        assertEquals(Resolution.KeptPlanning, itemsRow("refuse", itemsPlan).resolved)
+        assertEquals(Settlement.Refused, itemsRow("refuse", itemsTool).settled)
+        assertEquals(Settlement.Refused, itemsRow("whatever", itemsQuestion).settled)
+        assertEquals(Settlement.KeptDrafting, itemsRow("refuse", itemsPlan).settled)
     }
 
     @Test fun kinds() {
-        assertEquals(ApprovalKind.Tool, itemsRow(a = itemsTool).kind)
-        assertEquals(ApprovalKind.Question, itemsRow(a = itemsQuestion).kind)
-        assertEquals(ApprovalKind.Plan, itemsRow(a = itemsPlan).kind)
-        assertEquals(ApprovalKind.Tool, itemsRow(a = approval("p1", kind = "odd")).kind)
-        assertEquals(ApprovalKind.Tool, itemsRow().kind)
+        assertEquals(PermitKind.Call, itemsRow(a = itemsTool).category)
+        assertEquals(PermitKind.Inquiry, itemsRow(a = itemsQuestion).category)
+        assertEquals(PermitKind.Proposal, itemsRow(a = itemsPlan).category)
+        assertEquals(PermitKind.Call, itemsRow(a = approval("p1", kind = "odd")).category)
+        assertEquals(PermitKind.Call, itemsRow().category)
     }
 
     @Test fun partialRowFromEventOnly() {
         val row = itemsRow(summary = "Bash: rm -rf build")
         assertEquals(
-            Item.Approval(
-                key = "e1", tool = "Bash", detail = "rm -rf build", reason = "", resolved = null, approvalId = "p1",
-                kind = ApprovalKind.Tool, canAlways = false, partial = true, agent = null, change = null,
+            Post.Permit(
+                rowId = "e1", function = "Bash", subline = "rm -rf build", cause = "", settled = null, permitId = "p1",
+                category = PermitKind.Call, canRemember = false, incomplete = true, worker = null, editLines = null,
             ),
             row,
         )
-        assertEquals("Tool", itemsRow(summary = "no colon").tool)
-        assertEquals("no colon", itemsRow(summary = "no colon").detail)
-        assertEquals("Tool", itemsRow(summary = " : x").tool)
-        assertEquals(" : x", itemsRow(summary = " : x").detail)
-        assertEquals("Tool", itemsRow(summary = null).tool)
-        assertEquals("", itemsRow(summary = null).detail)
-        assertEquals("Read", itemsRow(summary = "Read:x").tool)
-        assertEquals("Read:x", itemsRow(summary = "Read:x").detail)
+        assertEquals("Tool", itemsRow(summary = "no colon").function)
+        assertEquals("no colon", itemsRow(summary = "no colon").subline)
+        assertEquals("Tool", itemsRow(summary = " : x").function)
+        assertEquals(" : x", itemsRow(summary = " : x").subline)
+        assertEquals("Tool", itemsRow(summary = null).function)
+        assertEquals("", itemsRow(summary = null).subline)
+        assertEquals("Read", itemsRow(summary = "Read:x").function)
+        assertEquals("Read:x", itemsRow(summary = "Read:x").subline)
     }
 
     @Test fun fullRowFromApproval() {
-        val a = WApproval(
-            id = "p1", sessionId = ItemsFixtures.SESSION, createdAt = 1, expiresAt = 99, kind = "call", toolName = "Edit",
-            summary = "Edit: a.kt", input = mapOf("old_string" to "x", "new_string" to "y"), reason = "why not",
-            canAlways = true, canSession = true, questions = emptyList(), plan = "p", agentId = null, agentLabel = null,
+        val a = PermitRecord(
+            ref = "p1", chatRef = ItemsFixtures.SESSION, madeTime = 1, lapseTime = 99, category = "call", function = "Edit",
+            gist = "Edit: a.kt", toolArgs = mapOf("old_string" to "x", "new_string" to "y"), cause = "why not",
+            canRemember = true, canForChat = true, inquiries = emptyList(), proposal = "p", workerRef = null, workerCaption = null,
             autoDeny = true, alwaysRules = listOf("Edit(*)"), alwaysScope = "project",
         )
-        val row = itemsRow(summary = "ignored: z", a = a, r = Resolved("grant", "handset"))
+        val row = itemsRow(summary = "ignored: z", a = a, r = Decided("grant", "handset"))
         assertEquals(
-            Item.Approval(
-                key = "e1", tool = "Edit", detail = "a.kt", reason = "why not", resolved = Resolution.Allowed, approvalId = "p1",
-                kind = ApprovalKind.Tool, canAlways = true, canSession = true, plan = "p", expiresAt = 99, by = "handset",
-                partial = false, agent = null, change = listOf(DiffLine('-', "x"), DiffLine('+', "y")), autoDeny = true,
+            Post.Permit(
+                rowId = "e1", function = "Edit", subline = "a.kt", cause = "why not", settled = Settlement.Granted, permitId = "p1",
+                category = PermitKind.Call, canRemember = true, canForChat = true, proposal = "p", lapseTime = 99, actor = "handset",
+                incomplete = false, worker = null, editLines = listOf(PatchLine('-', "x"), PatchLine('+', "y")), autoDeny = true,
                 alwaysRules = listOf("Edit(*)"), alwaysScope = "project",
             ),
             row,
@@ -131,41 +131,41 @@ class ItemsApprovalTest {
     }
 
     @Test fun toolAndDetailWithApproval() {
-        assertEquals("ls -la", itemsRow(a = approval("p1", summary = "Bash: other", input = mapOf("command" to "ls -la"))).detail)
-        assertEquals("other", itemsRow(a = approval("p1", summary = "Bash: other", input = emptyMap())).detail)
-        assertEquals("Run it", itemsRow(a = approval("p1", summary = "Run it", input = emptyMap())).detail)
+        assertEquals("ls -la", itemsRow(a = approval("p1", summary = "Bash: other", input = mapOf("command" to "ls -la"))).subline)
+        assertEquals("other", itemsRow(a = approval("p1", summary = "Bash: other", input = emptyMap())).subline)
+        assertEquals("Run it", itemsRow(a = approval("p1", summary = "Run it", input = emptyMap())).subline)
         // a blank summary on the approval falls back to the event's
-        assertEquals("from event", itemsRow(summary = "Bash: from event", a = approval("p1", summary = " ", input = emptyMap())).detail)
-        assertEquals("Grep", itemsRow(summary = "Bash: x", a = approval("p1", toolName = "Grep", summary = "", input = emptyMap())).tool)
+        assertEquals("from event", itemsRow(summary = "Bash: from event", a = approval("p1", summary = " ", input = emptyMap())).subline)
+        assertEquals("Grep", itemsRow(summary = "Bash: x", a = approval("p1", toolName = "Grep", summary = "", input = emptyMap())).function)
     }
 
     @Test fun agentField() {
-        assertEquals("helper", itemsRow(a = approval("p1", agentId = "ag", agentLabel = "helper")).agent)
-        assertEquals("", itemsRow(a = approval("p1", agentId = "ag")).agent)
-        assertNull(itemsRow(a = approval("p1")).agent)
+        assertEquals("helper", itemsRow(a = approval("p1", agentId = "ag", agentLabel = "helper")).worker)
+        assertEquals("", itemsRow(a = approval("p1", agentId = "ag")).worker)
+        assertNull(itemsRow(a = approval("p1")).worker)
     }
 
     @Test fun changePassedThrough() {
         val a = approval("p1", toolName = "MultiEdit", input = emptyMap(), edits = listOf("a" to "b", "c" to "d"))
-        assertEquals(Items.change("MultiEdit", emptyMap(), listOf("a" to "b", "c" to "d")), itemsRow(a = a).change)
-        assertNull(itemsRow(a = approval("p1")).change)
+        assertEquals(Posts.editLines("MultiEdit", emptyMap(), listOf("a" to "b", "c" to "d")), itemsRow(a = a).editLines)
+        assertNull(itemsRow(a = approval("p1")).editLines)
     }
 
     @Test fun closedWhenSettledAndOld() {
-        assertEquals(Resolution.Closed, itemsRow(ts = NOW - 4_001, settled = true).resolved)
-        assertNull(itemsRow(ts = NOW - 4_000, settled = true).resolved)
-        assertNull(itemsRow(ts = NOW - 100_000, settled = false).resolved)
+        assertEquals(Settlement.Shut, itemsRow(ts = NOW - 4_001, settled = true).settled)
+        assertNull(itemsRow(ts = NOW - 4_000, settled = true).settled)
+        assertNull(itemsRow(ts = NOW - 100_000, settled = false).settled)
         // something is known about it: not closed
-        assertNull(itemsRow(ts = NOW - 100_000, settled = true, a = itemsTool).resolved)
+        assertNull(itemsRow(ts = NOW - 100_000, settled = true, a = itemsTool).settled)
     }
 
     @Test fun waitingMovesToEndThenBack() {
         val events = listOf(user("u1"), approvalEvent("e1", "p1"), assistant("a1"))
         val waiting = build(events, approvals = mapOf("p1" to approval("p1")))
         assertEquals(listOf("u1", "a1", "e1"), keys(waiting))
-        val answered = build(events, approvals = mapOf("p1" to approval("p1")), answered = mapOf("p1" to Resolution.Denied))
+        val answered = build(events, approvals = mapOf("p1" to approval("p1")), answered = mapOf("p1" to Settlement.Refused))
         assertEquals(listOf("u1", "e1", "a1"), keys(answered))
-        val resolvedRows = build(events, resolved = mapOf("p1" to Resolved("grant", null)))
+        val resolvedRows = build(events, resolved = mapOf("p1" to Decided("grant", null)))
         assertEquals(listOf("u1", "e1", "a1"), keys(resolvedRows))
     }
 
@@ -183,14 +183,14 @@ class ItemsApprovalTest {
             "p9" to approval("p9", sessionId = "other"),
             "p4" to approval("p4"),
         )
-        val rows = build(events, approvals = approvals, answered = mapOf("p4" to Resolution.Allowed))
+        val rows = build(events, approvals = approvals, answered = mapOf("p4" to Settlement.Granted))
         assertEquals(listOf("u1", "e1", "approval-p3", "approval-p4"), keys(rows))
-        val p3 = rows[2] as Item.Approval
-        assertEquals("p3", p3.approvalId)
-        assertEquals("Read", p3.tool)
-        assertEquals("/x", p3.detail)
-        assertNull(p3.resolved)
-        assertEquals(Resolution.Allowed, (rows[3] as Item.Approval).resolved)
+        val p3 = rows[2] as Post.Permit
+        assertEquals("p3", p3.permitId)
+        assertEquals("Read", p3.function)
+        assertEquals("/x", p3.subline)
+        assertNull(p3.settled)
+        assertEquals(Settlement.Granted, (rows[3] as Post.Permit).settled)
     }
 }
 
@@ -228,8 +228,8 @@ class ItemsHiddenToolTest {
     @Test fun resolvedOrAnsweredHidesNothing() {
         val events = listOf(tool("t1", "Bash", input = mapOf("command" to "make"), status = "in_flight"))
         val approvals = mapOf("p1" to itemsBash)
-        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, resolved = mapOf("p1" to Resolved("grant", null)))))
-        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, answered = mapOf("p1" to Resolution.Allowed))))
+        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, resolved = mapOf("p1" to Decided("grant", null)))))
+        assertEquals(listOf("t1", "approval-p1"), keys(build(events, approvals = approvals, answered = mapOf("p1" to Settlement.Granted))))
     }
 
     @Test fun otherSessionHidesNothing() {
@@ -246,6 +246,6 @@ class ItemsHiddenToolTest {
         )
         val rows = build(events, approvals = mapOf("p1" to itemsBash))
         assertEquals(listOf("a1", "e1"), keys(rows))
-        assertTrue(rows.last() is Item.Approval)
+        assertTrue(rows.last() is Post.Permit)
     }
 }

@@ -8,8 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.PopupSheet
@@ -30,12 +30,12 @@ import com.prudnikweb.hypernova.ui.theme.Type
  * toast says so. Nothing else is offered here: History has nothing running to stop, rename or restart.
  */
 @Composable
-internal fun HistoryMenu(hub: Hub, s: Session, onDismiss: () -> Unit) {
+internal fun HistoryMenu(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
     val toast = LocalToast.current
-    val run = rememberReopen(hub, s.id)
+    val run = rememberReopen(hub, s.ref)
     PopupSheet(s.name, onDismiss) {
-        HText(consoleCase(s.project), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(s.workspace), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(6.dp))
         HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))

@@ -6,9 +6,9 @@ import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.data.SessionUsage
-import com.prudnikweb.hypernova.data.ChatRepo
-import com.prudnikweb.hypernova.data.Rewound
+import com.prudnikweb.hypernova.data.ChatSpend
+import com.prudnikweb.hypernova.data.ChatCalls
+import com.prudnikweb.hypernova.data.WentBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,11 +52,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.OutdatedClaude
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WAgent
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Button
@@ -103,9 +103,9 @@ import com.prudnikweb.hypernova.ui.console.ConsoleRow
  */
 @Composable
 internal fun SessionSheet(
-    hub: Hub,
-    session: Session,
-    usage: SessionUsage?,
+    hub: Station,
+    session: Chat,
+    usage: ChatSpend?,
     onModel: () -> Unit,
     onSwitchAgent: (String) -> Unit,
     onRetried: () -> Unit,
@@ -118,7 +118,7 @@ internal fun SessionSheet(
     /** Sends /compact as the strip's chip does; there at any fullness, for a Claude Code session that can take it. */
     onCompact: (() -> Unit)? = null,
     /** The rewind the Conversation section's Rewind… asks for: the server's (ChatRepo); a screen test passes its own. */
-    rewindOf: suspend (sessionId: String, eventId: String) -> Result<Rewound> = ChatRepo::rewind,
+    rewindOf: suspend (sessionId: String, eventId: String) -> Result<WentBack> = ChatCalls::backtrack,
 ) {
     // Rename or Delete from the actions, over the sheet (ui/home/SessionMenu.kt).
     var menuPage by remember { mutableStateOf<MenuPage?>(null) }
@@ -134,9 +134,9 @@ internal fun SessionSheet(
  */
 @Composable
 internal fun ColumnScope.SessionSheetBody(
-    hub: Hub,
-    session: Session,
-    usage: SessionUsage?,
+    hub: Station,
+    session: Chat,
+    usage: ChatSpend?,
     onModel: () -> Unit,
     onSwitchAgent: (String) -> Unit,
     onRetried: () -> Unit,
@@ -146,7 +146,7 @@ internal fun ColumnScope.SessionSheetBody(
     atBlocked: Boolean = false,
     atAgents: Boolean = false,
     onCompact: (() -> Unit)? = null,
-    rewindOf: suspend (sessionId: String, eventId: String) -> Result<Rewound> = ChatRepo::rewind,
+    rewindOf: suspend (sessionId: String, eventId: String) -> Result<WentBack> = ChatCalls::backtrack,
 ) {
     val opener = LocalOpener.current
     val change = canChange(session)
@@ -156,12 +156,12 @@ internal fun ColumnScope.SessionSheetBody(
     val btw = if (tab == SheetTab.Btw) rememberBtwBox(hub, session) else null
     // The blocked calls into view once, not each time Permissions is chosen again.
     var toBlocked by remember { mutableStateOf(atBlocked) }
-    val agents = sheetAgents(hub.agents(session.id))
+    val agents = sheetAgents(hub.workers(session.ref))
     val atWork = agentsAtWork(session, agents)
     run {
         // No name, folder or id first: the chat's top bar has them, right behind the sheet (the owner, 2026-11-07). The mode, model and agents come first.
         val unknown = stringResource(Str.model_default)
-        SummaryLine(sheetSummary(session, atWork, if (usage == null) session.model else stripModel(usage, session.model, unknown)))
+        SummaryLine(sheetSummary(session, atWork, if (usage == null) session.llm else stripModel(usage, session.llm, unknown)))
         Spacer(Modifier.height(14.dp))
         SheetTabs(tab, onTab = { tab = it })
 
@@ -201,9 +201,9 @@ internal fun ColumnScope.SessionSheetBody(
                     }
                     SheetTab.Agents -> {
                         SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.agents_running, atWork)) else null)
-                        AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.id, id) })
+                        AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.ref, id) })
                         // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
-                        val shells = sheetShells(hub.agents(session.id))
+                        val shells = sheetShells(hub.workers(session.ref))
                         if (shells.isNotEmpty()) {
                             val going = shellsAtWork(session, shells)
                             SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.agents_running, going)) else null)
@@ -212,7 +212,7 @@ internal fun ColumnScope.SessionSheetBody(
                     }
                     SheetTab.Mcp -> McpTab(hub, session, onDismiss)
                     SheetTab.Commands -> CommandsTab(hub, session, onDismiss, onModel)
-                    SheetTab.Session -> {
+                    SheetTab.Chat -> {
                         // How it's going, then what it changed (SessionInfo.kt), before where it runs.
                         SheetSeam(stringResource(Str.session_sheet_time))
                         TimePart(session)
@@ -289,7 +289,7 @@ private fun SummaryLine(sum: SheetSummary) {
     val chips = buildList<@Composable () -> Unit> {
         val model = sum.model ?: return@buildList
         add { ModelChip(model) }
-        ModelNames.family(model)?.let { family -> add { ModelChip(family) } }
+        LlmNames.line(model)?.let { family -> add { ModelChip(family) } }
     }
     val time = buildList<@Composable () -> Unit> { if (ran != null) add { Stamp(Glyph.Timer, ran) } }
     val counts = buildList<@Composable () -> Unit> { if (sum.showsAgents) add { CountMark(agentsText, HN.accent) } }
@@ -319,12 +319,12 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
  * and the way to the other agent (where [change]).
  */
 @Composable
-private fun ModelPart(hub: Hub, s: Session, usage: SessionUsage?, change: Boolean, changeModel: Boolean, onModel: () -> Unit, onSwitchAgent: (String) -> Unit) {
+private fun ModelPart(hub: Station, s: Chat, usage: ChatSpend?, change: Boolean, changeModel: Boolean, onModel: () -> Unit, onSwitchAgent: (String) -> Unit) {
     val res = wordsNow()
-    val id = modelId(usage, s.model, res.getString(Str.model_default))
-    if (changeModel) ModelLine(s.model, onClick = onModel)
+    val id = modelId(usage, s.llm, res.getString(Str.model_default))
+    if (changeModel) ModelLine(s.llm, onClick = onModel)
     else {
-        val name = ModelNames.chip(s.model)
+        val name = LlmNames.short(s.llm)
         Row(Modifier.clearAndSetSemantics { contentDescription = res.getString(Str.meta_model_said, name) }) { ModelChip(name) }
     }
     if (id != null) {
@@ -350,10 +350,10 @@ private fun ModelPart(hub: Hub, s: Session, usage: SessionUsage?, change: Boolea
  * [onBrought].
  */
 @Composable
-private fun PermissionsPart(hub: Hub, s: Session, change: Boolean, atBlocked: Boolean, onRetried: () -> Unit, onEmptied: () -> Unit, onBrought: () -> Unit) {
+private fun PermissionsPart(hub: Station, s: Chat, change: Boolean, atBlocked: Boolean, onRetried: () -> Unit, onEmptied: () -> Unit, onBrought: () -> Unit) {
     // The mode and the way to change it (ModeChange.kt), as Home's long-press menu opens it too.
     ModeChangePart(hub, s, change)
-    var seen by remember(s.id) { mutableStateOf(s.blockedCalls > 0) }
+    var seen by remember(s.ref) { mutableStateOf(s.blockedCalls > 0) }
     LaunchedEffect(s.blockedCalls) { if (s.blockedCalls > 0) seen = true }
     if (s.blockedCalls == 0 && !seen) return
     // Opened from the strip's mark: the calls into view once they're in.
@@ -401,9 +401,9 @@ private fun AgentsPart(agents: SheetAgents, atWork: Int, onOpen: (String) -> Uni
     }
     for (w in agents.workflows) {
         WorkflowRow(w)
-        for (a in w.agents) SheetAgentRow(a, now, indent = true, onOpen = { onOpen(a.id) })
+        for (a in w.agents) SheetAgentRow(a, now, indent = true, onOpen = { onOpen(a.ref) })
     }
-    for (a in agents.loose) SheetAgentRow(a, now, indent = false, onOpen = { onOpen(a.id) })
+    for (a in agents.loose) SheetAgentRow(a, now, indent = false, onOpen = { onOpen(a.ref) })
 }
 
 /** A running workflow: its name, and its agents done of those it has started so far. */
@@ -422,14 +422,14 @@ private fun WorkflowRow(w: SheetWorkflow) {
 
 /** One agent at work: a mint dot, its label, what it does now and how long it has run; a tap opens it. */
 @Composable
-private fun SheetAgentRow(a: WAgent, now: Long, indent: Boolean, onOpen: () -> Unit) {
+private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: () -> Unit) {
     val res = wordsNow()
-    val doing = a.activity?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
-    val time = formatDuration(res, now - a.startedAt)
-    val said = stringResource(Str.session_sheet_agent_said, a.label, doing, time)
+    val doing = a.busyWith?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
+    val time = formatDuration(res, now - a.launchTime)
+    val said = stringResource(Str.session_sheet_agent_said, a.caption, doing, time)
     LocalConsole.current?.let { look ->
         ConsoleRow(
-            a.label, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
+            a.caption, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
             detail = doing, end = time, lead = { _ -> Box(Modifier.size(7.dp).background(look.live)) },
             trail = { tint -> Icon(Glyph.Chevron, size = 10.dp, color = tint) },
             onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
@@ -448,7 +448,7 @@ private fun SheetAgentRow(a: WAgent, now: Long, indent: Boolean, onOpen: () -> U
     ) {
         Box(Modifier.size(7.dp).background(HN.accent, RoundedCornerShape(50)))
         Spacer(Modifier.width(10.dp))
-        HText(a.label, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        HText(a.caption, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
         HText(doing, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(10.dp))
@@ -463,13 +463,13 @@ private fun SheetAgentRow(a: WAgent, now: Long, indent: Boolean, onOpen: () -> U
  * it (and its live terminal), the agent and provider, its `claude agents` job and its id.
  */
 @Composable
-private fun WherePart(hub: Hub, s: Session, onDismiss: () -> Unit) {
+private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val opener = LocalOpener.current
-    val cwd = s.cwd
+    val cwd = s.workFolder
     if (cwd != null) InfoRow(stringResource(Str.session_sheet_folder), cwd)
     // As the header's Folder button: quieter where only Browse outside projects would open it.
-    if (cwd != null && (s.browsable || s.outsideProjects)) {
-        SheetLink(stringResource(Str.files), null, { onDismiss(); opener.files(cwd, s.project) }, dim = !s.browsable)
+    if (cwd != null && (s.canOpenFolder || s.beyondWorkspaces)) {
+        SheetLink(stringResource(Str.files), null, { onDismiss(); opener.files(cwd, s.workspace) }, dim = !s.canOpenFolder)
         Spacer(Modifier.height(4.dp))
     }
     InfoRow(
@@ -483,16 +483,16 @@ private fun WherePart(hub: Hub, s: Session, onDismiss: () -> Unit) {
         ),
     )
     // A Codex session gets a terminal when it's asked for, as from the header.
-    if (s.term != null || s.codex) {
-        SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.id) })
+    if (s.tty != null || s.codex) {
+        SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.ref) })
         Spacer(Modifier.height(4.dp))
     }
     InfoRow(stringResource(Str.session_sheet_agent), agentName(s.codex))
     if (!s.codex) {
-        hub.providers.firstOrNull { it.id == (s.providerId ?: "anthropic") }?.let { InfoRow(stringResource(Str.session_sheet_provider), it.name) }
+        hub.backends.firstOrNull { it.ref == (s.backendRef ?: "anthropic") }?.let { InfoRow(stringResource(Str.session_sheet_provider), it.name) }
     }
     s.agentJob?.let { InfoRow(stringResource(Str.session_sheet_job), it) }
-    InfoRow(stringResource(Str.session_sheet_id), s.id)
+    InfoRow(stringResource(Str.session_sheet_id), s.ref)
 }
 
 /**

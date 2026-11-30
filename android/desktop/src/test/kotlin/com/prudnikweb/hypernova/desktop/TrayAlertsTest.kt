@@ -4,9 +4,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Log
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotificationPrefs
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -51,7 +51,7 @@ class TrayAlertsTest {
     }
 
     @After fun tearDown() {
-        main { Core.setVisible(true) }
+        main { Kernel.markInView(true) }
         DesktopRig.reset()
         NotificationPrefsStore.set(platform.storage, NotificationPrefs())
         d.close()
@@ -64,7 +64,7 @@ class TrayAlertsTest {
 
     private fun oneSession() = session("s1", state = "your_turn", title = "Migrate the payments table")
 
-    private fun looking(on: Boolean) = main { Core.setVisible(on) }
+    private fun looking(on: Boolean) = main { Kernel.markInView(on) }
 
     private fun lastSaid() = alerts.shown.last()
 
@@ -89,7 +89,7 @@ class TrayAlertsTest {
         assertEquals(1, alerts.shown.size)
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
         d.closeSocket()
-        until("back, with its snapshot") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true && d.count("GET", "/api/overview") >= 2 }
+        until("back, with its snapshot") { Kernel.running?.pendingApprovals?.any { it.ref == "a1" } == true && d.count("GET", "/api/overview") >= 2 }
         settle()
         assertEquals("not twice for one request", 1, alerts.shown.size)
 
@@ -103,7 +103,7 @@ class TrayAlertsTest {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
-        until("it's on the list") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true }
+        until("it's on the list") { Kernel.running?.pendingApprovals?.any { it.ref == "a1" } == true }
         settle()
         assertEquals("on the card, not in the tray", 0, alerts.shown.size)
         // Looking away from a request already on screen isn't news.
@@ -130,7 +130,7 @@ class TrayAlertsTest {
         val opened = CopyOnWriteArrayList<String?>()
         platform.alerts.opened = { opened += it }
         alerts.clicked()
-        assertEquals(listOf<String?>(Core.activeId), opened.toList())
+        assertEquals(listOf<String?>(Kernel.activeId), opened.toList())
         platform.alerts.opened = {}
     }
 
@@ -141,7 +141,7 @@ class TrayAlertsTest {
         NotificationPrefsStore.set(platform.storage, NotificationPrefs(master = false))
         looking(false)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
-        until("on the list") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true }
+        until("on the list") { Kernel.running?.pendingApprovals?.any { it.ref == "a1" } == true }
         settle()
         assertEquals(0, alerts.shown.size)
     }
@@ -171,40 +171,40 @@ class TrayAlertsTest {
 
     private fun notifier(tray: StandTray, label: (String?) -> String? = { null }) = TrayNotifier(quiet, platform.storage, tray, label)
 
-    private fun notice(kind: Notice.Kind, id: String = "$kind:s1:1", sessionId: String? = "s1", text: String = "the words") =
-        Notice(id, kind, sessionId, "cosmos renderer", text)
+    private fun notice(kind: Alert.Sort, id: String = "$kind:s1:1", sessionId: String? = "s1", text: String = "the words") =
+        Alert(id, kind, sessionId, "cosmos renderer", text)
 
     @Test fun onlyWhatNeedsInputIsAnAlert() {
         val tray = StandTray()
         val n = notifier(tray)
-        for (k in listOf(Notice.Kind.Finished, Notice.Kind.Error, Notice.Kind.Update, Notice.Kind.Limit, Notice.Kind.Power, Notice.Kind.Later, Notice.Kind.ServerUpdateFailed)) {
-            n.notice(notice(k))
+        for (k in listOf(Alert.Sort.Done, Alert.Sort.Broke, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Power, Alert.Sort.Later, Alert.Sort.ServerUpdateFailed)) {
+            n.alert(notice(k))
         }
         assertEquals(emptyList<Pair<String, String>>(), tray.shown.toList())
-        n.notice(notice(Notice.Kind.Waiting, text = "what it's asking, maybe a secret"))
+        n.alert(notice(Alert.Sort.Pending, text = "what it's asking, maybe a secret"))
         assertEquals(Ui.notice_title_waiting.format("cosmos renderer") to Ui.desk_alert_body.text(), tray.shown.last())
-        n.notice(notice(Notice.Kind.Waiting))
+        n.alert(notice(Alert.Sort.Pending))
         assertEquals("one wait, once", 1, tray.shown.size)
         // The account's words are the app's own, and it has one id for each of its episodes, which the hub keeps apart.
-        n.notice(notice(Notice.Kind.Account, id = "account", sessionId = null, text = "Sign in again"))
+        n.alert(notice(Alert.Sort.Identity, id = "account", sessionId = null, text = "Sign in again"))
         assertEquals("cosmos renderer" to "Sign in again", tray.shown.last())
-        n.notice(notice(Notice.Kind.Account, id = "account", sessionId = null, text = "Out of credits"))
+        n.alert(notice(Alert.Sort.Identity, id = "account", sessionId = null, text = "Out of credits"))
         assertEquals("Out of credits", tray.shown.last().second)
     }
 
     @Test fun anotherServersRequestSaysWhereItsFromAndIsItsOwn() {
         val tray = StandTray()
         val n = notifier(tray) { if (it == "other") "juniper" else null }
-        val a = com.prudnikweb.hypernova.data.WApproval(
-            id = "a1", sessionId = "s1", createdAt = 1, expiresAt = null, kind = "call", toolName = "Bash", summary = "Bash: ls",
-            input = mapOf("command" to "ls"), reason = null, canAlways = false, questions = emptyList(), plan = null,
+        val a = com.prudnikweb.hypernova.data.PermitRecord(
+            ref = "a1", chatRef = "s1", madeTime = 1, lapseTime = null, category = "call", function = "Bash", gist = "Bash: ls",
+            toolArgs = mapOf("command" to "ls"), cause = null, canRemember = false, inquiries = emptyList(), proposal = null,
         )
-        n.approval(a, null, server = "here")
+        n.permit(a, null, server = "here")
         assertEquals(Ui.notif_tool_plain.text() to Ui.desk_alert_body.text(), tray.shown.last())
-        n.approval(a, null, server = "other")
+        n.permit(a, null, server = "other")
         assertEquals("the same id on another server is another request", 2, tray.shown.size)
         assertEquals("juniper\n" + Ui.desk_alert_body.text(), tray.shown.last().second)
-        n.approval(a.copy(id = "a2", agentId = "x", agentLabel = "implement:fix"), null, server = "other")
+        n.permit(a.copy(ref = "a2", workerRef = "x", workerCaption = "implement:fix"), null, server = "other")
         assertEquals(Ui.notif_server_from_agent.format("juniper", "implement:fix") + "\n" + Ui.desk_alert_body.text(), tray.shown.last().second)
 
         val heard = CopyOnWriteArrayList<String?>()
@@ -220,8 +220,8 @@ class TrayAlertsTest {
         tray.start()
         tray.show("a title", "some text")
         val n = TrayNotifier(quiet, platform.storage, tray) { null }
-        assertFalse(n.canPost())
-        n.notice(notice(Notice.Kind.Waiting))
+        assertFalse(n.mayAlert())
+        n.alert(notice(Alert.Sort.Pending))
     }
 
     @Test fun theTitleCountsWhatNeedsYou() {

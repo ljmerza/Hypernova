@@ -60,12 +60,12 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.prudnikweb.hypernova.data.Attachment
-import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.Enclosure
+import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
@@ -99,27 +99,27 @@ private const val DIMMED = 0.4f
 
 /** Horizontally scrolling list of the compose box's drafts, each showing its transfer status. */
 @Composable
-fun DraftStrip(files: List<DraftFile>, onRemove: (DraftFile) -> Unit, modifier: Modifier = Modifier, side: Dp = 10.dp, onRetry: ((DraftFile) -> Unit)? = null) {
+fun DraftStrip(files: List<DraftDocument>, onRemove: (DraftDocument) -> Unit, modifier: Modifier = Modifier, side: Dp = 10.dp, onRetry: ((DraftDocument) -> Unit)? = null) {
     LazyRow(
         modifier = modifier.height(DraftSide),
         contentPadding = PaddingValues(horizontal = side),
         horizontalArrangement = Arrangement.spacedBy(TileGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(files, key = { it.id }) { f ->
+        items(files, key = { it.ref }) { f ->
             DraftTile(f, onRemove, onRetry, Modifier.animateItem())
         }
     }
 }
 
 @Composable
-private fun DraftTile(f: DraftFile, onRemove: (DraftFile) -> Unit, onRetry: ((DraftFile) -> Unit)?, modifier: Modifier) {
-    val failed = f.failed != null
-    val uploading = f.uploading
+private fun DraftTile(f: DraftDocument, onRemove: (DraftDocument) -> Unit, onRetry: ((DraftDocument) -> Unit)?, modifier: Modifier) {
+    val failed = f.broke != null
+    val uploading = f.inTransit
     val retryLabel = stringResource(Str.attach_retry, f.name)
     val target = when {
         failed && onRetry != null -> modifier.tapTarget(retryLabel) { onRetry(f) }
-        f.isImage -> modifier.semantics { contentDescription = f.name }
+        f.picture -> modifier.semantics { contentDescription = f.name }
         else -> modifier
     }
     TileFrame(
@@ -129,8 +129,8 @@ private fun DraftTile(f: DraftFile, onRemove: (DraftFile) -> Unit, onRetry: ((Dr
         onRemove = { onRemove(f) },
     ) {
         val faded = if (uploading || failed) Modifier.alpha(DIMMED) else Modifier
-        if (f.isImage) {
-            ImageFace(f.thumb as? ImageBitmap, DraftSide, faded)
+        if (f.picture) {
+            ImageFace(f.preview as? ImageBitmap, DraftSide, faded)
         } else {
             FileFace(f.name, null, removable = true, modifier = faded)
         }
@@ -145,7 +145,7 @@ private fun DraftTile(f: DraftFile, onRemove: (DraftFile) -> Unit, onRetry: ((Dr
 
 /** Attachments under a message that has gone out, laid out in a sideways-scrolling row. */
 @Composable
-fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Attachment) -> Unit)? = null) {
+fun SentFiles(files: List<Enclosure>, hub: Station, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Enclosure) -> Unit)? = null) {
     KitScreen {
         Row(
             modifier.horizontalScroll(rememberScrollState()),
@@ -153,28 +153,28 @@ fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, mo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             files.forEachIndexed { i, a ->
-                key(i, a.path) { SentTile(a, hub, onOpen, onRemove) }
+                key(i, a.location) { SentTile(a, hub, onOpen, onRemove) }
             }
         }
     }
 }
 
 @Composable
-private fun SentTile(a: Attachment, hub: Hub, onOpen: ((String) -> Unit)?, onRemove: ((Attachment) -> Unit)?) {
+private fun SentTile(a: Enclosure, hub: Station, onOpen: ((String) -> Unit)?, onRemove: ((Enclosure) -> Unit)?) {
     val openLabel = stringResource(Str.attach_open, a.name)
     val target = when {
-        onOpen != null -> Modifier.tapTarget(openLabel) { onOpen(a.path) }
-        a.isImage -> Modifier.semantics { contentDescription = a.name }
+        onOpen != null -> Modifier.tapTarget(openLabel) { onOpen(a.location) }
+        a.picture -> Modifier.semantics { contentDescription = a.name }
         else -> Modifier
     }
     val removeLabel = stringResource(Str.attach_remove, a.name)
     val remove = onRemove?.let { { it(a) } }
-    if (a.isImage) {
+    if (a.picture) {
         TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
-            ImageFace(serverPicture(a.path, hub).value, SentImageSide, Modifier)
+            ImageFace(serverPicture(a.location, hub).value, SentImageSide, Modifier)
         }
     } else {
-        val detail = if (a.size > 0) sizeText(a.size) else null
+        val detail = if (a.byteCount > 0) sizeText(a.byteCount) else null
         TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
             FileFace(a.name, detail, removable = remove != null, modifier = Modifier)
         }
@@ -183,13 +183,13 @@ private fun SentTile(a: Attachment, hub: Hub, onOpen: ((String) -> Unit)?, onRem
 
 /** Bitmap for [path]: the cached one immediately, otherwise fetched from the hub and decoded on a background dispatcher. Null until then, or if fetching or decoding goes wrong. */
 @Composable
-private fun serverPicture(path: String, hub: Hub): State<ImageBitmap?> {
+private fun serverPicture(path: String, hub: Station): State<ImageBitmap?> {
     val images = SharedUi.platform.images
     val picture = remember(path) { mutableStateOf(images.cached(path)) }
     if (picture.value == null) {
         LaunchedEffect(path, hub) {
             val bytes = try {
-                hub.file(path).getOrNull()?.bytes
+                hub.document(path).getOrNull()?.bytes
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

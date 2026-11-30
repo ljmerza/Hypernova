@@ -62,9 +62,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.data.FullText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.desktop.HistoryLine
 import com.prudnikweb.hypernova.desktop.HistoryModel
@@ -80,7 +80,7 @@ import com.prudnikweb.hypernova.desktop.agoWords
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryList(
-    hub: Hub, view: HistoryView, model: HistoryModel, full: FullText, stale: Boolean, chosen: String?, cursor: String?, now: Long,
+    hub: Station, view: HistoryView, model: HistoryModel, full: FullText, stale: Boolean, chosen: String?, cursor: String?, now: Long,
     modifier: Modifier = Modifier, onArrow: (Int) -> Boolean, onChoose: (String) -> Unit,
 ) {
     Column(modifier.testTag(LIST_TAG)) {
@@ -128,7 +128,7 @@ internal fun HistoryList(
                     when (line) {
                         is HistoryLine.Day -> HText(line.label.uppercase(), width.padding(start = 8.dp, end = 8.dp, top = 8.dp).semantics { heading() }, style = Type.label, color = HN.inkDim, maxLines = 1)
                         is HistoryLine.Row -> {
-                            val id = line.entry.session.id
+                            val id = line.entry.chat.ref
                             HistoryRow(hub, line, now, id == chosen, id == cursor, { onChoose(id) }, width.graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f })
                         }
                     }
@@ -145,13 +145,13 @@ internal fun HistoryList(
 
 /** A session: its project and age, its name, and its last line, or what the search found inside it. */
 @Composable
-private fun HistoryRow(hub: Hub, line: HistoryLine.Row, now: Long, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+private fun HistoryRow(hub: Station, line: HistoryLine.Row, now: Long, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
     val e = line.entry
-    val s = e.session
-    val age = agoWords((now - s.updatedAt).coerceAtLeast(0L))
+    val s = e.chat
+    val age = agoWords((now - s.touchedTime).coerceAtLeast(0L))
     val trail = @Composable {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (s.codex && AgentLead.both(hub.claude, hub.codex)) {
+            if (s.codex && EngineLead.twoEngines(hub.claude, hub.codex)) {
                 HText(Ui.cx_agent_codex.text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
@@ -160,16 +160,16 @@ private fun HistoryRow(hub: Hub, line: HistoryLine.Row, now: Long, chosen: Boole
     }
     RowCard(chosen, marked, onChoose, modifier) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Seam(s.project, trailContent = trail)
+            Seam(s.workspace, trailContent = trail)
             Spacer(Modifier.height(6.dp))
             HText(s.name, style = Type.heading, maxLines = 2)
             val hit = line.hit
             if (hit != null) {
                 Spacer(Modifier.height(4.dp))
                 Snippet(hit)
-            } else if (s.activity.isNotBlank()) {
+            } else if (s.busyWith.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                HText(s.activity, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+                HText(s.busyWith, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
             }
         }
     }

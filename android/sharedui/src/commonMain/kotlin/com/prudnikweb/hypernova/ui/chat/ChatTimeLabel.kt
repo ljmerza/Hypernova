@@ -40,9 +40,9 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.ChatTimes
 import com.prudnikweb.hypernova.data.Finished
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -177,7 +177,7 @@ internal fun topTime(info: LazyListLayoutInfo, times: ChatTimes): Long? {
  * to show anything. [top]: where it sits, in pixels from the top of the screen.
  */
 @Composable
-internal fun ChatTimeLabel(hub: Hub, sessionId: String, opening: Int, list: LazyListState, following: () -> Boolean, top: () -> Int, modifier: Modifier = Modifier) {
+internal fun ChatTimeLabel(hub: Station, sessionId: String, opening: Int, list: LazyListState, following: () -> Boolean, top: () -> Int, modifier: Modifier = Modifier) {
     val res = wordsNow()
     val clock = rememberChatClock()
     val reduced = LocalMotion.current.reduced
@@ -201,12 +201,12 @@ internal fun ChatTimeLabel(hub: Hub, sessionId: String, opening: Int, list: Lazy
     LaunchedEffect(sessionId, opening) {
         if (told[0] == opening) return@LaunchedEffect
         // Not on a history that's old or still coming: the Mac may have said more since.
-        snapshotFlow { hub.link.state == LinkState.Connected && !hub.loadingTranscript(sessionId) && hub.chatTimes(sessionId).lastMessage != null }.first { it }
+        snapshotFlow { hub.reach.condition == ReachState.Open && !hub.fetchingPosts(sessionId) && hub.chatTimes(sessionId).lastMessage != null }.first { it }
         delay(QUIET_SETTLE_MS)
         told[0] = opening
-        val s = hub.session(sessionId) ?: return@LaunchedEffect
+        val s = hub.chat(sessionId) ?: return@LaunchedEffect
         // At work isn't quiet, even with no message for hours.
-        if (held || hub.sending(sessionId) || s.state == SessionState.Working || s.goesOn) return@LaunchedEffect
+        if (held || hub.delivering(sessionId) || s.condition == ChatState.Busy || s.goesOn) return@LaunchedEffect
         val last = hub.chatTimes(sessionId).lastMessage ?: return@LaunchedEffect
         if (System.currentTimeMillis() - last < QUIET_AFTER_MS) return@LaunchedEffect
         quiet = last

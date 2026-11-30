@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.ClaudeStatus
 import com.prudnikweb.hypernova.data.ClaudeStatusBook
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.StatusProblem
 import com.prudnikweb.hypernova.data.StatusSignIn
@@ -82,7 +82,7 @@ fun problemLines(p: StatusProblem): Pair<String, String?> = when {
  * The problems come first, amber, each with its file (a long press copies it) and Claude Code's words; then the facts.
  */
 @Composable
-fun ClaudeCodeSection(hub: Hub, modifier: Modifier = Modifier) {
+fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
     val scope = LocalAppScope.current
     val strings = wordsNow()
     val failedWords = stringResource(Str.ccs_failed_unknown)

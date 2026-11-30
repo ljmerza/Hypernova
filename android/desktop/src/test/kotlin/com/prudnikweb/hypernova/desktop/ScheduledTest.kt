@@ -11,8 +11,8 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.NewSessionMemory
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -53,7 +53,7 @@ class ScheduledTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        NewSessionMemory.draft = ""
+        ChatDefaults.typed = ""
         d = FakeDaemon("z2", lan = true)
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
             put("workspaces", JSONArray().put(project(path)))
@@ -72,7 +72,7 @@ class ScheduledTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the session") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the session") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
     }
 
@@ -111,7 +111,7 @@ class ScheduledTest {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
-        until("two servers") { Core.statuses.size == 2 }
+        until("two servers") { Kernel.statuses.size == 2 }
         waitForIdle()
         main {
             shell.page = Page.Scheduled
@@ -191,7 +191,7 @@ class ScheduledTest {
         onNodeWithText("Open the last one").performClick()
         waitForIdle()
         assertEquals(Page.Sessions, shell.page)
-        assertEquals("s1", shell.chosen(Core.statuses.single().id))
+        assertEquals("s1", shell.chosen(Kernel.statuses.single().id))
     }
 
     // ── The other button on Start ──

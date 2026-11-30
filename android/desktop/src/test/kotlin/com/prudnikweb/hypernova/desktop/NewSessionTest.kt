@@ -23,9 +23,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.graphics.toAwtImage
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.NewSessionMemory
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -71,7 +71,7 @@ class NewSessionTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        NewSessionMemory.draft = ""
+        ChatDefaults.typed = ""
         platform.storage.prefs("hypernova").edit().clear().apply()
         d = FakeDaemon("z2", lan = true)
         d.snapshot = world()
@@ -86,7 +86,7 @@ class NewSessionTest {
     private fun ComposeUiTest.up(scale: Float? = null) {
         setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.isNotEmpty() == true }
+        until("the sessions") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()
     }
 
@@ -142,12 +142,12 @@ class NewSessionTest {
         assertEquals("default", b.getString("askMode"))
         assertFalse("nothing asked of the model", b.has("llm"))
         assertFalse(b.has("engine"))
-        until("the session") { Core.live?.session("n1") != null }
+        until("the session") { Kernel.running?.chat("n1") != null }
         waitForIdle()
         row("New one").assertIsSelected()
         inPane("New one").assertIsDisplayed()
         box().assertDoesNotExist()
-        assertEquals("", NewSessionMemory.draft)
+        assertEquals("", ChatDefaults.typed)
     }
 
     /** It goes as typed, the lines after a skill too, and the server makes them the skill's arguments (docs/FEATURES.md, N8). */
@@ -198,7 +198,7 @@ class NewSessionTest {
         write("Half a thought")
         press(Ui.cancel.text())
         box().assertDoesNotExist()
-        assertEquals("Half a thought", NewSessionMemory.draft)
+        assertEquals("Half a thought", ChatDefaults.typed)
         open()
         inPane("Half a thought").assertExists()
     }
@@ -223,7 +223,7 @@ class NewSessionTest {
         box().performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionDown) }
         waitForIdle()
         box().assertExists()
-        assertEquals(null, shell.chosen(Core.activeId!!))
+        assertEquals(null, shell.chosen(Kernel.activeId!!))
     }
 
     @Test fun nextTimeItOpensOnTheFolderLastUsed() = runDesktopComposeUiTest(1200, 900) {
@@ -299,7 +299,7 @@ class NewSessionTest {
     }
 
     @Test fun itOpensOnTheServersValueForTheChosenAgent() = runDesktopComposeUiTest(1200, 900) {
-        keeps("plan", AgentKind.CAN_EDIT)
+        keeps("plan", EngineKind.WORKSPACE_WRITE)
         up()
         open()
         inPane(Ui.mode_title_plan.text()).assertIsSelected()
@@ -326,17 +326,17 @@ class NewSessionTest {
         write("Go")
         press(Ui.start.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
-        assertEquals(AgentKind.READ_ONLY, sent().getString("askMode"))
+        assertEquals(EngineKind.READ_ONLY, sent().getString("askMode"))
     }
 
     /** The file changed, by a row on the phone or by hand: the server says so, and the form that's up follows. */
     @Test fun itFollowsAChangeHeardFromTheServer() = runDesktopComposeUiTest(1200, 900) {
-        keeps("plan", AgentKind.READ_ONLY)
+        keeps("plan", EngineKind.READ_ONLY)
         up()
         open()
         inPane(Ui.mode_title_plan.text()).assertIsSelected()
         d.push(FakeDaemon.msg("claude.changed") { put("claude", JSONObject().put("present", true).put("startMode", "acceptEdits")) })
-        waitUntil(timeoutMillis = 5_000) { Core.live?.claude?.startMode == "acceptEdits" }
+        waitUntil(timeoutMillis = 5_000) { Kernel.running?.claude?.startMode == "acceptEdits" }
         waitForIdle()
         inPane(Ui.mode_title_accept.text()).assertIsSelected()
         write("Go")
@@ -418,7 +418,7 @@ class NewSessionTest {
     private fun signedOutCodex() = both().put("linked", true).put("identity", JSONObject().put("loggedIn", false))
 
     @Test fun codexNotSignedInCantBePickedAndSaysWhy() = runDesktopComposeUiTest(1200, 900) {
-        platform.storage.prefs("hypernova").edit().putString("newSession.agent", AgentKind.CODEX).apply()
+        platform.storage.prefs("hypernova").edit().putString("newSession.agent", EngineKind.CODEX).apply()
         d.snapshot = world { put("codex", signedOutCodex()) }
         up()
         open()
@@ -535,7 +535,7 @@ class NewSessionTest {
         write("Words")
         d.down = true
         d.closeSocket()
-        until("away", timeoutMs = 90_000) { Core.live?.link?.state != com.prudnikweb.hypernova.data.LinkState.Connected }
+        until("away", timeoutMs = 90_000) { Kernel.running?.reach?.condition != com.prudnikweb.hypernova.data.ReachState.Open }
         waitForIdle()
         inPane(Ui.start_mac_away.text()).assertExists()
         inPane(Ui.start.text()).assertIsNotEnabled()

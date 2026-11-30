@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.data.Str
@@ -29,17 +29,17 @@ import kotlin.coroutines.coroutineContext
  * What the chat watches on its last items: equal for two versions of one item exactly when nothing that makes it
  * grow has changed. The key comes first with its length, so no two keys can ever give the same value.
  */
-internal fun chatTail(item: Item): String {
+internal fun chatTail(item: Post): String {
     val growth = when (item) {
-        is Item.Terminal -> "T${item.lines.size},${item.running}"
-        is Item.Assistant -> "A${item.text.length}"
-        is Item.Approval -> "P${item.partial}," + (item.resolved?.let { "+$it" } ?: "-")
-        is Item.User -> "U${item.output.size}," + (item.status?.name ?: "-")
-        is Item.AgentCard -> "G${item.agent.state.name},${item.nested.size}"
-        is Item.WorkflowCard -> "W${item.workflow.state.name},${item.workflow.phases.sumOf { it.agents.size }}"
+        is Post.Shell -> "T${item.textRows.size},${item.inFlight}"
+        is Post.Reply -> "A${item.content.length}"
+        is Post.Permit -> "P${item.incomplete}," + (item.settled?.let { "+$it" } ?: "-")
+        is Post.Mine -> "U${item.printout.size}," + (item.delivery?.name ?: "-")
+        is Post.WorkerCard -> "G${item.worker.condition.name},${item.under.size}"
+        is Post.PipelineCard -> "W${item.pipeline.condition.name},${item.pipeline.stages.sumOf { it.workers.size }}"
         else -> ""
     }
-    return "${item.key.length}:${item.key}$growth"
+    return "${item.rowId.length}:${item.rowId}$growth"
 }
 
 // ─── glide ──────────────────────────────────────────────────────────────────

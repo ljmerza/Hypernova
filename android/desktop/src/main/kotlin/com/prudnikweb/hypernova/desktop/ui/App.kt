@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.desktop.LocalShell
 import com.prudnikweb.hypernova.desktop.Shell
@@ -42,19 +42,19 @@ import androidx.compose.runtime.getValue
 @Composable
 fun App(shell: Shell, reduced: Boolean = false) {
     val opener = remember(shell) { deskOpener(shell) }
-    var asking by remember { androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.Confirm?>(null) }
+    var asking by remember { androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.AreYouSure?>(null) }
     AtlasTheme(reduced) {
-        CompositionLocalProvider(com.prudnikweb.hypernova.ui.LocalConfirm provides { asking = it }, LocalToast provides shell::say, com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(shell) { com.prudnikweb.hypernova.ui.components.ToastNow({ shell.toast }, shell::dismissToast) }, LocalOpener provides opener, LocalAppScope provides Core.scope, LocalShell provides shell) {
+        CompositionLocalProvider(com.prudnikweb.hypernova.ui.LocalConfirm provides { asking = it }, LocalToast provides shell::say, com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(shell) { com.prudnikweb.hypernova.ui.components.ToastNow({ shell.toast }, shell::dismissToast) }, LocalOpener provides opener, LocalAppScope provides Kernel.jobs, LocalShell provides shell) {
         asking?.let { c ->
             com.prudnikweb.hypernova.ui.components.ConfirmDialog(
-                visible = true, title = c.title, body = c.body, confirm = c.action, danger = c.danger,
-                onConfirm = { asking = null; c.onConfirm() }, onDismiss = { asking = null },
+                visible = true, title = c.heading, body = c.mainText, confirm = c.intent, danger = c.risky,
+                onYes = { asking = null; c.onYes() }, onDismiss = { asking = null },
             )
         }
         Box(Modifier.fillMaxSize().background(HN.bg)) {
-            val hub = Core.live
+            val hub = Kernel.running
             val pairing = hub == null || shell.adding
-            AtlasBackground(week = hub?.usage?.sevenDay ?: 0f, strength = if (pairing) 0.45f else 1f)
+            AtlasBackground(week = hub?.allowance?.weeklyWindow ?: 0f, strength = if (pairing) 0.45f else 1f)
             // The debug log's line for each screen, as on a phone.
             val screen = if (shell.settings) "settings" else if (pairing) "pairing" else "sessions"
             LaunchedEffect(screen) { DebugLog.i("screen") { screen } }
@@ -62,7 +62,7 @@ fun App(shell: Shell, reduced: Boolean = false) {
             if (shell.settings && rules != null && hub != null) RulesScreen(hub, rules, shell)
             else if (shell.settings) SettingsScreen(shell)
             else if (hub == null || shell.adding) PairScreen(shell, canCancel = hub != null)
-            else SessionsScreen(hub, Core.statuses, shell)
+            else SessionsScreen(hub, Kernel.statuses, shell)
             // Above the bottom's message box, so it doesn't cover what's being typed.
             shell.toast?.let { Toast(it, shell, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp)) }
             shell.zoomNote?.let { ZoomNote(it, Modifier.align(Alignment.TopCenter)) }
@@ -77,7 +77,7 @@ fun App(shell: Shell, reduced: Boolean = false) {
  */
 private fun deskOpener(shell: Shell): Opener {
     val onPhone = { words: Ui -> shell.say(words.text()) }
-    val here = { id: String -> shell.choose(Core.activeId.orEmpty(), id) }
+    val here = { id: String -> shell.choose(Kernel.activeId.orEmpty(), id) }
     return Opener(
         session = here,
         switchSession = here,

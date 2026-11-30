@@ -1,27 +1,27 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.AccountWords
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.IdentityText
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Blocked
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.data.DeleteKind
-import com.prudnikweb.hypernova.data.HistoryEntry
-import com.prudnikweb.hypernova.data.HistorySearch
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.PastEntry
+import com.prudnikweb.hypernova.data.PastSearch
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.MenuOffer
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Secrets
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.formatDuration
@@ -38,17 +38,17 @@ import kotlin.math.roundToInt
 /** The list's groups, as on the phone's Home (HomeScreen.kt, docs/DESIGN.md, "Group seams"). */
 enum class Group { NeedsInput, Working, Completed }
 
-fun groupOf(s: Session): Group = when {
-    s.state == SessionState.NeedsYou -> Group.NeedsInput
+fun groupOf(s: Chat): Group = when {
+    s.condition == ChatState.YourTurn -> Group.NeedsInput
     // Working by the one rule: its agents count, though its main agent is idle.
-    s.busy -> Group.Working
+    s.occupied -> Group.Working
     // Idle or done, and what a restart of the server cut short.
     else -> Group.Completed
 }
 
 /** The sessions by group, empty groups left out; each A to Z by name, then id, so a card moves only when its group changes (the phone's default sort). */
-fun groupsOf(sessions: List<Session>): List<Pair<Group, List<Session>>> {
-    val order = compareBy<Session, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id }
+fun groupsOf(sessions: List<Chat>): List<Pair<Group, List<Chat>>> {
+    val order = compareBy<Chat, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.ref }
     return Group.entries.mapNotNull { g ->
         sessions.filter { groupOf(it) == g }.sortedWith(order).takeIf { it.isNotEmpty() }?.let { g to it }
     }
@@ -58,21 +58,21 @@ fun groupsOf(sessions: List<Session>): List<Pair<Group, List<Session>>> {
  * What a Working card says it's doing: the to-do under way with its tally, else its activity, with the session's own
  * working word in place of "Thinking" (WorkingWord; the phone's CardNow.kt).
  */
-fun doingLine(s: Session): String {
+fun doingLine(s: Chat): String {
     val t = s.todo
     val active = t?.active?.trim()
-    return if (t != null && t.total > 0 && !active.isNullOrEmpty()) "$active ${t.done}/${t.total}" else WorkingWord.line(s.activity, s.verb, generic = "")
+    return if (t != null && t.total > 0 && !active.isNullOrEmpty()) "$active ${t.done}/${t.total}" else WorkingWord.line(s.busyWith, s.verb, generic = "")
 }
 
 /** The sessions' ids in the list's order, which the arrow keys walk. */
-fun orderOf(groups: List<Pair<Group, List<Session>>>): List<String> = groups.flatMap { (_, members) -> members.map { it.id } }
+fun orderOf(groups: List<Pair<Group, List<Chat>>>): List<String> = groups.flatMap { (_, members) -> members.map { it.ref } }
 
 /** Where [id]'s row is among the list's items: each group has a seam before its rows. */
-fun itemIndexOf(groups: List<Pair<Group, List<Session>>>, id: String): Int? {
+fun itemIndexOf(groups: List<Pair<Group, List<Chat>>>, id: String): Int? {
     var index = 0
     for ((_, members) in groups) {
         index++
-        val at = members.indexOfFirst { it.id == id }
+        val at = members.indexOfFirst { it.ref == id }
         if (at >= 0) return index + at
         index += members.size
     }
@@ -98,29 +98,29 @@ data class RowLine(val text: String, val tone: Tone) {
  * What a row says on its line. A row has no pills: its line can be cut, and Allow goes only beside the whole
  * command ([CardOffer]), which is in the pane beside it.
  */
-fun rowLine(offer: CardOffer?, s: Session): RowLine = when {
+fun rowLine(offer: CardOffer?, s: Chat): RowLine = when {
     offer is CardOffer.Whole -> RowLine(AllowRule.oneLine(offer.text), RowLine.Tone.Ask)
     offer is CardOffer.NotWhole -> RowLine(offer.detail, RowLine.Tone.Ask)
     offer is CardOffer.InChat -> RowLine(inChatWords(offer), RowLine.Tone.Ask)
     s.diedLine -> RowLine(Ui.card_job_died.text(), RowLine.Tone.Danger)
-    s.state == SessionState.NeedsYou -> RowLine(s.activity, RowLine.Tone.Ask)
+    s.condition == ChatState.YourTurn -> RowLine(s.busyWith, RowLine.Tone.Ask)
     else -> RowLine(doingLine(s), RowLine.Tone.Quiet)
 }
 
 fun inChatWords(offer: CardOffer.InChat): String = if (offer.plan) Ui.desk_ask_plan.text() else Ui.desk_ask_question.text()
 
 /** A row's quiet mark for plain background commands going on ("2 shells"): null at none, so nothing shows. */
-fun shellMark(s: Session): String? = s.plainShells.takeIf { it > 0 }?.let { DesktopStrings.quantityNamed("top_bar_shells", it).format(it) }
+fun shellMark(s: Chat): String? = s.plainShells.takeIf { it > 0 }?.let { DesktopStrings.quantityNamed("top_bar_shells", it).format(it) }
 
 /** A row has a chip only for what its group's seam doesn't already say: paused, starting, an error, ended. */
-fun rowHasChip(s: Session, block: Blocked?): Boolean = block != null || s.phase == Phase.Starting || s.phase == Phase.Error || s.phase == Phase.Ended
+fun rowHasChip(s: Chat, block: HoldUp?): Boolean = block != null || s.stage == ChatStage.Launching || s.stage == ChatStage.Broke || s.stage == ChatStage.Over
 
 /** A line of History's list: a day's header, or a row. */
 sealed interface HistoryLine {
     val key: String
     data class Day(override val key: String, val label: String) : HistoryLine
-    class Row(val entry: HistoryEntry, val hit: TextHit?) : HistoryLine {
-        override val key: String get() = entry.key
+    class Row(val entry: PastEntry, val hit: TextHit?) : HistoryLine {
+        override val key: String get() = entry.rowId
     }
 }
 
@@ -131,27 +131,27 @@ sealed interface HistoryLine {
  */
 class HistoryModel(val endedCount: Int, val projects: List<String>, val narrowed: String?, val lines: List<HistoryLine>) {
     /** The rows' sessions in the list's order, which the arrow keys walk. */
-    val order: List<String> = lines.mapNotNull { (it as? HistoryLine.Row)?.entry?.session?.id }
+    val order: List<String> = lines.mapNotNull { (it as? HistoryLine.Row)?.entry?.chat?.ref }
 
     /** Where [id]'s row is among the list's items. */
-    fun indexOf(id: String): Int? = lines.indexOfFirst { it is HistoryLine.Row && it.entry.session.id == id }.takeIf { it >= 0 }
+    fun indexOf(id: String): Int? = lines.indexOfFirst { it is HistoryLine.Row && it.entry.chat.ref == id }.takeIf { it >= 0 }
 }
 
-fun historyModel(sessions: List<Session>, query: String, project: String?, hits: TextHits?, now: Long, zone: ZoneId = ZoneId.systemDefault()): HistoryModel {
+fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: TextHits?, now: Long, zone: ZoneId = ZoneId.systemDefault()): HistoryModel {
     val ended = sessions.filter { it.inHistory }
-    val projects = HistorySearch.projects(ended)
+    val projects = PastSearch.workspaces(ended)
     // A project chip that has gone (its sessions aged out) no longer narrows anything.
     val narrowed = project?.takeIf { it in projects }
-    val today = HistorySearch.day(now, zone)
+    val today = PastSearch.dateOf(now, zone)
     var lastDay: java.time.LocalDate? = null
     val lines = buildList {
-        for (e in HistorySearch.rows(ended, query, narrowed, hits)) {
-            val day = HistorySearch.day(e.session.updatedAt, zone)
+        for (e in PastSearch.rows(ended, query, narrowed, hits)) {
+            val day = PastSearch.dateOf(e.chat.touchedTime, zone)
             if (day != lastDay) {
                 lastDay = day
-                add(HistoryLine.Day("day:$day", HistorySearch.label(day, today, Ui.history_today.text(), Ui.history_yesterday.text(), DesktopStrings.locale)))
+                add(HistoryLine.Day("day:$day", PastSearch.dayCaption(day, today, Ui.history_today.text(), Ui.history_yesterday.text(), DesktopStrings.locale)))
             }
-            add(HistoryLine.Row(e, hits?.of(e.session.id)))
+            add(HistoryLine.Row(e, hits?.of(e.chat.ref)))
         }
     }
     return HistoryModel(ended.size, projects, narrowed, lines)
@@ -161,7 +161,7 @@ fun historyModel(sessions: List<Session>, query: String, project: String?, hits:
  * Rename, as [MenuOffer] has it, but not in History: the server types /rename into the session (daemon/src/http.ts), and
  * writing in an ended one resumes it. A session in History starts nothing here.
  */
-fun offersRename(s: Session, offer: MenuOffer = MenuOffer.of(s)): Boolean = offer.rename && !s.inHistory
+fun offersRename(s: Chat, offer: MenuOffer = MenuOffer.of(s)): Boolean = offer.rename && !s.inHistory
 
 /** What Remove from list's confirm says it will do: the phone's words for each [DeleteKind]. */
 fun removeBody(kind: DeleteKind): String = when (kind) {
@@ -179,8 +179,8 @@ fun paneModeTitle(mode: String): String = when (mode) {
     "plan" -> Ui.mode_title_plan
     "auto" -> Ui.mode_title_auto
     "bypassPermissions" -> Ui.mode_title_bypass
-    AgentKind.READ_ONLY -> Ui.cx_mode_read_only
-    AgentKind.CAN_EDIT -> Ui.cx_mode_can_edit
+    EngineKind.READ_ONLY -> Ui.cx_mode_read_only
+    EngineKind.WORKSPACE_WRITE -> Ui.cx_mode_can_edit
     else -> Ui.mode_title_default
 }.text()
 
@@ -190,24 +190,24 @@ fun paneModeLine(mode: String): String = when (mode) {
     "plan" -> Ui.mode_plan_desc
     "auto" -> Ui.mode_auto_desc
     "bypassPermissions" -> Ui.mode_bypass_desc
-    AgentKind.READ_ONLY -> Ui.cx_mode_read_only_desc
-    AgentKind.CAN_EDIT -> Ui.cx_mode_can_edit_desc
+    EngineKind.READ_ONLY -> Ui.cx_mode_read_only_desc
+    EngineKind.WORKSPACE_WRITE -> Ui.cx_mode_can_edit_desc
     else -> Ui.mode_default_desc
 }.text()
 
 /** Why the subscription can't take a session now, as the phone's sheet says it ("Your subscription rests until 2:00"). */
-fun whyWords(a: Account, server: String, now: Long): String = when (a.state) {
-    Account.LOGGED_OUT -> Ui.why_signed_out.format(server)
-    Account.NO_SUBSCRIPTION -> Ui.why_no_plan.text()
-    Account.ON_HOLD -> Ui.why_on_hold.text()
-    Account.NO_CREDIT -> Ui.why_credits.text()
+fun whyWords(a: Identity, server: String, now: Long): String = when (a.condition) {
+    Identity.SIGNED_OUT -> Ui.why_signed_out.format(server)
+    Identity.PLAN_ABSENT -> Ui.why_no_plan.text()
+    Identity.PAUSED_NOW -> Ui.why_on_hold.text()
+    Identity.CREDIT_OUT -> Ui.why_credits.text()
     else -> {
-        val l = a.resting(now)
-        val at = l?.resetsAt
+        val l = a.capNow(now)
+        val at = l?.refillTime
         when {
-            at == null -> AccountWords.label(DesktopStrings, l)
-            l.window == "weekly_window" -> Ui.why_week.format(AccountWords.clock(DesktopStrings, at, now))
-            else -> Ui.why_limit.format(AccountWords.clock(DesktopStrings, at, now))
+            at == null -> IdentityText.caption(DesktopStrings, l)
+            l.bucket == "weekly_window" -> Ui.why_week.format(IdentityText.timeText(DesktopStrings, at, now))
+            else -> Ui.why_limit.format(IdentityText.timeText(DesktopStrings, at, now))
         }
     }
 }
@@ -219,29 +219,29 @@ data class Fact(val label: String, val value: String)
  * What's known of a session without opening it, from what the list already has, in the phone's session sheet's words
  * and rules (SessionSheet's Where it runs, SessionInfoModel's times). Nothing is fetched, so nothing can fail here.
  */
-fun factsOf(s: Session, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fact> = buildList {
-    s.cwd?.let { add(Fact(Ui.session_sheet_folder.text(), it)) }
-    add(Fact(Ui.model.text(), ModelNames.chip(s.model)))
-    add(Fact(Ui.mode.text(), modeWord(s.mode)))
+fun factsOf(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fact> = buildList {
+    s.workFolder?.let { add(Fact(Ui.session_sheet_folder.text(), it)) }
+    add(Fact(Ui.model.text(), LlmNames.short(s.llm)))
+    add(Fact(Ui.mode.text(), modeWord(s.permissionLevel)))
     val runs = when {
-        s.term != null -> Ui.session_sheet_runs_terminal
-        s.origin == "this_app" -> Ui.session_sheet_runs_mac
+        s.tty != null -> Ui.session_sheet_runs_terminal
+        s.startedIn == "this_app" -> Ui.session_sheet_runs_mac
         else -> Ui.session_sheet_runs_watched
     }
     add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
     add(Fact(Ui.session_sheet_agent.text(), if (s.codex) Ui.cx_agent_codex.text() else Ui.claude.text()))
-    if (s.agentsRunning > 0 && s.phase != Phase.Ended) add(Fact(Ui.session_sheet_agents.text(), Ui.agents_running.format(s.agentsRunning)))
-    if (s.queued > 0) add(Fact(Ui.queued_label.text(), Ui.queued.format(s.queued)))
-    s.contextPct?.let { add(Fact(Ui.st_top_bar_context.text(), "${it.roundToInt()}%")) }
-    val ended = s.phase == Phase.Ended
-    if (s.createdAt > 0L) {
-        add(Fact(Ui.session_sheet_started.text(), clockWords(s.createdAt, now, zone)))
-        val ran = ((if (ended) s.updatedAt else now) - s.createdAt).coerceAtLeast(0L)
+    if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.agents_running.format(s.busyWorkerCount)))
+    if (s.waitingCount > 0) add(Fact(Ui.queued_label.text(), Ui.queued.format(s.waitingCount)))
+    s.contextUsedPercent?.let { add(Fact(Ui.st_top_bar_context.text(), "${it.roundToInt()}%")) }
+    val ended = s.stage == ChatStage.Over
+    if (s.madeTime > 0L) {
+        add(Fact(Ui.session_sheet_started.text(), clockWords(s.madeTime, now, zone)))
+        val ran = ((if (ended) s.touchedTime else now) - s.madeTime).coerceAtLeast(0L)
         add(Fact((if (ended) Ui.session_sheet_ran_for else Ui.session_sheet_running_for).text(), cardDuration(ran)))
     }
-    val inTurn = s.phase == Phase.Starting || s.phase == Phase.Working || s.phase == Phase.NeedsYou
+    val inTurn = s.stage == ChatStage.Launching || s.stage == ChatStage.Busy || s.stage == ChatStage.YourTurn
     if (inTurn && s.turnStartedAt > 0L) add(Fact(Ui.session_sheet_this_turn.text(), cardDuration((now - s.turnStartedAt).coerceAtLeast(0L))))
-    if (s.updatedAt > 0L) add(Fact(Ui.session_sheet_last_activity.text(), agoWords((now - s.updatedAt).coerceAtLeast(0L))))
+    if (s.touchedTime > 0L) add(Fact(Ui.session_sheet_last_activity.text(), agoWords((now - s.touchedTime).coerceAtLeast(0L))))
 }
 
 /** A permission mode in plain words, as the phone's Home says it ("ask first", "accept edits"). */
@@ -305,15 +305,15 @@ sealed interface CardOffer {
 
     companion object {
         /** [a], the approval [s] waits on, else the permission dialog in its terminal. */
-        fun of(a: WApproval?, s: Session): CardOffer? = when {
+        fun of(a: PermitRecord?, s: Chat): CardOffer? = when {
             a != null -> of(a)
             else -> TerminalAsk.of(s)?.let { of(it) }
         }
 
-        fun of(a: WApproval): CardOffer = when (a.kind) {
-            "call" -> AllowRule.answerable(a)?.let { Whole(a.id, a.toolName, it, always = AlwaysOffer.of(a)) }
-                ?: NotWhole(a.id, a.toolName, masked(AllowRule.detail(a).first))
-            else -> InChat(a.id, plan = a.kind == "proposal")
+        fun of(a: PermitRecord): CardOffer = when (a.category) {
+            "call" -> AllowRule.answerable(a)?.let { Whole(a.ref, a.function, it, always = AlwaysOffer.of(a)) }
+                ?: NotWhole(a.ref, a.function, masked(AllowRule.detail(a).first))
+            else -> InChat(a.ref, plan = a.category == "proposal")
         }
 
         /** Claude Code's own dialog in the terminal: the same rule, on what it shows. */
@@ -331,7 +331,7 @@ sealed interface CardOffer {
 /** What Always would leave: Claude Code's own rules, where it suggests them ([rules] empty: its own "don't ask again"). */
 data class AlwaysOffer(val rules: List<String>, val scope: AlwaysScope) {
     companion object {
-        fun of(a: WApproval): AlwaysOffer? = a.takeIf { it.canAlways }?.let { AlwaysDraft.of(it.alwaysRules, it.alwaysScope) }?.let { AlwaysOffer(it.rules, it.scope) }
+        fun of(a: PermitRecord): AlwaysOffer? = a.takeIf { it.canRemember }?.let { AlwaysDraft.of(it.alwaysRules, it.alwaysScope) }?.let { AlwaysOffer(it.rules, it.scope) }
     }
 }
 
@@ -340,7 +340,7 @@ fun alwaysWords(offer: CardOffer.Whole, always: AlwaysOffer): String {
     val saying = if (always.rules.isEmpty()) Ui.always_means.text() else {
         val rules = always.rules.joinToString(", ")
         when (always.scope) {
-            AlwaysScope.Session -> Ui.desk_always_session.format(rules) + "\n\n" + Ui.always_scope_session_body.text()
+            AlwaysScope.Chat -> Ui.desk_always_session.format(rules) + "\n\n" + Ui.always_scope_session_body.text()
             AlwaysScope.Project -> Ui.desk_always_project.format(rules) + "\n\n" + Ui.always_scope_project_body.text()
             AlwaysScope.Everywhere -> Ui.desk_always_everywhere.format(rules) + "\n\n" + Ui.always_scope_everywhere_body.text()
         }
@@ -349,13 +349,13 @@ fun alwaysWords(offer: CardOffer.Whole, always: AlwaysOffer): String {
 }
 
 /** Sends a card's Always, after its confirm. True once the server has it. */
-suspend fun answerAlways(hub: Hub, offer: CardOffer.Whole): Boolean {
+suspend fun answerAlways(hub: Station, offer: CardOffer.Whole): Boolean {
     val always = offer.always ?: return false
-    return hub.answerApproval(offer.id, if (always.rules.isEmpty()) Answer.Always else Answer.AlwaysAs(always.scope, always.rules))
+    return hub.answerApproval(offer.id, if (always.rules.isEmpty()) Ruling.Remember else Ruling.AlwaysAs(always.scope, always.rules))
 }
 
 /** Sends a card's Allow or Deny: an approval's through the approval route, a terminal dialog's as its Yes or No. True once the server has it. */
-suspend fun answerCard(hub: Hub, sessionId: String, offer: CardOffer, allow: Boolean, say: (String) -> Unit): Boolean {
+suspend fun answerCard(hub: Station, sessionId: String, offer: CardOffer, allow: Boolean, say: (String) -> Unit): Boolean {
     val terminal = when (offer) {
         is CardOffer.Whole -> offer.terminal
         is CardOffer.NotWhole -> offer.terminal
@@ -364,10 +364,10 @@ suspend fun answerCard(hub: Hub, sessionId: String, offer: CardOffer, allow: Boo
     // No Allow for what can't be read, whatever calls this.
     if (allow && offer !is CardOffer.Whole) return false
     if (terminal != null) {
-        val r = hub.answerMenu(sessionId, offer.id, if (allow) terminal.allow else terminal.deny)
+        val r = hub.pickInDialog(sessionId, offer.id, if (allow) terminal.allow else terminal.deny)
         r.exceptionOrNull()?.message?.let(say)
         return r.isSuccess
     }
     // A refusal is said by the hub's own toast (Core.toastSink).
-    return hub.answerApproval(offer.id, if (allow) Answer.Allow else Answer.Deny)
+    return hub.answerApproval(offer.id, if (allow) Ruling.Grant else Ruling.Refuse)
 }

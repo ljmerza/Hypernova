@@ -16,8 +16,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.activity.rememberActivityState
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.ui.activity.ActivityPeriodMenu
@@ -33,8 +33,8 @@ const val STATS_TAG = "statistics"
 
 /** Statistics under the top bar: the report, across the whole window. The top bar's server pills choose whose, with All servers beside them. */
 @Composable
-internal fun ActivityPane(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
-    val every = if (shell.statsAll) Core.everyHub else null
+internal fun ActivityPane(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
+    val every = if (shell.statsAll) Kernel.everyHub else null
     val state = rememberActivityState(activitySources(hub, every), combined = every != null)
     val look = rememberActivityLook()
     Column(modifier.fillMaxSize().testTag(STATS_TAG), horizontalAlignment = Alignment.CenterHorizontally) {

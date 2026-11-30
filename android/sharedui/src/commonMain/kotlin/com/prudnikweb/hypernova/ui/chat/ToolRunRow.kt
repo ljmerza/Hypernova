@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
@@ -22,7 +22,7 @@ import com.prudnikweb.hypernova.ui.reply.ToolState
  * under its words.
  */
 @Composable
-internal fun ToolRunRow(run: ChatRow.Run, open: Boolean, live: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, item: @Composable (Item) -> Unit) {
+internal fun ToolRunRow(run: ChatRow.Run, open: Boolean, live: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, item: @Composable (Post) -> Unit) {
     ToolLine(
         pluralStringResource(if (live) Plural.run_calls_now else Plural.run_calls_done, run.calls, run.calls),
         run.verbs.joinToString(" · ") { (verb, n) -> if (n > 1) "$verb ×$n" else verb },
@@ -37,7 +37,7 @@ internal fun ToolRunRow(run: ChatRow.Run, open: Boolean, live: Boolean, onToggle
         children = if (!open) null else {
             {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (it in run.items) key(it.key) { item(it) }
+                    for (it in run.items) key(it.rowId) { item(it) }
                 }
             }
         },

@@ -4,7 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
@@ -19,7 +19,7 @@ import org.junit.Test
 
 /**
  * A keychain that answers and has nothing for this server (reset, or this folder moved): Try again changes nothing, and
- * Forget, the owner's own click, leads to the pairing field, where the same computer pairs again. Its own process, for [Core].
+ * Forget, the owner's own click, leads to the pairing field, where the same computer pairs again. Its own process, for [Kernel].
  */
 @OptIn(ExperimentalTestApi::class)
 class TokenGoneTest {
@@ -54,7 +54,7 @@ class TokenGoneTest {
             pairedWith(d)
             assertEquals("Bearer device-token-gone-one", d.calls("POST", "/api/phones/certificate").first().auth)
             platform.folder.flush()
-            assertEquals("device-token-gone-one", shelf.token(Core.activeId!!))
+            assertEquals("device-token-gone-one", shelf.token(Kernel.activeId!!))
             TokenDisk.noFileHolds(DesktopRig.home, "device-token-gone-one")
             assertNull(shelf.token("aaa111"))
         } finally {

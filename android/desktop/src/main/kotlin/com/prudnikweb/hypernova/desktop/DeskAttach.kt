@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.prudnikweb.hypernova.data.Upload
-import com.prudnikweb.hypernova.data.isImage as picture
+import com.prudnikweb.hypernova.data.Transfer
+import com.prudnikweb.hypernova.data.seemsPicture as picture
 import com.prudnikweb.hypernova.ui.platform.AttachSource
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import kotlinx.coroutines.Dispatchers
@@ -41,15 +41,15 @@ object DeskAttach : AttachSource {
         runCatching { SharedUi.platform.images.thumbnail((source as File).readBytes()) }.getOrNull()
     }
 
-    override suspend fun read(source: Any): Upload = withContext(Dispatchers.IO) {
+    override suspend fun read(source: Any): Transfer = withContext(Dispatchers.IO) {
         val f = source as File
         val mime = mime(f)
         if (picture(mime, f.name) && mime != "image/gif") photo(f, mime)?.let { return@withContext it }
-        Upload(f.name, mime, f.length()) { out -> f.inputStream().use { it.copyTo(out, 64 * 1024) } }
+        Transfer(f.name, mime, f.length()) { out -> f.inputStream().use { it.copyTo(out, 64 * 1024) } }
     }
 
     /** A photo scaled down and encoded again, or null when it goes as it is. */
-    private fun photo(f: File, mime: String): Upload? {
+    private fun photo(f: File, mime: String): Transfer? {
         val png = mime == "image/png"
         val image = runCatching { Image.makeFromEncoded(f.readBytes()) }.getOrNull() ?: return null
         val side = max(image.width, image.height)
@@ -61,8 +61,8 @@ object DeskAttach : AttachSource {
         surface.canvas.drawImageRect(image, Rect.makeWH(w.toFloat(), h.toFloat()))
         val bytes = surface.makeImageSnapshot().encodeToData(if (png) EncodedImageFormat.PNG else EncodedImageFormat.JPEG, JPEG_QUALITY)?.bytes ?: return null
         val base = f.name.substringBeforeLast('.', f.name)
-        return if (png) Upload("$base.png", "image/png", bytes.size.toLong()) { it.write(bytes) }
-        else Upload("$base.jpg", "image/jpeg", bytes.size.toLong()) { it.write(bytes) }
+        return if (png) Transfer("$base.png", "image/png", bytes.size.toLong()) { it.write(bytes) }
+        else Transfer("$base.jpg", "image/jpeg", bytes.size.toLong()) { it.write(bytes) }
     }
 
     override suspend fun discard(source: Any) {

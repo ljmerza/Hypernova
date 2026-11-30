@@ -29,11 +29,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.McpLiveTool
 import com.prudnikweb.hypernova.data.McpLogin
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionMcp
 import com.prudnikweb.hypernova.data.SessionMcpActed
 import com.prudnikweb.hypernova.data.SessionMcpLive
@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
  * Adding and removing are Settings', and it's linked. It asks once as it opens, and when asked to, since in a terminal each ask opens /mcp there for a moment.
  */
 @Composable
-internal fun McpTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
+internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val opener = LocalOpener.current
     val scope = rememberCoroutineScope()
     val res = wordsNow()
@@ -81,16 +81,16 @@ internal fun McpTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
     /** What the last action came to, under its row. */
     var result by remember { mutableStateOf<Pair<String, McpResultLine>?>(null) }
     var login by remember { mutableStateOf<Pair<String, McpLogin>?>(null) }
-    LaunchedEffect(s.id, attempt) {
+    LaunchedEffect(s.ref, attempt) {
         reply = null
-        reply = hub.sessionMcpLive(s.id, fresh = attempt > 0)
+        reply = hub.sessionMcpLive(s.ref, fresh = attempt > 0)
     }
     val fallback = stringResource(Str.smt_act_err)
     fun act(action: String, name: String) {
         busy = name
         result = null
         scope.launch {
-            hub.sessionMcpAct(s.id, action, name)
+            hub.sessionMcpAct(s.ref, action, name)
                 .onSuccess { a ->
                     reply = Result.success(a.reply)
                     result = name to mcpResultLine(a) { res.getString(it) }
@@ -130,9 +130,9 @@ internal fun McpTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
             // What the owner said belongs elsewhere, and what can't be done from here.
             Spacer(Modifier.height(10.dp))
             Button(stringResource(Str.smt_check), { result = null; attempt++ }, Modifier.padding(start = 4.dp), enabled = busy == null)
-            if (live.kind == SessionMcp.TERMINAL || live.kind == SessionMcp.JOB || live.kind == SessionMcp.CODEX || s.term != null) {
+            if (live.kind == SessionMcp.TERMINAL || live.kind == SessionMcp.JOB || live.kind == SessionMcp.CODEX || s.tty != null) {
                 Spacer(Modifier.height(10.dp))
-                SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.id) })
+                SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.ref) })
             }
             Spacer(Modifier.height(8.dp))
             SheetLink(stringResource(Str.smt_settings), null, { onDismiss(); opener.mcpServers(live.agent) })
@@ -217,7 +217,7 @@ private fun mcpNote(live: SessionMcpLive): Str = when (live.kind) {
  * its tools to open, what can be done, and what came of the last thing done.
  */
 @Composable
-private fun McpRowPart(hub: Hub, s: Session, live: SessionMcpLive, row: SessionMcpRow, busy: String?, line: McpResultLine?, onAct: (String) -> Unit, onSignIn: () -> Unit) {
+private fun McpRowPart(hub: Station, s: Chat, live: SessionMcpLive, row: SessionMcpRow, busy: String?, line: McpResultLine?, onAct: (String) -> Unit, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             HText(row.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -258,7 +258,7 @@ private fun McpRowPart(hub: Hub, s: Session, live: SessionMcpLive, row: SessionM
  * and hints, so a tool's sheet says that and points at Settings' page.
  */
 @Composable
-private fun McpToolsPart(hub: Hub, s: Session, row: SessionMcpRow) {
+private fun McpToolsPart(hub: Station, s: Chat, row: SessionMcpRow) {
     val count = row.toolCount ?: return
     if (row.status != Mcp.CONNECTED) return
     val scope = rememberCoroutineScope()
@@ -279,7 +279,7 @@ private fun McpToolsPart(hub: Hub, s: Session, row: SessionMcpRow) {
         open = !open
         if (open && tools?.isSuccess != true) {
             tools = null
-            scope.launch { tools = hub.sessionMcpTools(s.id, row.name) }
+            scope.launch { tools = hub.sessionMcpTools(s.ref, row.name) }
         }
     }, Modifier.padding(top = 2.dp), kind = ButtonKind.Quiet)
     if (!open) return

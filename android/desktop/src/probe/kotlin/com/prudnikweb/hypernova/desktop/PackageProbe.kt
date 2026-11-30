@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.ActiveRoutes
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.DeviceCertStore
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.RouteKind
+import com.prudnikweb.hypernova.data.OpenLanes
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.LaneKind
 import java.io.File
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
@@ -86,9 +86,9 @@ object PackageProbe {
                     Thread.sleep(200)
                 }
                 lines += "token.waiting.after=${platform.tokens.waiting.size}"
-            } else if (link == null && Core.servers.isEmpty()) {
+            } else if (link == null && Kernel.servers.isEmpty()) {
                 platform.folder.flush()
-                check(Core.live == null) { "a hub with no token" }
+                check(Kernel.running == null) { "a hub with no token" }
                 report(lines, platform)
                 return
             }
@@ -102,28 +102,28 @@ object PackageProbe {
         fun waitFor(what: String, done: () -> Boolean) {
             while (!done()) {
                 (shell.pair as? PairState.Failed)?.let { error("the pairing failed: ${it.title}: ${it.body}") }
-                check(System.currentTimeMillis() < until) { "no $what after ${TIMEOUT_MS / 1000} s: ${shell.pair}, ${Core.live?.link?.state}" }
+                check(System.currentTimeMillis() < until) { "no $what after ${TIMEOUT_MS / 1000} s: ${shell.pair}, ${Kernel.running?.reach?.condition}" }
                 Thread.sleep(200)
             }
         }
         // As DemoServerTest: the demo gives what comes after the handshake only to a certified device.
-        waitFor("list") { Core.live?.link?.state == LinkState.Connected && Core.live?.sessions?.isNotEmpty() == true }
-        waitFor("certificate") { DeviceCertStore(platform.storage, platform.deviceKeys, Core.activeId!!).identity() != null }
-        waitFor("socket with the certificate") { Core.live?.link?.state == LinkState.Connected && Core.live?.mac?.via == "local" }
-        val route = ActiveRoutes.route(Core.pairing!!.baseUrl)
-        check(route.kind == RouteKind.Local) { "over ${route.kind}, not the pinned local route" }
-        checkNotNull(route.fingerprint) { "no pin" }
-        checkNotNull(route.identity) { "no certificate on the route" }
-        lines += "paired=${Core.live?.mac?.name} sessions=${Core.live?.sessions?.size} route=${route.kind}"
+        waitFor("list") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.chats?.isNotEmpty() == true }
+        waitFor("certificate") { PhoneCredentialStore(platform.storage, platform.deviceKeys, Kernel.activeId!!).keys() != null }
+        waitFor("socket with the certificate") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.computer?.over == "local" }
+        val route = OpenLanes.lane(Kernel.enrolment!!.address)
+        check(route.category == LaneKind.Near) { "over ${route.category}, not the pinned local route" }
+        checkNotNull(route.certHash) { "no pin" }
+        checkNotNull(route.keys) { "no certificate on the route" }
+        lines += "paired=${Kernel.running?.computer?.name} sessions=${Kernel.running?.chats?.size} route=${route.category}"
         System.getenv("HYPERNOVA_PROBE_SERVERS")?.takeIf { it.isNotBlank() }?.toInt()?.let { n ->
-            waitFor("$n servers each linked") { Core.servers.size == n && Core.allHubs.size == n && Core.allHubs.all { it.link.state == LinkState.Connected && it.mac.via == "local" } }
+            waitFor("$n servers each linked") { Kernel.servers.size == n && Kernel.allHubs.size == n && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.computer.over == "local" } }
         }
         System.getenv("HYPERNOVA_PROBE_FORGET")?.takeIf { it.isNotBlank() }?.let { name ->
-            val id = checkNotNull(Core.servers.firstOrNull { it.pairing.macName == name }) { "no server named $name" }.id
-            SwingUtilities.invokeAndWait { Core.forget(id) }
+            val id = checkNotNull(Kernel.servers.firstOrNull { it.pairing.computerName == name }) { "no server named $name" }.id
+            SwingUtilities.invokeAndWait { Kernel.forget(id) }
             lines += "forgot=$name"
         }
-        lines += "servers=${Core.servers.joinToString(",") { it.pairing.macName }}"
+        lines += "servers=${Kernel.servers.joinToString(",") { it.pairing.computerName }}"
         platform.folder.flush()
         report(lines, platform)
     }

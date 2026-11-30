@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.desktop.DesktopTokens
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
@@ -44,7 +44,7 @@ import com.prudnikweb.hypernova.desktop.WaitingServer
 fun Root(shell: Shell, tokens: DesktopTokens, reduced: Boolean = false) {
     when {
         tokens.waiting.isEmpty() -> App(shell, reduced)
-        Core.live == null && !shell.settings -> AtlasTheme(reduced) {
+        Kernel.running == null && !shell.settings -> AtlasTheme(reduced) {
             Box(Modifier.fillMaxSize().background(HN.bg)) {
                 AtlasBackground(week = 0f, strength = 0.45f)
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

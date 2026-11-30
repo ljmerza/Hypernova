@@ -26,13 +26,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugHead
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DebugLogger
 import com.prudnikweb.hypernova.data.EnterKey
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
@@ -68,7 +68,7 @@ import java.nio.file.Files
 
 /** The chat in the pane, through the real screen, over [FakeDaemon] on real mutual TLS: docs/DECISIONS.md, "The chat on the desktop". */
 @OptIn(ExperimentalTestApi::class)
-class ChatTest {
+class ConversationTest {
     private val shell get() = DesktopRig.shell
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
@@ -91,7 +91,7 @@ class ChatTest {
         // What the last test left in the box: they're one process.
         DesktopRig.main {
             ChatDrafts.set("s1", "")
-            AttachDrafts.takeBack("s1")
+            EncloseDrafts.reclaim("s1")
             shell.settings = false
         }
     }
@@ -108,10 +108,10 @@ class ChatTest {
     private fun ComposeUiTest.up(scale: Float? = null) {
         setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
+        until("its history") { Kernel.running?.fetchingPosts("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
     }
 
@@ -184,12 +184,12 @@ class ChatTest {
     @Test fun anEmptySessionAndOneThatWontLoadSaySo() = runDesktopComposeUiTest(1200, 900) {
         d.on("GET", "/api/chats/s1/posts") { refusal(500, "boom", "No history") }
         up()
-        until("the error") { Core.live?.transcriptError("s1") != null }
+        until("the error") { Kernel.running?.postsTrouble("s1") != null }
         waitForIdle()
         inChat(Ui.try_again.text()).assertIsDisplayed()
         history()
         inChat(Ui.try_again.text()).performClick()
-        until("loaded") { Core.live?.transcriptError("s1") == null && Core.live?.loadingTranscript("s1") == false }
+        until("loaded") { Kernel.running?.postsTrouble("s1") == null && Kernel.running?.fetchingPosts("s1") == false }
         waitForIdle()
         inChat(Ui.empty_conversation.text()).assertIsDisplayed()
     }
@@ -220,11 +220,11 @@ class ChatTest {
         up()
         type("One more thing")
         inPane(Ui.send.text()).performClick()
-        until("on its way") { Core.live?.sending("s1") == true }
+        until("on its way") { Kernel.running?.delivering("s1") == true }
         waitForIdle()
         inChat(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.sending), substring = true).assertIsDisplayed()
         hold.countDown()
-        until("queued") { Core.live?.transcript("s1")?.any { it is Item.User && it.queued } == true }
+        until("queued") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.linedUp } == true }
         waitForIdle()
         inChat(Ui.queued_label.text(), substring = true).assertIsDisplayed()
         render("chat-queued")
@@ -236,7 +236,7 @@ class ChatTest {
         val term = JSONObject().put("ref", "t").put("computerCols", 0).put("handsetCols", 0)
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices"); put("upcoming", q); put("waitingCount", 1); put("upcomingEdit", true); put("tty", term) }))
         up()
-        until("queued") { Core.live?.transcript("s1")?.any { it is Item.User && it.queueId == "q:1" } == true }
+        until("queued") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.queueId == "q:1" } == true }
         waitForIdle()
         val heldNow = JSONArray().put(JSONObject().put("ref", "h1").put("content", "And the docs").put("moment", 1L).put("openForChange", true))
         d.ok("POST", "/api/chats/s1/upcoming/q:1/reopen", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("parked", heldNow); put("upcomingEdit", true) }).put("parkedRef", "h1").put("content", "And the docs"))
@@ -246,7 +246,7 @@ class ChatTest {
         onNode(hasText(Ui.waiting_edit.text())).performMouseInput { click() }
         waitForIdle()
         until("taken out") { d.count("POST", "/api/chats/s1/upcoming/q:1/reopen") == 1 }
-        until("it says it's being edited") { Core.live?.transcript("s1")?.any { it is Item.User && it.editing } == true }
+        until("it says it's being edited") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.editing } == true }
         waitForIdle()
         inChat(Ui.waiting_editing_label.text(), substring = true).assertIsDisplayed()
         d.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("upcomingEdit", true) }))
@@ -286,7 +286,7 @@ class ChatTest {
         up()
         type("Keep these words")
         press(Key.Enter)
-        until("refused") { d.count("POST", prompt) == 1 && Core.live?.sending("s1") == false }
+        until("refused") { d.count("POST", prompt) == 1 && Kernel.running?.delivering("s1") == false }
         until("given back") { runCatching { onNode(hasTestTag(BOX_TAG) and hasText("Keep these words")).assertExists() }.isSuccess }
         assertEquals("That didn't go", shell.toast)
     }
@@ -324,7 +324,7 @@ class ChatTest {
         type("words")
         press(Key.DirectionDown)
         press(Key.DirectionUp)
-        assertEquals("s1", shell.chosen(Core.activeId.orEmpty()))
+        assertEquals("s1", shell.chosen(Kernel.activeId.orEmpty()))
         inPane(name).assertIsDisplayed()
     }
 
@@ -400,13 +400,13 @@ class ChatTest {
         up()
         inChat("Reply number 120", substring = true).assertIsDisplayed()
         d.push(msg("permit.opened") { put("permit", question("q9")) })
-        until("it arrived") { Core.live?.transcript("s1")?.any { it is Item.Approval && it.approvalId == "q9" } == true }
+        until("it arrived") { Kernel.running?.posts("s1")?.any { it is Post.Permit && it.permitId == "q9" } == true }
         waitUntil("at its buttons", 10_000) { runCatching { inChat(DesktopStrings.text(Str.send_answer)).assertIsDisplayed() }.isSuccess }
         inChat("Prompt number 1").assertDoesNotExist()
         inChat(Ui.jump_latest.text()).assertDoesNotExist()
         d.push(msg("permit.settled") { put("ref", "q9").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
         d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
-        until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
+        until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r121" } == true }
         waitUntil("followed", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
         inChat(Ui.jump_latest.text()).assertDoesNotExist()
     }
@@ -431,7 +431,7 @@ class ChatTest {
         up()
         inChat("Gone soon").assertIsDisplayed()
         d.push(msg("chat.gone") { put("ref", "s1") })
-        until("it gone") { Core.live?.session("s1") == null }
+        until("it gone") { Kernel.running?.chat("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
         onNode(hasTestTag(CHAT_TAG)).assertDoesNotExist()
@@ -455,12 +455,12 @@ class ChatTest {
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 2 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 2 }
         waitForIdle()
         onNode(hasText(Ui.history.text())).performClick()
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
+        until("its history") { Kernel.running?.fetchingPosts("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
         inChat("What was said").assertIsDisplayed()
         inChat("And its answer").assertIsDisplayed()
@@ -483,7 +483,7 @@ class ChatTest {
         type("half a thought")
         inPane(Ui.desk_pane_phone_only.text()).assertExists()
         d.push(msg("chat.changed") { put("chat", ended("s1", name)) })
-        until("it ended") { Core.live?.session("s1")?.phase == com.prudnikweb.hypernova.data.Phase.Ended }
+        until("it ended") { Kernel.running?.chat("s1")?.stage == com.prudnikweb.hypernova.data.ChatStage.Over }
         waitForIdle()
         inChat("Still reading this").assertIsDisplayed()
         onNode(hasTestTag(BOX_TAG) and hasText("half a thought")).assertExists()
@@ -575,7 +575,7 @@ class ChatTest {
         up()
         inChat("Reply number 120", substring = true).assertIsDisplayed()
         d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
-        until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
+        until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r121" } == true }
         waitUntil("followed", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
     }
 
@@ -586,7 +586,7 @@ class ChatTest {
         waitForIdle()
         inChat("Reply number 120", substring = true).assertDoesNotExist()
         d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
-        until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
+        until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r121" } == true }
         waitForIdle()
         inChat("The newest words").assertDoesNotExist()
         inChat(Ui.jump_latest.text()).assertIsDisplayed()
@@ -613,7 +613,7 @@ class ChatTest {
         box().performTextInput("carry on")
         press(Key.Enter)
         until("the prompt") { d.count("POST", prompt) == 1 }
-        until("it's in the chat") { Core.live?.transcript("s1")?.any { it is Item.User && it.text == "carry on" } == true }
+        until("it's in the chat") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.content == "carry on" } == true }
         waitForIdle()
         assertEquals(top, inChat(words).getUnclippedBoundsInRoot().top)
         inChat(Ui.jump_latest.text()).assertIsDisplayed()
@@ -709,10 +709,10 @@ class ChatTest {
         up()
         type("keep me")
         press(Key.Escape)
-        assertEquals("s1", shell.chosen(Core.activeId.orEmpty()))
+        assertEquals("s1", shell.chosen(Kernel.activeId.orEmpty()))
         onRoot().performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
-        assertEquals(null, shell.chosen(Core.activeId.orEmpty()))
+        assertEquals(null, shell.chosen(Kernel.activeId.orEmpty()))
     }
 
     // ─── Settings ───
@@ -737,7 +737,7 @@ class ChatTest {
             json(200, JSONObject().put("posts", JSONArray(all.takeLast(limit))))
         }
         up()
-        until("more to load") { Core.live?.hasEarlier("s1") == true }
+        until("more to load") { Kernel.running?.hasOlder("s1") == true }
         waitForIdle()
         repeat(40) {
             onNode(hasTestTag(CHAT_TAG)).performMouseInput { moveTo(center); scroll(-30f) }
@@ -746,7 +746,7 @@ class ChatTest {
         inChat(DesktopStrings.text(Str.earlier_show)).assertIsDisplayed()
         inChat("Prompt number 401", substring = true).assertExists()
         inChat(DesktopStrings.text(Str.earlier_show)).performClick()
-        until("the earlier ones") { (Core.live?.transcript("s1")?.size ?: 0) > 200 }
+        until("the earlier ones") { (Kernel.running?.posts("s1")?.size ?: 0) > 200 }
         waitForIdle()
         inChat("Prompt number 401", substring = true).assertExists()
     }
@@ -785,7 +785,7 @@ class ChatTest {
             press(Key.Enter)
             until("sent") { d.count("POST", prompt) == 1 }
             d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r2", "PLANTEDREPLY $secret")) })
-            until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r2" } == true }
+            until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r2" } == true }
             waitForIdle()
             logger.flush()
             val log = root.walkTopDown().filter { it.isFile }.joinToString("\n") { it.readText() }

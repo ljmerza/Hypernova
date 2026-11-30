@@ -46,16 +46,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.data.ChatRepo
+import com.prudnikweb.hypernova.data.ChatCalls
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Todo
-import com.prudnikweb.hypernova.data.TodoStatus
+import com.prudnikweb.hypernova.data.Task
+import com.prudnikweb.hypernova.data.TaskStatus
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
@@ -74,12 +74,12 @@ private const val TODO_SETTLE_MS = 300L
 @Composable
 internal fun rememberTodos(
     sessionId: String,
-    items: List<Item>,
-    load: suspend (String) -> Result<List<Todo>> = ChatRepo::todos,
-): List<Todo> {
+    items: List<Post>,
+    load: suspend (String) -> Result<List<Task>> = ChatCalls::tasks,
+): List<Task> {
     // The to-do rows as they stand: a new list with the same rows in the same states is equal, so it asks nothing.
-    val rows = items.mapNotNull { item -> (item as? Item.Tool)?.takeIf { it.verb in todoVerbs }?.let { it.key to it.running } }
-    var loaded by remember(sessionId) { mutableStateOf(emptyList<Todo>()) }
+    val rows = items.mapNotNull { item -> (item as? Post.Call)?.takeIf { it.action in todoVerbs }?.let { it.rowId to it.inFlight } }
+    var loaded by remember(sessionId) { mutableStateOf(emptyList<Task>()) }
     val started = remember(sessionId) { booleanArrayOf(false) }
     val currentLoad by rememberUpdatedState(load)
     LaunchedEffect(sessionId, rows) {
@@ -87,21 +87,21 @@ internal fun rememberTodos(
         started[0] = true
         currentLoad(sessionId).onSuccess { loaded = it }
     }
-    return if (loaded.all { it.status == TodoStatus.Done }) emptyList() else loaded
+    return if (loaded.all { it.standing == TaskStatus.Finished }) emptyList() else loaded
 }
 
 // ─── The rows ───────────────────────────────────────────────────────────────
 
 /** The current item: the first Active one, else the first Pending one; -1 for none. */
-private fun currentTodo(todos: List<Todo>): Int {
-    val active = todos.indexOfFirst { it.status == TodoStatus.Active }
-    return if (active >= 0) active else todos.indexOfFirst { it.status == TodoStatus.Pending }
+private fun currentTodo(todos: List<Task>): Int {
+    val active = todos.indexOfFirst { it.standing == TaskStatus.Ongoing }
+    return if (active >= 0) active else todos.indexOfFirst { it.standing == TaskStatus.Awaiting }
 }
 
 /** One row per to-do, keyed apart from the status bar's other rows. */
-internal fun LazyListScope.todoRows(todos: List<Todo>) {
+internal fun LazyListScope.todoRows(todos: List<Task>) {
     val current = currentTodo(todos)
-    itemsIndexed(todos, key = { _, todo -> "todo:" + todo.id }) { index, todo ->
+    itemsIndexed(todos, key = { _, todo -> "todo:" + todo.ref }) { index, todo ->
         TodoLine(todo, index == current)
     }
 }
@@ -111,13 +111,13 @@ private val rowShape = RoundedCornerShape(6.dp)
 private const val WASH_ALPHA = 0.10f
 
 @Composable
-private fun TodoLine(todo: Todo, current: Boolean) {
-    val done = todo.status == TodoStatus.Done
-    val words = if (!done && current) todo.active ?: todo.text else todo.text
+private fun TodoLine(todo: Task, current: Boolean) {
+    val done = todo.standing == TaskStatus.Finished
+    val words = if (!done && current) todo.ongoing ?: todo.content else todo.content
     val description = when {
-        done -> stringResource(Str.chat_todo_done) + ": " + todo.text
+        done -> stringResource(Str.chat_todo_done) + ": " + todo.content
         current -> stringResource(Str.chat_todo_now) + ": " + words
-        else -> todo.text
+        else -> todo.content
     }
     val lineHeight = with(LocalDensity.current) { Type.small.lineHeight.toDp() }
     Row(
@@ -168,7 +168,7 @@ private val checklistMaxHeight = 24.dp * 5 + 2.dp * 4 + 8.dp
 
 /** The to-do list on its own: about five rows tall, keeping its current item in view. */
 @Composable
-internal fun TodoChecklist(todos: List<Todo>, modifier: Modifier = Modifier) {
+internal fun TodoChecklist(todos: List<Task>, modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
     val current = currentTodo(todos)
     LaunchedEffect(current) {

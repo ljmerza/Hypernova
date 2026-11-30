@@ -28,14 +28,14 @@ import com.prudnikweb.hypernova.ui.components.GlyphFigure
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.data.ModelCatalog
-import com.prudnikweb.hypernova.data.ModelList
-import com.prudnikweb.hypernova.data.ModelOption
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.ModelWeeks
+import com.prudnikweb.hypernova.data.LlmCatalog
+import com.prudnikweb.hypernova.data.LlmList
+import com.prudnikweb.hypernova.data.LlmChoice
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.LlmWeeks
 import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Provider
+import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.components.TagChip
@@ -58,36 +58,36 @@ private val PICKER_TALL = 640.dp
 private sealed interface PickerEntry {
     val key: String
 
-    class ProviderHead(val provider: Provider) : PickerEntry {
-        override val key = "p:${provider.id}"
+    class ProviderHead(val provider: BackendInfo) : PickerEntry {
+        override val key = "p:${provider.ref}"
     }
 
-    class GroupHead(val provider: Provider, val part: ModelCatalog.Part, val count: Int) : PickerEntry {
-        override val key = "g:${provider.id}:${part.name}"
+    class GroupHead(val provider: BackendInfo, val part: LlmCatalog.Shelf, val count: Int) : PickerEntry {
+        override val key = "g:${provider.ref}:${part.name}"
     }
 
     class OptionEntry(
-        val provider: Provider,
-        val option: ModelOption,
-        val all: List<ModelOption>,
+        val provider: BackendInfo,
+        val option: LlmChoice,
+        val all: List<LlmChoice>,
         val chosen: Boolean,
         override val key: String,
     ) : PickerEntry
 
-    class LoadingEntry(val provider: Provider) : PickerEntry {
-        override val key = "l:${provider.id}"
+    class LoadingEntry(val provider: BackendInfo) : PickerEntry {
+        override val key = "l:${provider.ref}"
     }
 
-    class PartialEntry(val provider: Provider) : PickerEntry {
-        override val key = "e:${provider.id}"
+    class PartialEntry(val provider: BackendInfo) : PickerEntry {
+        override val key = "e:${provider.ref}"
     }
 }
 
 /** The picker's list, provider by provider, as section 1 lays it out. */
 private fun pickerEntries(
-    providers: List<Provider>,
-    offers: List<List<ModelOption>>,
-    lists: List<ModelList>?,
+    providers: List<BackendInfo>,
+    offers: List<List<LlmChoice>>,
+    lists: List<LlmList>?,
     loading: Boolean,
     query: String,
     providerId: String?,
@@ -98,25 +98,25 @@ private fun pickerEntries(
     val used = HashMap<String, Int>()
     providers.forEachIndexed { i, p ->
         val all = offers[i]
-        val shown = if (searching) ModelCatalog.search(all, query) else all
+        val shown = if (searching) LlmCatalog.seek(all, query) else all
         if (searching && shown.isEmpty()) return@forEachIndexed
         out += PickerEntry.ProviderHead(p)
-        val parts = ModelCatalog.parts(shown, p.builtIn)
+        val parts = LlmCatalog.shelves(shown, p.shipped)
         for ((part, options) in parts) {
-            val headed = part != ModelCatalog.Part.Current && !(part == ModelCatalog.Part.Own && parts.size == 1)
+            val headed = part != LlmCatalog.Shelf.Latest && !(part == LlmCatalog.Shelf.Mine && parts.size == 1)
             if (headed) out += PickerEntry.GroupHead(p, part, options.size)
             for (o in options) {
-                val base = "o:${p.id}:${part.name}:${o.value ?: "\u0000default"}"
+                val base = "o:${p.ref}:${part.name}:${o.setTo ?: "\u0000default"}"
                 val n = used[base] ?: 0
                 used[base] = n + 1
-                val chosen = p.id == providerId && o.value == model
+                val chosen = p.ref == providerId && o.setTo == model
                 out += PickerEntry.OptionEntry(p, o, all, chosen, "$base:$n")
             }
         }
         if (!searching) {
-            val list = lists?.firstOrNull { it.providerId == p.id }
-            if (!p.builtIn && loading && list == null) out += PickerEntry.LoadingEntry(p)
-            else if (list?.error != null) out += PickerEntry.PartialEntry(p)
+            val list = lists?.firstOrNull { it.backendId == p.ref }
+            if (!p.shipped && loading && list == null) out += PickerEntry.LoadingEntry(p)
+            else if (list?.trouble != null) out += PickerEntry.PartialEntry(p)
         }
     }
     return out
@@ -140,14 +140,14 @@ private fun openingIndex(entries: List<PickerEntry>): Int {
 
 @Composable
 internal fun ModelPicker(
-    providers: List<Provider>,
-    lists: List<ModelList>?,
+    providers: List<BackendInfo>,
+    lists: List<LlmList>?,
     loading: Boolean,
     providerId: String?,
     model: String?,
-    weeks: List<ModelWeek>,
+    weeks: List<LlmWeek>,
     now: Long,
-    providerTrail: @Composable (Provider) -> Pair<String, Boolean>?,
+    providerTrail: @Composable (BackendInfo) -> Pair<String, Boolean>?,
     onPick: (String, String?) -> Unit,
     onDismiss: () -> Unit,
     top: (@Composable () -> Unit)? = null,
@@ -155,7 +155,7 @@ internal fun ModelPicker(
 ) {
     val title = stringResource(Str.model)
     val offers = remember(providers, lists, forNewSession) {
-        providers.map { if (forNewSession) ModelCatalog.forNewSession(it, lists) else ModelCatalog.of(it, lists) }
+        providers.map { if (forNewSession) LlmCatalog.forNewSession(it, lists) else LlmCatalog.forBackend(it, lists) }
     }
     val total = offers.sumOf { it.size }
     val long = total > PICKER_MANY
@@ -220,7 +220,7 @@ internal fun ModelPicker(
 }
 
 @Composable
-private fun ProviderHeading(p: Provider, providerTrail: @Composable (Provider) -> Pair<String, Boolean>?) {
+private fun ProviderHeading(p: BackendInfo, providerTrail: @Composable (BackendInfo) -> Pair<String, Boolean>?) {
     val trail = providerTrail(p)
     PartHeader(
         label = p.name,
@@ -231,10 +231,10 @@ private fun ProviderHeading(p: Provider, providerTrail: @Composable (Provider) -
 }
 
 @Composable
-private fun GroupLabel(part: ModelCatalog.Part, count: Int) {
+private fun GroupLabel(part: LlmCatalog.Shelf, count: Int) {
     val label = when (part) {
-        ModelCatalog.Part.Older -> stringResource(Str.ns_earlier)
-        ModelCatalog.Part.Own -> stringResource(Str.ns_own_models)
+        LlmCatalog.Shelf.Earlier -> stringResource(Str.ns_earlier)
+        LlmCatalog.Shelf.Mine -> stringResource(Str.ns_own_models)
         else -> stringResource(Str.ns_all_models)
     }
     Row(
@@ -243,7 +243,7 @@ private fun GroupLabel(part: ModelCatalog.Part, count: Int) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HText(consoleCase(label), Modifier.weight(1f, fill = false), style = Type.label, color = HN.inkDim)
-        if (part == ModelCatalog.Part.Catalogue) {
+        if (part == LlmCatalog.Shelf.Everyone) {
             HText(pluralStringResource(Plural.ns_models_count, count, count), style = Type.label, color = HN.inkGhost)
         }
     }
@@ -254,26 +254,26 @@ private class OfferFacts(
     val tag: String?,
     val under: String?,
     val underIsId: Boolean,
-    val week: ModelWeek?,
+    val week: LlmWeek?,
     val context: String?,
     val price: String?,
 )
 
 @Composable
-private fun rowFacts(e: PickerEntry.OptionEntry, weeks: List<ModelWeek>): OfferFacts {
+private fun rowFacts(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>): OfferFacts {
     val o = e.option
-    val runs = if (o.value == null) ModelCatalog.shown(o, e.all).takeIf { it != o.name } else null
-    val tag = if (o.value == null) runs else o.slot?.uppercase()
-    val under = o.description ?: o.model?.takeIf { it != o.name }
-    val price = o.price?.let {
-        if (ModelCatalog.free(it)) stringResource(Str.ns_free) else "${ModelCatalog.dollars(it.input)} / ${ModelCatalog.dollars(it.output)}"
+    val runs = if (o.setTo == null) LlmCatalog.caption(o, e.all).takeIf { it != o.name } else null
+    val tag = if (o.setTo == null) runs else o.seat?.uppercase()
+    val under = o.about ?: o.llm?.takeIf { it != o.name }
+    val price = o.cost?.let {
+        if (LlmCatalog.noCost(it)) stringResource(Str.ns_free) else "${LlmCatalog.priceText(it.promptRate)} / ${LlmCatalog.priceText(it.replyRate)}"
     }
     return OfferFacts(
         tag = tag,
         under = under,
-        underIsId = o.description == null && under != null,
-        week = if (e.provider.builtIn) ModelCatalog.week(o, weeks) else null,
-        context = o.context?.let { ModelCatalog.contextText(it) },
+        underIsId = o.about == null && under != null,
+        week = if (e.provider.shipped) LlmCatalog.sevenDayFor(o, weeks) else null,
+        context = o.windowTokens?.let { LlmCatalog.windowText(it) },
         price = price,
     )
 }
@@ -283,23 +283,23 @@ private fun rowSaid(e: PickerEntry.OptionEntry, f: OfferFacts, words: Strings): 
     val o = e.option
     val parts = ArrayList<String>()
     parts += words.getString(Str.ns_row_said, o.name)
-    if (o.value == null && f.tag != null) parts += words.getString(Str.ns_runs_said, f.tag)
-    o.description?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += if (it.endsWith(".")) it else "$it." }
+    if (o.setTo == null && f.tag != null) parts += words.getString(Str.ns_runs_said, f.tag)
+    o.about?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += if (it.endsWith(".")) it else "$it." }
     f.context?.let { parts += words.getString(Str.ns_context_said, it) }
-    o.price?.let {
-        parts += if (ModelCatalog.free(it)) words.getString(Str.ns_free_said)
-        else words.getString(Str.ns_price_said, ModelCatalog.dollars(it.input), ModelCatalog.dollars(it.output))
+    o.cost?.let {
+        parts += if (LlmCatalog.noCost(it)) words.getString(Str.ns_free_said)
+        else words.getString(Str.ns_price_said, LlmCatalog.priceText(it.promptRate), LlmCatalog.priceText(it.replyRate))
     }
-    f.week?.let { parts += words.getString(Str.ns_week_said, (it.pct * 100).roundToInt().coerceIn(0, 100)) }
+    f.week?.let { parts += words.getString(Str.ns_week_said, (it.percentUsed * 100).roundToInt().coerceIn(0, 100)) }
     return parts.joinToString(" ")
 }
 
 @Composable
-private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<ModelWeek>, now: Long, words: Strings, onPick: (String, String?) -> Unit) {
+private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Long, words: Strings, onPick: (String, String?) -> Unit) {
     val f = rowFacts(e, weeks)
     val o = e.option
     PickRow(
-        onClick = { onPick(e.provider.id, o.value) },
+        onClick = { onPick(e.provider.ref, o.setTo) },
         modifier = Modifier.padding(horizontal = 8.dp),
         chosen = e.chosen,
         radio = true,
@@ -320,10 +320,10 @@ private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<ModelWeek>, now: L
             }
             val week = f.week
             if (week != null) {
-                val reset = if (ModelWeeks.trail(week, now) == ModelWeeks.Trail.None) 0L else week.resetsAt ?: 0L
+                val reset = if (LlmWeeks.tail(week, now) == LlmWeeks.Tail.Blank) 0L else week.refillTime ?: 0L
                 UsageMeterCompact(
                     label = stringResource(Str.seven_days),
-                    p = UsageWindow.of(week.pct, reset, now, limited = week.full),
+                    p = UsageWindow.of(week.percentUsed, reset, now, limited = week.whole),
                     modifier = Modifier.padding(top = 4.dp),
                     barWidth = 28.dp,
                 )

@@ -36,9 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.PermissionRules
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
@@ -57,17 +57,17 @@ import com.prudnikweb.hypernova.ui.theme.Type
  * says so on its row. Read from the Mac each time the tab opens. Not for Codex (its sandbox decides).
  */
 @Composable
-internal fun RulesPart(hub: Hub, s: Session) {
-    var rules by remember(s.id) { mutableStateOf<PermissionRules?>(null) }
-    var error by remember(s.id) { mutableStateOf<String?>(null) }
-    var reload by remember(s.id) { mutableIntStateOf(0) }
-    var fold by remember(s.id) { mutableStateOf(RulesFold()) }
-    LaunchedEffect(s.id, reload) {
-        hub.permissionRules(s.id)
+internal fun RulesPart(hub: Station, s: Chat) {
+    var rules by remember(s.ref) { mutableStateOf<PermissionRules?>(null) }
+    var error by remember(s.ref) { mutableStateOf<String?>(null) }
+    var reload by remember(s.ref) { mutableIntStateOf(0) }
+    var fold by remember(s.ref) { mutableStateOf(RulesFold()) }
+    LaunchedEffect(s.ref, reload) {
+        hub.permissionRules(s.ref)
             .onSuccess { rules = it; error = null }
             .onFailure { error = it.message.orEmpty() }
     }
-    val view = rules?.let { rulesView(it, s.cwd) }
+    val view = rules?.let { rulesView(it, s.workFolder) }
     val title = stringResource(Str.rules_seam)
     val said = view?.let { stringResource(Str.rules_said, title, it.counts.deny, it.counts.ask, it.counts.allow) } ?: title
     Seam(

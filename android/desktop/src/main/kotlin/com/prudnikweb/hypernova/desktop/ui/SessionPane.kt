@@ -52,10 +52,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.desktop.CardOffer
 import com.prudnikweb.hypernova.desktop.Shell
@@ -81,7 +81,7 @@ import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import com.prudnikweb.hypernova.ui.session.SessionSheetBody
-import com.prudnikweb.hypernova.data.ChangesRepo
+import com.prudnikweb.hypernova.data.EditsRepo
 import com.prudnikweb.hypernova.ui.session.fileEdits
 import com.prudnikweb.hypernova.ui.session.rememberQuickSend
 import com.prudnikweb.hypernova.ui.session.ChatUsage
@@ -92,7 +92,7 @@ import com.prudnikweb.hypernova.ui.session.rememberSessionUsage
 import com.prudnikweb.hypernova.ui.session.rememberTopBarGit
 import com.prudnikweb.hypernova.ui.session.sheetAgents
 import com.prudnikweb.hypernova.ui.session.stripMore
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.session.ChatStatusBar
 import com.prudnikweb.hypernova.ui.session.linkWord
 import com.prudnikweb.hypernova.ui.session.rememberStatusBar
@@ -109,10 +109,10 @@ internal val PANE_MAX = 800.dp
  * it says so and waits, so an Allow can't move under the pointer onto something nobody picked.
  */
 @Composable
-internal fun SessionPane(hub: Hub, chosen: String?, session: Session?, shell: Shell, stale: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: Shell, stale: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Box(modifier.testTag(PANE_TAG)) {
         when {
-            session != null -> key(session.id) { Details(hub, session, shell, stale, onBack) }
+            session != null -> key(session.ref) { Details(hub, session, shell, stale, onBack) }
             chosen != null -> PaneWords(Ui.desk_pane_gone.text(), Ui.desk_pane_gone_body.text(), onBack)
             else -> PaneWords(Ui.desk_pane_none.text(), null, onBack)
         }
@@ -145,19 +145,19 @@ private fun BackPill(onBack: () -> Unit) {
  * What has ended is the same: opening it only reads it, and only writing in it resumes it, which the box and the note say.
  */
 @Composable
-private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: (() -> Unit)?) {
+private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack: (() -> Unit)?) {
     val following = remember { ChatFollowing() }
     val opener = LocalOpener.current
     val links = remember(opener) { LinkHandler(opener) }
     val box = remember { FocusRequester() }
-    val status = rememberStatusBar(hub, s, hub.transcript(s.id), hub.sending(s.id), away = if (hub.link.state == LinkState.Connected) null else linkWord(hub.link.state, hub.link.problem))
-    val items = hub.transcript(s.id)
+    val status = rememberStatusBar(hub, s, hub.posts(s.ref), hub.delivering(s.ref), away = if (hub.reach.condition == ReachState.Open) null else linkWord(hub.reach.condition, hub.reach.issue))
+    val items = hub.posts(s.ref)
     val tail = chatListRows(items).tailKey
-    val linked = hub.link.state == LinkState.Connected
+    val linked = hub.reach.condition == ReachState.Open
     // Asked again as the transcript settles, and when the session's model changes, as on the phone.
-    val usage = rememberSessionUsage(s.id, "$tail|${chatWorking(hub, s, items)}|${s.model}")
+    val usage = rememberSessionUsage(s.ref, "$tail|${chatWorking(hub, s, items)}|${s.llm}")
     val edits = remember(items) { fileEdits(items) }
-    val git = rememberTopBarGit(s, edits, linked) { ChangesRepo.load(it) }
+    val git = rememberTopBarGit(s, edits, linked) { EditsRepo.fetch(it) }
     var sheet by ChatKeys.sheetAt
     var modelOpen by remember { mutableStateOf(false) }
     // Escape puts the sheet away before it goes on to the window's keys, and the window's keys open it (SessionsScreen).
@@ -173,7 +173,7 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
             sheet = null
         }
     }
-    val quick = rememberQuickSend(hub, s.id, onBusy = shell::say)
+    val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
     CompositionLocalProvider(LocalUriHandler provides links) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val askMax = maxHeight * ASK_SHARE
@@ -193,7 +193,7 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
                 PaneAsk(hub, s, shell, askMax, card.heightIn(max = rest.coerceAtLeast(0.dp)))
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatUsage(
-                    hub, s, usage, agentsAtWork(s, sheetAgents(hub.agents(s.id))), git, onCompact = { quick("/compact") },
+                    hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
                     onOpen = { sheet = SheetAt.Overview }, onAgents = { sheet = SheetAt.Agents }, onBlocked = { sheet = SheetAt.Blocked },
                     more = stripMore(s), modifier = Modifier.widthIn(max = PANE_MAX).fillMaxWidth(),
                 )
@@ -234,7 +234,7 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
             LinkAsk(
                 links, shell::say,
                 browse = { url, done ->
-                    Core.scope.launch {
+                    Kernel.jobs.launch {
                         val opened = withContext(Dispatchers.IO) { shell.desk.browse(url) }
                         done(opened)
                     }
@@ -247,17 +247,17 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
 
 /** Its project and short id, its name, what it's doing, its state, and what it asks, in full, with Deny and Allow. */
 @Composable
-private fun PaneAsk(hub: Hub, s: Session, shell: Shell, askMax: Dp, modifier: Modifier = Modifier) {
-    val ask = hub.approval(s.id)
+private fun PaneAsk(hub: Station, s: Chat, shell: Shell, askMax: Dp, modifier: Modifier = Modifier) {
+    val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
-    val needs = s.state == SessionState.NeedsYou
-    val block = s.activeBlock(hub.account, hub.providers, System.currentTimeMillis())
+    val needs = s.condition == ChatState.YourTurn
+    val block = s.stopNow(hub.identity, hub.backends, System.currentTimeMillis())
     GlassCard(modifier, edge = if (needs) HN.amber else null) {
         Column(Modifier.padding(16.dp)) {
             Seam(
-                s.project, activity = if (needs) Activity.Alert else if (s.busy) Activity.Live else Activity.Rest,
+                s.workspace, activity = if (needs) Activity.Alert else if (s.occupied) Activity.Live else Activity.Rest,
                 color = if (needs) HN.amber else HN.inkMuted,
-                trailContent = { HText(s.hex, style = Type.monoSmall, color = HN.inkDim, maxLines = 1) },
+                trailContent = { HText(s.tag, style = Type.monoSmall, color = HN.inkDim, maxLines = 1) },
             )
             Spacer(Modifier.height(8.dp))
             HText(s.name, Modifier.semantics { heading() }, style = Type.heading)
@@ -278,7 +278,7 @@ private fun PaneAsk(hub: Hub, s: Session, shell: Shell, askMax: Dp, modifier: Mo
                                 Spacer(Modifier.height(6.dp))
                                 HText(Ui.desk_reply_below.text(), style = Type.small, color = HN.amber)
                             }
-                            needs -> HText(s.activity, style = Type.monoSmall, color = HN.amber)
+                            needs -> HText(s.busyWith, style = Type.monoSmall, color = HN.amber)
                             else -> HText(doingLine(s), style = Type.monoSmall, color = HN.inkMuted)
                         }
                     }
@@ -291,15 +291,15 @@ private fun PaneAsk(hub: Hub, s: Session, shell: Shell, askMax: Dp, modifier: Mo
                     )
                 }
             }
-            ask?.takeIf { it.agentId != null }?.agentLabel?.let { agent ->
+            ask?.takeIf { it.workerRef != null }?.workerCaption?.let { agent ->
                 Spacer(Modifier.height(4.dp))
                 HText(Ui.desk_from_agent.format(agent), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
             }
-            (hub.waitingAsks(s.id).size - 1).takeIf { it > 0 }?.let { more ->
+            (hub.waitingAsks(s.ref).size - 1).takeIf { it > 0 }?.let { more ->
                 Spacer(Modifier.height(4.dp))
                 HText(Ui.desk_more_asks.format(more), style = Type.small, color = HN.inkDim)
             }
-            block?.text?.takeIf { it.isNotBlank() }?.let { why ->
+            block?.content?.takeIf { it.isNotBlank() }?.let { why ->
                 Spacer(Modifier.height(6.dp))
                 HText(why, style = Type.small, color = HN.inkMuted)
             }
@@ -308,7 +308,7 @@ private fun PaneAsk(hub: Hub, s: Session, shell: Shell, askMax: Dp, modifier: Mo
                 Box(Modifier.weight(1f)) { StateChip(s, block) }
                 if (offer is CardOffer.Whole || offer is CardOffer.NotWhole) {
                     Spacer(Modifier.width(8.dp))
-                    PaneAskPills(hub, s.id, offer, shell)
+                    PaneAskPills(hub, s.ref, offer, shell)
                 }
             }
         }
@@ -317,7 +317,7 @@ private fun PaneAsk(hub: Hub, s: Session, shell: Shell, askMax: Dp, modifier: Mo
 
 /** Where it runs and for how long. The times go on by themselves, so this reads the clock each second. */
 @Composable
-private fun Facts(s: Session, modifier: Modifier = Modifier) {
+private fun Facts(s: Chat, modifier: Modifier = Modifier) {
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
@@ -378,7 +378,7 @@ private fun NotWholeCommand(offer: CardOffer.NotWhole) {
  * "Denying…" in their place; one that didn't get through brings them back, and says so on the card and in the toast.
  */
 @Composable
-private fun PaneAskPills(hub: Hub, sessionId: String, offer: CardOffer, shell: Shell) {
+private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shell: Shell) {
     var going by remember(offer.id) { mutableStateOf<Boolean?>(null) }
     var failed by remember(offer.id) { mutableStateOf(false) }
     var askingAlways by remember(offer.id) { mutableStateOf(false) }
@@ -387,7 +387,7 @@ private fun PaneAskPills(hub: Hub, sessionId: String, offer: CardOffer, shell: S
         if (going != null) return
         going = allow
         failed = false
-        Core.scope.launch {
+        Kernel.jobs.launch {
             val ok = runCatching { answer() }.getOrDefault(false)
             // Answered: the card goes with the hub's next word on it, and these stay until then.
             if (!ok) {

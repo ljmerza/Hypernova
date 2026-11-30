@@ -20,11 +20,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.data.ChatRepo
+import com.prudnikweb.hypernova.data.ChatCalls
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.LocalToast
@@ -33,7 +33,7 @@ import com.prudnikweb.hypernova.ui.message.MessageAction
 import com.prudnikweb.hypernova.ui.message.MessageActionsBody
 import com.prudnikweb.hypernova.ui.message.MessageLook
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Rewound
+import com.prudnikweb.hypernova.data.WentBack
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -55,7 +55,7 @@ enum class RewindRunning { No, Working, Waiting }
  * owner's messages and [replies] replies; [running] what it stops; [terminalCloses] the session's terminal or job
  * closes; [stays] the old session stays beside the new one.
  */
-data class RewindAsk(
+data class BacktrackAsk(
     val sessionId: String, val yours: Int, val replies: Int,
     val running: RewindRunning = RewindRunning.No, val terminalCloses: Boolean = false, val stays: Boolean = false,
 )
@@ -82,16 +82,16 @@ private object ActionId {
 
 @Composable
 internal fun MessageMenu(
-    hub: Hub,
-    item: Item,
-    rewind: RewindAsk?,
+    hub: Station,
+    item: Post,
+    rewind: BacktrackAsk?,
     onQuote: (String) -> Unit,
-    onRewound: (Rewound) -> Unit,
+    onRewound: (WentBack) -> Unit,
     onDismiss: () -> Unit,
     sessionId: String? = null,
     onWaitingEdit: (WaitingEdit) -> Unit = {},
 ) {
-    if (item is Item.User && item.changeable) {
+    if (item is Post.Mine && item.changeable) {
         WaitingMenu(hub, item, onDismiss, sessionId, onWaitingEdit)
         return
     }
@@ -101,7 +101,7 @@ internal fun MessageMenu(
         LaunchedEffect(item) { dismiss() }
         return
     }
-    var page by remember(item.key) { mutableStateOf(MenuPage.Actions) }
+    var page by remember(item.rowId) { mutableStateOf(MenuPage.Actions) }
     when (page) {
         MenuPage.Actions -> ActionsPage(hub, item, words, rewind, sessionId, onQuote, onDismiss) { page = it }
         MenuPage.Select -> SelectPage(item, words, onDismiss)
@@ -136,10 +136,10 @@ private fun menuLook(): MessageLook {
 
 @Composable
 private fun ActionsPage(
-    hub: Hub,
-    item: Item,
+    hub: Station,
+    item: Post,
     words: String,
-    rewind: RewindAsk?,
+    rewind: BacktrackAsk?,
     sessionId: String?,
     onQuote: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -150,16 +150,16 @@ private fun ActionsPage(
     val haptics = rememberHaptics()
     val toast = LocalToast.current
     val clock = rememberChatClock()
-    val openedAt = remember(item.key) { System.currentTimeMillis() }
+    val openedAt = remember(item.rowId) { System.currentTimeMillis() }
 
     val author = when {
-        item is Item.User -> stringResource(Str.you)
-        sessionId?.let { hub.session(it) }?.codex == true -> stringResource(Str.cx_agent_codex)
+        item is Post.Mine -> stringResource(Str.you)
+        sessionId?.let { hub.chat(it) }?.codex == true -> stringResource(Str.cx_agent_codex)
         else -> stringResource(Str.claude)
     }
-    val time = sessionId?.let { hub.chatTimes(it).at(item.key) }?.let { clock.exact(strings, it, openedAt) }
+    val time = sessionId?.let { hub.chatTimes(it).at(item.rowId) }?.let { clock.exact(strings, it, openedAt) }
     val preview = remember(item) {
-        if (item is Item.Assistant) plainWords(words).ifEmpty { words } else words
+        if (item is Post.Reply) plainWords(words).ifEmpty { words } else words
     }
 
     val actions = buildList {
@@ -202,13 +202,13 @@ private fun ActionsPage(
 }
 
 @Composable
-private fun SelectPage(item: Item, words: String, onDismiss: () -> Unit) {
+private fun SelectPage(item: Post, words: String, onDismiss: () -> Unit) {
     ChatSheet(title = stringResource(Str.chat_select), onDismiss = onDismiss) {
         HText(stringResource(Str.chat_select_hint), style = Type.small, color = HN.inkDim)
         Spacer(Modifier.height(12.dp))
         SelectionContainer {
-            if (item is Item.Assistant) {
-                Markdown(words, color = HN.ink, streaming = item.streaming)
+            if (item is Post.Reply) {
+                Markdown(words, color = HN.ink, streaming = item.stillComing)
             } else {
                 HText(words, style = Type.body, color = HN.ink)
             }
@@ -221,22 +221,22 @@ private fun SelectPage(item: Item, words: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun RewindPage(item: Item, ask: RewindAsk, onRewound: (Rewound) -> Unit, onDismiss: () -> Unit) {
+private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> Unit, onDismiss: () -> Unit) {
     val scope = LocalAppScope.current
     val toast = LocalToast.current
     val dismiss by rememberUpdatedState(onDismiss)
     val rewound by rememberUpdatedState(onRewound)
-    var running by remember(item.key) { mutableStateOf(false) }
+    var running by remember(item.rowId) { mutableStateOf(false) }
     val close = { if (!running) dismiss() }
 
     val go = go@{
         if (running) return@go
         running = true
         val sessionId = ask.sessionId
-        val eventId = item.key
+        val eventId = item.rowId
         scope.launch {
             val answer = try {
-                ChatRepo.rewind(sessionId, eventId)
+                ChatCalls.backtrack(sessionId, eventId)
             } catch (e: CancellationException) {
                 running = false
                 throw e

@@ -23,8 +23,8 @@ class ItemsAgentsTest {
         val b = board(listOf(a1, a2, child))
         val rows = build(listOf(tool("ev1", "Agent", toolUseId = "call1"), tool("ev2", "Task")), board = b)
         assertEquals(listOf("ev1", "ev2"), keys(rows))
-        assertEquals(Item.AgentCard("ev1", a1.view(false), b.nested("a1", emptySet())), rows[0])
-        assertEquals(Item.AgentCard("ev2", a2.view(false), b.nested("a2", emptySet())), rows[1])
+        assertEquals(Post.WorkerCard("ev1", a1.shown(false), b.under("a1", emptySet())), rows[0])
+        assertEquals(Post.WorkerCard("ev2", a2.shown(false), b.under("a2", emptySet())), rows[1])
     }
 
     @Test fun workflowCards() {
@@ -33,8 +33,8 @@ class ItemsAgentsTest {
         val b = board(listOf(agent("x", workflowId = "w1")), listOf(w1, w2))
         val rows = build(listOf(tool("ev1", "Workflow", toolUseId = "call1"), tool("ev2", "Workflow")), board = b)
         assertEquals(listOf("ev1", "ev2"), keys(rows))
-        assertEquals(Item.WorkflowCard("ev1", b.workflowView(w1, emptySet())), rows[0])
-        assertEquals(Item.WorkflowCard("ev2", b.workflowView(w2, emptySet())), rows[1])
+        assertEquals(Post.PipelineCard("ev1", b.pipelineView(w1, emptySet())), rows[0])
+        assertEquals(Post.PipelineCard("ev2", b.pipelineView(w2, emptySet())), rows[1])
     }
 
     @Test fun unknownCallStaysToolRow() {
@@ -48,15 +48,15 @@ class ItemsAgentsTest {
             ),
             board = b,
         )
-        assertTrue(rows.subList(0, 4).all { it is Item.Tool })
-        assertEquals("do it", (rows[0] as Item.Tool).target)
+        assertTrue(rows.subList(0, 4).all { it is Post.Call })
+        assertEquals("do it", (rows[0] as Post.Call).aim)
         // a1 and w1 weren't placed: they show in group 2 (a1 has a call id, so no wait)
         assertEquals(listOf("e1", "e2", "e3", "e4", "agent:a1", "workflow:w1"), keys(rows))
     }
 
     @Test fun emptyBoardMakesNoCards() {
         val rows = build(listOf(tool("e1", "Agent", toolUseId = "call1")))
-        assertTrue(rows.single() is Item.Tool)
+        assertTrue(rows.single() is Post.Call)
     }
 
     @Test fun askingAgents() {
@@ -70,9 +70,9 @@ class ItemsAgentsTest {
             "p3" to approval("p3", agentId = "c1"),
             "p4" to approval("p4", agentId = "c1", sessionId = "other"),
         )
-        val rows = build(listOf(tool("ev1", "Agent", toolUseId = "call1")), approvals = approvals, answered = mapOf("p3" to Resolution.Denied), board = b)
+        val rows = build(listOf(tool("ev1", "Agent", toolUseId = "call1")), approvals = approvals, answered = mapOf("p3" to Settlement.Refused), board = b)
         val asking = setOf("a1", "c2")
-        assertEquals(Item.AgentCard("ev1", a1.view(true), b.nested("a1", asking)), rows[0])
+        assertEquals(Post.WorkerCard("ev1", a1.shown(true), b.under("a1", asking)), rows[0])
     }
 
     @Test fun groupTwoRules() {
@@ -96,36 +96,36 @@ class ItemsAgentsTest {
         )
         val rows = build(listOf(tool("e1", "Agent", toolUseId = "call1"), tool("e2", "Workflow", toolUseId = "call2")), board = b)
         assertEquals(listOf("e1", "e2", "agent:early", "agent:late", "agent:old", "workflow:w1", "workflow:w2"), keys(rows))
-        val early = b.agents.getValue("early")
-        assertEquals(Item.AgentCard("agent:early", early.view(false), b.nested("early", emptySet())), rows[2])
-        assertEquals(Item.WorkflowCard("workflow:w1", b.workflowView(b.workflows.getValue("w1"), emptySet())), rows[5])
+        val early = b.workers.getValue("early")
+        assertEquals(Post.WorkerCard("agent:early", early.shown(false), b.under("early", emptySet())), rows[2])
+        assertEquals(Post.PipelineCard("workflow:w1", b.pipelineView(b.pipelines.getValue("w1"), emptySet())), rows[5])
     }
 
     @Test fun groupTwoAsking() {
         val a = agent("a", toolUseId = "x")
         val b = board(listOf(a))
         val rows = build(emptyList(), approvals = mapOf("p" to approval("p", agentId = "a")), board = b)
-        assertEquals(Item.AgentCard("agent:a", a.view(true), b.nested("a", setOf("a"))), rows[0])
-        assertEquals("approval-p", rows[1].key)
+        assertEquals(Post.WorkerCard("agent:a", a.shown(true), b.under("a", setOf("a"))), rows[0])
+        assertEquals("approval-p", rows[1].rowId)
     }
 
     @Test fun noGroupTwoWhenOrphansOffOrBoardEmpty() {
         val b = board(listOf(agent("a", toolUseId = "x")), listOf(workflow("w")))
         assertEquals(listOf("u"), keys(build(listOf(user("u")), board = b, orphans = false)))
-        assertEquals(listOf("u"), keys(build(listOf(user("u")), board = AgentBoard.Empty)))
+        assertEquals(listOf("u"), keys(build(listOf(user("u")), board = WorkerBoard.Nothing)))
     }
 
     @Test fun cardsNeverCached() {
-        val cache = Items.Cache()
+        val cache = Posts.Memo()
         val a = agent("a", toolUseId = "c")
         val ev = tool("e", "Agent", toolUseId = "c")
         val first = build(listOf(ev), cache = cache, board = board(listOf(a)))
-        val second = build(listOf(ev), cache = cache, board = board(listOf(a.copy(status = "finished"))))
-        assertEquals(first[0], Item.AgentCard("e", a.view(false), emptyList()))
+        val second = build(listOf(ev), cache = cache, board = board(listOf(a.copy(progress = "finished"))))
+        assertEquals(first[0], Post.WorkerCard("e", a.shown(false), emptyList()))
         assertNotSame(first[0], second[0])
-        assertEquals(Item.AgentCard("e", a.copy(status = "finished").view(false), emptyList()), second[0])
+        assertEquals(Post.WorkerCard("e", a.copy(progress = "finished").shown(false), emptyList()), second[0])
         // once the board forgets it, it's a tool row again
-        assertTrue(build(listOf(ev), cache = cache, board = AgentBoard.Empty)[0] is Item.Tool)
+        assertTrue(build(listOf(ev), cache = cache, board = WorkerBoard.Nothing)[0] is Post.Call)
     }
 }
 
@@ -147,7 +147,7 @@ class ItemsGroupOrderTest {
             "p5" to approval("p5"),
             "p4" to approval("p4"),
         )
-        val rows = build(events, approvals = approvals, resolved = mapOf("p2" to Resolved("refuse", null)), board = b)
+        val rows = build(events, approvals = approvals, resolved = mapOf("p2" to Decided("refuse", null)), board = b)
         assertEquals(
             listOf("u1", "t1", "e-done", "t2", "agent:orphan", "workflow:wf", "e-wait", "e-wait2", "approval-p5", "approval-p4"),
             keys(rows),

@@ -11,8 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -59,7 +59,7 @@ class MessageMenuTest {
         )
         DesktopRig.main {
             ChatDrafts.set("s1", "")
-            AttachDrafts.takeBack("s1")
+            EncloseDrafts.reclaim("s1")
             shell.settings = false
         }
     }
@@ -72,10 +72,10 @@ class MessageMenuTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
+        until("its history") { Kernel.running?.fetchingPosts("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
     }
 

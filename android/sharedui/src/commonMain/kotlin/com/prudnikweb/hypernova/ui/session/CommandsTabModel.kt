@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.find
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.Shortcut
+import com.prudnikweb.hypernova.data.named
 import com.prudnikweb.hypernova.ui.home.MenuOffer
 import org.json.JSONArray
 
@@ -33,14 +33,14 @@ internal fun argNeed(hint: String): ArgNeed {
 }
 
 /** The command as it's sent: "/name", or "/name args" with what was typed after it, trimmed. */
-internal fun commandLine(c: SlashCommand, args: String = ""): String =
+internal fun commandLine(c: Shortcut, args: String = ""): String =
     "/${c.name}" + args.trim().let { if (it.isEmpty()) "" else " $it" }
 
 /** Whether [c] can go with [args] typed after it: one that must take something waits for it. */
-internal fun canSendCommand(c: SlashCommand, args: String): Boolean = argNeed(c.argumentHint) != ArgNeed.Required || args.isNotBlank()
+internal fun canSendCommand(c: Shortcut, args: String): Boolean = argNeed(c.argsHint) != ArgNeed.Required || args.isNotBlank()
 
 /** A tap on [c] sends it at once (it takes nothing), else opens its argument field first. */
-internal fun sendsOnTap(c: SlashCommand): Boolean = argNeed(c.argumentHint) == ArgNeed.None
+internal fun sendsOnTap(c: Shortcut): Boolean = argNeed(c.argsHint) == ArgNeed.None
 
 /**
  * What a tap on a command opens instead of a bare field (IDEAS SC3, SC8; docs/DECISIONS.md,
@@ -60,10 +60,10 @@ internal enum class ArgHelper { Field, Effort, Model, Rename, Compact }
  */
 internal data class HelperReach(val effort: Boolean, val model: Boolean, val rename: Boolean) {
     companion object {
-        fun of(s: Session, changeable: Boolean): HelperReach = HelperReach(
+        fun of(s: Chat, changeable: Boolean): HelperReach = HelperReach(
             effort = ClaudeEffort.shown(s) && ClaudeEffort.changeable(s, changeable),
             model = changeable && !s.codex,
-            rename = MenuOffer.of(s).rename && s.phase != Phase.Ended && terminalReach(s),
+            rename = MenuOffer.of(s).rename && s.stage != ChatStage.Over && terminalReach(s),
         )
     }
 }
@@ -72,8 +72,8 @@ internal data class HelperReach(val effort: Boolean, val model: Boolean, val ren
  * The helper a tap on [c] opens: only Claude Code's own /effort, /model and /rename (not a skill of
  * the same name), each while [reach] has its route, else their field as before; /compact always.
  */
-internal fun argHelper(c: SlashCommand, reach: HelperReach): ArgHelper = when {
-    !c.builtin -> ArgHelper.Field
+internal fun argHelper(c: Shortcut, reach: HelperReach): ArgHelper = when {
+    !c.stock -> ArgHelper.Field
     c.name == "effort" && reach.effort -> ArgHelper.Effort
     c.name == "model" && reach.model -> ArgHelper.Model
     c.name == "rename" && reach.rename -> ArgHelper.Rename
@@ -118,15 +118,15 @@ internal data class CommandPicks(val recent: List<String> = emptyList(), val pin
  * then [all] the others: the owner's first, then Claude Code's, then those that open a screen in
  * the terminal, each by name. With a [query], one list of the matches, best first ([matching]).
  */
-internal data class CommandSections(val recent: List<SlashCommand>, val pinned: List<SlashCommand>, val all: List<SlashCommand>) {
+internal data class CommandSections(val recent: List<Shortcut>, val pinned: List<Shortcut>, val all: List<Shortcut>) {
     val isEmpty: Boolean get() = recent.isEmpty() && pinned.isEmpty() && all.isEmpty()
 }
 
-internal fun commandSections(list: List<SlashCommand>, picks: CommandPicks, query: String = ""): CommandSections {
+internal fun commandSections(list: List<Shortcut>, picks: CommandPicks, query: String = ""): CommandSections {
     val offered = list.filter { it.name !in NOT_IN_TAB }
     if (query.isNotBlank()) return CommandSections(emptyList(), emptyList(), matching(offered, query.trim().removePrefix("/")))
     // By name, an alias too ("cost" is /usage): the same command once.
-    fun named(names: List<String>) = names.mapNotNull { offered.find(it) }.distinct()
+    fun named(names: List<String>) = names.mapNotNull { offered.named(it) }.distinct()
     val pinned = named(picks.pinned)
     val recent = named(picks.recent).filter { it !in pinned }.take(RECENT_SHOWN)
     val shown = (pinned + recent).toSet()
@@ -138,16 +138,16 @@ internal fun commandSections(list: List<SlashCommand>, picks: CommandPicks, quer
  * A side question can go to [s]: Claude Code (not Codex), still open, in a shared terminal Hypernova
  * holds or a `claude agents` job (`claude attach`).
  */
-internal fun asideReach(s: Session): Boolean =
-    s.phase != Phase.Ended && !s.codex && (s.term != null || s.agentJob != null)
+internal fun asideReach(s: Chat): Boolean =
+    s.stage != ChatStage.Over && !s.codex && (s.tty != null || s.agentJob != null)
 
 /**
  * A command can go to [s] from the tab: as [asideReach], or a session the Mac runs itself. A
- * command that opens a screen in the terminal ([SlashCommand.terminal]) needs a terminal to open.
+ * command that opens a screen in the terminal ([Shortcut.terminal]) needs a terminal to open.
  */
-internal fun commandReach(s: Session): Boolean = asideReach(s) || (s.phase != Phase.Ended && !s.codex && s.origin == "this_app")
+internal fun commandReach(s: Chat): Boolean = asideReach(s) || (s.stage != ChatStage.Over && !s.codex && s.startedIn == "this_app")
 
-internal fun terminalReach(s: Session): Boolean = s.term != null || s.agentJob != null
+internal fun terminalReach(s: Chat): Boolean = s.tty != null || s.agentJob != null
 
 /** [CommandPicks] on this phone. */
 internal object CommandPicksStore {
@@ -156,12 +156,12 @@ internal object CommandPicksStore {
     private const val PINNED = "sheet.commands.pinned"
 
     fun load(): CommandPicks {
-        val p = Core.platform.storage.prefs(PREFS)
+        val p = Kernel.platform.storage.prefs(PREFS)
         return CommandPicks(names(p.getString(RECENT, null)), names(p.getString(PINNED, null)))
     }
 
     fun save(picks: CommandPicks) {
-        Core.platform.storage.prefs(PREFS).edit()
+        Kernel.platform.storage.prefs(PREFS).edit()
             .putString(RECENT, JSONArray(picks.recent).toString())
             .putString(PINNED, JSONArray(picks.pinned).toString())
             .apply()

@@ -9,18 +9,18 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.Asides
-import com.prudnikweb.hypernova.data.DraftFile
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.DraftDocument
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Rewound
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.WentBack
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.WaitingEdit
@@ -35,15 +35,15 @@ private const val KIND_LOCAL = "local"
 private const val KIND_SHELL = "shell_command"
 private const val ORIGIN_TTY = "tty"
 
-private fun Item.onServer(): Boolean = this is Item.User && status == null
+private fun Post.onServer(): Boolean = this is Post.Mine && delivery == null
 
 @Composable
-internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey: String?, onQuote: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ChatMenuHost(hub: Station, session: Chat, items: List<Post>, menuKey: String?, onQuote: (String) -> Unit, onDismiss: () -> Unit) {
     // One waiting message being changed at a time, for this session only.
-    var edit by remember(session.id) { mutableStateOf<WaitingEdit?>(null) }
+    var edit by remember(session.ref) { mutableStateOf<WaitingEdit?>(null) }
     val takeRewound = rememberTakeRewound(hub)
 
-    val item = menuKey?.let { key -> items.firstOrNull { it.key == key } }
+    val item = menuKey?.let { key -> items.firstOrNull { it.rowId == key } }
     if (item != null) {
         val rewind = remember(items, item, session) { if (session.codex) null else rewindAsk(session, items, item) }
         MessageMenu(
@@ -53,7 +53,7 @@ internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey
             onQuote = onQuote,
             onRewound = takeRewound,
             onDismiss = onDismiss,
-            sessionId = session.id,
+            sessionId = session.ref,
             onWaitingEdit = { edit = it },
         )
     }
@@ -64,20 +64,20 @@ internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey
 }
 
 @Composable
-internal fun rememberTakeRewound(hub: Hub): (Rewound) -> Unit {
+internal fun rememberTakeRewound(hub: Station): (WentBack) -> Unit {
     val scope by rememberUpdatedState(LocalAppScope.current)
     val opener by rememberUpdatedState(LocalOpener.current)
     val toast by rememberUpdatedState(LocalToast.current)
     val strings by rememberUpdatedState(wordsNow())
     val currentHub by rememberUpdatedState(hub)
-    return remember<(Rewound) -> Unit> {
+    return remember<(WentBack) -> Unit> {
         { r ->
-            AttachDrafts.giveBack(r.sessionId, r.text)
-            for (file in r.files) {
-                val draft = DraftFile(AttachDrafts.nextId(), file.name, file.isImage)
-                draft.attachment = file
-                draft.thumb = SharedUi.platform.images.cached(file.path)
-                AttachDrafts.add(r.sessionId, draft)
+            EncloseDrafts.handBack(r.chatId, r.content)
+            for (file in r.documents) {
+                val draft = DraftDocument(EncloseDrafts.freshId(), file.name, file.picture)
+                draft.upload = file
+                draft.preview = SharedUi.platform.images.cached(file.location)
+                EncloseDrafts.put(r.chatId, draft)
             }
             val hubNow = currentHub
             val openerNow = opener
@@ -86,41 +86,41 @@ internal fun rememberTakeRewound(hub: Hub): (Rewound) -> Unit {
             scope.launch {
                 // The new session usually comes over the live link first; a screen opened before it would close.
                 withTimeoutOrNull(ARRIVAL_WAIT_MS) {
-                    while (hubNow.session(r.sessionId) == null) delay(ARRIVAL_LOOK_MS)
+                    while (hubNow.chat(r.chatId) == null) delay(ARRIVAL_LOOK_MS)
                 }
-                openerNow.switchSession(r.sessionId)
+                openerNow.switchSession(r.chatId)
                 toastNow(r.originalStays ?: rewound)
             }
         }
     }
 }
 
-internal fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindAsk? {
-    if (item !is Item.User || item.status != null) return null
-    val kind = item.command?.kind
+internal fun rewindAsk(session: Chat, items: List<Post>, item: Post): BacktrackAsk? {
+    if (item !is Post.Mine || item.delivery != null) return null
+    val kind = item.invocation?.category
     if (kind == KIND_LOCAL || kind == KIND_SHELL) return null
-    val at = items.indexOfFirst { it.key == item.key }
+    val at = items.indexOfFirst { it.rowId == item.rowId }
     if (at < 0) return null
     if ((0 until at).none { items[it].onServer() }) return null
 
     val from = items.subList(at, items.size)
-    val yours = from.count { it.onServer() && !it.key.startsWith(Asides.KEY) }
-    val replies = from.count { it is Item.Assistant }
+    val yours = from.count { it.onServer() && !it.rowId.startsWith(Asides.KEY) }
+    val replies = from.count { it is Post.Reply }
 
-    val ended = session.phase == Phase.Ended
+    val ended = session.stage == ChatStage.Over
     val running = when {
         ended -> RewindRunning.No
-        session.state == SessionState.NeedsYou -> RewindRunning.Waiting
-        session.state == SessionState.Working || session.agentsRunning > 0 || session.queued > 0 -> RewindRunning.Working
+        session.condition == ChatState.YourTurn -> RewindRunning.Waiting
+        session.condition == ChatState.Busy || session.busyWorkerCount > 0 || session.waitingCount > 0 -> RewindRunning.Working
         else -> RewindRunning.No
     }
-    val closable = session.term != null || session.agentJob != null
-    return RewindAsk(
-        sessionId = session.id,
+    val closable = session.tty != null || session.agentJob != null
+    return BacktrackAsk(
+        sessionId = session.ref,
         yours = yours,
         replies = replies,
         running = running,
         terminalCloses = !ended && closable,
-        stays = !ended && session.origin == ORIGIN_TTY && !closable,
+        stays = !ended && session.startedIn == ORIGIN_TTY && !closable,
     )
 }

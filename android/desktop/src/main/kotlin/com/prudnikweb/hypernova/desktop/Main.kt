@@ -33,10 +33,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.data.Net
+import com.prudnikweb.hypernova.data.Http
 import com.prudnikweb.hypernova.desktop.ui.Root
 import com.prudnikweb.hypernova.desktop.ui.Scaled
 import com.prudnikweb.hypernova.ui.components.logo
@@ -53,23 +53,23 @@ import java.nio.file.StandardOpenOption
 import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 
-/** Everything that's the same with a window and in a test: the platform up, plain http refused, [Core] started on the main thread. */
+/** Everything that's the same with a window and in a test: the platform up, plain http refused, [Kernel] started on the main thread. */
 fun startCore(platform: DesktopPlatform): Shell {
     com.prudnikweb.hypernova.ui.platform.SharedUi.install(DesktopUiPlatform)
     // Android's network security config does this on a phone; there's nothing else here to do it.
-    Net.httpsOnly = true
+    Http.httpsOnly = true
     // Before any window or link: a locked keychain may want its password now.
     platform.keys.prepare()
-    platform.tokens.restore = Core::restored
+    platform.tokens.restore = Kernel::restored
     platform.tokens.prepare()
     val shell = Shell(platform)
     val start = {
         // Worded for the computer last paired, before it has said anything (HypernovaApp does this on a phone).
-        ComputerWords.load(platform.storage)
-        Core.init(platform)
-        Core.toastSink = shell::say
+        HostWords.recall(platform.storage)
+        Kernel.boot(platform)
+        Kernel.flashSink = shell::say
         // The window is this app's whole presence: with no background to fall back on, it's always "on screen".
-        Core.setVisible(true)
+        Kernel.markInView(true)
     }
     if (SwingUtilities.isEventDispatchThread()) start() else SwingUtilities.invokeAndWait(start)
     return shell
@@ -128,7 +128,7 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             state = state,
-            title = windowTitle(Core.statuses.sumOf { it.needsYou }),
+            title = windowTitle(Kernel.statuses.sumOf { it.needsYou }),
             icon = remember { WindowIcon },
             onPreviewKeyEvent = { e ->
                 val key = zoomKey(e.key, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed)
@@ -151,12 +151,12 @@ fun main() {
                         if (it) platform.screenWatch.ownerLooked()
                     },
                     // Not looking is what lets LiveHub turn a request into a tray alert. The link stays either way (ProcessLink).
-                    looking = Core::setVisible,
+                    looking = Kernel::markInView,
                 )
             }
             DisposableEffect(window) {
                 platform.alerts.opened = { server ->
-                    server?.let(Core::switchTo)
+                    server?.let(Kernel::switchTo)
                     shell.settings = false
                     shell.adding = false
                     state.isMinimized = false

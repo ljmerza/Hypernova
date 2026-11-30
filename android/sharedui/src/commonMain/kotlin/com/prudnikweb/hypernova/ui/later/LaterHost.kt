@@ -17,16 +17,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.Attachment
-import com.prudnikweb.hypernova.data.Blocked
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.Enclosure
+import com.prudnikweb.hypernova.data.HoldUp
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerFiles
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.Wire
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.Decode
 import com.prudnikweb.hypernova.data.later.LaterStatus
 import com.prudnikweb.hypernova.data.later.LaterTime
 import com.prudnikweb.hypernova.data.later.LaterWords
@@ -37,7 +37,7 @@ import com.prudnikweb.hypernova.data.later.toJson
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.ui.session.AttachState
+import com.prudnikweb.hypernova.ui.session.EncloseState
 import com.prudnikweb.hypernova.ui.session.SentFiles
 import com.prudnikweb.hypernova.ui.session.activeBlock
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -92,8 +92,8 @@ private fun rememberNowMs(): Long {
 
 /** The session's send-later messages, asked for each time the link comes up. The server's live updates reach the same list. */
 @Composable
-internal fun rememberWaitingLater(hub: Hub, sessionId: String): List<WaitingItem> {
-    val linked = hub.link.state == LinkState.Connected
+internal fun rememberWaitingLater(hub: Station, sessionId: String): List<WaitingItem> {
+    val linked = hub.reach.condition == ReachState.Open
     LaunchedEffect(hub, sessionId, linked) { if (linked) hub.loadDeferred(sessionId) }
     val json = hub.deferredJson(sessionId)
     return remember(json) { parseWaitingItems(json) }
@@ -104,17 +104,17 @@ internal fun rememberWaitingLater(hub: Hub, sessionId: String): List<WaitingItem
  * The account's limit that holds a new session back now: one the account is resting under, not a model's own (the
  * server's window "llm_window": another model can start) and not one paid on credits. Null when none holds.
  */
-internal fun limitThatHolds(account: Account, now: Long): Account.Limit? =
-    account.resting(now)?.takeIf { it.window != "llm_window" && !it.usingCredits }
+internal fun limitThatHolds(account: Identity, now: Long): Identity.Cap? =
+    account.capNow(now)?.takeIf { it.bucket != "llm_window" && !it.onCredits }
 
-fun parseLaterFiles(json: String): Map<String, List<Attachment>> = try {
+fun parseLaterFiles(json: String): Map<String, List<Enclosure>> = try {
     val items = JSONArray(json)
     buildMap {
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
             val files = o.optJSONArray("documents") ?: continue
             val id = o.optString("ref")
-            if (id.isNotEmpty()) put(id, (0 until files.length()).mapNotNull { j -> files.optJSONObject(j)?.let(Wire::attachment) })
+            if (id.isNotEmpty()) put(id, (0 until files.length()).mapNotNull { j -> files.optJSONObject(j)?.let(Decode::enclosure) })
         }
     }
 } catch (_: JSONException) {
@@ -122,14 +122,14 @@ fun parseLaterFiles(json: String): Map<String, List<Attachment>> = try {
 }
 
 @Composable
-private fun rememberLaterFiles(hub: Hub, sessionId: String): Map<String, List<Attachment>> {
+private fun rememberLaterFiles(hub: Station, sessionId: String): Map<String, List<Enclosure>> {
     val json = hub.deferredJson(sessionId)
     return remember(json) { parseLaterFiles(json) }
 }
 
 /** The chat's rows for them, beside the queued messages. A row with files shows them under it; a tap on one opens the row, as a tap on the row does. */
 @Composable
-internal fun LaterRows(hub: Hub, sessionId: String, items: List<WaitingItem>, onOpen: (String) -> Unit) {
+internal fun LaterRows(hub: Station, sessionId: String, items: List<WaitingItem>, onOpen: (String) -> Unit) {
     val look = rememberLaterLook(side = CHAT_ROW_SIDE)
     val now = rememberNowMs()
     val files = rememberLaterFiles(hub, sessionId)
@@ -152,14 +152,14 @@ private fun LaterRefusal(text: String?) {
     if (text != null) HText(text, style = Type.small, color = HN.danger, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
-private fun limitedNow(block: Blocked?) = block != null && (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL)
+private fun limitedNow(block: HoldUp?) = block != null && (block.cause == HoldUp.CAP || block.cause == HoldUp.LLM)
 
 /**
  * The chooser for [text] and [attach]'s files, from a long press on Send. Nothing leaves the box until the server has taken it ([onSent]).
- * It's offered with every file on the server ([AttachState.canWait]), and these are the files it opened with.
+ * It's offered with every file on the server ([EncloseState.canWait]), and these are the files it opened with.
  */
 @Composable
-internal fun SendLaterSheet(hub: Hub, session: Session, text: String, attach: AttachState, onSent: () -> Unit, onDismiss: () -> Unit) {
+internal fun SendLaterSheet(hub: Station, session: Chat, text: String, attach: EncloseState, onSent: () -> Unit, onDismiss: () -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
     val scope = LocalAppScope.current
@@ -172,9 +172,9 @@ internal fun SendLaterSheet(hub: Hub, session: Session, text: String, attach: At
             LaterRefusal(refused)
             SendLaterChooser(
                 look,
-                sessionBusy = session.state == SessionState.Working || hub.sending(session.id),
+                sessionBusy = session.condition == ChatState.Busy || hub.delivering(session.ref),
                 limited = limitedNow(block),
-                limitResetsAtMs = block?.resetsAt,
+                limitResetsAtMs = block?.refillTime,
                 nowMs = now,
                 onChoose = { chosen ->
                     if (!sending) {
@@ -183,9 +183,9 @@ internal fun SendLaterSheet(hub: Hub, session: Session, text: String, attach: At
                         scope.launch {
                             // Files picked on the server wait as mentions in the words (data/ServerFiles.kt).
                             val (words, uploads) = ServerFiles.forSend(text, files)
-                            hub.addDeferred(session.id, words, chosen.toJson(), uploads.map { it.path })
+                            hub.addDeferred(session.ref, words, chosen.toJson(), uploads.map { it.location })
                                 .onSuccess {
-                                    hub.loadDeferred(session.id)
+                                    hub.loadDeferred(session.ref)
                                     files.forEach(attach::remove)
                                     onSent()
                                 }
@@ -205,7 +205,7 @@ private class LaterTap(var saving: Deferred<Boolean>? = null)
 
 /** One waiting message opened ([id]). Its sheet closes if the message goes. */
 @Composable
-internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingItem>, id: String, onClose: () -> Unit) {
+internal fun WaitingLaterSheet(hub: Station, session: Chat, items: List<WaitingItem>, id: String, onClose: () -> Unit) {
     val item = items.firstOrNull { it.id == id }
     if (item == null) {
         LaunchedEffect(id) { onClose() }
@@ -213,10 +213,10 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
     }
     val block = activeBlock(hub, session)
     LaterItemSheet(
-        hub, item, rememberLaterFiles(hub, session.id)[id].orEmpty(),
-        sessionBusy = session.state == SessionState.Working || hub.sending(session.id),
-        limited = limitedNow(block), limitResetsAtMs = block?.resetsAt,
-        reload = { hub.loadDeferred(session.id) }, onClose = onClose,
+        hub, item, rememberLaterFiles(hub, session.ref)[id].orEmpty(),
+        sessionBusy = session.condition == ChatState.Busy || hub.delivering(session.ref),
+        limited = limitedNow(block), limitResetsAtMs = block?.refillTime,
+        reload = { hub.loadDeferred(session.ref) }, onClose = onClose,
     )
 }
 
@@ -226,9 +226,9 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
  */
 @Composable
 private fun LaterItemSheet(
-    hub: Hub,
+    hub: Station,
     item: WaitingItem,
-    attached: List<Attachment>,
+    attached: List<Enclosure>,
     sessionBusy: Boolean,
     limited: Boolean,
     limitResetsAtMs: Long?,
@@ -264,7 +264,7 @@ private fun LaterItemSheet(
             LaterRefusal(refused)
             // Its files, around the controls: each can be taken off a message that hasn't gone, the words staying.
             if (attached.isNotEmpty()) {
-                val remove = if (item.status == LaterStatus.Sent) null else ({ f: Attachment -> act(call = { hub.editDeferred(item.id, attachments = (attached - f).map { it.path }) }); Unit })
+                val remove = if (item.status == LaterStatus.Sent) null else ({ f: Enclosure -> act(call = { hub.editDeferred(item.id, attachments = (attached - f).map { it.location }) }); Unit })
                 SentFiles(attached, hub, onOpen = null, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), onRemove = remove)
             }
             if (changingWhen) {
@@ -301,13 +301,13 @@ private fun LaterItemSheet(
  * files are its own. What the server refuses is said inside the sheet; [onSent] closes the form.
  */
 @Composable
-fun StartLaterSheet(hub: Hub, post: suspend (String) -> Result<Unit>, onSent: () -> Unit, onDismiss: () -> Unit) {
+fun StartLaterSheet(hub: Station, post: suspend (String) -> Result<Unit>, onSent: () -> Unit, onDismiss: () -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
     val scope = LocalAppScope.current
     var refused by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
-    val limit = limitThatHolds(hub.account, now)
+    val limit = limitThatHolds(hub.identity, now)
     GlassSheet(LaterWords.startLater(), onDismiss) {
         LaterTimes {
             LaterRefusal(refused)
@@ -315,7 +315,7 @@ fun StartLaterSheet(hub: Hub, post: suspend (String) -> Result<Unit>, onSent: ()
                 look,
                 sessionBusy = false,
                 limited = limit != null,
-                limitResetsAtMs = limit?.resetsAt,
+                limitResetsAtMs = limit?.refillTime,
                 nowMs = now,
                 forNewSession = true,
                 onChoose = { chosen ->
@@ -342,15 +342,15 @@ fun StartLaterSheet(hub: Hub, post: suspend (String) -> Result<Unit>, onSent: ()
  */
 @Composable
 fun ScheduledBody(
-    hub: Hub,
-    every: List<Pair<ServerStatus, Hub>>?,
-    onOpenSession: (Hub, String) -> Unit,
+    hub: Station,
+    every: List<Pair<ServerStatus, Station>>?,
+    onOpenSession: (Station, String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val hubs = every?.map { it.second } ?: listOf(hub)
     for (h in hubs) {
-        val linked = h.link.state == LinkState.Connected
+        val linked = h.reach.condition == ReachState.Open
         LaunchedEffect(h, linked) { if (linked) h.loadScheduled() }
     }
     val look = rememberLaterLook()
@@ -368,7 +368,7 @@ fun ScheduledBody(
     LaterTimes {
         ScheduledList(
             items,
-            sessionName = { id -> hubs.firstNotNullOfOrNull { it.session(id)?.name?.takeIf(String::isNotBlank) } },
+            sessionName = { id -> hubs.firstNotNullOfOrNull { it.chat(id)?.name?.takeIf(String::isNotBlank) } },
             look, now, onOpen = { open = it.id },
             modifier = modifier, contentPadding = contentPadding,
         )
@@ -377,14 +377,14 @@ fun ScheduledBody(
             val item = h?.let { lists.first { (candidate, _) -> candidate === it }.second.firstOrNull { i -> i.id == id } }
             if (h == null || item == null) LaunchedEffect(id) { open = null }
             else {
-                val session = item.sessionId?.let(h::session)
+                val session = item.sessionId?.let(h::chat)
                 val block = session?.let { activeBlock(h, it) }
-                val limit = if (item.isNewSession) limitThatHolds(h.account, now) else null
+                val limit = if (item.isNewSession) limitThatHolds(h.identity, now) else null
                 LaterItemSheet(
                     h, item, filesByHub.first { it.first === h }.second[id].orEmpty(),
-                    sessionBusy = session != null && (session.state == SessionState.Working || h.sending(session.id)),
+                    sessionBusy = session != null && (session.condition == ChatState.Busy || h.delivering(session.ref)),
                     limited = limit != null || limitedNow(block),
-                    limitResetsAtMs = limit?.resetsAt ?: block?.resetsAt,
+                    limitResetsAtMs = limit?.refillTime ?: block?.refillTime,
                     reload = { h.loadScheduled() },
                     onClose = { open = null },
                     onOpenLast = item.lastSessionId?.let { sid -> ({ open = null; onOpenSession(h, sid) }) },

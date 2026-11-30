@@ -13,14 +13,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.data.compactCount
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.ConsolePair
@@ -56,7 +56,7 @@ internal class BandState(
  */
 @Composable
 internal fun ChatStatusBand(
-    hub: Hub, session: Session, usage: SessionUsage?, agents: Int, git: SheetGit?, state: BandState,
+    hub: Station, session: Chat, usage: ChatSpend?, agents: Int, git: SheetGit?, state: BandState,
     onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, onBlocked: () -> Unit, more: String,
     look: ConsoleLook, modifier: Modifier = Modifier,
 ) {
@@ -92,7 +92,7 @@ internal fun ChatStatusBand(
         val segment: (@Composable () -> Unit)? = when (part) {
             TopBarItem.CONTEXT -> {
                 val pct = strip.pct
-                val value = pct?.let { (if (usage.contextExact) "" else "≈") + res.getString(Str.percent, it) } ?: "—"
+                val value = pct?.let { (if (usage.windowExact) "" else "≈") + res.getString(Str.percent, it) } ?: "—"
                 // In ink while there's room; amber from 70%, red when it's nearly full, as the ring was.
                 val tone = if (pct != null && pct >= 70) ringColor(pct) else null
                 val seg: @Composable () -> Unit = { Plain(ConsolePair(stringResource(Str.console_ctx), value, tone), look) }
@@ -102,8 +102,8 @@ internal fun ChatStatusBand(
             TopBarItem.EFFORT -> strip.effort?.let { e -> { Plain(ConsolePair("", e.lowercase()), look) } }
             TopBarItem.FIVE_HOUR -> { { Plain(windowPair(stringResource(Str.usage_five_short), strip.five, null, look), look) } }
             TopBarItem.SEVEN_DAY -> { { Plain(windowPair(stringResource(Str.usage_seven_short), strip.seven, null, look), look) } }
-            TopBarItem.MODEL -> { { Plain(ConsolePair("", ModelNames.chip(strip.model)), look) } }
-            TopBarItem.TOKENS -> { { Plain(ConsolePair(stringResource(Str.console_tokens), compactCount(res, usage.tokens)), look) } }
+            TopBarItem.MODEL -> { { Plain(ConsolePair("", LlmNames.short(strip.model)), look) } }
+            TopBarItem.TOKENS -> { { Plain(ConsolePair(stringResource(Str.console_tokens), compactCount(res, usage.units)), look) } }
             TopBarItem.COST -> { { Plain(ConsolePair(stringResource(Str.console_cost), costWords(usage)), look) } }
             TopBarItem.AGENTS -> {
                 {

@@ -30,10 +30,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Finished
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.ChangesRepo
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.EditsRepo
 import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.ui.components.InfoRow
 import com.prudnikweb.hypernova.ui.components.ListRow
@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
  * InfoRows, a second at a time while the sheet is open.
  */
 @Composable
-internal fun TimePart(s: Session) {
+internal fun TimePart(s: Chat) {
     val res = wordsNow()
     val words = wordsNow()
     val h24 = com.prudnikweb.hypernova.ui.platform.SharedUi.platform.clock.style().is24Hour
@@ -89,13 +89,13 @@ private fun agoWords(f: Finished): String = when (f) {
  * changed closes). Nothing at all for a folder that isn't a repository, nor until the Mac answers.
  */
 @Composable
-internal fun GitPart(hub: Hub, s: Session, seam: @Composable () -> Unit) {
-    if (s.cwd == null) return
-    var changes by remember(s.id) { mutableStateOf<ChangeList?>(null) }
-    var open by remember(s.id) { mutableStateOf(false) }
-    val inTurn = s.phase == Phase.Working || s.phase == Phase.Starting || s.phase == Phase.NeedsYou
-    LaunchedEffect(s.id, inTurn, open) {
-        if (!open && (changes == null || !inTurn)) changes = ChangesRepo.load(s.id).getOrNull() ?: changes
+internal fun GitPart(hub: Station, s: Chat, seam: @Composable () -> Unit) {
+    if (s.workFolder == null) return
+    var changes by remember(s.ref) { mutableStateOf<ChangeList?>(null) }
+    var open by remember(s.ref) { mutableStateOf(false) }
+    val inTurn = s.stage == ChatStage.Busy || s.stage == ChatStage.Launching || s.stage == ChatStage.YourTurn
+    LaunchedEffect(s.ref, inTurn, open) {
+        if (!open && (changes == null || !inTurn)) changes = EditsRepo.fetch(s.ref).getOrNull() ?: changes
     }
     if (open) SharedUi.platform.screens.WhatChanged(hub, s, onDismiss = { open = false })
     val g = changes?.let(::sheetGit) ?: return

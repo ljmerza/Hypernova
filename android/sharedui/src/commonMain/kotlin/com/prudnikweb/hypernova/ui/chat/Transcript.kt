@@ -67,16 +67,16 @@ import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.data.Blocked
+import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.data.CommandOutput
-import com.prudnikweb.hypernova.data.DiffLine
+import com.prudnikweb.hypernova.data.ShortcutPrintout
+import com.prudnikweb.hypernova.data.PatchLine
 import com.prudnikweb.hypernova.ui.components.EclipseMark
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
@@ -87,7 +87,7 @@ import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.components.ThinkingText
-import com.prudnikweb.hypernova.data.Tone
+import com.prudnikweb.hypernova.data.Mood
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
@@ -127,10 +127,10 @@ private fun ConsoleLook.trSmallCode(): TextStyle =
 private fun ConsoleLook.trCode(): TextStyle = consoleCodeLook(this).body
 
 /** A tone's colour: plain words quiet, a warning `ask`, an error `stop`. */
-private fun trToneColour(tone: Tone, look: ConsoleLook): Color = when (tone) {
-    Tone.Info -> look.muted
-    Tone.Warn -> look.ask
-    Tone.Error -> look.stop
+private fun trToneColour(tone: Mood, look: ConsoleLook): Color = when (tone) {
+    Mood.Plain -> look.muted
+    Mood.Alert -> look.ask
+    Mood.Broke -> look.stop
 }
 
 /** A turn's or a command's running time: one decimal of seconds under a minute, else minutes and seconds. */
@@ -241,15 +241,15 @@ private fun Modifier.trTap(label: String?, onClick: () -> Unit): Modifier = this
 // ---- Printed output ----
 
 /**
- * What a command printed, line by line: each [CommandOutput] as a [CommandOutputRow] keyed by its key, with a little room
+ * What a command printed, line by line: each [ShortcutPrintout] as a [CommandOutputRow] keyed by its key, with a little room
  * above each, the full width. With [tail] the lines are a stream's last lines and fold to their ends.
  */
 @Composable
-internal fun Outputs(output: List<CommandOutput>, tail: Boolean) {
+internal fun Outputs(output: List<ShortcutPrintout>, tail: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         output.forEach { line ->
-            key(line.key) {
-                CommandOutputRow(line.key, line.text, line.tone, Modifier.padding(top = 2.dp), tail = tail)
+            key(line.rowId) {
+                CommandOutputRow(line.rowId, line.content, line.mood, Modifier.padding(top = 2.dp), tail = tail)
             }
         }
     }
@@ -262,10 +262,10 @@ internal fun Outputs(output: List<CommandOutput>, tail: Boolean) {
  * [key] across a configuration change.
  */
 @Composable
-fun CommandOutputRow(key: String, text: String, tone: Tone, modifier: Modifier = Modifier, tail: Boolean = false) {
+fun CommandOutputRow(key: String, text: String, tone: Mood, modifier: Modifier = Modifier, tail: Boolean = false) {
     val look = kitLook()
     val colour = trToneColour(tone, look)
-    val bright = if (tone == Tone.Info) look.ink else colour
+    val bright = if (tone == Mood.Plain) look.ink else colour
     val all = remember(text) { trLinesOf(text) }
     var open by rememberSaveable(key) { mutableStateOf(false) }
     var visual by remember(text) { mutableIntStateOf(0) }
@@ -359,13 +359,13 @@ fun PreviewPills(ports: List<Int>, onPreview: (Int) -> Unit) {
  * how much it thought, through [ThinkingText] (breathing while live). The words wrap.
  */
 @Composable
-fun ThinkingRow(item: Item.Thinking, modifier: Modifier = Modifier) {
+fun ThinkingRow(item: Post.Musing, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
     val words = when {
-        item.ongoing -> res.getString(Str.thinking)
-        item.tookMs != null -> res.getString(Str.thought_for, trWholeTime(res, item.tookMs))
-        item.chars > 0 -> res.getString(Str.thought_chars, String.format(Locale.ROOT, "%,d", item.chars))
+        item.stillGoing -> res.getString(Str.thinking)
+        item.spentMs != null -> res.getString(Str.thought_for, trWholeTime(res, item.spentMs))
+        item.letterCount > 0 -> res.getString(Str.thought_chars, String.format(Locale.ROOT, "%,d", item.letterCount))
         else -> res.getString(Str.thinking)
     }
     val style = look.body
@@ -374,7 +374,7 @@ fun ThinkingRow(item: Item.Thinking, modifier: Modifier = Modifier) {
             Icon(Glyph.Chevron, size = 10.dp, color = look.dim)
         }
         Spacer(Modifier.width(8.dp))
-        ThinkingText(words, live = item.ongoing, modifier = Modifier.weight(1f), style = style, maxLines = Int.MAX_VALUE)
+        ThinkingText(words, live = item.stillGoing, modifier = Modifier.weight(1f), style = style, maxLines = Int.MAX_VALUE)
     }
 }
 
@@ -387,14 +387,14 @@ fun ThinkingRow(item: Item.Thinking, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ResultRow(item: Item.Result, modifier: Modifier = Modifier) {
+fun ResultRow(item: Post.RoundEnd, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
-    val colour = if (item.ok) look.live else look.stop
-    val head = res.getString(if (item.ok) Str.result_done else Str.result_failed)
-    val turns = item.turns?.let { res.getQuantityString(Plural.turns, it, it) }
-    val time = item.durationMs?.let { trElapsed(res, it) }
-    val cost = item.costUsd?.takeIf { it >= 0.005 }?.let { res.getString(Str.cost, it) }
+    val colour = if (item.success) look.live else look.stop
+    val head = res.getString(if (item.success) Str.result_done else Str.result_failed)
+    val turns = item.rounds?.let { res.getQuantityString(Plural.turns, it, it) }
+    val time = item.tookMs?.let { trElapsed(res, it) }
+    val cost = item.dollars?.takeIf { it >= 0.005 }?.let { res.getString(Str.cost, it) }
     val heard = listOfNotNull(
         turns,
         time?.let { res.getString(Str.result_took, it) },
@@ -410,9 +410,9 @@ fun ResultRow(item: Item.Result, modifier: Modifier = Modifier) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (item.ok) Glyph.Check else Glyph.Cross,
+                    if (item.success) Glyph.Check else Glyph.Cross,
                     size = 12.dp,
-                    color = if (item.ok) look.live.copy(alpha = look.live.alpha * 0.67f) else look.stop,
+                    color = if (item.success) look.live.copy(alpha = look.live.alpha * 0.67f) else look.stop,
                 )
                 Spacer(Modifier.width(6.dp))
                 BasicText(head, style = look.strong.copy(color = colour), softWrap = true)
@@ -421,8 +421,8 @@ fun ResultRow(item: Item.Result, modifier: Modifier = Modifier) {
             if (time != null) Stamp(Glyph.Timer, time, color = look.dim)
             if (cost != null) Stamp(Glyph.Note, cost, color = look.dim)
         }
-        val error = item.error
-        if (!item.ok && !error.isNullOrBlank()) {
+        val error = item.trouble
+        if (!item.success && !error.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
             BasicText(error, Modifier.fillMaxWidth(), style = look.body.copy(color = look.stop), softWrap = true)
         }
@@ -438,15 +438,15 @@ fun ResultRow(item: Item.Result, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NoticeRow(item: Item.Notice, modifier: Modifier = Modifier) {
+fun NoticeRow(item: Post.Alert, modifier: Modifier = Modifier) {
     val look = kitLook()
     val style = look.body
-    val blocker = item.blocker
+    val blocker = item.holdup
     if (blocker != null) {
-        val colour = if (blocker == Blocked.LIMIT || blocker == Blocked.MODEL) look.muted else look.ask
-        val cut = item.text.indexOf(" · ")
-        val head = if (cut >= 0) item.text.substring(0, cut).trim() else item.text
-        val rest = if (cut >= 0) item.text.substring(cut + 3).trim() else ""
+        val colour = if (blocker == HoldUp.CAP || blocker == HoldUp.LLM) look.muted else look.ask
+        val cut = item.content.indexOf(" · ")
+        val head = if (cut >= 0) item.content.substring(0, cut).trim() else item.content
+        val rest = if (cut >= 0) item.content.substring(cut + 3).trim() else ""
         Row(
             modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.Top,
@@ -466,7 +466,7 @@ fun NoticeRow(item: Item.Notice, modifier: Modifier = Modifier) {
         }
         return
     }
-    val colour = trToneColour(item.tone, look)
+    val colour = trToneColour(item.mood, look)
     Row(
         modifier
             .fillMaxWidth()
@@ -480,7 +480,7 @@ fun NoticeRow(item: Item.Notice, modifier: Modifier = Modifier) {
             Box(Modifier.size(width = 3.dp, height = 12.dp).background(colour))
         }
         Spacer(Modifier.width(10.dp))
-        BasicText(item.text, Modifier.weight(1f), style = style.copy(color = colour), softWrap = true)
+        BasicText(item.content, Modifier.weight(1f), style = style.copy(color = colour), softWrap = true)
     }
 }
 
@@ -489,18 +489,18 @@ fun NoticeRow(item: Item.Notice, modifier: Modifier = Modifier) {
 /**
  * A command the agent ran, drawn as a small terminal: its state and time, `$ command`, what it printed (its last seven
  * lines while folded, a blinking cursor while it runs) and how it ended. A long one folds and a tap on the card unfolds it,
- * kept per [Item.Terminal.key]. Its preview buttons, calling [onPreview], sit under it.
+ * kept per [Post.Shell.rowId]. Its preview buttons, calling [onPreview], sit under it.
  */
 @Composable
-fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}) {
+fun MiniTerminal(item: Post.Shell, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}) {
     val look = kitLook()
     val res = wordsNow()
-    val running = item.running
-    val stopped = item.stopped || (!running && item.exitCode == null)
-    val failed = !running && item.exitCode != null && item.exitCode != 0
-    var open by rememberSaveable(item.key) { mutableStateOf(false) }
-    val commandLines = remember(item.command) { item.command.split('\n') }
-    val longOutput = item.lines.size > TR_TERMINAL_FOLD
+    val running = item.inFlight
+    val stopped = item.halted || (!running && item.exitStatus == null)
+    val failed = !running && item.exitStatus != null && item.exitStatus != 0
+    var open by rememberSaveable(item.rowId) { mutableStateOf(false) }
+    val commandLines = remember(item.invocation) { item.invocation.split('\n') }
+    val longOutput = item.textRows.size > TR_TERMINAL_FOLD
     val longCommand = commandLines.size > TR_COMMAND_FOLD
     val foldable = longOutput || longCommand
     val outline by animateColorAsState(
@@ -512,9 +512,9 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
         tween(Motion.SECTION, easing = Motion.Expo),
         label = "terminal outline",
     )
-    val counting = running && item.startedAt != null
+    val counting = running && item.launchTime != null
     val now = trNow(counting, 250)
-    val ms = if (counting) (now - item.startedAt).coerceAtLeast(0) else item.elapsedMs
+    val ms = if (counting) (now - item.launchTime).coerceAtLeast(0) else item.tookMs
     val time = trElapsed(res, ms)
     val showAll = stringResource(Str.show_all)
     val collapse = stringResource(Str.collapse)
@@ -566,8 +566,8 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
                         style = code.copy(color = look.ink),
                         softWrap = true,
                     )
-                    if (item.lines.isNotEmpty() || running) {
-                        val shown = if (longOutput && !open) item.lines.takeLast(TR_TERMINAL_FOLD) else item.lines
+                    if (item.textRows.isNotEmpty() || running) {
+                        val shown = if (longOutput && !open) item.textRows.takeLast(TR_TERMINAL_FOLD) else item.textRows
                         Column(
                             Modifier.fillMaxWidth().padding(top = 6.dp).trFadeTop(longOutput && !open),
                             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -590,7 +590,7 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
                 }
             }
             if (LocalSelectableText.current) SelectableOutput(body) else body()
-            val exit = item.exitCode
+            val exit = item.exitStatus
             if (!running && exit != null) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ok = exit == 0
@@ -601,14 +601,14 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
                     if (longOutput) {
                         Spacer(Modifier.width(8.dp))
                         BasicText(
-                            if (open) collapse else pluralStringResource(Plural.lines, item.lines.size, item.lines.size),
+                            if (open) collapse else pluralStringResource(Plural.lines, item.textRows.size, item.textRows.size),
                             style = look.body.copy(color = look.dim),
                         )
                     }
                 }
             }
         }
-        PreviewPills(item.ports, onPreview)
+        PreviewPills(item.servesOn, onPreview)
     }
 }
 
@@ -616,22 +616,22 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
 
 /**
  * A change to a file: its verb, its name (wrapping) and the counts added and removed, then its lines through [DiffLines],
- * folded to the first eight with a line that unfolds and folds them (kept per [Item.Diff.key]). A tap elsewhere on the card
+ * folded to the first eight with a line that unfolds and folds them (kept per [Post.Patch.rowId]). A tap elsewhere on the card
  * calls [onOpen] with the path when both are given. A web page gets a button under the card calling [onPreviewFile].
  */
 @Composable
 fun DiffCard(
-    item: Item.Diff,
+    item: Post.Patch,
     modifier: Modifier = Modifier,
     onOpen: ((String) -> Unit)? = null,
     onPreviewFile: ((String) -> Unit)? = null,
 ) {
     val look = kitLook()
     val code = look.trCode()
-    var open by rememberSaveable(item.key) { mutableStateOf(false) }
-    val more = item.lines.size > TR_DIFF_FOLD
-    val shown = if (open || !more) item.lines else item.lines.take(TR_DIFF_FOLD)
-    val path = item.path
+    var open by rememberSaveable(item.rowId) { mutableStateOf(false) }
+    val more = item.textRows.size > TR_DIFF_FOLD
+    val shown = if (open || !more) item.textRows else item.textRows.take(TR_DIFF_FOLD)
+    val path = item.location
     val tap = if (path != null && onOpen != null) Modifier.trTap(null) { onOpen(path) } else Modifier
     Column(modifier.fillMaxWidth()) {
         Column(
@@ -643,17 +643,17 @@ fun DiffCard(
                 .then(tap),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-                BasicText(item.verb ?: stringResource(Str.edit), style = look.body.copy(color = look.dim))
+                BasicText(item.action ?: stringResource(Str.edit), style = look.body.copy(color = look.dim))
                 Spacer(Modifier.width(8.dp))
-                BasicText(item.file, Modifier.weight(1f), style = code.copy(color = look.ink), softWrap = true)
+                BasicText(item.document, Modifier.weight(1f), style = code.copy(color = look.ink), softWrap = true)
                 Spacer(Modifier.width(8.dp))
-                BasicText("+${item.added}", style = code.copy(color = look.live))
+                BasicText("+${item.linesIn}", style = code.copy(color = look.live))
                 Spacer(Modifier.width(6.dp))
-                BasicText("−${item.removed}", style = code.copy(color = look.stop))
+                BasicText("−${item.linesOut}", style = code.copy(color = look.stop))
             }
             if (shown.isNotEmpty()) DiffLines(shown, side = 12.dp)
             if (more) {
-                val hidden = item.lines.size - TR_DIFF_FOLD
+                val hidden = item.textRows.size - TR_DIFF_FOLD
                 val words = if (open) stringResource(Str.collapse) else pluralStringResource(Plural.more_lines, hidden, hidden)
                 Box(
                     Modifier
@@ -687,22 +687,22 @@ fun DiffCard(
  * line up, and every line wraps whole; [wrap] is kept for callers and changes nothing.
  */
 @Composable
-internal fun DiffLines(lines: List<DiffLine>, side: Dp = 14.dp, wrap: Int = 1) {
+internal fun DiffLines(lines: List<PatchLine>, side: Dp = 14.dp, wrap: Int = 1) {
     val look = kitLook()
     val small = look.trSmallCode()
     val markWidth = (12 * look.textScale).dp
     Column(Modifier.fillMaxWidth()) {
         lines.forEach { line ->
-            when (line.kind) {
-                '+' -> TrDiffRow("+", line.text, HN.accentBright, look.live.copy(alpha = look.live.alpha * 0.08f), side, markWidth, small)
-                '-' -> TrDiffRow("−", line.text, look.stop, look.stop.copy(alpha = look.stop.alpha * 0.08f), side, markWidth, small)
+            when (line.category) {
+                '+' -> TrDiffRow("+", line.content, HN.accentBright, look.live.copy(alpha = look.live.alpha * 0.08f), side, markWidth, small)
+                '-' -> TrDiffRow("−", line.content, look.stop, look.stop.copy(alpha = look.stop.alpha * 0.08f), side, markWidth, small)
                 '~' -> BasicText(
                     "⋯",
                     Modifier.fillMaxWidth().padding(horizontal = side, vertical = 1.dp),
                     style = small.copy(color = look.dim),
                 )
                 '…' -> {
-                    val n = line.text.trim().toIntOrNull() ?: 0
+                    val n = line.content.trim().toIntOrNull() ?: 0
                     BasicText(
                         pluralStringResource(Plural.more_lines, n, n),
                         Modifier.fillMaxWidth().padding(horizontal = side, vertical = 1.dp),
@@ -710,7 +710,7 @@ internal fun DiffLines(lines: List<DiffLine>, side: Dp = 14.dp, wrap: Int = 1) {
                         softWrap = true,
                     )
                 }
-                else -> TrDiffRow(" ", line.text, look.dim, null, side, markWidth, small)
+                else -> TrDiffRow(" ", line.content, look.dim, null, side, markWidth, small)
             }
         }
     }

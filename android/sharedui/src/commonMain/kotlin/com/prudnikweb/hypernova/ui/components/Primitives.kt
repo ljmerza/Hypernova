@@ -68,12 +68,12 @@ import com.prudnikweb.hypernova.ui.console.heading
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.MacBattery
+import com.prudnikweb.hypernova.data.Computer
+import com.prudnikweb.hypernova.data.Power
 import com.prudnikweb.hypernova.ui.fx.Pace
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
@@ -393,28 +393,28 @@ internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color 
 /** The widest the chip's words are drawn before they wrap. */
 private val CHIP_WORDS = 160.dp
 
-private fun linkTone(state: LinkState): Color = when (state) {
-    LinkState.Connected -> HN.accent
-    LinkState.Connecting -> HN.inkMuted
-    LinkState.Reconnecting -> HN.amber
-    LinkState.Offline, LinkState.Unpaired -> HN.danger
+private fun linkTone(state: ReachState): Color = when (state) {
+    ReachState.Open -> HN.accent
+    ReachState.Opening -> HN.inkMuted
+    ReachState.Reopening -> HN.amber
+    ReachState.Cut, ReachState.Unenrolled -> HN.danger
 }
 
-private fun stateWordKey(state: LinkState): Str = when (state) {
-    LinkState.Connected -> Str.link_connected
-    LinkState.Connecting -> Str.link_connecting
-    LinkState.Reconnecting -> Str.link_reconnecting
-    LinkState.Offline -> Str.link_offline
-    LinkState.Unpaired -> Str.link_unpaired
+private fun stateWordKey(state: ReachState): Str = when (state) {
+    ReachState.Open -> Str.link_connected
+    ReachState.Opening -> Str.link_connecting
+    ReachState.Reopening -> Str.link_reconnecting
+    ReachState.Cut -> Str.link_offline
+    ReachState.Unenrolled -> Str.link_unpaired
 }
 
 /**
  * The words for a link that is down only because one side is out of date: offline with [problem] `ServerOutdated` or
  * `AppOutdated`. Null for any other problem, no problem, or any other state.
  */
-private fun outdatedWordKey(state: LinkState, problem: Problem?): Str? = if (state != LinkState.Offline) null else when (problem) {
-    Problem.ServerOutdated -> Str.gap_server_title
-    Problem.AppOutdated -> Str.gap_app_title
+private fun outdatedWordKey(state: ReachState, problem: Issue?): Str? = if (state != ReachState.Cut) null else when (problem) {
+    Issue.ServerOutdated -> Str.gap_server_title
+    Issue.AppOutdated -> Str.gap_app_title
     else -> null
 }
 
@@ -429,28 +429,28 @@ private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count
  * frame of its own. A screen reader hears one sentence for the whole chip ([said] replacing all but the others' count)
  * and nothing inside it. [glass] has no effect on the drawing.
  *
- * [problem] is why the link is down, as the caller knows it. Only while [state] is `Offline` and the problem is
+ * [problem] is why the link is down, as the caller knows it. Only while [state] is `Cut` and the problem is
  * `ServerOutdated` or `AppOutdated` does it matter: the state's word becomes "Update this server" or "Update the app"
  * (shown, and in the sentence), and the state's colour becomes `HN.amber` for the mark and the words, since nothing is
  * broken; the mark keeps its offline shape. Any other problem, and every other state, draws and reads as without it.
  */
 @Composable
 fun ConnectionChip(
-    state: LinkState, modifier: Modifier = Modifier, name: String? = null,
-    battery: MacBattery? = null, via: String? = null, named: Boolean = false, elsewhere: Int = 0, said: String? = null,
-    glass: Boolean = true, routeMark: Boolean = true, problem: Problem? = null,
+    state: ReachState, modifier: Modifier = Modifier, name: String? = null,
+    battery: Power? = null, via: String? = null, named: Boolean = false, elsewhere: Int = 0, said: String? = null,
+    glass: Boolean = true, routeMark: Boolean = true, problem: Issue? = null,
 ) {
     val look = kitLook()
-    val connected = state == LinkState.Connected
+    val connected = state == ReachState.Open
     val outdated = outdatedWordKey(state, problem)
     val stateTone = if (outdated != null) HN.amber else linkTone(state)
     val tone = animateColorAsState(stateTone, tween(800), label = "linkTone")
     val stateWord = stringResource(outdated ?: stateWordKey(state))
     val shownName = name?.takeIf { it.isNotBlank() && (connected || named) }
-    val quietWhileLinking = connected || state == LinkState.Connecting
+    val quietWhileLinking = connected || state == ReachState.Opening
     val wordsTone = when {
         shownName != null -> if (quietWhileLinking) HN.inkMuted else stateTone
-        state == LinkState.Connecting -> HN.inkMuted
+        state == ReachState.Opening -> HN.inkMuted
         else -> stateTone
     }
     val shownBattery = if (connected) battery else null
@@ -463,8 +463,8 @@ fun ConnectionChip(
     }
     val withBattery = when {
         shownBattery == null -> base
-        shownBattery.charging -> stringResource(Str.link_said_charging, base, shownBattery.percent)
-        else -> stringResource(Str.link_said_battery, base, shownBattery.percent)
+        shownBattery.plugged -> stringResource(Str.link_said_charging, base, shownBattery.charge)
+        else -> stringResource(Str.link_said_battery, base, shownBattery.charge)
     }
     val withRoute = if (route != null) stringResource(Str.link_said_via, withBattery, route) else withBattery
     val core = said ?: withRoute
@@ -478,15 +478,15 @@ fun ConnectionChip(
     val factsPart: @Composable () -> Unit = {
         if (shownBattery != null) {
             val ink = when {
-                shownBattery.critical -> HN.danger
-                shownBattery.low -> HN.amber
+                shownBattery.nearlyEmpty -> HN.danger
+                shownBattery.weak -> HN.amber
                 else -> HN.inkDim
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BatteryMark(shownBattery.percent, ink)
+                BatteryMark(shownBattery.charge, ink)
                 Spacer(Modifier.width(4.dp))
-                BasicText(AnnotatedString(stringResource(Str.link_battery, shownBattery.percent)), style = look.body.copy(color = ink))
-                if (shownBattery.charging) {
+                BasicText(AnnotatedString(stringResource(Str.link_battery, shownBattery.charge)), style = look.body.copy(color = ink))
+                if (shownBattery.plugged) {
                     Spacer(Modifier.width(3.dp))
                     Bolt(HN.accent.copy(alpha = 0.85f))
                 }
@@ -528,16 +528,16 @@ fun ConnectionChip(
     }
 }
 
-/** The word for a route to the computer: `Str.route_local` for [Mac.VIA_LOCAL], `Str.route_remote` for [Mac.VIA_REMOTE], else null. */
+/** The word for a route to the computer: `Str.route_local` for [Computer.OVER_LOCAL], `Str.route_remote` for [Computer.OVER_REMOTE], else null. */
 @Composable
 fun routeWord(via: String): String? = when (via) {
-    Mac.VIA_LOCAL -> stringResource(Str.route_local)
-    Mac.VIA_REMOTE -> stringResource(Str.route_remote)
+    Computer.OVER_LOCAL -> stringResource(Str.route_local)
+    Computer.OVER_REMOTE -> stringResource(Str.route_remote)
     else -> null
 }
 
-/** The glyph for a route to the computer: [Glyph.Lan] for [Mac.VIA_LOCAL], [Glyph.Globe] for anything else. */
-fun routeGlyph(via: String): Glyph = if (via == Mac.VIA_LOCAL) Glyph.Lan else Glyph.Globe
+/** The glyph for a route to the computer: [Glyph.Lan] for [Computer.OVER_LOCAL], [Glyph.Globe] for anything else. */
+fun routeGlyph(via: String): Glyph = if (via == Computer.OVER_LOCAL) Glyph.Lan else Glyph.Globe
 
 /**
  * A small battery in [color], about 15 by 8dp: an outlined body with a nub at its end, and an inner bar filled in
@@ -772,11 +772,11 @@ private class FrameStep {
  * they don't turn. No semantics.
  */
 @Composable
-internal fun MacMoon(state: LinkState, tone: State<Color>) {
+internal fun MacMoon(state: ReachState, tone: State<Color>) {
     val reduced = LocalMotion.current.reduced
     val clock = LocalAmbient.current
-    val looking = state == LinkState.Connecting || state == LinkState.Reconnecting
-    val linked = looking || state == LinkState.Connected
+    val looking = state == ReachState.Opening || state == ReachState.Reopening
+    val linked = looking || state == ReachState.Open
     val seeking = remember { mutableStateOf(false) }
     LaunchedEffect(looking) {
         if (looking) {
@@ -788,7 +788,7 @@ internal fun MacMoon(state: LinkState, tone: State<Color>) {
     }
     val solid = animateFloatAsState(if (linked) 1f else 0f, tween(700), label = "moonSolid")
     val struck = animateFloatAsState(
-        if (state == LinkState.Offline) 1f else 0f,
+        if (state == ReachState.Cut) 1f else 0f,
         if (reduced) snap() else tween(900), label = "moonStrike",
     )
     val arcs = animateFloatAsState(if (seeking.value) 1f else 0f, tween(700), label = "moonArcs")

@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.activity.Samples
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
@@ -77,7 +77,7 @@ class ActivityPaneTest {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
-        until("two servers") { Core.statuses.size == 2 }
+        until("two servers") { Kernel.statuses.size == 2 }
         waitForIdle()
         main {
             shell.page = Page.Statistics

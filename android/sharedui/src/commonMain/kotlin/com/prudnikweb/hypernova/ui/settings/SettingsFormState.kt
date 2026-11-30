@@ -13,12 +13,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.FoldRow
 import com.prudnikweb.hypernova.data.FormGroup
 import com.prudnikweb.hypernova.data.FormRow
 import com.prudnikweb.hypernova.data.FormSaved
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.JsonFold
 import com.prudnikweb.hypernova.data.JsonRows
 import com.prudnikweb.hypernova.data.SettingsFormLogic
@@ -47,11 +47,11 @@ data class JsonDraft(val rows: List<FoldRow>, val folded: Set<String>, val plain
  */
 @Stable
 class SettingsFormState internal constructor(
-    val hub: Hub,
+    val hub: Station,
     val agent: String,
     private val scope: CoroutineScope,
     private val words: () -> Strings,
-    private val confirm: (Confirm) -> Unit,
+    private val confirm: (AreYouSure) -> Unit,
     private val toast: (String) -> Unit,
 ) {
     var attempt by mutableIntStateOf(0)
@@ -77,7 +77,7 @@ class SettingsFormState internal constructor(
     val jsons = mutableStateMapOf<String, JsonDraft>()
 
     val codex: Boolean get() = agent == AgentSettingsReply.CODEX
-    private val server: String get() = hub.mac.name
+    private val server: String get() = hub.computer.name
     val current: SettingsFormReply? get() = reply?.getOrNull()
 
     /** Something's typed that isn't saved: leaving asks. */
@@ -162,7 +162,7 @@ class SettingsFormState internal constructor(
 
     /** One tap, saying what it does: the server's words. */
     private fun asked(what: String, go: () -> Unit) {
-        confirm(Confirm(words().format(Str.raw_check_title, server), what, words().text(Str.sf_change_action), danger = true, onConfirm = go))
+        confirm(AreYouSure(words().format(Str.raw_check_title, server), what, words().text(Str.sf_change_action), risky = true, onYes = go))
     }
 
     /** A refusal may mean the file moved on, so it's read again; what's typed stays. */
@@ -199,7 +199,7 @@ private fun Strings.format(key: Str, vararg args: Any): String = String.format(l
 
 /** [confirm] and [toast] are the shell's: each system has its own way to ask and to say. */
 @Composable
-fun rememberSettingsForm(hub: Hub, agent: String, confirm: (Confirm) -> Unit, toast: (String) -> Unit): SettingsFormState {
+fun rememberSettingsForm(hub: Station, agent: String, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit): SettingsFormState {
     val scope = rememberCoroutineScope()
     val strings by rememberUpdatedState(wordsNow())
     val asks by rememberUpdatedState(confirm)

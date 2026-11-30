@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -50,12 +50,12 @@ class GoHomeTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 30 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 30 }
         waitForIdle()
     }
 
     private fun ComposeUiTest.mark() {
-        onNodeWithContentDescription(Core.platform.strings.text(Str.home_mark_label)).performClick()
+        onNodeWithContentDescription(Kernel.platform.strings.text(Str.home_mark_label)).performClick()
         waitForIdle()
     }
 
@@ -64,7 +64,7 @@ class GoHomeTest {
         assertFalse(shell.settings)
         assertFalse(shell.newSession)
         assertFalse(shell.toTop)
-        assertNull(shell.chosen(Core.activeId!!))
+        assertNull(shell.chosen(Kernel.activeId!!))
     }
 
     @Test fun fromASessionItEmptiesThePaneAndTheListIsAtItsTop() = runDesktopComposeUiTest(1200, 800) {
@@ -111,8 +111,8 @@ class GoHomeTest {
 
     @Test fun theServerOnScreenStays() = runDesktopComposeUiTest(1200, 800) {
         up()
-        val id = Core.activeId
+        val id = Kernel.activeId
         mark()
-        assertEquals(id, Core.activeId)
+        assertEquals(id, Kernel.activeId)
     }
 }

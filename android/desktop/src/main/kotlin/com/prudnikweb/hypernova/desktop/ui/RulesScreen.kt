@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.ui.components.Pill
@@ -38,7 +38,7 @@ private class Asked(val title: String, val body: String, val action: String, val
 
 /** The desktop's frame round the shared Permission rules: its column, its modal and its toast. It does all the phone does. */
 @Composable
-fun RulesScreen(hub: Hub, agent: String, shell: Shell) {
+fun RulesScreen(hub: Station, agent: String, shell: Shell) {
     var asked by remember { mutableStateOf<Asked?>(null) }
     val host = remember(shell) {
         object : RulesHost {
@@ -48,7 +48,7 @@ fun RulesScreen(hub: Hub, agent: String, shell: Shell) {
             override fun toast(text: String) = shell.say(text)
         }
     }
-    val server = hub.mac.name
+    val server = hub.computer.name
     val state = rememberAgentRulesState(hub, agent, server, host)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp)) {

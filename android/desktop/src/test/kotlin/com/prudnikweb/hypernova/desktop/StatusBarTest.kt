@@ -9,7 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -56,7 +56,7 @@ class StatusBarTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
         waitForIdle()

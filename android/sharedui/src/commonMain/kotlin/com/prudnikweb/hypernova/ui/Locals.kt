@@ -5,14 +5,14 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Station
 
 /** Shows a short message over everything (an error, a "done"). Does nothing where the app provides none. */
 val LocalToast: ProvidableCompositionLocal<(String) -> Unit> = staticCompositionLocalOf { {} }
 
-/** Asks the owner before something that can't be undone, as the [Confirm] describes. Does nothing by default. */
-val LocalConfirm: ProvidableCompositionLocal<(Confirm) -> Unit> = staticCompositionLocalOf { {} }
+/** Asks the owner before something that can't be undone, as the [AreYouSure] describes. Does nothing by default. */
+val LocalConfirm: ProvidableCompositionLocal<(AreYouSure) -> Unit> = staticCompositionLocalOf { {} }
 
 /**
  * Everything a screen can open, supplied by the app on each system. The members with defaults do nothing (or, for
@@ -71,7 +71,7 @@ interface VoiceTyping {
      * [hub] is the app's link to its servers.
      */
     @Composable
-    fun rememberBox(hub: Hub, text: () -> String, setText: (String) -> Unit): VoiceTypingBox
+    fun rememberBox(hub: Station, text: () -> String, setText: (String) -> Unit): VoiceTypingBox
 }
 
 /** One text box's voice parts, each placed by the box itself. */

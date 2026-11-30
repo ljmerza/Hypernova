@@ -13,8 +13,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
@@ -112,7 +112,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("04-list-approval"))
     }
 
@@ -121,7 +121,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("05-list-smallest"))
     }
 
@@ -130,7 +130,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("06-list-wide"))
     }
 
@@ -151,7 +151,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { Scaled(2f) { App(shell, reduced = true) } }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("13-list-4k-2x"))
     }
 
@@ -160,7 +160,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { Scaled(1f) { App(shell, reduced = true) } }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("14-list-1080p-1x"))
     }
 
@@ -182,10 +182,10 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         d.down = true
         d.closeSocket()
-        until("offline", timeoutMs = 90_000) { Core.live?.link?.state == LinkState.Offline }
+        until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         ok(render("08-offline"))
     }
 
@@ -211,7 +211,7 @@ class RendersTest {
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
         setContent { Scaled(scale) { App(shell, reduced = true) } }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 7 }
+        until("the sessions") { Kernel.running?.chats?.size == 7 }
         waitForIdle()
         if (name != null) choose(name)
         ok(render(shot))
@@ -255,7 +255,7 @@ class RendersTest {
             e.snapshot = snapshot("juniper", sessions = sessions().drop(3).take(2))
             e.on("GET", "/api/stats") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
             pairedWith(e)
-            until("two servers") { Core.statuses.size == 2 }
+            until("two servers") { Kernel.statuses.size == 2 }
         }
         waitForIdle()
         DesktopRig.main {
@@ -290,7 +290,7 @@ class RendersTest {
         pairedWith(a)
         waitForIdle()
         pairedWith(b)
-        until("juniper's sessions") { Core.live?.sessions?.size == 2 }
+        until("juniper's sessions") { Kernel.running?.chats?.size == 2 }
         ok(render("09-two-servers"))
     }
 }

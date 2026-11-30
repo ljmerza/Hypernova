@@ -46,7 +46,7 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.platform.Haptics
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
@@ -56,9 +56,9 @@ import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.home.SearchField
 import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.home.SessionMenu
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SwitchAsked
@@ -113,12 +113,12 @@ private class CtSessionMemos {
 }
 
 /** A sign-out waiting for the owner's word. */
-private class CtPendingSignOut(val command: SlashCommand, val typed: String)
+private class CtPendingSignOut(val command: Shortcut, val typed: String)
 
 /** What the tab's actions reach for, as it was when they were drawn. */
 private class CtSurroundings(
-    val hub: Hub,
-    val session: Session,
+    val hub: Station,
+    val session: Chat,
     val memo: CtSessionMemo,
     val onDismiss: () -> Unit,
     val onModel: (() -> Unit)?,
@@ -134,7 +134,7 @@ private class CtSurroundings(
 private class CtTabActions(initialPicks: CommandPicks) {
     var picks by mutableStateOf(initialPicks)
     var sending by mutableStateOf(false)
-    var compactFor by mutableStateOf<SlashCommand?>(null)
+    var compactFor by mutableStateOf<Shortcut?>(null)
     var compactKeep by mutableStateOf("")
     var renaming by mutableStateOf(false)
     var signOut by mutableStateOf<CtPendingSignOut?>(null)
@@ -144,7 +144,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         CommandPicksStore.save(picks)
     }
 
-    fun togglePin(env: CtSurroundings, command: SlashCommand) {
+    fun togglePin(env: CtSurroundings, command: Shortcut) {
         picks = picks.pinToggled(command.name)
         CommandPicksStore.save(picks)
         env.tick.longPress()
@@ -152,7 +152,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         env.toast(env.words.getString(said, "/" + command.name))
     }
 
-    fun tap(env: CtSurroundings, command: SlashCommand, group: CtGroup, helper: ArgHelper) {
+    fun tap(env: CtSurroundings, command: Shortcut, group: CtGroup, helper: ArgHelper) {
         val memo = env.memo
         val here = CtOpenRow(group, command.name)
         when {
@@ -185,7 +185,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
      */
     fun send(
         env: CtSurroundings,
-        command: SlashCommand,
+        command: Shortcut,
         typed: String,
         confirmed: Boolean = false,
         line: String = commandLine(command, typed),
@@ -211,7 +211,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         sending = true
         env.scope.launch {
             val answer = try {
-                env.hub.send(session.id, line)
+                env.hub.deliver(session.ref, line)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -228,8 +228,8 @@ private class CtTabActions(initialPicks: CommandPicks) {
                     env.toast(env.words.getString(Str.commands_sent, line))
                     if (command.terminal) {
                         env.onDismiss()
-                        env.opener.terminal(session.id)
-                    } else if (landed.isNotEmpty() && landed != session.id) {
+                        env.opener.terminal(session.ref)
+                    } else if (landed.isNotEmpty() && landed != session.ref) {
                         env.onDismiss()
                         env.opener.switchSession(landed)
                     }
@@ -239,7 +239,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         }
     }
 
-    fun setEffort(env: CtSurroundings, command: SlashCommand, level: String, confirmed: Boolean) {
+    fun setEffort(env: CtSurroundings, command: Shortcut, level: String, confirmed: Boolean) {
         if (sending) return
         val session = env.session
         val memo = env.memo
@@ -247,7 +247,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         sending = true
         env.scope.launch {
             val answer = try {
-                env.hub.setEffort(session.id, level, confirmed)
+                env.hub.setEffort(session.ref, level, confirmed)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -275,10 +275,10 @@ private class CtTabActions(initialPicks: CommandPicks) {
 
 // ─── The tab ────────────────────────────────────────────────────────────────
 
-@Composable internal fun CommandsTab(hub: Hub, session: Session, onDismiss: () -> Unit, onModel: (() -> Unit)? = null) {
+@Composable internal fun CommandsTab(hub: Station, session: Chat, onDismiss: () -> Unit, onModel: (() -> Unit)? = null) {
     val actions = remember { CtTabActions(CommandPicksStore.load()) }
     val memos = remember { CtSessionMemos() }
-    val memo = remember(memos, session.id) { memos.of(session.id) }
+    val memo = remember(memos, session.ref) { memos.of(session.ref) }
     val env = CtSurroundings(
         hub = hub,
         session = session,
@@ -298,7 +298,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         if (!commandReach(session)) {
             HText(stringResource(Str.commands_unreachable), style = Type.small, color = HN.inkDim)
         } else {
-            val state = rememberCommands(hub, session.cwd, wanted = true)
+            val state = rememberCommands(hub, session.workFolder, wanted = true)
             val list = state.list
             val error = state.error
             when {
@@ -324,7 +324,7 @@ private fun CtOverSheets(env: CtSurroundings, actions: CtTabActions) {
     val pending = actions.signOut
     if (pending != null) {
         LogoutConfirm(
-            env.hub.mac.name,
+            env.hub.computer.name,
             onSignOut = {
                 actions.signOut = null
                 actions.send(env, pending.command, pending.typed, confirmed = true)
@@ -335,7 +335,7 @@ private fun CtOverSheets(env: CtSurroundings, actions: CtTabActions) {
 }
 
 @Composable
-private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List<SlashCommand>) {
+private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List<Shortcut>) {
     val memo = env.memo
     SearchField(
         value = memo.query,
@@ -354,14 +354,14 @@ private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List
         HText(stringResource(Str.commands_none), Modifier.padding(vertical = 12.dp), style = Type.small, color = HN.inkDim)
         return
     }
-    val groups: List<Pair<CtGroup, List<SlashCommand>>> = if (memo.query.isNotBlank()) {
+    val groups: List<Pair<CtGroup, List<Shortcut>>> = if (memo.query.isNotBlank()) {
         listOf(CtGroup.Recent to sections.recent, CtGroup.Pinned to sections.pinned, CtGroup.Matches to sections.all)
     } else {
         listOf(
             CtGroup.Recent to sections.recent,
             CtGroup.Pinned to sections.pinned,
-            CtGroup.Yours to sections.all.filter { !it.builtin && !it.terminal },
-            CtGroup.Builtin to sections.all.filter { it.builtin && !it.terminal },
+            CtGroup.Yours to sections.all.filter { !it.stock && !it.terminal },
+            CtGroup.Builtin to sections.all.filter { it.stock && !it.terminal },
             CtGroup.Terminal to sections.all.filter { it.terminal },
         )
     }
@@ -401,7 +401,7 @@ private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CtCommandRow(
-    command: SlashCommand,
+    command: Shortcut,
     open: Boolean,
     faded: Boolean,
     pinned: Boolean,
@@ -409,7 +409,7 @@ private fun CtCommandRow(
     onLongPress: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val hint = command.argumentHint.trim()
+    val hint = command.argsHint.trim()
     val line = buildAnnotatedString {
         withStyle(SpanStyle(color = HN.accent)) { append("/") }
         withStyle(SpanStyle(color = HN.ink)) { append(command.name) }
@@ -447,8 +447,8 @@ private fun CtCommandRow(
                     HText(stringResource(Str.commands_terminal_mark), style = Type.small, color = HN.inkDim, maxLines = 1)
                 }
             }
-            if (command.description.isNotBlank()) {
-                HText(command.description, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
+            if (command.about.isNotBlank()) {
+                HText(command.about, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
             }
         }
     }
@@ -456,7 +456,7 @@ private fun CtCommandRow(
 
 /** The open row's box for what follows the command, with Cancel and Send under it. */
 @Composable
-private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
+private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Shortcut) {
     val memo = env.memo
     val canSend = !actions.sending && canSendCommand(command, memo.typed)
     val submit = { actions.send(env, command, memo.typed) }
@@ -465,7 +465,7 @@ private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Sla
             value = memo.typed,
             onValueChange = { memo.typed = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = command.argumentHint,
+            placeholder = command.argsHint,
             minLines = 2,
             maxLines = 6,
             code = true,
@@ -488,7 +488,7 @@ private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Sla
 /** Claude Code's effort levels as choices under the row, its question when it asks, and Cancel. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
+private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Shortcut) {
     val memo = env.memo
     val busy = actions.sending
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
@@ -549,7 +549,7 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sl
 
 /** The Compact sheet: what the summary should keep, then Cancel and Compact. */
 @Composable
-private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
+private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: Shortcut) {
     val title = stringResource(Str.chat_compact)
     val close = { actions.compactFor = null }
     val compactNow = {

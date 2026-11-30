@@ -4,17 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.DebugScrub
-import com.prudnikweb.hypernova.data.DeviceCertStore
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
 import com.prudnikweb.hypernova.data.DeviceKeys
 import com.prudnikweb.hypernova.data.Log
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.Server
 import com.prudnikweb.hypernova.data.ServerBook
 import com.prudnikweb.hypernova.data.Servers
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The settings file the paired servers are in ([com.prudnikweb.hypernova.data.PairingStore]). */
+/** The settings file the paired servers are in ([com.prudnikweb.hypernova.data.EnrolmentStore]). */
 const val TOKENS_PREFS = "hypernova"
 
 /** Where the paired servers' tokens are now, as Settings says it. */
@@ -56,8 +56,8 @@ class WaitingServer(val id: String, val name: String, val why: WaitWhy)
  * - **A token the keychain won't give is never replaced, or dropped.** Its server's entry stays as it is on the disk, whatever
  *   else is saved meanwhile ([withheld]), and the keychain's item is never written over. The window says so ([waiting]), and
  *   [retry] asks again. Only the owner's own [forget] ends the wait.
- * - **The other servers carry on**: [com.prudnikweb.hypernova.data.Core] just doesn't see one that's waiting, until
- *   [com.prudnikweb.hypernova.data.Core.restored].
+ * - **The other servers carry on**: [com.prudnikweb.hypernova.data.Kernel] just doesn't see one that's waiting, until
+ *   [com.prudnikweb.hypernova.data.Kernel.restored].
  *
  * Nothing here ever logs a token, or anything a helper said. No `toString` gives one away.
  */
@@ -73,7 +73,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
         private set
     var retrying by mutableStateOf(false)
         private set
-    /** Servers back from waiting, the whole list's order, and which was on screen: [com.prudnikweb.hypernova.data.Core.restored]. */
+    /** Servers back from waiting, the whole list's order, and which was on screen: [com.prudnikweb.hypernova.data.Kernel.restored]. */
     var restore: (List<Server>, List<String>, String?) -> Unit = { _, _, _ -> }
 
     // From here down: only on the writer's thread.
@@ -233,7 +233,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
             if (withheld.remove(id) != null) {
                 toDrop += id
                 val last = listed.isEmpty() && withheld.isEmpty()
-                runCatching { DeviceCertStore(storage, keys, id).clear(dropKey = last) }
+                runCatching { PhoneCredentialStore(storage, keys, id).forget(dropKey = last) }
                 storage.file(TOKENS_PREFS).writeNow()
             }
         }
@@ -251,7 +251,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
     }
 
     /** Only what [Servers.sameComputer] compares. */
-    private fun pairingOf(o: JSONObject) = Pairing("", "", o.optString("macName"), o.optString("macId").takeIf { it.isNotEmpty() }, null)
+    private fun pairingOf(o: JSONObject) = Enrolment("", "", o.optString("macName"), o.optString("macId").takeIf { it.isNotEmpty() }, null)
 
     private fun forgotten(id: String) {
         inKeychain.remove(id)

@@ -20,8 +20,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -84,8 +84,8 @@ class ChatBoxExtrasTest {
         )
         DesktopRig.main {
             ChatDrafts.set("s1", "")
-            AttachDrafts.take("s1")
-            AttachDrafts.takeBack("s1")
+            EncloseDrafts.claim("s1")
+            EncloseDrafts.reclaim("s1")
             shell.settings = false
         }
     }
@@ -99,7 +99,7 @@ class ChatBoxExtrasTest {
     private fun ComposeUiTest.up() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
         waitForIdle()
@@ -176,7 +176,7 @@ class ChatBoxExtrasTest {
             CompositionLocalProvider(LocalDensity provides Density(dens.density, 0.85f)) { App(shell, reduced = true) }
         }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
         waitForIdle()
@@ -210,14 +210,14 @@ class ChatBoxExtrasTest {
         up()
         withDesk(Picks(files = listOf(file))) {
             clip().performClick()
-            until("uploaded") { d.count("POST", upload) == 1 && AttachDrafts.of("s1").singleOrNull()?.attachment != null }
+            until("uploaded") { d.count("POST", upload) == 1 && EncloseDrafts.forKey("s1").singleOrNull()?.upload != null }
             box().performTextInput("see this")
             box().performKeyInput { pressKey(Key.Enter) }
             until("the prompt") { d.count("POST", prompt) == 1 }
         }
         val sent = d.calls("POST", prompt).single().json
         assertEquals("/srv/attachments/one.txt", sent.getJSONArray("uploads").getString(0))
-        assertTrue("the box's files went with it", AttachDrafts.of("s1").isEmpty())
+        assertTrue("the box's files went with it", EncloseDrafts.forKey("s1").isEmpty())
     }
 
     @Test fun aFailedUploadStaysAndStopsTheSendTillItGoes() = runDesktopComposeUiTest(1400, 1000) {
@@ -226,7 +226,7 @@ class ChatBoxExtrasTest {
         up()
         withDesk(Picks(files = listOf(file))) {
             clip().performClick()
-            until("it failed") { AttachDrafts.of("s1").singleOrNull()?.failed != null }
+            until("it failed") { EncloseDrafts.forKey("s1").singleOrNull()?.broke != null }
             until("it says which") { shell.toast?.contains("one.txt") == true }
             box().performTextInput("see this")
             box().performKeyInput { pressKey(Key.Enter) }
@@ -248,10 +248,10 @@ class ChatBoxExtrasTest {
                 pressKey(Key.V)
                 keyUp(Key.CtrlLeft)
             }
-            until("uploaded") { AttachDrafts.of("s1").singleOrNull()?.attachment != null }
+            until("uploaded") { EncloseDrafts.forKey("s1").singleOrNull()?.upload != null }
         }
         until("our copy's gone") { !pasted.exists() }
-        assertTrue(AttachDrafts.of("s1").single().isImage)
+        assertTrue(EncloseDrafts.forKey("s1").single().picture)
     }
 
     @Test fun pasteWithNoPictureIsTheBoxsOwn() = runDesktopComposeUiTest(1400, 1000) {
@@ -265,7 +265,7 @@ class ChatBoxExtrasTest {
                 keyUp(Key.CtrlLeft)
             }
             waitForIdle()
-            assertTrue(AttachDrafts.of("s1").isEmpty())
+            assertTrue(EncloseDrafts.forKey("s1").isEmpty())
         }
     }
 
@@ -276,14 +276,14 @@ class ChatBoxExtrasTest {
         val small = png(100, 100, File(folder, "small.png"))
         val out = ByteArrayOutputStream()
         val scaled = DeskAttach.read(big)
-        scaled.write(out)
+        scaled.pour(out)
         val image = org.jetbrains.skia.Image.makeFromEncoded(out.toByteArray())
         assertEquals(2048, image.width)
         assertEquals(512, image.height)
         assertEquals("big.png", scaled.name)
         val asIs = DeskAttach.read(small)
         val again = ByteArrayOutputStream()
-        asIs.write(again)
+        asIs.pour(again)
         assertTrue(again.toByteArray().contentEquals(small.readBytes()))
     }
 

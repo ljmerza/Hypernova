@@ -37,8 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.EnterDoes
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
@@ -68,8 +68,8 @@ import org.jetbrains.skia.FilterBlurMode
 import org.jetbrains.skia.MaskFilter
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.LaunchedEffect
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -115,9 +115,9 @@ private object DeskWords : UiWords {
 
     @Composable @ReadOnlyComposable
     override fun strings(): Strings {
-        val computer = ComputerWords.platform
+        val computer = HostWords.os
         worded?.takeIf { it.first == computer }?.let { return it.second }
-        return ComputerWords.wordedFor(Core.platform.strings, computer).also { worded = computer to it }
+        return HostWords.wordedFor(Kernel.platform.strings, computer).also { worded = computer to it }
     }
 
     @Composable @ReadOnlyComposable
@@ -189,7 +189,7 @@ private object DeskDevice : UiDevice {
     override fun browser(): Browser {
         val shell = LocalShell.current
         return Browser { url, onFail ->
-            Core.scope.launch {
+            Kernel.jobs.launch {
                 val opened = withContext(Dispatchers.IO) { (shell?.desk ?: RealDesk).browse(url) }
                 if (!opened) onFail()
             }
@@ -217,12 +217,12 @@ object EnterKeyPref {
     fun state(): State<EnterKey> = holder()
 
     fun set(value: EnterKey) {
-        Core.platform.storage.prefs(PREFS).edit().putString(KEY, value.name).apply()
+        Kernel.platform.storage.prefs(PREFS).edit().putString(KEY, value.name).apply()
         holder().value = value
     }
 
     private fun holder(): MutableState<EnterKey> = current
-        ?: mutableStateOf(EnterKey.of(Core.platform.storage.prefs(PREFS).getString(KEY, null))).also { current = it }
+        ?: mutableStateOf(EnterKey.of(Kernel.platform.storage.prefs(PREFS).getString(KEY, null))).also { current = it }
 }
 
 private object DeskInput : UiInput {
@@ -364,7 +364,7 @@ private object DeskImages : UiImages {
 /** No What changed here yet: it says so, and the row is ready to go on. */
 private object DeskScreens : UiScreens {
     @Composable
-    override fun WhatChanged(hub: Hub, s: Session, onDismiss: () -> Unit) {
+    override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) {
         val toast = LocalToast.current
         LaunchedEffect(Unit) {
             toast(Ui.desk_changes_on_phone.text())

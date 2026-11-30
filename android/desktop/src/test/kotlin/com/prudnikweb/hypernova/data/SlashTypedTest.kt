@@ -7,72 +7,72 @@ import kotlin.test.assertTrue
 
 class SlashTypedTest {
     @Test fun specExamples() {
-        assertEquals(CommandRun("/model", "opus", "local", true), CommandRun.typed("  /model opus "))
-        val m = CommandRun.typed("/Model")!!
+        assertEquals(ShortcutCall("/model", "opus", "local", true), ShortcutCall.fromText("  /model opus "))
+        val m = ShortcutCall.fromText("/Model")!!
         assertEquals("/Model", m.name)
-        assertEquals("local", m.kind)
-        assertEquals("", m.args)
-        assertTrue(m.guessed)
-        assertEquals("all of it", CommandRun.typed("/code-review\nall of it")!!.args)
-        assertEquals(CommandRun("/code-review", "all of it", "words_sent", true), CommandRun.typed("/code-review\nall of it"))
-        assertEquals("words_sent", CommandRun.typed("/hyper-cosmos make it glow")!!.kind)
-        assertEquals(CommandRun("/hyper-cosmos", "make it glow", "words_sent", true), CommandRun.typed("/hyper-cosmos make it glow"))
-        assertEquals(CommandRun("!", "git status", "shell_command", true), CommandRun.typed("!  git status"))
-        for (n in listOf("!", "! ", "hello", "/", "/Users/me/a.png look")) assertNull(CommandRun.typed(n), n)
+        assertEquals("local", m.category)
+        assertEquals("", m.arguments)
+        assertTrue(m.assumed)
+        assertEquals("all of it", ShortcutCall.fromText("/code-review\nall of it")!!.arguments)
+        assertEquals(ShortcutCall("/code-review", "all of it", "words_sent", true), ShortcutCall.fromText("/code-review\nall of it"))
+        assertEquals("words_sent", ShortcutCall.fromText("/hyper-cosmos make it glow")!!.category)
+        assertEquals(ShortcutCall("/hyper-cosmos", "make it glow", "words_sent", true), ShortcutCall.fromText("/hyper-cosmos make it glow"))
+        assertEquals(ShortcutCall("!", "git status", "shell_command", true), ShortcutCall.fromText("!  git status"))
+        for (n in listOf("!", "! ", "hello", "/", "/Users/me/a.png look")) assertNull(ShortcutCall.fromText(n), n)
     }
 
     @Test fun bashLines() {
-        assertEquals(CommandRun("!", "ls -la", "shell_command", true), CommandRun.typed("  !ls -la  "))
-        assertEquals(CommandRun("!", "echo !", "shell_command", true), CommandRun.typed("!echo !"))
-        assertNull(CommandRun.typed(" !\t\n "))
+        assertEquals(ShortcutCall("!", "ls -la", "shell_command", true), ShortcutCall.fromText("  !ls -la  "))
+        assertEquals(ShortcutCall("!", "echo !", "shell_command", true), ShortcutCall.fromText("!echo !"))
+        assertNull(ShortcutCall.fromText(" !\t\n "))
     }
 
     @Test fun plainText() {
-        assertNull(CommandRun.typed(""))
-        assertNull(CommandRun.typed("   "))
-        assertNull(CommandRun.typed("hi /model"))
-        assertNull(CommandRun.typed("model"))
+        assertNull(ShortcutCall.fromText(""))
+        assertNull(ShortcutCall.fromText("   "))
+        assertNull(ShortcutCall.fromText("hi /model"))
+        assertNull(ShortcutCall.fromText("model"))
     }
 
     @Test fun eachWhitespaceSeparator() {
         for (ws in listOf(" ", "\t", "\n", "\r", "\u000C", "\u000B")) {
-            val r = CommandRun.typed("/effort${ws}high")
-            assertEquals(CommandRun("/effort", "high", "local", true), r, "separator ${ws[0].code}")
+            val r = ShortcutCall.fromText("/effort${ws}high")
+            assertEquals(ShortcutCall("/effort", "high", "local", true), r, "separator ${ws[0].code}")
         }
     }
 
     @Test fun restTrimmed() {
-        assertEquals("high", CommandRun.typed("/effort    high   ")!!.args)
-        assertEquals("a  b", CommandRun.typed("/x \t a  b \n")!!.args)
-        assertEquals("", CommandRun.typed("/x   ")!!.args)
-        assertEquals("line one\nline two", CommandRun.typed("/x\n line one\nline two\n")!!.args)
+        assertEquals("high", ShortcutCall.fromText("/effort    high   ")!!.arguments)
+        assertEquals("a  b", ShortcutCall.fromText("/x \t a  b \n")!!.arguments)
+        assertEquals("", ShortcutCall.fromText("/x   ")!!.arguments)
+        assertEquals("line one\nline two", ShortcutCall.fromText("/x\n line one\nline two\n")!!.arguments)
     }
 
     @Test fun mixedCaseOwnCommand() {
-        assertEquals("local", CommandRun.typed("/CoMpAcT keep the plan")!!.kind)
-        assertEquals("/CoMpAcT", CommandRun.typed("/CoMpAcT keep the plan")!!.name)
-        assertEquals("local", CommandRun.typed("/ADD-DIR ../x")!!.kind)
+        assertEquals("local", ShortcutCall.fromText("/CoMpAcT keep the plan")!!.category)
+        assertEquals("/CoMpAcT", ShortcutCall.fromText("/CoMpAcT keep the plan")!!.name)
+        assertEquals("local", ShortcutCall.fromText("/ADD-DIR ../x")!!.category)
     }
 
     @Test fun everyOwnCommandIsLocal() {
         assertEquals(55, SlashOwnCommands.size)
         assertEquals(55, SlashOwnCommands.toSet().size)
         for (w in SlashOwnCommands) {
-            val r = CommandRun.typed("/$w some args")
-            assertEquals(CommandRun("/$w", "some args", "local", true), r, w)
-            assertEquals("local", CommandRun.typed("/$w")!!.kind, w)
+            val r = ShortcutCall.fromText("/$w some args")
+            assertEquals(ShortcutCall("/$w", "some args", "local", true), r, w)
+            assertEquals("local", ShortcutCall.fromText("/$w")!!.category, w)
         }
     }
 
     @Test fun justOutsideListIsPrompt() {
         for (w in listOf("/models", "/mode", "/init", "/review", "/clear2", "/add_dir")) {
-            assertEquals("words_sent", CommandRun.typed(w)!!.kind, w)
+            assertEquals("words_sent", ShortcutCall.fromText(w)!!.category, w)
         }
     }
 
     @Test fun nonAsciiWhitespaceDoesNotSplit() {
         // U+00A0 is not ASCII whitespace, so it stays in the first word, which then isn't a name.
-        assertNull(CommandRun.typed("/model\u00A0opus"))
+        assertNull(ShortcutCall.fromText("/model\u00A0opus"))
     }
 }
 

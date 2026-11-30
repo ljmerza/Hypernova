@@ -45,15 +45,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DeleteKind
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.MenuOffer
 import com.prudnikweb.hypernova.data.Reopen
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.data.SESSION_NAME_MAX
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.offersRename
@@ -74,18 +74,18 @@ const val ACTIONS_TAG = "session-actions"
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SessionActions(hub: Hub, s: Session, shell: Shell, modifier: Modifier = Modifier) {
+internal fun SessionActions(hub: Station, s: Chat, shell: Shell, modifier: Modifier = Modifier) {
     val offer = MenuOffer.of(s)
     val rename = offersRename(s, offer)
     // Resume with nothing sent (owner, 2026-11-16): an ended session, in History or not, starts again idle.
     val reopen = Reopen.offered(s)
     if (!rename && !offer.stop && !offer.delete && !reopen) return
-    var renaming by remember(s.id) { mutableStateOf(false) }
-    var removing by remember(s.id) { mutableStateOf(false) }
+    var renaming by remember(s.ref) { mutableStateOf(false) }
+    var removing by remember(s.ref) { mutableStateOf(false) }
     GlassCard(modifier.testTag(ACTIONS_TAG)) {
         Column(Modifier.padding(16.dp)) {
             if (reopen) {
-                val run = rememberReopen(hub, s.id)
+                val run = rememberReopen(hub, s.ref)
                 val words = wordsNow()
                 ReopenButton(run, onResumed = { shell.say(words.getString(Str.reopen_done, s.name)) })
                 ReopenWords(run, Modifier.padding(top = 6.dp, bottom = 8.dp))
@@ -95,7 +95,7 @@ internal fun SessionActions(hub: Hub, s: Session, shell: Shell, modifier: Modifi
                 if (rename) Pill(Ui.session_rename.text(), { renaming = true }, kind = PillKind.Outline, height = 36.dp)
                 if (offer.stop) {
                     Pill(Ui.session_stop.text(), {
-                        Core.scope.launch { hub.stopSession(s.id).onFailure { shell.say(it.message ?: Ui.err_stop_session.text()) } }
+                        Kernel.jobs.launch { hub.stopSession(s.ref).onFailure { shell.say(it.message ?: Ui.err_stop_session.text()) } }
                     }, kind = PillKind.Outline, height = 36.dp)
                 }
                 if (offer.delete) Pill(Ui.session_remove.text(), { removing = true }, kind = PillKind.Danger, height = 36.dp)
@@ -107,7 +107,7 @@ internal fun SessionActions(hub: Hub, s: Session, shell: Shell, modifier: Modifi
 
 /** Remove from list: what it will close, and that the conversation stays in History. Where nothing can be done from here, why. */
 @Composable
-private fun RemoveConfirm(hub: Hub, s: Session, shell: Shell, onDismiss: () -> Unit) {
+private fun RemoveConfirm(hub: Station, s: Chat, shell: Shell, onDismiss: () -> Unit) {
     val kind = DeleteKind.of(s)
     if (kind == DeleteKind.OpenElsewhere) {
         ConfirmModal(Ui.session_delete_cant_q.format(s.name), Ui.session_delete_cant_body.text(), Ui.fl_ok.text(), onDismiss, onDismiss, cancel = null)
@@ -117,7 +117,7 @@ private fun RemoveConfirm(hub: Hub, s: Session, shell: Shell, onDismiss: () -> U
         Ui.session_delete_q.format(s.name), removeBody(kind), Ui.session_remove_short.text(),
         onConfirm = {
             onDismiss()
-            Core.scope.launch { hub.deleteSession(s.id).onFailure { shell.say(it.message ?: Ui.err_delete_session.text()) } }
+            Kernel.jobs.launch { hub.deleteSession(s.ref).onFailure { shell.say(it.message ?: Ui.err_delete_session.text()) } }
         },
         onDismiss = onDismiss, danger = true,
     )
@@ -125,8 +125,8 @@ private fun RemoveConfirm(hub: Hub, s: Session, shell: Shell, onDismiss: () -> U
 
 /** The new name, starting from the old one, chosen whole. It stays open while the server renames it, and says why when it can't. */
 @Composable
-private fun RenameForm(hub: Hub, s: Session, onDone: () -> Unit) {
-    var value by remember(s.id) { mutableStateOf(TextFieldValue(s.name, TextRange(0, s.name.length))) }
+private fun RenameForm(hub: Station, s: Chat, onDone: () -> Unit) {
+    var value by remember(s.ref) { mutableStateOf(TextFieldValue(s.name, TextRange(0, s.name.length))) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf(false) }
@@ -137,8 +137,8 @@ private fun RenameForm(hub: Hub, s: Session, onDone: () -> Unit) {
         if (!canSave) return
         saving = true
         error = null
-        Core.scope.launch {
-            hub.renameSession(s.id, value.text)
+        Kernel.jobs.launch {
+            hub.renameSession(s.ref, value.text)
                 .onSuccess { onDone() }
                 .onFailure {
                     error = it.message ?: Ui.err_rename.text()

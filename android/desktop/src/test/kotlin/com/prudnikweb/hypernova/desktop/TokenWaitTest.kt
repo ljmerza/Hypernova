@@ -4,8 +4,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.desktop.DesktopRig.main
@@ -50,8 +50,8 @@ class TokenWaitTest {
             val tokens = DesktopRig.platform.tokens
 
             // The other one connects, with no pairing and no prompt, and the window says what's wrong.
-            assertEquals(listOf("bbb222"), Core.servers.map { it.id })
-            until("the plain one linked") { Core.live?.link?.state == LinkState.Connected }
+            assertEquals(listOf("bbb222"), Kernel.servers.map { it.id })
+            until("the plain one linked") { Kernel.running?.reach?.condition == ReachState.Open }
             waitForIdle()
             onNodeWithText(Ui.desk_wait_title.text()).assertExists()
             onNodeWithText(Ui.desk_wait_locked.format("locked-one")).assertExists()
@@ -70,7 +70,7 @@ class TokenWaitTest {
             waitForIdle()
 
             // Saves meanwhile don't lose it.
-            main { Core.switchTo("bbb222") }
+            main { Kernel.switchTo("bbb222") }
             DesktopRig.platform.folder.flush()
             assertEquals(listOf("aaa111", "bbb222"), TokenDisk.servers(DesktopRig.home).map { it.getString("id") })
             assertTrue(TokenDisk.servers(DesktopRig.home)[0].getBoolean("tokenInKeychain"))
@@ -83,8 +83,8 @@ class TokenWaitTest {
             // Unlocked, and try again: back, with its own token, on its own certificate. Nobody paired.
             shelf.locked = false
             onNodeWithText(Ui.desk_token_retry.text()).performClick()
-            until("back") { tokens.waiting.isEmpty() && Core.servers.size == 2 }
-            assertEquals("in its place", listOf("aaa111", "bbb222"), Core.servers.map { it.id })
+            until("back") { tokens.waiting.isEmpty() && Kernel.servers.size == 2 }
+            assertEquals("in its place", listOf("aaa111", "bbb222"), Kernel.servers.map { it.id })
             until("the locked one linked") { inKeychain.issued.isNotEmpty() && inKeychain.calls("GET", "/api/live").any { it.overLan && it.clientCert != null } }
             assertEquals("Bearer hn_lockedOneToken", inKeychain.calls("POST", "/api/phones/certificate").first().auth)
             assertEquals("each its own", "Bearer hn_plainOneToken", inFile.calls("POST", "/api/phones/certificate").first().auth)
@@ -99,7 +99,7 @@ class TokenWaitTest {
             assertEquals(listOf("aaa111", "bbb222"), TokenDisk.servers(DesktopRig.home).map { it.getString("id") })
 
             // Forget one: only its item goes.
-            main { Core.forget("aaa111") }
+            main { Kernel.forget("aaa111") }
             DesktopRig.platform.folder.flush()
             assertNull(shelf.token("aaa111"))
             assertEquals("hn_plainOneToken", shelf.token("bbb222"))

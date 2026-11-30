@@ -20,8 +20,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.ui.components.GlassCard
@@ -41,8 +41,8 @@ import com.prudnikweb.hypernova.ui.theme.Type
  * of its own says which, and those screens aren't on the desktop yet (docs/PLATFORMS.md).
  */
 @Composable
-internal fun AgentFormPane(hub: Hub, agent: String, onBack: () -> Unit) {
-    var asking by remember { mutableStateOf<Confirm?>(null) }
+internal fun AgentFormPane(hub: Station, agent: String, onBack: () -> Unit) {
+    var asking by remember { mutableStateOf<AreYouSure?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val form = rememberSettingsForm(hub, agent, confirm = { asking = it }, toast = { notice = it })
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -65,15 +65,15 @@ internal fun AgentFormPane(hub: Hub, agent: String, onBack: () -> Unit) {
     }
     asking?.let { c ->
         ConfirmModal(
-            c.title,
-            c.body,
-            c.action,
+            c.heading,
+            c.mainText,
+            c.intent,
             onConfirm = {
                 asking = null
-                c.onConfirm()
+                c.onYes()
             },
             onDismiss = { asking = null },
-            danger = c.danger,
+            danger = c.risky,
         )
     }
 }

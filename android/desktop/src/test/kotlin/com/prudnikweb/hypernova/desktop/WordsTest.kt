@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.ComputerWords
+import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.XmlStrings
-import com.prudnikweb.hypernova.data.problemText
+import com.prudnikweb.hypernova.data.issueText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,9 +61,9 @@ class WordsTest {
         assertEquals("run it and paste the link.", DesktopStrings.forDesktop("run it and scan the code."))
         assertEquals("and paste the new link.", DesktopStrings.forDesktop("and scan the new code."))
         // What the offline card and the pairing screen can say, on a server's words.
-        val server = ComputerWords.wordedFor(DesktopStrings, com.prudnikweb.hypernova.data.Mac.LINUX)
-        for (p in Problem.entries) {
-            val words = problemText(server, p)
+        val server = HostWords.wordedFor(DesktopStrings, com.prudnikweb.hypernova.data.Computer.LINUX)
+        for (p in Issue.entries) {
+            val words = issueText(server, p)
             assertFalse("$p: $words", Regex("""\b[Pp]hone\b""").containsMatchIn(words))
             assertFalse("$p: $words", words.contains("scan"))
             assertFalse("$p: $words", Regex("""\bMac\b""").containsMatchIn(words))

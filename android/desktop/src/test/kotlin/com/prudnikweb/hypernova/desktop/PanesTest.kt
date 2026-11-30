@@ -26,8 +26,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -87,7 +87,7 @@ class PanesTest {
     private fun ComposeUiTest.up(scale: Float? = null) {
         setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 3 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 3 }
         waitForIdle()
     }
 
@@ -276,7 +276,7 @@ class PanesTest {
         // Another session comes to need an answer: the pane stays on what was chosen, and no Allow appears.
         d.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn", title = stream)) })
         d.push(msg("permit.opened") { put("permit", approval("a2", "s2", summary = "Bash: ls") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "ls")) }) })
-        until("the other ask") { Core.live?.approval("s2") != null }
+        until("the other ask") { Kernel.running?.approval("s2") != null }
         waitForIdle()
         row(toc).assertIsSelected()
         inPane(toc).assertIsDisplayed()
@@ -306,9 +306,9 @@ class PanesTest {
         val before = inPane(Ui.allow.text()).getBoundsInRoot().top
         d.down = true
         d.closeSocket()
-        until("the link to say so") { Core.live?.link?.state == LinkState.Reconnecting || Core.live?.link?.state == LinkState.Offline }
+        until("the link to say so") { Kernel.running?.reach?.condition == ReachState.Reopening || Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        if (Core.live?.link?.state == LinkState.Reconnecting) assertEquals(before, inPane(Ui.allow.text()).getBoundsInRoot().top)
+        if (Kernel.running?.reach?.condition == ReachState.Reopening) assertEquals(before, inPane(Ui.allow.text()).getBoundsInRoot().top)
     }
 
     @Test fun theLinksWordsDontMoveThePanesInAWindowWithRoomForOneLine() = panesStayPut(1200)
@@ -320,7 +320,7 @@ class PanesTest {
         choose(stream)
         d.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn", title = stream)) })
         d.push(msg("permit.opened") { put("permit", approval("a2", "s2", summary = "Bash: ls") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "ls -l")) }) })
-        until("its ask") { Core.live?.approval("s2") != null }
+        until("its ask") { Kernel.running?.approval("s2") != null }
         waitForIdle()
         row(stream).assertIsSelected()
         inPane("$ ls -l").assertIsDisplayed()
@@ -334,7 +334,7 @@ class PanesTest {
         choose(migrate)
         inPane(Ui.allow.text()).assertIsDisplayed()
         d.push(msg("chat.gone") { put("ref", "s1") })
-        until("it gone") { Core.live?.session("s1") == null }
+        until("it gone") { Kernel.running?.chat("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
         inPane(Ui.desk_pane_gone_body.text()).assertIsDisplayed()
@@ -352,7 +352,7 @@ class PanesTest {
         up0()
         choose("The only one")
         d.push(msg("chat.gone") { put("ref", "s1") })
-        until("it gone") { Core.live?.session("s1") == null }
+        until("it gone") { Kernel.running?.chat("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
         onNodeWithText(Ui.desk_no_sessions.text()).assertIsDisplayed()
@@ -361,7 +361,7 @@ class PanesTest {
     private fun ComposeUiTest.up0() {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the session") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        until("the session") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
     }
 
@@ -379,7 +379,7 @@ class PanesTest {
         choose(toc)
         d.push(msg("chat.changed") { put("chat", session("s3b", state = "resting", title = "$toc again")) })
         d.push(msg("chat.gone") { put("ref", "s3").put("replacedBy", "s3b") })
-        until("the copy") { Core.live?.session("s3") == null && Core.live?.session("s3b") != null }
+        until("the copy") { Kernel.running?.chat("s3") == null && Kernel.running?.chat("s3b") != null }
         waitForIdle()
         inPane("$toc again").assertIsDisplayed()
         row("$toc again").assertIsSelected()
@@ -390,7 +390,7 @@ class PanesTest {
         choose(migrate)
         d.down = true
         d.closeSocket()
-        until("offline", timeoutMs = 90_000) { Core.live?.link?.state == LinkState.Offline }
+        until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
         onNodeWithText(Ui.cant_reach.format("z2")).assertIsDisplayed()
         inPane("$ $command").assertIsDisplayed()
@@ -426,7 +426,7 @@ class PanesTest {
         up()
         choose(toc)
         d.push(msg("chat.gone") { put("ref", "s3") })
-        until("it gone") { Core.live?.session("s3") == null }
+        until("it gone") { Kernel.running?.chat("s3") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
         inPane(Ui.back.text()).performClick()
@@ -532,7 +532,7 @@ class PanesTest {
         key(Key.Enter)
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         d.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "this") })
-        until("the ask gone") { Core.live?.approval("s1") == null }
+        until("the ask gone") { Kernel.running?.approval("s1") == null }
         waitForIdle()
         key(Key.DirectionDown)
         row(stream).assertIsSelected()
@@ -589,12 +589,12 @@ class PanesTest {
         up()
         choose(toc)
         pairedWith(b)
-        until("juniper") { Core.live?.session("j1") != null }
+        until("juniper") { Kernel.running?.chat("j1") != null }
         waitForIdle()
         inPane(Ui.desk_pane_none.text()).assertIsDisplayed()
         choose("On juniper")
         onNodeWithText("z2", substring = true).performClick()
-        until("z2 again") { Core.live?.session("s3") != null }
+        until("z2 again") { Kernel.running?.chat("s3") != null }
         waitForIdle()
         inPane(toc).assertIsDisplayed()
         row(toc).assertIsSelected()

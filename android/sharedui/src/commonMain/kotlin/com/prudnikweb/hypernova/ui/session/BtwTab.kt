@@ -35,8 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.Asides
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
@@ -74,18 +74,18 @@ internal const val ASIDE_FOLD_LINES = 4
  * The card over the prompt box and the chat's "/btw" line are unchanged.
  */
 @Composable
-internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box: BtwBox) {
+internal fun ColumnScope.BtwTab(hub: Station, s: Chat, onDismiss: () -> Unit, box: BtwBox) {
     val opener = LocalOpener.current
     val reach = asideReach(s)
-    val entries = Asides.of(s.id)
+    val entries = Asides.of(s.ref)
     val last = entries.lastOrNull()?.aside
     if (reach) {
-        LaunchedEffect(s.id) { hub.aside(s.id).onSuccess { a -> Asides.heard(s.id, a) } }
+        LaunchedEffect(s.ref) { hub.aside(s.ref).onSuccess { a -> Asides.heard(s.ref, a) } }
         // Asked for again while the Mac is still reading the answer off the terminal.
-        LaunchedEffect(s.id, last?.id, last?.asking) {
-            while (Asides.last(s.id)?.asking == true) {
+        LaunchedEffect(s.ref, last?.id, last?.asking) {
+            while (Asides.last(s.ref)?.asking == true) {
                 delay(ASIDE_POLL_MS)
-                hub.aside(s.id).onSuccess { a -> Asides.heard(s.id, a) }
+                hub.aside(s.ref).onSuccess { a -> Asides.heard(s.ref, a) }
             }
         }
     }
@@ -98,7 +98,7 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
         scroll.scrollTo(scroll.maxValue)
     }
     // The older answers opened whole, while the tab is open.
-    val opened = remember(s.id) { mutableStateListOf<String>() }
+    val opened = remember(s.ref) { mutableStateListOf<String>() }
     val terminal = terminalReach(s)
     // A gap under the tab row, so the questions scrolled under its edge don't touch it.
     Spacer(Modifier.height(10.dp))
@@ -116,7 +116,7 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
                     AsideEntry(
                         e.aside, whole = i == entries.lastIndex, open = id in opened,
                         onOpen = { on -> if (on) opened += id else opened -= id },
-                        terminal = terminal, onTerminal = { onDismiss(); opener.terminal(s.id) },
+                        terminal = terminal, onTerminal = { onDismiss(); opener.terminal(s.ref) },
                     )
                 }
             }
@@ -127,7 +127,7 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
     val refused = box.refused
     if (reach && refused != null) {
         Spacer(Modifier.height(10.dp))
-        Refusal(refused, terminal) { onDismiss(); opener.terminal(s.id) }
+        Refusal(refused, terminal) { onDismiss(); opener.terminal(s.ref) }
     }
 
     // ─── The box ───
@@ -136,14 +136,14 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
         HText(stringResource(Str.aside_unreachable), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp))
         return
     }
-    val draft = Asides.draft(s.id)
+    val draft = Asides.draft(s.ref)
     val voice = box.voice
     voice?.Note()
     val said = stringResource(Str.aside_seam)
     val placeholder = stringResource(Str.aside_placeholder)
     val field: @Composable (Modifier) -> Unit = { m ->
         MultiLineInput(
-            draft, { Asides.draft(s.id, it) }, m,
+            draft, { Asides.draft(s.ref, it) }, m,
             placeholder = placeholder, said = said,
             minLines = 2, maxLines = 5,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -181,18 +181,18 @@ internal class BtwBox(private val sessionId: String, val voice: VoiceTypingBox?,
 
 /** The BTW tab's shared parts for session [s], kept while the tab is open. */
 @Composable
-internal fun rememberBtwBox(hub: Hub, s: Session): BtwBox {
+internal fun rememberBtwBox(hub: Station, s: Chat): BtwBox {
     val fallback by rememberUpdatedState(stringResource(Str.aside_err_ask))
     val appScope = LocalAppScope.current
-    val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.id) }, { Asides.draft(s.id, it) })
-    return remember(s.id, voice) {
-        BtwBox(s.id, voice) { box, q ->
+    val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.ref) }, { Asides.draft(s.ref, it) })
+    return remember(s.ref, voice) {
+        BtwBox(s.ref, voice) { box, q ->
             box.sending = true
             box.refused = null
             appScope.launch {
                 try {
-                    hub.askAside(s.id, q)
-                        .onSuccess { Asides.note(s.id, it); Asides.asked(s.id, q) }
+                    hub.askAside(s.ref, q)
+                        .onSuccess { Asides.note(s.ref, it); Asides.asked(s.ref, q) }
                         // Kept over the box rather than a toast: it says what's in the way and opens the terminal at it.
                         .onFailure { box.refused = it.message?.takeIf { m -> m.isNotBlank() } ?: fallback }
                 } finally {
@@ -208,7 +208,7 @@ internal fun rememberBtwBox(hub: Hub, s: Session): BtwBox {
  * session can't be asked ([asideReach]), as the tab then has no box.
  */
 @Composable
-internal fun RowScope.BtwActions(s: Session, box: BtwBox) {
+internal fun RowScope.BtwActions(s: Chat, box: BtwBox) {
     if (!asideReach(s)) return
     box.voice?.Key()
     Spacer(Modifier.weight(1f))

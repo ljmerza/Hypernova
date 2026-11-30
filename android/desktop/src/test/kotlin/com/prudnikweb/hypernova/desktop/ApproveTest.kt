@@ -14,8 +14,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
@@ -85,7 +85,7 @@ class ApproveTest {
         assertEquals("with this computer's certificate", d.issued.last().encoded.toList(), req.clientCert?.encoded?.toList())
         assertEquals("Bearer device-token-z2", req.auth)
         // And it says what's happening, not the pills: a second click can't send a second answer.
-        until("the hub to have it") { Core.live?.approval("s1") == null }
+        until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
 
     @Test fun alwaysConfirmsSayingItsRuleAndWhereAndSendsThemOnlyWhenPressed() = runDesktopComposeUiTest(900, 700) {
@@ -182,7 +182,7 @@ class ApproveTest {
         onNodeWithText(Ui.allow.text()).performClick()
         until("the word") { runCatching { onNodeWithText(Ui.widget_allowing.text()).assertExists() }.isSuccess }
         release.countDown()
-        until("the hub to have it") { Core.live?.approval("s1") == null }
+        until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
 
     @Test fun whatCantBeReadWholeHasNoAllowAndDenyStillWorks() = runDesktopComposeUiTest(900, 700) {
@@ -247,7 +247,7 @@ class ApproveTest {
         onNodeWithText("The hook is gone").assertExists()
         onNodeWithText(Ui.desk_answer_failed.text()).assertExists()
         onNodeWithText(Ui.allow.text()).assertExists()
-        assertNotNull("still waiting", Core.live?.approval("s1"))
+        assertNotNull("still waiting", Kernel.running?.approval("s1"))
     }
 
     @Test fun someoneElseAnsweringFirstSaysSo() = runDesktopComposeUiTest(900, 700) {
@@ -261,7 +261,7 @@ class ApproveTest {
         until("the word") { shell.toast != null }
         waitForIdle()
         onNodeWithText(platform.strings.text(Str.err_already_answered)).assertExists()
-        assertTrue(Core.live?.approval("s1") == null)
+        assertTrue(Kernel.running?.approval("s1") == null)
     }
 
     @Test fun aLostLinkSaysSoOnTheCardAndTheChip() = runDesktopComposeUiTest(900, 700) {
@@ -275,12 +275,12 @@ class ApproveTest {
         d.closeSocket()
         onNodeWithText(Ui.allow.text()).performClick()
         until("it not to get through", timeoutMs = 30_000) { runCatching { onNodeWithText(Ui.desk_answer_failed.text()).assertExists() }.isSuccess }
-        assertNotNull("still waiting on this end", Core.live?.approval("s1"))
+        assertNotNull("still waiting on this end", Kernel.running?.approval("s1"))
         onNodeWithText(Ui.allow.text()).assertExists()
         // And the link says it's lost, then why.
-        until("the chip", timeoutMs = 60_000) { Core.live?.link?.state == LinkState.Offline || Core.live?.link?.state == LinkState.Reconnecting }
+        until("the chip", timeoutMs = 60_000) { Kernel.running?.reach?.condition == ReachState.Cut || Kernel.running?.reach?.condition == ReachState.Reopening }
         waitForIdle()
-        val word = if (Core.live?.link?.state == LinkState.Offline) Ui.desk_link_offline else Ui.desk_link_reconnecting
+        val word = if (Kernel.running?.reach?.condition == ReachState.Cut) Ui.desk_link_offline else Ui.desk_link_reconnecting
         onNodeWithText(word.text().uppercase()).assertExists()
     }
 
@@ -288,13 +288,13 @@ class ApproveTest {
         d.snapshot = snapshot("z2", sessions = (1..30).map { session("s$it", state = "busy", title = "Session number $it") })
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { Core.live?.sessions?.size == 30 }
+        until("the sessions") { Kernel.running?.chats?.size == 30 }
         waitForIdle()
         onNode(hasScrollToIndexAction()).performScrollToIndex(25)
         waitForIdle()
         d.down = true
         d.closeSocket()
-        until("offline", timeoutMs = 90_000) { Core.live?.link?.state == LinkState.Offline }
+        until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
         onNodeWithText(Ui.cant_reach.format("z2")).assertIsDisplayed()
         onNodeWithText(Ui.desk_link_offline.text().uppercase()).assertIsDisplayed()
@@ -302,7 +302,7 @@ class ApproveTest {
         // Back up, and Retry now finds it.
         d.down = false
         onNodeWithText(Ui.retry_now.text()).performClick()
-        until("linked again", timeoutMs = 30_000) { Core.live?.link?.state == LinkState.Connected }
+        until("linked again", timeoutMs = 30_000) { Kernel.running?.reach?.condition == ReachState.Open }
         waitForIdle()
         onNodeWithText(Ui.cant_reach.format("z2")).assertDoesNotExist()
     }
@@ -315,7 +315,7 @@ class ApproveTest {
         choose("Migrate the payments table")
         onNodeWithText(Ui.allow.text()).assertExists()
         d.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
-        until("the ask gone") { Core.live?.approval("s1") == null }
+        until("the ask gone") { Kernel.running?.approval("s1") == null }
         waitForIdle()
         onNodeWithText(Ui.allow.text()).assertDoesNotExist()
     }
@@ -360,12 +360,12 @@ class ApproveTest {
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText(Ui.allow.text()).performClick()
-        until("unpaired") { Core.live?.link?.state == LinkState.Unpaired }
+        until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unenrolled }
         waitForIdle()
         onNodeWithText(Ui.desk_unpaired_title.format("z2")).assertExists()
         onNodeWithText(Ui.desk_link_unpaired.text().uppercase()).assertExists()
         onNodeWithText(Ui.desk_pair_again.text()).performClick()
-        until("forgotten") { Core.servers.isEmpty() }
+        until("forgotten") { Kernel.servers.isEmpty() }
         waitForIdle()
         onNodeWithText(Ui.onb_title.text()).assertExists()
     }
