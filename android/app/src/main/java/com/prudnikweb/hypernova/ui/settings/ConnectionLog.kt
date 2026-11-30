@@ -36,11 +36,11 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Card
 import android.content.ClipData
 import android.content.ClipboardManager
-import com.prudnikweb.hypernova.data.ConnEntry
-import com.prudnikweb.hypernova.data.ConnKind
-import com.prudnikweb.hypernova.data.ConnLog
-import com.prudnikweb.hypernova.data.ConnResult
-import com.prudnikweb.hypernova.data.ConnText
+import com.prudnikweb.hypernova.data.DialEntry
+import com.prudnikweb.hypernova.data.DialKind
+import com.prudnikweb.hypernova.data.DialLog
+import com.prudnikweb.hypernova.data.DialResult
+import com.prudnikweb.hypernova.data.DialText
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.ui.components.Glyph
@@ -53,9 +53,9 @@ import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.RouteKind
-import com.prudnikweb.hypernova.data.RouteReport
-import com.prudnikweb.hypernova.data.RouteTry
+import com.prudnikweb.hypernova.data.LaneKind
+import com.prudnikweb.hypernova.data.LaneReport
+import com.prudnikweb.hypernova.data.LaneTry
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.ui.components.StatusChip
@@ -73,53 +73,53 @@ private const val CONNLOG_CLIP_LABEL = "Hypernova connection log"
 /** How often the ages move on while the screen is up. */
 private const val CONNLOG_AGE_TICK_MS = 5_000L
 
-private val ConnKind.wordRes: Int
+private val DialKind.wordRes: Int
     get() = when (this) {
-        ConnKind.Network -> R.string.connlog_kind_network
-        ConnKind.Probe -> R.string.connlog_kind_probe
-        ConnKind.Route -> R.string.connlog_kind_route
-        ConnKind.Link -> R.string.connlog_kind_link
-        ConnKind.Socket -> R.string.connlog_kind_socket
-        ConnKind.Wait -> R.string.connlog_kind_wait
-        ConnKind.Mac -> R.string.connlog_kind_mac
+        DialKind.Net -> R.string.connlog_kind_network
+        DialKind.Ping -> R.string.connlog_kind_probe
+        DialKind.Lane -> R.string.connlog_kind_route
+        DialKind.Reach -> R.string.connlog_kind_link
+        DialKind.Live -> R.string.connlog_kind_socket
+        DialKind.Pause -> R.string.connlog_kind_wait
+        DialKind.Computer -> R.string.connlog_kind_mac
     }
 
-private val RouteKind.wordRes: Int
+private val LaneKind.wordRes: Int
     get() = when (this) {
-        RouteKind.Local -> R.string.connlog_route_local
-        RouteKind.Remote -> R.string.connlog_route_base
+        LaneKind.Near -> R.string.connlog_route_local
+        LaneKind.Far -> R.string.connlog_route_base
     }
 
-/** The answer's word, or null for [ConnResult.Info], which has none. */
-private val ConnResult.wordRes: Int?
+/** The answer's word, or null for [DialResult.Note], which has none. */
+private val DialResult.wordRes: Int?
     get() = when (this) {
-        ConnResult.Ok -> R.string.connlog_result_ok
-        ConnResult.Refused -> R.string.connlog_result_refused
-        ConnResult.Timeout -> R.string.connlog_result_timeout
-        ConnResult.Unreachable -> R.string.connlog_result_unreachable
-        ConnResult.NoName -> R.string.connlog_result_no_name
-        ConnResult.PinWrong -> R.string.connlog_result_pin_wrong
-        ConnResult.PinExpired -> R.string.connlog_result_pin_expired
-        ConnResult.Tls -> R.string.connlog_result_tls
-        ConnResult.Http -> R.string.connlog_result_http
-        ConnResult.Closed -> R.string.connlog_result_closed
-        ConnResult.Failed -> R.string.connlog_result_failed
-        ConnResult.Skipped -> R.string.connlog_result_skipped
-        ConnResult.Info -> null
+        DialResult.Fine -> R.string.connlog_result_ok
+        DialResult.Rejected -> R.string.connlog_result_refused
+        DialResult.TooSlow -> R.string.connlog_result_timeout
+        DialResult.NoRoute -> R.string.connlog_result_unreachable
+        DialResult.NoDns -> R.string.connlog_result_no_name
+        DialResult.AnchorWrong -> R.string.connlog_result_pin_wrong
+        DialResult.AnchorStale -> R.string.connlog_result_pin_expired
+        DialResult.BadTls -> R.string.connlog_result_tls
+        DialResult.BadHttp -> R.string.connlog_result_http
+        DialResult.Shut -> R.string.connlog_result_closed
+        DialResult.Broke -> R.string.connlog_result_failed
+        DialResult.Passed -> R.string.connlog_result_skipped
+        DialResult.Note -> null
     }
 
-private val ConnResult.tone: Color
+private val DialResult.tone: Color
     get() = when (this) {
-        ConnResult.Ok -> HN.accent
-        ConnResult.Closed -> HN.amber
-        ConnResult.Skipped, ConnResult.Info -> HN.inkDim
-        ConnResult.Refused, ConnResult.Timeout, ConnResult.Unreachable, ConnResult.NoName, ConnResult.PinWrong,
-        ConnResult.PinExpired, ConnResult.Tls, ConnResult.Http, ConnResult.Failed -> HN.danger
+        DialResult.Fine -> HN.accent
+        DialResult.Shut -> HN.amber
+        DialResult.Passed, DialResult.Note -> HN.inkDim
+        DialResult.Rejected, DialResult.TooSlow, DialResult.NoRoute, DialResult.NoDns, DialResult.AnchorWrong,
+        DialResult.AnchorStale, DialResult.BadTls, DialResult.BadHttp, DialResult.Broke -> HN.danger
     }
 
 /** The answer's word in composition, or null when it has none. */
 @Composable
-private fun answerWordOf(result: ConnResult): String? = result.wordRes?.let { stringResource(it) }
+private fun answerWordOf(result: DialResult): String? = result.wordRes?.let { stringResource(it) }
 
 /**
  * How long something took, as a person reads it: under a second "42 ms"; from a second up the seconds with exactly one
@@ -142,12 +142,12 @@ private fun connMsSaid(ms: Long): String = "$ms ms"
  * Splits the log (newest first) into probe rounds, newest round first. A round ends (going down) with its Network line;
  * lines older than every Network line make the last round. Each round keeps its lines newest first.
  */
-private fun connRoundsOf(newestFirst: List<ConnEntry>): List<List<ConnEntry>> {
-    val rounds = mutableListOf<List<ConnEntry>>()
-    var current = mutableListOf<ConnEntry>()
+private fun connRoundsOf(newestFirst: List<DialEntry>): List<List<DialEntry>> {
+    val rounds = mutableListOf<List<DialEntry>>()
+    var current = mutableListOf<DialEntry>()
     for (e in newestFirst) {
         current += e
-        if (e.kind == ConnKind.Network) {
+        if (e.category == DialKind.Net) {
             rounds += current
             current = mutableListOf()
         }
@@ -165,7 +165,7 @@ private fun copyConnLog(context: Context) {
         BuildConfig.VERSION_NAME,
         DateFormat.getDateTimeInstance().format(Date()),
     )
-    val text = ConnText.copy(ConnLog.entries(), header)
+    val text = DialText.clipboard(DialLog.entries(), header)
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(CONNLOG_CLIP_LABEL, text))
 }
 
@@ -173,8 +173,8 @@ private fun copyConnLog(context: Context) {
 
 @Composable
 fun ConnectionLogScreen(onBack: () -> Unit) {
-    val version = ConnLog.version
-    val entries = remember(version) { ConnLog.entries() }
+    val version = DialLog.layoutNo
+    val entries = remember(version) { DialLog.entries() }
     val rounds = remember(entries) { connRoundsOf(entries) }
     val clock by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -220,7 +220,7 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
 
 /** One probe round: its lines one under the other, a soft rule between two. */
 @Composable
-private fun ConnRoundBox(lines: List<ConnEntry>, clock: Long) {
+private fun ConnRoundBox(lines: List<DialEntry>, clock: Long) {
     // A traversal group: a screen reader goes through one round before the next. It says nothing itself.
     Card(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
         lines.forEachIndexed { i, e ->
@@ -232,12 +232,12 @@ private fun ConnRoundBox(lines: List<ConnEntry>, clock: Long) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnLineRow(e: ConnEntry, clock: Long) {
-    val age = ConnText.ago(clock, e.at)
-    val kindWord = stringResource(e.kind.wordRes)
-    val routeWord = e.route?.let { stringResource(it.wordRes) }
-    val answerWord = answerWordOf(e.result)
-    val parts = listOfNotNull(kindWord, routeWord, answerWord, e.text, e.target, e.ms?.let(::connMsSaid))
+private fun ConnLineRow(e: DialEntry, clock: Long) {
+    val age = DialText.since(clock, e.moment)
+    val kindWord = stringResource(e.category.wordRes)
+    val routeWord = e.lane?.let { stringResource(it.wordRes) }
+    val answerWord = answerWordOf(e.outcome)
+    val parts = listOfNotNull(kindWord, routeWord, answerWord, e.content, e.aim, e.elapsed?.let(::connMsSaid))
     val said = stringResource(R.string.connlog_row_said, age, parts.joinToString(", "))
 
     Row(
@@ -257,19 +257,19 @@ private fun ConnLineRow(e: ConnEntry, clock: Long) {
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 HText(kindWord, style = Type.label, color = HN.inkDim)
-                e.route?.let { route -> RouteTag(route) }
-                if (answerWord != null) StatusChip(answerWord, e.result.tone)
+                e.lane?.let { route -> RouteTag(route) }
+                if (answerWord != null) StatusChip(answerWord, e.outcome.tone)
             }
-            e.text?.let { text ->
-                HText(text, style = Type.small, color = if (e.kind == ConnKind.Route) HN.ink else HN.inkMuted)
+            e.content?.let { text ->
+                HText(text, style = Type.small, color = if (e.category == DialKind.Lane) HN.ink else HN.inkMuted)
             }
-            if (e.target != null || e.ms != null) {
+            if (e.aim != null || e.elapsed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    e.target?.let { target ->
+                    e.aim?.let { target ->
                         HText(target, Modifier.weight(1f, fill = false), style = Type.monoSmall, color = HN.inkDim)
                     }
-                    if (e.target != null && e.ms != null) Spacer(Modifier.width(8.dp))
-                    e.ms?.let { ms -> Stamp(Glyph.Timer, connDurationWords(ms)) }
+                    if (e.aim != null && e.elapsed != null) Spacer(Modifier.width(8.dp))
+                    e.elapsed?.let { ms -> Stamp(Glyph.Timer, connDurationWords(ms)) }
                 }
             }
         }
@@ -279,16 +279,16 @@ private fun ConnLineRow(e: ConnEntry, clock: Long) {
 // ─── Reused pieces ──────────────────────────────────────────────────────────
 
 @Composable
-fun RouteTag(route: RouteKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = HN.inkDim) {
-    val edge = if (route == RouteKind.Local) HN.accent else kitLook().line
+fun RouteTag(route: LaneKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = HN.inkDim) {
+    val edge = if (route == LaneKind.Near) HN.accent else kitLook().line
     Row(
         modifier.border(1.dp, edge, RectangleShape).padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         when (route) {
-            RouteKind.Local -> HomeNetIcon(HN.accent)
-            RouteKind.Remote -> Icon(Glyph.Globe, color = HN.inkDim)
+            LaneKind.Near -> HomeNetIcon(HN.accent)
+            LaneKind.Far -> Icon(Glyph.Globe, color = HN.inkDim)
         }
         HText(stringResource(route.wordRes), Modifier.weight(1f, fill = false), style = Type.label, color = HN.inkMuted)
         if (trail != null) HText(trail, Modifier.weight(1f, fill = false), style = Type.label, color = trailColor)
@@ -297,14 +297,14 @@ fun RouteTag(route: RouteKind, modifier: Modifier = Modifier, trail: String? = n
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RouteTriedRow(report: RouteReport, showBase: Boolean, modifier: Modifier = Modifier) {
-    val shown: List<RouteTry> = listOfNotNull(
-        report.of(RouteKind.Local),
-        if (showBase) report.of(RouteKind.Remote) else null,
+fun RouteTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Modifier) {
+    val shown: List<LaneTry> = listOfNotNull(
+        report.forLane(LaneKind.Near),
+        if (showBase) report.forLane(LaneKind.Far) else null,
     )
     if (shown.isEmpty()) return
 
-    val tags = shown.map { t -> Triple(t, stringResource(t.route.wordRes), answerWordOf(t.result)) }
+    val tags = shown.map { t -> Triple(t, stringResource(t.lane.wordRes), answerWordOf(t.outcome)) }
     val sentence = tags.joinToString(", ") { (_, routeWord, answer) -> "$routeWord ${answer?.lowercase() ?: ""}".trim() }
     val said = stringResource(R.string.route_tried_said, sentence)
 
@@ -314,6 +314,6 @@ fun RouteTriedRow(report: RouteReport, showBase: Boolean, modifier: Modifier = M
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        for ((t, _, answer) in tags) RouteTag(t.route, trail = answer, trailColor = t.result.tone)
+        for ((t, _, answer) in tags) RouteTag(t.lane, trail = answer, trailColor = t.outcome.tone)
     }
 }
