@@ -37,13 +37,13 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.ClaudeSettingsSummary
 import com.prudnikweb.hypernova.data.CodexSettingsSummary
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EffortTable
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
@@ -255,7 +255,7 @@ private fun notSet(key: String) = ShownSetting(key, ShownSetting.UNSET, null, nu
 
 @Composable
 fun AgentSettingsScreen(
-    hub: Hub,
+    hub: Station,
     agent: String,
     onBack: () -> Unit,
     onMcp: () -> Unit = {},
@@ -267,7 +267,7 @@ fun AgentSettingsScreen(
     onAll: () -> Unit = {},
 ) {
     val codex = agent == AgentSettingsReply.CODEX
-    val server = hub.mac.name
+    val server = hub.computer.name
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -310,12 +310,12 @@ fun AgentSettingsScreen(
             return
         }
         confirm(
-            Confirm(
-                title = context.getString(R.string.as_loosen_title, server),
-                body = if (line != null) context.getString(R.string.as_loosen_body, what, line) else context.getString(R.string.as_loosen_generic),
-                action = context.getString(R.string.as_loosen_action),
-                danger = true,
-                onConfirm = go,
+            AreYouSure(
+                heading = context.getString(R.string.as_loosen_title, server),
+                mainText = if (line != null) context.getString(R.string.as_loosen_body, what, line) else context.getString(R.string.as_loosen_generic),
+                intent = context.getString(R.string.as_loosen_action),
+                risky = true,
+                onYes = go,
             ),
         )
     }
@@ -512,11 +512,11 @@ private fun AsHeading(words: String) {
 // ─── The account box ────────────────────────────────────────────────────────
 
 @Composable
-private fun AsAccountBox(hub: Hub, codex: Boolean, server: String) {
+private fun AsAccountBox(hub: Station, codex: Boolean, server: String) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             if (!codex) {
-                val account = hub.account
+                val account = hub.identity
                 val summary = claudeAccountSummary(account, server)
                 HText(summary.text, Modifier.padding(bottom = 6.dp), Type.small, if (summary.needsOwner) HN.amber else HN.inkMuted)
                 val now = LoginExpiryClock.now()
@@ -524,24 +524,24 @@ private fun AsAccountBox(hub: Hub, codex: Boolean, server: String) {
                     val amber = LoginExpiry.notice(account, now) == LoginExpiry.Tone.Amber
                     HText(loginExpiryLine(LocalContext.current, ends), Modifier.padding(bottom = 6.dp), Type.small, if (amber) HN.amber else HN.inkMuted)
                 }
-                val usage = hub.usage
-                if (usage.known) {
-                    if (usage.fiveHourReported) AsUsedRow(R.string.as_account_five, (usage.fiveHour * 100).toInt())
-                    AsUsedRow(R.string.as_account_week, (usage.sevenDay * 100).toInt())
+                val usage = hub.allowance
+                if (usage.heard) {
+                    if (usage.fiveHourReported) AsUsedRow(R.string.as_account_five, (usage.shortWindow * 100).toInt())
+                    AsUsedRow(R.string.as_account_week, (usage.weeklyWindow * 100).toInt())
                 }
             } else {
-                val state = hub.codex?.takeIf { it.available }
-                val account = state?.account
+                val state = hub.codex?.takeIf { it.present }
+                val account = state?.identity
                 val line = when {
                     state == null -> BackendWords.notOnServer(server)
-                    account?.signedIn == true -> BackendWords.codexAccountWords(codexSignIn(account))
+                    account?.loggedIn == true -> BackendWords.codexAccountWords(codexSignIn(account))
                     account != null -> BackendWords.codexSignedOut(server)
                     else -> stringResource(R.string.as_account_unknown)
                 }
-                val signedOut = account != null && !account.signedIn
+                val signedOut = account != null && !account.loggedIn
                 HText(line, Modifier.padding(bottom = 6.dp), Type.small, if (signedOut) HN.amber else HN.inkMuted)
-                state?.usage?.fiveHour?.let { AsUsedRow(R.string.as_account_five, it.pct.toInt()) }
-                state?.usage?.sevenDay?.let { AsUsedRow(R.string.as_account_week, it.pct.toInt()) }
+                state?.allowance?.shortWindow?.let { AsUsedRow(R.string.as_account_five, it.percentUsed.toInt()) }
+                state?.allowance?.weeklyWindow?.let { AsUsedRow(R.string.as_account_week, it.percentUsed.toInt()) }
             }
         }
     }

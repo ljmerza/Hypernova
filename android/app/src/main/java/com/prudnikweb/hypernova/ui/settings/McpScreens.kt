@@ -42,14 +42,14 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
@@ -241,14 +241,14 @@ internal fun McpFailure(e: Throwable?, @StringRes fallback: Int, onRetry: () -> 
 }
 
 /** Asks before anything that runs a program on [server], showing exactly what ([command]; unknown when null). */
-internal fun mcpRunCheck(context: Context, confirm: (Confirm) -> Unit, toast: (String) -> Unit, server: String, name: String, command: String?, go: () -> Unit) {
+internal fun mcpRunCheck(context: Context, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit, server: String, name: String, command: String?, go: () -> Unit) {
     confirm(
-        Confirm(
-            title = context.getString(R.string.mcp_run_title, server),
-            body = context.getString(R.string.mcp_run_body, name, command ?: context.getString(R.string.mcp_run_unknown)),
-            action = context.getString(R.string.mcp_run_action),
-            danger = true,
-            onConfirm = go,
+        AreYouSure(
+            heading = context.getString(R.string.mcp_run_title, server),
+            mainText = context.getString(R.string.mcp_run_body, name, command ?: context.getString(R.string.mcp_run_unknown)),
+            intent = context.getString(R.string.mcp_run_action),
+            risky = true,
+            onYes = go,
         ),
     )
 }
@@ -309,7 +309,7 @@ private fun mzUndoWords(op: String, name: String): String = when (op) {
 }
 
 @Composable
-fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name: String, scope: String, folder: String?) -> Unit, onAdd: () -> Unit = {}) {
+fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (name: String, scope: String, folder: String?) -> Unit, onAdd: () -> Unit = {}) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -339,7 +339,7 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
         undoing = true
         work.launch {
             hub.mcpUndo(agent, confirmed).fold(
-                onSuccess = { toast(context.getString(R.string.as_undone, hub.mac.name)) },
+                onSuccess = { toast(context.getString(R.string.as_undone, hub.computer.name)) },
                 onFailure = { toast(it.mzSaid(context.getString(R.string.as_edit_err))) },
             )
             attempt++
@@ -352,11 +352,11 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
             sourceKey = "mcp:$agent",
             title = stringResource(if (codex) R.string.mcp_title_codex else R.string.mcp_title_claude),
             onBack = onBack,
-            subtitle = hub.mac.name,
+            subtitle = hub.computer.name,
         ) { top, source ->
             LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = screenBottom() + MzTail)) {
                 item(key = "intro") {
-                    HText(stringResource(R.string.mcp_intro, hub.mac.name), Modifier.fillMaxWidth().padding(bottom = MzInnerGap), Type.small, HN.inkMuted)
+                    HText(stringResource(R.string.mcp_intro, hub.computer.name), Modifier.fillMaxWidth().padding(bottom = MzInnerGap), Type.small, HN.inkMuted)
                 }
                 val got = listResult
                 when {
@@ -377,7 +377,7 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
                                         onClick = {
                                             if (!undoing) {
                                                 if (u.needsCheck) {
-                                                    mcpRunCheck(context, confirm, toast, hub.mac.name, u.name, u.command) { undoNow(true) }
+                                                    mcpRunCheck(context, confirm, toast, hub.computer.name, u.name, u.command) { undoNow(true) }
                                                 } else {
                                                     undoNow(false)
                                                 }
@@ -584,7 +584,7 @@ private fun MzToolSheetOf(t: McpTool, onClose: () -> Unit) {
 }
 
 @Composable
-fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder: String?, onBack: () -> Unit, onEdit: () -> Unit = {}) {
+fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, folder: String?, onBack: () -> Unit, onEdit: () -> Unit = {}) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -650,7 +650,7 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
     }
 
     KitScreen {
-        ScreenScaffold(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, onBack = onBack, subtitle = hub.mac.name) { top, source ->
+        ScreenScaffold(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, onBack = onBack, subtitle = hub.computer.name) { top, source ->
             LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = screenBottom() + MzTail)) {
                 val got = serverResult
                 when {
@@ -698,7 +698,7 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
                                     trouble = trouble,
                                     codex = agent == AgentSettingsReply.CODEX,
                                     onApprove = {
-                                        mcpRunCheck(context, confirm, toast, hub.mac.name, name, mzCommandLine(s.setup)) {
+                                        mcpRunCheck(context, confirm, toast, hub.computer.name, name, mzCommandLine(s.setup)) {
                                             act(context.getString(R.string.mcp_approved)) { hub.mcpApproval(agent, name, folder, true) }
                                         }
                                     },
@@ -711,23 +711,23 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
                                     onSignOut = { act(context.getString(R.string.mcp_signed_out)) { hub.mcpLogout(agent, name, folder) } },
                                     onReset = {
                                         confirm(
-                                            Confirm(
+                                            AreYouSure(
                                                 context.getString(R.string.mcp_reset_title),
                                                 context.getString(R.string.mcp_reset_body),
                                                 context.getString(R.string.mcp_reset_action),
-                                                danger = false,
+                                                risky = false,
                                             ) { act(null) { hub.mcpResetChoices(agent, folder) } },
                                         )
                                     },
                                     onEdit = onEdit,
                                     onRemove = {
                                         confirm(
-                                            Confirm(
+                                            AreYouSure(
                                                 context.getString(R.string.mcp_remove_title, name),
                                                 context.getString(R.string.mcp_remove_body),
                                                 context.getString(R.string.mcp_remove_action),
-                                                danger = true,
-                                            ) { act(context.getString(R.string.mcp_removed, hub.mac.name), after = onBack) { hub.mcpRemove(s) } },
+                                                risky = true,
+                                            ) { act(context.getString(R.string.mcp_removed, hub.computer.name), after = onBack) { hub.mcpRemove(s) } },
                                         )
                                     },
                                 )
@@ -962,7 +962,7 @@ private fun MzPairsEditor(title: String, pairs: List<MzFormPair>, change: ((List
 }
 
 @Composable
-fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder: String?, onBack: () -> Unit) {
+fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, folder: String?, onBack: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -1055,7 +1055,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             val r = if (changing) hub.mcpEdit(form) else hub.mcpAdd(form)
             r.fold(
                 onSuccess = {
-                    toast(context.getString(R.string.as_saved, hub.mac.name))
+                    toast(context.getString(R.string.as_saved, hub.computer.name))
                     onBack()
                 },
                 onFailure = { trouble = it.mzSaid(context.getString(R.string.as_edit_err)) },
@@ -1068,7 +1068,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
         val form = formOf(confirmed = false)
         if (runsSomething) {
             val line = (listOf(form.command) + form.args).joinToString(" ")
-            mcpRunCheck(context, confirm, toast, hub.mac.name, form.name, line) { send(form.copy(confirmRun = true)) }
+            mcpRunCheck(context, confirm, toast, hub.computer.name, form.name, line) { send(form.copy(confirmRun = true)) }
         } else {
             send(form)
         }
@@ -1079,7 +1079,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             sourceKey = "mcp-edit:$agent:$scope:$folder:$name",
             title = stringResource(if (changing) R.string.mcp_edit_title else R.string.mcp_add_title),
             onBack = onBack,
-            subtitle = hub.mac.name,
+            subtitle = hub.computer.name,
         ) { top, source ->
             Column(
                 Modifier
@@ -1180,7 +1180,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
                         }
                     }
 
-                    MzDim(stringResource(R.string.mcp_f_secrets_note, hub.mac.name), Modifier.padding(top = MzLabelGap))
+                    MzDim(stringResource(R.string.mcp_f_secrets_note, hub.computer.name), Modifier.padding(top = MzLabelGap))
                     trouble?.let { MzTroubleLine(it, Modifier.padding(top = MzInnerGap)) }
                     Button(
                         stringResource(R.string.mcp_f_save),
