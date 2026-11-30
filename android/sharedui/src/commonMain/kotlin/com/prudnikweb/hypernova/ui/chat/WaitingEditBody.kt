@@ -23,7 +23,7 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /**
  * A waiting message's words being changed, with Cancel and Save: inside the phone's sheet and the desktop's
- * card. While this is up nothing sends it ([com.prudnikweb.hypernova.data.Hub.openWaitingEdit]).
+ * card. While this is up nothing sends it ([com.prudnikweb.hypernova.data.Station.openWaitingEdit]).
  */
 @Composable
 fun WaitingEditBody(edit: WaitingEdit, onSave: (String) -> Unit, onCancel: () -> Unit) {
