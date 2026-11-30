@@ -6361,17 +6361,56 @@ three.
    there, 9 failing first). Hand-written, new: `pr-review.ts`, the host's one line in `hub.ts`, and the tests. Of
    their 134 added lines over 25 characters, one matches a line of the fork point's daemon
    (`if (!Array.isArray(c)) return []`).
-6. **The apps aren't done yet.** Every file the group needs is sealed (`Models.kt`, `Protocol.kt`, `HubState.kt`,
-   `HomeGroups.kt`, `HomeCards.kt`), and `hub-state` and `home-cards` are mid-rename to the K1 Kotlin names (their
-   `work/` already renamed, `hub-state` run again on 2026-11-29). A change run there can't be copied into a branch with
-   the old names, and one on the old names would clash with the lanes. Until then an app ignores the field and the
-   job stays in its group as before. The planned change: `Session` carries the count; `HomeGroup.ReadyForReview`
-   (`group-review`) first, holding a session with a count that isn't ended or working, before Needs input; the heading
-   "Ready for review" in the ink tone, with the same fold; swipes as Completed's; the filter sheet's word; the desktop's
-   `Group` and seam the same.
+6. **The apps (2026-11-30, after the K1–K2 names).** Home on the phone, its All servers view and the desktop's list
+   show Ready for review first, in Claude Code's order: Ready for review, Needs input, Working, Completed.
+   - **Which sessions:** first that holds: one that asks is Needs input (as before, so an ask is answered where it
+     always was); one with a count whose own agent isn't busy and which hasn't ended or stopped on an error is Ready for
+     review, even while agents or monitors it started still run; then Working and Completed as before. The server sends
+     the count only while Claude Code's rule says Ready for review, so the app's rule only keeps a busy, ended or
+     failed job where it was during the moment between the two.
+   - **The count, as Claude Code says it:** its agents view puts `6 PRs` (or `#123`, or `PR`, for one) at a job's row's
+     end. The wire has the count only, so a card says `1 PR` or `6 PRs`: on the phone in the card's last line after the
+     model and effort (TalkBack: "6 pull requests wait for review."), on the desktop at the row's top line, in the
+     accent. Claude Code's count there is every pull request of the job; ours is the ones that want the owner.
+   - **The same behaviour as the other groups:** the heading (`group_review`, "Ready for review", ink tone like Working
+     and Completed, wrapping and never cut) folds with a tap and is kept folded by its key `group-review`; a swipe does
+     what it does on a Completed card (Stop while the job's process runs, else Remove); the filter sheet has the state
+     "Ready for review" (`filter_review`) and the chip names it; "Active" stays Needs you and Working. The desktop's
+     `Group.ReadyForReview` seam is in the accent with the resting mark.
+   - **Not changed:** the card in this group isn't drawn as Completed (no unread point, the age as "6m" rather than
+     "6m ago"): `HomeScreen.kt` (sealed, `home-screen`) decides that by `HomeGroup.Completed` and wasn't part of this
+     change. A filter kept with Completed alone now hides a job that sat there and is ready for review.
+   - **Sealed changes,** run one after another, each audited (every file tool's path under `/job`; no command running
+     `claude`, `/opt`, `curl` or `wget`, reading `/home/sealed/.claude` or naming another `/home`): data-models
+     CHANGE-7 (`Chat.reviewPrs`, last, default 0; 59 tests there), protocol-wire CHANGE-10 (`ChatRecord.reviewPrs`,
+     read from `reviewPrCount`: a JSON whole number from 1 to `Int.MAX_VALUE`, else 0; `sess-review` and `sess-job`
+     from `snapshot.json` written into the test; 146 tests), hub-state CHANGE-7 (the count carried as it is; 153 tests)
+     and home-cards CHANGE-7 (the group, its rule and heading, the last line's pair; 52 tests). 0 breaches; the
+     home-cards run's five commands the check names matched only its own package folder `nebrio/home/` and Claude
+     Code's task files under the sandbox's `/tmp`. The stand-ins got the new field and words by hand before each run
+     (hub-state's reader line is protocol-wire's own new line). Copied in with the leading block (notice, package,
+     imports) kept, first shown to reproduce all 19 untouched files of the four jobs byte for byte; afterwards
+     `copyproof.py` finds all 28 of their files equal to the job copies but for package and import lines, one import
+     added (`ChatStage` in `HomeGroups.kt`). hub-state's new `StateReviewPrsTest` is copied in with only its package and
+     imports mapped. Lines over 25 characters matching a line of the fork point's: none new in the copied files; in the
+     hand-written ones one, a second `Spacer(Modifier.width(8.dp))` in `SessionsScreen.kt`.
+   - **Hand-written:** `CardSwipe.kt`, `HomeFilter.kt`'s comments, `HomeFilterSheet.kt`, the words, the desktop's
+     `Cards.kt` (`Group`, `groupOf`, `reviewMark`), `SessionsScreen.kt` and `DesktopStrings.kt`; tests in `HomeGroupsTest`,
+     `HomeFilterTest`, `CardSwipeChoiceTest`, `HomeFilterScreenTest`, `ContractTest` (`sess-review`), the desktop's
+     `CardsTest`, `PanesTest` (from a FakeDaemon session carrying `reviewPrCount`), and the new `HomeReviewGroupTest`
+     (through the real hub from a FakeDaemon, the count going and coming live; the fold; pictures).
+   - **Pictures at the small text size (0.85):** `home_review_group` and `home_review_group_all_servers` (new), the
+     desktop render `07-list-review-small`; `home_filter_sheet` and `home_filter_sheet_all_servers` changed only by
+     the new state choice, `home_sort_sheet` only by its last line ("Within each group: Ready for review, Needs input,
+     Working, Completed.", wrapping to two lines as before).
+   - **Checks, from clean:** CLAUDE.md's Gradle command with pictures ran once: `:shared` 3,121 tests on each target
+     and `:desktop` 2,275 (1 skipped), all passing; `:app` 2,290 with 10 failures: `home_sort_sheet`'s picture (the
+     sentence above, looked at and recorded again) and `WidgetSyncTest`'s 9 under load (the known flake), 9 of 9 alone; then `verifyRoborazziDebug` for the three Home
+     picture classes, 27 of 27.
+     `arch-check.py` and `license-notices.sh --check` pass. The daemon isn't touched.
 7. **Not proven:** a real Claude Code writing the cache. An e2e would need `gh` signed in and a real pull request, so
    there is none; the shapes come from this computer's cache and job files (shapes and counts only) and the rule from
-   the binary.
+   the binary. Nor a real phone or desktop window showing the group.
 
 ## Kotlin names from the original renamed (K1–K2, 2026-11-30)
 
