@@ -549,6 +549,10 @@ private fun LastLine(
     pairs += ConsolePair("", if (model != null) "$model / $effort" else "/ $effort")
     if (model != null) said += res.getString(R.string.meta_model_said, model)
     said += res.getString(R.string.console_effort_said, effort)
+    if (s.reviewPrs > 0) {
+        pairs += ConsolePair("", res.getQuantityString(R.plurals.review_prs, s.reviewPrs, s.reviewPrs))
+        said += res.getQuantityString(R.plurals.review_prs_said, s.reviewPrs, s.reviewPrs)
+    }
     fun keyed(key: String, value: String) {
         pairs += ConsolePair(key, value)
         said += "$key $value."
@@ -605,6 +609,7 @@ internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Mod
     val L = atlasConsoleLook()
     val name = stringResource(
         when (group) {
+            HomeGroup.ReadyForReview -> R.string.group_review
             HomeGroup.NeedsInput -> R.string.group_needs
             HomeGroup.Working -> R.string.group_working
             HomeGroup.Completed -> R.string.group_done

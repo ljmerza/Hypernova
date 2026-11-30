@@ -53,7 +53,9 @@ data class ComputerFacts(
  * monitors), why it's [heldUp], the terminal it's linked to ([tty]) and the terminal's own [dialog],
  * which agent drives it ([engine], [movedFrom], [movedTo], [agentJob], [agentRunning],
  * [agentOutdated], [died]), the open [question], the live progress of the current turn ([todo], [turn]),
- * and the word the agent's terminal shows for that turn ([verb], e.g. `Pondering`; `null` from older servers).
+ * the word the agent's terminal shows for that turn ([verb], e.g. `Pondering`; `null` from older servers),
+ * and, for a background job in the "Ready for review" group, how many of its pull requests want the owner
+ * ([reviewPrs]; 0 when not sent).
  */
 @Immutable
 data class ChatRecord(
@@ -91,6 +93,7 @@ data class ChatRecord(
     val todo: TodoNow? = null,
     val turn: TurnNow? = null,
     val verb: String? = null,
+    val reviewPrs: Int = 0,
 )
 
 /** A sub-agent a session started (possibly inside a workflow [stage]); [progress] is kept as sent. */
@@ -606,7 +609,22 @@ object Decode {
             todo = o.child("todo")?.let(::todo),
             turn = o.child("round")?.let(::turn),
             verb = verb(o.opt("verb")),
+            reviewPrs = reviewPrs(o.opt("reviewPrCount")),
         )
+    }
+
+    /** Pull requests waiting for review: a JSON number that is a whole number from 1 to Int.MAX_VALUE, else 0. */
+    private fun reviewPrs(v: Any?): Int {
+        val n = v as? Number ?: return 0
+        val whole: Long = when (n) {
+            is Long, is Int, is Short, is Byte -> n.toLong()
+            else -> {
+                val d = n.toDouble()
+                if (d.isNaN() || d.isInfinite() || d != Math.floor(d) || d < 1.0 || d > Int.MAX_VALUE.toDouble()) return 0
+                d.toLong()
+            }
+        }
+        return if (whole in 1..Int.MAX_VALUE.toLong()) whole.toInt() else 0
     }
 
     /** The session's working word: JSON text, trimmed, non-blank, no control characters, at most 60 characters. */
