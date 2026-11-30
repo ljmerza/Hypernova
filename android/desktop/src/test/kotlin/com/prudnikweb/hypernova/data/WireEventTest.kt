@@ -11,27 +11,27 @@ import kotlin.test.assertTrue
 
 class WireEventTest {
     private fun j(s: String) = JSONObject(s)
-    private fun ev(kind: String, fields: String = "") = Wire.event(j("""{"ref":"e","stamp":100,"category":"$kind"$fields}"""))
+    private fun ev(kind: String, fields: String = "") = Decode.post(j("""{"ref":"e","stamp":100,"category":"$kind"$fields}"""))
 
     @Test fun requiredId() {
-        assertFailsWith<JSONException> { Wire.event(j("""{"category":"user","stamp":1}""")) }
-        assertFailsWith<JSONException> { Wire.event(j("""{"ref":3,"category":"user","stamp":1}""")) }
-        assertFailsWith<JSONException> { Wire.event(j("""{"ref":null}""")) }
+        assertFailsWith<JSONException> { Decode.post(j("""{"category":"user","stamp":1}""")) }
+        assertFailsWith<JSONException> { Decode.post(j("""{"ref":3,"category":"user","stamp":1}""")) }
+        assertFailsWith<JSONException> { Decode.post(j("""{"ref":null}""")) }
     }
 
     @Test fun tsPresent() {
         val e = ev("assistant")
-        assertEquals(100, e.ts)
+        assertEquals(100, e.stamp)
         assertFalse(e.tsGuessed)
-        assertEquals(100, Wire.event(j("""{"ref":"e","stamp":"100","category":"reasoning"}""")).ts)
+        assertEquals(100, Decode.post(j("""{"ref":"e","stamp":"100","category":"reasoning"}""")).stamp)
     }
 
     @Test fun tsMissingIsGuessed() {
         for (input in listOf("""{"ref":"e","category":"assistant"}""", """{"ref":"e","stamp":null}""", """{"ref":"e","stamp":"soon","category":"call"}""")) {
             val before = System.currentTimeMillis()
-            val e = Wire.event(j(input))
+            val e = Decode.post(j(input))
             val after = System.currentTimeMillis()
-            assertTrue(e.ts in before..after, input)
+            assertTrue(e.stamp in before..after, input)
             assertTrue(e.tsGuessed, input)
         }
     }
@@ -41,28 +41,28 @@ class WireEventTest {
             "user",
             ""","content":"hi","documents":[{"location":"/x/y.txt"},{"handle":"no path"}],"slashCall":{"handle":"review","arguments":"  12  ","category":"ability"},"sendRef":"c"""",
         )
-        assertEquals(WEvent.User("e", 100, "hi", listOf(Attachment("/x/y.txt", "y.txt", null, 0)), CommandRun("review", "12", "ability"), "c"), e)
+        assertEquals(PostRecord.Mine("e", 100, "hi", listOf(Enclosure("/x/y.txt", "y.txt", null, 0)), ShortcutCall("review", "12", "ability"), "c"), e)
     }
 
     @Test fun userDefaults() {
-        assertEquals(WEvent.User("e", 100, ""), ev("user"))
-        assertEquals(WEvent.User("e", 100, ""), ev("user", ""","sendRef":" ","slashCall":"review""""))
+        assertEquals(PostRecord.Mine("e", 100, ""), ev("user"))
+        assertEquals(PostRecord.Mine("e", 100, ""), ev("user", ""","sendRef":" ","slashCall":"review""""))
     }
 
     @Test fun userCommand() {
-        assertNull((ev("user", ""","slashCall":{"handle":" ","arguments":"x"}""") as WEvent.User).command)
-        assertEquals(CommandRun("compact", "", "local"), (ev("user", ""","slashCall":{"handle":"compact"}""") as WEvent.User).command)
-        assertEquals(CommandRun("x", "a b", "brand-new"), (ev("user", ""","slashCall":{"handle":"x","arguments":"\ta b\n","category":"brand-new"}""") as WEvent.User).command)
+        assertNull((ev("user", ""","slashCall":{"handle":" ","arguments":"x"}""") as PostRecord.Mine).slashCall)
+        assertEquals(ShortcutCall("compact", "", "local"), (ev("user", ""","slashCall":{"handle":"compact"}""") as PostRecord.Mine).slashCall)
+        assertEquals(ShortcutCall("x", "a b", "brand-new"), (ev("user", ""","slashCall":{"handle":"x","arguments":"\ta b\n","category":"brand-new"}""") as PostRecord.Mine).slashCall)
     }
 
     @Test fun assistant() {
-        assertEquals(WEvent.Assistant("e", 100, "hello", true), ev("assistant", ""","content":"hello","stillComing":true"""))
-        assertEquals(WEvent.Assistant("e", 100, "", false), ev("assistant"))
+        assertEquals(PostRecord.Reply("e", 100, "hello", true), ev("assistant", ""","content":"hello","stillComing":true"""))
+        assertEquals(PostRecord.Reply("e", 100, "", false), ev("assistant"))
     }
 
     @Test fun thinking() {
-        assertEquals(WEvent.Thinking("e", 100, 42), ev("reasoning", ""","letterCount":42"""))
-        assertEquals(WEvent.Thinking("e", 100, 0), ev("reasoning"))
+        assertEquals(PostRecord.Musing("e", 100, 42), ev("reasoning", ""","letterCount":42"""))
+        assertEquals(PostRecord.Musing("e", 100, 0), ev("reasoning"))
     }
 
     @Test fun tool() {
@@ -73,9 +73,9 @@ class WireEventTest {
                "patch":{"location":"a.kt","linesIn":3,"linesOut":1,"chunks":[{"beforeFrom":1,"beforeLength":2,"afterFrom":1,"afterLength":4,"textRows":[" a","-b","+c",null]},"x",{}]}""",
         )
         assertEquals(
-            WEvent.Tool(
+            PostRecord.Call(
                 "e", 100, "tu", "Edit", "Edit a.kt", mapOf("file_path" to "a.kt", "n" to "1"), "error", "out", 2, 300,
-                WDiff("a.kt", 3, 1, listOf(WHunk(1, 2, 1, 4, listOf(" a", "-b", "+c")), WHunk(0, 0, 0, 0, emptyList()))),
+                PatchRecord("a.kt", 3, 1, listOf(ChunkRecord(1, 2, 1, 4, listOf(" a", "-b", "+c")), ChunkRecord(0, 0, 0, 0, emptyList()))),
                 "/p/a.kt",
             ),
             e,
@@ -83,21 +83,21 @@ class WireEventTest {
     }
 
     @Test fun toolDefaults() {
-        assertEquals(WEvent.Tool("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null), ev("call"))
-        assertNull((ev("call", ""","patch":"x"""") as WEvent.Tool).diff)
-        assertEquals(WDiff("", 0, 0, emptyList()), (ev("call", ""","patch":{}""") as WEvent.Tool).diff)
+        assertEquals(PostRecord.Call("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null), ev("call"))
+        assertNull((ev("call", ""","patch":"x"""") as PostRecord.Call).patch)
+        assertEquals(PatchRecord("", 0, 0, emptyList()), (ev("call", ""","patch":{}""") as PostRecord.Call).patch)
     }
 
     @Test fun approval() {
-        assertEquals(WEvent.Approval("e", 100, "a1", "Run ls", "grant"), ev("permit", ""","permitRef":"a1","gist":"Run ls","settledAs":"grant""""))
-        assertEquals(WEvent.Approval("e", 100, "", null, null), ev("permit"))
+        assertEquals(PostRecord.Permit("e", 100, "a1", "Run ls", "grant"), ev("permit", ""","permitRef":"a1","gist":"Run ls","settledAs":"grant""""))
+        assertEquals(PostRecord.Permit("e", 100, "", null, null), ev("permit"))
     }
 
     @Test fun result() {
-        assertEquals(WEvent.Result("e", 100, false, 10, 0.5, 3, "boom"), ev("outcome_text", ""","success":false,"tookMs":10,"dollars":0.5,"rounds":3,"trouble":"boom""""))
-        assertEquals(WEvent.Result("e", 100, true, null, null, null, null), ev("outcome_text"))
-        assertTrue((ev("outcome_text", ""","success":"no"""") as WEvent.Result).ok)
-        assertFalse((ev("outcome_text", ""","success":"False"""") as WEvent.Result).ok)
+        assertEquals(PostRecord.RoundEnd("e", 100, false, 10, 0.5, 3, "boom"), ev("outcome_text", ""","success":false,"tookMs":10,"dollars":0.5,"rounds":3,"trouble":"boom""""))
+        assertEquals(PostRecord.RoundEnd("e", 100, true, null, null, null, null), ev("outcome_text"))
+        assertTrue((ev("outcome_text", ""","success":"no"""") as PostRecord.RoundEnd).success)
+        assertFalse((ev("outcome_text", ""","success":"False"""") as PostRecord.RoundEnd).success)
     }
 
     @Test fun notice() {
@@ -106,27 +106,27 @@ class WireEventTest {
             ""","content":"Restarted","mood":"alert","slashCall":"u1","holdup":"cap_hit","notDelivered":{"cause":"handed_back","drafts":[{"content":"p1","sendRef":"c1"},{"sendRef":" "},3]}""",
         )
         assertEquals(
-            WEvent.Notice("e", 100, "Restarted", "alert", "u1", Unsent(true, listOf(Unsent.Prompt("p1", "c1"), Unsent.Prompt("", null))), "cap_hit"),
+            PostRecord.Alert("e", 100, "Restarted", "alert", "u1", Returned(true, listOf(Returned.Draft("p1", "c1"), Returned.Draft("", null))), "cap_hit"),
             e,
         )
     }
 
     @Test fun noticeDefaults() {
-        assertEquals(WEvent.Notice("e", 100, "", "plain"), ev("heads_up"))
-        assertNull((ev("heads_up", ""","slashCall":12""") as WEvent.Notice).command)
-        assertNull((ev("heads_up", ""","slashCall":" """") as WEvent.Notice).command)
-        assertNull((ev("heads_up", ""","holdup":"","notDelivered":"x"""") as WEvent.Notice).blocker)
-        assertEquals(Unsent(false, emptyList()), (ev("heads_up", ""","notDelivered":{"cause":"discarded"}""") as WEvent.Notice).unsent)
-        assertEquals(Unsent(false, emptyList()), (ev("heads_up", ""","notDelivered":{"cause":"Handed_back"}""") as WEvent.Notice).unsent)
-        assertNull((ev("heads_up", ""","notDelivered":null""") as WEvent.Notice).unsent)
+        assertEquals(PostRecord.Alert("e", 100, "", "plain"), ev("heads_up"))
+        assertNull((ev("heads_up", ""","slashCall":12""") as PostRecord.Alert).slashCall)
+        assertNull((ev("heads_up", ""","slashCall":" """") as PostRecord.Alert).slashCall)
+        assertNull((ev("heads_up", ""","holdup":"","notDelivered":"x"""") as PostRecord.Alert).holdup)
+        assertEquals(Returned(false, emptyList()), (ev("heads_up", ""","notDelivered":{"cause":"discarded"}""") as PostRecord.Alert).notDelivered)
+        assertEquals(Returned(false, emptyList()), (ev("heads_up", ""","notDelivered":{"cause":"Handed_back"}""") as PostRecord.Alert).notDelivered)
+        assertNull((ev("heads_up", ""","notDelivered":null""") as PostRecord.Alert).notDelivered)
     }
 
     @Test fun unknown() {
-        assertEquals(WEvent.Unknown("e", 100, "compaction", "Compacted"), ev("compaction", ""","content":"Compacted","gist":"s""""))
-        assertEquals(WEvent.Unknown("e", 100, "compaction", "s"), ev("compaction", ""","gist":"s""""))
-        assertEquals(WEvent.Unknown("e", 100, "?", null), Wire.event(j("""{"ref":"e","stamp":100}""")))
-        assertEquals(WEvent.Unknown("e", 100, "?", "t"), Wire.event(j("""{"ref":"e","stamp":100,"category":null,"content":"t"}""")))
-        assertEquals(WEvent.Unknown("e", 100, "User", null), ev("User"))
+        assertEquals(PostRecord.Unrecognised("e", 100, "compaction", "Compacted"), ev("compaction", ""","content":"Compacted","gist":"s""""))
+        assertEquals(PostRecord.Unrecognised("e", 100, "compaction", "s"), ev("compaction", ""","gist":"s""""))
+        assertEquals(PostRecord.Unrecognised("e", 100, "?", null), Decode.post(j("""{"ref":"e","stamp":100}""")))
+        assertEquals(PostRecord.Unrecognised("e", 100, "?", "t"), Decode.post(j("""{"ref":"e","stamp":100,"category":null,"content":"t"}""")))
+        assertEquals(PostRecord.Unrecognised("e", 100, "User", null), ev("User"))
     }
 
     // ── Change 3: a chart on a tool event ──
@@ -136,10 +136,10 @@ class WireEventTest {
            "exitStatus":2,"tookMs":300,"location":"/p/a.kt","patch":{"location":"a.kt","linesIn":3,"linesOut":1,"chunks":[]}"""
 
     @Test fun toolChartAbsentOrNotObject() {
-        assertNull((ev("call") as WEvent.Tool).chart)
-        assertNull((ev("call", fullTool) as WEvent.Tool).chart)
+        assertNull((ev("call") as PostRecord.Call).chart)
+        assertNull((ev("call", fullTool) as PostRecord.Call).chart)
         for (v in listOf("null", "\"bars\"", "\"\"", "5", "1.5", "true", "false", "[]", "[{\"x\":1}]")) {
-            val e = ev("call", "$fullTool,\"graph\":$v") as WEvent.Tool
+            val e = ev("call", "$fullTool,\"graph\":$v") as PostRecord.Call
             assertNull(e.chart, "chart: $v")
             assertEquals(ev("call", fullTool), e, "chart: $v")
         }
@@ -152,17 +152,17 @@ class WireEventTest {
 
     @Test fun toolChartObject() {
         val chart = drawableChart
-        val with = ev("call", "$fullTool,\"graph\":$chart") as WEvent.Tool
+        val with = ev("call", "$fullTool,\"graph\":$chart") as PostRecord.Call
         val expected = WChart.read(JSONObject(chart))
         assertEquals(expected, with.chart)
         assertTrue(with.chart != null)
         assertEquals(ev("call", fullTool), with.copy(chart = null))
         // Field order in the event doesn't matter, nor does an empty object.
-        val first = Wire.event(j("""{"graph":$chart,"ref":"e","stamp":100,"category":"call"}""")) as WEvent.Tool
+        val first = Decode.post(j("""{"graph":$chart,"ref":"e","stamp":100,"category":"call"}""")) as PostRecord.Call
         assertEquals(expected, first.chart)
-        assertEquals(WChart.read(JSONObject("{}")), (ev("call", ""","graph":{}""") as WEvent.Tool).chart)
+        assertEquals(WChart.read(JSONObject("{}")), (ev("call", ""","graph":{}""") as PostRecord.Call).chart)
         // A tool event without ts still reads its chart.
-        val noTs = Wire.event(j("""{"ref":"e","category":"call","graph":$chart}""")) as WEvent.Tool
+        val noTs = Decode.post(j("""{"ref":"e","category":"call","graph":$chart}""")) as PostRecord.Call
         assertEquals(expected, noTs.chart)
         assertTrue(noTs.tsGuessed)
     }
@@ -176,31 +176,31 @@ class WireEventTest {
     }
 
     @Test fun toolBuiltWithoutChart() {
-        assertNull(WEvent.Tool("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null).chart)
-        assertNull(WEvent.Tool("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null, tsGuessed = true).chart)
+        assertNull(PostRecord.Call("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null).chart)
+        assertNull(PostRecord.Call("e", 100, null, "Tool", null, emptyMap(), "finished", null, null, null, null, null, tsGuessed = true).chart)
     }
 
     // ── Change 5: only the new wire names are read ──
 
     @Test fun oldNamesNoLongerRead() {
         // The old id key alone is no longer an id.
-        assertFailsWith<JSONException> { Wire.event(j("""{"id":"e","ts":100,"kind":"user","text":"hi"}""")) }
+        assertFailsWith<JSONException> { Decode.post(j("""{"id":"e","ts":100,"kind":"user","text":"hi"}""")) }
         // Old kind words read as unknown kinds now, and old field names aren't read.
-        assertEquals(WEvent.Unknown("e", 100, "tool", null), ev("tool", ""","name":"Edit","text":"t","summary":"s""""))
-        assertEquals(WEvent.Unknown("e", 100, "notice", null), ev("notice", ""","text":"Restarted""""))
-        assertEquals(WEvent.Unknown("e", 100, "thinking", null), ev("thinking", ""","chars":42"""))
+        assertEquals(PostRecord.Unrecognised("e", 100, "tool", null), ev("tool", ""","name":"Edit","text":"t","summary":"s""""))
+        assertEquals(PostRecord.Unrecognised("e", 100, "notice", null), ev("notice", ""","text":"Restarted""""))
+        assertEquals(PostRecord.Unrecognised("e", 100, "thinking", null), ev("thinking", ""","chars":42"""))
         // Old keys under the new kind words give the defaults.
         val before = System.currentTimeMillis()
-        val user = Wire.event(j("""{"ref":"e","ts":100,"kind":"user","category":"user","text":"hi","files":[{"location":"/a"}],"command":{"handle":"x"},"clientId":"c"}"""))
+        val user = Decode.post(j("""{"ref":"e","ts":100,"kind":"user","category":"user","text":"hi","files":[{"location":"/a"}],"command":{"handle":"x"},"clientId":"c"}"""))
         assertTrue(user.tsGuessed)
-        assertTrue(user.ts >= before)
-        assertEquals(WEvent.User("e", user.ts, "", tsGuessed = true), user)
+        assertTrue(user.stamp >= before)
+        assertEquals(PostRecord.Mine("e", user.stamp, "", tsGuessed = true), user)
         assertEquals(
             ev("call"),
             ev("call", ""","toolUseId":"tu","name":"Edit","summary":"s","input":{"a":1},"status":"error","output":"o","exitCode":2,"durationMs":3,"diff":{},"path":"/p","chart":$drawableChart"""),
         )
         assertEquals(ev("outcome_text"), ev("outcome_text", ""","ok":false,"durationMs":10,"costUsd":0.5,"turns":3,"error":"boom""""))
         assertEquals(ev("heads_up"), ev("heads_up", ""","text":"t","tone":"warn","command":"u1","blocker":"limit","unsent":{"reason":"returned"}"""))
-        assertEquals(Unsent(false, emptyList()), (ev("heads_up", ""","notDelivered":{"reason":"returned","prompts":[{"text":"p"}]}""") as WEvent.Notice).unsent)
+        assertEquals(Returned(false, emptyList()), (ev("heads_up", ""","notDelivered":{"reason":"returned","prompts":[{"text":"p"}]}""") as PostRecord.Alert).notDelivered)
     }
 }
