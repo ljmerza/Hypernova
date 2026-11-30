@@ -82,7 +82,7 @@ fun EncloseState(key: String, hub: Station, context: Context, scope: CoroutineSc
 private class PhoneFiles(private val context: Context) : AttachSource {
     override fun nameAndSize(source: Any): Pair<String, Long> = Chosen.info(context, source as Uri)
 
-    override fun isImage(source: Any, name: String): Boolean = isImageFile(Chosen.mime(context, source as Uri), name)
+    override fun seemsPicture(source: Any, name: String): Boolean = isImageFile(Chosen.mime(context, source as Uri), name)
 
     override fun fits(image: Boolean, size: Long): Boolean = AttachRules.fits(image, size)
 

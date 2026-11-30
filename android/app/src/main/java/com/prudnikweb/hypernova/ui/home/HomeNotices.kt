@@ -690,7 +690,7 @@ internal fun EmptyCard(hub: Station, onHistory: () -> Unit, modifier: Modifier =
                             claude && codex -> R.string.empty_body_both
                             claude -> R.string.empty_body
                             codex -> R.string.empty_body_codex
-                            hub.codex?.available == true -> R.string.empty_body_codex_off
+                            hub.codex?.present == true -> R.string.empty_body_codex_off
                             else -> R.string.empty_body
                         }
                         QuietLine(stringResource(body))

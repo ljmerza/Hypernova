@@ -82,9 +82,9 @@ object NotificationSummary {
             return IdentityText.heading(w.strings, hub.identity, hub.allowance, hub.computer.name, now, both = EngineLead.twoEngines(claude, codex))
                 ?: title
         }
-        if (codex != null && EngineLead.codexFirst(claude, codex) && codex.enabled) {
-            if (codex.account?.signedIn == false) return w.format(R.string.notif_codex_signed_out, hub.computer.name)
-            if (EngineLead.codexCappedBucket(codex.usage) != null) return w.text(R.string.notif_codex_limited)
+        if (codex != null && EngineLead.codexFirst(claude, codex) && codex.isOn) {
+            if (codex.identity?.loggedIn == false) return w.format(R.string.notif_codex_signed_out, hub.computer.name)
+            if (EngineLead.codexCappedBucket(codex.allowance) != null) return w.text(R.string.notif_codex_limited)
         }
         return title
     }

@@ -437,11 +437,11 @@ private fun SsnChat(
                         MenuCard(
                             m,
                             onPick = { choice, alt ->
-                                appScope.launch { hub.pickInDialog(sessionId, m.id, choice, alt).onFailure { toast(it.message ?: "") } }
+                                appScope.launch { hub.pickInDialog(sessionId, m.ref, choice, alt).onFailure { toast(it.message ?: "") } }
                             },
                             onOpen = { opener.terminal(sessionId) },
                             onStep = { move, step ->
-                                appScope.launch { hub.menuStep(sessionId, m.id, move, step).onFailure { toast(it.message ?: "") } }
+                                appScope.launch { hub.menuStep(sessionId, m.ref, move, step).onFailure { toast(it.message ?: "") } }
                             },
                         )
                     }
@@ -620,7 +620,7 @@ private fun SsnHeader(
             val keys = buildList<@Composable () -> Unit> {
                 if (session.tty != null || session.codex) add {
                     ConsoleKey(terminalWord, { opener.terminal(sessionId) }, look) { tint ->
-                        Icon(Glyph.Terminal, color = if ((session.tty?.mac ?: 0) > 0) look.live else tint)
+                        Icon(Glyph.Terminal, color = if ((session.tty?.computerCols ?: 0) > 0) look.live else tint)
                     }
                 }
             }
@@ -664,7 +664,7 @@ private fun ssnBand(
     val agentsWord = stringResource(R.string.agents_label)
     val linkWords = linkWord(hub.reach.condition, hub.reach.issue)
     val phaseWords = phaseLabel(session)
-    val provider = hub.backends.firstOrNull { it.id == session.backendRef }?.status
+    val provider = hub.backends.firstOrNull { it.ref == session.backendRef }?.standing
     val blockWords = block?.let { blockLabel(it, provider) }
 
     val doing = when {

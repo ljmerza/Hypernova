@@ -126,7 +126,7 @@ private class CardState(val tag: String, val tone: Color, val filled: Boolean, v
 private fun blockCalm(b: HoldUp): Boolean = when (b.cause) {
     HoldUp.CAP, HoldUp.LLM -> true
     HoldUp.SIGNED_OUT, HoldUp.PLAN_ABSENT, HoldUp.PAUSED_NOW, HoldUp.CREDIT_OUT -> false
-    else -> b.pickUp?.let { it.armed || it.ready } == true
+    else -> b.pickUp?.let { it.scheduled || it.due } == true
 }
 
 private fun hasAnswers(block: HoldUp?, ask: CardAsk?): Boolean =
@@ -638,7 +638,7 @@ fun PhaseChip(s: Chat, block: HoldUp? = null) {
             HoldUp.CREDIT_OUT -> StatusChip(stringResource(R.string.state_no_credit), HN.amber)
             else -> StatusChip(
                 stringResource(R.string.state_paused),
-                if (block.pickUp?.let { it.armed || it.ready } == true) HN.inkDim else HN.amber,
+                if (block.pickUp?.let { it.scheduled || it.due } == true) HN.inkDim else HN.amber,
             )
         }
         return

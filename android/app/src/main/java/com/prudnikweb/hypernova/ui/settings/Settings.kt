@@ -598,7 +598,7 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
                 } else {
                     fact(daemonKey, h.computer.release ?: unknown)
                     fact(claudeKey, claudeValue)
-                    if (codex != null) fact(codexKey, codex.version ?: unknown)
+                    if (codex != null) fact(codexKey, codex.release ?: unknown)
                 }
             }
             val battery = h.computer.power

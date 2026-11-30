@@ -324,7 +324,7 @@ private fun rememberRootUi(): RootUi {
 /** Whether [hub] has a session that's alive (not ended, not switched away) in [project], by name or by its path. */
 private fun hasAliveIn(hub: Station?, project: String): Boolean {
     if (hub == null) return false
-    val paths = hub.workspaces.filter { it.name == project }.map { it.path }.toSet()
+    val paths = hub.workspaces.filter { it.name == project }.map { it.location }.toSet()
     return hub.chats.any { s ->
         s.stage != ChatStage.Over && s.movedTo == null && (s.workspace == project || s.workspace in paths)
     }
@@ -483,9 +483,9 @@ private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: 
     LaunchedEffect(launchAsk, hub) {
         if (launchAsk == null || hub == null) return@LaunchedEffect
         nav.home()
-        ui.focus = launchAsk.projectPath?.let { path -> hub.workspaces.firstOrNull { it.path == path }?.name }
-        ui.sheetLaunch = launchAsk.id
-        ui.openSheet(project = launchAsk.projectPath, server = null)
+        ui.focus = launchAsk.workspacePath?.let { path -> hub.workspaces.firstOrNull { it.location == path }?.name }
+        ui.sheetLaunch = launchAsk.ref
+        ui.openSheet(project = launchAsk.workspacePath, server = null)
         ShareStart.newSession = null
     }
 
@@ -662,7 +662,7 @@ private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: 
     val holder = rememberSaveableStateHolder()
     val openings = remember { RootOpenings() }
     val stage = RootStage(route, nav.count, openings.of(route))
-    val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.pairing?.token)
+    val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.pairing?.secret)
     val density = LocalDensity.current
     val inset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val barRoom = if (ui.tabBarHeight > 0.dp) ui.tabBarHeight else inset + TAB_BAR_GUESS
