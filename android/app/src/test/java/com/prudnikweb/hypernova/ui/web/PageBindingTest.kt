@@ -14,7 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
-import com.prudnikweb.hypernova.data.Pin
+import com.prudnikweb.hypernova.data.Anchor
 import com.prudnikweb.hypernova.data.web.PageState
 import com.prudnikweb.hypernova.data.web.PageTrouble
 import com.prudnikweb.hypernova.data.web.PinnedListener
@@ -41,7 +41,7 @@ class PageBindingTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val held = HeldCertificate.Builder().commonName("listener").build()
     private val listenerCert: X509Certificate = held.certificate
-    private val pin = Pin.fingerprint(listenerCert)
+    private val pin = Anchor.certHash(listenerCert)
     private val base = "https://192.168.1.20:47323"
     private val paired = "https://mac.example.com:47321"
     private val keys = ClientKeys(held.keyPair.private as PrivateKey, arrayOf(listenerCert))

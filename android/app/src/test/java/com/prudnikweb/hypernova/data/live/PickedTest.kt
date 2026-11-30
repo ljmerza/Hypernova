@@ -8,8 +8,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Chosen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,33 +70,33 @@ class PickedTest {
     @Test fun aFileGoesAsItIsUnderItsName() = runBlocking {
         val bytes = "%PDF-1.7 the plan".toByteArray()
         pick("doc", "Plan.pdf", bytes.size.toLong(), bytes, "application/pdf")
-        val up = Picked.read(context, uri("doc"))
+        val up = Chosen.read(context, uri("doc"))
         assertEquals("Plan.pdf", up.name)
-        assertEquals("application/pdf", up.mime)
+        assertEquals("application/pdf", up.mediaType)
         val out = ByteArrayOutputStream()
-        up.write(out)
+        up.pour(out)
         assertTrue(bytes.contentEquals(out.toByteArray()))
     }
 
     @Test fun overThirtyMegabytesIsRefusedOnThePhone() = runBlocking {
-        pick("big", "Backup.zip", Picked.MAX_BYTES + 1, ByteArray(1), "application/zip")
+        pick("big", "Backup.zip", Chosen.MAX_BYTES + 1, ByteArray(1), "application/zip")
         try {
-            Picked.read(context, uri("big"))
+            Chosen.read(context, uri("big"))
             fail("read a file over 30 MB")
-        } catch (e: HubException) {
+        } catch (e: StationException) {
             assertEquals(context.getString(R.string.attach_too_big), e.message)
         }
         // Exactly 30 MB is fine.
-        pick("most", "Most.zip", Picked.MAX_BYTES, ByteArray(1), "application/zip")
-        assertEquals("Most.zip", Picked.read(context, uri("most")).name)
+        pick("most", "Most.zip", Chosen.MAX_BYTES, ByteArray(1), "application/zip")
+        assertEquals("Most.zip", Chosen.read(context, uri("most")).name)
     }
 
     @Test fun aDocumentThatIsntAFileIsSaidBeforeTheUpload() = runBlocking {
         pick("drive", "Notes", 10L, null, "application/vnd.google-apps.document")
         try {
-            Picked.read(context, uri("drive"))
+            Chosen.read(context, uri("drive"))
             fail("read a document that can't be opened")
-        } catch (e: HubException) {
+        } catch (e: StationException) {
             assertEquals(context.getString(R.string.attach_unreadable), e.message)
         }
     }

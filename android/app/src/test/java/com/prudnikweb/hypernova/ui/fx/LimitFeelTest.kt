@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.fx
 
-import com.prudnikweb.hypernova.data.Usage
+import com.prudnikweb.hypernova.data.Allowance
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,13 +9,13 @@ class LimitFeelTest {
     private val now = 1_800_000_000_000L
     private val reset = now + 2 * 3_600_000L
 
-    private fun usage(limited: Boolean, at: Long? = now, resetAt: Long = reset, weekLimited: Boolean = false) = Usage(
-        fiveHour = if (limited) 1f else 0.4f,
-        sevenDay = if (weekLimited) 1f else 0.2f,
-        fiveHourResetAt = resetAt,
-        sevenDayResetAt = now + 4 * 86_400_000L,
-        limitedAt = if (limited) at else null,
-        weekLimitedAt = if (weekLimited) now else null,
+    private fun usage(limited: Boolean, at: Long? = now, resetAt: Long = reset, weekLimited: Boolean = false) = Allowance(
+        shortWindow = if (limited) 1f else 0.4f,
+        weeklyWindow = if (weekLimited) 1f else 0.2f,
+        shortRefillTime = resetAt,
+        weeklyRefillTime = now + 4 * 86_400_000L,
+        cappedAt = if (limited) at else null,
+        weekCappedAt = if (weekLimited) now else null,
     )
 
     @Test fun aLimitHitAsYouWatchIsFeltOnce() {

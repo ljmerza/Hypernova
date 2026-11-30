@@ -10,14 +10,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.OutdatedJobs
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.AttentionAction
+import com.prudnikweb.hypernova.ui.components.CalloutAction
 import com.prudnikweb.hypernova.ui.components.AttentionCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -33,14 +33,14 @@ internal const val OUTDATED_CARD = "jobs:outdated"
  * for any it refused. Swiped away, it stays away until another job falls behind.
  */
 @Composable
-internal fun OutdatedJobsCard(hub: Hub, jobs: List<Session>, modifier: Modifier = Modifier) {
+internal fun OutdatedJobsCard(hub: Station, jobs: List<Chat>, modifier: Modifier = Modifier) {
     val res = LocalContext.current.resources
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
     val confirm = LocalConfirm.current
     var busy by remember { mutableStateOf(false) }
     val n = jobs.size
-    val ids = jobs.map { it.id }
+    val ids = jobs.map { it.ref }
     val restart = stringResource(if (n == 1) R.string.session_restart else R.string.jobs_restart_all)
     val installed = jobs.firstNotNullOfOrNull { it.agentOutdated?.installed }
     val context = LocalContext.current
@@ -51,15 +51,15 @@ internal fun OutdatedJobsCard(hub: Hub, jobs: List<Session>, modifier: Modifier 
         // What the restart brings: straight to the browser, a row chosen on purpose ("Links out of Settings").
         links = listOfNotNull(
             com.prudnikweb.hypernova.data.OutdatedJobs.releaseUrl(installed)?.let { url ->
-                AttentionAction(stringResource(R.string.jobs_release_notes, installed.orEmpty()), {
+                CalloutAction(stringResource(R.string.jobs_release_notes, installed.orEmpty()), {
                     val page = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                     runCatching { context.startActivity(page) }.onFailure { toast(context.getString(R.string.about_github_no_browser)) }
                 })
             },
         ),
-        action = AttentionAction(restart, {
+        action = CalloutAction(restart, {
             if (!busy) confirm(
-                Confirm(res.getQuantityString(R.plurals.jobs_restart_q, n, n), res.getString(R.string.jobs_restart_body), restart, danger = false) {
+                AreYouSure(res.getQuantityString(R.plurals.jobs_restart_q, n, n), res.getString(R.string.jobs_restart_body), restart, risky = false) {
                     busy = true
                     appScope.launch {
                         hub.respawnOutdated(ids)

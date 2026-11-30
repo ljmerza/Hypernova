@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.Notice.Kind
+import com.prudnikweb.hypernova.data.Alert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,7 +50,7 @@ class ShadeNotesTest {
         assertEquals("All green", c.big.read())
         assertEquals(Sort.Status, c.sort)
         assertTrue(c.autoCancel)
-        assertEquals(Kind.Later, c.kind)
+        assertEquals(Alert.Sort.Later, c.kind)
         assertEquals(Opening(Door.App, null, "b7"), c.tap)
         assertTrue(c.acts.isEmpty())
         assertEquals(Opening(Door.App, null, null), (NoteCards.move(Gate(true) { true }, null, "k1", "t", "x") as Move.Show).card.tap)
@@ -67,7 +67,7 @@ class ShadeNotesTest {
     }
 
     @Test fun noteSwitchAndPermission() {
-        assertEquals(Move.Skip, NoteCards.move(Gate(true) { it != Kind.Later }, "b7", "k", "t", "x"))
+        assertEquals(Move.Skip, NoteCards.move(Gate(true) { it != Alert.Sort.Later }, "b7", "k", "t", "x"))
         assertEquals(Move.Skip, NoteCards.move(Gate(false) { true }, "b7", "k", "t", "x"))
     }
 }

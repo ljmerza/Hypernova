@@ -2,13 +2,13 @@
 package com.prudnikweb.hypernova.widget
 
 import com.prudnikweb.hypernova.data.AllowRule
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Secrets
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TerminalAsk
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.widget.rules.AnswerNote
 import com.prudnikweb.hypernova.widget.rules.AskKind
 import com.prudnikweb.hypernova.widget.rules.EmptyLook
@@ -28,7 +28,7 @@ import org.json.JSONObject
 import java.util.TimeZone
 
 /** What the widget shows: across every paired computer, each session that needs the owner. Plain Kotlin. */
-internal data class WidgetModel(
+internal data class WidgetState(
     /** Some computer is paired with this phone and hasn't forgotten it. */
     val paired: Boolean,
     /** Changes reach the widget as they happen (a screen of the app shows, or the background connection runs). */
@@ -49,7 +49,7 @@ internal data class WidgetModel(
     data class Group(
         val server: String,
         val name: String,
-        val rows: List<Row>,
+        val rows: List<Line>,
         val kept: Boolean = false,
         val offline: Boolean = false,
     )
@@ -57,7 +57,7 @@ internal data class WidgetModel(
     enum class Kind { Tool, Terminal, Question, Plan, Waiting }
 
     /** One session that needs the owner. */
-    data class Row(
+    data class Line(
         val server: String,
         val sessionId: String,
         val title: String,
@@ -74,26 +74,26 @@ internal data class WidgetModel(
         val expiresAt: Long = 0L,
         val deny: Boolean = false,
         val allow: Boolean = false,
-        val answering: Answering? = null,
+        val answering: Replying? = null,
     )
 
-    enum class Answering { Allowing, Denying, Failed }
+    enum class Replying { Allowing, Denying, Failed }
 
     /** One paired computer as its hub has it. */
     data class Source(
         val id: String,
         val name: String,
-        val link: LinkState,
+        val link: ReachState,
         val synced: Boolean,
-        val sessions: List<Session>,
-        val approvals: List<WApproval>,
+        val sessions: List<Chat>,
+        val approvals: List<PermitRecord>,
     )
 
     /** [o] isn't null and shows the same: equal once [updatedAt] is left aside. */
-    fun sameContent(o: WidgetModel?): Boolean = o != null && copy(updatedAt = 0L) == o.copy(updatedAt = 0L)
+    fun sameContent(o: WidgetState?): Boolean = o != null && copy(updatedAt = 0L) == o.copy(updatedAt = 0L)
 
     /** What's still true at [now]: a model that isn't live loses the rows whose approval has expired by then. */
-    fun at(now: Long): WidgetModel {
+    fun at(now: Long): WidgetState {
         if (live) return this
         var removed = false
         val left = ArrayList<Group>(groups.size)
@@ -123,10 +123,10 @@ internal data class WidgetModel(
     }
 
     companion object {
-        fun unpaired(): WidgetModel = WidgetModel(paired = false, live = false, known = false, groups = emptyList())
+        fun unpaired(): WidgetState = WidgetState(paired = false, live = false, known = false, groups = emptyList())
 
         /** The stored form read back (every group kept), or null when [o] isn't that shape. */
-        fun fromJson(o: JSONObject): WidgetModel? = try {
+        fun fromJson(o: JSONObject): WidgetState? = try {
             readJson(o)
         } catch (_: JSONException) {
             null
@@ -137,17 +137,17 @@ internal data class WidgetModel(
         fun of(
             sources: List<Source>,
             live: Boolean,
-            answering: Map<String, Answering> = emptyMap(),
+            answering: Map<String, Replying> = emptyMap(),
             done: Set<String> = emptySet(),
-            kept: WidgetModel? = null,
-        ): WidgetModel {
-            val counting = sources.filter { it.link != LinkState.Unpaired }
+            kept: WidgetState? = null,
+        ): WidgetState {
+            val counting = sources.filter { it.link != ReachState.Unenrolled }
             if (counting.isEmpty()) return unpaired()
             var known = false
             val offline = ArrayList<String>()
             val groups = ArrayList<Group>()
             for (s in counting) {
-                val isOffline = s.link == LinkState.Offline
+                val isOffline = s.link == ReachState.Cut
                 if (isOffline) offline += s.name
                 if (s.synced) {
                     known = true
@@ -164,12 +164,12 @@ internal data class WidgetModel(
                     }
                 }
             }
-            return WidgetModel(paired = true, live = live, known = known, groups = groups, offline = offline)
+            return WidgetState(paired = true, live = live, known = known, groups = groups, offline = offline)
         }
 
         internal const val DETAIL_MAX = AllowRule.DETAIL_MAX
 
-        fun answerable(a: WApproval, max: Int = DETAIL_MAX): String? = AllowRule.answerable(a, max)
+        fun answerable(a: PermitRecord, max: Int = DETAIL_MAX): String? = AllowRule.answerable(a, max)
 
         internal fun exactText(text: String, max: Int = DETAIL_MAX): String? = AllowRule.exactText(text, max)
 
@@ -186,26 +186,26 @@ internal data class WidgetModel(
 
         // ---- one computer's rows ----
 
-        private val ORDER = compareBy<Row>({ it.since }, { it.sessionId })
+        private val ORDER = compareBy<Line>({ it.since }, { it.sessionId })
 
-        private fun rowsOf(s: Source, mayAnswer: Boolean, answering: Map<String, Answering>, done: Set<String>): List<Row> {
-            val sessions = HashMap<String, Session>()
-            for (x in s.sessions) sessions.putIfAbsent(x.id, x)
-            val rows = ArrayList<Row>()
-            val asked = LinkedHashMap<String, MutableList<WApproval>>()
-            for (a in s.approvals) asked.getOrPut(a.sessionId) { ArrayList() } += a
+        private fun rowsOf(s: Source, mayAnswer: Boolean, answering: Map<String, Replying>, done: Set<String>): List<Line> {
+            val sessions = HashMap<String, Chat>()
+            for (x in s.sessions) sessions.putIfAbsent(x.ref, x)
+            val rows = ArrayList<Line>()
+            val asked = LinkedHashMap<String, MutableList<PermitRecord>>()
+            for (a in s.approvals) asked.getOrPut(a.chatRef) { ArrayList() } += a
             for ((sessionId, all) in asked) {
-                val open = all.filter { it.id !in done }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+                val open = all.filter { it.ref !in done }.sortedWith(compareBy({ it.madeTime }, { it.ref }))
                 if (open.isEmpty()) continue
                 rows += approvalRow(s.id, sessions[sessionId], sessionId, open[0], open.size - 1, mayAnswer, answering)
             }
             for (x in s.sessions) {
-                if (x.id in asked || x.phase == Phase.Ended || x.switchedTo != null) continue
-                if (rows.any { it.sessionId == x.id }) continue
+                if (x.ref in asked || x.stage == ChatStage.Over || x.movedTo != null) continue
+                if (rows.any { it.sessionId == x.ref }) continue
                 val t = TerminalAsk.of(x)
                 if (t != null) {
                     if (t.menuId !in done) rows += terminalRow(s.id, x, t, mayAnswer, answering)
-                } else if (x.state == SessionState.NeedsYou) {
+                } else if (x.condition == ChatState.YourTurn) {
                     rows += waitingRow(s.id, x)
                 }
             }
@@ -214,14 +214,14 @@ internal data class WidgetModel(
 
         private fun approvalRow(
             server: String,
-            session: Session?,
+            session: Chat?,
             sessionId: String,
-            a: WApproval,
+            a: PermitRecord,
             more: Int,
             mayAnswer: Boolean,
-            answering: Map<String, Answering>,
-        ): Row {
-            val kind = when (a.kind) {
+            answering: Map<String, Replying>,
+        ): Line {
+            val kind = when (a.category) {
                 WIRE_INQUIRY -> Kind.Question
                 WIRE_PROPOSAL -> Kind.Plan
                 else -> Kind.Tool
@@ -230,41 +230,41 @@ internal data class WidgetModel(
             val text = raw.trim()
             val whole = kind == Kind.Tool && isWhole && exactText(text) != null
             val detail = if (whole) text else cut(Secrets.shown(text, command = kind == Kind.Tool))
-            return Row(
+            return Line(
                 server = server,
                 sessionId = sessionId,
                 title = titleOf(session),
-                project = session?.project ?: "",
+                project = session?.workspace ?: "",
                 kind = kind,
-                tool = if (kind == Kind.Tool) a.toolName else "",
+                tool = if (kind == Kind.Tool) a.function else "",
                 detail = detail,
                 whole = whole,
-                askId = a.id,
+                askId = a.ref,
                 more = more,
-                since = a.createdAt,
-                expiresAt = a.expiresAt ?: 0L,
+                since = a.madeTime,
+                expiresAt = a.lapseTime ?: 0L,
                 deny = kind == Kind.Tool && mayAnswer,
                 allow = kind == Kind.Tool && mayAnswer,
-                answering = answering[a.id],
+                answering = answering[a.ref],
             )
         }
 
-        private fun terminalRow(server: String, x: Session, t: TerminalAsk, mayAnswer: Boolean, answering: Map<String, Answering>): Row {
+        private fun terminalRow(server: String, x: Chat, t: TerminalAsk, mayAnswer: Boolean, answering: Map<String, Replying>): Line {
             val command = t.command?.trim()?.takeIf { it.isNotEmpty() }
             val whole = command != null && exactText(command) != null
             val detail = when {
                 whole -> command
                 command != null -> cut(Secrets.shown(command, command = true))
                 else -> {
-                    val q = x.menu?.permission?.question?.takeIf { it.isNotBlank() } ?: t.lines.lastOrNull() ?: ""
+                    val q = x.dialog?.permission?.question?.takeIf { it.isNotBlank() } ?: t.lines.lastOrNull() ?: ""
                     cut(Secrets.shown(q, command = false))
                 }
             }
-            return Row(
+            return Line(
                 server = server,
-                sessionId = x.id,
+                sessionId = x.ref,
                 title = titleOf(x),
-                project = x.project,
+                project = x.workspace,
                 kind = Kind.Terminal,
                 tool = t.tool ?: "",
                 detail = detail,
@@ -272,32 +272,32 @@ internal data class WidgetModel(
                 askId = t.menuId,
                 allowChoice = t.allow,
                 denyChoice = t.deny,
-                since = x.createdAt,
+                since = x.madeTime,
                 deny = mayAnswer,
                 allow = mayAnswer,
                 answering = answering[t.menuId],
             )
         }
 
-        private fun waitingRow(server: String, x: Session): Row {
-            val menu = x.menu
-            val words = menu?.title?.takeIf { it.isNotBlank() } ?: menu?.body?.lastOrNull { it.isNotBlank() }
-            val detail = if (words != null) Secrets.shown(words, command = false) else Secrets.shown(x.activity, command = true)
-            return Row(
+        private fun waitingRow(server: String, x: Chat): Line {
+            val menu = x.dialog
+            val words = menu?.heading?.takeIf { it.isNotBlank() } ?: menu?.mainText?.lastOrNull { it.isNotBlank() }
+            val detail = if (words != null) Secrets.shown(words, command = false) else Secrets.shown(x.busyWith, command = true)
+            return Line(
                 server = server,
-                sessionId = x.id,
+                sessionId = x.ref,
                 title = titleOf(x),
-                project = x.project,
+                project = x.workspace,
                 kind = Kind.Waiting,
                 tool = "",
                 detail = cut(detail),
                 whole = false,
                 askId = null,
-                since = x.createdAt,
+                since = x.madeTime,
             )
         }
 
-        private fun titleOf(x: Session?): String = if (x == null) "" else Secrets.mask(x.name).trim()
+        private fun titleOf(x: Chat?): String = if (x == null) "" else Secrets.mask(x.name).trim()
 
         /** One line, at most [DETAIL_MAX] characters. */
         private fun cut(s: String): String = oneLine(s).take(DETAIL_MAX)
@@ -326,7 +326,7 @@ internal data class WidgetModel(
         private const val K_SINCE = "since"
         private const val K_EXPIRES = "expiresAt"
 
-        private fun rowJson(r: Row): JSONObject = JSONObject()
+        private fun rowJson(r: Line): JSONObject = JSONObject()
             .put(K_SERVER, r.server)
             .put(K_SESSION, r.sessionId)
             .put(K_TITLE, r.title)
@@ -342,7 +342,7 @@ internal data class WidgetModel(
             .put(K_SINCE, r.since)
             .put(K_EXPIRES, r.expiresAt)
 
-        private fun readJson(o: JSONObject): WidgetModel? {
+        private fun readJson(o: JSONObject): WidgetState? {
             if (!o.has(K_PAIRED) || !o.has(K_GROUPS)) return null
             val paired = o.getBoolean(K_PAIRED)
             val gs = o.getJSONArray(K_GROUPS)
@@ -352,14 +352,14 @@ internal data class WidgetModel(
                 if (!g.has(K_SERVER) || !g.has(K_ROWS)) return null
                 val server = g.getString(K_SERVER)
                 val rs = g.getJSONArray(K_ROWS)
-                val rows = ArrayList<Row>(rs.length())
+                val rows = ArrayList<Line>(rs.length())
                 for (j in 0 until rs.length()) rows += readRow(rs.getJSONObject(j)) ?: return null
                 groups += Group(server, g.optString(K_NAME, ""), rows, kept = true, offline = false)
             }
             val offline = ArrayList<String>()
             val off = o.optJSONArray(K_OFFLINE)
             if (off != null) for (i in 0 until off.length()) offline += off.getString(i)
-            return WidgetModel(
+            return WidgetState(
                 paired = paired,
                 live = false,
                 known = o.optBoolean(K_KNOWN, false),
@@ -369,12 +369,12 @@ internal data class WidgetModel(
             )
         }
 
-        private fun readRow(r: JSONObject): Row? {
+        private fun readRow(r: JSONObject): Line? {
             if (!r.has(K_SERVER) || !r.has(K_SESSION) || !r.has(K_KIND)) return null
             val kindName = r.getString(K_KIND)
             val kind = Kind.values().firstOrNull { it.name == kindName } ?: return null
             val ask = if (r.has(K_ASK) && !r.isNull(K_ASK)) r.getString(K_ASK).ifEmpty { null } else null
-            return Row(
+            return Line(
                 server = r.getString(K_SERVER),
                 sessionId = r.getString(K_SESSION),
                 title = r.optString(K_TITLE, ""),
@@ -402,11 +402,11 @@ internal sealed interface ListItem {
 
     data class ServerLine(override val id: Long, val server: String, val look: ServerLook) : ListItem
 
-    data class SessionRow(override val id: Long, val row: WidgetModel.Row, val look: RowLook) : ListItem
+    data class SessionRow(override val id: Long, val row: WidgetState.Line, val look: RowLook) : ListItem
 }
 
 /** The list's items, in order: for each group, the computer's line, then its rows. */
-internal fun WidgetModel.items(ids: StableIds): List<ListItem> {
+internal fun WidgetState.items(ids: StableIds): List<ListItem> {
     val out = ArrayList<ListItem>(count + groups.size)
     for (g in groups) {
         out += ListItem.ServerLine(ids.server(g.server), g.server, ServerRule.look(g.name, g.rows.size, g.offline))
@@ -416,7 +416,7 @@ internal fun WidgetModel.items(ids: StableIds): List<ListItem> {
     return out
 }
 
-internal fun WidgetModel.Row.look(dimmed: Boolean): RowLook = RowRule.look(
+internal fun WidgetState.Line.look(dimmed: Boolean): RowLook = RowRule.look(
     RowFacts(
         title = title,
         project = project,
@@ -433,24 +433,24 @@ internal fun WidgetModel.Row.look(dimmed: Boolean): RowLook = RowRule.look(
 )
 
 /** Deny's or Allow's fill-in on this row: its id (and a terminal's choice), never its detail. */
-internal fun WidgetModel.Row.answerFill(allow: Boolean): Map<String, Any?> = TapRoute.answerFill(
+internal fun WidgetState.Line.answerFill(allow: Boolean): Map<String, Any?> = TapRoute.answerFill(
     server = server,
     session = sessionId,
     askId = askId,
-    terminal = kind == WidgetModel.Kind.Terminal,
+    terminal = kind == WidgetState.Kind.Terminal,
     allowChoice = allowChoice,
     denyChoice = denyChoice,
     allow = allow,
 )
 
-internal fun WidgetModel.header(now: Long, zone: TimeZone): HeaderLook =
+internal fun WidgetState.header(now: Long, zone: TimeZone): HeaderLook =
     HeaderRule.look(count = count, paired = paired, live = live, updatedAt = updatedAt, now = now, zone = zone)
 
-internal fun WidgetModel.empty(): EmptyLook = EmptyRule.look(paired = paired, live = live, known = known, offline = offline)
+internal fun WidgetState.empty(): EmptyLook = EmptyRule.look(paired = paired, live = live, known = known, offline = offline)
 
 /** Every row's expiry (0: none). */
-internal fun WidgetModel.expiries(): List<Long> = groups.flatMap { g -> g.rows.map { it.expiresAt } }
+internal fun WidgetState.expiries(): List<Long> = groups.flatMap { g -> g.rows.map { it.expiresAt } }
 
 /** The answers on their way, as the model has them. */
-internal fun Map<String, AnswerNote>.asAnswering(): Map<String, WidgetModel.Answering> =
-    mapValues { WidgetModel.Answering.valueOf(it.value.name) }
+internal fun Map<String, AnswerNote>.asAnswering(): Map<String, WidgetState.Replying> =
+    mapValues { WidgetState.Replying.valueOf(it.value.name) }

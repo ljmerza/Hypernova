@@ -11,10 +11,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Attachment
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.DeferredTooOld
-import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,21 +37,21 @@ class SendLaterScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    @After fun clearBox() { AttachDrafts.take(id) }
+    @After fun clearBox() { EncloseDrafts.claim(id) }
 
-    private fun item(key: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
+    private fun item(key: String, text: String, status: String = "queued_up", why: String? = null, files: List<Enclosure> = emptyList()) = JSONObject()
         .put("ref", key).put("chatRef", id).put("content", text).put("progress", status)
         .put("schedule", JSONObject().put("category", "resting")).put("madeTime", 1).put("revisedTime", 1)
         .put("because", why ?: JSONObject.NULL)
-        .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
+        .put("documents", JSONArray(files.map { JSONObject().put("location", it.location).put("handle", it.name).put("mediaType", it.mediaType).put("byteCount", it.byteCount) }))
 
-    private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
+    private fun attachment(name: String) = Enclosure("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
 
     /** A file in the box: on the server, or still on its way, or one that failed. */
-    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftFile = DraftFile(AttachDrafts.nextId(), name, false).also {
-        if (onServer) it.attachment = attachment(name)
-        it.failed = failed
-        AttachDrafts.add(id, it)
+    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftDocument = DraftDocument(EncloseDrafts.freshId(), name, false).also {
+        if (onServer) it.upload = attachment(name)
+        it.broke = failed
+        EncloseDrafts.put(id, it)
     }
 
     private fun holdSend() {
@@ -104,8 +104,8 @@ class SendLaterScreenTest {
         holdSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, , {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
-        assertTrue("the files have gone from the box", AttachDrafts.of(id).isEmpty())
+        assertEquals(listOf("addDeferred($id, , {\"category\":\"resting\"}, [${attachment("notes.pdf").location}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertTrue("the files have gone from the box", EncloseDrafts.forKey(id).isEmpty())
         rule.onNodeWithText("notes.pdf").assertDoesNotExist()
     }
 
@@ -118,10 +118,10 @@ class SendLaterScreenTest {
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
         assertEquals(
-            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"),
+            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"category\":\"resting\"}, [${attachment("notes.pdf").location}])"),
             hub.calls.filter { it.startsWith("addDeferred") },
         )
-        assertTrue(AttachDrafts.of(id).isEmpty())
+        assertTrue(EncloseDrafts.forKey(id).isEmpty())
     }
 
     @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() {
@@ -130,9 +130,9 @@ class SendLaterScreenTest {
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, later please, {\"category\":\"resting\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("addDeferred($id, later please, {\"category\":\"resting\"}, [${attachment("notes.pdf").location}])"), hub.calls.filter { it.startsWith("addDeferred") })
         rule.onNode(hasSetTextAction()).assertTextEquals("")
-        assertTrue(AttachDrafts.of(id).isEmpty())
+        assertTrue(EncloseDrafts.forKey(id).isEmpty())
     }
 
     @Test fun aRefusalStaysInTheSheetAndTheWordsAndFilesStay() {
@@ -144,7 +144,7 @@ class SendLaterScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Too many are waiting.").assertExists()
         rule.onNode(hasSetTextAction()).assertTextEquals("later please")
-        assertEquals(listOf(file), AttachDrafts.of(id))
+        assertEquals(listOf(file), EncloseDrafts.forKey(id))
     }
 
     @Test fun whileAFileIsStillUploadingItIsNotOffered() {
@@ -184,7 +184,7 @@ class SendLaterScreenTest {
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.pdf"))).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("editDeferred(d1, null, null, [${attachment("b.pdf").path}])"), hub.calls.filter { it.startsWith("editDeferred") })
+        assertEquals(listOf("editDeferred(d1, null, null, [${attachment("b.pdf").location}])"), hub.calls.filter { it.startsWith("editDeferred") })
         hub.deferredAnswer = Result.failure(Exception("It needs words or a file."))
         rule.onNode(hasContentDescription(str(R.string.attach_remove, "b.pdf"))).performClick()
         rule.waitForIdle()

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.activity.rememberActivityState
 import com.prudnikweb.hypernova.ui.activity.ActivityPeriodMenu
@@ -27,7 +27,7 @@ import com.prudnikweb.hypernova.ui.components.screenBottom
  * it. [every]: all servers, added up; null, the one on screen. [onHome]: the logo, to the Sessions list.
  */
 @Composable
-fun StatisticsScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus, Hub>>? = null, onHome: () -> Unit = {}) {
+fun StatisticsScreen(hub: Station, onBack: () -> Unit, every: List<Pair<ServerStatus, Station>>? = null, onHome: () -> Unit = {}) {
     val state = rememberActivityState(activitySources(hub, every), combined = every != null)
     // The page's frame in the kit's look (docs/DESIGN.md, "The kit"); the report, a sealed part, takes it through its look.
     KitScreen {

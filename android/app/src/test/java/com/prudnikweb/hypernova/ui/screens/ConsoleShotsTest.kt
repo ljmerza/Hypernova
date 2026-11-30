@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
@@ -42,7 +42,7 @@ class ConsoleShotsTest {
             Harness(spy) {
                 Box(Modifier.fillMaxSize()) {
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                    HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -58,12 +58,12 @@ class ConsoleShotsTest {
                 Box(Modifier.fillMaxSize()) {
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
                     // A long title and a long command beside the samples' mix of states and efforts.
-                    val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line", com.prudnikweb.hypernova.data.SessionState.Working, 0,
+                    val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line", com.prudnikweb.hypernova.data.ChatState.Working, 0,
                         activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it of the release script" }).copy(effort = "xhigh")
                     // A mix of modes, so the picture shows each one's glyph.
                     val modes = mapOf(Samples.PARSER to "acceptEdits", Samples.WIDGETS to "auto", Samples.ALPHA to "plan", Samples.MID to "bypassPermissions")
-                    val sessions = (Samples.sessions() + long).map { s -> modes[s.id]?.let { s.copy(mode = it) } ?: s }
-                    HomeScreen(FakeHub(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    val sessions = (Samples.sessions() + long).map { s -> modes[s.ref]?.let { s.copy(permissionLevel = it) } ?: s }
+                    HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -84,10 +84,10 @@ class ConsoleShotsTest {
             |
             |Shall I run the tests?
         """.trimMargin()
-        val hub = FakeHub(transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "The parser drops blank lines at the end of a file. Can you fix it?"), Item.Assistant("a1", reply))))
-        val usage = SessionUsage(
-            model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
-            input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+        val hub = DemoStation(transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "The parser drops blank lines at the end of a file. Can you fix it?"), Post.Reply("a1", reply))))
+        val usage = ChatSpend(
+            llm = "claude-opus-5-5", modelCaption = "Opus 5.5", windowUsed = 84_000, windowSize = 200_000, windowPercent = 42, windowExact = true,
+            promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
         )
         rule.setContent {
             Harness(spy) {

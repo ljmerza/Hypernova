@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -14,13 +14,13 @@ import org.junit.Test
 /** The sections in Home's usage pop-up (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers"; and how a reset is said. */
 class AllUsageTest {
     /** A computer's agents: what its hub would say. */
-    private class FakeHub(val name: String, val claude: ClaudeState?, val codex: CodexState?)
+    private class FakeHub(val name: String, val claude: ClaudeFacts?, val codex: CodexFacts?)
 
-    private val claude = ClaudeState(true, "2.1.0")
-    private val noClaude = ClaudeState(false, null)
-    private val codexOn = CodexState(available = true, enabled = true, connected = true)
+    private val claude = ClaudeFacts(true, "2.1.0")
+    private val noClaude = ClaudeFacts(false, null)
+    private val codexOn = CodexFacts(present = true, isOn = true, linked = true)
 
-    private fun part(id: String, hub: FakeHub, state: LinkState = LinkState.Connected) =
+    private fun part(id: String, hub: FakeHub, state: ReachState = ReachState.Open) =
         ServerPart(id, hub.name, state, hub, sessions = emptyList())
 
     private fun all(vararg parts: ServerPart<FakeHub>) = AllUsage.all(parts.toList(), { it.claude }, { it.codex })
@@ -90,9 +90,9 @@ class AllUsageTest {
     @Test fun anOfflineComputersCardsStayAndSaySo() {
         val slots = all(
             part("0", FakeHub("z2", claude, null)),
-            part("b", FakeHub("gym", claude, codexOn), LinkState.Offline),
-            part("c", FakeHub("shed", claude, null), LinkState.Reconnecting),
-            part("d", FakeHub("mini", claude, null), LinkState.Connecting),
+            part("b", FakeHub("gym", claude, codexOn), ReachState.Cut),
+            part("c", FakeHub("shed", claude, null), ReachState.Reopening),
+            part("d", FakeHub("mini", claude, null), ReachState.Opening),
         )
         assertEquals(listOf("z2:Claude", "gym:Claude", "gym:Codex", "shed:Claude", "mini:Claude"), shape(slots))
         // As the sessions' cards: reconnecting is still current, connecting (nothing heard yet) isn't.

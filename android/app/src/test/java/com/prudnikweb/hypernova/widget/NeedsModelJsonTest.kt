@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.widget
 
-import com.prudnikweb.hypernova.widget.WidgetModel.Answering
-import com.prudnikweb.hypernova.widget.WidgetModel.Kind
+import com.prudnikweb.hypernova.widget.WidgetState.Replying
+import com.prudnikweb.hypernova.widget.WidgetState.Kind
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -12,14 +12,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NeedsModelJsonTest : NeedsModelBaseTest() {
-    private val model = WidgetModel(
+    private val model = WidgetState(
         paired = true, live = true, known = true, updatedAt = 1234,
         offline = listOf("attic"),
         groups = listOf(
-            WidgetModel.Group(
+            WidgetState.Group(
                 "srv", "studio",
                 listOf(
-                    row(title = "T", detail = "a\nb", deny = true, allow = true, answering = Answering.Allowing, since = 5, expiresAt = 9, more = 2),
+                    row(title = "T", detail = "a\nb", deny = true, allow = true, answering = Replying.Allowing, since = 5, expiresAt = 9, more = 2),
                     row(sessionId = "s2", kind = Kind.Terminal, tool = "Bash command", askId = "m1", allowChoice = 0, denyChoice = 2, whole = false),
                     row(sessionId = "s3", kind = Kind.Waiting, tool = "", askId = null, whole = false),
                 ),
@@ -56,22 +56,22 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
     }
 
     @Test fun readsBackAsKept() {
-        val back = WidgetModel.fromJson(JSONObject(model.toJson().toString()))!!
+        val back = WidgetState.fromJson(JSONObject(model.toJson().toString()))!!
         val expected = model.copy(
             live = false,
             groups = model.groups.map { g -> g.copy(kept = true, offline = false, rows = g.rows.map { it.copy(deny = false, allow = false, answering = null) }) },
         )
         assertEquals(expected, back)
-        assertEquals(back, WidgetModel.fromJson(back.toJson()))
+        assertEquals(back, WidgetState.fromJson(back.toJson()))
     }
 
     @Test fun theUnpairedModelRoundTrips() {
-        assertEquals(WidgetModel.unpaired(), WidgetModel.fromJson(WidgetModel.unpaired().toJson()))
+        assertEquals(WidgetState.unpaired(), WidgetState.fromJson(WidgetState.unpaired().toJson()))
     }
 
     @Test fun aBadShapeIsNull() {
         val good = model.toJson().toString()
-        fun without(edit: (JSONObject) -> Unit): WidgetModel? = WidgetModel.fromJson(JSONObject(good).also(edit))
+        fun without(edit: (JSONObject) -> Unit): WidgetState? = WidgetState.fromJson(JSONObject(good).also(edit))
         fun row(o: JSONObject) = o.getJSONArray("groups").getJSONObject(0).getJSONArray("rows").getJSONObject(0)
         assertNotNull(without { })
         assertNull(without { it.remove("paired") })
@@ -84,7 +84,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
         assertNull(without { row(it).put("kind", "Banana") })
         assertNull(without { it.put("groups", "nope") })
         assertNull(without { it.put("paired", "maybe") })
-        assertNull(WidgetModel.fromJson(JSONObject()))
+        assertNull(WidgetState.fromJson(JSONObject()))
     }
 
     @Test fun missingKeysTakeTheirDefaults() {
@@ -101,7 +101,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
                     ),
                 ),
             )
-        val m = WidgetModel.fromJson(o)!!
+        val m = WidgetState.fromJson(o)!!
         assertTrue(m.paired)
         assertFalse(m.live)
         assertFalse(m.known)
@@ -113,7 +113,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
         assertFalse(g.offline)
         val r = g.rows[0]
         assertEquals(
-            WidgetModel.Row(
+            WidgetState.Line(
                 server = "srv", sessionId = "s1", title = "", project = "", kind = Kind.Question, tool = "", detail = "",
                 whole = false, askId = null, allowChoice = -1, denyChoice = -1, more = 0, since = 0, expiresAt = 0,
             ),

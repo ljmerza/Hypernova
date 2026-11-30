@@ -25,7 +25,7 @@ import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ConnectionService
-import com.prudnikweb.hypernova.widget.WidgetSync
+import com.prudnikweb.hypernova.widget.WidgetPush
 import com.prudnikweb.hypernova.data.phone.AlarmRules
 import com.prudnikweb.hypernova.data.phone.DeviceKeyLookup
 import com.prudnikweb.hypernova.data.phone.DeviceKeyRules
@@ -189,7 +189,7 @@ class AndroidNetwork(context: Context) : NetworkWatcher {
 
     override fun hasNetwork(): Boolean = NetRules.hasNetwork(facts(), managed = cm != null)
 
-    override fun kind(): NetKind = NetRules.kind(facts())
+    override fun kind(): Carrier = NetRules.kind(facts())
 
     override fun words(): String = NetRules.words(facts())
 
@@ -308,7 +308,7 @@ object AndroidDeviceKeys : DeviceKeys {
     private fun store(): KeyStore = KeyStore.getInstance(DeviceKeyRules.STORE).apply { load(null) }
 
     private fun entry(): KeyStore.PrivateKeyEntry? = try {
-        store().getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry
+        store().getEntry(PhoneKeys.KEY_NAME, null) as? KeyStore.PrivateKeyEntry
     } catch (e: Exception) {
         null
     }
@@ -322,11 +322,11 @@ object AndroidDeviceKeys : DeviceKeys {
             override fun holdsAlias(): Boolean {
                 val store = store()
                 loaded = store
-                return store.containsAlias(DeviceIdentity.ALIAS)
+                return store.containsAlias(PhoneKeys.KEY_NAME)
             }
 
             override fun read(): Pair<PublicKey, PrivateKey>? {
-                val entry = (loaded ?: store()).getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry
+                val entry = (loaded ?: store()).getEntry(PhoneKeys.KEY_NAME, null) as? KeyStore.PrivateKeyEntry
                     ?: return null
                 val publicKey = entry.certificate?.publicKey ?: return null
                 return publicKey to entry.privateKey
@@ -339,7 +339,7 @@ object AndroidDeviceKeys : DeviceKeys {
     private fun generate(): Pair<PublicKey, PrivateKey> {
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, DeviceKeyRules.STORE)
         generator.initialize(
-            KeyGenParameterSpec.Builder(DeviceIdentity.ALIAS, KeyProperties.PURPOSE_SIGN)
+            KeyGenParameterSpec.Builder(PhoneKeys.KEY_NAME, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec(DeviceKeyRules.CURVE))
                 .setDigests(
                     KeyProperties.DIGEST_NONE,
@@ -357,7 +357,7 @@ object AndroidDeviceKeys : DeviceKeys {
 
     @Synchronized
     override fun delete() {
-        store().deleteEntry(DeviceIdentity.ALIAS)
+        store().deleteEntry(PhoneKeys.KEY_NAME)
     }
 }
 
@@ -386,9 +386,9 @@ class AndroidPlatform(context: Context) : Platform {
 
     override fun retryAlarm(): RetryAlarm = AndroidRetryAlarm(app)
     override fun notes(server: String?): NoteNotifier = NoteNotifications(app, server)
-    override fun notifier(): Notifier = AndroidNotifier(app)
-    override fun thumbOf(path: String): Any? = Thumbs.get(path)
-    override fun started() = WidgetSync.start(app as Application)
+    override fun notifier(): Alerter = AndroidNotifier(app)
+    override fun thumbOf(path: String): Any? = Previews.get(path)
+    override fun started() = WidgetPush.start(app as Application)
 }
 
 fun openLink(context: Context, url: String) {

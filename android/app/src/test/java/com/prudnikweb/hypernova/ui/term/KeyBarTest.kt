@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The key bar's sticky Ctrl turns the next letter into its control code (data/term/TermKeys.kt). */
-class KeyBarTest {
+class KeyRowTest {
     @Test fun ctrlWithALetterIsItsControlCode() {
         assertEquals('\u0012', controlCodeOf('r'))
         assertEquals('\u0012', controlCodeOf('R'))

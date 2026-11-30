@@ -5,8 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.activity.Period
@@ -67,7 +67,7 @@ class StatisticsScreenTest {
             .toString()
     }
 
-    private fun page(hub: Hub, every: List<Pair<ServerStatus, Hub>>? = null) {
+    private fun page(hub: Station, every: List<Pair<ServerStatus, Station>>? = null) {
         rule.setContent { Harness(spy) { StatisticsScreen(hub, onBack = { backs++ }, every = every) } }
         rule.waitForIdle()
     }
@@ -92,9 +92,9 @@ class StatisticsScreenTest {
     @Test fun allServersAsksEveryOneAndNamesTheNote() {
         val a = hub { Fetched.Report(report()) }
         val b = hub { Fetched.Report(report(3)) }
-        val every = listOf<Pair<ServerStatus, Hub>>(
-            ServerStatus("a", "z2", LinkState.Connected, 0, true) to a,
-            ServerStatus("b", "gym", LinkState.Connected, 0, false) to b,
+        val every = listOf<Pair<ServerStatus, Station>>(
+            ServerStatus("a", "z2", ReachState.Open, 0, true) to a,
+            ServerStatus("b", "gym", ReachState.Open, 0, false) to b,
         )
         page(a, every)
         rule.waitUntil(5_000) { a.calls.contains("activityReport(Week)") && b.calls.contains("activityReport(Week)") }

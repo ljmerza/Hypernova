@@ -4,7 +4,7 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.WorkingWord
 
 /*
@@ -29,18 +29,18 @@ internal sealed interface WorkingLine {
          * The to-do under way when its list has one, else the activity, with the session's own working word in place of
          * "Thinking" or an empty line (WorkingWord).
          */
-        fun of(s: Session): WorkingLine {
+        fun of(s: Chat): WorkingLine {
             val t = s.todo
             val active = t?.active?.trim()
             return if (t != null && t.total > 0 && !active.isNullOrEmpty()) Todo(active, t.done, t.total)
-            else Doing(WorkingWord.line(s.activity, s.verb, generic = ""))
+            else Doing(WorkingWord.line(s.busyWith, s.verb, generic = ""))
         }
     }
 }
 
 /**
  * How long a Working card's turn has run ("for 12 min", "for 1 h 5 min", "for 1 d 3 h"), from
- * [Session.turnStartedAt]. Nothing under a minute, nor when it's unknown or ahead of this phone's clock.
+ * [Chat.turnStartedAt]. Nothing under a minute, nor when it's unknown or ahead of this phone's clock.
  */
 internal sealed interface Elapsed {
     data class Minutes(val n: Int) : Elapsed

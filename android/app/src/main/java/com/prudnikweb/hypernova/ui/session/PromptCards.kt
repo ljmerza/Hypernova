@@ -42,9 +42,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.data.AccountWords
+import com.prudnikweb.hypernova.data.IdentityText
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.data.Blocked
+import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
@@ -52,7 +52,7 @@ import com.prudnikweb.hypernova.ui.components.CheckRow
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
 import com.prudnikweb.hypernova.ui.components.KitScreen
@@ -64,14 +64,14 @@ import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.home.SignInPanel
 import com.prudnikweb.hypernova.ui.components.SwitchRow
-import com.prudnikweb.hypernova.data.TermMenu
+import com.prudnikweb.hypernova.data.Dialog
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.components.agentName
 import com.prudnikweb.hypernova.ui.home.continueLabel
-import com.prudnikweb.hypernova.data.healthyOther
+import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.ui.components.kitLook
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
@@ -80,13 +80,13 @@ import com.prudnikweb.hypernova.data.strings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> Unit) {
+internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> Unit) {
     val res = LocalContext.current.strings
     val opener = LocalOpener.current
     val now = System.currentTimeMillis()
-    val provider = hub.providers.firstOrNull { it.id == s.providerId }
-    val name = provider?.name ?: s.model
-    val other = if (s.codex) null else hub.providers.healthyOther(hub.account, s.providerId, now)
+    val provider = hub.backends.firstOrNull { it.ref == s.backendRef }
+    val name = provider?.name ?: s.llm
+    val other = if (s.codex) null else hub.backends.sparePick(hub.identity, s.backendRef, now)
 
     if (!s.codex && b.takenByLimitCard()) {
         LimitCard(hub, s, b, other, onMoved)
@@ -96,44 +96,44 @@ internal fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> 
 
     val title = when {
         b.unavailable() -> stringResource(R.string.blocked_model_unavailable)
-        b.kind == Blocked.LIMIT || b.kind == Blocked.MODEL -> stringResource(R.string.blocked_limit, AccountWords.label(res, b, hub.account))
-        b.kind == Blocked.LOGGED_OUT -> stringResource(R.string.blocked_signed_out)
-        b.kind == Blocked.NO_SUBSCRIPTION -> stringResource(R.string.blocked_no_plan)
-        b.kind == Blocked.ON_HOLD -> stringResource(R.string.blocked_on_hold)
-        b.kind == Blocked.NO_CREDIT -> stringResource(R.string.blocked_no_credit)
+        b.cause == HoldUp.CAP || b.cause == HoldUp.LLM -> stringResource(R.string.blocked_limit, IdentityText.caption(res, b, hub.identity))
+        b.cause == HoldUp.SIGNED_OUT -> stringResource(R.string.blocked_signed_out)
+        b.cause == HoldUp.PLAN_ABSENT -> stringResource(R.string.blocked_no_plan)
+        b.cause == HoldUp.PAUSED_NOW -> stringResource(R.string.blocked_on_hold)
+        b.cause == HoldUp.CREDIT_OUT -> stringResource(R.string.blocked_no_credit)
         else -> stringResource(R.string.blocked_provider, name)
     }
 
-    val autoResumeAt = b.autoResumeAt
-    val resetsAt = b.resetsAt
+    val autoResumeAt = b.wakeTime
+    val resetsAt = b.refillTime
     val line: String? = when {
-        autoResumeAt != null && autoResumeAt > now -> stringResource(R.string.blocked_carries_on, AccountWords.atClock(res, autoResumeAt, now))
-        resetsAt != null && resetsAt > now -> stringResource(R.string.blocked_back, AccountWords.atClock(res, resetsAt, now))
-        b.kind == Blocked.PROVIDER -> provider?.status?.text?.takeIf { it.isNotBlank() } ?: b.text.takeIf { it.isNotBlank() }
-        b.unavailable() -> stringResource(blockedLineId(b.text))
+        autoResumeAt != null && autoResumeAt > now -> stringResource(R.string.blocked_carries_on, IdentityText.atTimeText(res, autoResumeAt, now))
+        resetsAt != null && resetsAt > now -> stringResource(R.string.blocked_back, IdentityText.atTimeText(res, resetsAt, now))
+        b.cause == HoldUp.BACKEND -> provider?.standing?.content?.takeIf { it.isNotBlank() } ?: b.content.takeIf { it.isNotBlank() }
+        b.unavailable() -> stringResource(blockedLineId(b.content))
         else -> null
     }
-    val resume = if (s.codex) null else b.resume?.takeIf { it.armed || it.off }
+    val resume = if (s.codex) null else b.pickUp?.takeIf { it.scheduled || it.inactive }
 
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = if (b.needsYou) HN.amber else HN.accent) {
+        Card(Modifier.fillMaxWidth(), edge = if (b.yourMove) HN.amber else HN.accent) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HText(title, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
                 if (resume != null) {
-                    ResumeLine(hub, s, resume, amber = b.needsYou, resetsAt = b.resetsAt, onMoved = onMoved)
+                    ResumeLine(hub, s, resume, amber = b.yourMove, resetsAt = b.refillTime, onMoved = onMoved)
                 } else if (line != null) {
-                    HText(line, Modifier.fillMaxWidth(), style = Type.monoSmall, color = if (b.needsYou) HN.amber else HN.accentDim)
+                    HText(line, Modifier.fillMaxWidth(), style = Type.monoSmall, color = if (b.yourMove) HN.amber else HN.accentDim)
                 }
-                if (b.kind == Blocked.LOGGED_OUT) {
-                    SignInPanel(hub, hub.mac.name, Modifier.fillMaxWidth(), more = {
+                if (b.cause == HoldUp.SIGNED_OUT) {
+                    SignInPanel(hub, hub.computer.name, Modifier.fillMaxWidth(), more = {
                         if (other != null) {
-                            Button(continueLabel(other), onClick = { act.go { hub.switchProvider(s.id, other.id) } })
+                            Button(continueLabel(other), onClick = { act.go { hub.moveBackend(s.ref, other.ref) } })
                         } else {
                             Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Glyph.Plus)
                         }
                     })
                 } else {
-                    val ways = blockedWays(b.kind, s.codex, other != null)
+                    val ways = blockedWays(b.cause, s.codex, other != null)
                     if (ways.isNotEmpty()) {
                         FlowRow(
                             Modifier.fillMaxWidth(),
@@ -146,13 +146,13 @@ internal fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> 
                                     val locale = res.locale
                                     Button(
                                         stringResource(R.string.account_switch_model, model.replaceFirstChar { it.uppercase(locale) }),
-                                        onClick = { act.go { hub.setModel(s.id, model).map { s.id } } },
+                                        onClick = { act.go { hub.changeLlm(s.ref, model).map { s.ref } } },
                                         kind = ButtonKind.Main,
                                     )
                                 }
                                 BlockWay.OtherMain, BlockWay.OtherOutline -> if (other != null) Button(
                                     continueLabel(other),
-                                    onClick = { act.go { hub.switchProvider(s.id, other.id) } },
+                                    onClick = { act.go { hub.moveBackend(s.ref, other.ref) } },
                                     kind = if (way == BlockWay.OtherMain) ButtonKind.Main else ButtonKind.Outline,
                                 )
                                 BlockWay.AddProvider -> Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Glyph.Plus)
@@ -182,11 +182,11 @@ internal fun PausedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
 }
 
 @Composable
-internal fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: () -> Unit, onStep: (move: Int?, step: Int?) -> Unit = { _, _ -> }) {
-    var alt by remember(menu.id) { mutableStateOf(false) }
-    val sentState: MutableState<Int?> = remember(menu.id, if (menu.checklist) menu.options else null) { mutableStateOf(null) }
+internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () -> Unit, onStep: (move: Int?, step: Int?) -> Unit = { _, _ -> }) {
+    var alt by remember(menu.ref) { mutableStateOf(false) }
+    val sentState: MutableState<Int?> = remember(menu.ref, if (menu.checklist) menu.alternatives else null) { mutableStateOf(null) }
     var sent by sentState
-    var expanded by remember(menu.id) { mutableStateOf(false) }
+    var expanded by remember(menu.ref) { mutableStateOf(false) }
 
     // What's on its way frees the card by itself after a while.
     val current = sent
@@ -199,7 +199,7 @@ internal fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: (
 
     val pick by rememberUpdatedState(onPick)
     val step by rememberUpdatedState(onStep)
-    val submit = if (menu.checklist) menu.submit?.takeIf { it in menu.options.indices } else null
+    val submit = if (menu.checklist) menu.submit?.takeIf { it in menu.alternatives.indices } else null
     val free = sent == null
 
     fun press(i: Int, check: Boolean) {
@@ -221,24 +221,24 @@ internal fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: (
 
                 menu.steps?.let { steps -> MenuStepsRow(steps, free, ::stepTo) }
 
-                menu.title?.let { HText(it, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink) }
+                menu.heading?.let { HText(it, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink) }
 
-                if (menu.body.isNotEmpty()) MenuBodyText(menu.body.joinToString("\n"), expanded) { expanded = !expanded }
+                if (menu.mainText.isNotEmpty()) MenuBodyText(menu.mainText.joinToString("\n"), expanded) { expanded = !expanded }
 
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = thirdOfScreen()).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    menu.options.forEachIndexed { i, option ->
+                    menu.alternatives.forEachIndexed { i, option ->
                         if (i == submit) return@forEachIndexed
                         val onItsWay = sent == i
                         val enabled = free || onItsWay
                         if (menu.checklist && option.checked != null) {
                             CheckRow(
-                                title = option.label,
+                                title = option.caption,
                                 checked = option.checked == true,
                                 onChange = { press(i, check = true) },
-                                detail = option.detail,
+                                detail = option.subline,
                                 enabled = enabled,
                                 lead = if (onItsWay) { _ -> Planet(Activity.Live) } else null,
                             )
@@ -250,19 +250,19 @@ internal fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: (
 
                 if (submit != null) {
                     Button(
-                        menu.options[submit].label, onClick = { press(submit, check = true) }, Modifier.fillMaxWidth(),
+                        menu.alternatives[submit].caption, onClick = { press(submit, check = true) }, Modifier.fillMaxWidth(),
                         kind = ButtonKind.Main, enabled = free,
                     )
                 }
 
-                if (menu.more) HText(stringResource(R.string.menu_more), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim)
+                if (menu.beyondShown) HText(stringResource(R.string.menu_more), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim)
 
-                menu.alt?.let { a ->
-                    SwitchRow(a.label.replaceFirstChar { it.uppercase(LocalContext.current.strings.locale) }, checked = alt, onChange = { alt = it })
+                menu.alternate?.let { a ->
+                    SwitchRow(a.caption.replaceFirstChar { it.uppercase(LocalContext.current.strings.locale) }, checked = alt, onChange = { alt = it })
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (menu.cancel) {
+                    if (menu.backOut) {
                         Button(
                             stringResource(R.string.cancel),
                             onClick = { if (sent == null) { sent = CANCEL_SENT; pick(null, false) } },
@@ -271,7 +271,7 @@ internal fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: (
                         )
                     }
                     Button(
-                        stringResource(if (menu.cancel) R.string.menu_open_terminal else R.string.open_terminal),
+                        stringResource(if (menu.backOut) R.string.menu_open_terminal else R.string.open_terminal),
                         onClick = onOpen,
                         Modifier.weight(1f),
                         glyph = Glyph.Terminal,
@@ -310,7 +310,7 @@ private enum class BlockWay { SwitchModel, OtherMain, OtherOutline, AddProvider 
 
 private fun blockedWays(kind: String, codex: Boolean, hasOther: Boolean): List<BlockWay> {
     val ways = mutableListOf<BlockWay>()
-    val model = kind == Blocked.MODEL
+    val model = kind == HoldUp.LLM
     if (model && !codex) ways += BlockWay.SwitchModel
     if (hasOther) ways += if (model) BlockWay.OtherOutline else BlockWay.OtherMain
     else if (!model && !codex) ways += BlockWay.AddProvider
@@ -399,16 +399,16 @@ private fun MenuBodyText(text: String, expanded: Boolean, onToggle: () -> Unit) 
 }
 
 @Composable
-private fun MenuNumberedRow(option: TermMenu.Option, number: Int, onItsWay: Boolean, enabled: Boolean, onPress: () -> Unit) {
+private fun MenuNumberedRow(option: Dialog.Choice, number: Int, onItsWay: Boolean, enabled: Boolean, onPress: () -> Unit) {
     val currentWord = stringResource(R.string.menu_current)
     ListRow(
-        title = option.label,
-        modifier = if (option.current) Modifier.semantics { selected = true; stateDescription = currentWord } else Modifier,
-        detail = option.detail,
+        title = option.caption,
+        modifier = if (option.selected) Modifier.semantics { selected = true; stateDescription = currentWord } else Modifier,
+        detail = option.subline,
         onClick = onPress,
         chevron = false,
         enabled = enabled,
-        trailing = if (option.current) { { Icon(Glyph.Check, color = HN.accent) } } else null,
+        trailing = if (option.selected) { { Icon(Glyph.Check, color = HN.accent) } } else null,
         lead = { _ ->
             if (onItsWay) Planet(Activity.Live) else HText(number.toString(), style = Type.monoSmall, color = HN.amber)
         },
@@ -416,7 +416,7 @@ private fun MenuNumberedRow(option: TermMenu.Option, number: Int, onItsWay: Bool
 }
 
 @Composable
-private fun MenuStepsRow(steps: TermMenu.Steps, free: Boolean, onStep: (move: Int?, to: Int?) -> Unit) {
+private fun MenuStepsRow(steps: Dialog.Steps, free: Boolean, onStep: (move: Int?, to: Int?) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(stringResource(R.string.back), onClick = { onStep(-1, null) }, kind = ButtonKind.Quiet, enabled = free)
         Row(

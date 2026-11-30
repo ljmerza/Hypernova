@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.data.Attention
+import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -71,29 +71,29 @@ import kotlin.math.min
 
 /**
  * What Home's attention cards have put away, for as long as the process lives. Each call hands [gone] (and the wall clock,
- * where the rule needs it) to the host's [Attention] rules and keeps their answer.
+ * where the rule needs it) to the host's [Callout] rules and keeps their answer.
  */
-object AttentionStore {
-    var gone: Map<String, Attention.Gone> by mutableStateOf(emptyMap())
+object CalloutStore {
+    var gone: Map<String, Callout.Hidden> by mutableStateOf(emptyMap())
         private set
 
-    fun show(id: String, state: String): Attention.Show = Attention.show(gone, id, state, System.currentTimeMillis())
+    fun show(id: String, state: String): Callout.Display = Callout.display(gone, id, state, System.currentTimeMillis())
 
     fun dismiss(id: String, state: String) {
-        gone = Attention.dismiss(gone, id, state, System.currentTimeMillis())
+        gone = Callout.wave(gone, id, state, System.currentTimeMillis())
     }
 
     fun undo(id: String) {
-        gone = Attention.undo(gone, id)
+        gone = Callout.revert(gone, id)
     }
 
     fun settle(id: String) {
-        gone = Attention.settle(gone, id)
+        gone = Callout.fix(gone, id)
     }
 
     fun forgetChanged(id: String, state: String) {
         val before = gone
-        val after = Attention.forgetChanged(before, id, state)
+        val after = Callout.dropChanged(before, id, state)
         if (after !== before) gone = after
     }
 }
@@ -102,7 +102,7 @@ object AttentionStore {
 val LocalAttentionFrom: ProvidableCompositionLocal<String?> = staticCompositionLocalOf { null }
 
 /** A way on from a card: its words, what a tap does, a glyph before the words, and what a screen reader says (null: the words). */
-class AttentionAction(val text: String, val onClick: () -> Unit, val glyph: Glyph? = null, val description: String? = null)
+class CalloutAction(val text: String, val onClick: () -> Unit, val glyph: Glyph? = null, val description: String? = null)
 
 // Sizes of the card (the Console look leaves them to us).
 private val AtnBadgeSize = 28.dp
@@ -128,26 +128,26 @@ private const val AtnOutMs = 220
 fun AttentionCard(
     id: String, state: String, tone: Color, title: String, line: String?,
     modifier: Modifier = Modifier, glyph: Glyph? = null, stamp: String? = null, stampGlyph: Glyph? = Glyph.Timer,
-    action: AttentionAction? = null, links: List<AttentionAction> = emptyList(), onClick: (() -> Unit)? = null,
+    action: CalloutAction? = null, links: List<CalloutAction> = emptyList(), onClick: (() -> Unit)? = null,
     dismissible: Boolean = true, content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    when (AttentionStore.show(id, state)) {
-        Attention.Show.Nothing -> Unit
-        Attention.Show.Undo -> KitScreen { AtnUndoRow(id, title, modifier) }
-        Attention.Show.Card -> {
+    when (CalloutStore.show(id, state)) {
+        Callout.Display.Blank -> Unit
+        Callout.Display.Revert -> KitScreen { AtnUndoRow(id, title, modifier) }
+        Callout.Display.Panel -> {
             KitScreen {
                 AtnSwipeable(id, state, dismissible, modifier) { swipeModifier ->
                     AtnCardBody(tone, title, line, glyph, stamp, stampGlyph, action, links, onClick, content, swipeModifier)
                 }
             }
-            SideEffect { AttentionStore.forgetChanged(id, state) }
+            SideEffect { CalloutStore.forgetChanged(id, state) }
         }
     }
 }
 
 /** The links under a card: words in the accent's dim shade, each its own 48dp button, wrapping onto further lines. */
 @Composable
-fun AttentionLinks(links: List<AttentionAction>, modifier: Modifier = Modifier) {
+fun AttentionLinks(links: List<CalloutAction>, modifier: Modifier = Modifier) {
     val look = kitLook()
     val haptics = rememberHaptics()
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -156,7 +156,7 @@ fun AttentionLinks(links: List<AttentionAction>, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun AtnLink(link: AttentionAction, look: ConsoleLook, haptics: Haptics) {
+private fun AtnLink(link: CalloutAction, look: ConsoleLook, haptics: Haptics) {
     val said = link.description
     Row(
         Modifier
@@ -196,7 +196,7 @@ private fun AtnSwipeable(
         val end = width.toFloat().coerceAtLeast(offset.value)
         if (reduced) offset.snapTo(end) else offset.animateTo(end, tween(AtnOutMs))
         haptics.tick()
-        AttentionStore.dismiss(id, latestState)
+        CalloutStore.dismiss(id, latestState)
     }
 
     val back: suspend () -> Unit = { if (reduced) offset.snapTo(0f) else offset.animateTo(0f, spring()) }
@@ -252,8 +252,8 @@ private fun AtnCardBody(
     glyph: Glyph?,
     stamp: String?,
     stampGlyph: Glyph?,
-    action: AttentionAction?,
-    links: List<AttentionAction>,
+    action: CalloutAction?,
+    links: List<CalloutAction>,
     onClick: (() -> Unit)?,
     content: (@Composable ColumnScope.() -> Unit)?,
     cardModifier: Modifier,
@@ -293,7 +293,7 @@ private fun AtnCardBody(
 }
 
 @Composable
-private fun AtnActionButton(a: AttentionAction) {
+private fun AtnActionButton(a: CalloutAction) {
     val said = a.description
     Button(
         a.text, a.onClick,
@@ -366,15 +366,15 @@ private fun AtnCardLayout(
     }
 }
 
-/** Where a card was swiped away: Hidden, its title, and Undo; it settles by itself [Attention.UNDO_MS] after it first shows. */
+/** Where a card was swiped away: Hidden, its title, and Undo; it settles by itself [Callout.REVERT_MS] after it first shows. */
 @Composable
 private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
     val look = kitLook()
-    val at = AttentionStore.gone[id]?.at
+    val at = CalloutStore.gone[id]?.moment
     LaunchedEffect(id, at) {
         val since = if (at == null) 0L else System.currentTimeMillis() - at
-        delay((Attention.UNDO_MS - since).coerceIn(0L, Attention.UNDO_MS))
-        AttentionStore.settle(id)
+        delay((Callout.REVERT_MS - since).coerceIn(0L, Callout.REVERT_MS))
+        CalloutStore.settle(id)
     }
     Row(
         modifier
@@ -389,6 +389,6 @@ private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
         Spacer(Modifier.width(AtnGap))
         HText(title, Modifier.weight(1f).padding(vertical = 8.dp), style = look.body, color = look.muted)
         Spacer(Modifier.width(AtnGap))
-        Button(stringResource(R.string.attention_undo), { AttentionStore.undo(id) }, kind = ButtonKind.Quiet)
+        Button(stringResource(R.string.attention_undo), { CalloutStore.undo(id) }, kind = ButtonKind.Quiet)
     }
 }

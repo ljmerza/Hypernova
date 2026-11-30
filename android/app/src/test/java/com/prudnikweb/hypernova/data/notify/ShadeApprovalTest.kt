@@ -2,11 +2,11 @@ package com.prudnikweb.hypernova.data.notify
 
 import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.NeedsYouSummary
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotifyButtons
-import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,17 +16,17 @@ import org.junit.Test
 
 class ShadeApprovalTest {
     private fun post(
-        a: WApproval = anAsk(),
-        s: Session? = aSession(),
+        a: PermitRecord = anAsk(),
+        s: Chat? = aSession(),
         failed: Boolean = false,
         server: String? = null,
         env: FakeEnv = FakeEnv(),
     ): Card = Desking(env).also { it.desk.approval(a, s, failed, server) }.tray.posted.single()
 
-    private fun failed(a: WApproval, server: String? = null): Card = post(a, failed = true, server = server)
+    private fun failed(a: PermitRecord, server: String? = null): Card = post(a, failed = true, server = server)
 
     private val untitled = "Untitled session"
-    private fun summary(a: WApproval, s: Session? = aSession()) = ApprovalCards.summary(a, s, untitled)
+    private fun summary(a: PermitRecord, s: Chat? = aSession()) = ApprovalCards.summary(a, s, untitled)
 
     private val longLines = anAsk(
         input = mapOf(
@@ -264,13 +264,13 @@ class ShadeApprovalTest {
         assertTrue(c.autoCancel)
         assertEquals(false, c.alertOnce)
         assertTrue(post(failed = true).alertOnce)
-        assertEquals(Notice.Kind.Approval, c.kind)
+        assertEquals(Alert.Sort.Permit, c.kind)
         assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
         assertEquals(Locked(Lane.Approvals, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
     }
 
     @Test fun notPostedWhenSwitchedOffOrUnable() {
-        val off = Desking(FakeEnv(allowed = Notice.Kind.values().toSet() - Notice.Kind.Approval))
+        val off = Desking(FakeEnv(allowed = Alert.Sort.values().toSet() - Alert.Sort.Permit))
         off.desk.approval(anAsk(), aSession(), false, null)
         assertTrue(off.tray.posted.isEmpty())
         assertTrue(off.desk.remembered().isEmpty())
@@ -298,7 +298,7 @@ class ShadeApprovalTest {
     }
 
     /** What an approval of a word nobody knows gives, with everything else the same. */
-    private fun asUnknown(a: WApproval, server: String? = "b7"): Card = post(a.copy(kind = "elicit"), server = server)
+    private fun asUnknown(a: PermitRecord, server: String? = "b7"): Card = post(a.copy(category = "elicit"), server = server)
 
     @Test fun oldToolWordIsAnUnknownKind() {
         val old = anAsk(kind = "tool")
@@ -341,7 +341,7 @@ class ShadeApprovalTest {
 
     private val everyKind = listOf("call", "inquiry", "proposal", "tool", "question", "plan", "elicit", "")
 
-    private fun withKind(kind: String): WApproval =
+    private fun withKind(kind: String): PermitRecord =
         anAsk(kind = kind, questions = listOf(aQuestion("Which?", "Red", "Blue")), plan = "# Fix the cart")
 
     @Test fun summaryIsTheHostsOwnForTheApprovalAsItCame() {

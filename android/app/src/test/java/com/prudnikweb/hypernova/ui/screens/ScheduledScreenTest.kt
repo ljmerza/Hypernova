@@ -10,9 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.NewSessionMemory
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.ui.home.NewSessionSheet
 import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
@@ -37,7 +37,7 @@ class ScheduledScreenTest {
 
     @Before fun setUp() {
         resetPrefs()
-        NewSessionMemory.draft = ""
+        ChatDefaults.typed = ""
     }
 
     private fun item(id: String, text: String, whenJson: JSONObject, status: String = "queued_up", why: String? = null, session: String? = null, folder: String? = "/home/owner/projects/dashboard", last: String? = null, nextAt: Long? = null, files: List<String> = emptyList()) = JSONObject()
@@ -52,7 +52,7 @@ class ScheduledScreenTest {
     private val every = JSONObject().put("category", "weekly").put("weekPattern", JSONArray(listOf(1, 2, 3, 4, 5))).put("clock", "09:00")
     private fun list(vararg items: JSONObject) { hub.scheduledList = JSONArray(items.toList()).toString() }
 
-    private fun page(allServers: List<Pair<ServerStatus, Hub>>? = null, onOpen: (Hub, String) -> Unit = { _, _ -> }) {
+    private fun page(allServers: List<Pair<ServerStatus, Station>>? = null, onOpen: (Station, String) -> Unit = { _, _ -> }) {
         rule.setContent { Harness(spy) { ScheduledScreen(hub, onBack = {}, every = allServers, onOpenSession = onOpen) } }
         rule.waitForIdle()
     }
@@ -85,7 +85,7 @@ class ScheduledScreenTest {
         list(item("a", "From this one", atLater))
         val other = FeatureHub()
         other.scheduledList = JSONArray().put(item("b", "From another server", atLater)).toString()
-        page(listOf(ServerStatus("s1", "z2", LinkState.Connected, 0, true) to hub, ServerStatus("s2", "gym", LinkState.Connected, 0, false) to other))
+        page(listOf(ServerStatus("s1", "z2", ReachState.Open, 0, true) to hub, ServerStatus("s2", "gym", ReachState.Open, 0, false) to other))
         rule.onNodeWithText("From this one").assertExists()
         rule.onNodeWithText("From another server").assertExists()
         assertTrue(hub.calls.contains("loadScheduled()") && other.calls.contains("loadScheduled()"))

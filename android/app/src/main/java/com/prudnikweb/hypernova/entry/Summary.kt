@@ -1,20 +1,20 @@
 package com.prudnikweb.hypernova.entry
 
-import com.prudnikweb.hypernova.data.AccountWords
-import com.prudnikweb.hypernova.data.AgentLead
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.LiveHub
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Phrases
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.IdentityText
+import com.prudnikweb.hypernova.data.EngineLead
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.NetStation
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Sayings
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.Strings
 
 /** Where the notification's words come from: the service's own resources, worded for the computer paired. */
 interface Wording {
-    /** The app's text, for `AccountWords.headline`. */
+    /** The app's text, for `IdentityText.heading`. */
     val strings: Strings
     /** `getString(id)`. */
     fun text(id: Int): String
@@ -25,7 +25,7 @@ interface Wording {
 }
 
 /** What the permanent connection notification says. */
-data class Summary(val title: String, val text: String)
+data class Gist(val title: String, val text: String)
 
 /** Of a hub's sessions that aren't ended: how many are busy, how many need you, and the busy ones' agents. */
 data class SessionCounts(val working: Int, val needYou: Int, val agents: Int)
@@ -33,58 +33,58 @@ data class SessionCounts(val working: Int, val needYou: Int, val agents: Int)
 /** The permanent notification's words, from the hubs. */
 object NotificationSummary {
     /** What the service says before it has followed anything: the app's name, connecting. */
-    fun initial(w: Wording): Summary = Summary(w.text(R.string.app_name), w.text(R.string.notif_connecting))
+    fun initial(w: Wording): Gist = Gist(w.text(R.string.app_name), w.text(R.string.notif_connecting))
 
     /** A hub whose computer forgot this phone doesn't count. */
-    private fun counts(hub: LiveHub): Boolean = hub.link.state != LinkState.Unpaired
+    private fun counts(hub: NetStation): Boolean = hub.reach.condition != ReachState.Unenrolled
 
     /** The hub on screen when it counts; otherwise the first of [all] that counts; null when none does. */
-    fun leader(live: LiveHub?, all: List<LiveHub>): LiveHub? =
+    fun leader(live: NetStation?, all: List<NetStation>): NetStation? =
         live?.takeIf(::counts) ?: all.firstOrNull(::counts)
 
     /** How many of [all] other than [leader] (by identity) count. */
-    fun watched(leader: LiveHub, all: List<LiveHub>): Int = all.count { it !== leader && counts(it) }
+    fun watched(leader: NetStation, all: List<NetStation>): Int = all.count { it !== leader && counts(it) }
 
-    fun counts(sessions: List<Session>): SessionCounts {
-        val open = sessions.filter { it.phase != Phase.Ended }
-        val busy = open.filter { it.busy }
+    fun counts(sessions: List<Chat>): SessionCounts {
+        val open = sessions.filter { it.stage != ChatStage.Over }
+        val busy = open.filter { it.occupied }
         return SessionCounts(
             working = busy.size,
-            needYou = open.count { it.state == SessionState.NeedsYou },
-            agents = busy.sumOf { it.agentsRunning },
+            needYou = open.count { it.condition == ChatState.YourTurn },
+            agents = busy.sumOf { it.busyWorkerCount },
         )
     }
 
     /** The summary, or null when there is nothing to hold (the service stops). */
-    fun summarize(live: LiveHub?, all: List<LiveHub>, w: Wording, now: Long = System.currentTimeMillis()): Summary? {
+    fun summarize(live: NetStation?, all: List<NetStation>, w: Wording, now: Long = System.currentTimeMillis()): Gist? {
         val hub = leader(live, all) ?: return null
-        val name = hub.mac.name
+        val name = hub.computer.name
         val watched = watched(hub, all)
         val title = if (watched > 0) w.format(R.string.notif_title_watched, name, watched) else name
-        return when (hub.link.state) {
-            LinkState.Connecting -> Summary(title, w.text(R.string.notif_connecting))
-            LinkState.Reconnecting -> Summary(title, w.text(R.string.notif_reconnecting))
-            LinkState.Offline -> Summary(
+        return when (hub.reach.condition) {
+            ReachState.Opening -> Gist(title, w.text(R.string.notif_connecting))
+            ReachState.Reopening -> Gist(title, w.text(R.string.notif_reconnecting))
+            ReachState.Cut -> Gist(
                 title,
-                w.text(if (hub.link.problem == Problem.NoNetwork) R.string.notif_no_network else R.string.notif_offline),
+                w.text(if (hub.reach.issue == Issue.Offline) R.string.notif_no_network else R.string.notif_offline),
             )
-            LinkState.Connected -> Summary(firstLine(hub, title, w, now), countsText(counts(hub.sessions), w))
+            ReachState.Open -> Gist(firstLine(hub, title, w, now), countsText(counts(hub.chats), w))
             // Never leads (it doesn't count); kept for a complete `when`.
-            LinkState.Unpaired -> null
+            ReachState.Unenrolled -> null
         }
     }
 
     /** A first line saying the agent can't reply, instead of [title], when it can't. */
-    private fun firstLine(hub: LiveHub, title: String, w: Wording, now: Long): String {
+    private fun firstLine(hub: NetStation, title: String, w: Wording, now: Long): String {
         val claude = hub.claude
         val codex = hub.codex
-        if (AgentLead.claudeAvailable(claude)) {
-            return AccountWords.headline(w.strings, hub.account, hub.usage, hub.mac.name, now, both = AgentLead.both(claude, codex))
+        if (EngineLead.hasClaude(claude)) {
+            return IdentityText.heading(w.strings, hub.identity, hub.allowance, hub.computer.name, now, both = EngineLead.twoEngines(claude, codex))
                 ?: title
         }
-        if (codex != null && AgentLead.codexLeads(claude, codex) && codex.enabled) {
-            if (codex.account?.signedIn == false) return w.format(R.string.notif_codex_signed_out, hub.mac.name)
-            if (AgentLead.codexLimitedWindow(codex.usage) != null) return w.text(R.string.notif_codex_limited)
+        if (codex != null && EngineLead.codexFirst(claude, codex) && codex.isOn) {
+            if (codex.identity?.loggedIn == false) return w.format(R.string.notif_codex_signed_out, hub.computer.name)
+            if (EngineLead.codexCappedBucket(codex.allowance) != null) return w.text(R.string.notif_codex_limited)
         }
         return title
     }
@@ -97,6 +97,6 @@ object NotificationSummary {
             parts += if (c.agents > 0) working + " " + w.plural(R.plurals.notif_with_agents, c.agents) else working
         }
         if (c.needYou > 0) parts += w.plural(R.plurals.notif_needs_you, c.needYou)
-        return if (parts.isEmpty()) w.text(R.string.notif_quiet) else Phrases.list(parts, w.text(R.string.list_and))
+        return if (parts.isEmpty()) w.text(R.string.notif_quiet) else Sayings.joined(parts, w.text(R.string.list_and))
     }
 }

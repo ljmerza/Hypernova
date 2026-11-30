@@ -17,7 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsFile
 import com.prudnikweb.hypernova.data.AgentSettingsReply
@@ -28,8 +28,8 @@ import com.prudnikweb.hypernova.data.CodexSettingsSummary
 import com.prudnikweb.hypernova.data.EditableSetting
 import com.prudnikweb.hypernova.data.EffortRow
 import com.prudnikweb.hypernova.data.EffortTable
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.data.McpName
 import com.prudnikweb.hypernova.data.PluginSetting
 import com.prudnikweb.hypernova.data.SettingChange
@@ -52,8 +52,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-private class SettingsHub(private val base: FakeHub = FakeHub()) : Hub by base {
-    var answer: Result<AgentSettingsReply> = Result.failure(HubException("nothing yet"))
+private class SettingsHub(private val base: DemoStation = DemoStation()) : Station by base {
+    var answer: Result<AgentSettingsReply> = Result.failure(StationException("nothing yet"))
     var asked = 0
     /** What a change or an undo answers. */
     var changing: Result<SettingChange> = Result.success(SettingChange(true, false, "hash-after"))
@@ -216,7 +216,7 @@ class AgentSettingsScreenTest {
         assertEquals(1, hub.asked)
         rule.onNodeWithText(str(R.string.as_title_claude)).assertExists()
         // Where they come from, that they can't be changed here, and that a project can override them.
-        seen(str(R.string.as_intro_claude, hub.mac.name))
+        seen(str(R.string.as_intro_claude, hub.computer.name))
         seen(str(R.string.as_k_effort))
         seen(str(R.string.as_v_xhigh))
         seen(str(R.string.mode_title_accept))
@@ -245,7 +245,7 @@ class AgentSettingsScreenTest {
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MISSING), codex))
         open(AgentSettingsReply.CODEX)
         rule.onNodeWithText(str(R.string.as_title_codex)).assertExists()
-        seen(str(R.string.as_intro_codex, hub.mac.name))
+        seen(str(R.string.as_intro_codex, hub.computer.name))
         // A model's id as it is.
         seen("gpt-6.1-sol")
         seen(str(R.string.as_v_workspace_write))
@@ -259,8 +259,8 @@ class AgentSettingsScreenTest {
     }
 
     @Test fun accountDetailsComeFirstEvenWhenTheFileCant() {
-        val hub = object : Hub by FakeHub() {
-            override val account get() = com.prudnikweb.hypernova.data.Account(plan = "max")
+        val hub = object : Station by DemoStation() {
+            override val identity get() = com.prudnikweb.hypernova.data.Identity(tier = "max")
             override suspend fun agentSettings() = Result.failure<com.prudnikweb.hypernova.data.AgentSettingsReply>(IllegalStateException("nope"))
         }
         rule.setContent { Harness(spy) { AgentSettingsScreen(hub, com.prudnikweb.hypernova.data.AgentSettingsReply.CLAUDE, onBack = {}) } }
@@ -307,18 +307,18 @@ class AgentSettingsScreenTest {
         choice(R.string.as_v_workspace_write).performClick()
         rule.waitForIdle()
         assertEquals(emptyList<String>(), hub.changes)
-        assertEquals(str(R.string.as_loosen_title, hub.mac.name), spy.confirms.single().title)
-        spy.confirms.single().onConfirm()
+        assertEquals(str(R.string.as_loosen_title, hub.computer.name), spy.confirms.single().heading)
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertEquals(listOf("codex sandbox_mode workspace-write hash-codex"), hub.changes)
     }
 
     @Test fun codexAccountSaysItsPlanAndUsage() {
-        val hub = object : Hub by FakeHub() {
-            override val codex get() = com.prudnikweb.hypernova.data.CodexState(
-                available = true, enabled = true, connected = true,
-                account = com.prudnikweb.hypernova.data.CodexAccount(signedIn = true, type = "chatgpt", planType = "plus"),
-                usage = com.prudnikweb.hypernova.data.CodexUsage(null, com.prudnikweb.hypernova.data.Window(37.0, 0L), false, null),
+        val hub = object : Station by DemoStation() {
+            override val codex get() = com.prudnikweb.hypernova.data.CodexFacts(
+                present = true, isOn = true, linked = true,
+                identity = com.prudnikweb.hypernova.data.CodexIdentity(loggedIn = true, variety = "chatgpt", tier = "plus"),
+                allowance = com.prudnikweb.hypernova.data.CodexAllowance(null, com.prudnikweb.hypernova.data.Bucket(37.0, 0L), false, null),
             )
             override suspend fun agentSettings() = Result.failure<com.prudnikweb.hypernova.data.AgentSettingsReply>(IllegalStateException("nope"))
         }
@@ -333,20 +333,20 @@ class AgentSettingsScreenTest {
     @Test fun eachStateOfTheFileIsSaidForItsAgent() {
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MALFORMED), file(AgentSettingsFile.UNREADABLE)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_malformed_claude, hub.mac.name))
+        seen(str(R.string.as_malformed_claude, hub.computer.name))
         rule.onNodeWithText(str(R.string.as_values)).assertDoesNotExist()
     }
 
     @Test fun codexUnreadable() {
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.OK), file(AgentSettingsFile.UNREADABLE)))
         open(AgentSettingsReply.CODEX)
-        seen(str(R.string.as_unreadable_codex, hub.mac.name))
+        seen(str(R.string.as_unreadable_codex, hub.computer.name))
     }
 
     @Test fun aMissingFileIsTheDefaultsAndNoTrouble() {
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MISSING), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CODEX)
-        seen(str(R.string.as_missing_codex, hub.mac.name))
+        seen(str(R.string.as_missing_codex, hub.computer.name))
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -359,7 +359,7 @@ class AgentSettingsScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun anotherFailureCanBeTriedAgain() {
-        hub.answer = Result.failure(HubException("No network."))
+        hub.answer = Result.failure(StationException("No network."))
         open(AgentSettingsReply.CLAUDE)
         seen("No network.")
         hub.answer = Result.success(AgentSettingsReply(claude, codex))
@@ -389,7 +389,7 @@ class AgentSettingsScreenTest {
         hub.answer = Result.success(AgentSettingsReply(missing, codex))
         rule.setContent { Harness(spy) { AgentSettingsScreen(hub, AgentSettingsReply.CLAUDE, onBack = {}, onMcp = { mcp++ }) } }
         rule.waitForIdle()
-        seen(str(R.string.as_missing_claude, hub.mac.name))
+        seen(str(R.string.as_missing_claude, hub.computer.name))
         for (name in listOf("home-assistant", "parser", "docs")) rule.onNodeWithText(name, substring = true).assertDoesNotExist()
         rule.onNodeWithText(quantity(R.plurals.as_hidden, 2)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.as_mcp_manage)).performScrollTo().performClick()
@@ -460,7 +460,7 @@ class AgentSettingsScreenTest {
         rule.waitForIdle()
         assertEquals(listOf("claude permissions.defaultMode plan hash-claude"), hub.changes)
         assertEquals(0, spy.confirms.size)
-        assertEquals(listOf(str(R.string.as_saved, hub.mac.name)), spy.toasts)
+        assertEquals(listOf(str(R.string.as_saved, hub.computer.name)), spy.toasts)
         assertEquals(2, hub.asked)
     }
 
@@ -482,9 +482,9 @@ class AgentSettingsScreenTest {
         // Nothing yet: the confirm says what it allows.
         assertEquals(emptyList<String>(), hub.changes)
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.as_loosen_title, hub.mac.name), ask.title)
-        assertEquals(str(R.string.as_loosen_body, str(R.string.mode_title_auto), str(R.string.as_l_auto)), ask.body)
-        ask.onConfirm()
+        assertEquals(str(R.string.as_loosen_title, hub.computer.name), ask.heading)
+        assertEquals(str(R.string.as_loosen_body, str(R.string.mode_title_auto), str(R.string.as_l_auto)), ask.mainText)
+        ask.onYes()
         rule.waitForIdle()
         assertEquals(listOf("claude permissions.defaultMode auto hash-claude"), hub.changes)
     }
@@ -539,7 +539,7 @@ class AgentSettingsScreenTest {
         choice(R.string.mode_title_plan).performClick()
         rule.waitForIdle()
         seen(str(R.string.as_edit_too_old))
-        seen(str(R.string.as_intro_claude_view, hub.mac.name))
+        seen(str(R.string.as_intro_claude_view, hub.computer.name))
         // The row no longer opens anything.
         rule.onNodeWithText(str(R.string.as_k_mode), substring = true).performScrollTo().performClick()
         rule.waitForIdle()
@@ -551,7 +551,7 @@ class AgentSettingsScreenTest {
     @Test fun aServerWithNothingEditableSaysItCantBeChangedAndNoRowOpens() {
         hub.answer = Result.success(AgentSettingsReply(claude.copy(hash = null, editable = emptyList()), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_intro_claude_view, hub.mac.name))
+        seen(str(R.string.as_intro_claude_view, hub.computer.name))
         rule.onNodeWithText(str(R.string.as_k_mode), substring = true).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertDoesNotExist()
@@ -561,7 +561,7 @@ class AgentSettingsScreenTest {
     @Test fun aLinkedFileSaysWhyItCantBeChanged() {
         hub.answer = Result.success(AgentSettingsReply(claude.copy(editable = emptyList(), whyNot = AgentSettingsFile.LINK), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_why_link, hub.mac.name))
+        seen(str(R.string.as_why_link, hub.computer.name))
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -574,7 +574,7 @@ class AgentSettingsScreenTest {
         rule.waitForIdle()
         assertEquals(listOf("claude hash-claude"), hub.undos)
         assertEquals(0, spy.confirms.size)
-        assertEquals(listOf(str(R.string.as_undone, hub.mac.name)), spy.toasts)
+        assertEquals(listOf(str(R.string.as_undone, hub.computer.name)), spy.toasts)
         assertEquals(2, hub.asked)
     }
 
@@ -587,7 +587,7 @@ class AgentSettingsScreenTest {
         rule.onNodeWithText(str(R.string.as_undo_row)).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(emptyList<String>(), hub.undos)
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertEquals(listOf("claude hash-claude"), hub.undos)
         seen("That file changed.")
@@ -598,7 +598,7 @@ class AgentSettingsScreenTest {
         val missing = AgentSettingsFile(AgentSettingsFile.MISSING, emptyList(), null, null, editable = claude.editable)
         hub.answer = Result.success(AgentSettingsReply(missing, file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_missing_claude, hub.mac.name))
+        seen(str(R.string.as_missing_claude, hub.computer.name))
         row(R.string.as_k_channel)
         choice(R.string.as_v_stable).performClick()
         rule.waitForIdle()
@@ -610,7 +610,7 @@ class AgentSettingsScreenTest {
         val missing = AgentSettingsFile(AgentSettingsFile.MISSING, emptyList(), null, null, editable = claude.editable, mcp = claude.mcp)
         hub.answer = Result.success(AgentSettingsReply(missing, file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_missing_claude, hub.mac.name))
+        seen(str(R.string.as_missing_claude, hub.computer.name))
         seen(str(R.string.as_k_mode))
         rule.onNodeWithText(str(R.string.as_summary)).assertDoesNotExist()
     }

@@ -16,16 +16,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.App
-import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.data.AppUpgrader
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import com.prudnikweb.hypernova.data.ComputerResources
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.data.HubViewModel
+import com.prudnikweb.hypernova.data.StationViewModel
 import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
-import com.prudnikweb.hypernova.ui.share.ShareLaunch
+import com.prudnikweb.hypernova.ui.share.ShareStart
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
@@ -43,7 +43,7 @@ import com.prudnikweb.hypernova.entry.changesAfterFirst
 
 /** The app's one Activity: holds the screens; every link and every tap on a notification, widget or shortcut arrives here. */
 class MainActivity : ComponentActivity() {
-    private val vm: HubViewModel by viewModels()
+    private val vm: StationViewModel by viewModels()
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -63,12 +63,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) {
-            if (Arrival.cleansUpOldUpdate(AppUpdater.state)) AppUpdater.cleanUp(this)
+            if (Arrival.cleansUpOldUpdate(AppUpgrader.state)) AppUpgrader.cleanUp(this)
             handle(intent)
         }
         setContent { HypernovaTheme { App(vm, askNotifications = ::askNotifications) } }
         lifecycleScope.launch {
-            snapshotFlow { ComputerWords.platform }.changesAfterFirst().collect { recreate() }
+            snapshotFlow { HostWords.os }.changesAfterFirst().collect { recreate() }
         }
     }
 
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.setVisible(true)
-        AppUpdater.resumed(this)
+        AppUpgrader.resumed(this)
     }
 
     override fun onStop() {
@@ -110,8 +110,8 @@ class MainActivity : ComponentActivity() {
         val plan = Arrival.plan(
             form,
             allServers = vm.allServers,
-            sharedOwns = { ShareLaunch.owns(intent) },
-            updateOffer = { Core.live?.appUpdate },
+            sharedOwns = { ShareStart.owns(intent) },
+            updateOffer = { Kernel.running?.appUpgrade },
         )
         for (step in plan.steps) {
             when (step) {
@@ -120,8 +120,8 @@ class MainActivity : ComponentActivity() {
                 is ArrivalStep.SwitchServer -> vm.switchServer(step.server)
                 is ArrivalStep.OfferLink -> vm.offerLink(step.text)
                 is ArrivalStep.OpenSession -> vm.pendingOpen = step.session
-                ArrivalStep.HandOverShare -> ShareLaunch.handle(intent)
-                is ArrivalStep.StartUpdate -> AppUpdater.start(this, step.update)
+                ArrivalStep.HandOverShare -> ShareStart.handle(intent)
+                is ArrivalStep.StartUpdate -> AppUpgrader.start(this, step.update)
                 is ArrivalStep.OpenServerSettings -> vm.openServerSettings(step.server)
             }
         }

@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.onboarding
 
-import com.prudnikweb.hypernova.data.PairLinks
+import com.prudnikweb.hypernova.data.EnrolUrls
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -97,7 +97,7 @@ class QrFramesTest {
         val read = reads.count { it != null }
         println("$how: ${c.link.length} bytes, read in $read of ${poses.size} frames")
         assertTrue("$how: read in only $read of ${poses.size} frames", read >= 2)
-        assertNotNull(how, PairLinks.parse(reads.first { it != null }))
+        assertNotNull(how, EnrolUrls.read(reads.first { it != null }))
     }
 
     @Test fun readsWhatTheTerminalDraws() {

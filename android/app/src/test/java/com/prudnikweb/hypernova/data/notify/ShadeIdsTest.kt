@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.AccountWords
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.IdentityText
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE
 import com.prudnikweb.hypernova.data.Servers
 import org.junit.Assert.assertEquals
@@ -26,13 +26,13 @@ class ShadeIdsTest {
     }
 
     @Test fun noticeWithoutSessionUsesItsOwnId() {
-        assertEquals("session:b7:n9".hashCode(), Ids.notice("b7", aNotice(Notice.Kind.Limit, sessionId = null, id = "n9")))
-        assertEquals("session:b7:s1".hashCode(), Ids.notice("b7", aNotice(Notice.Kind.Finished, sessionId = "s1", id = "n9")))
+        assertEquals("session:b7:n9".hashCode(), Ids.notice("b7", aNotice(Alert.Sort.Cap, sessionId = null, id = "n9")))
+        assertEquals("session:b7:s1".hashCode(), Ids.notice("b7", aNotice(Alert.Sort.Done, sessionId = "s1", id = "n9")))
     }
 
     @Test fun accountAndServerUpdateIds() {
-        assertEquals("session:${AccountWords.NOTICE_ID}".hashCode(), Ids.account(null))
-        assertEquals("session:b7:${AccountWords.NOTICE_ID}".hashCode(), Ids.account("b7"))
+        assertEquals("session:${IdentityText.ALERT_ID}".hashCode(), Ids.account(null))
+        assertEquals("session:b7:${IdentityText.ALERT_ID}".hashCode(), Ids.account("b7"))
         assertEquals("session:$SERVER_UPDATE_NOTICE".hashCode(), Ids.serverUpdate("0"))
         assertEquals("session:b7:$SERVER_UPDATE_NOTICE".hashCode(), Ids.serverUpdate("b7"))
     }
@@ -50,8 +50,8 @@ class ShadeIdsTest {
     }
 
     @Test fun twoComputersSameNotificationDiffer() {
-        val a = Desking().also { it.desk.notice(aNotice(Notice.Kind.Waiting), "a") }.tray.posted.single()
-        val b = Desking().also { it.desk.notice(aNotice(Notice.Kind.Waiting), "b") }.tray.posted.single()
+        val a = Desking().also { it.desk.notice(aNotice(Alert.Sort.Pending), "a") }.tray.posted.single()
+        val b = Desking().also { it.desk.notice(aNotice(Alert.Sort.Pending), "b") }.tray.posted.single()
         assertNotEquals(a.id, b.id)
         assertNotEquals(a.tapCode, b.tapCode)
         a.acts.zip(b.acts).forEach { (x, y) -> assertNotEquals(x.code, y.code) }
@@ -62,8 +62,8 @@ class ShadeIdsTest {
     @Test fun buttonsOfOneNotificationDiffer() {
         val t = Desking()
         t.desk.approval(anAsk(), aSession(), false, "b7")
-        t.desk.notice(aNotice(Notice.Kind.Waiting, menu = aMenu(labels = listOf("One", "Two", "Three"))), "b7")
-        t.desk.notice(aNotice(Notice.Kind.Waiting, sessionId = "s2"), "b7")
+        t.desk.notice(aNotice(Alert.Sort.Pending, menu = aMenu(labels = listOf("One", "Two", "Three"))), "b7")
+        t.desk.notice(aNotice(Alert.Sort.Pending, sessionId = "s2"), "b7")
         for (card in t.tray.posted) {
             val codes = card.acts.map { it.code } + card.tapCode
             assertEquals(codes.toString(), codes.size, codes.toSet().size)
@@ -78,8 +78,8 @@ class ShadeIdsTest {
         val (one, two) = t.tray.posted
         assertNotEquals(one.tapCode, two.tapCode)
         one.acts.zip(two.acts).forEach { (x, y) -> assertNotEquals(x.code, y.code) }
-        t.desk.notice(aNotice(Notice.Kind.Finished, sessionId = "s1"), null)
-        t.desk.notice(aNotice(Notice.Kind.Finished, sessionId = "s2"), null)
+        t.desk.notice(aNotice(Alert.Sort.Done, sessionId = "s1"), null)
+        t.desk.notice(aNotice(Alert.Sort.Done, sessionId = "s2"), null)
         val (n1, n2) = t.tray.posted.drop(2)
         assertNotEquals(n1.acts.single().code, n2.acts.single().code)
     }

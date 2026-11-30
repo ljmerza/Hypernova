@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.HistorySearch
+import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.HomeSearch
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
 import org.junit.Assert.assertEquals
@@ -14,18 +14,18 @@ import org.junit.Test
 /** Searching Home's sessions (data/HomeSearch.kt, idea HM8), and the groups it leaves (homeGroups). */
 class HomeSearchTest {
     private fun s(
-        hex: String, name: String, project: String, state: SessionState = SessionState.Idle,
-        activity: String = "", cwd: String? = null, updatedAt: Long = 0L, phase: Phase = Phase.of(state),
-    ) = Session(hex = hex, id = "id-$hex", name = name, project = project, state = state, model = "opus", mode = "default", activity = activity, updatedAt = updatedAt, cwd = cwd, phase = phase)
+        hex: String, name: String, project: String, state: ChatState = ChatState.Resting,
+        activity: String = "", cwd: String? = null, updatedAt: Long = 0L, phase: ChatStage = ChatStage.from(state),
+    ) = Chat(tag = hex, ref = "id-$hex", name = name, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = activity, touchedTime = updatedAt, workFolder = cwd, stage = phase)
 
     private val home = listOf(
-        s("c7", "Fix the widget crash", "hypernova", SessionState.Working, "Running the tests", cwd = "/home/u/projects/hypernova"),
-        s("a3", "Weather in Lisbon", "pogoda", SessionState.NeedsYou, "Allow Bash: curl wttr.in?", cwd = "/home/u/projects/zazhimayu-pogoda"),
-        s("4f", "release landing copy", "0stems", SessionState.Idle, "Pushed to main.", updatedAt = 20L),
-        s("9b", "Agent cards", "hypernova", SessionState.Idle, "Done: the cards are in.", updatedAt = 10L),
+        s("c7", "Fix the widget crash", "hypernova", ChatState.Busy, "Running the tests", cwd = "/home/u/projects/hypernova"),
+        s("a3", "Weather in Lisbon", "pogoda", ChatState.YourTurn, "Allow Bash: curl wttr.in?", cwd = "/home/u/projects/zazhimayu-pogoda"),
+        s("4f", "release landing copy", "0stems", ChatState.Resting, "Pushed to main.", updatedAt = 20L),
+        s("9b", "Agent cards", "hypernova", ChatState.Resting, "Done: the cards are in.", updatedAt = 10L),
     )
 
-    private fun names(list: List<Session>) = list.map { it.name }.sorted()
+    private fun names(list: List<Chat>) = list.map { it.name }.sorted()
 
     private fun hit(id: String, snippet: String = "…the VPN port…") = TextHit(id, snippet, listOf(5 until 8), fromClaude = true, matches = 1)
 
@@ -86,8 +86,8 @@ class HomeSearchTest {
         val done = listOf(
             s("01", "beta notes", "docs", updatedAt = 5L),
             s("02", "alpha notes", "docs", updatedAt = 50L),
-            s("03", "zeta notes", "docs", SessionState.Working),
-            s("04", "eta notes", "docs", SessionState.Working),
+            s("03", "zeta notes", "docs", ChatState.Busy),
+            s("04", "eta notes", "docs", ChatState.Busy),
         )
         val groups = homeGroups(HomeSearch.find(done, "notes")).map { (g, list) -> g to list.map { it.name } }
         // Working and Completed A to Z (the default sort), as without a search.
@@ -118,8 +118,8 @@ class HomeSearchTest {
 
     @Test fun historyStillLeavesHomeSessionsOut() {
         // The same Mac answer, merged for History's ended sessions, drops the ones on Home.
-        val ended = listOf(s("e1", "Old one", "p", phase = Phase.Ended))
+        val ended = listOf(s("e1", "Old one", "p", phase = ChatStage.Over))
         val hits = TextHits(listOf(hit("id-e1"), hit("id-9b")), partial = false)
-        assertEquals(listOf("Old one"), HistorySearch.merge(ended, emptyList(), hits).map { it.name })
+        assertEquals(listOf("Old one"), PastSearch.merge(ended, emptyList(), hits).map { it.name })
     }
 }

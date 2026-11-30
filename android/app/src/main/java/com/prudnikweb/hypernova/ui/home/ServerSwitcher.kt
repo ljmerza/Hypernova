@@ -18,8 +18,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
@@ -102,7 +102,7 @@ internal fun ServerSwitcher(
  */
 @Composable
 private fun ServerRow(
-    name: String, state: LinkState, needsYou: Int, ticked: Boolean, label: String? = null, problem: Problem? = null, onClick: () -> Unit,
+    name: String, state: ReachState, needsYou: Int, ticked: Boolean, label: String? = null, problem: Issue? = null, onClick: () -> Unit,
 ) {
     PickRow(
         onClick = onClick,

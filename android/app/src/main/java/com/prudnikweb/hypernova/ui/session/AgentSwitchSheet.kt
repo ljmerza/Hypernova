@@ -34,18 +34,21 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
-import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatDefaults
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.ChipText
-import com.prudnikweb.hypernova.data.CodexModel
+import com.prudnikweb.hypernova.data.CodexLlm
 import com.prudnikweb.hypernova.ui.home.CodexModelSheet
-import com.prudnikweb.hypernova.data.CodexWire
+import com.prudnikweb.hypernova.data.CodexDecode
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import androidx.compose.ui.platform.LocalContext
@@ -53,16 +56,14 @@ import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.home.MODES
 import com.prudnikweb.hypernova.ui.home.ModeSheet
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.data.NewSessionMemory
-import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.ui.home.PickChip
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Segments
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SwitchRefused
+import com.prudnikweb.hypernova.data.MoveRefused
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.data.byValue
 import com.prudnikweb.hypernova.ui.home.codexModelName
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.home.effortTitle
@@ -70,7 +71,6 @@ import com.prudnikweb.hypernova.ui.components.modeGlyph
 import com.prudnikweb.hypernova.ui.home.modeLabel
 import com.prudnikweb.hypernova.ui.home.modeTitle
 import com.prudnikweb.hypernova.ui.home.modeTone
-import com.prudnikweb.hypernova.data.pick
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
@@ -91,8 +91,8 @@ private const val STOP_WAIT_MS = 20_000L
 private const val KIB = 1024.0
 
 /** A session the switch must stop first. Ended is never at work. */
-private fun Session.atWorkForSwitch(): Boolean =
-    phase != Phase.Ended && (state != SessionState.Idle || phase == Phase.Starting || queued > 0)
+private fun Chat.atWorkForSwitch(): Boolean =
+    stage != ChatStage.Over && (condition != ChatState.Resting || stage == ChatStage.Launching || waitingCount > 0)
 
 /** A size as the sheet writes it: "0 KB", "2.4 KB" under 10 KiB, else whole KiB rounded half up ("18 KB"). */
 private fun kb(bytes: Int): String {
@@ -123,10 +123,10 @@ private fun utf8Bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 // ─── The line under a switched session's title ──────────────────────────────
 
 @Composable
-internal fun SwitchLine(hub: Hub, s: Session, modifier: Modifier = Modifier) {
-    val forward = s.switchedTo
-    val otherId = forward ?: s.switchedFrom ?: return
-    val otherCodex = hub.session(otherId)?.codex ?: !s.codex
+internal fun SwitchLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
+    val forward = s.movedTo
+    val otherId = forward ?: s.movedFrom ?: return
+    val otherCodex = hub.chat(otherId)?.codex ?: !s.codex
     val words = stringResource(
         if (forward != null) R.string.cx_continued_in else R.string.cx_continued_from,
         agentName(otherCodex),
@@ -155,50 +155,50 @@ internal fun SwitchLine(hub: Hub, s: Session, modifier: Modifier = Modifier) {
 // ─── The sheet ─────────────────────────────────────────────────────────────
 
 @Composable
-internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
-    val toCodex = to == AgentKind.CODEX
+internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
+    val toCodex = to == EngineKind.CODEX
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val memory = remember { NewSessionMemory.load(context.storage) }
+    val memory = remember { ChatDefaults.recall(context.storage) }
 
     var carry by rememberSaveable { mutableStateOf(CARRY_RECENT) }
     var text by remember { mutableStateOf("") }
     var messages by remember { mutableIntStateOf(0) }
-    var maxBytes by remember { mutableIntStateOf(CodexWire.SWITCH_MAX_BYTES) }
+    var maxBytes by remember { mutableIntStateOf(CodexDecode.MOVE_MAX_BYTES) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var switching by remember { mutableStateOf(false) }
     var mustStop by remember { mutableStateOf(false) }
-    var model by rememberSaveable { mutableStateOf(if (toCodex) memory.codexModel else null) }
-    var effort by rememberSaveable { mutableStateOf(if (toCodex) memory.codexEffort else null) }
-    var mode by rememberSaveable { mutableStateOf(NewSessionMemory.startsIn(to, hub, memory)) }
+    var model by rememberSaveable { mutableStateOf(if (toCodex) memory.codexLlm else null) }
+    var effort by rememberSaveable { mutableStateOf(if (toCodex) memory.codexDepth else null) }
+    var mode by rememberSaveable { mutableStateOf(ChatDefaults.startsIn(to, hub, memory)) }
     var picker by rememberSaveable { mutableIntStateOf(PICKER_NONE) }
-    var models by remember(hub) { mutableStateOf<List<CodexModel>?>(null) }
+    var models by remember(hub) { mutableStateOf<List<CodexLlm>?>(null) }
     var modelsNote by remember(hub) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(hub, s.id, to, carry) {
+    LaunchedEffect(hub, s.ref, to, carry) {
         loading = true
         error = null
-        hub.switchPreview(s.id, to, carry)
-            .onSuccess { p -> text = p.text; messages = p.messages; maxBytes = p.maxBytes }
+        hub.moveDryRun(s.ref, to, carry)
+            .onSuccess { p -> text = p.content; messages = p.turnCount; maxBytes = p.byteCap }
             .onFailure { e -> error = e.message ?: e.toString() }
         loading = false
     }
 
     if (toCodex) LaunchedEffect(hub) {
-        val answer = hub.codexModels()
+        val answer = hub.codexLlms()
         val list = answer.getOrElse { emptyList() }
         modelsNote = answer.exceptionOrNull()?.let { it.message ?: it.toString() }
         models = list
         // With no list to judge by (a failure), what was remembered stays.
         if (list.isNotEmpty()) {
-            if (model != null && list.none { it.value == model }) model = null
-            val chosen = list.pick(model)
-            if (effort != null && chosen != null && effort !in chosen.efforts) effort = null
+            if (model != null && list.none { it.setTo == model }) model = null
+            val chosen = list.byValue(model)
+            if (effort != null && chosen != null && effort !in chosen.thinkingLevels) effort = null
         }
     }
 
-    val live = hub.session(s.id) ?: s
+    val live = hub.chat(s.ref) ?: s
     val bytes = utf8Bytes(text)
     val over = bytes > maxBytes
     val stopFirst = live.atWorkForSwitch() || mustStop
@@ -216,9 +216,9 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
         scope.launch {
             try {
                 if (stopping) {
-                    hub.interrupt(s.id)
+                    hub.halt(s.ref)
                     val rested = answerWithin(STOP_WAIT_MS) {
-                        snapshotFlow { hub.session(s.id) }.first { it == null || !it.atWorkForSwitch() }
+                        snapshotFlow { hub.chat(s.ref) }.first { it == null || !it.atWorkForSwitch() }
                         true
                     }
                     if (rested == null) {
@@ -226,21 +226,21 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                         return@launch
                     }
                 }
-                hub.switchAgent(
-                    s.id, to, sending,
+                hub.moveEngine(
+                    s.ref, to, sending,
                     model = if (toCodex) model else null,
                     effort = if (toCodex) effort else null,
                     mode = mode,
                 ).onSuccess { id -> onSwitched(id) }
                     .onFailure { e ->
-                        val refused = e as? SwitchRefused
-                        when (refused?.code) {
+                        val refused = e as? MoveRefused
+                        when (refused?.causeWord) {
                             "moved_on" -> {
-                                val there = refused.to
+                                val there = refused.toward
                                 if (there != null) onSwitched(there) else error = refused.message
                             }
                             "occupied" -> { mustStop = true; error = refused.message }
-                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kb(refused.maxBytes ?: fallbackMax))
+                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kb(refused.byteCap ?: fallbackMax))
                             else -> error = e.message ?: e.toString()
                         }
                     }
@@ -297,9 +297,9 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (toCodex) {
-                        val chosen = models?.pick(model)
+                        val chosen = models?.byValue(model)
                         val name = codexModelName(models, model, stringResource(R.string.model_label_default))
-                        val effortWord = (effort ?: chosen?.defaultEffort)?.let { effortTitle(it) }
+                        val effortWord = (effort ?: chosen?.usualEffort)?.let { effortTitle(it) }
                         val said = if (effortWord != null) stringResource(R.string.cx_model_effort_said, name, effortWord)
                         else stringResource(R.string.ns_model_said, name)
                         PickChip(said, onClick = { picker = PICKER_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
@@ -355,7 +355,7 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
             mode = mode,
             onPick = { picker = PICKER_NONE; mode = it },
             onDismiss = { picker = PICKER_NONE },
-            modes = if (toCodex) AgentKind.CODEX_MODES else MODES,
+            modes = if (toCodex) EngineKind.CODEX_SANDBOXES else MODES,
         )
     }
 }

@@ -17,11 +17,11 @@ import com.prudnikweb.hypernova.ui.session.REPLY_TAG
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.ApprovalKind
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.PermitKind
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
@@ -60,15 +60,15 @@ class ReplyWaitTest {
         const val FIXED_TIME = 1_794_000_000_000L
     }
 
-    private val usage = SessionUsage(
-        model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
-        input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+    private val usage = ChatSpend(
+        llm = "claude-opus-5-5", modelCaption = "Opus 5.5", windowUsed = 84_000, windowSize = 200_000, windowPercent = 42, windowExact = true,
+        promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
     )
 
-    private fun waiting() = Samples.session(ID, "Ship the heading", SessionState.NeedsYou, 0, activity = QUESTION)
-        .copy(phase = Phase.NeedsYou, question = "install it now or hold it?", questionText = QUESTION, agentJob = "job00001")
+    private fun waiting() = Samples.session(ID, "Ship the heading", ChatState.YourTurn, 0, activity = QUESTION)
+        .copy(stage = ChatStage.YourTurn, question = "install it now or hold it?", questionText = QUESTION, agentJob = "job00001")
 
-    private fun chat(hub: FakeHub) {
+    private fun chat(hub: DemoStation) {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
@@ -82,7 +82,7 @@ class ReplyWaitTest {
     private val said = "${str(R.string.status_wait_reply)}: $QUESTION"
 
     @Test fun thePanelSaysWaitingForYourReplyWithTheQuestionTwoLinesFoldedAndWholeOpened() {
-        chat(FakeHub(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Item.User("u1", "Move the count to the right"), Item.Assistant("a1", LAST)))))
+        chat(DemoStation(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Post.Mine("u1", "Move the count to the right"), Post.Reply("a1", LAST)))))
         rule.onNodeWithText(str(R.string.status_wait_reply)).assertExists()
         rule.onAllNodesWithText(str(R.string.status_wait_you)).assertCountEquals(0)
         // TalkBack hears the state and the question as one.
@@ -99,8 +99,8 @@ class ReplyWaitTest {
     }
 
     @Test fun anApprovalKeepsWaitingForYouAndItsCard() {
-        val ask = Item.Approval("ap", "Bash", "git push origin main", "", kind = ApprovalKind.Tool, approvalId = "ap1")
-        chat(FakeHub(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Item.Assistant("a1", LAST), ask))))
+        val ask = Post.Permit("ap", "Bash", "git push origin main", "", category = PermitKind.Call, permitId = "ap1")
+        chat(DemoStation(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Post.Reply("a1", LAST), ask))))
         rule.onAllNodesWithText(str(R.string.status_wait_reply)).assertCountEquals(0)
         rule.onAllNodesWithText(QUESTION, substring = true, useUnmergedTree = true).fetchSemanticsNodes().let { nodes ->
             // Only Claude's message in the chat says it; the panel doesn't.
@@ -109,19 +109,19 @@ class ReplyWaitTest {
     }
 
     @Test fun anOlderServerKeepsWaitingForYou() {
-        chat(FakeHub(sessions = listOf(waiting().copy(questionText = null)), transcripts = mapOf(ID to listOf(Item.Assistant("a1", "Shall I?")))))
+        chat(DemoStation(sessions = listOf(waiting().copy(questionText = null)), transcripts = mapOf(ID to listOf(Post.Reply("a1", "Shall I?")))))
         rule.onAllNodesWithText(str(R.string.status_wait_reply)).assertCountEquals(0)
     }
 
     /** Home's card: the ASK tag, and the question on its activity line, two lines at most. */
     @Test fun homesCardShowsTheQuestion() {
-        val sessions = listOf(waiting(), Samples.session("s-other", "Fix the build", SessionState.NeedsYou, 1, activity = "Bash: npm test").copy(phase = Phase.NeedsYou))
+        val sessions = listOf(waiting(), Samples.session("s-other", "Fix the build", ChatState.YourTurn, 1, activity = "Bash: npm test").copy(stage = ChatStage.YourTurn))
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Box(Modifier.fillMaxSize()) {
                         AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                        HomeScreen(FakeHub(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                        HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                     }
                 }
             }

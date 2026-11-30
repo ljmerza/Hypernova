@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.AgentStarting
-import com.prudnikweb.hypernova.data.AgentState
+import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.components.Button
@@ -47,11 +47,11 @@ import com.prudnikweb.hypernova.ui.components.FitRow
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.lifecycle.Lifecycle
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,9 +63,9 @@ import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.data.WAgent
-import com.prudnikweb.hypernova.data.WEvent
-import com.prudnikweb.hypernova.data.agentState
+import com.prudnikweb.hypernova.data.WorkerRecord
+import com.prudnikweb.hypernova.data.PostRecord
+import com.prudnikweb.hypernova.data.workerState
 import com.prudnikweb.hypernova.ui.chat.clock
 import com.prudnikweb.hypernova.ui.components.fitPart
 import com.prudnikweb.hypernova.ui.chat.kindLabel
@@ -85,12 +85,12 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
     else -> AgentEmpty.Nothing
 }
 
-@Composable fun AgentScreen(hub: Hub, sessionId: String, agentId: String, onBack: () -> Unit) {
-    LaunchedEffect(hub, sessionId) { hub.opened(sessionId) }
+@Composable fun AgentScreen(hub: Station, sessionId: String, agentId: String, onBack: () -> Unit) {
+    LaunchedEffect(hub, sessionId) { hub.viewed(sessionId) }
 
     val back by rememberUpdatedState(onBack)
     val went = remember(sessionId) { WentBack() }
-    val session = hub.session(sessionId)
+    val session = hub.chat(sessionId)
     if (session == null) {
         if (macAway(hub)) {
             WaitingForMac(hub, onBack)
@@ -106,12 +106,12 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     TranscriptLoop(hub, sessionId, agentId, feed, lifecycle)
 
-    val agent: WAgent? = hub.agents(sessionId).agents[agentId]
+    val agent: WorkerRecord? = hub.workers(sessionId).workers[agentId]
     val events = feed.events
-    val rows: List<Item> = if (events == null) emptyList() else hub.agentTranscript(sessionId, agentId, events)
+    val rows: List<Post> = if (events == null) emptyList() else hub.workerTranscript(sessionId, agentId, events)
     val (chat, asks) = remember(rows) { Asks.split(rows) }
-    val asking = rows.any { it is Item.Approval && it.resolved == null }
-    val running = agent?.running == true
+    val asking = rows.any { it is Post.Permit && it.settled == null }
+    val running = agent?.inFlight == true
     val shownMs = rememberShownTime(agent)
 
     val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
@@ -119,9 +119,9 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
 
     ScreenScaffold(
         sourceKey = "agent:$sessionId:$agentId",
-        title = agent?.label ?: stringResource(R.string.agent_label),
+        title = agent?.caption ?: stringResource(R.string.agent_label),
         onBack = onBack,
-        subtitleContent = { WorkerSubtitle(agent?.type ?: "agent", session.name) },
+        subtitleContent = { WorkerSubtitle(agent?.variety ?: "agent", session.name) },
         below = { WorkerSeam(agent, asking, running, shownMs) },
     ) { top, source ->
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -141,9 +141,9 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
                 }
             }
             chat.forEachIndexed { i, row ->
-                item(key = row.key) {
+                item(key = row.rowId) {
                     val m = Modifier.fillMaxWidth().animateItem()
-                    if (i == 0 && row is Item.User) WorkerTask(row, m) else TranscriptItem(hub, sessionId, row, m)
+                    if (i == 0 && row is Post.Mine) WorkerTask(row, m) else TranscriptItem(hub, sessionId, row, m)
                 }
             }
             if (asks.isNotEmpty()) {
@@ -163,7 +163,7 @@ private class WentBack { var done = false }
 /** What's kept per (session id, agent id): the events read, an error's words, whether it's starting, and Try again's count. */
 @Stable
 private class TranscriptFeed {
-    var events by mutableStateOf<List<WEvent>?>(null)
+    var events by mutableStateOf<List<PostRecord>?>(null)
     var error by mutableStateOf<String?>(null)
     var starting by mutableStateOf(false)
     var retry by mutableIntStateOf(0)
@@ -172,16 +172,16 @@ private class TranscriptFeed {
 private const val ASK_EVERY_MS = 1500L
 
 @Composable
-private fun TranscriptLoop(hub: Hub, sessionId: String, agentId: String, feed: TranscriptFeed, lifecycle: Lifecycle) {
+private fun TranscriptLoop(hub: Station, sessionId: String, agentId: String, feed: TranscriptFeed, lifecycle: Lifecycle) {
     val life by rememberUpdatedState(lifecycle)
     LaunchedEffect(hub, sessionId, agentId, feed.retry) {
-        fun runningNow(): Boolean = hub.agents(sessionId).agents[agentId]?.running == true
+        fun runningNow(): Boolean = hub.workers(sessionId).workers[agentId]?.inFlight == true
         while (true) {
             // 1. Only while the app is on screen.
             life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
 
             // 2. Ask.
-            val result = hub.agentEvents(sessionId, agentId)
+            val result = hub.workerPosts(sessionId, agentId)
             val failure = result.exceptionOrNull()
             if (failure is CancellationException) throw failure
             when {
@@ -197,7 +197,7 @@ private fun TranscriptLoop(hub: Hub, sessionId: String, agentId: String, feed: T
                 else -> {
                     feed.starting = false
                     if (feed.events == null) feed.error = failure.message ?: failure.toString()
-                    snapshotFlow { hub.link.state }.first { it == LinkState.Connected }
+                    snapshotFlow { hub.reach.condition }.first { it == ReachState.Open }
                 }
             }
 
@@ -210,7 +210,7 @@ private fun TranscriptLoop(hub: Hub, sessionId: String, agentId: String, feed: T
 // ─── Following the end ──────────────────────────────────────────────────────
 
 @Composable
-private fun FollowTheEnd(listState: LazyListState, agentId: String, rows: List<Item>, chatCount: Int, hasAsks: Boolean) {
+private fun FollowTheEnd(listState: LazyListState, agentId: String, rows: List<Post>, chatCount: Int, hasAsks: Boolean) {
     var following by rememberSaveable(agentId) { mutableStateOf(true) }
     LaunchedEffect(listState, agentId) {
         var wasScrolling = false
@@ -220,7 +220,7 @@ private fun FollowTheEnd(listState: LazyListState, agentId: String, rows: List<I
         }
     }
     val count = rows.size
-    val lastKey = rows.lastOrNull()?.key
+    val lastKey = rows.lastOrNull()?.rowId
     LaunchedEffect(listState, count, lastKey) {
         if (following && count > 0) {
             val index = if (hasAsks) chatCount else chatCount - 1
@@ -237,12 +237,12 @@ private const val END_OFFSET = 1_000_000
 private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
 @Composable
-private fun rememberShownTime(agent: WAgent?): () -> Long {
+private fun rememberShownTime(agent: WorkerRecord?): () -> Long {
     val shown = remember { mutableLongStateOf(0L) }
     val has = agent != null
-    val start = agent?.startedAt
-    val end = agent?.endedAt
-    val running = agent?.running == true
+    val start = agent?.launchTime
+    val end = agent?.closeTime
+    val running = agent?.inFlight == true
     LaunchedEffect(has, start, end, running) {
         if (start == null) { shown.longValue = 0L; return@LaunchedEffect }
         shown.longValue = ((end ?: nowMs()) - start).coerceAtLeast(0L)
@@ -270,15 +270,15 @@ private fun WorkerSubtitle(type: String, sessionName: String) {
 }
 
 @Composable
-private fun WorkerSeam(agent: WAgent?, asking: Boolean, running: Boolean, shownMs: () -> Long) {
+private fun WorkerSeam(agent: WorkerRecord?, asking: Boolean, running: Boolean, shownMs: () -> Long) {
     val resources = LocalContext.current.resources
-    val state: AgentState? = agent?.let { agentState(it.status) }
+    val state: WorkerState? = agent?.let { workerState(it.progress) }
     val label = when {
         asking && running -> stringResource(R.string.state_needs_you)
-        state == AgentState.Running -> stringResource(R.string.state_working)
-        state == AgentState.Done -> stringResource(R.string.agent_state_done)
-        state == AgentState.Failed -> stringResource(R.string.agent_state_failed)
-        state == AgentState.Stopped -> stringResource(R.string.agent_state_stopped)
+        state == WorkerState.InFlight -> stringResource(R.string.state_working)
+        state == WorkerState.Finished -> stringResource(R.string.agent_state_done)
+        state == WorkerState.Broke -> stringResource(R.string.agent_state_failed)
+        state == WorkerState.Halted -> stringResource(R.string.agent_state_stopped)
         else -> stringResource(R.string.agent_label)
     }
     val activity = when {
@@ -289,11 +289,11 @@ private fun WorkerSeam(agent: WAgent?, asking: Boolean, running: Boolean, shownM
     val color = when {
         asking && running -> HN.amber
         running -> HN.accentDim
-        state == AgentState.Failed -> HN.danger
+        state == WorkerState.Broke -> HN.danger
         else -> HN.inkMuted
     }
-    val tokens = agent?.tokens ?: 0L
-    val tools = agent?.toolUses ?: 0
+    val tokens = agent?.units ?: 0L
+    val tools = agent?.callCount ?: 0
     Seam(
         label = label,
         line = false,
@@ -341,9 +341,9 @@ private const val TASK_LONG_CHARS = 240
 private const val TASK_FOLDED_LINES = 4
 
 @Composable
-private fun WorkerTask(row: Item.User, modifier: Modifier) {
-    var open by rememberSaveable(row.key) { mutableStateOf(false) }
-    val long = row.text.length > TASK_LONG_CHARS || row.text.lines().size > TASK_FOLDED_LINES
+private fun WorkerTask(row: Post.Mine, modifier: Modifier) {
+    var open by rememberSaveable(row.rowId) { mutableStateOf(false) }
+    val long = row.content.length > TASK_LONG_CHARS || row.content.lines().size > TASK_FOLDED_LINES
     val reduced = LocalMotion.current.reduced
     KitScreen {
         Card(
@@ -357,7 +357,7 @@ private fun WorkerTask(row: Item.User, modifier: Modifier) {
             ) {
                 HText(stringResource(R.string.agent_task), style = Type.label, color = HN.inkDim)
                 HText(
-                    row.text,
+                    row.content,
                     style = Type.body,
                     color = HN.inkMuted,
                     maxLines = if (open) Int.MAX_VALUE else TASK_FOLDED_LINES,

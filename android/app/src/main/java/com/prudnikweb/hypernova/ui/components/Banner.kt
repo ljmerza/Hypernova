@@ -61,7 +61,7 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
 import androidx.compose.ui.res.stringResource
@@ -69,27 +69,27 @@ import com.prudnikweb.hypernova.ui.console.strong
 import kotlin.math.abs
 
 /** The colour a notice's kind is drawn in: nothing to do, something failed, or the owner is wanted. */
-fun noticeColor(kind: Notice.Kind): Color = when (kind) {
-    Notice.Kind.Finished, Notice.Kind.Update, Notice.Kind.Limit, Notice.Kind.Later -> HN.accent
-    Notice.Kind.Error, Notice.Kind.ServerUpdateFailed -> HN.danger
-    Notice.Kind.Approval, Notice.Kind.Question, Notice.Kind.Plan, Notice.Kind.Waiting, Notice.Kind.Account, Notice.Kind.Power -> HN.amber
+fun noticeColor(kind: Alert.Sort): Color = when (kind) {
+    Alert.Sort.Done, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Later -> HN.accent
+    Alert.Sort.Broke, Alert.Sort.ServerUpdateFailed -> HN.danger
+    Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity, Alert.Sort.Power -> HN.amber
 }
 
 /** The word a notice's tag shows. */
 @Composable
-fun noticeLabel(kind: Notice.Kind): String = stringResource(
+fun noticeLabel(kind: Alert.Sort): String = stringResource(
     when (kind) {
-        Notice.Kind.Approval, Notice.Kind.Power -> R.string.notice_kind_needs_you
-        Notice.Kind.Question -> R.string.notice_kind_question
-        Notice.Kind.Plan -> R.string.notice_kind_plan
-        Notice.Kind.Waiting -> R.string.notice_kind_waiting
-        Notice.Kind.Finished -> R.string.notice_kind_finished
-        Notice.Kind.Error -> R.string.notice_kind_error
-        Notice.Kind.Update -> R.string.update_title
-        Notice.Kind.Limit -> R.string.notice_kind_limit
-        Notice.Kind.Account -> R.string.notice_kind_account
-        Notice.Kind.Later -> R.string.later_notice_label
-        Notice.Kind.ServerUpdateFailed -> R.string.su_notice_label
+        Alert.Sort.Permit, Alert.Sort.Power -> R.string.notice_kind_needs_you
+        Alert.Sort.Inquiry -> R.string.notice_kind_question
+        Alert.Sort.Proposal -> R.string.notice_kind_plan
+        Alert.Sort.Pending -> R.string.notice_kind_waiting
+        Alert.Sort.Done -> R.string.notice_kind_finished
+        Alert.Sort.Broke -> R.string.notice_kind_error
+        Alert.Sort.Upgrade -> R.string.update_title
+        Alert.Sort.Cap -> R.string.notice_kind_limit
+        Alert.Sort.Identity -> R.string.notice_kind_account
+        Alert.Sort.Later -> R.string.later_notice_label
+        Alert.Sort.ServerUpdateFailed -> R.string.su_notice_label
     },
 )
 
@@ -98,7 +98,7 @@ private enum class NbAnswering { Allowing, Denying }
 
 /** The notice (and the ask it had) the banner draws: the latest one, kept while it leaves. */
 private class NbShown {
-    var notice: Notice? = null
+    var notice: Alert? = null
     var ask: NoticeAsk? = null
 }
 
@@ -113,7 +113,7 @@ private const val NbMinAlpha = 0.25f
 
 @Composable
 fun NoticeHost(
-    notice: Notice?, onOpen: (Notice) -> Unit, onDismiss: () -> Unit,
+    notice: Alert?, onOpen: (Alert) -> Unit, onDismiss: () -> Unit,
     modifier: Modifier = Modifier, ask: NoticeAsk? = null,
 ) {
     // Answers run here, not in the banner, so one carries on when the banner leaves.
@@ -122,7 +122,7 @@ fun NoticeHost(
     val shown = remember { NbShown() }
     if (notice != null) {
         shown.notice = notice
-        shown.ask = ask?.takeIf { it.noticeId == notice.id }
+        shown.ask = ask?.takeIf { it.noticeId == notice.ref }
     }
     val n = shown.notice
     val a = shown.ask
@@ -145,9 +145,9 @@ fun NoticeHost(
             exit = exit,
         ) {
             if (n != null) {
-                key(n.id) {
-                    NbBanner(n, a, onOpen, onDismiss, answering[n.id]) { allow, call ->
-                        nbAnswer(answers, answering, n.id, allow, call)
+                key(n.ref) {
+                    NbBanner(n, a, onOpen, onDismiss, answering[n.ref]) { allow, call ->
+                        nbAnswer(answers, answering, n.ref, allow, call)
                     }
                 }
             }
@@ -179,16 +179,16 @@ private fun nbAnswer(
 
 @Composable
 private fun NbBanner(
-    notice: Notice,
+    notice: Alert,
     ask: NoticeAsk?,
-    onOpen: (Notice) -> Unit,
+    onOpen: (Alert) -> Unit,
     onDismiss: () -> Unit,
     answering: NbAnswering?,
     answer: (allow: Boolean, call: suspend () -> Boolean) -> Unit,
 ) {
     KitScreen {
         val look = kitLook()
-        val tone = noticeColor(notice.kind)
+        val tone = noticeColor(notice.category)
         val scope = rememberCoroutineScope()
         val drag = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
         val latestDismiss by rememberUpdatedState(onDismiss)
@@ -243,16 +243,16 @@ private fun NbBanner(
 }
 
 @Composable
-private fun NbPlain(notice: Notice, tone: Color, look: ConsoleLook) {
+private fun NbPlain(notice: Alert, tone: Color, look: ConsoleLook) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Tag(noticeLabel(notice.kind), tone = tone, filled = true)
-            if (notice.kind != Notice.Kind.Update) {
+            Tag(noticeLabel(notice.category), tone = tone, filled = true)
+            if (notice.category != Alert.Sort.Upgrade) {
                 Spacer(Modifier.width(8.dp))
-                HText(notice.title, Modifier.weight(1f), style = look.body, color = look.dim)
+                HText(notice.heading, Modifier.weight(1f), style = look.body, color = look.dim)
             }
         }
-        HText(notice.text, style = look.body, color = look.ink)
+        HText(notice.content, style = look.body, color = look.ink)
     }
 }
 
@@ -274,10 +274,10 @@ private fun NbAskWords(ask: NoticeAsk, tone: Color, look: ConsoleLook) {
 
 @Composable
 private fun NbAskButtons(
-    notice: Notice,
+    notice: Alert,
     ask: NoticeAsk,
     look: ConsoleLook,
-    onOpen: (Notice) -> Unit,
+    onOpen: (Alert) -> Unit,
     answering: NbAnswering?,
     answer: (allow: Boolean, call: suspend () -> Boolean) -> Unit,
 ) {

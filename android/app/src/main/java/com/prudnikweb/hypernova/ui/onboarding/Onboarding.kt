@@ -58,7 +58,7 @@ import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import android.content.Context
 import androidx.core.content.ContextCompat
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -72,11 +72,11 @@ import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.NovaMark
 import android.content.pm.PackageManager
-import com.prudnikweb.hypernova.data.PairFlow
-import com.prudnikweb.hypernova.data.PairLink
-import com.prudnikweb.hypernova.data.PairLinks
+import com.prudnikweb.hypernova.data.EnrolSteps
+import com.prudnikweb.hypernova.data.EnrolUrl
+import com.prudnikweb.hypernova.data.EnrolUrls
 import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -85,7 +85,7 @@ import com.prudnikweb.hypernova.ui.components.Wordmark
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.components.clipboardText
 import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.data.problemText
+import com.prudnikweb.hypernova.data.issueText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.ui.components.screenSides
@@ -114,7 +114,7 @@ private const val OnbCodeClosed = "linking_off"
 private const val OnbCodeTooMany = "attempts_used_up"
 
 /** The failures where trying again can't help: the code is used up, or one side needs an update first. */
-private val OnbNoRetry = setOf(Problem.CodeExpired, Problem.ServerOutdated, Problem.AppOutdated)
+private val OnbNoRetry = setOf(Issue.CodeSpent, Issue.ServerOutdated, Issue.AppOutdated)
 
 /** How strongly the page's colour lies over the star chart. */
 private const val OnbDimOnboarding = 0.5f
@@ -162,7 +162,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
     }
     val paste: () -> Unit = {
         val clip = clipboardText(context)
-        if (clip != null && PairLinks.parse(clip) != null) handOn(clip) else fieldOpen = true
+        if (clip != null && EnrolUrls.read(clip) != null) handOn(clip) else fieldOpen = true
     }
     val submit: () -> Unit = {
         val typed = fieldWords
@@ -382,11 +382,11 @@ private fun openReleasesOnb(context: Context) {
 
 /** The pairing's own screen for [flow]. */
 @Composable
-fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit, onDone: () -> Unit) {
+fun PairScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Unit, onDone: () -> Unit) {
     val done by rememberUpdatedState(onDone)
-    BackHandler { if (flow is PairFlow.Done) onDone() else onClose() }
+    BackHandler { if (flow is EnrolSteps.Finished) onDone() else onClose() }
 
-    if (flow is PairFlow.Done) {
+    if (flow is EnrolSteps.Finished) {
         // Once per Done shown: a new Done (or the same one shown again after another state) starts its own wait.
         LaunchedEffect(flow) {
             delay(OnbDoneMillis)
@@ -395,36 +395,36 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
     }
 
     when (flow) {
-        is PairFlow.Working -> OnbStatePage(
+        is EnrolSteps.Busy -> OnbStatePage(
             markColor = HN.accent,
             glyph = null,
             label = stringResource(R.string.pair_label),
             live = true,
-            title = stringResource(R.string.pair_working, flow.link.macName),
+            title = stringResource(R.string.pair_working, flow.url.computerName),
             body = stringResource(R.string.pair_working_body),
         ) {
             Button(stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
         }
 
-        is PairFlow.Done -> {
+        is EnrolSteps.Finished -> {
             val body = stringResource(R.string.pair_done_body)
-            val canPost = Core.notifier.canPost()
+            val canPost = Kernel.alerts.mayAlert()
             val notif = stringResource(R.string.pair_done_notif)
             OnbStatePage(
                 markColor = HN.accent,
                 glyph = Glyph.Check,
                 label = stringResource(R.string.pair_label),
                 live = false,
-                title = stringResource(R.string.pair_done, flow.macName),
+                title = stringResource(R.string.pair_done, flow.computerName),
                 body = if (canPost) body else body + "\n\n" + notif,
             ) {
                 Button(stringResource(R.string.pair_open), onClick = onDone, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
         }
 
-        is PairFlow.Failed -> {
+        is EnrolSteps.Broke -> {
             val (title, body) = failureWordsOnb(flow)
-            val link = flow.link
+            val link = flow.url
             OnbStatePage(
                 markColor = HN.danger,
                 glyph = Glyph.Cross,
@@ -434,7 +434,7 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
                 body = body,
             ) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-                    if (link != null && flow.problem !in OnbNoRetry) {
+                    if (link != null && flow.issue !in OnbNoRetry) {
                         Button(
                             stringResource(R.string.try_again),
                             onClick = { onRetry(link) },
@@ -451,24 +451,24 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
 
 /** A failure's title and body: the first row of the table that fits. */
 @Composable
-private fun failureWordsOnb(flow: PairFlow.Failed): Pair<String, String> {
+private fun failureWordsOnb(flow: EnrolSteps.Broke): Pair<String, String> {
     val shared = LocalContext.current.resources.strings
-    val link = flow.link
+    val link = flow.url
     return when {
         link == null -> stringResource(R.string.pair_bad_link) to stringResource(R.string.pair_bad_link_body)
-        flow.problem == Problem.ServerOutdated ->
-            stringResource(R.string.gap_server_title) to stringResource(R.string.gap_server_body, link.macName)
-        flow.problem == Problem.AppOutdated ->
-            stringResource(R.string.gap_app_title) to stringResource(R.string.gap_app_body, link.macName)
-        flow.code == OnbCodeClosed -> stringResource(R.string.pair_closed) to stringResource(R.string.pair_closed_body)
-        flow.code == OnbCodeTooMany -> {
-            val minutes = waitMinutesOnb(flow.retryAfterSeconds)
+        flow.issue == Issue.ServerOutdated ->
+            stringResource(R.string.gap_server_title) to stringResource(R.string.gap_server_body, link.computerName)
+        flow.issue == Issue.AppOutdated ->
+            stringResource(R.string.gap_app_title) to stringResource(R.string.gap_app_body, link.computerName)
+        flow.cause == OnbCodeClosed -> stringResource(R.string.pair_closed) to stringResource(R.string.pair_closed_body)
+        flow.cause == OnbCodeTooMany -> {
+            val minutes = waitMinutesOnb(flow.waitSeconds)
             stringResource(R.string.pair_too_many) to pluralStringResource(R.plurals.pair_too_many_body, minutes, minutes)
         }
-        flow.problem == Problem.CodeExpired -> stringResource(R.string.pair_expired) to problemText(shared, Problem.CodeExpired)
-        flow.problem == Problem.Server && !flow.message.isNullOrBlank() ->
-            stringResource(R.string.pair_failed, link.macName) to flow.message.orEmpty()
-        else -> stringResource(R.string.pair_failed, link.macName) to problemText(shared, flow.problem)
+        flow.issue == Issue.CodeSpent -> stringResource(R.string.pair_expired) to issueText(shared, Issue.CodeSpent)
+        flow.issue == Issue.HostFault && !flow.sentence.isNullOrBlank() ->
+            stringResource(R.string.pair_failed, link.computerName) to flow.sentence.orEmpty()
+        else -> stringResource(R.string.pair_failed, link.computerName) to issueText(shared, flow.issue)
     }
 }
 
@@ -480,7 +480,7 @@ private fun waitMinutesOnb(seconds: Int): Int {
 
 /** "Add this server?" for [link], a link that came from outside the app. */
 @Composable
-fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
+fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
 
     // Rule 3: Add waits after each link arrives, so a tap meant for what was showing can't add it.
@@ -505,7 +505,7 @@ fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 HText(stringResource(R.string.pair_offer_name), style = Type.small, color = HN.inkMuted)
                 Spacer(Modifier.height(OnbGapTiny))
-                HText(link.macName, style = Type.heading, color = HN.ink)
+                HText(link.computerName, style = Type.heading, color = HN.ink)
                 Spacer(Modifier.height(OnbGap))
                 HText(stringResource(R.string.pair_offer_address), style = Type.small, color = HN.inkMuted)
                 Spacer(Modifier.height(OnbGapTiny))

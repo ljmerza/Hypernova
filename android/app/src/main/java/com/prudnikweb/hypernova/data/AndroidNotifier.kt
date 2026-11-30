@@ -13,14 +13,14 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.MainActivity
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
-import com.prudnikweb.hypernova.data.Notifier
+import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.ui.components.agentName
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.strings
@@ -42,7 +42,7 @@ import com.prudnikweb.hypernova.data.notify.Urgency
 import com.prudnikweb.hypernova.data.notify.spell
 
 /** The system's notifications: every decision is the rules' [Desk]; this only speaks Android. */
-class AndroidNotifier(context: Context) : Notifier {
+class AndroidNotifier(context: Context) : Alerter {
     private val context: Context = context.applicationContext ?: context
     private val manager: NotificationManager? = managerOf(this.context)
     private val desk = Desk(AndroidTray(this.context, manager), AndroidEnv(this.context))
@@ -51,31 +51,31 @@ class AndroidNotifier(context: Context) : Notifier {
         Lane.notifier.forEach { makeLane(this.context, manager, it) }
     }
 
-    override fun canPost(): Boolean = desk.canPost()
+    override fun mayAlert(): Boolean = desk.canPost()
 
-    override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) = desk.approval(a, s, failed, server)
+    override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) = desk.approval(a, s, failed, server)
 
-    override fun answered(id: String) = desk.answered(id)
+    override fun permitSettled(id: String) = desk.answered(id)
 
-    override fun notice(n: Notice, server: String?) = desk.notice(n, server)
+    override fun alert(n: Alert, server: String?) = desk.notice(n, server)
 
-    override fun noticeFailed(n: Notice, server: String?) = desk.noticeFailed(n, server)
+    override fun noticeFailed(n: Alert, server: String?) = desk.noticeFailed(n, server)
 
     override fun answerMoved(sessionId: String, approvalId: String?, server: String?) = desk.answerMoved(sessionId, approvalId, server)
 
-    override fun replied(sessionId: String, server: String?) = desk.replied(sessionId, server)
+    override fun gotReply(sessionId: String, server: String?) = desk.replied(sessionId, server)
 
-    override fun replyFailed(sessionId: String, title: String, why: String, server: String?) = desk.replyFailed(sessionId, title, why, server)
+    override fun replyBroke(sessionId: String, title: String, why: String, server: String?) = desk.replyFailed(sessionId, title, why, server)
 
     override fun cancelSilenced() = desk.cancelSilenced()
 
-    override fun cancelAccount(server: String?) = desk.cancelAccount(server)
+    override fun cancelIdentity(server: String?) = desk.cancelAccount(server)
 
     override fun cancelServerUpdate(server: String?) = desk.cancelServerUpdate(server)
 
-    override fun cancelApproval(id: String) = desk.cancelApproval(id)
+    override fun cancelPermit(id: String) = desk.cancelApproval(id)
 
-    override fun cancelAllApprovals(server: String?) = desk.cancelAllApprovals(server)
+    override fun cancelAllPermits(server: String?) = desk.cancelAllApprovals(server)
 
     fun connection(title: String, text: String, disconnect: PendingIntent): Notification =
         buildCard(context, ConnectionCard.of(title, text), disconnect)
@@ -88,7 +88,7 @@ class AndroidNotifier(context: Context) : Notifier {
         const val NOTIFY_MAX = 240
         const val NOTIFY_LINES = 4
 
-        fun silenceable(kind: Notice.Kind): Bundle = Bundle().apply { putString(KindTag.KEY, KindTag.name(kind)) }
+        fun silenceable(kind: Alert.Sort): Bundle = Bundle().apply { putString(KindTag.KEY, KindTag.name(kind)) }
     }
 }
 
@@ -105,7 +105,7 @@ internal fun canPostOn(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-internal fun allowsOn(context: Context, kind: Notice.Kind): Boolean = NotificationPrefsStore.get(context.storage).allows(kind)
+internal fun allowsOn(context: Context, kind: Alert.Sort): Boolean = NotificationPrefsStore.get(context.storage).allows(kind)
 
 internal fun spellOn(context: Context, s: Say): String = s.spell(
     { id, args -> if (args.isEmpty()) context.getString(id) else context.getString(id, *args.toTypedArray()) },
@@ -156,9 +156,9 @@ internal class AndroidTray(private val context: Context, private val manager: No
 
 private class AndroidEnv(private val context: Context) : Env {
     override fun canPost(): Boolean = canPostOn(context)
-    override fun allows(kind: Notice.Kind): Boolean = allowsOn(context, kind)
-    override fun label(server: String?): String? = Core.notifyLabel(server)
-    override fun session(server: String?, id: String): Session? = Core.hub(server)?.session(id)
+    override fun allows(kind: Alert.Sort): Boolean = allowsOn(context, kind)
+    override fun label(server: String?): String? = Kernel.notifyLabel(server)
+    override fun session(server: String?, id: String): Chat? = Kernel.hub(server)?.chat(id)
     override fun untitled(): String = context.getString(R.string.untitled_session)
 }
 

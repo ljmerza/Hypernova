@@ -31,19 +31,19 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.App
 import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.MotionPrefs
 import org.json.JSONObject
@@ -74,11 +74,11 @@ class SettingsNavigationTest {
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(AndroidCore.app.storage)
+        HostWords.reset(AndroidCore.app.storage)
     }
 
     @After fun tearDown() {
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
     }
@@ -86,18 +86,18 @@ class SettingsNavigationTest {
     private fun pair(name: String, sessions: List<JSONObject> = emptyList()): FakeDaemon {
         val d = FakeDaemon(name).also(daemons::add)
         d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", false)) }
-        Core.paired(Pairing(d.base, "tok-$name", name, "m-$name", "dev-$name"))
+        Kernel.enrolled(Enrolment(d.base, "tok-$name", name, "m-$name", "dev-$name"))
         val deadline = System.nanoTime() + 10_000_000_000
-        while (!Core.allHubs.all { it.link.state == LinkState.Connected && it.synced }) {
+        while (!Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced }) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (System.nanoTime() > deadline) fail("linked (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("linked (${Kernel.statuses})")
             Thread.sleep(3)
         }
         return d
     }
 
-    private fun show(): HubViewModel {
-        val vm = HubViewModel(AndroidCore.app)
+    private fun show(): StationViewModel {
+        val vm = StationViewModel(AndroidCore.app)
         rule.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
         rule.waitForIdle()
         return vm
@@ -119,17 +119,17 @@ class SettingsNavigationTest {
         settingsTab()
         rule.onNodeWithText("z2").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         systemBack()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         // Back on the Settings tab it came from, not on the sessions.
         rule.onNodeWithText(str(R.string.st_top_bar)).performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(Route.TopBarSettings, vm.nav.top)
+        assertEquals(Screen.TopBarSettings, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_top_bar_context)).assertIsDisplayed()
         systemBack()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -155,10 +155,10 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.st_stats_desc, "z2")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.stats_title)).assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertEquals(Route.Statistics, vm.nav.top)
+        assertEquals(Screen.Statistics, vm.nav.current)
         rule.onNodeWithText(str(R.string.sessions)).assertIsDisplayed()
         systemBack()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -169,7 +169,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.st_scheduled_desc, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.scheduled_title)).performClick()
         rule.waitForIdle()
-        assertEquals(Route.Scheduled, vm.nav.top)
+        assertEquals(Screen.Scheduled, vm.nav.current)
     }
 
     @Test fun theLogoOnStatisticsGoesToTheSessionsList() {
@@ -178,11 +178,11 @@ class SettingsNavigationTest {
         settingsTab()
         rule.onNodeWithText(str(R.string.stats_title)).performClick()
         rule.waitForIdle()
-        assertEquals(Route.Statistics, vm.nav.top)
+        assertEquals(Screen.Statistics, vm.nav.current)
         rule.onNode(hasContentDescription(str(R.string.home_mark_label))).performClick()
         rule.waitForIdle()
         // The whole way, past the Settings tab it was opened from.
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText("On z2").assertIsDisplayed()
     }
 
@@ -198,22 +198,22 @@ class SettingsNavigationTest {
 
     @Test fun aSubPageIsStillThereWhenTheActivityIsRecreated() {
         pair("z2")
-        val vm = HubViewModel(AndroidCore.app)
+        val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
         recreated.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
         rule.waitForIdle()
         settingsTab()
         rule.onNodeWithText("z2").performClick()
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         // As a font size change does: the state saved and the screen composed anew over the same ViewModel, which keeps the stack.
         recreated.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         // Back is still the Settings tab.
         systemBack()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -221,17 +221,17 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         // Off another screen, as "Turn on in Settings" on a folder outside the projects: App's opener resets, then asks.
-        vm.nav.push(Route.ConnectionLog)
+        vm.nav.open(Screen.DialLog)
         rule.waitForIdle()
-        vm.nav.reset()
-        SettingsJump.show(SettingsJump.FILES, Core.activeId)
+        vm.nav.home()
+        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals(null, SettingsJump.asked)
+        assertEquals(null, SettingsLink.asked)
         // The system's back: the Settings tab, not the sessions.
         systemBack()
-        assertEquals(Route.Home, vm.nav.top)
+        assertEquals(Screen.Front, vm.nav.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -251,20 +251,20 @@ class SettingsNavigationTest {
         tab(R.string.sessions).assertIsDisplayed().assertIsNotSelected()
     }
 
-    private fun push(vm: HubViewModel, r: Route) {
-        vm.nav.push(r)
+    private fun push(vm: StationViewModel, r: Screen) {
+        vm.nav.open(r)
         rule.waitForIdle()
     }
 
     /** Settings' main page, at its top: its first row is on screen. */
-    private fun mainPageAtItsTop(vm: HubViewModel) {
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+    private fun mainPageAtItsTop(vm: StationViewModel) {
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
         tabsOn()
         rule.onNodeWithText("z2").assertIsDisplayed()
     }
 
     /** Down the main page, its first row gone off the top (on a short screen), and in through Logs and the row inside. */
-    private fun intoTheConnectionLogByTheRows(vm: HubViewModel) {
+    private fun intoTheConnectionLogByTheRows(vm: StationViewModel) {
         settingsTab()
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 420.dp.toPx() }) }
         rule.waitForIdle()
@@ -274,7 +274,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.connlog_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.connlog_title)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf(Route.Home, Route.LogSettings, Route.ConnectionLog), vm.nav.stack.toList())
+        assertEquals(listOf(Screen.Front, Screen.LogSettings, Screen.DialLog), vm.nav.screens.toList())
     }
 
     @Test fun everySettingsPageHasTheTabsWithSettingsSelectedHoweverDeep() {
@@ -283,15 +283,15 @@ class SettingsNavigationTest {
         settingsTab()
         val claude = "claude"
         for (r in listOf(
-            Route.ServerSettings(Core.activeId!!), Route.Providers, Route.ProviderEdit(null, "self_hosted"), Route.AgentSettings(claude),
-            Route.McpServers(claude), Route.McpServerPage(claude, "m", "user", null), Route.McpEdit(claude, null, null, null),
-            Route.Plugins(claude), Route.PluginPage(claude, "p@m", "user", null, true), Route.PluginBrowse(claude, null),
-            Route.Skills(claude), Route.AgentEnv(claude), Route.AgentRaw(claude),
-            Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings, Route.TypingVoiceSettings, Route.LogSettings, Route.ConnectionLog, Route.Tips,
-            Route.Web("about:blank", "Checklist"),
+            Screen.ServerSettings(Kernel.activeId!!), Screen.Backends, Screen.BackendEdit(null, "self_hosted"), Screen.AgentSettings(claude),
+            Screen.McpServers(claude), Screen.McpServerPage(claude, "m", "user", null), Screen.McpEdit(claude, null, null, null),
+            Screen.Plugins(claude), Screen.PluginPage(claude, "p@m", "user", null, true), Screen.PluginBrowse(claude, null),
+            Screen.Skills(claude), Screen.AgentEnv(claude), Screen.AgentRaw(claude),
+            Screen.NotificationSettings, Screen.TopBarSettings, Screen.CardSwipeSettings, Screen.TypingVoiceSettings, Screen.LogSettings, Screen.DialLog, Screen.Tips,
+            Screen.Page("about:blank", "Checklist"),
         )) {
             push(vm, r)
-            assertEquals(r, vm.nav.top)
+            assertEquals(r, vm.nav.current)
             tabsOn()
         }
     }
@@ -299,11 +299,11 @@ class SettingsNavigationTest {
     @Test fun aSessionsChatHasNoTabsNorDoesAPageOpenedOverIt() {
         pair("z2", sessions = listOf(session("s1")))
         val vm = show()
-        push(vm, Route.Session("s1"))
-        assertEquals(Route.Session("s1"), vm.nav.top)
+        push(vm, Screen.Chat("s1"))
+        assertEquals(Screen.Chat("s1"), vm.nav.current)
         tab(R.string.settings).assertDoesNotExist()
-        push(vm, Route.Providers)
-        assertEquals(Route.Providers, vm.nav.top)
+        push(vm, Screen.Backends)
+        assertEquals(Screen.Backends, vm.nav.current)
         tab(R.string.settings).assertDoesNotExist()
     }
 
@@ -323,7 +323,7 @@ class SettingsNavigationTest {
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         tap(R.string.history)
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
         tab(R.string.history).assertIsSelected()
         tap(R.string.settings)
         mainPageAtItsTop(vm)
@@ -335,10 +335,10 @@ class SettingsNavigationTest {
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         systemBack()
-        assertEquals(listOf(Route.Home, Route.LogSettings), vm.nav.stack.toList())
+        assertEquals(listOf(Screen.Front, Screen.LogSettings), vm.nav.screens.toList())
         tabsOn()
         systemBack()
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
         // Where it was: down the main page, the row it opened still in view.
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
@@ -350,19 +350,19 @@ class SettingsNavigationTest {
     @Test fun jumpsLandInsideTheServersPageWithTheTabs() {
         pair("z2")
         val vm = show()
-        push(vm, Route.ConnectionLog)
-        vm.nav.reset()
-        SettingsJump.show(SettingsJump.FILES, Core.activeId)
+        push(vm, Screen.DialLog)
+        vm.nav.home()
+        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Route.ServerSettings(Core.activeId!!), vm.nav.top)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
         tabsOn()
         // A failed server update's banner: from one page of Settings to the server's own card.
-        push(vm, Route.Providers)
-        vm.nav.reset()
-        SettingsJump.show(SettingsJump.SERVER, Core.activeId)
+        push(vm, Screen.Backends)
+        vm.nav.home()
+        SettingsLink.show(SettingsLink.SERVER, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(listOf(Route.Home, Route.ServerSettings(Core.activeId!!)), vm.nav.stack.toList())
+        assertEquals(listOf(Screen.Front, Screen.ServerSettings(Kernel.activeId!!)), vm.nav.screens.toList())
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         tabsOn()
     }
@@ -370,14 +370,14 @@ class SettingsNavigationTest {
     @Config(qualifiers = "+h480dp")
     @Test fun aRecreatedPageKeepsTheTabsAndTheirTap() {
         pair("z2")
-        val vm = HubViewModel(AndroidCore.app)
+        val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
         recreated.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
         rule.waitForIdle()
         intoTheConnectionLogByTheRows(vm)
         recreated.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        assertEquals(Route.ConnectionLog, vm.nav.top)
+        assertEquals(Screen.DialLog, vm.nav.current)
         tabsOn()
         tap(R.string.settings)
         mainPageAtItsTop(vm)
@@ -397,30 +397,30 @@ class SettingsNavigationTest {
         rawFile(pair("z2"))
         val vm = show()
         settingsTab()
-        push(vm, Route.AgentRaw("claude"))
+        push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         // Nothing typed: straight there.
         tap(R.string.settings)
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
 
-        push(vm, Route.AgentRaw("claude"))
+        push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         rule.onNode(hasContentDescription("line 1")).performTextReplacement("{ \"typed\": 1,")
         rule.waitForIdle()
         for (other in listOf(R.string.settings, R.string.history)) {
             tap(other)
-            assertEquals(Route.AgentRaw("claude"), vm.nav.top)
+            assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
             rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
             rule.onNodeWithText(str(R.string.cancel)).performClick()
             rule.waitForIdle()
             // Staying keeps what's typed.
-            assertEquals(Route.AgentRaw("claude"), vm.nav.top)
+            assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
             rule.onNodeWithText("typed", substring = true).assertExists()
         }
         tap(R.string.history)
         rule.onNodeWithText(str(R.string.raw_discard_action)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
         tab(R.string.history).assertIsSelected()
     }
 
@@ -428,7 +428,7 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         settingsTab()
-        val form = Route.ProviderEdit(null, "self_hosted")
+        val form = Screen.BackendEdit(null, "self_hosted")
         push(vm, form)
         rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("typed name")
         rule.waitForIdle()
@@ -445,7 +445,7 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         settingsTab()
-        push(vm, Route.TopBarSettings)
+        push(vm, Screen.TopBarSettings)
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
         val last = rule.onNodeWithText(str(R.string.st_top_bar_model_week)).assertIsDisplayed().getBoundsInRoot()
@@ -459,28 +459,28 @@ class SettingsNavigationTest {
         rawFile(pair("z2"))
         val vm = show()
         settingsTab()
-        push(vm, Route.AgentRaw("claude"))
+        push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         // Nothing typed: straight back.
         systemBack()
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
 
-        push(vm, Route.AgentRaw("claude"))
+        push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         rule.onNode(hasContentDescription("line 1")).performTextReplacement("{ \"typed\": 1,")
         rule.waitForIdle()
         systemBack()
-        assertEquals(Route.AgentRaw("claude"), vm.nav.top)
+        assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
         rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.cancel)).performClick()
         rule.waitForIdle()
         // Staying keeps what's typed.
-        assertEquals(Route.AgentRaw("claude"), vm.nav.top)
+        assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
         rule.onNodeWithText("typed", substring = true).assertExists()
         systemBack()
         rule.onNodeWithText(str(R.string.raw_discard_action)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
     }
 
     /** The keyboard, [height] tall, as the system tells the window (which doesn't resize: enableEdgeToEdge). */
@@ -502,7 +502,7 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         settingsTab()
-        push(vm, Route.ProviderEdit(null, "self_hosted"))
+        push(vm, Screen.BackendEdit(null, "self_hosted"))
         val up = 280.dp
         val page = rule.onRoot().getBoundsInRoot().bottom
         val bar = tab(R.string.settings).getBoundsInRoot()

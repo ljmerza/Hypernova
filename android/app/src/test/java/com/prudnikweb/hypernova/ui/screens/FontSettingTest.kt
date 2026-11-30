@@ -17,9 +17,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.CommandRun
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.ShortcutCall
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
@@ -181,7 +181,7 @@ class FontSettingTest {
                 Small {
                     Box(Modifier.fillMaxSize()) {
                         AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                        HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                        HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                     }
                 }
             }
@@ -205,17 +205,17 @@ class FontSettingTest {
             |Shall I run the tests?
         """.trimMargin()
         val items = listOf(
-            Item.User("u1", "The parser drops blank lines at the end of a file. Can you fix it?"),
-            Item.Tool("t1", "Read", "src/parser.ts", path = "/home/me/app/src/parser.ts"),
-            Item.Tool("t2", "Bash", "npm test -- --grep 'blank lines'"),
-            Item.Assistant("a1", reply),
-            Item.User("u2", "/effort high", command = CommandRun("effort", "high", "local")),
-            Item.User("u3", "!git status --short", command = CommandRun("!", "git status --short", "bash")),
+            Post.Mine("u1", "The parser drops blank lines at the end of a file. Can you fix it?"),
+            Post.Call("t1", "Read", "src/parser.ts", location = "/home/me/app/src/parser.ts"),
+            Post.Call("t2", "Bash", "npm test -- --grep 'blank lines'"),
+            Post.Reply("a1", reply),
+            Post.Mine("u2", "/effort high", invocation = ShortcutCall("effort", "high", "local")),
+            Post.Mine("u3", "!git status --short", invocation = ShortcutCall("!", "git status --short", "bash")),
         )
-        val hub = FakeHub(transcripts = mapOf(Samples.ZETA to items))
-        val usage = SessionUsage(
-            model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
-            input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+        val hub = DemoStation(transcripts = mapOf(Samples.ZETA to items))
+        val usage = ChatSpend(
+            llm = "claude-opus-5-5", modelCaption = "Opus 5.5", windowUsed = 84_000, windowSize = 200_000, windowPercent = 42, windowExact = true,
+            promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
         )
         rule.setContent {
             Harness(spy) {

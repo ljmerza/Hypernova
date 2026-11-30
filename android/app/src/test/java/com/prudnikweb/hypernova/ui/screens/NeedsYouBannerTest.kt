@@ -18,10 +18,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.NeedsYouSummary
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Question
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Inquiry
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.ui.components.NoticeHost
 import com.prudnikweb.hypernova.ui.needsYouAsk
 import org.junit.Assert.assertEquals
@@ -47,9 +47,9 @@ import org.robolectric.annotation.Config
 class NeedsYouBannerTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
-    private val opened = mutableListOf<Notice>()
-    private var notice by mutableStateOf<Notice?>(null)
-    private var hubNow by mutableStateOf<FakeHub?>(null)
+    private val opened = mutableListOf<Alert>()
+    private var notice by mutableStateOf<Alert?>(null)
+    private var hubNow by mutableStateOf<DemoStation?>(null)
 
     private companion object {
         const val SMALL = 0.85f
@@ -67,24 +67,24 @@ class NeedsYouBannerTest {
         resetPrefs()
     }
 
-    private fun hub(vararg asks: WApproval) = FakeHub(
-        sessions = listOf(Samples.session(SID, "Nebrio", SessionState.NeedsYou, 1)),
+    private fun hub(vararg asks: PermitRecord) = DemoStation(
+        sessions = listOf(Samples.session(SID, "Nebrio", ChatState.YourTurn, 1)),
         approvals = mapOf(SID to asks.toList()),
     )
 
     private fun question() = Samples.bashAsk("ap-q", SID, "x").copy(
-        kind = "inquiry", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme should the release use?",
-        input = emptyMap(), alwaysRules = emptyList(),
-        questions = listOf(Question("Which version scheme should the release use?", "Version", false, listOf(Question.Option("Semver", null), Question.Option("CalVer", null)))),
+        category = "inquiry", function = "AskUserQuestion", gist = "AskUserQuestion: Which version scheme should the release use?",
+        toolArgs = emptyMap(), alwaysRules = emptyList(),
+        inquiries = listOf(Inquiry("Which version scheme should the release use?", "Version", false, listOf(Inquiry.Choice("Semver", null), Inquiry.Choice("CalVer", null)))),
     )
 
     private fun plan() = Samples.bashAsk("ap-p", SID, "x").copy(
-        kind = "proposal", toolName = "ExitPlanMode", summary = "ExitPlanMode", input = emptyMap(), alwaysRules = emptyList(),
-        plan = "## Move the banner to two lines\n\n1. Build the summary.\n2. Draw it.",
+        category = "proposal", function = "ExitPlanMode", gist = "ExitPlanMode", toolArgs = emptyMap(), alwaysRules = emptyList(),
+        proposal = "## Move the banner to two lines\n\n1. Build the summary.\n2. Draw it.",
     )
 
     /** The banner as App.kt places it: the notice, its ask from the hub, Open and put away as the root does. */
-    private fun show(hub: FakeHub, n: Notice) {
+    private fun show(hub: DemoStation, n: Alert) {
         hubNow = hub
         notice = n
         rule.setContent {
@@ -103,7 +103,7 @@ class NeedsYouBannerTest {
         rule.waitForIdle()
     }
 
-    private fun approvalNotice(a: WApproval) = Notice("a:${a.id}", Notice.Kind.Approval, SID, "Nebrio", a.summary)
+    private fun approvalNotice(a: PermitRecord) = Alert("a:${a.ref}", Alert.Sort.Permit, SID, "Nebrio", a.gist)
 
     private fun button(word: String) = rule.onNode(hasText(word) and hasClickAction())
     private fun noButton(word: String) = rule.onAllNodes(hasText(word)).assertCountEquals(0)
@@ -178,7 +178,7 @@ class NeedsYouBannerTest {
         button(str(R.string.deny)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Deny)"), h.calls.filter { it.startsWith("answerApproval") })
-        assertEquals("still shown", "a:ap-test", notice?.id)
+        assertEquals("still shown", "a:ap-test", notice?.ref)
         button(str(R.string.deny)).assertExists()
         button(str(R.string.allow)).assertExists()
     }
@@ -203,7 +203,7 @@ class NeedsYouBannerTest {
 
     @Test fun aQuestionSaysQuestionAndOnlyOpens() {
         val a = question()
-        show(hub(a), Notice("a:ap-q", Notice.Kind.Question, SID, "Nebrio", a.summary))
+        show(hub(a), Alert("a:ap-q", Alert.Sort.Inquiry, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Question. Which version scheme should the release use?", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
         noButton(str(R.string.allow))
@@ -211,12 +211,12 @@ class NeedsYouBannerTest {
         rule.snap("needs_you_banner_question")
         button(str(R.string.notif_open)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("a:ap-q"), opened.map { it.id })
+        assertEquals(listOf("a:ap-q"), opened.map { it.ref })
     }
 
     @Test fun aPlanSaysPlanAndOnlyOpens() {
         val a = plan()
-        show(hub(a), Notice("a:ap-p", Notice.Kind.Plan, SID, "Nebrio", a.summary))
+        show(hub(a), Alert("a:ap-p", Alert.Sort.Proposal, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Plan. Move the banner to two lines", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
         noButton(str(R.string.allow))
@@ -225,7 +225,7 @@ class NeedsYouBannerTest {
     }
 
     @Test fun anAskAnsweredElsewhereKeepsOnlyOpenAndItsWordsMasked() {
-        val n = Notice("a:ap-gone", Notice.Kind.Approval, SID, "Nebrio", "Bash: curl -u admin:hunter2 https://example.test/deploy")
+        val n = Alert("a:ap-gone", Alert.Sort.Permit, SID, "Nebrio", "Bash: curl -u admin:hunter2 https://example.test/deploy")
         show(hub(), n)
         val sentence = saidText("Needs you · Nebrio. ")
         assertFalse(sentence.contains("hunter2"))
@@ -235,7 +235,7 @@ class NeedsYouBannerTest {
     }
 
     @Test fun anotherKindOfNoticeIsTheBannerAsBefore() {
-        show(hub(), Notice("Finished:$SID:1", Notice.Kind.Finished, SID, "Nebrio", "Done. Want me to commit?"))
+        show(hub(), Alert("Finished:$SID:1", Alert.Sort.Done, SID, "Nebrio", "Done. Want me to commit?"))
         rule.onNode(hasText("Done. Want me to commit?")).assertExists()
         noButton(str(R.string.notif_open))
         rule.onAllNodes(hasContentDescription("Needs you", substring = true)).assertCountEquals(0)

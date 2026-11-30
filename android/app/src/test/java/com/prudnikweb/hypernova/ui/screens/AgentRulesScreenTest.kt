@@ -126,9 +126,9 @@ class AgentRulesScreenTest {
         rule.waitForIdle()
         tap(str(R.string.pr_save))
         val asked = spy.confirms.single()
-        assertEquals("Claude Code will do what that covers without asking.", asked.body)
-        assertEquals(str(R.string.pr_confirm_action), asked.action)
-        asked.onConfirm()
+        assertEquals("Claude Code will do what that covers without asking.", asked.mainText)
+        assertEquals(str(R.string.pr_confirm_action), asked.intent)
+        asked.onYes()
         rule.waitForIdle()
         assertTrue(puts().last().getBoolean("userSure"))
     }
@@ -213,8 +213,8 @@ class AgentRulesScreenTest {
         }
         open()
         tap(str(R.string.pr_undo))
-        assertEquals("Putting this back lets more through: Edit goes on Allow.", spy.confirms.single().body)
-        spy.confirms.single().onConfirm()
+        assertEquals("Putting this back lets more through: Edit goes on Allow.", spy.confirms.single().mainText)
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         val sent = hub.calls.last { it.first == "POST" }.third!!
         assertEquals("h1", sent.getString("expected"))
@@ -225,7 +225,7 @@ class AgentRulesScreenTest {
     @Test fun aLinkIsShownAndOffersNothingToChange() {
         hub.on("GET /api/engines/rule-lists", RULES.replace(""""whyNot":null""", """"whyNot":"jump"""").replace(""""digest":"h1"""", """"digest":null"""))
         open()
-        seen(str(R.string.as_why_link, hub.mac.name))
+        seen(str(R.string.as_why_link, hub.computer.name))
         seen("Bash(npm run test:*)")
         gone(str(R.string.pr_add))
         tap("Bash(npm run test:*)")

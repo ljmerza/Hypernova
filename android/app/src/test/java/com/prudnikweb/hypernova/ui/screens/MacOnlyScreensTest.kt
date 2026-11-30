@@ -12,9 +12,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.ServerDebug
 import com.prudnikweb.hypernova.data.ServerUpdate
 import com.prudnikweb.hypernova.ui.settings.AutoUpdateRow
@@ -30,17 +30,17 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** [FakeHub] with the server's own settings answered and recorded: the auto-update switch, Open on the Mac. */
-class ServerHub(val base: FakeHub = FakeHub()) : Hub by base {
+/** [DemoStation] with the server's own settings answered and recorded: the auto-update switch, Open on the Mac. */
+class ServerHub(val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
     var refusal: String? = null
     private fun <T> answer(call: String, ok: T): Result<T> {
         calls += call
-        return refusal?.let { Result.failure(HubException(it)) } ?: Result.success(ok)
+        return refusal?.let { Result.failure(StationException(it)) } ?: Result.success(ok)
     }
     override suspend fun setAutoUpdate(on: Boolean): Result<Unit> = answer("setAutoUpdate($on)", Unit)
     override suspend fun setServerDebug(on: Boolean): Result<Unit> = answer("setServerDebug($on)", Unit)
-    override suspend fun openOnMac(sessionId: String): Result<Pair<String, Boolean>> = answer("openOnMac($sessionId)", "iTerm" to false)
+    override suspend fun openOnComputer(sessionId: String): Result<Pair<String, Boolean>> = answer("openOnMac($sessionId)", "iTerm" to false)
 }
 
 /**
@@ -58,14 +58,14 @@ class MacOnlyScreensTest {
     // ─── Open on the Mac, in the terminal's top bar ───
 
     private fun terminal(platform: String, unavailable: Map<String, String>): ServerHub {
-        val hub = ServerHub(FakeHub(mac = Samples.mac().copy(platform = platform, unavailable = unavailable)))
+        val hub = ServerHub(DemoStation(mac = Samples.mac().copy(os = platform, missingFeatures = unavailable)))
         rule.setContent { Harness(spy) { TerminalScreen(hub, Samples.DEPLOY, onBack = {}) } }
         rule.waitForIdle()
         return hub
     }
 
     @Test fun aMacsTerminalOpensInAWindowThere() {
-        val hub = terminal(Mac.DARWIN, emptyMap())
+        val hub = terminal(Computer.DARWIN, emptyMap())
         rule.onNode(hasContentDescription(str(R.string.open_on_mac))).performClick()
         rule.waitForIdle()
         assertEquals(listOf("openOnMac(${Samples.DEPLOY})"), hub.calls)
@@ -73,7 +73,7 @@ class MacOnlyScreensTest {
     }
 
     @Test fun aLinuxServerHasNoWindowToOpen() {
-        terminal(Mac.LINUX, mapOf(Mac.FEATURE_OPEN_WINDOW to "This server has no screen to open a window on."))
+        terminal(Computer.LINUX, mapOf(Computer.FEATURE_RAISE_WINDOW to "This server has no screen to open a window on."))
         rule.onNode(hasContentDescription(str(R.string.open_on_mac))).assertDoesNotExist()
     }
 
@@ -81,7 +81,7 @@ class MacOnlyScreensTest {
 
     private fun isSwitch() = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
 
-    private fun autoUpdate(hub: Hub, u: ServerUpdate) {
+    private fun autoUpdate(hub: Station, u: ServerUpdate) {
         rule.setContent { Harness(spy) { Column(Modifier.padding(16.dp)) { AutoUpdateRow(hub, u) } } }
         rule.waitForIdle()
     }

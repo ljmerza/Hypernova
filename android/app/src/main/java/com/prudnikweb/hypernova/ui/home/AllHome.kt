@@ -1,12 +1,12 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.data.HomeSearch
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.onHome
 
@@ -21,9 +21,9 @@ import com.prudnikweb.hypernova.data.onHome
 class ServerPart<H>(
     val id: String,
     val name: String,
-    val state: LinkState,
+    val state: ReachState,
     val hub: H,
-    val sessions: List<Session>,
+    val sessions: List<Chat>,
     val hits: TextHits? = null,
 )
 
@@ -36,24 +36,24 @@ class HomeCard<H>(
     val server: String?,
     val name: String?,
     val hub: H,
-    val session: Session,
+    val session: Chat,
     val live: Boolean = true,
 ) {
     /** The list's key: the session's id on one computer, the computer's and the session's with several (ids may repeat across computers). */
-    val key: String get() = AllHome.key(server, session.id)
+    val key: String get() = AllHome.key(server, session.ref)
     /** Its computer isn't linked: the tag says offline, the card is dimmed and only opens. */
     val offline: Boolean get() = server != null && !live
 }
 
 /** A row of the New session server picker: [enabled] only while it's linked (folders and models come from it). */
-data class ServerPick(val id: String, val name: String, val state: LinkState, val enabled: Boolean, val problem: Problem? = null)
+data class ServerPick(val id: String, val name: String, val state: ReachState, val enabled: Boolean, val problem: Issue? = null)
 
 object AllHome {
     /**
      * What Home lists of a computer's sessions: what's alive, and what a restart of the Mac ended
      * lately; a conversation that switched agents as its newest session.
      */
-    fun homeSessions(sessions: List<Session>): List<Session> =
+    fun homeSessions(sessions: List<Chat>): List<Chat> =
         sessions.filter { it.onHome }
 
     fun key(server: String?, id: String): String = if (server == null) id else "$server:$id"
@@ -63,7 +63,7 @@ object AllHome {
      * [query] finds among them with its own full-text hits ([HomeSearch], each computer's on its
      * own). In the order paired; [homeGroupsOf] sorts them.
      */
-    fun <H> cards(parts: List<ServerPart<H>>, query: String = "", narrow: (List<Session>) -> List<Session> = { it }): List<HomeCard<H>> =
+    fun <H> cards(parts: List<ServerPart<H>>, query: String = "", narrow: (List<Chat>) -> List<Chat> = { it }): List<HomeCard<H>> =
         parts.flatMap { p ->
             val mine = narrow(homeSessions(p.sessions))
             val found = if (query.isBlank()) mine else HomeSearch.find(mine, query, p.hits)
@@ -82,9 +82,9 @@ object AllHome {
     fun <H> cardOf(cards: List<HomeCard<H>>, key: String): HomeCard<H>? = cards.firstOrNull { it.key == key }
 
     /** How many of [cards] need the owner. */
-    fun <H> needsYou(cards: List<HomeCard<H>>): Int = cards.count { it.session.state == SessionState.NeedsYou }
+    fun <H> needsYou(cards: List<HomeCard<H>>): Int = cards.count { it.session.condition == ChatState.YourTurn }
 
     /** The New session picker's rows: every paired computer in the switcher's order, only a linked one to pick. */
     fun picks(servers: List<ServerStatus>): List<ServerPick> =
-        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == LinkState.Connected, problem = it.problem) }
+        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == ReachState.Open, problem = it.problem) }
 }

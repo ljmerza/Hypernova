@@ -5,10 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.LoginExpiry
 import com.prudnikweb.hypernova.data.ReadState
-import com.prudnikweb.hypernova.ui.components.AttentionAction
+import com.prudnikweb.hypernova.ui.components.CalloutAction
 import com.prudnikweb.hypernova.ui.components.AttentionCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -47,7 +47,7 @@ internal fun loginExpiryTitle(context: Context, server: String, ends: LoginExpir
 }
 
 /** The notice's key in the list and for its dismissal: one per server. */
-internal fun loginExpiryCard(hub: Hub): String = "login-expiry:${ReadState.server(hub) ?: hub.mac.name}"
+internal fun loginExpiryCard(hub: Station): String = "login-expiry:${ReadState.server(hub) ?: hub.computer.name}"
 
 /**
  * Home's quiet notice that a server's Claude sign-in ends soon (docs/DECISIONS.md, "When the Claude sign-in ends"):
@@ -55,8 +55,8 @@ internal fun loginExpiryCard(hub: Hub): String = "login-expiry:${ReadState.serve
  * ([onSignIn]); a swipe puts it away until the next day. Past the end, the signed-out card speaks instead.
  */
 @Composable
-internal fun LoginExpiryNotice(hub: Hub, now: Long, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
-    val a = hub.account
+internal fun LoginExpiryNotice(hub: Station, now: Long, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
+    val a = hub.identity
     val tone = LoginExpiry.notice(a, now) ?: return
     val at = LoginExpiry.earliest(a) ?: return
     val context = LocalContext.current
@@ -65,9 +65,9 @@ internal fun LoginExpiryNotice(hub: Hub, now: Long, onSignIn: () -> Unit, modifi
         state = LoginExpiry.attention(at, tone, phoneDay(now)),
         tone = if (tone == LoginExpiry.Tone.Amber) HN.amber else HN.accentDim,
         glyph = Glyph.Person,
-        title = loginExpiryTitle(context, hub.mac.name, LoginExpiry.ends(at, now)),
+        title = loginExpiryTitle(context, hub.computer.name, LoginExpiry.ends(at, now)),
         line = context.getString(R.string.login_expiry_body),
-        action = AttentionAction(context.getString(R.string.account_sign_in_again), onSignIn),
+        action = CalloutAction(context.getString(R.string.account_sign_in_again), onSignIn),
         modifier = modifier,
     )
 }

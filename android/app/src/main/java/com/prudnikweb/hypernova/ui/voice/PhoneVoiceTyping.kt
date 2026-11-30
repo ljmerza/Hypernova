@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.VoiceTyping
 import com.prudnikweb.hypernova.ui.VoiceTypingBox
 import com.prudnikweb.hypernova.ui.theme.Motion
@@ -23,7 +23,7 @@ import com.prudnikweb.hypernova.ui.theme.Motion
  */
 object PhoneVoiceTyping : VoiceTyping {
     @Composable
-    override fun rememberBox(hub: Hub, text: () -> String, setText: (String) -> Unit): VoiceTypingBox {
+    override fun rememberBox(hub: Station, text: () -> String, setText: (String) -> Unit): VoiceTypingBox {
         val box = rememberVoiceBox(hub, text, setText)
         return remember(box) { PhoneVoiceBox(box) }
     }

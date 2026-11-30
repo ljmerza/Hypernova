@@ -6,11 +6,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.ConnEntry
-import com.prudnikweb.hypernova.data.ConnKind
-import com.prudnikweb.hypernova.data.ConnLog
-import com.prudnikweb.hypernova.data.ConnResult
-import com.prudnikweb.hypernova.data.RouteKind
+import com.prudnikweb.hypernova.data.DialEntry
+import com.prudnikweb.hypernova.data.DialKind
+import com.prudnikweb.hypernova.data.DialLog
+import com.prudnikweb.hypernova.data.DialResult
+import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,15 +33,15 @@ class ConnectionLogScreenTest {
 
     @Before fun setUp() {
         resetPrefs()
-        ConnLog.clear()
+        DialLog.clear()
     }
 
     /** A round two and a half minutes ago: every line says "2m" however slowly the test runs. */
     private fun round(t0: Long) {
-        ConnLog.add(ConnEntry(t0 - 150_000, ConnKind.Network, ConnResult.Info, null, null, "start: Wi-Fi, same subnet as the Mac", null))
-        ConnLog.add(ConnEntry(t0 - 149_800, ConnKind.Probe, ConnResult.Ok, RouteKind.Local, "192.168.1.20:47323", null, 42))
-        ConnLog.add(ConnEntry(t0 - 149_700, ConnKind.Probe, ConnResult.Timeout, RouteKind.Remote, "10.0.2.2:47321", "the base URL as it is: no answer in 4s", 4_000))
-        ConnLog.add(ConnEntry(t0 - 149_600, ConnKind.Route, ConnResult.Ok, RouteKind.Local, "192.168.1.20:47323", "Local, in 42 ms", 200))
+        DialLog.put(DialEntry(t0 - 150_000, DialKind.Net, DialResult.Note, null, null, "start: Wi-Fi, same subnet as the Mac", null))
+        DialLog.put(DialEntry(t0 - 149_800, DialKind.Ping, DialResult.Fine, LaneKind.Near, "192.168.1.20:47323", null, 42))
+        DialLog.put(DialEntry(t0 - 149_700, DialKind.Ping, DialResult.TooSlow, LaneKind.Far, "10.0.2.2:47321", "the base URL as it is: no answer in 4s", 4_000))
+        DialLog.put(DialEntry(t0 - 149_600, DialKind.Lane, DialResult.Fine, LaneKind.Near, "192.168.1.20:47323", "Local, in 42 ms", 200))
     }
 
     private fun screen() {

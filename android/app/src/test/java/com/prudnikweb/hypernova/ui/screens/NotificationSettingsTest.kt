@@ -25,17 +25,17 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Confirm
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.AreYouSure
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotificationPrefs
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.NotifyGroup
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
@@ -71,12 +71,12 @@ class NotificationSettingsTest {
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(AndroidCore.app.storage)
+        HostWords.reset(AndroidCore.app.storage)
     }
 
     @After fun tearDown() {
-        Core.setNotifications(NotificationPrefs())
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        Kernel.setNotifications(NotificationPrefs())
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
     }
@@ -86,15 +86,15 @@ class NotificationSettingsTest {
     private fun pair(name: String): String {
         val d = FakeDaemon(name).also(daemons::add)
         d.snapshot = snapshot(name)
-        Core.paired(Pairing(d.base, "tok-$name", name, "m-$name", "dev-$name"))
-        return Core.activeId!!
+        Kernel.enrolled(Enrolment(d.base, "tok-$name", name, "m-$name", "dev-$name"))
+        return Kernel.activeId!!
     }
 
     private fun linked() {
         val deadline = System.nanoTime() + 10_000_000_000
-        while (Core.allHubs.isEmpty() || !Core.allHubs.all { it.link.state == LinkState.Connected && it.synced }) {
+        while (Kernel.allHubs.isEmpty() || !Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced }) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (System.nanoTime() > deadline) fail("every server linked (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("every server linked (${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -156,20 +156,20 @@ class NotificationSettingsTest {
         click(str(R.string.nc_which))
         flip(str(R.string.nc_answers))
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.nc_ask_answers), ask.title)
-        assertEquals(str(R.string.nc_ask_body), ask.body)
-        assertTrue(ask.body, ask.body.contains("wait silently"))
-        assertTrue(ask.danger)
-        assertTrue("not yet", prefs().allows(Notice.Kind.Approval))
+        assertEquals(str(R.string.nc_ask_answers), ask.heading)
+        assertEquals(str(R.string.nc_ask_body), ask.mainText)
+        assertTrue(ask.mainText, ask.mainText.contains("wait silently"))
+        assertTrue(ask.risky)
+        assertTrue("not yet", prefs().allows(Alert.Sort.Permit))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOn()
-        ask.onConfirm()
+        ask.onYes()
         rule.waitForIdle()
-        assertFalse(prefs().allows(Notice.Kind.Question))
+        assertFalse(prefs().allows(Alert.Sort.Inquiry))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOff()
         // Back on needs no asking.
         flip(str(R.string.nc_answers))
         assertEquals(1, spy.confirms.size)
-        assertTrue(prefs().allows(Notice.Kind.Plan))
+        assertTrue(prefs().allows(Alert.Sort.Proposal))
     }
 
     @Test fun withNoServerPairedNothingNeedsAskingAbout() {
@@ -177,7 +177,7 @@ class NotificationSettingsTest {
         click(str(R.string.nc_which))
         flip(str(R.string.nc_answers))
         assertTrue(spy.confirms.isEmpty())
-        assertFalse(prefs().allows(Notice.Kind.Approval))
+        assertFalse(prefs().allows(Alert.Sort.Permit))
     }
 
     @Test fun theMasterAsksFirstThenSaysWhatStillShowsAndHidesTheGroups() {
@@ -186,9 +186,9 @@ class NotificationSettingsTest {
         defaults()
         flip(str(R.string.notifications))
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.nc_ask_master), ask.title)
+        assertEquals(str(R.string.nc_ask_master), ask.heading)
         assertTrue(prefs().master)
-        ask.onConfirm()
+        ask.onYes()
         rule.waitForIdle()
         assertFalse(prefs().master)
         rule.onNode(isSwitch(str(R.string.notifications))).assertIsOff()
@@ -206,12 +206,12 @@ class NotificationSettingsTest {
         pair("z2")
         linked()
         rule.setContent {
-            var shown by remember { mutableStateOf<Confirm?>(null) }
+            var shown by remember { mutableStateOf<AreYouSure?>(null) }
             Harness(spy) {
                 CompositionLocalProvider(LocalConfirm provides { shown = it }) {
                     com.prudnikweb.hypernova.ui.components.KitScreen { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { NotificationDefaults() } }
                 }
-                shown?.let { c -> ConfirmDialog(true, c.title, c.body, c.action, c.onConfirm, { shown = null }, danger = c.danger) }
+                shown?.let { c -> ConfirmDialog(true, c.heading, c.mainText, c.intent, c.onYes, { shown = null }, danger = c.risky) }
             }
         }
         rule.waitForIdle()
@@ -229,24 +229,24 @@ class NotificationSettingsTest {
         val z2 = pair("z2")
         pair("shed")
         linked()
-        Core.switchTo(z2)
-        Core.showAll()
-        val vm = HubViewModel(AndroidCore.app)
+        Kernel.switchTo(z2)
+        Kernel.showAll()
+        val vm = StationViewModel(AndroidCore.app)
         rule.setContent { Harness(spy) { SettingsHost(vm) } }
         rule.waitForIdle()
         // One master, on the Notifications page; the permission's ask is there too (Robolectric's phone hasn't granted it).
         click(str(R.string.notifications))
-        assertEquals(Route.NotificationSettings, vm.nav.top)
+        assertEquals(Screen.NotificationSettings, vm.nav.current)
         rule.onNode(isSwitch(str(R.string.notifications))).assertExists()
         rule.onNodeWithText(str(R.string.notif_allow)).performScrollTo().assertExists()
-        vm.nav.reset()
+        vm.nav.home()
         rule.waitForIdle()
         // A server's own page has no notifications row of any kind.
         for (server in listOf("shed", "z2")) {
             click(server)
             rule.onNodeWithText(str(R.string.mac_address)).assertExists()
             rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
-            vm.nav.reset()
+            vm.nav.home()
             rule.waitForIdle()
         }
     }

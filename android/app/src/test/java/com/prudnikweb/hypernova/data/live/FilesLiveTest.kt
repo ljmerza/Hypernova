@@ -2,20 +2,20 @@ package com.prudnikweb.hypernova.data.live
 
 import android.os.Looper
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.FileRefused
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.files.FileTransfer
 import com.prudnikweb.hypernova.data.files.ReadyFile
 import com.prudnikweb.hypernova.data.files.RowLock
 import com.prudnikweb.hypernova.data.files.TransferState
 import com.prudnikweb.hypernova.data.files.TroubleKind
 import com.prudnikweb.hypernova.data.files.troubleOf
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
-import com.prudnikweb.hypernova.data.ChangesRepo
+import com.prudnikweb.hypernova.data.EditsRepo
 import com.prudnikweb.hypernova.data.changes.RowKind
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -61,7 +61,7 @@ class FilesLiveTest {
         val e = l.getJSONArray("listing")
         val shuffled = org.json.JSONArray().put(e.get(3)).put(e.get(1)).put(e.get(0)).put(e.get(2))
         daemon.ok("GET", "/api/listing", l.put("listing", shuffled))
-        val listing = rig.call { rig.hub.files("/home/me/Projects/files demo") }.getOrThrow()
+        val listing = rig.call { rig.hub.documents("/home/me/Projects/files demo") }.getOrThrow()
         assertEquals("/home/me/Projects/files demo", pathOf(daemon.calls("GET", "/api/listing").single()))
         assertEquals("/home/me/Projects/files-demo", listing.path)
         assertEquals(listOf("src", ".env", "notes.txt", "README.md"), listing.rows.map { it.name })
@@ -74,7 +74,7 @@ class FilesLiveTest {
     @Test fun aFolderTheMacWontOpenIsAFileFailureWithItsCodeAndSetting() {
         connect()
         daemon.on("GET", "/api/listing") { refusal(403, "beyond_workspaces", "That folder is outside your projects.") { put("workspacesBase", "/home/me/Projects").put("preference", "openBeyondWorkspaces") } }
-        val f = rig.call { rig.hub.files("/etc") }.exceptionOrNull() as FileRefused
+        val f = rig.call { rig.hub.documents("/etc") }.exceptionOrNull() as FileRefused
         assertEquals("beyond_workspaces", f.refusal.code)
         assertEquals(403, f.refusal.status)
         val p = troubleOf(f)
@@ -83,7 +83,7 @@ class FilesLiveTest {
         assertTrue(p.settingWouldOpen)
         // The server away: a network problem, to try again.
         daemon.down = true
-        val away = troubleOf(rig.call { rig.hub.files("/home/me/Projects") }.exceptionOrNull())
+        val away = troubleOf(rig.call { rig.hub.documents("/home/me/Projects") }.exceptionOrNull())
         assertEquals(TroubleKind.NoConnection, away.kind)
         assertTrue(away.canRetry)
         daemon.down = false
@@ -92,18 +92,18 @@ class FilesLiveTest {
     @Test fun aFileTheServerOnlyShowsSaysSoAndOthersDont() {
         connect()
         daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setHeader("Watch-Only", "1").setBody("# Plan\n") }
-        assertTrue(rig.call { rig.hub.file("/home/me/.codex/plans/handoff.md") }.getOrThrow().viewOnly)
+        assertTrue(rig.call { rig.hub.document("/home/me/.codex/plans/handoff.md") }.getOrThrow().viewOnly)
         daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setBody("# Readme\n") }
-        assertFalse(rig.call { rig.hub.file("/home/me/Projects/files-demo/README.md") }.getOrThrow().viewOnly)
+        assertFalse(rig.call { rig.hub.document("/home/me/Projects/files-demo/README.md") }.getOrThrow().viewOnly)
         // Too large to show, and no download either: the refusal says so.
         daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("byteCount", 30_000_000L).put("upper", 20_971_520L).put("viewOnly", true) } }
-        assertTrue(troubleOf(rig.call { rig.hub.file("/home/me/.codex/plans/huge.md") }.exceptionOrNull()).viewOnly)
+        assertTrue(troubleOf(rig.call { rig.hub.document("/home/me/.codex/plans/huge.md") }.exceptionOrNull()).viewOnly)
     }
 
     @Test fun aFilesBytesComeWithTheirType() {
         connect()
         daemon.on("GET", "/api/document") { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/markdown; charset=utf-8").setBody("# Files demo\n") }
-        val f = rig.call { rig.hub.file("/home/me/Projects/files-demo/README.md") }.getOrThrow()
+        val f = rig.call { rig.hub.document("/home/me/Projects/files-demo/README.md") }.getOrThrow()
         assertEquals("# Files demo\n", String(f.bytes))
         // Its type without the charset (Api.bytes keeps the media type alone).
         assertEquals("text/markdown", f.type)
@@ -112,13 +112,13 @@ class FilesLiveTest {
         assertFalse("viewing isn't a download", r.query.contains("asFile=1"))
         // Too big to view: the sizes come with the refusal.
         daemon.on("GET", "/api/document") { refusal(413, "oversized", "Too big to show.") { put("byteCount", 90_000_000L).put("upper", 32_000_000L) } }
-        val big = troubleOf(rig.call { rig.hub.file("/home/me/Projects/big.bin") }.exceptionOrNull())
+        val big = troubleOf(rig.call { rig.hub.document("/home/me/Projects/big.bin") }.exceptionOrNull())
         assertEquals(TroubleKind.TooBig, big.kind)
         assertEquals(90_000_000L, big.size)
         assertEquals(32_000_000L, big.max)
         // A key file.
         daemon.on("GET", "/api/document") { refusal(403, "private_file", "Keys stay on the server.") }
-        assertEquals(TroubleKind.HoldsSecrets, troubleOf(rig.call { rig.hub.file("/home/me/Projects/files-demo/.env") }.exceptionOrNull()).kind)
+        assertEquals(TroubleKind.HoldsSecrets, troubleOf(rig.call { rig.hub.document("/home/me/Projects/files-demo/.env") }.exceptionOrNull()).kind)
     }
 
     /** Bytes of a file to download: big enough to arrive in pieces. */
@@ -128,7 +128,7 @@ class FilesLiveTest {
 
     private fun job(): FileTransfer {
         dlFolder.apply { deleteRecursively(); mkdirs() }
-        return FileTransfer(rig.scope, "report.pdf", null, dlFolder, { t, r, s, p -> rig.hub.download("/home/me/Projects/report.pdf", t, r, s, p) })
+        return FileTransfer(rig.scope, "report.pdf", null, dlFolder, { t, r, s, p -> rig.hub.fetch("/home/me/Projects/report.pdf", t, r, s, p) })
     }
 
     private fun bytesOnDisk() = File(dlFolder, "report.pdf.part").length()
@@ -231,27 +231,27 @@ class FilesLiveTest {
             mac.snapshot = snapshot("gym", sessions = listOf(session("s1")))
             mac.ok("GET", "/api/chats/s1/git-status", Fixtures.json("rest-changes"))
             mac.ok("GET", "/api/chats/s1/git-status/patch", Fixtures.json("rest-changes-diff"))
-            Core.paired(Pairing(mac.base, "tok-gym", "gym", "m-gym", "dev-1"))
-            untilMain("linked") { Core.live?.link?.state == LinkState.Connected }
+            Kernel.enrolled(Enrolment(mac.base, "tok-gym", "gym", "m-gym", "dev-1"))
+            untilMain("linked") { Kernel.running?.reach?.condition == ReachState.Open }
 
-            val c = runBlocking { ChangesRepo.load("s1") }.getOrThrow()
+            val c = runBlocking { EditsRepo.fetch("s1") }.getOrThrow()
             assertTrue(c.justThisSession)
             assertEquals(listOf("parser.ts"), c.files.map { it.path })
             assertEquals("", mac.calls("GET", "/api/chats/s1/git-status").last().query)
             assertEquals("Bearer tok-gym", mac.calls("GET", "/api/chats/s1/git-status").last().auth)
-            runBlocking { ChangesRepo.load("s1", all = true) }
+            runBlocking { EditsRepo.fetch("s1", all = true) }
             assertEquals("everything=1", mac.calls("GET", "/api/chats/s1/git-status").last().query)
 
-            val d = runBlocking { ChangesRepo.diff("s1", "src/a b.ts") }.getOrThrow()
+            val d = runBlocking { EditsRepo.patch("s1", "src/a b.ts") }.getOrThrow()
             assertEquals("src/a b.ts", pathOf(mac.calls("GET", "/api/chats/s1/git-status/patch").single()))
             assertEquals(listOf(RowKind.Section, RowKind.Removed, RowKind.Added), d.rows.map { it.kind })
             assertEquals(1, d.rows[2].newNumber)
 
             // Refused: the Mac's words.
             mac.on("GET", "/api/chats/s1/git-status") { refusal(404, "chat_missing", "That session is gone.") }
-            assertEquals("That session is gone.", runBlocking { ChangesRepo.load("s1") }.exceptionOrNull()!!.message)
+            assertEquals("That session is gone.", runBlocking { EditsRepo.fetch("s1") }.exceptionOrNull()!!.message)
         } finally {
-            for (s in Core.servers.toList()) Core.forget(s.id)
+            for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
             mac.close()
         }

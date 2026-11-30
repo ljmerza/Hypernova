@@ -16,8 +16,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Account
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.home.SignInPanel
 import com.prudnikweb.hypernova.ui.home.SignInSheet
 import org.junit.Assert.assertEquals
@@ -31,17 +31,17 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** A hub whose account a test sets, and whose sign-in calls land in [calls]. */
-private class AccountHub(private val base: FakeHub = FakeHub()) : Hub by base {
-    var acct by mutableStateOf(Account(state = Account.LOGGED_OUT, reason = "signed_out"))
+private class AccountHub(private val base: DemoStation = DemoStation()) : Station by base {
+    var acct by mutableStateOf(Identity(condition = Identity.SIGNED_OUT, cause = "signed_out"))
     val calls = mutableListOf<String>()
-    override val account: Account get() = acct
-    override suspend fun checkAccount(): Result<Unit> { calls += "checkAccount"; return Result.success(Unit) }
-    override val mac get() = base.mac.copy(unavailable = unavailable)
+    override val identity: Identity get() = acct
+    override suspend fun checkIdentity(): Result<Unit> { calls += "checkAccount"; return Result.success(Unit) }
+    override val computer get() = base.computer.copy(missingFeatures = unavailable)
     var unavailable by mutableStateOf<Map<String, String>>(emptyMap())
-    override suspend fun signIn(onMac: Boolean, console: Boolean, again: Boolean): Result<Unit> { calls += "signIn(onMac=$onMac, console=$console, again=$again)"; return Result.success(Unit) }
+    override suspend fun logIn(onMac: Boolean, console: Boolean, again: Boolean): Result<Unit> { calls += "signIn(onMac=$onMac, console=$console, again=$again)"; return Result.success(Unit) }
     var codeAnswer: Result<Unit> = Result.success(Unit)
-    override suspend fun sendSignInCode(code: String): Result<Unit> { calls += "sendSignInCode($code)"; return codeAnswer }
-    override suspend fun cancelSignIn(): Result<Unit> { calls += "cancelSignIn"; return Result.success(Unit) }
+    override suspend fun sendLogInCode(code: String): Result<Unit> { calls += "sendSignInCode($code)"; return codeAnswer }
+    override suspend fun abandonLogIn(): Result<Unit> { calls += "cancelSignIn"; return Result.success(Unit) }
 }
 
 /**
@@ -64,7 +64,7 @@ class SignInPanelTest {
     }
 
     private fun login(state: String, url: String? = null, onMac: Boolean = false, error: String? = null) {
-        hub.acct = hub.acct.copy(login = Account.Login(state, url, onMac, error))
+        hub.acct = hub.acct.copy(signinFlow = Identity.Signin(state, url, onMac, error))
         rule.waitForIdle()
     }
 
@@ -103,14 +103,14 @@ class SignInPanelTest {
     }
 
     @Test fun aLinuxServerHasNoWindowToSignInIn() {
-        hub.unavailable = mapOf(com.prudnikweb.hypernova.data.Mac.FEATURE_OPEN_WINDOW to "This server has no screen.")
+        hub.unavailable = mapOf(com.prudnikweb.hypernova.data.Computer.FEATURE_RAISE_WINDOW to "This server has no screen.")
         show()
         rule.onNodeWithText(str(R.string.account_sign_in)).assertExists()
         rule.onNodeWithText(str(R.string.account_sign_in_mac)).assertDoesNotExist()
     }
 
     @Test fun signedInAlreadySigningInAgainSaysSoToTheServer() {
-        hub.acct = Account(state = Account.OK)
+        hub.acct = Identity(condition = Identity.FINE)
         rule.setContent { Harness(spy) { SignInPanel(hub, "z2", Modifier.padding(16.dp), choosing = true) } }
         rule.waitForIdle()
         click(str(R.string.signin_console))
@@ -122,7 +122,7 @@ class SignInPanelTest {
         var closed = 0
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = { closed++ }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.signin_replaces, hub.mac.name)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.signin_replaces, hub.computer.name)).assertDoesNotExist()
         click(str(R.string.signin_console))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("signIn(onMac=false, console=true, again=false)"), hub.calls)
@@ -131,18 +131,18 @@ class SignInPanelTest {
         codeField.assertExists()
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertDoesNotExist()
         assertEquals(0, closed)
-        hub.acct = hub.acct.copy(state = Account.OK, login = null)
+        hub.acct = hub.acct.copy(condition = Identity.FINE, signinFlow = null)
         rule.waitForIdle()
         assertEquals(1, closed)
         assertEquals(listOf(str(R.string.signin_done)), spy.toasts)
     }
 
     @Test fun theSheetSaysWhatSigningInAgainDoesAndCancelClosesItQuietly() {
-        hub.acct = Account(state = Account.OK)
+        hub.acct = Identity(condition = Identity.FINE)
         var closed = 0
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = { closed++ }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.signin_replaces, hub.mac.name)).assertExists()
+        rule.onNodeWithText(str(R.string.signin_replaces, hub.computer.name)).assertExists()
         click(str(R.string.cancel))
         assertEquals(1, closed)
         assertTrue(spy.toasts.isEmpty())
@@ -168,7 +168,7 @@ class SignInPanelTest {
         login("code_awaited", url = page)
         click(str(R.string.cancel))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
-        hub.acct = hub.acct.copy(login = null)
+        hub.acct = hub.acct.copy(signinFlow = null)
         rule.waitForIdle()
         assertEquals(1, closed)
         assertTrue(spy.toasts.isEmpty())
@@ -226,7 +226,7 @@ class SignInPanelTest {
         login("broke", onMac = true)
         rule.onNodeWithText(str(R.string.signin_failed)).assertExists()
         click(str(R.string.try_again))
-        hub.acct = hub.acct.copy(login = Account.Login("broke", null, false, "Signing in timed out.", console = true))
+        hub.acct = hub.acct.copy(signinFlow = Identity.Signin("broke", null, false, "Signing in timed out.", console = true))
         rule.waitForIdle()
         rule.onNodeWithText("Signing in timed out.").assertExists()
         click(str(R.string.try_again))

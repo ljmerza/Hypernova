@@ -7,11 +7,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.HubMessage
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Items
-import com.prudnikweb.hypernova.data.Resolution
-import com.prudnikweb.hypernova.data.Resolved
-import com.prudnikweb.hypernova.data.WEvent
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Posts
+import com.prudnikweb.hypernova.data.Settlement
+import com.prudnikweb.hypernova.data.Decided
+import com.prudnikweb.hypernova.data.PostRecord
 import com.prudnikweb.hypernova.ui.session.TranscriptItem
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -37,26 +37,26 @@ class SettledWordsTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun card(verdict: String, actor: String): Item.Approval {
+    private fun card(verdict: String, actor: String): Post.Permit {
         val m = HubMessage.read(JSONObject().put("topic", "permit.settled").put("ref", "ap-1").put("chatRef", CHAT).put("verdict", verdict).put("actor", actor))
         val r = m as HubMessage.ApprovalResolved
-        val events = listOf(WEvent.Approval("e-1", 6_000, "ap-1", "Bash: ls", null))
-        val items = Items.build(events, emptyMap(), mapOf("ap-1" to Resolved(r.decision, r.by)), emptyMap(), CHAT, "/home/me/app", 100_000, active = false)
-        return items.filterIsInstance<Item.Approval>().single()
+        val events = listOf(PostRecord.Permit("e-1", 6_000, "ap-1", "Bash: ls", null))
+        val items = Posts.assemble(events, emptyMap(), mapOf("ap-1" to Decided(r.decision, r.by)), emptyMap(), CHAT, "/home/me/app", 100_000, active = false)
+        return items.filterIsInstance<Post.Permit>().single()
     }
 
     @Test fun eachActorAndVerdictSettlesTheCardAsBefore() {
-        assertEquals(Resolution.AnsweredOnMac, card("unclear", "tty").resolved)
+        assertEquals(Settlement.RepliedOnComputer, card("unclear", "tty").settled)
         // A timeout that hands the ask back to the terminal's dialog: answered there, as with the old words.
-        assertEquals(Resolution.AnsweredOnMac, card("unclear", "timed_out").resolved)
-        assertEquals(Resolution.TimedOut, card("refuse", "timed_out").resolved)
-        assertEquals(Resolution.Allowed, card("grant", "computer").resolved)
+        assertEquals(Settlement.RepliedOnComputer, card("unclear", "timed_out").settled)
+        assertEquals(Settlement.Lapsed, card("refuse", "timed_out").settled)
+        assertEquals(Settlement.Granted, card("grant", "computer").settled)
     }
 
     @Test fun anAnswerAtTheComputerSaysWhereOnTheFoldedCard() {
         val item = card("grant", "computer")
         rule.setContent {
-            Harness(spy) { TranscriptItem(FakeHub(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
+            Harness(spy) { TranscriptItem(DemoStation(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
         }
         rule.waitForIdle()
         rule.onNodeWithText("Allowed in the terminal", substring = true, useUnmergedTree = true).assertExists()

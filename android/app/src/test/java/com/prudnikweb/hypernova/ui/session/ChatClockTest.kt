@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import com.prudnikweb.hypernova.data.ChatTimes
-import com.prudnikweb.hypernova.data.WEvent
+import com.prudnikweb.hypernova.data.PostRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -140,7 +140,7 @@ class ChatClockTest {
         override val mainAxisItemSpacing = 0
     }
 
-    private val times = ChatTimes.of(listOf(WEvent.User("a", 1_000L, "a"), WEvent.User("b", 2_000L, "b"), WEvent.User("c", 3_000L, "c")))
+    private val times = ChatTimes.of(listOf(PostRecord.Mine("a", 1_000L, "a"), PostRecord.Mine("b", 2_000L, "b"), PostRecord.Mine("c", 3_000L, "c")))
 
     @Test fun aRowWhollyUnderTheTopBarDoesntCount() {
         assertEquals(2_000L, topTime(info(Row("a", -200, 200), Row("b", 0, 100)), times))
@@ -160,7 +160,7 @@ class ChatClockTest {
     }
 
     @Test fun aFoldedRunSpeaksByItsFirstCall() {
-        val run = ChatRow.Run(listOf(com.prudnikweb.hypernova.data.Item.Tool("b", "Read", "x")))
+        val run = ChatRow.Run(listOf(com.prudnikweb.hypernova.data.Post.Call("b", "Read", "x")))
         assertEquals(2_000L, topTime(info(Row(run.key, 0, 50)), times))
     }
 }

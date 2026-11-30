@@ -6,10 +6,10 @@ import android.content.res.Resources
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.ui.AndroidUiPlatform
 import com.prudnikweb.hypernova.data.ComputerResources
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.ui.theme.FontPref
-import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
+import com.prudnikweb.hypernova.ui.share.HomeShortcuts
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.storage
 
@@ -23,9 +23,9 @@ class HypernovaApp : Application() {
         SharedUi.install(AndroidUiPlatform)
         FontPref.load(this)
         super.onCreate()
-        Core.applicationStarted()
-        ComputerWords.load(this.storage)
+        Kernel.applicationStarted()
+        HostWords.recall(this.storage)
         AndroidCore.init(this)
-        LauncherShortcuts.start(this)
+        HomeShortcuts.start(this)
     }
 }

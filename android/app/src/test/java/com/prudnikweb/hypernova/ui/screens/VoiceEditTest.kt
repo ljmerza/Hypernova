@@ -29,7 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextRange
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.NewSessionMemory
+import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.voice.SpeechSettings
 import com.prudnikweb.hypernova.ui.home.NewSessionSheet
@@ -63,7 +63,7 @@ class VoiceEditTest {
 
     @Before fun setUp() {
         resetPrefs()
-        NewSessionMemory.draft = ""
+        ChatDefaults.typed = ""
         // The mic's first tip would sit over the box in one test and not the next.
         SpeechSettings.of(context.storage).firstTipShown = true
         // The phone has a recognizer, and the mic may be used.
@@ -79,7 +79,7 @@ class VoiceEditTest {
 
     private fun recognizer() = Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
 
-    private fun chat(hub: FakeHub) {
+    private fun chat(hub: DemoStation) {
         rule.setContent {
             Harness(spy) {
                 focusManager = LocalFocusManager.current
@@ -90,7 +90,7 @@ class VoiceEditTest {
         rule.waitForIdle()
     }
 
-    private fun sheet(hub: FakeHub) {
+    private fun sheet(hub: DemoStation) {
         rule.setContent {
             Harness(spy) {
                 focusManager = LocalFocusManager.current
@@ -147,7 +147,7 @@ class VoiceEditTest {
     // ─── The session's box ───
 
     @Test fun editPutsTheWordsInTheBoxAndOpensItsKeyboardSendingNothing() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub)
         unfocus()
         listenHandsFree("look at the auth")
@@ -165,7 +165,7 @@ class VoiceEditTest {
     }
 
     @Test fun whileListeningThePanelHasDiscardEditAndSendItAndTheKeyNoTick() {
-        chat(FakeHub())
+        chat(DemoStation())
         listenHandsFree("ship it")
         // In this order, start to end.
         val lefts = listOf(TalkWords.DISCARD, TalkWords.EDIT, TalkWords.SEND_IT).map { panelButton(it).fetchSemanticsNode().boundsInRoot.left }
@@ -182,7 +182,7 @@ class VoiceEditTest {
     }
 
     @Test fun sendItStillSendsTheWordsOnceTheyLand() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub)
         unfocus()
         listenHandsFree("ship")
@@ -196,7 +196,7 @@ class VoiceEditTest {
     }
 
     @Test fun discardStillLeavesTheBoxAsItWas() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub)
         unfocus()
         listenHandsFree("never mind")
@@ -213,7 +213,7 @@ class VoiceEditTest {
     // ─── The New session sheet: its box doesn't send ───
 
     @Test fun theSheetOffersDiscardAndEditAndEditGivesThePromptItsKeyboard() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub)
         // Past the sheet's arrival, which gives the prompt its keyboard by itself.
         rule.mainClock.advanceTimeBy(2_000)

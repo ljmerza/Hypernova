@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.ui.components.HomeMark
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.ui.later.ScheduledBody
 
 /** Scheduled on the phone: a page of Settings with the bar every page has. [every]: all servers; null, the one on screen. */
 @Composable
-fun ScheduledScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus, Hub>>? = null, onHome: () -> Unit = {}, onOpenSession: (Hub, String) -> Unit = { _, _ -> }) {
+fun ScheduledScreen(hub: Station, onBack: () -> Unit, every: List<Pair<ServerStatus, Station>>? = null, onHome: () -> Unit = {}, onOpenSession: (Station, String) -> Unit = { _, _ -> }) {
     ScreenScaffold(
         sourceKey = "scheduled",
         title = stringResource(R.string.scheduled_title),

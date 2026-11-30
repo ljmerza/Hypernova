@@ -1,23 +1,23 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.CodexState
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.CodexFacts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which agents Home's usage pop-up shows, by scenario (ui/home/UsageCards.kt). */
-class UsageCardsTest {
-    private fun codex(available: Boolean = true, enabled: Boolean = true) = CodexState(available = available, enabled = enabled, connected = true)
-    private val claude = ClaudeState(true, "2.1.0")
-    private val noClaude = ClaudeState(false, null)
+class AllowanceCardsTest {
+    private fun codex(available: Boolean = true, enabled: Boolean = true) = CodexFacts(present = available, isOn = enabled, linked = true)
+    private val claude = ClaudeFacts(true, "2.1.0")
+    private val noClaude = ClaudeFacts(false, null)
 
     @Test fun claudeAloneIsClaudesOnly() {
         for (c in listOf(null, codex(enabled = false), codex(available = false, enabled = false))) {
             for (cl in listOf(null, claude)) {
-                val u = UsageCards.of(cl, c)
+                val u = AllowanceCards.of(cl, c)
                 assertTrue(u.claude)
                 assertFalse(u.codex)
             }
@@ -25,22 +25,22 @@ class UsageCardsTest {
     }
 
     @Test fun bothInUseAreBoth() {
-        val u = UsageCards.of(claude, codex())
+        val u = AllowanceCards.of(claude, codex())
         assertTrue(u.claude && u.codex)
         // An older Mac (no claude field) with Codex on is the same.
-        assertEquals(u, UsageCards.of(null, codex()))
+        assertEquals(u, AllowanceCards.of(null, codex()))
     }
 
     @Test fun codexAloneIsCodexsAndClaudesGoes() {
         for (c in listOf(codex(), codex(enabled = false))) {
-            val u = UsageCards.of(noClaude, c)
+            val u = AllowanceCards.of(noClaude, c)
             assertFalse(u.claude)
             assertTrue(u.codex)
         }
     }
 
     @Test fun neitherAgentKeepsClaudes() {
-        val u = UsageCards.of(noClaude, null)
+        val u = AllowanceCards.of(noClaude, null)
         assertTrue(u.claude)
         assertFalse(u.codex)
     }

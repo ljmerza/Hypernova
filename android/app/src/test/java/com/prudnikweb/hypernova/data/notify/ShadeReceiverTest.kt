@@ -2,12 +2,12 @@ package com.prudnikweb.hypernova.data.notify
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Notifier
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.data.NotifySent
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,19 +25,19 @@ class ShadeReceiverTest {
 
     class Hub(
         override val serverId: String = "b7",
-        var pending: List<WApproval> = emptyList(),
-        var sessions: Map<String, Session> = emptyMap(),
+        var pending: List<PermitRecord> = emptyList(),
+        var sessions: Map<String, Chat> = emptyMap(),
         var sent: NotifySent = NotifySent.Ok,
         var reply: Result<String> = Result.success("ok"),
         var wait: Long = 0L,
         var boom: Boolean = false,
     ) : HubLink {
-        val answers = mutableListOf<Pair<String, Answer>>()
+        val answers = mutableListOf<Pair<String, Ruling>>()
         val presses = mutableListOf<List<Any?>>()
         val prompts = mutableListOf<Pair<String, String>>()
-        override fun pending(id: String): WApproval? = pending.firstOrNull { it.id == id }
-        override fun session(id: String): Session? = sessions[id]
-        override suspend fun answer(id: String, answer: Answer): NotifySent {
+        override fun pending(id: String): PermitRecord? = pending.firstOrNull { it.ref == id }
+        override fun session(id: String): Chat? = sessions[id]
+        override suspend fun answer(id: String, answer: Ruling): NotifySent {
             answers += id to answer; delay(wait); if (boom) error("down"); return sent
         }
         override suspend fun pressMenu(sessionId: String, menuId: String, choice: Int, shownAt: Long?): NotifySent {
@@ -54,23 +54,23 @@ class ShadeReceiverTest {
         override fun forApproval(server: String?, id: String): HubLink? { asked += "forApproval:$server:$id"; return hub }
     }
 
-    class Calls : Notifier {
+    class Calls : Alerter {
         val log = mutableListOf<String>()
-        val notices = mutableListOf<Notice>()
-        val asks = mutableListOf<WApproval>()
-        override fun canPost() = true
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) { asks += a; log += "approval(${a.id},${s?.id},$failed,$server)" }
-        override fun answered(id: String) { log += "answered($id)" }
-        override fun notice(n: Notice, server: String?) { log += "notice(${n.kind},$server)" }
-        override fun replied(sessionId: String, server: String?) { log += "replied($sessionId,$server)" }
+        val notices = mutableListOf<Alert>()
+        val asks = mutableListOf<PermitRecord>()
+        override fun mayAlert() = true
+        override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) { asks += a; log += "approval(${a.ref},${s?.ref},$failed,$server)" }
+        override fun permitSettled(id: String) { log += "answered($id)" }
+        override fun alert(n: Alert, server: String?) { log += "notice(${n.category},$server)" }
+        override fun gotReply(sessionId: String, server: String?) { log += "replied($sessionId,$server)" }
         override fun cancelSilenced() {}
-        override fun replyFailed(sessionId: String, title: String, why: String, server: String?) { log += "replyFailed($sessionId,$title,$why,$server)" }
-        override fun cancelAccount(server: String?) {}
+        override fun replyBroke(sessionId: String, title: String, why: String, server: String?) { log += "replyFailed($sessionId,$title,$why,$server)" }
+        override fun cancelIdentity(server: String?) {}
         override fun cancelServerUpdate(server: String?) {}
-        override fun cancelApproval(id: String) {}
-        override fun cancelAllApprovals(server: String?) {}
+        override fun cancelPermit(id: String) {}
+        override fun cancelAllPermits(server: String?) {}
         override fun answerMoved(sessionId: String, approvalId: String?, server: String?) { log += "answerMoved($sessionId,$approvalId,$server)" }
-        override fun noticeFailed(n: Notice, server: String?) { notices += n; log += "noticeFailed(${n.kind},$server)" }
+        override fun noticeFailed(n: Alert, server: String?) { notices += n; log += "noticeFailed(${n.category},$server)" }
     }
 
     private class Rig(hub: Hub? = Hub()) {
@@ -170,7 +170,7 @@ class ShadeReceiverTest {
         val r = Rig(hub)
         r.errands.run(Errand.Plan("a1", "s1", true, "b7"))
         r.errands.run(Errand.Plan("a2", "s1", false, "b7"))
-        assertEquals(listOf("a1" to Answer.ApprovePlan, "a2" to Answer.KeepPlanning), hub.answers)
+        assertEquals(listOf("a1" to Ruling.GoAhead, "a2" to Ruling.KeepDrafting), hub.answers)
         assertEquals(listOf("forApproval:b7:a1", "forApproval:b7:a2"), r.finder.asked)
         assertEquals(listOf("answered(a1)", "answered(a2)"), r.calls.log)
     }
@@ -179,7 +179,7 @@ class ShadeReceiverTest {
         val hub = Hub()
         val r = Rig(hub)
         r.errands.run(Errand.Pick("a1", "s1", "Which?", "Red", null))
-        assertEquals(listOf("a1" to Answer.Answers(mapOf("Which?" to "Red"))), hub.answers)
+        assertEquals(listOf("a1" to Ruling.Replies(mapOf("Which?" to "Red"))), hub.answers)
         assertEquals(listOf("answered(a1)"), r.calls.log)
     }
 
@@ -241,11 +241,11 @@ class ShadeReceiverTest {
         val menu = aMenu(id = "m1", title = "Pick a colour")
         val r = Rig(Hub(sent = NotifySent.Failed, sessions = mapOf("s1" to aSession(menu = menu))))
         r.errands.run(Errand.Menu("s1", "m1", 1, null, "b7"))
-        assertEquals(listOf("noticeFailed(Waiting,b7)"), r.calls.log)
+        assertEquals(listOf("noticeFailed(Pending,b7)"), r.calls.log)
         val n = r.calls.notices.single()
-        assertEquals("s1", n.sessionId)
-        assertEquals("Fixer", n.title)
-        assertEquals("Pick a colour", n.text)
+        assertEquals("s1", n.chatId)
+        assertEquals("Fixer", n.heading)
+        assertEquals("Pick a colour", n.content)
         assertEquals(menu, n.menu)
     }
 
@@ -253,7 +253,7 @@ class ShadeReceiverTest {
         val menu = aMenu(id = "m1", title = " ")
         val r = Rig(Hub(wait = 10_000L, sessions = mapOf("s1" to aSession(menu = menu))))
         r.errands.run(Errand.Menu("s1", "m1", 1, null, null))
-        assertEquals("Fixer", r.calls.notices.single().text)
+        assertEquals("Fixer", r.calls.notices.single().content)
     }
 
     @Test fun menuFailedWhenGone() = runTest {
@@ -321,7 +321,7 @@ class ShadeReceiverTest {
         assertEquals(2, r.calls.log.size)
         assertTrue(r.calls.log[0].startsWith("approval("))
         assertTrue(r.calls.log[0].endsWith(",false,null)"))
-        assertEquals("notice(Finished,null)", r.calls.log[1])
+        assertEquals("notice(Done,null)", r.calls.log[1])
         assertTrue(r.finder.asked.isEmpty())
     }
 
@@ -329,7 +329,7 @@ class ShadeReceiverTest {
         val r = Rig()
         r.errands.sample()
         val ask = r.calls.asks.single()
-        assertEquals("call", ask.kind)
+        assertEquals("call", ask.category)
         val c = Desking().also { it.desk.approval(ask, null, false, null) }.tray.posted.single()
         assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
         assertEquals("ls -la", c.text.read())

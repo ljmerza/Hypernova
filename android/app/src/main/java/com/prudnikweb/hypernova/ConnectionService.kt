@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.AndroidNotifier
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.entry.EntryNames
@@ -28,7 +28,7 @@ import com.prudnikweb.hypernova.entry.FollowStep
 import com.prudnikweb.hypernova.entry.NotificationSummary
 import com.prudnikweb.hypernova.entry.Restart
 import com.prudnikweb.hypernova.entry.ServiceLife
-import com.prudnikweb.hypernova.entry.Summary
+import com.prudnikweb.hypernova.entry.Gist
 import com.prudnikweb.hypernova.entry.SummaryFollower
 import com.prudnikweb.hypernova.entry.Wording
 
@@ -60,11 +60,11 @@ class ConnectionService : Service() {
     }
 
     private fun follow(follower: SummaryFollower) {
-        following = Core.scope.launch {
-            snapshotFlow { NotificationSummary.summarize(Core.live, Core.allHubs, wording) }
+        following = Kernel.jobs.launch {
+            snapshotFlow { NotificationSummary.summarize(Kernel.running, Kernel.allHubs, wording) }
                 .distinctUntilChanged()
                 .collect { summary ->
-                    when (val step = follower.next(summary, Core.wantsService())) {
+                    when (val step = follower.next(summary, Kernel.needsService())) {
                         FollowStep.Stop -> stopSelf()
                         is FollowStep.Post -> post(step.summary)
                         FollowStep.Nothing -> {}
@@ -73,10 +73,10 @@ class ConnectionService : Service() {
         }
     }
 
-    private fun notification(s: Summary): Notification =
+    private fun notification(s: Gist): Notification =
         AndroidCore.notifier.connection(s.title, s.text, disconnectIntent())
 
-    private fun post(s: Summary) {
+    private fun post(s: Gist) {
         try {
             getSystemService(NotificationManager::class.java)?.notify(AndroidNotifier.CONNECTION_ID, notification(s))
         } catch (_: Exception) {
@@ -92,8 +92,8 @@ class ConnectionService : Service() {
     )
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val reply = ServiceLife.onStartCommand(intent?.action) { Core.wantsService() }
-        if (reply.disconnect) Core.disconnect()
+        val reply = ServiceLife.onStartCommand(intent?.action) { Kernel.needsService() }
+        if (reply.disconnect) Kernel.dropReach()
         if (reply.stop) stopSelf()
         return when (reply.restart) {
             Restart.Sticky -> START_STICKY

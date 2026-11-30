@@ -13,12 +13,12 @@ import com.prudnikweb.hypernova.ui.session.TopBarItem.SEVEN_DAY
 import com.prudnikweb.hypernova.ui.session.TopBarItem.TOKENS
 import com.prudnikweb.hypernova.ui.session.TopBarItem.TURN
 import com.prudnikweb.hypernova.ui.session.TopBarItem.WEEK_PACE
-import com.prudnikweb.hypernova.data.CodexAccount
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.CodexUsage
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.Usage
-import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.data.CodexIdentity
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.CodexAllowance
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.Allowance
+import com.prudnikweb.hypernova.data.Bucket
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,30 +175,30 @@ class TopBarTest {
         assertEquals("+0%", weekPace(0.496f, now + week / 2, now)!!.figure)
     }
 
-    private val planUsage = Usage(fiveHour = 0.2f, sevenDay = 0.25f, fiveHourResetAt = now + hour, sevenDayResetAt = now + week / 2)
+    private val planUsage = Allowance(shortWindow = 0.2f, weeklyWindow = 0.25f, shortRefillTime = now + hour, weeklyRefillTime = now + week / 2)
 
     @Test fun theWeeksPaceIsThePlansOnlyWhileItsAboutThisSession() {
         assertEquals(WeekPace(4, -25), weekPaceOf(codexSession = false, plan = true, planUsage, null, now))
         // Another provider, unknown or stale (planShown).
         assertEquals(null, weekPaceOf(codexSession = false, plan = false, planUsage, null, now))
         // A week limit hit reads full, as the 7-day meter beside it.
-        assertEquals(WeekPace(4, 50), weekPaceOf(codexSession = false, plan = true, planUsage.copy(weekLimitedAt = now), null, now))
+        assertEquals(WeekPace(4, 50), weekPaceOf(codexSession = false, plan = true, planUsage.copy(weekCappedAt = now), null, now))
     }
 
     @Test fun noWeekReportedHasNoPaceInsteadOfDayOneAtZero() {
-        val standIn = planUsage.copy(sevenDay = 0f, sevenDayResetAt = now + week, weekReported = false)
+        val standIn = planUsage.copy(weeklyWindow = 0f, weeklyRefillTime = now + week, weekReported = false)
         assertEquals(null, weekPaceOf(codexSession = false, plan = true, standIn, null, now))
     }
 
     @Test fun aCodexSessionsPaceIsCodexsOwnWeek() {
-        val usage = CodexUsage(fiveHour = null, sevenDay = Window(40.0, now + week / 2), limited = false, observedAt = now)
-        val codex = CodexState(available = true, enabled = true, connected = true, usage = usage)
+        val usage = CodexAllowance(shortWindow = null, weeklyWindow = Bucket(40.0, now + week / 2), capped = false, seenTime = now)
+        val codex = CodexFacts(present = true, isOn = true, linked = true, allowance = usage)
         // Never the Claude plan's week, whatever that says.
         assertEquals(WeekPace(4, -10), weekPaceOf(codexSession = true, plan = true, planUsage, codex, now))
         assertEquals(null, weekPaceOf(codexSession = true, plan = true, planUsage, null, now))
-        assertEquals(null, weekPaceOf(codexSession = true, plan = true, planUsage, codex.copy(usage = usage.copy(sevenDay = null)), now))
+        assertEquals(null, weekPaceOf(codexSession = true, plan = true, planUsage, codex.copy(allowance = usage.copy(weeklyWindow = null)), now))
         // Signed out: the last numbers, no longer measured.
-        assertEquals(null, weekPaceOf(codexSession = true, plan = true, planUsage, codex.copy(account = CodexAccount(false, null, null)), now))
+        assertEquals(null, weekPaceOf(codexSession = true, plan = true, planUsage, codex.copy(identity = CodexIdentity(false, null, null)), now))
     }
 
     // ─── Git ───
@@ -239,13 +239,13 @@ class TopBarTest {
 
     // ─── This model's week ───
 
-    private val weeks = listOf(ModelWeek("Fable 5.1", 0.41f, now + 2 * day), ModelWeek("Sonnet", 0.2f, null))
+    private val weeks = listOf(LlmWeek("Fable 5.1", 0.41f, now + 2 * day), LlmWeek("Sonnet", 0.2f, null))
 
     @Test fun theModelsWeekGoesByItsFamily() {
         for (model in listOf("claude-fable-5-1", "claude-fable-5-1[1m]", "Fable 5.1", "fable", "anthropic/claude-fable-5-1")) {
-            assertEquals(model, "Fable 5.1", modelWeekOf(weeks, model)?.label)
+            assertEquals(model, "Fable 5.1", modelWeekOf(weeks, model)?.caption)
         }
-        assertEquals("Sonnet", modelWeekOf(weeks, "claude-sonnet-4-5-20250929")?.label)
+        assertEquals("Sonnet", modelWeekOf(weeks, "claude-sonnet-4-5-20250929")?.caption)
     }
 
     @Test fun aModelWithoutAWeekOfItsOwnHasNone() {

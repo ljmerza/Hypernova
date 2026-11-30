@@ -6,10 +6,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingsFile
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionMcpReply
 import com.prudnikweb.hypernova.data.SessionMcpServer
 import com.prudnikweb.hypernova.data.SessionMcpTooOld
@@ -26,8 +26,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-private class McpHub(private val base: FakeHub = FakeHub()) : Hub by base {
-    var answer: Result<SessionMcpReply> = Result.failure(HubException("nothing yet"))
+private class McpHub(private val base: DemoStation = DemoStation()) : Station by base {
+    var answer: Result<SessionMcpReply> = Result.failure(StationException("nothing yet"))
     var asked = mutableListOf<String>()
     override suspend fun sessionMcp(id: String): Result<SessionMcpReply> {
         asked += id
@@ -41,7 +41,7 @@ class SessionMcpScreenTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
     private val hub = McpHub()
-    private val session: Session = Samples.sessions().first { it.id == Samples.ZETA }
+    private val session: Chat = Samples.sessions().first { it.ref == Samples.ZETA }
 
     private fun reply(vararg servers: SessionMcpServer, forAll: Int = 0, hidden: Int = 0, state: String = AgentSettingsFile.OK) =
         SessionMcpReply(state, servers.toList(), forAll, hidden, 0)
@@ -55,7 +55,7 @@ class SessionMcpScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun menu(s: Session = session) {
+    private fun menu(s: Chat = session) {
         rule.setContent { Harness(spy) { SessionMenu(hub, s, {}) } }
         rule.waitForIdle()
     }
@@ -72,13 +72,13 @@ class SessionMcpScreenTest {
     @Test fun offeredToAClaudeSessionWithAFolderNotToCodexOrOneWithout() {
         assertTrue(MenuOffer.of(session).mcp)
         assertTrue(MenuOffer.of(session).any)
-        assertFalse(MenuOffer.of(session.copy(cwd = null)).mcp)
-        assertFalse(MenuOffer.of(session.copy(cwd = " ")).mcp)
-        assertFalse(MenuOffer.of(session.copy(agent = AgentKind.CODEX)).mcp)
+        assertFalse(MenuOffer.of(session.copy(workFolder = null)).mcp)
+        assertFalse(MenuOffer.of(session.copy(workFolder = " ")).mcp)
+        assertFalse(MenuOffer.of(session.copy(engine = EngineKind.CODEX)).mcp)
     }
 
     @Test fun theMenuHasItAndCodexsDoesnt() {
-        menu(session.copy(agent = AgentKind.CODEX))
+        menu(session.copy(engine = EngineKind.CODEX))
         rule.onNodeWithText(str(R.string.as_mcp)).assertDoesNotExist()
         assertTrue(hub.asked.isEmpty())
     }
@@ -94,7 +94,7 @@ class SessionMcpScreenTest {
     @Test fun theSheetListsEachServerWithWhatItMaySay() {
         hub.answer = Result.success(reply(*servers, forAll = 2, hidden = 1))
         openMcp()
-        assertEquals(listOf(session.id), hub.asked)
+        assertEquals(listOf(session.ref), hub.asked)
         seen(session.name)
         seen("db-tools")
         seen(str(R.string.sm_local))
@@ -135,7 +135,7 @@ class SessionMcpScreenTest {
     }
 
     @Test fun anotherFailureCanBeTriedAgain() {
-        hub.answer = Result.failure(HubException("No network."))
+        hub.answer = Result.failure(StationException("No network."))
         openMcp()
         seen("No network.")
         hub.answer = Result.success(reply(*servers))

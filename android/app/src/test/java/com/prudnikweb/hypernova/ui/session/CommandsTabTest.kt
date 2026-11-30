@@ -1,12 +1,12 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.Wire
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.Shortcut
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.Decode
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +16,7 @@ import org.junit.Test
 /** The session sheet's Commands tab (ui/session/CommandsTabModel.kt). The side question is BtwTabTest's. */
 class CommandsTabTest {
     private fun cmd(name: String, hint: String = "", builtin: Boolean = true, terminal: Boolean = false, aliases: List<String> = emptyList()) =
-        SlashCommand(name, "about $name", hint, aliases, builtin, terminal)
+        Shortcut(name, "about $name", hint, aliases, builtin, terminal)
 
     private val list = listOf(
         cmd("compact", "<optional custom summarization instructions>"),
@@ -31,8 +31,8 @@ class CommandsTabTest {
         cmd("code-review", "[base]", builtin = false),
     )
 
-    private fun session(phase: Phase = Phase.Idle, origin: String? = "terminal", term: TermLink? = null, agentJob: String? = null, agent: String = AgentKind.CLAUDE) =
-        Session("00", "s", "s", "p", SessionState.Idle, "claude-opus-5-5", "default", "", 0L, phase = phase, origin = origin, term = term, agentJob = agentJob, agent = agent)
+    private fun session(phase: ChatStage = ChatStage.Resting, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
 
     @Test fun whatACommandTakesComesFromItsHint() {
         assertEquals(ArgNeed.None, argNeed(""))
@@ -79,15 +79,15 @@ class CommandsTabTest {
 
     @Test fun theRoutesReachAsTheOverviewsPickersDo() {
         // A shared terminal: all three.
-        assertEquals(HelperReach(effort = true, model = true, rename = true), HelperReach.of(session(term = TermLink("t", 0, 1)), changeable = true))
+        assertEquals(HelperReach(effort = true, model = true, rename = true), HelperReach.of(session(term = TtyLine("t", 0, 1)), changeable = true))
         // One the Mac runs itself: the model and the effort, but /rename has no terminal to be typed into.
         assertEquals(HelperReach(effort = true, model = true, rename = false), HelperReach.of(session(origin = "this_app"), changeable = true))
         // A job: the name too, through claude attach.
         assertTrue(HelperReach.of(session(agentJob = "feedbeef"), changeable = true).rename)
         // Where the mode can't be changed, neither can the model nor the effort.
-        assertEquals(HelperReach(effort = false, model = false, rename = true), HelperReach.of(session(term = TermLink("t", 0, 1)), changeable = false))
+        assertEquals(HelperReach(effort = false, model = false, rename = true), HelperReach.of(session(term = TtyLine("t", 0, 1)), changeable = false))
         // Ended: none.
-        assertEquals(HelperReach(effort = false, model = false, rename = false), HelperReach.of(session(phase = Phase.Ended, term = TermLink("t", 0, 1)), changeable = false))
+        assertEquals(HelperReach(effort = false, model = false, rename = false), HelperReach.of(session(phase = ChatStage.Over, term = TtyLine("t", 0, 1)), changeable = false))
     }
 
     @Test fun compactSendsItsFocusTrimmedOnOneLineOrNothing() {
@@ -146,7 +146,7 @@ class CommandsTabTest {
     }
 
     @Test fun theListSaysWhichOpenAScreenInTheTerminal() {
-        val l = Wire.commands(JSONObject("""{"shortcuts":[{"handle":"config","about":"Open settings","argHint":"","otherNames":[],"stock":true,"inTty":true},{"handle":"context","stock":true}]}"""))
+        val l = Decode.shortcuts(JSONObject("""{"shortcuts":[{"handle":"config","about":"Open settings","argHint":"","otherNames":[],"stock":true,"inTty":true},{"handle":"context","stock":true}]}"""))
         assertEquals(listOf(true, false), l.map { it.terminal })
     }
 }

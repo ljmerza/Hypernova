@@ -10,12 +10,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotifyActions
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
@@ -39,7 +39,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * The notifications' buttons (data/NotifyActions.kt), as Android delivers them: a broadcast to the
  * receiver (not exported, so only the notifications' own PendingIntents reach it), which goes
- * through [Core] to the computer the notification names. Allow and Deny on an approval, Reply on a
+ * through [Kernel] to the computer the notification names. Allow and Deny on an approval, Reply on a
  * session's notice; what becomes of the notification each way.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -62,15 +62,15 @@ class NotifyActionsTest {
     @Before fun pair() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         AndroidCore.init(app)
-        ComputerWords.clear(app.storage)
+        HostWords.reset(app.storage)
         z2.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Fix the parser"), session("s2", state = "resting", title = "Ship the release")), approvals = listOf(approval("a1", "s1")))
-        Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        server = Core.activeId!!
-        until("linked") { Core.live?.link?.state == LinkState.Connected && Core.live!!.pendingApprovals.isNotEmpty() }
+        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        server = Kernel.activeId!!
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running!!.pendingApprovals.isNotEmpty() }
     }
 
     @After fun forget() {
-        for (s in Core.servers.toList()) Core.forget(s.id)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         nm.allNotifications.clear()
         z2.close()
@@ -82,8 +82,8 @@ class NotifyActionsTest {
     }
 
     private fun showApproval() {
-        val live = Core.live!!
-        Core.notifier.approval(live.pendingApprovals.single(), live.session("s1"), server = server)
+        val live = Kernel.running!!
+        Kernel.alerts.permit(live.pendingApprovals.single(), live.chat("s1"), server = server)
         assertNotNull(nm.getNotification("a1".hashCode()))
     }
 
@@ -119,7 +119,7 @@ class NotifyActionsTest {
 
     /** The session's notice with Reply, as an approval-free finished turn posts it. */
     private fun showNotice(): Int {
-        Core.notifier.notice(Notice("n1", Notice.Kind.Finished, "s1", "Fix the parser", "Done. Want me to commit?"), server = server)
+        Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done. Want me to commit?"), server = server)
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s1" else "$server:s1")).hashCode()
         assertNotNull("the notice", nm.getNotification(id))
         return id
@@ -161,9 +161,9 @@ class NotifyActionsTest {
 
     @Test fun aReplyForAComputerNoLongerPairedSaysItWasntSent() {
         val id = showNotice()
-        Core.forget(server)
+        Kernel.forget(server)
         shadowOf(Looper.getMainLooper()).idle()
-        Core.notifier.notice(Notice("n1", Notice.Kind.Finished, "s1", "Fix the parser", "Done."), server = server)
+        Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done."), server = server)
         reply("Yes")
         assertEquals(app.getString(R.string.notif_reply_failed), text(id))
         assertEquals(0, z2.count("POST", "/api/chats/s1/say"))
@@ -175,10 +175,10 @@ class NotifyActionsTest {
     private fun notifyAsk(json: JSONObject): Int {
         val id = json.getString("ref")
         z2.push(msg("permit.opened") { put("permit", json) })
-        until("the ask $id") { Core.hub(server)!!.pendingApprovals.any { it.id == id } }
-        val live = Core.hub(server)!!
-        val a = live.pendingApprovals.first { it.id == id }
-        Core.notifier.approval(a, live.session(a.sessionId), server = server)
+        until("the ask $id") { Kernel.hub(server)!!.pendingApprovals.any { it.ref == id } }
+        val live = Kernel.hub(server)!!
+        val a = live.pendingApprovals.first { it.ref == id }
+        Kernel.alerts.permit(a, live.chat(a.chatRef), server = server)
         assertNotNull(nm.getNotification(id.hashCode()))
         return id.hashCode()
     }
@@ -299,9 +299,9 @@ class NotifyActionsTest {
     /** Session s1 waits on [menu] in its terminal, as the hub has it, and its notice is posted. */
     private fun notifyMenu(menu: JSONObject): Int {
         z2.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn", title = "Fix the parser") { put("tty", JSONObject().put("ref", "t1").put("computerCols", 0).put("handsetCols", 0)).put("dialog", menu) }) })
-        until("the menu") { Core.hub(server)!!.session("s1")?.menu?.id == menu.getString("ref") }
-        val m = Core.hub(server)!!.session("s1")!!.menu!!
-        Core.notifier.notice(Notice("Waiting:s1:1", Notice.Kind.Waiting, "s1", "Fix the parser", m.title.orEmpty(), menu = m), server = server)
+        until("the menu") { Kernel.hub(server)!!.chat("s1")?.dialog?.ref == menu.getString("ref") }
+        val m = Kernel.hub(server)!!.chat("s1")!!.dialog!!
+        Kernel.alerts.alert(Alert("Waiting:s1:1", Alert.Sort.Pending, "s1", "Fix the parser", m.heading.orEmpty(), menu = m), server = server)
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s1" else "$server:s1")).hashCode()
         assertNotNull("the notice", nm.getNotification(id))
         return id
@@ -452,10 +452,10 @@ class NotifyActionsTest {
     @Test fun aSessionWaitingOnAMenuIsNotifiedWithItsButtons() {
         // As the hub does with the app in the background: s2 goes from idle to waiting on a dialog.
         com.prudnikweb.hypernova.data.NotificationPrefsStore.set(app.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
-        Core.setVisible(false)
+        Kernel.markInView(false)
         z2.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn", title = "Ship the release", lastActivityAt = 2_000L) { put("tty", JSONObject().put("ref", "t2").put("computerCols", 0).put("handsetCols", 0)).put("dialog", dialog("m10", "git push origin main")) }) })
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s2" else "$server:s2")).hashCode()
-        until("it waits") { Core.hub(server)!!.session("s2")?.menu?.id == "m10" }
+        until("it waits") { Kernel.hub(server)!!.chat("s2")?.dialog?.ref == "m10" }
         // The hub checks again a moment later that it still waits.
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600))
         until("the notice") { nm.getNotification(id) != null }
@@ -466,9 +466,9 @@ class NotifyActionsTest {
         val mini = FakeDaemon("mini")
         try {
             mini.snapshot = snapshot("mini", sessions = listOf(session("s1", state = "resting", title = "Fix the parser")))
-            Core.paired(Pairing(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
-            until("both linked") { Core.everyHub.size == 2 && Core.everyHub.all { it.second.link.state == LinkState.Connected } }
-            org.junit.Assert.assertNotEquals("mini is on screen now", server, Core.activeId)
+            Kernel.enrolled(Enrolment(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
+            until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
+            org.junit.Assert.assertNotEquals("mini is on screen now", server, Kernel.activeId)
             val id = notifyMenu(dialog("m11", "npm test"))
             z2.ok("POST", "/api/chats/s1/dialog")
             mini.ok("POST", "/api/chats/s1/dialog")
@@ -476,23 +476,23 @@ class NotifyActionsTest {
             until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
             assertEquals("never the one on screen", 0, mini.count("POST", "/api/chats/s1/dialog"))
         } finally {
-            for (s in Core.servers.toList()) Core.forget(s.id)
+            for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
             mini.close()
         }
     }
 
     @Test fun aFailedServerUpdateOpensThatServersSettings_andGoesOnceItsFine() {
-        val notice = Notice(com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE, Notice.Kind.ServerUpdateFailed, null, "z2", "Couldn't update to 0.14.0.")
-        Core.notifier.notice(notice, server = server)
-        val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) notice.id else "$server:${notice.id}")).hashCode()
+        val notice = Alert(com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE, Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update to 0.14.0.")
+        Kernel.alerts.alert(notice, server = server)
+        val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) notice.ref else "$server:${notice.ref}")).hashCode()
         val n = nm.getNotification(id)!!
         val sent = shadowOf(n.contentIntent).savedIntent
         assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_SERVER_UPDATE, sent.action)
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
         assertEquals("z2", n.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertEquals("nothing to press: it says what happened", 0, n.actions?.size ?: 0)
-        Core.notifier.cancelServerUpdate(server)
+        Kernel.alerts.cancelServerUpdate(server)
         org.junit.Assert.assertNull(nm.getNotification(id))
     }
 }

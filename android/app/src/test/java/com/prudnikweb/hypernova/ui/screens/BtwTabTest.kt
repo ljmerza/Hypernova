@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.Asides
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import org.junit.Assert.assertEquals
@@ -64,8 +64,8 @@ class BtwTabTest {
     }
 
     /** A Claude Code session in a `claude agents` job: one a side question reaches. */
-    private fun session(id: String, reach: Boolean = true): Session =
-        Samples.session(id, "Side questions", SessionState.Idle, 2).let { if (reach) it.copy(agentJob = "j-$id", agentRunning = true) else it }
+    private fun session(id: String, reach: Boolean = true): Chat =
+        Samples.session(id, "Side questions", ChatState.Resting, 2).let { if (reach) it.copy(agentJob = "j-$id", agentRunning = true) else it }
 
     private fun aside(id: String, q: String, agoMin: Long, state: String = Aside.ANSWERED, answer: String? = null, clipped: Boolean = false) =
         Aside(id, q, state, answer, null, clipped, Samples.NOW - agoMin * MIN)
@@ -73,7 +73,7 @@ class BtwTabTest {
     /** The sheet on its BTW tab, at the owner's text size; [open] closes and opens it. */
     private var open by mutableStateOf(true)
 
-    private fun sheet(hub: FakeHub, s: Session) {
+    private fun sheet(hub: DemoStation, s: Chat) {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
@@ -98,7 +98,7 @@ class BtwTabTest {
 
     @Test fun withNoneAskedItSaysWhatASideQuestionIs() {
         val s = session("s-btw-empty")
-        sheet(FakeHub(sessions = listOf(s)), s)
+        sheet(DemoStation(sessions = listOf(s)), s)
         rule.onNodeWithText(str(R.string.aside_empty), useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.aside_intro), useUnmergedTree = true).assertExists()
         box().assertExists()
@@ -107,10 +107,10 @@ class BtwTabTest {
 
     @Test fun theQuestionsAreOldestFirstAndTheNewestSitsJustOverTheBox() {
         val s = session("s-btw-order")
-        Asides.note(s.id, aside("o2", "and the tests?", 5, answer = "They mock it."))
-        Asides.note(s.id, aside("o1", "where are the flags read?", 9, answer = "In config.ts."))
-        Asides.note(s.id, aside("o3", "is lan one of them?", 1, answer = "Yes."))
-        sheet(FakeHub(sessions = listOf(s)), s)
+        Asides.note(s.ref, aside("o2", "and the tests?", 5, answer = "They mock it."))
+        Asides.note(s.ref, aside("o1", "where are the flags read?", 9, answer = "In config.ts."))
+        Asides.note(s.ref, aside("o3", "is lan one of them?", 1, answer = "Yes."))
+        sheet(DemoStation(sessions = listOf(s)), s)
         val tops = listOf("where are the flags read?", "and the tests?", "is lan one of them?").map { question(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         // The newest answer ends above the box.
@@ -120,9 +120,9 @@ class BtwTabTest {
 
     @Test fun anOlderLongAnswerIsFoldedAndATapOpensItWholeAndFoldsItAgain() {
         val s = session("s-btw-fold")
-        Asides.note(s.id, aside("f1", "where are the flags read?", 9, answer = LONG_ANSWER))
-        Asides.note(s.id, aside("f2", "say it again, longer", 1, answer = LONG_ANSWER))
-        sheet(FakeHub(sessions = listOf(s)), s)
+        Asides.note(s.ref, aside("f1", "where are the flags read?", 9, answer = LONG_ANSWER))
+        Asides.note(s.ref, aside("f2", "say it again, longer", 1, answer = LONG_ANSWER))
+        sheet(DemoStation(sessions = listOf(s)), s)
         // Only the older one folds: the newest shows whole, with nothing to open.
         rule.onAllNodesWithText(str(R.string.aside_unfold)).assertCountEquals(1)
         val answers = rule.onAllNodesWithText(LONG_ANSWER, useUnmergedTree = true)
@@ -143,12 +143,12 @@ class BtwTabTest {
 
     @Test fun threeQuestionsOneFoldedOneBeingAnswered() {
         val s = session("s-btw-three")
-        Asides.note(s.id, aside("t1", "where are the flags read?", 12, answer = LONG_ANSWER))
-        Asides.note(s.id, aside("t2", "why did the last build fail?", 6, state = Aside.UNSEEN))
+        Asides.note(s.ref, aside("t1", "where are the flags read?", 12, answer = LONG_ANSWER))
+        Asides.note(s.ref, aside("t2", "why did the last build fail?", 6, state = Aside.UNSEEN))
         val asking = aside("t3", "is lan checked at every request too?", 0, state = Aside.ASKING)
-        Asides.note(s.id, asking)
+        Asides.note(s.ref, asking)
         // The server still has it being answered.
-        sheet(FakeHub(sessions = listOf(s)).apply { asideNow = asking }, s)
+        sheet(DemoStation(sessions = listOf(s)).apply { asideNow = asking }, s)
         rule.onNodeWithText(str(R.string.aside_unfold)).assertExists()
         rule.onNodeWithText(str(R.string.aside_unseen), useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.aside_asking), useUnmergedTree = true).assertExists()
@@ -164,7 +164,7 @@ class BtwTabTest {
 
     @Test fun aTypedQuestionOutlivesTheSheetClosingAndOpeningAgain() {
         val s = session("s-btw-draft")
-        sheet(FakeHub(sessions = listOf(s)), s)
+        sheet(DemoStation(sessions = listOf(s)), s)
         box().performTextInput("why is the build slow")
         rule.waitForIdle()
         // Closed, as to answer an approval in the chat behind it.
@@ -176,21 +176,21 @@ class BtwTabTest {
         rule.waitForIdle()
         tab(R.string.session_sheet_tab_btw)
         rule.onNode(hasSetTextAction() and hasText("why is the build slow")).assertExists()
-        assertEquals("why is the build slow", Asides.draft(s.id))
+        assertEquals("why is the build slow", Asides.draft(s.ref))
         rule.snap("btw_draft")
-        Asides.draft(s.id, "")
+        Asides.draft(s.ref, "")
     }
 
     @Test fun askingSendsTheQuestionAndClearsTheBox() {
         val s = session("s-btw-ask")
-        val hub = FakeHub(sessions = listOf(s)).apply { asideAnswer = "In config.ts, once at start." }
+        val hub = DemoStation(sessions = listOf(s)).apply { asideAnswer = "In config.ts, once at start." }
         sheet(hub, s)
         box().performTextInput("  where are the flags read? ")
         rule.waitForIdle()
         rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("askAside(${s.id}, where are the flags read?)"), hub.calls)
-        assertEquals("", Asides.draft(s.id))
+        assertEquals(listOf("askAside(${s.ref}, where are the flags read?)"), hub.calls)
+        assertEquals("", Asides.draft(s.ref))
         rule.onNodeWithText("In config.ts, once at start.", useUnmergedTree = true).assertExists()
         question("where are the flags read?").assertExists()
     }
@@ -198,7 +198,7 @@ class BtwTabTest {
     @Test fun askingAfterTheSheetClosedAndOpenedAgainClearsTheBox() {
         // Owner, 2026-11-17: a Needs-you popup made him close the sheet mid-question; once he sent it, the words stayed.
         val s = session("s-btw-reopen")
-        val hub = FakeHub(sessions = listOf(s)).apply { asideAnswer = "Once, at start." }
+        val hub = DemoStation(sessions = listOf(s)).apply { asideAnswer = "Once, at start." }
         sheet(hub, s)
         box().performTextInput("where are the flags read?")
         rule.waitForIdle()
@@ -209,8 +209,8 @@ class BtwTabTest {
         tab(R.string.session_sheet_tab_btw)
         rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("askAside(${s.id}, where are the flags read?)"), hub.calls)
-        assertEquals("", Asides.draft(s.id))
+        assertEquals(listOf("askAside(${s.ref}, where are the flags read?)"), hub.calls)
+        assertEquals("", Asides.draft(s.ref))
         rule.onNode(hasSetTextAction() and hasText("where are the flags read?")).assertDoesNotExist()
         // Closed and opened once more: still empty.
         rule.onNodeWithText(str(R.string.chat_close)).performClick()
@@ -219,7 +219,7 @@ class BtwTabTest {
         rule.waitForIdle()
         tab(R.string.session_sheet_tab_btw)
         rule.onNode(hasSetTextAction() and hasText("where are the flags read?")).assertDoesNotExist()
-        assertEquals("", Asides.draft(s.id))
+        assertEquals("", Asides.draft(s.ref))
     }
 
     @Test fun aQuestionTheServerRefusedSaysWhyOverTheBoxWithTheTerminalATapAway() {
@@ -227,7 +227,7 @@ class BtwTabTest {
         val s = session("s-btw-refused")
         val why = "Claude is asking in the terminal: “Do you want to make this edit to config.ts?” (1. Yes · 2. Yes, allow all edits " +
             "during this session · 3. No). Answer it first, in the chat or in the terminal."
-        val hub = FakeHub(sessions = listOf(s)).apply { asideRefusal = why }
+        val hub = DemoStation(sessions = listOf(s)).apply { asideRefusal = why }
         sheet(hub, s)
         box().performTextInput("why is the build slow")
         rule.waitForIdle()
@@ -237,21 +237,21 @@ class BtwTabTest {
         rule.onNodeWithText(why, useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.open_terminal)).assertExists()
         // Not asked, so what was typed stays for the next try.
-        assertEquals("why is the build slow", Asides.draft(s.id))
+        assertEquals("why is the build slow", Asides.draft(s.ref))
         rule.snap("btw_refused")
         // Asked again once the way is clear: the note goes.
         hub.asideRefusal = null
         rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         rule.waitForIdle()
         rule.onAllNodesWithText(str(R.string.aside_not_asked), useUnmergedTree = true).assertCountEquals(0)
-        assertEquals("", Asides.draft(s.id))
+        assertEquals("", Asides.draft(s.ref))
     }
 
     @Test fun oneStillAnsweringThatTheServerNoLongerHasIsUnseen() {
         // The server restarted mid-question (it keeps side questions in memory): the phone stops saying it's being answered.
         val s = session("s-btw-forgot")
-        Asides.note(s.id, aside("g1", "where are the flags read?", 1, state = Aside.ASKING))
-        sheet(FakeHub(sessions = listOf(s)), s)
+        Asides.note(s.ref, aside("g1", "where are the flags read?", 1, state = Aside.ASKING))
+        sheet(DemoStation(sessions = listOf(s)), s)
         rule.onNodeWithText(str(R.string.aside_unseen), useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText(str(R.string.aside_asking), useUnmergedTree = true).assertCountEquals(0)
     }
@@ -259,7 +259,7 @@ class BtwTabTest {
     @Test fun askSitsInTheCloseRowUnderTheBox() {
         // Owner, 2026-11-15: "the buttons for the by the way just make them in line with the close button".
         val s = session("s-btw-row")
-        sheet(FakeHub(sessions = listOf(s)), s)
+        sheet(DemoStation(sessions = listOf(s)), s)
         val ask = rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .getUnclippedBoundsInRoot()
         val close = rule.onNodeWithText(str(R.string.chat_close)).getUnclippedBoundsInRoot()
@@ -273,7 +273,7 @@ class BtwTabTest {
 
     @Test fun otherTabsKeepCloseAloneAtTheEnd() {
         val s = session("s-btw-other")
-        sheet(FakeHub(sessions = listOf(s)), s)
+        sheet(DemoStation(sessions = listOf(s)), s)
         tab(R.string.session_sheet_tab_overview)
         rule.onAllNodesWithText(str(R.string.aside_ask)).assertCountEquals(0)
         rule.onNodeWithText(str(R.string.chat_close)).assertExists()
@@ -281,8 +281,8 @@ class BtwTabTest {
 
     @Test fun whereNoneCanBeAskedItSaysWhyAndStillListsThem() {
         val s = session("s-btw-away", reach = false)
-        Asides.note(s.id, aside("w1", "where are the flags read?", 9, answer = "In config.ts."))
-        sheet(FakeHub(sessions = listOf(s)), s)
+        Asides.note(s.ref, aside("w1", "where are the flags read?", 9, answer = "In config.ts."))
+        sheet(DemoStation(sessions = listOf(s)), s)
         rule.onNodeWithText(str(R.string.aside_unreachable), useUnmergedTree = true).assertExists()
         question("where are the flags read?").assertExists()
         box().assertDoesNotExist()
@@ -292,7 +292,7 @@ class BtwTabTest {
 
     @Test fun theCommandsTabNoLongerAsksOnTheSide() {
         val s = session("s-btw-commands")
-        sheet(FakeHub(sessions = listOf(s)), s)
+        sheet(DemoStation(sessions = listOf(s)), s)
         tab(R.string.session_sheet_tab_commands)
         rule.onNodeWithText("/compact", substring = true, useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText(str(R.string.aside_seam), useUnmergedTree = true).assertCountEquals(0)

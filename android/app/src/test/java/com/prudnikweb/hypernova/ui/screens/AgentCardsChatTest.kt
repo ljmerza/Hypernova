@@ -11,11 +11,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.AgentBoard
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Items
-import com.prudnikweb.hypernova.data.Wire
-import com.prudnikweb.hypernova.data.mapObjects
+import com.prudnikweb.hypernova.data.WorkerBoard
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Posts
+import com.prudnikweb.hypernova.data.Decode
+import com.prudnikweb.hypernova.data.eachChild
 import com.prudnikweb.hypernova.ui.session.TranscriptItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,7 +45,7 @@ class AgentCardsChatTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun board(): AgentBoard {
+    private fun board(): WorkerBoard {
         val o = ScreenFixtures.json("rest-agents")
         val start = Samples.NOW - 5 * 60_000L
         val end = Samples.NOW - 60_000L
@@ -54,19 +54,19 @@ class AgentCardsChatTest {
         agents.getJSONObject(1).put("finalWords", "The parser never trims its input.")
         val wfs = o.getJSONArray("pipelines")
         wfs.getJSONObject(0).put("progress", "finished").put("launchTime", start).put("closeTime", end)
-        return AgentBoard(o.optJSONArray("workers").mapObjects(Wire::agent).associateBy { it.id }, o.optJSONArray("pipelines").mapObjects(Wire::workflow).associateBy { it.id })
+        return WorkerBoard(o.optJSONArray("workers").eachChild(Decode::worker).associateBy { it.ref }, o.optJSONArray("pipelines").eachChild(Decode::pipeline).associateBy { it.ref })
     }
 
-    private fun cards(): List<Item> {
+    private fun cards(): List<Post> {
         val events = ScreenFixtures.events("rest-session-events")
-        val items = Items.build(events, emptyMap(), emptyMap(), emptyMap(), MAIN, "/home/me/Projects/app-parser-fix", Samples.NOW, active = false, board = board(), orphans = false)
-        return items.filter { it is Item.AgentCard || it is Item.WorkflowCard }
+        val items = Posts.assemble(events, emptyMap(), emptyMap(), emptyMap(), MAIN, "/home/me/Projects/app-parser-fix", Samples.NOW, active = false, board = board(), orphans = false)
+        return items.filter { it is Post.WorkerCard || it is Post.PipelineCard }
     }
 
     @Test fun anAgentsCardAndAWorkflowsCardAreDrawnAndAnAgentOpensItsScreen() {
         val items = cards()
-        assertEquals(listOf(Item.AgentCard::class, Item.WorkflowCard::class), items.map { it::class })
-        val hub = FakeHub()
+        assertEquals(listOf(Post.WorkerCard::class, Post.PipelineCard::class), items.map { it::class })
+        val hub = DemoStation()
         rule.setContent {
             Harness(spy) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {

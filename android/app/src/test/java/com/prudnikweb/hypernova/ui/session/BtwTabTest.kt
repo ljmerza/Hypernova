@@ -1,12 +1,12 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.AsideWire
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.TermLink
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.TtyLine
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,16 +16,16 @@ import org.junit.Test
 
 /** Where the session sheet's BTW tab (ui/session/BtwTab.kt) can ask, and the side question it reads (data/Aside.kt). Its screen: ui/screens/BtwTabTest. */
 class BtwTabTest {
-    private fun session(phase: Phase = Phase.Idle, origin: String? = "terminal", term: TermLink? = null, agentJob: String? = null, agent: String = AgentKind.CLAUDE) =
-        Session("00", "s", "s", "p", SessionState.Idle, "claude-opus-5-5", "default", "", 0L, phase = phase, origin = origin, term = term, agentJob = agentJob, agent = agent)
+    private fun session(phase: ChatStage = ChatStage.Resting, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
 
     @Test fun aSideQuestionGoesToAnOpenClaudeSessionInATerminalOrAJob() {
-        assertTrue(asideReach(session(term = TermLink("t", 0, 1))))
+        assertTrue(asideReach(session(term = TtyLine("t", 0, 1))))
         assertTrue(asideReach(session(agentJob = "feedbeef")))
         assertFalse(asideReach(session(origin = "this_app")))
         assertFalse(asideReach(session(origin = "tty")))
-        assertFalse(asideReach(session(phase = Phase.Ended, agentJob = "feedbeef")))
-        assertFalse(asideReach(session(term = TermLink("t", 0, 1), agent = AgentKind.CODEX)))
+        assertFalse(asideReach(session(phase = ChatStage.Over, agentJob = "feedbeef")))
+        assertFalse(asideReach(session(term = TtyLine("t", 0, 1), agent = EngineKind.CODEX)))
     }
 
     @Test fun theMacsAnswerReadsAsAnAside() {

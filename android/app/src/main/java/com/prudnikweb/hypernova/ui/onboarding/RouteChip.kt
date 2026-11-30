@@ -24,7 +24,7 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -46,12 +46,12 @@ private const val NET_ARC_START = -90f - NET_ARC_SWEEP / 2f
 
 /**
  * A small square chip in the Console look saying how the phone reaches this computer: over the home network when
- * [via] is [Mac.VIA_LOCAL], at a remote address otherwise. A screen reader hears it as one element saying the route.
+ * [via] is [Computer.OVER_LOCAL], at a remote address otherwise. A screen reader hears it as one element saying the route.
  */
 @Composable
 fun RouteChip(via: String, modifier: Modifier = Modifier) {
     val look = kitLook()
-    val local = via == Mac.VIA_LOCAL
+    val local = via == Computer.OVER_LOCAL
     val word = stringResource(if (local) R.string.route_chip_local else R.string.route_chip_remote)
     val said = stringResource(if (local) R.string.route_said_local else R.string.route_said_remote)
     val ink = if (local) HN.accent else look.dim

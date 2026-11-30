@@ -26,12 +26,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.NewSessionMemory
-import com.prudnikweb.hypernova.data.NewSessionRequest
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ChatDefaults
+import com.prudnikweb.hypernova.data.ChatOrder
 import com.prudnikweb.hypernova.ui.home.NewSessionSheet
 import com.prudnikweb.hypernova.data.storage
 import org.junit.Assert.assertEquals
@@ -59,10 +59,10 @@ class NewSessionSheetTest {
 
     @Before fun setUp() {
         resetPrefs()
-        NewSessionMemory.draft = ""
+        ChatDefaults.typed = ""
     }
 
-    private fun sheet(hub: Hub, project: String? = null) {
+    private fun sheet(hub: Station, project: String? = null) {
         rule.setContent { Harness(spy) { NewSessionSheet(hub, initialProject = project, onStarted = { started += it }) } }
         rule.waitForIdle()
     }
@@ -71,7 +71,7 @@ class NewSessionSheetTest {
     private fun chip(said: String) = rule.onNode(hasContentDescription(said, substring = true) and isPlaced())
 
     @Test fun chipsSayTheirChoices() {
-        sheet(FakeHub(), project = "/home/owner/projects/hypernova")
+        sheet(DemoStation(), project = "/home/owner/projects/hypernova")
         chip(str(R.string.ns_project_said, "hypernova", "~/projects")).assertExists()
         chip(str(R.string.ns_mode_said, "").trimEnd('.')).assertExists()
         chip(str(R.string.ns_effort_said, str(R.string.effort_default))).assertExists()
@@ -84,7 +84,7 @@ class NewSessionSheetTest {
     }
 
     @Test fun eachChipOpensItsPickerAndStartSendsThePicks() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, project = "/home/owner/projects/hypernova")
         // The folder: another project.
         chip(str(R.string.ns_project_said, "\u0000", "").substringBefore("\u0000")).performClick()
@@ -127,19 +127,19 @@ class NewSessionSheetTest {
     // ─── Default names the default the owner set (owner-approved 2026-11-09) ───
 
     /** A server whose Claude Code has [set] as its default, and whose Codex default is [codexDefault]; it counts fresh asks. */
-    private class DefaultsHub(set: com.prudnikweb.hypernova.data.SetDefault?, codexDefault: String = "gpt-mini") : Hub by FakeHub() {
+    private class DefaultsHub(set: com.prudnikweb.hypernova.data.SetDefault?, codexDefault: String = "gpt-mini") : Station by DemoStation() {
         val asked = mutableListOf<String>()
-        val requests = mutableListOf<NewSessionRequest>()
-        private val lists = listOf(com.prudnikweb.hypernova.data.ModelList("anthropic", "claude", com.prudnikweb.hypernova.data.ModelCatalog.CLAUDE, setDefault = set))
+        val requests = mutableListOf<ChatOrder>()
+        private val lists = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = set))
         private val codexList = listOf(
-            com.prudnikweb.hypernova.data.CodexModel("gpt-test", "GPT Test", null, listOf("low"), "low", isDefault = codexDefault == "gpt-test"),
-            com.prudnikweb.hypernova.data.CodexModel("gpt-mini", "GPT Mini", null, listOf("low"), "low", isDefault = codexDefault == "gpt-mini"),
+            com.prudnikweb.hypernova.data.CodexLlm("gpt-test", "GPT Test", null, listOf("low"), "low", isUsual = codexDefault == "gpt-test"),
+            com.prudnikweb.hypernova.data.CodexLlm("gpt-mini", "GPT Mini", null, listOf("low"), "low", isUsual = codexDefault == "gpt-mini"),
         )
-        override val claude get() = ClaudeState(true, "2.1.321")
-        override val codex get() = CodexState(available = true, enabled = true, connected = true)
-        override suspend fun models(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.ModelList>> { asked += "models($fresh)"; return Result.success(lists) }
-        override suspend fun codexModels(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.CodexModel>> { asked += "codexModels($fresh)"; return Result.success(codexList) }
-        override suspend fun start(req: NewSessionRequest): Result<String> {
+        override val claude get() = ClaudeFacts(true, "2.1.321")
+        override val codex get() = CodexFacts(present = true, isOn = true, linked = true)
+        override suspend fun llms(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.LlmList>> { asked += "models($fresh)"; return Result.success(lists) }
+        override suspend fun codexLlms(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.CodexLlm>> { asked += "codexModels($fresh)"; return Result.success(codexList) }
+        override suspend fun begin(req: ChatOrder): Result<String> {
             requests += req
             return Result.success("new-session")
         }
@@ -159,7 +159,7 @@ class NewSessionSheetTest {
         rule.onNode(hasContentDescription("Default", substring = true) and hasContentDescription("Sonnet 5.5", substring = true)).performClick()
         rule.waitForIdle()
         val req = send(hub)
-        assertEquals("what's sent is unchanged: no model, so Claude Code's own setting", null, req.model)
+        assertEquals("what's sent is unchanged: no model, so Claude Code's own setting", null, req.llm)
     }
 
     @Test fun withNoDefaultSetDefaultIsClaudeCodesOwnAsBefore() {
@@ -174,10 +174,10 @@ class NewSessionSheetTest {
         // Its chip says the model with its effort.
         chip("GPT Test").assertExists()
         assertTrue(hub.asked.toString(), "codexModels(true)" in hub.asked)
-        assertEquals(null, send(hub).model)
+        assertEquals(null, send(hub).llm)
     }
 
-    private fun send(hub: DefaultsHub): NewSessionRequest {
+    private fun send(hub: DefaultsHub): ChatOrder {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
@@ -186,14 +186,14 @@ class NewSessionSheetTest {
 
     // ─── What it opens on: the agent's own setting on that server, per agent ───
 
-    private class ServerHub(claude: String?, codex: String?) : Hub by FakeHub() {
+    private class ServerHub(claude: String?, codex: String?) : Station by DemoStation() {
         var claudeMode by mutableStateOf(claude)
         var codexMode by mutableStateOf(codex)
-        val requests = mutableListOf<NewSessionRequest>()
-        override val claude get() = ClaudeState(true, "2.1.318", startMode = claudeMode)
-        override val codex get() = CodexState(available = true, enabled = true, connected = true, startMode = codexMode)
-        override suspend fun codexModels(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexModel>())
-        override suspend fun start(req: NewSessionRequest): Result<String> {
+        val requests = mutableListOf<ChatOrder>()
+        override val claude get() = ClaudeFacts(true, "2.1.318", startMode = claudeMode)
+        override val codex get() = CodexFacts(present = true, isOn = true, linked = true, startMode = codexMode)
+        override suspend fun codexLlms(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexLlm>())
+        override suspend fun begin(req: ChatOrder): Result<String> {
             requests += req
             return Result.success("new-session")
         }
@@ -204,7 +204,7 @@ class NewSessionSheetTest {
         rule.onNodeWithText(str(label)).performClick()
         rule.waitForIdle()
     }
-    private fun send(hub: ServerHub): NewSessionRequest {
+    private fun send(hub: ServerHub): ChatOrder {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
@@ -212,7 +212,7 @@ class NewSessionSheetTest {
     }
 
     @Test fun itOpensOnTheServersValueForTheChosenAgentAndFollowsAChange() {
-        val hub = ServerHub("plan", AgentKind.CAN_EDIT)
+        val hub = ServerHub("plan", EngineKind.WORKSPACE_WRITE)
         sheet(hub, project = "/home/owner/projects/hypernova")
         modeChip(R.string.mode_label_plan).assertExists()
         agent(R.string.cx_agent_codex)
@@ -223,13 +223,13 @@ class NewSessionSheetTest {
         hub.claudeMode = "auto"
         rule.waitForIdle()
         modeChip(R.string.mode_label_auto).assertExists()
-        assertEquals("auto", send(hub).permissionMode)
+        assertEquals("auto", send(hub).askMode)
     }
 
     /** With All servers the sheet is for the server picked (App.kt), so two servers open apart; a pick, Bypass above all, stays on its own. */
     @Test fun twoServersDifferAndAPickStaysWithItsServerAndChangesNothingKept() {
-        val z2 = ServerHub("auto", AgentKind.READ_ONLY)
-        val shed = ServerHub("acceptEdits", AgentKind.CAN_EDIT)
+        val z2 = ServerHub("auto", EngineKind.READ_ONLY)
+        val shed = ServerHub("acceptEdits", EngineKind.WORKSPACE_WRITE)
         var on by mutableStateOf(z2)
         rule.setContent { Harness(spy) { NewSessionSheet(on, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.waitForIdle()
@@ -246,12 +246,12 @@ class NewSessionSheetTest {
         modeChip(R.string.mode_label_accept).assertExists()
         agent(R.string.cx_agent_codex)
         modeChip(R.string.cx_mode_label_can_edit).assertExists()
-        assertEquals(AgentKind.CAN_EDIT, send(shed).permissionMode)
+        assertEquals(EngineKind.WORKSPACE_WRITE, send(shed).askMode)
     }
 
     /** Neither a stale value nor another agent's reaches the sheet, so neither reaches the server. */
     @Test fun bypassIsChosenWithItsThinkTwiceCardAndNothingElse() {
-        sheet(FakeHub())
+        sheet(DemoStation())
         modeChip(R.string.mode_label_default).performClick()
         rule.waitForIdle()
         rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).performClick()
@@ -267,9 +267,9 @@ class NewSessionSheetTest {
     }
 
     @Test fun withNoCaseToShowBypassIsntChosen() {
-        com.prudnikweb.hypernova.ui.components.Incidents.loaded = emptyList()
+        com.prudnikweb.hypernova.ui.components.Faults.loaded = emptyList()
         try {
-            sheet(FakeHub())
+            sheet(DemoStation())
             modeChip(R.string.mode_label_default).performClick()
             rule.waitForIdle()
             rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).performClick()
@@ -277,7 +277,7 @@ class NewSessionSheetTest {
             rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).assertExists()
             modeChip(R.string.mode_label_bypass).assertDoesNotExist()
         } finally {
-            com.prudnikweb.hypernova.ui.components.Incidents.loaded = null
+            com.prudnikweb.hypernova.ui.components.Faults.loaded = null
         }
     }
 
@@ -287,18 +287,18 @@ class NewSessionSheetTest {
         modeChip(R.string.mode_label_default).assertExists()
         agent(R.string.cx_agent_codex)
         modeChip(R.string.cx_mode_label_read_only).assertExists()
-        assertEquals(AgentKind.READ_ONLY, send(claudeHub).permissionMode)
+        assertEquals(EngineKind.READ_ONLY, send(claudeHub).askMode)
     }
 
     /** The daemon falls back already (start-modes.ts): this is an older server's value, or a mistake, and it's the sheet's own check. */
     @Test fun everyValueThatIsntAModeOpensOnTheSafeOne() {
-        for (m in listOf("dontAsk", "somethingNew", "workspace-write", "")) assertEquals(m, "default", com.prudnikweb.hypernova.data.NewSessionMemory.startsIn(AgentKind.CLAUDE, ServerHub(m, null), com.prudnikweb.hypernova.data.NewSessionMemory.load(context.storage)))
-        for (m in listOf("never", "somethingNew", "plan", "")) assertEquals(m, AgentKind.READ_ONLY, com.prudnikweb.hypernova.data.NewSessionMemory.startsIn(AgentKind.CODEX, ServerHub(null, m), com.prudnikweb.hypernova.data.NewSessionMemory.load(context.storage)))
+        for (m in listOf("dontAsk", "somethingNew", "workspace-write", "")) assertEquals(m, "default", com.prudnikweb.hypernova.data.ChatDefaults.startsIn(EngineKind.CLAUDE, ServerHub(m, null), com.prudnikweb.hypernova.data.ChatDefaults.recall(context.storage)))
+        for (m in listOf("never", "somethingNew", "plan", "")) assertEquals(m, EngineKind.READ_ONLY, com.prudnikweb.hypernova.data.ChatDefaults.startsIn(EngineKind.CODEX, ServerHub(null, m), com.prudnikweb.hypernova.data.ChatDefaults.recall(context.storage)))
     }
 
     /** A server older than v0.27.0 says nothing: Ask, and Codex's last mode here. */
     @Test fun anOlderServerOpensOnAskAndCodexOnItsLastMode() {
-        context.storage.prefs("hypernova").edit().putString("newSession.codex.mode", AgentKind.CAN_EDIT).apply()
+        context.storage.prefs("hypernova").edit().putString("newSession.codex.mode", EngineKind.WORKSPACE_WRITE).apply()
         val hub = ServerHub(null, null)
         sheet(hub, project = "/home/owner/projects/hypernova")
         modeChip(R.string.mode_label_default).assertExists()
@@ -333,7 +333,7 @@ class NewSessionSheetTest {
     @Config(sdk = [35])
     @Test fun startWhileDictatingTakesTheWordsWithTheSkill() {
         micHere()
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNode(hasSetTextAction()).performTextInput("/code-review ")
         rule.onNode(hasContentDescription(com.prudnikweb.hypernova.ui.voice.TalkWords.SPEAK)).performSemanticsAction(SemanticsActions.OnClick)
@@ -356,7 +356,7 @@ class NewSessionSheetTest {
 
     /** Typed words go as they are, every line, with Start as ever. */
     @Test fun startSendsASkillWithEveryLineAfterIt() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNode(hasSetTextAction()).performTextInput("/code-review look at the auth changes.\n\nAlso check the migrations.")
         rule.onNodeWithText(str(R.string.start)).performClick()
@@ -367,10 +367,10 @@ class NewSessionSheetTest {
 
     // ─── Waiting for it to start: the chat opens only for someone still waiting ───
 
-    private class SlowStart : Hub by FakeHub() {
+    private class SlowStart : Station by DemoStation() {
         val answer = kotlinx.coroutines.CompletableDeferred<Result<String>>()
         var asked by mutableStateOf(false)
-        override suspend fun start(req: NewSessionRequest): Result<String> {
+        override suspend fun begin(req: ChatOrder): Result<String> {
             asked = true
             return answer.await()
         }
@@ -395,28 +395,28 @@ class NewSessionSheetTest {
 
     /** A server with both agents installed: Claude Code's account is [account], Codex is [codex]. */
     private class AgentsHub(
-        override val account: com.prudnikweb.hypernova.data.Account = com.prudnikweb.hypernova.data.Account.Ok,
-        override val codex: CodexState? = CodexState(available = true, enabled = true, connected = true, account = com.prudnikweb.hypernova.data.CodexAccount(true, "chatgpt", "plus")),
-        override val providers: List<com.prudnikweb.hypernova.data.Provider> = Samples.providers(),
-    ) : Hub by FakeHub() {
-        val requests = mutableListOf<NewSessionRequest>()
-        override val claude get() = ClaudeState(true, "2.1.330")
-        override suspend fun codexModels(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexModel>())
-        override suspend fun start(req: NewSessionRequest): Result<String> {
+        override val identity: com.prudnikweb.hypernova.data.Identity = com.prudnikweb.hypernova.data.Identity.Fine,
+        override val codex: CodexFacts? = CodexFacts(present = true, isOn = true, linked = true, identity = com.prudnikweb.hypernova.data.CodexIdentity(true, "chatgpt", "plus")),
+        override val backends: List<com.prudnikweb.hypernova.data.BackendInfo> = Samples.providers(),
+    ) : Station by DemoStation() {
+        val requests = mutableListOf<ChatOrder>()
+        override val claude get() = ClaudeFacts(true, "2.1.330")
+        override suspend fun codexLlms(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexLlm>())
+        override suspend fun begin(req: ChatOrder): Result<String> {
             requests += req
             return Result.success("new-session")
         }
     }
 
-    private fun signedOutCodex() = CodexState(available = true, enabled = true, connected = true, account = com.prudnikweb.hypernova.data.CodexAccount(false, null, null))
-    private val signedOut = com.prudnikweb.hypernova.data.Account(state = com.prudnikweb.hypernova.data.Account.LOGGED_OUT)
+    private fun signedOutCodex() = CodexFacts(present = true, isOn = true, linked = true, identity = com.prudnikweb.hypernova.data.CodexIdentity(false, null, null))
+    private val signedOut = com.prudnikweb.hypernova.data.Identity(condition = com.prudnikweb.hypernova.data.Identity.SIGNED_OUT)
     /** The subscription alone: nothing else could run Claude Code. */
-    private fun subscriptionOnly() = Samples.providers().filter { it.builtIn }
+    private fun subscriptionOnly() = Samples.providers().filter { it.shipped }
     private fun segment(@androidx.annotation.StringRes label: Int) = rule.onNode(hasText(str(label)) and androidx.compose.ui.test.hasClickAction())
     private fun remember(agent: String) = context.storage.prefs("hypernova").edit().putString("newSession.agent", agent).apply()
 
     @Test fun codexNotSignedInIsDimmedSaysWhyAndARememberedCodexFallsBackToClaudeCode() {
-        remember(AgentKind.CODEX)
+        remember(EngineKind.CODEX)
         val hub = AgentsHub(codex = signedOutCodex())
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_codex).assertIsNotEnabled()
@@ -426,7 +426,7 @@ class NewSessionSheetTest {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
-        assertEquals(AgentKind.CLAUDE, hub.requests.single().agent)
+        assertEquals(EngineKind.CLAUDE, hub.requests.single().engine)
     }
 
     @Test fun claudeCodeSignedOutWithNothingElseToRunItStartsOnCodex() {
@@ -438,11 +438,11 @@ class NewSessionSheetTest {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
-        assertEquals(AgentKind.CODEX, hub.requests.single().agent)
+        assertEquals(EngineKind.CODEX, hub.requests.single().engine)
     }
 
     @Test fun claudeCodeSignedOutIsStillSetUpWhereAnotherProviderCanRunIt() {
-        val openRouter = com.prudnikweb.hypernova.data.Provider("or", "OpenRouter", "openrouter", null, hasKey = true, models = com.prudnikweb.hypernova.data.ProviderModels(), builtIn = false)
+        val openRouter = com.prudnikweb.hypernova.data.BackendInfo("or", "OpenRouter", "openrouter", null, secretStored = true, llms = com.prudnikweb.hypernova.data.BackendLlms(), shipped = false)
         val hub = AgentsHub(account = signedOut, providers = Samples.providers() + openRouter)
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
@@ -451,14 +451,14 @@ class NewSessionSheetTest {
 
     @Test fun anOldCodexIsDimmedInTheServersWords() {
         val why = "Hypernova needs Codex 0.163.0 or later (this one is 0.150.0)."
-        val hub = AgentsHub(codex = CodexState(available = false, enabled = false, connected = false, problem = why))
+        val hub = AgentsHub(codex = CodexFacts(present = false, isOn = false, linked = false, issue = why))
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_codex).assertIsNotEnabled()
         rule.onNodeWithText(why).assertExists()
     }
 
     @Test fun codexOffForHypernovaCanStillBePicked() {
-        val hub = AgentsHub(codex = CodexState(available = true, enabled = false, connected = false))
+        val hub = AgentsHub(codex = CodexFacts(present = true, isOn = false, linked = false))
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_codex).assertIsEnabled()
         agent(R.string.cx_agent_codex)
@@ -484,7 +484,7 @@ class NewSessionSheetTest {
         shown = false
         rule.waitForIdle()
         hub.answer.complete(Result.success("new-session"))
-        rule.waitUntil(3_000) { NewSessionMemory.draft.isEmpty() }
+        rule.waitUntil(3_000) { ChatDefaults.typed.isEmpty() }
         rule.waitForIdle()
         assertTrue(started.toString(), started.isEmpty())
     }

@@ -13,10 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.prudnikweb.hypernova.data.ChangesRepo
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.EditsRepo
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.changes.Answer
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
@@ -44,37 +44,37 @@ internal fun phoneChangesLook() = ChangesLook(
 private fun <T> Result<T>.toAnswer(): Answer<T> = fold({ Answer.Got(it) }, { Answer.Failed(it.message) })
 
 /** The agent is in a turn, or waits on an answer. */
-private fun Session.agentAtWork(): Boolean = phase == Phase.Working || phase == Phase.Starting || phase == Phase.NeedsYou
+private fun Chat.agentAtWork(): Boolean = stage == ChatStage.Busy || stage == ChatStage.Launching || stage == ChatStage.YourTurn
 
 /** The session's changes, in their own window over it. The session sheet's git line opens it. */
 @Composable
-internal fun ChangesDialog(hub: Hub, session: Session, onDismiss: () -> Unit) {
+internal fun ChangesDialog(hub: Station, session: Chat, onDismiss: () -> Unit) {
     val appScope = LocalAppScope.current
     val opener = LocalOpener.current
     val toast = LocalToast.current
-    val folder = session.cwd?.trimEnd('/')?.substringAfterLast('/') ?: session.project
-    val calls = remember(session.id) {
+    val folder = session.workFolder?.trimEnd('/')?.substringAfterLast('/') ?: session.workspace
+    val calls = remember(session.ref) {
         ChangesCalls(
-            loadList = { everything -> ChangesRepo.load(session.id, everything).toAnswer() },
-            loadDelta = { path -> ChangesRepo.diff(session.id, path).toAnswer() },
+            loadList = { everything -> EditsRepo.fetch(session.ref, everything).toAnswer() },
+            loadDelta = { path -> EditsRepo.patch(session.ref, path).toAnswer() },
             send = { request ->
                 appScope.launch {
-                    hub.send(session.id, request)
-                        .onSuccess { id -> if (id != session.id) opener.switchSession(id) }
+                    hub.deliver(session.ref, request)
+                        .onSuccess { id -> if (id != session.ref) opener.switchSession(id) }
                         .onFailure { toast(it.message.orEmpty()) }
                 }
             },
             close = onDismiss,
         )
     }
-    val state = rememberChangesState(session.id, folder, session.agentAtWork(), agentName(session.codex), calls)
+    val state = rememberChangesState(session.ref, folder, session.agentAtWork(), agentName(session.codex), calls)
     val back = { if (!state.back()) onDismiss() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val haze = remember { HazeState() }
         val look = remember { phoneChangesLook() }
         CompositionLocalProvider(LocalHaze provides haze) {
             Box(Modifier.fillMaxSize().background(HN.bg)) {
-                ScreenScaffold(sourceKey = "changes:${session.id}", title = state.title, subtitle = state.subtitle, onBack = back) { top, source ->
+                ScreenScaffold(sourceKey = "changes:${session.ref}", title = state.title, subtitle = state.subtitle, onBack = back) { top, source ->
                     ChangesView(state, look, Modifier.then(source), PaddingValues(top = top, bottom = screenBottom()))
                 }
                 Grain(Modifier.fillMaxSize())

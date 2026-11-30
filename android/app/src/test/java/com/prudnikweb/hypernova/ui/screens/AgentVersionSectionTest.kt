@@ -9,7 +9,7 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen
 import com.prudnikweb.hypernova.ui.settings.AgentVersionSection
 import org.json.JSONObject
@@ -25,12 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** An agent's Settings › Version (ui/settings/AgentVersionSection.kt): a check, the confirm, what came of it, each server its own. */
-private class VersionHub(val server: String = "z2", private val base: FakeHub = FakeHub()) : Hub by base {
+private class VersionHub(val server: String = "z2", private val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
     var look: Result<JSONObject> = Result.success(version())
     var checked: Result<JSONObject> = Result.success(version())
     var updated: Result<JSONObject> = Result.success(version())
-    override val mac get() = base.mac.copy(name = server)
+    override val computer get() = base.computer.copy(name = server)
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         calls += "$method $path ${body ?: ""}".trim()
         return when (path.substringBefore('?')) {
@@ -115,12 +115,12 @@ class AgentVersionSectionTest {
         // Nothing yet: the confirm says what changes and what happens to what's running.
         assertFalse(hub.calls.any { it.startsWith("POST") })
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.pl_run_title, hub.mac.name), ask.title)
-        assertTrue(ask.danger)
-        assertTrue(ask.body, ask.body.contains("from 2.1.316 to 2.1.320, using the native installer"))
-        assertTrue(ask.body, ask.body.contains(context.resources.getQuantityString(R.plurals.av_confirm_running, 2, 2)))
-        assertTrue(ask.body, ask.body.contains("Sessions already running stay"))
-        ask.onConfirm()
+        assertEquals(str(R.string.pl_run_title, hub.computer.name), ask.heading)
+        assertTrue(ask.risky)
+        assertTrue(ask.mainText, ask.mainText.contains("from 2.1.316 to 2.1.320, using the native installer"))
+        assertTrue(ask.mainText, ask.mainText.contains(context.resources.getQuantityString(R.plurals.av_confirm_running, 2, 2)))
+        assertTrue(ask.mainText, ask.mainText.contains("Sessions already running stay"))
+        ask.onYes()
         rule.waitForIdle()
         val sent = hub.calls.single { it.startsWith("POST") }
         assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
@@ -133,8 +133,8 @@ class AgentVersionSectionTest {
         open(AgentSettingsReply.CODEX)
         tap(R.string.av_update, "2.1.320")
         val ask = spy.confirms.single()
-        assertTrue(ask.body, ask.body.contains("last checked against Codex 0.164.0"))
-        assertTrue(ask.body, ask.body.contains(str(R.string.cx_agent_codex)))
+        assertTrue(ask.mainText, ask.mainText.contains("last checked against Codex 0.164.0"))
+        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.cx_agent_codex)))
     }
 
     @Test fun aConfirmNotPressedUpdatesNothing() {
@@ -216,7 +216,7 @@ class AgentVersionSectionTest {
         hub.updated = Result.failure(AgentSettingRefused("upgrade_under_way", "Claude Code is already updating here."))
         open()
         tap(R.string.av_update, "2.1.320")
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         seen("already updating here")
     }
@@ -224,7 +224,7 @@ class AgentVersionSectionTest {
     @Test fun anOlderServerSaysToUpdateItAndOffersNothing() {
         hub.look = Result.failure(AgentSettingsTooOld(str(R.string.as_edit_too_old)))
         open()
-        seen(str(R.string.av_too_old, hub.mac.name, str(R.string.cx_agent_claude)))
+        seen(str(R.string.av_too_old, hub.computer.name, str(R.string.cx_agent_claude)))
         gone(str(R.string.av_check))
         assertEquals(1, hub.calls.size)
     }
@@ -232,7 +232,7 @@ class AgentVersionSectionTest {
     @Test fun notInstalledSaysSo() {
         hub.look = Result.success(version(installed = false, v = null))
         open(AgentSettingsReply.CODEX)
-        seen(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(hub.mac.name))
+        seen(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(hub.computer.name))
         gone(str(R.string.av_check))
     }
 

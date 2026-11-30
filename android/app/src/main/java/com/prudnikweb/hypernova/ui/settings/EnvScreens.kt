@@ -48,10 +48,10 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.AgentSettingsReply
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EnvReply
 import com.prudnikweb.hypernova.data.EnvVar
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.agentEnv
 import com.prudnikweb.hypernova.data.envFlip
@@ -83,9 +83,9 @@ private val SECRET_NAME = Regex("(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|PASS|KEY|API
  * is the exact change, shown on a confirm, then the same request says so.
  */
 @Composable
-fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
+fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
-    val server = hub.mac.name
+    val server = hub.computer.name
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
@@ -118,7 +118,7 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                 if (e is AgentSettingRefused && e.code == EnvReply.CONFIRM_RUN) {
                     val what = e.message.orEmpty()
                     confirm(
-                        Confirm(context.getString(R.string.env_check_title, server), what, context.getString(R.string.env_check_action), danger = true) {
+                        AreYouSure(context.getString(R.string.env_check_title, server), what, context.getString(R.string.env_check_action), risky = true) {
                             busy = true
                             scope.launch {
                                 send(true).onSuccess { done() }.onFailure { x -> trouble = x.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.as_edit_err) }
@@ -174,7 +174,7 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                                         onEdit = { if (!v.refused) { trouble = null; editing = v } },
                                         onDelete = {
                                             val where = data.fileOf(v.scope)?.where.orEmpty()
-                                            confirm(Confirm(context.getString(R.string.env_delete_title, v.name), context.getString(R.string.env_delete_body, where), context.getString(R.string.env_delete_action), danger = true) {
+                                            confirm(AreYouSure(context.getString(R.string.env_delete_title, v.name), context.getString(R.string.env_delete_body, where), context.getString(R.string.env_delete_action), risky = true) {
                                                 act { hub.envRemove(agent, v.scope, atFolder, v.name, hash, it) }
                                             })
                                         },

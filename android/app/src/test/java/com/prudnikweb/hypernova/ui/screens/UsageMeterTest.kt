@@ -4,8 +4,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Usage
-import com.prudnikweb.hypernova.data.UsageRate
+import com.prudnikweb.hypernova.data.Allowance
+import com.prudnikweb.hypernova.data.AllowancePace
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
@@ -34,10 +34,10 @@ class UsageMeterTest {
     @Before fun setUp() = resetPrefs()
 
     /** The owner's case: 12% of the week, six days left, at a rate that "runs out" in 2d 2h. */
-    private fun working(): Usage = Usage(
-        fiveHour = 0.12f, sevenDay = 0.12f,
-        fiveHourResetAt = Samples.NOW + 2 * hour, sevenDayResetAt = Samples.NOW + 6 * 24 * hour,
-        rate = UsageRate(0.8f, 0.0293f),
+    private fun working(): Allowance = Allowance(
+        shortWindow = 0.12f, weeklyWindow = 0.12f,
+        shortRefillTime = Samples.NOW + 2 * hour, weeklyRefillTime = Samples.NOW + 6 * 24 * hour,
+        pace = AllowancePace(0.8f, 0.0293f),
     )
 
     private fun said(needle: String): String = rule.onNode(hasContentDescription(needle, substring = true)).fetchSemanticsNode()
@@ -51,13 +51,13 @@ class UsageMeterTest {
         val at = Samples.NOW
         val w = UsageWindow.sevenDay(working(), at)
         assertEquals(str(R.string.usage_said_reset, "Weekly window", 12, formatDuration(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
-        assertEquals(usageSaid(res, "Weekly window", UsageWindow.sevenDay(working().copy(rate = null), at)), usageSaid(res, "Weekly window", w))
+        assertEquals(usageSaid(res, "Weekly window", UsageWindow.sevenDay(working().copy(pace = null), at)), usageSaid(res, "Weekly window", w))
         assertNoEstimate(usageSaid(res, "Weekly window", w))
     }
 
     @Test fun aUsedUpWindowSaysSoUntilItsReset() {
         val at = Samples.NOW
-        val w = UsageWindow.sevenDay(working().copy(sevenDay = 1f, weekLimitedAt = at), at)
+        val w = UsageWindow.sevenDay(working().copy(weeklyWindow = 1f, weekCappedAt = at), at)
         assertEquals(str(R.string.usage_said_full, "Weekly window", formatDuration(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
     }
 
@@ -76,7 +76,7 @@ class UsageMeterTest {
     }
 
     @Test fun theSessionSheetsUsageWhileWorkRuns() {
-        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Column { UsageDetails(FakeHub(usage = working())) } } }
+        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Column { UsageDetails(DemoStation(usage = working())) } } }
         rule.waitForIdle()
         for (name in listOf(R.string.usage_name_five, R.string.usage_name_seven)) assertNoEstimate(said(str(name)))
     }

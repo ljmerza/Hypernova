@@ -41,7 +41,7 @@ class HomeMarkTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun home(hub: FakeHub = FakeHub(), toTop: androidx.compose.runtime.MutableState<Boolean>? = null) {
+    private fun home(hub: DemoStation = DemoStation(), toTop: androidx.compose.runtime.MutableState<Boolean>? = null) {
         rule.setContent {
             Harness(spy) {
                 val top = toTop ?: androidx.compose.runtime.remember { mutableStateOf(false) }

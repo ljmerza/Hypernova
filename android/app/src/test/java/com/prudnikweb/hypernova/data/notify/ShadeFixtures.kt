@@ -1,14 +1,14 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Question
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Inquiry
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.TermMenu
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.Dialog
+import com.prudnikweb.hypernova.data.PermitRecord
 
 // Shared builders for the Shade tests (host types with named arguments only).
 
@@ -20,28 +20,28 @@ fun anAsk(
     summary: String = "Run ls -la",
     input: Map<String, String> = mapOf("command" to "ls -la"),
     reason: String? = null,
-    questions: List<Question> = emptyList(),
+    questions: List<Inquiry> = emptyList(),
     plan: String? = null,
     agentId: String? = null,
     agentLabel: String? = null,
-): WApproval = WApproval(
-    id = id, sessionId = sessionId, createdAt = 0L, expiresAt = null, kind = kind, toolName = toolName,
-    summary = summary, input = input, reason = reason, canAlways = false, questions = questions, plan = plan,
-    agentId = agentId, agentLabel = agentLabel,
+): PermitRecord = PermitRecord(
+    ref = id, chatRef = sessionId, madeTime = 0L, lapseTime = null, category = kind, function = toolName,
+    gist = summary, toolArgs = input, cause = reason, canRemember = false, inquiries = questions, proposal = plan,
+    workerRef = agentId, workerCaption = agentLabel,
 )
 
-fun aQuestion(text: String = "Which one?", vararg labels: String = arrayOf("Red", "Blue"), multi: Boolean = false): Question =
-    Question(question = text, header = "Pick", multiSelect = multi, options = labels.map { Question.Option(label = it, description = null) })
+fun aQuestion(text: String = "Which one?", vararg labels: String = arrayOf("Red", "Blue"), multi: Boolean = false): Inquiry =
+    Inquiry(inquiry = text, chip = "Pick", pickMany = multi, alternatives = labels.map { Inquiry.Choice(caption = it, about = null) })
 
 fun aSession(
     id: String = "s1",
     name: String = "Fixer",
     project: String = "shop",
-    agent: String = AgentKind.CLAUDE,
-    menu: TermMenu? = null,
-): Session = Session(
-    hex = "h", id = id, name = name, project = project, state = SessionState.NeedsYou, model = "m", mode = "default",
-    activity = "", updatedAt = 0L, term = TermLink(id = "t", mac = 1, phone = 1), menu = menu, agent = agent,
+    agent: String = EngineKind.CLAUDE,
+    menu: Dialog? = null,
+): Chat = Chat(
+    tag = "h", ref = id, name = name, workspace = project, condition = ChatState.YourTurn, llm = "m", permissionLevel = "default",
+    busyWith = "", touchedTime = 0L, tty = TtyLine(ref = "t", computerCols = 1, handsetCols = 1), dialog = menu, engine = agent,
 )
 
 fun aMenu(
@@ -49,12 +49,12 @@ fun aMenu(
     title: String? = "Pick a colour",
     body: List<String> = emptyList(),
     labels: List<String> = listOf("Red", "Blue"),
-    permission: TermMenu.Permission? = null,
+    permission: Dialog.Permission? = null,
     shownAt: Long? = 77L,
-): TermMenu = TermMenu(
-    id = id, title = title, body = body,
-    options = labels.mapIndexed { i, l -> TermMenu.Option(label = l, detail = null, current = i == 0) },
-    cursor = 0, more = false, cancel = true, alt = null, permission = permission, shownAt = shownAt,
+): Dialog = Dialog(
+    ref = id, heading = title, mainText = body,
+    alternatives = labels.mapIndexed { i, l -> Dialog.Choice(caption = l, subline = null, selected = i == 0) },
+    caret = 0, beyondShown = false, backOut = true, alternate = null, permission = permission, shownAt = shownAt,
 )
 
 fun aPermissionMenu(
@@ -63,21 +63,21 @@ fun aPermissionMenu(
     question: String = "Do you want to proceed?",
     id: String = "pm",
     labels: List<String> = listOf("Yes", "Yes, and don't ask again for git commands in /src", "No"),
-): TermMenu =
+): Dialog =
     aMenu(
         id = id, title = null, body = listOf(question),
         labels = labels,
-        permission = TermMenu.Permission(tool = tool, command = command, question = question),
+        permission = Dialog.Permission(tool = tool, command = command, question = question),
     )
 
 fun aNotice(
-    kind: Notice.Kind,
+    kind: Alert.Sort,
     sessionId: String? = "s1",
     id: String = "n1",
     title: String = "Fixer",
     text: String = "Done with the tests",
-    menu: TermMenu? = null,
-): Notice = Notice(id = id, kind = kind, sessionId = sessionId, title = title, text = text, menu = menu)
+    menu: Dialog? = null,
+): Alert = Alert(ref = id, category = kind, chatId = sessionId, heading = title, content = text, menu = menu)
 
 private val resNames: Map<Int, String> by lazy {
     R.string::class.java.declaredFields
@@ -108,13 +108,13 @@ class FakeTray : Tray {
 
 class FakeEnv(
     var post: Boolean = true,
-    var allowed: Set<Notice.Kind> = Notice.Kind.values().toSet(),
+    var allowed: Set<Alert.Sort> = Alert.Sort.values().toSet(),
     var labels: Map<String?, String> = emptyMap(),
-    var sessions: Map<String, Session> = emptyMap(),
+    var sessions: Map<String, Chat> = emptyMap(),
 ) : Env {
     override fun canPost(): Boolean = post
-    override fun allows(kind: Notice.Kind): Boolean = kind in allowed
+    override fun allows(kind: Alert.Sort): Boolean = kind in allowed
     override fun label(server: String?): String? = labels[server]
-    override fun session(server: String?, id: String): Session? = sessions[id]
+    override fun session(server: String?, id: String): Chat? = sessions[id]
     override fun untitled(): String = "Untitled session"
 }

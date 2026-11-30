@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.ClaudeStatusBook
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubException
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.settings.ClaudeCodeSection
 import com.prudnikweb.hypernova.ui.settings.ClaudeStatusClock
@@ -39,11 +39,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** A hub whose server answers Claude Code's /status from the contract fixtures; every ask is written down. */
-internal class StatusHub(val server: String = "z2", private val base: FakeHub = FakeHub()) : Hub by base {
+internal class StatusHub(val server: String = "z2", private val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
     var look: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status"))
     var again: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status-none"))
-    override val mac get() = base.mac.copy(name = server)
+    override val computer get() = base.computer.copy(name = server)
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         calls += "$method $path"
         return when (path.substringBefore('?')) {
@@ -69,7 +69,7 @@ class ClaudeCodeSectionTest {
 
     @Before fun setUp() {
         ClaudeStatusBook.forget()
-        ClaudeStatusBook.keyOf = { (it as? StatusHub)?.server ?: it.mac.name }
+        ClaudeStatusBook.keyOf = { (it as? StatusHub)?.server ?: it.computer.name }
         ClaudeStatusClock.now = { T + 3 * 60_000L }
     }
 
@@ -78,7 +78,7 @@ class ClaudeCodeSectionTest {
         ClaudeStatusClock.now = { System.currentTimeMillis() }
     }
 
-    private fun open(hub: Hub) {
+    private fun open(hub: Station) {
         rule.setContent {
             Harness(spy) {
                 val d = LocalDensity.current
@@ -145,7 +145,7 @@ class ClaudeCodeSectionTest {
     }
 
     @Test fun aFailedFirstReadSaysWhyAndOffersReadAgain() {
-        val hub = StatusHub().apply { look = Result.failure(HubException("Couldn’t reach z2.")) }
+        val hub = StatusHub().apply { look = Result.failure(StationException("Couldn’t reach z2.")) }
         open(hub)
         seen(str(R.string.ccs_failed_title))
         seen("Couldn’t reach z2.")

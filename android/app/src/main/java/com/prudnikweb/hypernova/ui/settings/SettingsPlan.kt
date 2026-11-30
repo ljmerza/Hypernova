@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 
 /**
  * What Settings shows and where (docs/DECISIONS.md, "Settings in sub pages"). The tab is the same
@@ -13,7 +13,7 @@ object SettingsPlan {
     /** What Settings needs to know about a paired server. */
     data class ServerFacts(
         val id: String,
-        val link: LinkState,
+        val link: ReachState,
         /** It has the Browse outside projects setting (`hub.mac.browseOutsideProjects`). */
         val files: Boolean,
         /** Claude Code is installed there (`hub.claudeAvailable`): its page has a Claude Code part. */
@@ -56,11 +56,11 @@ object SettingsPlan {
      * The server's card: its link, address, versions, battery, Retry, Forget. [waiting]
      * says it isn't connected: its other settings are left out until it is.
      */
-    data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsJump.SERVER }
+    data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsLink.SERVER }
     /** What Claude Code's own /status says there: its problems first, then its facts (ClaudeCodeSection). */
-    data class ClaudeCode(override val server: String) : ServerPart { override val key = SettingsJump.CLAUDE_CODE }
+    data class ClaudeCode(override val server: String) : ServerPart { override val key = SettingsLink.CLAUDE_CODE }
     data class Providers(override val server: String) : ServerPart { override val key = "providers" }
-    data class Files(override val server: String) : ServerPart { override val key = SettingsJump.FILES }
+    data class Files(override val server: String) : ServerPart { override val key = SettingsLink.FILES }
     data class Checklist(override val server: String) : ServerPart { override val key = "qa" }
 
     /**
@@ -86,7 +86,7 @@ object SettingsPlan {
      * installed. [testing]: its testing checklist too.
      */
     fun serverParts(s: ServerFacts, all: Boolean, testing: Boolean): List<ServerPart> = buildList {
-        val waiting = all && s.link != LinkState.Connected
+        val waiting = all && s.link != ReachState.Open
         add(Server(s.id, waiting))
         if (waiting) return@buildList
         if (s.claude) add(ClaudeCode(s.id))

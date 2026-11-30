@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 
 /** The small icon's colour, by role. */
@@ -42,8 +42,25 @@ object KindTag {
     /** Fixed: notifications posted by an older process carry it. */
     const val KEY = "hypernova.kind"
 
-    fun name(kind: Notice.Kind): String = kind.name
+    /**
+     * The word stored for [kind]: the entry's name from before Change 6 renamed `Notice.Kind` to `Alert.Sort`, kept as
+     * data, so notifications posted before and after the upgrade carry the same word.
+     */
+    fun name(kind: Alert.Sort): String = when (kind) {
+        Alert.Sort.Permit -> "Approval"
+        Alert.Sort.Inquiry -> "Question"
+        Alert.Sort.Proposal -> "Plan"
+        Alert.Sort.Pending -> "Waiting"
+        Alert.Sort.Done -> "Finished"
+        Alert.Sort.Broke -> "Error"
+        Alert.Sort.Upgrade -> "Update"
+        Alert.Sort.Cap -> "Limit"
+        Alert.Sort.Identity -> "Account"
+        Alert.Sort.Power -> "Power"
+        Alert.Sort.Later -> "Later"
+        Alert.Sort.ServerUpdateFailed -> "ServerUpdateFailed"
+    }
 
-    /** The kind [name] names, or null (none, or one this copy doesn't know). */
-    fun kindOf(name: String?): Notice.Kind? = Notice.Kind.values().firstOrNull { it.name == name }
+    /** The kind the stored word [name] names, or null (none, or one this copy doesn't know). */
+    fun kindOf(name: String?): Alert.Sort? = Alert.Sort.values().firstOrNull { this.name(it) == name }
 }

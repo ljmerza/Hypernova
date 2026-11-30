@@ -13,18 +13,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Account
+import com.prudnikweb.hypernova.data.Identity
 import com.prudnikweb.hypernova.data.AgentUpdateNotice
-import com.prudnikweb.hypernova.data.Balance
-import com.prudnikweb.hypernova.data.ClaudeState
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Provider
-import com.prudnikweb.hypernova.data.ProviderCheck
-import com.prudnikweb.hypernova.data.ProviderInput
-import com.prudnikweb.hypernova.data.ProviderModels
-import com.prudnikweb.hypernova.data.ProviderRefused
-import com.prudnikweb.hypernova.data.ProviderSaved
-import com.prudnikweb.hypernova.data.ProviderStatus
+import com.prudnikweb.hypernova.data.Credit
+import com.prudnikweb.hypernova.data.ClaudeFacts
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.BackendTrial
+import com.prudnikweb.hypernova.data.BackendForm
+import com.prudnikweb.hypernova.data.BackendLlms
+import com.prudnikweb.hypernova.data.BackendRejected
+import com.prudnikweb.hypernova.data.BackendStored
+import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.providers.BackendWords
 import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
 import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
@@ -42,21 +42,21 @@ import org.robolectric.annotation.Config
 /**
  * A hub with providers to show and edit: the screens' calls (saveProvider, checkNewProvider,
  * checkProvider, deleteProvider) land in [calls] and answer what a test sets. Everything else is
- * [FakeHub]'s.
+ * [DemoStation]'s.
  */
-private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base {
-    var list by mutableStateOf(listOf<Provider>())
-    var acct by mutableStateOf(Account(plan = "max"))
+private class ProvidersHub(private val base: DemoStation = DemoStation()) : Station by base {
+    var list by mutableStateOf(listOf<BackendInfo>())
+    var acct by mutableStateOf(Identity(tier = "max"))
     val calls = mutableListOf<String>()
-    var saveAnswer: Result<ProviderSaved>? = null
-    var checkAnswer: Result<ProviderCheck>? = null
+    var saveAnswer: Result<BackendStored>? = null
+    var checkAnswer: Result<BackendTrial>? = null
     var deleteAnswer: Result<Unit> = Result.success(Unit)
-    var saved: ProviderInput? = null
+    var saved: BackendForm? = null
 
-    override val providers: List<Provider> get() = list
-    override val account: Account get() = acct
+    override val backends: List<BackendInfo> get() = list
+    override val identity: Identity get() = acct
     var update by mutableStateOf<AgentUpdateNotice?>(null)
-    override val claude: ClaudeState get() = ClaudeState(available = true, version = "2.1.314", agents = true, update = update)
+    override val claude: ClaudeFacts get() = ClaudeFacts(present = true, release = "2.1.314", agents = true, update = update)
     /** What `GET /v1/agents/version` answers: the Version section's view, read fresh before the confirm. */
     var version: JSONObject = JSONObject()
 
@@ -69,25 +69,25 @@ private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base 
         }
     }
 
-    override suspend fun checkProvider(id: String): Result<Provider> {
+    override suspend fun checkBackend(id: String): Result<BackendInfo> {
         calls += "checkProvider($id)"
-        return list.firstOrNull { it.id == id }?.let { Result.success(it) } ?: Result.failure(IllegalStateException())
+        return list.firstOrNull { it.ref == id }?.let { Result.success(it) } ?: Result.failure(IllegalStateException())
     }
 
-    override suspend fun checkNewProvider(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<ProviderCheck> {
+    override suspend fun checkNewBackend(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<BackendTrial> {
         calls += "checkNewProvider($kind, $baseUrl, $apiKey, $id)"
         return checkAnswer!!
     }
 
-    override suspend fun saveProvider(id: String?, input: ProviderInput): Result<ProviderSaved> {
+    override suspend fun saveBackend(id: String?, input: BackendForm): Result<BackendStored> {
         calls += "saveProvider($id)"
         saved = input
-        return saveAnswer!!.onSuccess { s -> list = list.filter { it.id != s.provider.id } + s.provider }
+        return saveAnswer!!.onSuccess { s -> list = list.filter { it.ref != s.backend.ref } + s.backend }
     }
 
-    override suspend fun deleteProvider(id: String): Result<Unit> {
+    override suspend fun deleteBackend(id: String): Result<Unit> {
         calls += "deleteProvider($id)"
-        return deleteAnswer.onSuccess { list = list.filter { it.id != id } }
+        return deleteAnswer.onSuccess { list = list.filter { it.ref != id } }
     }
 }
 
@@ -107,15 +107,15 @@ class ProvidersScreenTest {
     private var back = 0
     private var focus: androidx.compose.ui.focus.FocusManager? = null
 
-    private val builtIn = Provider("anthropic", "Claude (your subscription)", "anthropic", null, hasKey = false, models = ProviderModels(), builtIn = true)
-    private val openRouter = Provider(
-        "prov-openrouter", "OpenRouter", "openrouter", "https://openrouter.ai/api", hasKey = true,
-        models = ProviderModels(default = "anthropic/claude-sonnet-5"), builtIn = false, balance = Balance(4.2, 0.31, 37, 50, 1L, null),
+    private val builtIn = BackendInfo("anthropic", "Claude (your subscription)", "anthropic", null, secretStored = false, llms = BackendLlms(), shipped = true)
+    private val openRouter = BackendInfo(
+        "prov-openrouter", "OpenRouter", "openrouter", "https://openrouter.ai/api", secretStored = true,
+        llms = BackendLlms(main = "anthropic/claude-sonnet-5"), shipped = false, credit = Credit(4.2, 0.31, 37, 50, 1L, null),
     )
-    private val gateway = Provider(
-        "prov-gateway", "Gateway", "self_hosted", "https://gateway.example.com", hasKey = true,
-        models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false,
-        status = ProviderStatus(ProviderStatus.BAD_KEY, "Gateway refused the key.", null),
+    private val gateway = BackendInfo(
+        "prov-gateway", "Gateway", "self_hosted", "https://gateway.example.com", secretStored = true,
+        llms = BackendLlms(main = "gateway-large", haiku = "gateway-small"), shipped = false,
+        standing = BackendStatus(BackendStatus.KEY_REFUSED, "Gateway refused the key.", null),
     )
 
     @Before fun setUp() {
@@ -163,8 +163,8 @@ class ProvidersScreenTest {
     }
 
     @Test fun theAgentsLinkToTheirAccountPagesAndTheirSettings() {
-        val both = object : Hub by hub {
-            override val codex get() = com.prudnikweb.hypernova.data.CodexState(available = true, enabled = true, connected = true, version = "0.164.0")
+        val both = object : Station by hub {
+            override val codex get() = com.prudnikweb.hypernova.data.CodexFacts(present = true, isOn = true, linked = true, release = "0.164.0")
         }
         rule.setContent { Harness(spy) { ProvidersScreen(both, onBack = {}, onEdit = { _, _ -> }, onAgentSettings = { agents += it }) } }
         rule.waitForIdle()
@@ -196,12 +196,12 @@ class ProvidersScreenTest {
         // Read fresh first (only --version on the server), then the same confirm as Settings › Version; nothing sent yet.
         assertEquals(listOf("GET /api/engines/release?engine=claude"), hub.calls)
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.pl_run_title, hub.mac.name), ask.title)
-        assertTrue(ask.danger)
-        assertTrue(ask.body, ask.body.contains("from 2.1.316 to 2.1.320, using the native installer"))
-        assertTrue(ask.body, ask.body.contains(context.resources.getQuantityString(R.plurals.av_confirm_running, 1, 1)))
-        assertTrue(ask.body, ask.body.contains("Sessions already running stay"))
-        ask.onConfirm()
+        assertEquals(str(R.string.pl_run_title, hub.computer.name), ask.heading)
+        assertTrue(ask.risky)
+        assertTrue(ask.mainText, ask.mainText.contains("from 2.1.316 to 2.1.320, using the native installer"))
+        assertTrue(ask.mainText, ask.mainText.contains(context.resources.getQuantityString(R.plurals.av_confirm_running, 1, 1)))
+        assertTrue(ask.mainText, ask.mainText.contains("Sessions already running stay"))
+        ask.onYes()
         rule.waitForIdle()
         val sent = hub.calls.last()
         assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
@@ -238,19 +238,19 @@ class ProvidersScreenTest {
     }
 
     @Test fun withoutClaudeCodeThereAreNoProvidersToAdd() {
-        val noClaude = object : Hub by hub {
-            override val claude: ClaudeState get() = ClaudeState(available = false, version = null)
+        val noClaude = object : Station by hub {
+            override val claude: ClaudeFacts get() = ClaudeFacts(present = false, release = null)
         }
         rule.setContent { Harness(spy) { ProvidersScreen(noClaude, onBack = {}, onEdit = { id, kind -> edits += "$id/$kind" }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(BackendWords.withoutClaudeCode(hub.mac.name)).assertExists()
+        rule.onNodeWithText(BackendWords.withoutClaudeCode(hub.computer.name)).assertExists()
         rule.onNodeWithText(BackendWords.connectOpenRouter).assertDoesNotExist()
         rule.onNodeWithText("Gateway").assertDoesNotExist()
     }
 
     @Config(qualifiers = "+h1400dp")
     @Test fun aNewCustomProviderIsTestedThenSavedWithTheServersVerdict() {
-        hub.checkAnswer = Result.success(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
+        hub.checkAnswer = Result.success(BackendTrial("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
         editor(null, "self_hosted")
         // Nothing typed: Save says what's missing and asks nothing.
         click(BackendWords.save)
@@ -269,17 +269,17 @@ class ProvidersScreenTest {
         // No cursor in the picture: it blinks.
         rule.runOnIdle { focus!!.clearFocus() }
         rule.snap("provider_edit_checked")
-        val made = gateway.copy(id = "prov-new", name = "Local gateway", status = null)
-        hub.saveAnswer = Result.success(ProviderSaved(made, ProviderCheck("fine", "Key works. 2 models.", null, null, 1L), keyDropped = false))
+        val made = gateway.copy(ref = "prov-new", name = "Local gateway", standing = null)
+        hub.saveAnswer = Result.success(BackendStored(made, BackendTrial("fine", "Key works. 2 models.", null, null, 1L), secretCleared = false))
         click(BackendWords.save)
         rule.waitUntil(3_000) { back == 1 }
         assertEquals("saveProvider(null)", hub.calls.last())
-        assertEquals(ProviderInput("Local gateway", "self_hosted", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", "")), hub.saved)
+        assertEquals(BackendForm("Local gateway", "self_hosted", "https://gw.example.com", "gw-key-0123", BackendLlms("", "", "", "")), hub.saved)
         assertEquals(listOf(BackendWords.doneNote("Key works. 2 models.")), spy.toasts)
     }
 
     @Test fun aRefusalGoesUnderItsFieldAndTheEditorStays() {
-        hub.saveAnswer = Result.failure(ProviderRefused("insecure_url", "The key would travel unencrypted. Use the https:// address."))
+        hub.saveAnswer = Result.failure(BackendRejected("insecure_url", "The key would travel unencrypted. Use the https:// address."))
         editor("prov-gateway", "self_hosted")
         // The saved key is never shown; the field keeps it unless a new one is typed.
         field(BackendWords.keyLabel).assertExists()
@@ -291,11 +291,11 @@ class ProvidersScreenTest {
         rule.onNodeWithText("The key would travel unencrypted. Use the https:// address.").assertExists()
         assertEquals(0, back)
         // No new key typed: none sent.
-        assertEquals(null, hub.saved?.apiKey)
+        assertEquals(null, hub.saved?.secretKey)
     }
 
     @Test fun aKeyLeftBehindByANewHostKeepsTheEditorOpenAndSaysSo() {
-        hub.saveAnswer = Result.success(ProviderSaved(gateway.copy(baseUrl = "https://other.example.com", hasKey = false, status = null), null, keyDropped = true))
+        hub.saveAnswer = Result.success(BackendStored(gateway.copy(endpoint = "https://other.example.com", secretStored = false, standing = null), null, secretCleared = true))
         editor("prov-gateway", "self_hosted")
         field(BackendWords.addressLabel).performTextReplacement("https://other.example.com")
         click(BackendWords.save)
@@ -314,11 +314,11 @@ class ProvidersScreenTest {
         rule.waitUntil(3_000) { back == 1 }
         assertEquals(listOf("deleteProvider(prov-gateway)"), hub.calls)
         assertEquals(listOf(BackendWords.removed), spy.toasts)
-        assertTrue(hub.list.none { it.id == "prov-gateway" })
+        assertTrue(hub.list.none { it.ref == "prov-gateway" })
     }
 
     @Test fun aDeleteTheServerRefusesSaysWhyAndStays() {
-        hub.deleteAnswer = Result.failure(com.prudnikweb.hypernova.data.HubException("That provider isn’t set up on this server."))
+        hub.deleteAnswer = Result.failure(com.prudnikweb.hypernova.data.StationException("That provider isn’t set up on this server."))
         editor("prov-gateway", "self_hosted")
         click(BackendWords.deleteProvider)
         click(BackendWords.remove)

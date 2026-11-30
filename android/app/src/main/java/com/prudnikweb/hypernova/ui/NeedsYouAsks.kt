@@ -3,10 +3,10 @@ package com.prudnikweb.hypernova.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.NeedsYouSummary
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.ui.components.NoticeAsk
 
 /** The id a banner of an approval has: this, then the approval's id (the hub's notices). */
@@ -24,13 +24,13 @@ private const val ASK_NOTICE = "a:"
  * Deny and Allow and keeps only Open, with the notice's own words masked on one line.
  */
 @Composable
-fun needsYouAsk(notice: Notice?, hub: Hub?, onAnswered: () -> Unit): NoticeAsk? {
-    if (notice == null || hub == null || !notice.id.startsWith(ASK_NOTICE)) return null
-    if (notice.kind != Notice.Kind.Approval && notice.kind != Notice.Kind.Question && notice.kind != Notice.Kind.Plan) return null
+fun needsYouAsk(notice: Alert?, hub: Station?, onAnswered: () -> Unit): NoticeAsk? {
+    if (notice == null || hub == null || !notice.ref.startsWith(ASK_NOTICE)) return null
+    if (notice.category != Alert.Sort.Permit && notice.category != Alert.Sort.Inquiry && notice.category != Alert.Sort.Proposal) return null
     val untitled = stringResource(R.string.untitled_session)
-    val sessionId = notice.sessionId
-    val session = sessionId?.let { hub.session(it) }
-    val ask = sessionId?.let { id -> hub.waitingAsks(id).firstOrNull { ASK_NOTICE + it.id == notice.id } }
+    val sessionId = notice.chatId
+    val session = sessionId?.let { hub.chat(it) }
+    val ask = sessionId?.let { id -> hub.waitingAsks(id).firstOrNull { ASK_NOTICE + it.ref == notice.ref } }
     val summary = if (ask != null) NeedsYouSummary.of(ask, session, untitled) else NeedsYouSummary.of(notice, session, untitled)
     val what = when (summary.kind) {
         NeedsYouSummary.Kind.Question -> stringResource(R.string.needs_you_question)
@@ -43,19 +43,19 @@ fun needsYouAsk(notice: Notice?, hub: Hub?, onAnswered: () -> Unit): NoticeAsk? 
     val shown = summary.exact ?: NeedsYouSummary.cut(summary.line)
     val said = listOf(tag, head).filter { it.isNotEmpty() }.joinToString(" · ") + ". " + shown
     // Only a tool's ask is answered from the banner; a question or a plan opens its session.
-    val askId = ask?.takeIf { summary.kind == NeedsYouSummary.Kind.Tool }?.id
-    fun answer(id: String, a: Answer): suspend () -> Boolean = {
+    val askId = ask?.takeIf { summary.kind == NeedsYouSummary.Kind.Tool }?.ref
+    fun answer(id: String, a: Ruling): suspend () -> Boolean = {
         val ok = hub.answerApproval(id, a)
         if (ok) onAnswered()
         ok
     }
     return NoticeAsk(
-        noticeId = notice.id,
+        noticeId = notice.ref,
         head = head,
         line = summary.exact ?: summary.line,
         whole = whole,
         said = said,
-        deny = askId?.let { answer(it, Answer.Deny) },
-        allow = askId?.let { answer(it, Answer.Allow) },
+        deny = askId?.let { answer(it, Ruling.Refuse) },
+        allow = askId?.let { answer(it, Ruling.Grant) },
     )
 }

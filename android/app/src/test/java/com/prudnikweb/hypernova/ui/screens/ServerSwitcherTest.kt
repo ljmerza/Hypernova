@@ -10,7 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.ui.home.ServerSwitcher
 import org.junit.Assert.assertFalse
@@ -30,9 +30,9 @@ class ServerSwitcherTest {
     private val spy = AppSpy()
 
     private val servers = listOf(
-        ServerStatus("k1", "k1", LinkState.Reconnecting, needsYou = 1, active = false),
-        ServerStatus("z2", "z2", LinkState.Connected, needsYou = 3, active = true),
-        ServerStatus("gym", "gym", LinkState.Reconnecting, needsYou = 0, active = false),
+        ServerStatus("k1", "k1", ReachState.Reopening, needsYou = 1, active = false),
+        ServerStatus("z2", "z2", ReachState.Open, needsYou = 3, active = true),
+        ServerStatus("gym", "gym", ReachState.Reopening, needsYou = 0, active = false),
     )
 
     private fun show(fontScale: Float) {

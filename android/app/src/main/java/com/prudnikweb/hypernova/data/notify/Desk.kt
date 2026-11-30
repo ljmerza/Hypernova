@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data.notify
 
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 
 /** The shade, as the Android side gives it: post, cancel (failures swallowed there) and what's in it now. */
 interface Tray {
@@ -18,11 +18,11 @@ data class InShade(val tag: String?, val id: Int, val kind: String?)
 /** What the notifier reads each time: the permission, the switches, the computer's name, the hub's sessions. */
 interface Env {
     fun canPost(): Boolean
-    fun allows(kind: Notice.Kind): Boolean
-    /** The computer's name while several are paired (`Core.notifyLabel`). */
+    fun allows(kind: Alert.Sort): Boolean
+    /** The computer's name while several are paired (`Kernel.notifyLabel`). */
     fun label(server: String?): String?
-    /** The session as `Core.hub(server)` has it. */
-    fun session(server: String?, id: String): Session?
+    /** The session as `Kernel.hub(server)` has it. */
+    fun session(server: String?, id: String): Chat?
     /** The untitled-session words. */
     fun untitled(): String
 }
@@ -70,9 +70,9 @@ class Desk(private val tray: Tray, private val env: Env) {
 
     fun canPost(): Boolean = env.canPost()
 
-    fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {
+    fun approval(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {
         val m = ApprovalCards.move(gate(), a, s, failed, server, env.label(server), env.untitled())
-        if (m is Move.Show) asks.remember(a.id, server)
+        if (m is Move.Show) asks.remember(a.ref, server)
         apply(m)
     }
 
@@ -81,15 +81,15 @@ class Desk(private val tray: Tray, private val env: Env) {
         tray.cancel(null, Ids.approval(id))
     }
 
-    fun notice(n: Notice, server: String?) {
+    fun notice(n: Alert, server: String?) {
         val g = gate()
         if (!g.canPost) return
-        apply(NoticeCards.move(g, n, server, env.label(server), codex(server, n.sessionId)))
+        apply(NoticeCards.move(g, n, server, env.label(server), codex(server, n.chatId)))
     }
 
-    fun noticeFailed(n: Notice, server: String?) {
+    fun noticeFailed(n: Alert, server: String?) {
         if (!env.canPost()) return
-        apply(NoticeCards.failed(true, n, server, env.label(server), codex(server, n.sessionId)))
+        apply(NoticeCards.failed(true, n, server, env.label(server), codex(server, n.chatId)))
     }
 
     fun answerMoved(sessionId: String, approvalId: String?, server: String?) {

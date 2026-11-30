@@ -31,7 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.voice.AndroidSpeech
@@ -74,7 +74,7 @@ private class ScopeDelays(private val scope: CoroutineScope) : Delays {
 
 /** Voice for one text box: [text] and [setText] reach the box, [onSend] is its Send (none: the box doesn't send). */
 @Composable
-fun rememberVoiceBox(hub: Hub, text: () -> String, setText: (String) -> Unit, onSend: (() -> Unit)? = null): VoiceBox {
+fun rememberVoiceBox(hub: Station, text: () -> String, setText: (String) -> Unit, onSend: (() -> Unit)? = null): VoiceBox {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()

@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TodoNow
-import com.prudnikweb.hypernova.data.Wire
+import com.prudnikweb.hypernova.data.Decode
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,9 +16,9 @@ import org.junit.Test
  */
 class CardNowTest {
     private fun session(
-        state: SessionState = SessionState.Working, phase: Phase = Phase.of(state), activity: String = "Bash: npm test",
+        state: ChatState = ChatState.Busy, phase: ChatStage = ChatStage.from(state), activity: String = "Bash: npm test",
         todo: TodoNow? = null, job: String? = null, running: Boolean? = null, verb: String? = null,
-    ) = Session("s1", "s1", "t", "alpha", state, "opus", "default", activity, 0L, phase = phase, todo = todo, agentJob = job, agentRunning = running, verb = verb)
+    ) = Chat("s1", "s1", "t", "alpha", state, "opus", "default", activity, 0L, stage = phase, todo = todo, agentJob = job, agentRunning = running, verb = verb)
 
     @Test fun claudeCodesOwnWordInPlaceOfThinking() {
         // The server's word for the turn, with Claude Code's "…", where the card said "Thinking".
@@ -72,22 +72,22 @@ class CardNowTest {
 
     @Test fun whatASwipeOffers() {
         // Needs input: open, whatever it is.
-        assertEquals(CardSwipe.Open, CardSwipe.of(HomeGroup.NeedsInput, session(SessionState.NeedsYou)))
+        assertEquals(CardSwipe.Open, CardSwipe.of(HomeGroup.NeedsInput, session(ChatState.YourTurn)))
         // Working: none.
         assertNull(CardSwipe.of(HomeGroup.Working, session(job = "j1", running = true)))
         // Completed: a job whose process still runs stops; one done or stopped is deleted (asked first).
-        assertEquals(CardSwipe.Stop, CardSwipe.of(HomeGroup.Completed, session(SessionState.Idle, job = "j1", running = true)))
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(SessionState.Idle, job = "j1", running = false)))
+        assertEquals(CardSwipe.Stop, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1", running = true)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1", running = false)))
         // An older Mac that doesn't say whether it runs: delete, as the menu offers no Stop then.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(SessionState.Idle, job = "j1")))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1")))
         // Not a claude agents job, at rest: deleted (owner, 2026-11-01), asked first.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(SessionState.Idle)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting)))
         // Cut short by a restart of the Mac: ended, so no Stop; a job is still deleted.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(SessionState.Idle, Phase.Ended, job = "j1", running = true)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, ChatStage.Over, job = "j1", running = true)))
     }
 
     @Test fun readsTheToDoAndTheTurn() {
-        fun wire(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"busy"$extra}"""))
+        fun wire(extra: String) = Decode.chat(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"busy"$extra}"""))
         assertEquals(TodoNow("Running the tests", 3, 7), wire(""","todo":{"ongoing":"Running the tests","finishedCount":3,"count":7}""").todo)
         assertEquals(TodoNow(null, 7, 7), wire(""","todo":{"ongoing":null,"finishedCount":7,"count":7}""").todo)
         // None, an empty one, or an older Mac.

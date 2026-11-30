@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.HubException
+import com.prudnikweb.hypernova.data.StationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -158,7 +158,7 @@ class SeamSizeRuleTest {
 
     @Test fun overMaxRefused() {
         assertTrue(UploadRules.tooBig(max + 1))
-        val e = assertThrows(HubException::class.java) { prepare(FakeFile("a.zip", max + 1, "application/zip")) }
+        val e = assertThrows(StationException::class.java) { prepare(FakeFile("a.zip", max + 1, "application/zip")) }
         assertEquals("too big", e.message)
     }
 
@@ -186,29 +186,29 @@ class SeamUploadTest {
         val f = FakeFile("a.bin", data.size.toLong(), "application/octet-stream", bytes = data)
         val u = prepare(f)
         assertEquals("a.bin", u.name)
-        assertEquals("application/octet-stream", u.mime)
-        assertEquals(-1L, u.length)
+        assertEquals("application/octet-stream", u.mediaType)
+        assertEquals(-1L, u.byteCount)
         assertEquals(1, f.opened)
         assertEquals(1, f.closed)
         val out = ByteArrayOutputStream()
-        u.write(out)
+        u.pour(out)
         assertArrayEquals(data, out.toByteArray())
         assertEquals(2, f.opened)
         assertEquals(2, f.closed)
     }
 
     @Test fun emptyFileUnreadable() {
-        val e = assertThrows(HubException::class.java) { prepare(FakeFile("a.txt", 0, "text/plain", bytes = ByteArray(0))) }
+        val e = assertThrows(StationException::class.java) { prepare(FakeFile("a.txt", 0, "text/plain", bytes = ByteArray(0))) }
         assertEquals("unreadable", e.message)
     }
 
     @Test fun nothingOpenedUnreadable() {
-        val e = assertThrows(HubException::class.java) { prepare(FakeFile("a.txt", 5, "text/plain", bytes = null)) }
+        val e = assertThrows(StationException::class.java) { prepare(FakeFile("a.txt", 5, "text/plain", bytes = null)) }
         assertEquals("unreadable", e.message)
     }
 
     @Test fun throwingOpenUnreadable() {
-        val e = assertThrows(HubException::class.java) { prepare(FakeFile("a.txt", 5, "text/plain", opensFail = true)) }
+        val e = assertThrows(StationException::class.java) { prepare(FakeFile("a.txt", 5, "text/plain", opensFail = true)) }
         assertEquals("unreadable", e.message)
     }
 
@@ -219,7 +219,7 @@ class SeamUploadTest {
         }
         val u = prepare(f)
         gone = true
-        assertThrows(IOException::class.java) { u.write(ByteArrayOutputStream()) }
+        assertThrows(IOException::class.java) { u.pour(ByteArrayOutputStream()) }
     }
 
     @Test fun gifGoesAsPlainFile() {
@@ -227,12 +227,12 @@ class SeamUploadTest {
         val u = prepare(f)
         assertNull(f.decodedAt)
         assertEquals("a.gif", u.name)
-        assertEquals("image/gif", u.mime)
-        assertEquals(-1L, u.length)
+        assertEquals("image/gif", u.mediaType)
+        assertEquals(-1L, u.byteCount)
     }
 
     @Test fun bigGifRefused() {
-        assertThrows(HubException::class.java) { prepare(FakeFile("a.gif", UploadRules.MAX_BYTES + 1, "image/gif")) }
+        assertThrows(StationException::class.java) { prepare(FakeFile("a.gif", UploadRules.MAX_BYTES + 1, "image/gif")) }
     }
 
     @Test fun smallPngAsItIs() {
@@ -240,7 +240,7 @@ class SeamUploadTest {
         val u = prepare(f)
         assertNull(f.decodedAt)
         assertEquals("shot.png", u.name)
-        assertEquals(-1L, u.length)
+        assertEquals(-1L, u.byteCount)
     }
 
     @Test fun photoReencodedAsJpeg() {
@@ -250,9 +250,9 @@ class SeamUploadTest {
         assertEquals(false to PictureRules.JPEG_QUALITY, f.encodedAs)
         assertTrue(f.recycled)
         assertEquals("IMG_1.jpg", u.name)
-        assertEquals("image/jpeg", u.mime)
-        assertEquals(2L, u.length)
-        val out = ByteArrayOutputStream(); u.write(out)
+        assertEquals("image/jpeg", u.mediaType)
+        assertEquals(2L, u.byteCount)
+        val out = ByteArrayOutputStream(); u.pour(out)
         assertArrayEquals(byteArrayOf(9, 9), out.toByteArray())
     }
 
@@ -261,31 +261,31 @@ class SeamUploadTest {
         val u = prepare(f)
         assertEquals(true, f.encodedAs?.first)
         assertEquals("big.png", u.name)
-        assertEquals("image/png", u.mime)
-        assertEquals(3L, u.length)
+        assertEquals("image/png", u.mediaType)
+        assertEquals(3L, u.byteCount)
     }
 
     @Test fun transparentWebpAsPng() {
         val u = prepare(FakeFile("sticker.webp", 1000, "image/webp", hasAlpha = true))
         assertEquals("sticker.png", u.name)
-        assertEquals("image/png", u.mime)
+        assertEquals("image/png", u.mediaType)
     }
 
     @Test fun hugePhotoStillPrepared() {
         val u = prepare(FakeFile("pano.jpg", UploadRules.MAX_BYTES + 1, "image/jpeg"))
-        assertEquals("image/jpeg", u.mime)
-        assertEquals(2L, u.length)
+        assertEquals("image/jpeg", u.mediaType)
+        assertEquals(2L, u.byteCount)
     }
 
     @Test fun undecodableGoesAsItIs() {
         val f = FakeFile("x.jpg", 100, "image/jpeg", decodes = false)
         val u = prepare(f)
         assertEquals("x.jpg", u.name)
-        assertEquals(-1L, u.length)
+        assertEquals(-1L, u.byteCount)
     }
 
     @Test fun undecodableTooBigRefused() {
-        assertThrows(HubException::class.java) {
+        assertThrows(StationException::class.java) {
             prepare(FakeFile("x.jpg", UploadRules.MAX_BYTES + 1, "image/jpeg", decodes = false))
         }
     }
@@ -294,12 +294,12 @@ class SeamUploadTest {
         val f = object : PickedFile by FakeFile("x.jpg", 100, "image/jpeg") {
             override fun decode(maxSide: Int): DecodedPicture? = throw IOException("bad")
         }
-        assertEquals(-1L, prepare(f).length)
+        assertEquals(-1L, prepare(f).byteCount)
     }
 
     @Test fun pictureByNameWithUnknownType() {
         val f = FakeFile("x.jpg", 100, "application/octet-stream")
         val u = prepare(f)
-        assertEquals("image/jpeg", u.mime)
+        assertEquals("image/jpeg", u.mediaType)
     }
 }

@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.KeyValue
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,20 +16,20 @@ import org.junit.Test
 /** Home's filter (HomeFilter.kt; owner, 2026-11-01): what it keeps, its taps, its words and what the phone keeps of it. */
 class HomeFilterTest {
     private fun s(
-        id: String, state: SessionState = SessionState.Idle, phase: Phase = Phase.of(state), project: String = "p",
-        agent: String = AgentKind.CLAUDE, agentsRunning: Int = 0,
-    ) = Session(hex = id.take(2), id = id, name = id, project = project, state = state, model = "opus", mode = "default", activity = "", updatedAt = 0L, phase = phase, agent = agent, agentsRunning = agentsRunning)
+        id: String, state: ChatState = ChatState.Resting, phase: ChatStage = ChatStage.from(state), project: String = "p",
+        agent: String = EngineKind.CLAUDE, agentsRunning: Int = 0,
+    ) = Chat(tag = id.take(2), ref = id, name = id, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = 0L, stage = phase, engine = agent, busyWorkerCount = agentsRunning)
 
-    private val needs = s("needs", SessionState.NeedsYou, project = "infra")
-    private val working = s("working", SessionState.Working)
-    private val agents = s("agents", SessionState.Idle, agentsRunning = 2) // its main agent rests, its agents run: Working
-    private val starting = s("starting", SessionState.Working, phase = Phase.Starting)
-    private val errored = s("errored", SessionState.Idle, phase = Phase.Error)
+    private val needs = s("needs", ChatState.YourTurn, project = "infra")
+    private val working = s("working", ChatState.Busy)
+    private val agents = s("agents", ChatState.Resting, agentsRunning = 2) // its main agent rests, its agents run: Working
+    private val starting = s("starting", ChatState.Busy, phase = ChatStage.Launching)
+    private val errored = s("errored", ChatState.Resting, phase = ChatStage.Broke)
     private val idle = s("idle", project = "notes")
-    private val codex = s("codex", SessionState.Working, agent = AgentKind.CODEX, project = "infra")
+    private val codex = s("codex", ChatState.Busy, agent = EngineKind.CODEX, project = "infra")
     private val list = listOf(needs, working, agents, starting, errored, idle, codex)
 
-    private fun ids(f: HomeFilter) = f.apply(list).map { it.id }
+    private fun ids(f: HomeFilter) = f.apply(list).map { it.ref }
 
     @Test fun offByDefaultAndShowsEverything() {
         val f = HomeFilter()
@@ -90,7 +90,7 @@ class HomeFilterTest {
     }
 
     @Test fun partsKeepTheChosenComputer() {
-        val parts = listOf(ServerPart("z2", "z2", LinkState.Connected, "hub-z2", list), ServerPart("gym", "gym", LinkState.Connected, "hub-gym", list))
+        val parts = listOf(ServerPart("z2", "z2", ReachState.Open, "hub-z2", list), ServerPart("gym", "gym", ReachState.Open, "hub-gym", list))
         assertEquals(listOf("z2", "gym"), HomeFilter().parts(parts).map { it.id })
         assertEquals(listOf("gym"), HomeFilter(server = "gym").parts(parts).map { it.id })
         // With the rest of the filter: AllHome.cards narrows each computer's on its own.

@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AboutUpdate
-import com.prudnikweb.hypernova.data.AppUpdate
+import com.prudnikweb.hypernova.data.AppOffer
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.voice.SpeechChoice
@@ -146,7 +146,7 @@ class SettingsTest {
     }
 
     @Test fun aboutUpdateRowOffersTheUpdate() {
-        val update = AppUpdate("0.6.0", 4242, "https://192.168.1.20:47323/app.apk")
+        val update = AppOffer("0.6.0", 4242, "https://192.168.1.20:47323/app.apk")
         rule.setContent {
             Harness(spy) {
                 Column(Modifier.padding(16.dp)) {

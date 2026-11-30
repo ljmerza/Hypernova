@@ -15,15 +15,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.BlockedCall
 import com.prudnikweb.hypernova.data.AlwaysScope
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.ModelSwitch
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.LlmChange
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import org.junit.After
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,7 +43,7 @@ class SheetMoreTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
 
-    private class SheetHub(val base: FakeHub) : Hub by base {
+    private class SheetHub(val base: DemoStation) : Station by base {
         var calls = listOf(
             BlockedCall("b1", Samples.ZETA, "Bash", "git push origin main", BlockedCall.AUTO_MODE, "Pushes to the default branch", Samples.NOW - 60_000),
             BlockedCall("b2", Samples.ZETA, "WebFetch", "https://example.com/spec", BlockedCall.AUTO_MODE, null, Samples.NOW - 120_000),
@@ -61,10 +61,10 @@ class SheetMoreTest {
         }
         /** Claude Code asks "Switch model?" before an unconfirmed switch, in its own words. */
         var asks = false
-        override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<ModelSwitch> {
+        override suspend fun changeLlm(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<LlmChange> {
             base.calls += "setModel($sessionId, $model${if (confirmSwitch) ", confirmed" else ""})"
             if (asks && !confirmSwitch) return Result.failure(com.prudnikweb.hypernova.data.SwitchAsked("Claude Code asked", "Switch model?", ASKED))
-            return Result.success(ModelSwitch(model, nextTurn = false))
+            return Result.success(LlmChange(model, fromNextRound = false))
         }
         /** The same for the effort: "Change effort level?". */
         override suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean): Result<Boolean> {
@@ -79,12 +79,12 @@ class SheetMoreTest {
     @After fun tearDown() = incidents(null)
 
     /** What the think-twice card has to pick from, as a damaged file would leave it (null: read the file again). */
-    private fun incidents(list: List<com.prudnikweb.hypernova.ui.components.Incident>?) {
-        com.prudnikweb.hypernova.ui.components.Incidents.loaded = list
+    private fun incidents(list: List<com.prudnikweb.hypernova.ui.components.Fault>?) {
+        com.prudnikweb.hypernova.ui.components.Faults.loaded = list
     }
 
-    private fun sheet(hub: Hub, id: String) {
-        val s = hub.session(id)!!
+    private fun sheet(hub: Station, id: String) {
+        val s = hub.chat(id)!!
         rule.setContent { Harness(spy) { SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = {}) } }
         rule.waitForIdle()
         rule.onNode(hasText(str(R.string.session_sheet_permissions)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
@@ -92,15 +92,15 @@ class SheetMoreTest {
     }
 
     /** The sheet's Compact (owner, 2026-11-03: "add a compact button to the session top bar menu"), at any fullness. */
-    private fun compactSheet(s: com.prudnikweb.hypernova.data.Session, compacted: () -> Unit, dismissed: () -> Unit = {}) {
-        rule.setContent { Harness(spy) { SessionSheet(FakeHub(sessions = listOf(s)), s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = dismissed, onCompact = compacted) } }
+    private fun compactSheet(s: com.prudnikweb.hypernova.data.Chat, compacted: () -> Unit, dismissed: () -> Unit = {}) {
+        rule.setContent { Harness(spy) { SessionSheet(DemoStation(sessions = listOf(s)), s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = dismissed, onCompact = compacted) } }
         rule.waitForIdle()
     }
 
     @Test fun compactIsInTheSheetAndClosesIt() {
         var compacted = 0
         var dismissed = 0
-        compactSheet(Samples.session("c", "c", SessionState.Idle, 1), { compacted++ }, { dismissed++ })
+        compactSheet(Samples.session("c", "c", ChatState.Resting, 1), { compacted++ }, { dismissed++ })
         rule.onNodeWithText(str(R.string.chat_compact)).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, compacted)
@@ -108,7 +108,7 @@ class SheetMoreTest {
     }
 
     @Test fun aCodexSessionHasNoCompactInTheSheet() {
-        compactSheet(Samples.session("c", "c", SessionState.Idle, 1).copy(agent = "codex"), {})
+        compactSheet(Samples.session("c", "c", ChatState.Resting, 1).copy(engine = "codex"), {})
         rule.onNodeWithText(str(R.string.chat_compact)).assertDoesNotExist()
     }
 
@@ -120,7 +120,7 @@ class SheetMoreTest {
     // ─── S4: Auto and Bypass, asked about twice ───
 
     @Test fun autoAsksToThinkTwiceFirst() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         mode(R.string.mode_auto)
         rule.onNodeWithText(str(R.string.think_use_auto)).assertExists()
@@ -136,7 +136,7 @@ class SheetMoreTest {
     }
 
     @Test fun bypassAsksToThinkTwiceAndOnlyThenGoes() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         mode(R.string.mode_bypass)
         // Keep asking: nothing changes.
@@ -151,7 +151,7 @@ class SheetMoreTest {
 
     @Test fun withNoCaseToShowAutoGoesOnAndBypassDoesnt() {
         incidents(emptyList())
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         mode(R.string.mode_bypass)
         assertTrue("Bypass never goes without its card", hub.calls.isEmpty())
@@ -160,7 +160,7 @@ class SheetMoreTest {
     }
 
     @Test fun planNeedsNoSecondThought() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         mode(R.string.mode_accept)
         rule.onNodeWithText(str(R.string.think_keep)).assertDoesNotExist()
@@ -170,7 +170,7 @@ class SheetMoreTest {
     // ─── A2: an Always rule is saved from its sheet, which is its confirm ───
 
     @Test fun anAlwaysRuleIsSavedFromItsSheetAndCancelSendsNothing() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always)).performClick()
@@ -183,39 +183,39 @@ class SheetMoreTest {
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always_save)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, ${Answer.AlwaysAs(AlwaysScope.Project, listOf("Bash(npm test *)"))})"), hub.calls)
+        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, ${Ruling.AlwaysAs(AlwaysScope.Project, listOf("Bash(npm test *)"))})"), hub.calls)
         assertTrue("the sheet was the confirm", spy.confirms.isEmpty())
     }
 
     @Test fun anAlwaysWithNoRuleConfirmsBesideTheWholeCommand() {
-        val hub = object : Hub by FakeHub() {
-            val answers = mutableListOf<Answer>()
-            override fun transcript(id: String): List<com.prudnikweb.hypernova.data.Item> =
-                listOf(com.prudnikweb.hypernova.data.Item.Approval("ap-x", tool = "Bash", detail = "npm test -- --watch=false\nnpm run lint", reason = "", approvalId = "ap-x", canAlways = true))
-            override fun answer(sessionId: String, item: com.prudnikweb.hypernova.data.Item.Approval, answer: Answer) { answers += answer }
+        val hub = object : Station by DemoStation() {
+            val answers = mutableListOf<Ruling>()
+            override fun posts(id: String): List<com.prudnikweb.hypernova.data.Post> =
+                listOf(com.prudnikweb.hypernova.data.Post.Permit("ap-x", function = "Bash", subline = "npm test -- --watch=false\nnpm run lint", cause = "", permitId = "ap-x", canRemember = true))
+            override fun settle(sessionId: String, item: com.prudnikweb.hypernova.data.Post.Permit, answer: Ruling) { answers += answer }
         }
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always)).performClick()
         rule.waitForIdle()
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.always_confirm_title), ask.title)
-        assertTrue(ask.danger)
-        assertTrue(ask.body, ask.body.contains("npm test -- --watch=false\nnpm run lint"))
-        assertTrue(ask.body, ask.body.contains(str(R.string.always_means)))
+        assertEquals(str(R.string.always_confirm_title), ask.heading)
+        assertTrue(ask.risky)
+        assertTrue(ask.mainText, ask.mainText.contains("npm test -- --watch=false\nnpm run lint"))
+        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.always_means)))
         assertTrue("nothing until it's pressed", hub.answers.isEmpty())
-        ask.onConfirm()
+        ask.onYes()
         rule.waitForIdle()
-        assertEquals(listOf<Answer>(Answer.Always), hub.answers)
+        assertEquals(listOf<Ruling>(Ruling.Remember), hub.answers)
     }
 
     // ─── S2: the model picker, from the sheet ───
 
     @Config(qualifiers = "+h1600dp")
     @Test fun theSheetsModelOpensThePickerAndSwitchesTheModel() {
-        val base = FakeHub()
+        val base = DemoStation()
         val hub = SheetHub(base)
-        val usage = com.prudnikweb.hypernova.data.SessionUsage("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
+        val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
@@ -228,10 +228,10 @@ class SheetMoreTest {
     }
 
     /** Opens the sheet's model picker on Zeta and picks Sonnet, Claude Code asking first. */
-    private fun pickWhileClaudeCodeAsks(): FakeHub {
-        val base = FakeHub()
+    private fun pickWhileClaudeCodeAsks(): DemoStation {
+        val base = DemoStation()
         val hub = SheetHub(base).apply { asks = true }
-        val usage = com.prudnikweb.hypernova.data.SessionUsage("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
+        val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
@@ -270,10 +270,10 @@ class SheetMoreTest {
     }
 
     /** Opens the sheet's effort picker on Zeta and picks Low, Claude Code asking first when [asks]. */
-    private fun pickEffort(asks: Boolean = true): FakeHub {
-        val base = FakeHub()
+    private fun pickEffort(asks: Boolean = true): DemoStation {
+        val base = DemoStation()
         val hub = SheetHub(base).apply { this.asks = asks }
-        val usage = com.prudnikweb.hypernova.data.SessionUsage("claude-opus-4-6", "Opus 4.6", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
+        val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-4-6", "Opus 4.6", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
@@ -322,11 +322,11 @@ class SheetMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun blockedCallsAreAllowedAndRetriedOrDismissedFromTheSheet() {
-        val base = FakeHub(sessions = Samples.sessions().map { if (it.id == Samples.ZETA) it.copy(blockedCalls = 2) else it })
+        val base = DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(blockedCalls = 2) else it })
         val hub = SheetHub(base)
         var retried = 0
         var emptied = 0
-        val s = hub.session(Samples.ZETA)!!
+        val s = hub.chat(Samples.ZETA)!!
         rule.setContent { Harness(spy) { SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = { retried++ }, onEmptied = { emptied++ }, onDismiss = {}, atBlocked = true) } }
         rule.waitForIdle()
         rule.onNodeWithText("git push origin main", substring = true, useUnmergedTree = true).assertExists()

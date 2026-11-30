@@ -9,8 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.session.SessionScreen
@@ -43,7 +43,7 @@ class WorkingWordTest {
     }
 
     private fun working(id: String, name: String, activity: String, verb: String?, ago: Long) =
-        Samples.session(id, name, SessionState.Working, ago, activity = activity).copy(verb = verb)
+        Samples.session(id, name, ChatState.Busy, ago, activity = activity).copy(verb = verb)
 
     @Test fun homeCardsSayTheWordInPlaceOfThinking() {
         val sessions = listOf(
@@ -55,7 +55,7 @@ class WorkingWordTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    HomeScreen(FakeHub(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -72,14 +72,14 @@ class WorkingWordTest {
 
     @Test fun theWorkingPanelSaysTheWordAndTalkBackReadsIt() {
         val s = working("s-chat", "Fix the parser", "Thinking", "Pondering", 0)
-        val usage = SessionUsage(
-            model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
-            input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+        val usage = ChatSpend(
+            llm = "claude-opus-5-5", modelCaption = "Opus 5.5", windowUsed = 84_000, windowSize = 200_000, windowPercent = 42, windowExact = true,
+            promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
         )
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    SessionScreen(FakeHub(sessions = listOf(s), transcripts = mapOf("s-chat" to emptyList())), "s-chat", onBack = {}, usageOf = { _, _ -> usage })
+                    SessionScreen(DemoStation(sessions = listOf(s), transcripts = mapOf("s-chat" to emptyList())), "s-chat", onBack = {}, usageOf = { _, _ -> usage })
                 }
             }
         }

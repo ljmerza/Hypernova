@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data.phone
 
-import com.prudnikweb.hypernova.data.ConnLog
+import com.prudnikweb.hypernova.data.DialLog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -37,19 +37,19 @@ class SeamLogRoutingTest {
 
     @Test fun connectionLogDebugLineSkipped() {
         val r = routing(false)
-        r.route(LogLevel.D, ConnLog.TAG, "kept by the connection log")
+        r.route(LogLevel.D, DialLog.TAG, "kept by the connection log")
         assertTrue(debug.isEmpty())
     }
 
     @Test fun connectionLogWarningKept() {
         val r = routing(false)
-        r.route(LogLevel.W, ConnLog.TAG, "warn")
-        assertEquals(listOf(Line(LogLevel.W, ConnLog.TAG.lowercase(), "warn", null)), debug)
+        r.route(LogLevel.W, DialLog.TAG, "warn")
+        assertEquals(listOf(Line(LogLevel.W, DialLog.TAG.lowercase(), "warn", null)), debug)
     }
 
     @Test fun onlyTheExactTagIsSkipped() {
         val r = routing(false)
-        r.route(LogLevel.D, ConnLog.TAG.lowercase(), "x")
+        r.route(LogLevel.D, DialLog.TAG.lowercase(), "x")
         assertEquals(1, debug.size)
     }
 
@@ -65,11 +65,11 @@ class SeamLogRoutingTest {
         val boom = RuntimeException()
         val r = routing(true)
         r.route(LogLevel.I, "Hub", "x")
-        r.route(LogLevel.D, ConnLog.TAG, "y")
+        r.route(LogLevel.D, DialLog.TAG, "y")
         r.route(LogLevel.E, "Hub", "z", boom)
         assertEquals(
             listOf(
-                Line(LogLevel.I, "Hub", "x", null), Line(LogLevel.D, ConnLog.TAG, "y", null), Line(LogLevel.E, "Hub", "z", boom),
+                Line(LogLevel.I, "Hub", "x", null), Line(LogLevel.D, DialLog.TAG, "y", null), Line(LogLevel.E, "Hub", "z", boom),
             ),
             system,
         )

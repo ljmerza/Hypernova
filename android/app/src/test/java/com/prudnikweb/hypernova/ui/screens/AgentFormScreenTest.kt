@@ -131,7 +131,7 @@ class AgentFormScreenTest {
         assertFalse(lastPut().has("sure"))
         assertTrue(spy.confirms.isEmpty())
         rule.waitUntil { spy.toasts.isNotEmpty() }
-        assertEquals(str(R.string.as_saved, hub.mac.name), spy.toasts.last())
+        assertEquals(str(R.string.as_saved, hub.computer.name), spy.toasts.last())
     }
 
     @Test fun aPickerOffersOnlyTheServersChoicesAndAFileHoldingBypassShowsIt() {
@@ -160,9 +160,9 @@ class AgentFormScreenTest {
         rule.waitUntil { spy.confirms.isNotEmpty() }
         assertEquals(1, puts().size)
         val c = spy.confirms.single()
-        assertTrue(c.body.contains("can run a command"))
-        assertEquals(str(R.string.sf_change_action), c.action)
-        c.onConfirm()
+        assertTrue(c.mainText.contains("can run a command"))
+        assertEquals(str(R.string.sf_change_action), c.intent)
+        c.onYes()
         rule.waitUntil { puts().size == 2 }
         assertEquals(true, lastPut().getBoolean("sure"))
         assertEquals("/opt/new", lastPut().getString("setTo"))
@@ -309,9 +309,9 @@ class AgentFormScreenTest {
         }
         tap(str(R.string.as_undo_row))
         rule.waitUntil { spy.confirms.isNotEmpty() }
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitUntil { spy.toasts.isNotEmpty() }
-        assertEquals(str(R.string.as_undone, hub.mac.name), spy.toasts.last())
+        assertEquals(str(R.string.as_undone, hub.computer.name), spy.toasts.last())
         val sent = hub.calls.last { it.first == "POST" }.third!!
         assertEquals("h1", sent.getString("expected"))
         assertEquals(true, sent.getBoolean("sure"))
@@ -319,7 +319,7 @@ class AgentFormScreenTest {
 
     @Test fun aLinkedFileSaysSoAndOffersNoControl() {
         open(reply().replace("\"whyNot\":null", "\"whyNot\":\"jump\""))
-        seen(str(R.string.as_why_link, hub.mac.name))
+        seen(str(R.string.as_why_link, hub.computer.name))
         scrollTo("verbose")
         assertEquals(0, rule.onAllNodes(hasContentDescription("Verbose")).fetchSemanticsNodes().size)
         tap("Model")
@@ -360,8 +360,8 @@ class AgentFormScreenTest {
         rule.onNode(hasClickLabelOrBack()).performClick()
         rule.waitForIdle()
         assertEquals(0, backs)
-        assertEquals(str(R.string.raw_discard_action), spy.confirms.single().action)
-        spy.confirms.single().onConfirm()
+        assertEquals(str(R.string.raw_discard_action), spy.confirms.single().intent)
+        spy.confirms.single().onYes()
         assertEquals(1, backs)
     }
 

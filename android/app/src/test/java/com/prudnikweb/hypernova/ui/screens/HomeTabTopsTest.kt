@@ -14,16 +14,16 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationViewModel
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
@@ -67,13 +67,13 @@ class HomeTabTopsTest {
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        ComputerWords.clear(AndroidCore.app.storage)
+        HostWords.reset(AndroidCore.app.storage)
         FontPref.set(context, FontChoice.Original)
     }
 
     @After fun tearDown() {
-        for (s in Core.servers.toList()) Core.forget(s.id)
-        Core.stayConnected(true)
+        for (s in Kernel.servers.toList()) Kernel.forget(s.id)
+        Kernel.holdReach(true)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
         TextSize.set(context, TextSize.SMALL)
@@ -85,7 +85,7 @@ class HomeTabTopsTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Core.statuses})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${Kernel.statuses})")
             Thread.sleep(3)
         }
     }
@@ -94,18 +94,18 @@ class HomeTabTopsTest {
     private fun pair(name: String) {
         val d = FakeDaemon(name).also(daemons::add)
         d.snapshot = snapshot(name)
-        Core.paired(Pairing(d.base, "tok-$name", name, "m-$name", "dev-$name"))
+        Kernel.enrolled(Enrolment(d.base, "tok-$name", name, "m-$name", "dev-$name"))
     }
 
-    private fun linked() = until("every server linked") { Core.allHubs.isNotEmpty() && Core.allHubs.all { it.link.state == LinkState.Connected && it.synced } }
+    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
 
-    private fun ended(id: String, name: String, agoMin: Long): Session =
-        Samples.session(id, name, SessionState.Idle, agoMin).copy(phase = Phase.Ended)
+    private fun ended(id: String, name: String, agoMin: Long): Chat =
+        Samples.session(id, name, ChatState.Resting, agoMin).copy(stage = ChatStage.Over)
 
     private fun sessions() = Samples.sessions() + listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60))
 
     /** Home over [hub] (or [everywhere]) at the small text size, Settings drawn by the app's own tab over [vm]. */
-    private fun home(hub: Hub, vm: HubViewModel, everywhere: Everywhere? = null) {
+    private fun home(hub: Station, vm: StationViewModel, everywhere: Everywhere? = null) {
         rule.setContent {
             ui = androidx.compose.ui.platform.LocalContext.current
             Harness(spy) {
@@ -177,8 +177,8 @@ class HomeTabTopsTest {
     @Test fun oneServerEveryTabStartsBelowTheBar() {
         pair("z2")
         linked()
-        val vm = HubViewModel(AndroidCore.app)
-        home(FakeHub(sessions = sessions()), vm)
+        val vm = StationViewModel(AndroidCore.app)
+        home(DemoStation(sessions = sessions()), vm)
         checkTabs(ui!!.getString(R.string.mac))
         rule.snap("home_tab_top_settings_one_server")
         show(Tab.History)
@@ -189,14 +189,14 @@ class HomeTabTopsTest {
         pair("z2")
         pair("shed")
         linked()
-        Core.showAll()
-        val vm = HubViewModel(AndroidCore.app)
-        val z2 = FakeHub(sessions = sessions())
-        val shed = FakeHub(sessions = listOf(ended("h-shed", "Rotate the backups", 5)))
+        Kernel.showAll()
+        val vm = StationViewModel(AndroidCore.app)
+        val z2 = DemoStation(sessions = sessions())
+        val shed = DemoStation(sessions = listOf(ended("h-shed", "Rotate the backups", 5)))
         val e = Everywhere(
             servers = listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("shed", "shed", LinkState.Connected, needsYou = 0, active = false) to shed,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("shed", "shed", ReachState.Open, needsYou = 0, active = false) to shed,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )

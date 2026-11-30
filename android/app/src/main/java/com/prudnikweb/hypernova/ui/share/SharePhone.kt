@@ -15,12 +15,12 @@ import androidx.core.content.FileProvider
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Picked
-import com.prudnikweb.hypernova.data.Project
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.Chosen
+import com.prudnikweb.hypernova.data.Workspace
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.share.ShareCopier
 import com.prudnikweb.hypernova.data.share.ShareProject
 import com.prudnikweb.hypernova.data.share.ShareSession
@@ -62,7 +62,7 @@ internal fun phoneShareLook(): ShareLook {
 
 /** The screen's words, from the app's strings; the title names the agent in use. */
 @Composable
-internal fun phoneShareWords(hub: Hub?): ShareWords {
+internal fun phoneShareWords(hub: Station?): ShareWords {
     val res = LocalContext.current.resources
     return ShareWords(
         title = stringResource(byAgents(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both)),
@@ -81,17 +81,17 @@ internal fun phoneShareWords(hub: Hub?): ShareWords {
     )
 }
 
-internal fun Session.forShare() = ShareSession(id, name, project, updatedAt, ended = phase == Phase.Ended)
+internal fun Chat.forShare() = ShareSession(ref, name, workspace, touchedTime, ended = stage == ChatStage.Over)
 
-internal fun Project.forShare() = ShareProject(path, name, lastActivityAt, sessionCount)
+internal fun Workspace.forShare() = ShareProject(location, name, recentTime, chatCount)
 
 /** The share part's list for the app's sessions and projects, each session's state chip at its end. */
 @Composable
-internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSession: (String) -> Unit, onProject: (String?) -> Unit, bottom: Dp) {
+internal fun Destinations(sessions: List<Chat>, projects: List<Workspace>, onSession: (String) -> Unit, onProject: (String?) -> Unit, bottom: Dp) {
     val choices = remember(sessions, projects) { shareChoices(sessions.map { it.forShare() }, projects.map { it.forShare() }) }
     ShareDestinations(
-        phoneShareLook(), phoneShareWords(Core.live), choices, onSession, onProject,
-        sessionBadge = { s -> sessions.firstOrNull { it.id == s.id }?.let { PhaseChip(it) } },
+        phoneShareLook(), phoneShareWords(Kernel.running), choices, onSession, onProject,
+        sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { PhaseChip(it) } },
         bottom = bottom,
     )
 }
@@ -100,7 +100,7 @@ internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSe
 internal fun readShared(intent: Intent): SharedContent = sharedContentOf(intent, BuildConfig.APPLICATION_ID)
 
 /** The shared files' own copies, in the app's cache under `shared/` (res/xml/file_paths.xml), handed on as this app's content. */
-object ShareStage {
+object HandOffStage {
     private fun folder(context: Context) = File(context.cacheDir, "shared")
 
     fun sweep(context: Context) = ShareCopier.sweep(folder(context), System.currentTimeMillis())
@@ -108,30 +108,30 @@ object ShareStage {
     suspend fun stage(context: Context, sources: List<Uri>): ShareStaged<Uri> = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val lent = sources.map { uri ->
-            val (name, size) = Picked.info(app, uri)
-            val picture = Picked.mime(app, uri)?.startsWith("image/") == true
+            val (name, size) = Chosen.info(app, uri)
+            val picture = Chosen.mime(app, uri)?.startsWith("image/") == true
             ShareSource(name, size, picture) { app.contentResolver.openInputStream(uri) }
         }
-        val copies = ShareCopier.copy(folder(app), lent, Picked.MAX_BYTES)
+        val copies = ShareCopier.copy(folder(app), lent, Chosen.MAX_BYTES)
         ShareStaged(copies.files.map { FileProvider.getUriForFile(app, "${app.packageName}.files", it) }, copies.failed, copies.tooBig)
     }
 }
 
 /** The launcher's recent folders: followed from the active server's sessions and projects while the app runs. */
-object LauncherShortcuts {
+object HomeShortcuts {
     private var following = false
 
     fun start(app: Application) {
         if (following) return
         following = true
-        Core.scope.launch {
+        Kernel.jobs.launch {
             followShortcutFolders(
                 read = {
-                    val hub = Core.live
+                    val hub = Kernel.running
                     if (hub == null) emptyList()
                     else shortcutFolders(
-                        hub.sessions.map { ShortcutSession(it.cwd, it.project, it.updatedAt) },
-                        hub.projects.map { ShortcutProject(it.path, it.name, it.lastActivityAt ?: 0L) },
+                        hub.chats.map { ShortcutSession(it.workFolder, it.workspace, it.touchedTime) },
+                        hub.workspaces.map { ShortcutProject(it.location, it.name, it.recentTime ?: 0L) },
                     )
                 },
                 publish = { publish(app, it) },
@@ -142,7 +142,7 @@ object LauncherShortcuts {
     /** Each folder opens the New session sheet on it, through the app's own way in. */
     fun publish(context: Context, folders: List<ShortcutFolder>) = ShortcutPublisher.publish(
         context, folders,
-        intentFor = { f -> MainActivity.command(context).setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, f.path) },
+        intentFor = { f -> MainActivity.command(context).setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, f.path) },
         longLabel = { name -> context.getString(R.string.shortcut_project_long, name) },
         ground = HN.bg.toArgb(), mark = HN.accent.toArgb(),
     )

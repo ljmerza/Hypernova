@@ -17,14 +17,14 @@ class WidgetListService : RemoteViewsService() {
 
         override fun onCreate() {
             try {
-                WidgetSync.start(ctx as Application)
+                WidgetPush.start(ctx as Application)
             } catch (_: Throwable) {
             }
         }
 
         override fun onDataSetChanged() {
-            // WidgetSync.current() reads one volatile picture: safe on this binder thread.
-            items = WidgetSync.current().items(ids)
+            // WidgetPush.current() reads one volatile picture: safe on this binder thread.
+            items = WidgetPush.current().items(ids)
         }
 
         override fun onDestroy() {
@@ -34,9 +34,9 @@ class WidgetListService : RemoteViewsService() {
         override fun getCount(): Int = items.size
 
         override fun getViewAt(position: Int): RemoteViews = when (val item = items.getOrNull(position)) {
-            is ListItem.ServerLine -> WidgetViews.serverLine(ctx, item)
-            is ListItem.SessionRow -> WidgetViews.sessionRow(ctx, item)
-            null -> WidgetViews.serverLine(ctx, null)
+            is ListItem.ServerLine -> WidgetDrawing.serverLine(ctx, item)
+            is ListItem.SessionRow -> WidgetDrawing.sessionRow(ctx, item)
+            null -> WidgetDrawing.serverLine(ctx, null)
         }
 
         override fun getLoadingView(): RemoteViews? = null

@@ -42,26 +42,26 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.ThresholdValidator
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentBoard
+import com.prudnikweb.hypernova.data.WorkerBoard
 import com.prudnikweb.hypernova.data.Aside
-import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.changes.ChangedPath
 import com.prudnikweb.hypernova.data.changes.FileState
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.changes.ChangeList
-import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.data.EnterKey
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.ModelWeek
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.LlmWeek
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.data.Usage
-import com.prudnikweb.hypernova.data.WAgent
+import com.prudnikweb.hypernova.data.Allowance
+import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.session.SessionScreen
-import com.prudnikweb.hypernova.data.SessionUsage
-import com.prudnikweb.hypernova.data.Todo
-import com.prudnikweb.hypernova.data.TodoStatus
+import com.prudnikweb.hypernova.data.ChatSpend
+import com.prudnikweb.hypernova.data.Task
+import com.prudnikweb.hypernova.data.TaskStatus
 import com.prudnikweb.hypernova.ui.session.TopBarChoice
 import com.prudnikweb.hypernova.ui.session.TopBarItem
 import com.prudnikweb.hypernova.ui.session.TopBarPref
@@ -85,15 +85,15 @@ class SessionScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    @After fun tearDown() { AttachDrafts.take(BUSY) }
+    @After fun tearDown() { EncloseDrafts.claim(BUSY) }
 
     /** What the Mac says of the session's usage (the strip's numbers): 42% of the context, Opus 5.5. */
-    private val usage = SessionUsage(
-        model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
-        input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+    private val usage = ChatSpend(
+        llm = "claude-opus-5-5", modelCaption = "Opus 5.5", windowUsed = 84_000, windowSize = 200_000, windowPercent = 42, windowExact = true,
+        promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
     )
 
-    private fun chat(hub: FakeHub, id: String, withUsage: Boolean = true, gitOf: suspend (String) -> Result<ChangeList> = { gitAsks++; gitAnswer }) {
+    private fun chat(hub: DemoStation, id: String, withUsage: Boolean = true, gitOf: suspend (String) -> Result<ChangeList> = { gitAsks++; gitAnswer }) {
         rule.setContent {
             Harness(spy) {
                 SessionScreen(hub, id, onBack = { backs++ }, usageOf = { _, _ -> if (withUsage) usage else null }, gitOf = gitOf)
@@ -121,15 +121,15 @@ class SessionScreenTest {
         rule.waitForIdle()
     }
 
-    private fun FakeHub.turn(state: SessionState) {
-        sessionList = sessionList.map { if (it.id == Samples.ZETA) it.copy(state = state, phase = Phase.of(state)) else it }
+    private fun DemoStation.turn(state: ChatState) {
+        sessionList = sessionList.map { if (it.ref == Samples.ZETA) it.copy(condition = state, stage = ChatStage.from(state)) else it }
     }
 
     // ─── The rows ───
 
     @Config(qualifiers = "+h2000dp")
     @Test fun messagesRenderEachAsItsKind() {
-        chat(FakeHub(), Samples.BUILD)
+        chat(DemoStation(), Samples.BUILD)
         rule.onNodeWithText("The build fails on main, can you fix it?", substring = true).assertExists()
         rule.onNodeWithText("I'll look at the failing test first.", substring = true).assertExists()
         // The Read row, the error line in the terminal and the diff card each name the file.
@@ -147,19 +147,19 @@ class SessionScreenTest {
     private fun pluralStr(id: Int, n: Int): String = context.resources.getQuantityString(id, n, n)
 
     /** A session asking Home Assistant about the kitchen: three MCP calls, the last still running while [live]. */
-    private fun lights(live: Boolean): FakeHub {
-        val ha = Samples.session("s-ha", "Kitchen lights", if (live) SessionState.Working else SessionState.Idle, 0, project = "home",
+    private fun lights(live: Boolean): DemoStation {
+        val ha = Samples.session("s-ha", "Kitchen lights", if (live) ChatState.Busy else ChatState.Resting, 0, project = "home",
             activity = if (live) "mcp__home-assistant__ha_get_state: light.kitchen" else "Idle")
-        fun call(k: String, tool: String, target: String, running: Boolean = false) = Item.Tool(k, tool, target, running = running, server = "home-assistant")
+        fun call(k: String, tool: String, target: String, running: Boolean = false) = Post.Call(k, tool, target, inFlight = running, server = "home-assistant")
         val items = listOfNotNull(
-            Item.User("u1", "Are the kitchen lights on?"),
-            Item.Assistant("a1", "Let me check Home Assistant."),
+            Post.Mine("u1", "Are the kitchen lights on?"),
+            Post.Reply("a1", "Let me check Home Assistant."),
             call("m1", "ha_search", "kitchen"),
             call("m2", "ha_get_state", "light.kitchen_counter"),
             call("m3", "ha_get_state", "light.kitchen", running = live),
-            if (live) null else Item.Assistant("a2", "Both kitchen lights are on."),
+            if (live) null else Post.Reply("a2", "Both kitchen lights are on."),
         )
-        return FakeHub(sessions = listOf(ha), approvals = emptyMap(), transcripts = mapOf("s-ha" to items))
+        return DemoStation(sessions = listOf(ha), approvals = emptyMap(), transcripts = mapOf("s-ha" to items))
     }
 
     @Test fun aLiveMcpRunFoldsWithItsLatestCallUnderIt() {
@@ -194,7 +194,7 @@ class SessionScreenTest {
     // ─── The approval card ───
 
     @Test fun approvalCardAllowAnswersIt() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.BUILD)
         rule.onNodeWithText(str(R.string.deny)).assertExists()
         rule.onNodeWithText(str(R.string.always)).assertExists()
@@ -205,7 +205,7 @@ class SessionScreenTest {
     }
 
     @Test fun approvalCardDenyAnswersIt() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.BUILD)
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
@@ -213,7 +213,7 @@ class SessionScreenTest {
     }
 
     @Test fun alwaysOpensTheAlwaysSheetWithTheSuggestedRule() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.BUILD)
         rule.onNodeWithText(str(R.string.always)).performClick()
         rule.waitForIdle()
@@ -227,7 +227,7 @@ class SessionScreenTest {
     // ─── Claude Code's own dialog in the terminal ───
 
     @Test fun terminalAskCardAllowPressesYes() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.DEPLOY)
         rule.onNodeWithText("kubectl get pods -n prod", substring = true, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Yes, and don't ask again for kubectl get", substring = true, useUnmergedTree = true).assertExists()
@@ -238,24 +238,24 @@ class SessionScreenTest {
     }
 
     // Claude Code's checklist in the terminal (owner, 2026-11-09: "I need to be able to select these and submit").
-    private fun checklist(bravo: Boolean) = com.prudnikweb.hypernova.data.TermMenu(
-        id = "m-mcp", title = "3 new MCP servers found in this project",
-        body = listOf("Select any you wish to enable.", "MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation."),
-        options = listOf(
-            com.prudnikweb.hypernova.data.TermMenu.Option("home-assistant", null, false, checked = true),
-            com.prudnikweb.hypernova.data.TermMenu.Option("a-server-with-a-name-long-enough-to-need-a-second-line-on-a-phone", null, false, checked = bravo),
-            com.prudnikweb.hypernova.data.TermMenu.Option("nodered", null, false, checked = true),
-            com.prudnikweb.hypernova.data.TermMenu.Option("Enable selected", null, false),
+    private fun checklist(bravo: Boolean) = com.prudnikweb.hypernova.data.Dialog(
+        ref = "m-mcp", heading = "3 new MCP servers found in this project",
+        mainText = listOf("Select any you wish to enable.", "MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation."),
+        alternatives = listOf(
+            com.prudnikweb.hypernova.data.Dialog.Choice("home-assistant", null, false, checked = true),
+            com.prudnikweb.hypernova.data.Dialog.Choice("a-server-with-a-name-long-enough-to-need-a-second-line-on-a-phone", null, false, checked = bravo),
+            com.prudnikweb.hypernova.data.Dialog.Choice("nodered", null, false, checked = true),
+            com.prudnikweb.hypernova.data.Dialog.Choice("Enable selected", null, false),
         ),
-        cursor = 0, more = false, cancel = false, alt = null, submit = 3,
+        caret = 0, beyondShown = false, backOut = false, alternate = null, submit = 3,
     )
 
     @Test fun aChecklistTicksRowsInTheTerminalAndSubmitsWithItsOwnWords() {
-        val s = Samples.session("s-mcp", "Look at the servers", SessionState.NeedsYou, 1).copy(term = com.prudnikweb.hypernova.data.TermLink("t-mcp", mac = 0, phone = 0), menu = checklist(bravo = true))
-        val hub = FakeHub(sessions = listOf(s))
+        val s = Samples.session("s-mcp", "Look at the servers", ChatState.YourTurn, 1).copy(tty = com.prudnikweb.hypernova.data.TtyLine("t-mcp", computerCols = 0, handsetCols = 0), dialog = checklist(bravo = true))
+        val hub = DemoStation(sessions = listOf(s))
         // The mic's first tip shows once per run, so whether it's in the picture would depend on the tests before.
         com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
-        chat(hub, s.id)
+        chat(hub, s.ref)
         rule.onNodeWithText("home-assistant").assertIsOn()
         rule.onNodeWithText("nodered").assertIsOn()
         // Enable selected is the button, not the last row's subtitle; the rows wrap, never cut.
@@ -266,7 +266,7 @@ class SessionScreenTest {
         assertEquals(listOf("answerMenu(s-mcp, m-mcp, 1, false)"), hub.calls)
         // No guess: the tick is the terminal's until it reads back otherwise.
         rule.onNodeWithText("a-server-with-a-name", substring = true).assertIsOn()
-        hub.sessionList = listOf(s.copy(menu = checklist(bravo = false)))
+        hub.sessionList = listOf(s.copy(dialog = checklist(bravo = false)))
         rule.waitForIdle()
         rule.onNodeWithText("a-server-with-a-name", substring = true).assertIsOff().assertIsEnabled()
         rule.onNodeWithText("Enable selected").performClick()
@@ -275,7 +275,7 @@ class SessionScreenTest {
     }
 
     @Test fun terminalAskCardOpensTheTerminal() {
-        chat(FakeHub(), Samples.DEPLOY)
+        chat(DemoStation(), Samples.DEPLOY)
         rule.onNodeWithText(str(R.string.menu_open_terminal)).performClick()
         assertEquals(listOf("terminal:${Samples.DEPLOY}"), spy.opened)
     }
@@ -284,9 +284,9 @@ class SessionScreenTest {
 
     @Test fun btwAsksAsideAndItsCardShows() {
         // A session of its own: side questions are kept app-wide (Asides), and would show in other tests' sheets.
-        val btw = Samples.session("s-btw", "Side questions", com.prudnikweb.hypernova.data.SessionState.Idle, 2).copy(agentJob = "j-btw", agentRunning = true)
-        val hub = FakeHub(sessions = listOf(btw)).apply { asideAnswer = "The flags lived in config.ts." }
-        chat(hub, btw.id)
+        val btw = Samples.session("s-btw", "Side questions", com.prudnikweb.hypernova.data.ChatState.Idle, 2).copy(agentJob = "j-btw", agentRunning = true)
+        val hub = DemoStation(sessions = listOf(btw)).apply { asideAnswer = "The flags lived in config.ts." }
+        chat(hub, btw.ref)
         rule.onNode(hasSetTextAction()).performTextInput("/btw where were the flags?")
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
@@ -298,7 +298,7 @@ class SessionScreenTest {
     // ─── The box's Enter key, as Settings has it ───
 
     @Test fun enterSendsWhenTheSettingIsSend() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.ZETA)
         rule.onNode(hasSetTextAction()).performTextInput("ship it")
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
@@ -307,21 +307,21 @@ class SessionScreenTest {
     }
 
     /** A long chat, and what a send puts at its end. */
-    private fun longChat() = List(120) { Item.Assistant("a$it", "Reply number $it") }
+    private fun longChat() = List(120) { Post.Reply("a$it", "Reply number $it") }
 
-    private fun sendAndArrive(hub: FakeHub, chatItems: List<Item>) {
+    private fun sendAndArrive(hub: DemoStation, chatItems: List<Post>) {
         box().performTextInput("carry on")
         box().performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
         assertEquals(listOf("send(${Samples.ZETA}, carry on)"), hub.calls.filter { it.startsWith("send(") })
-        rule.runOnIdle { hub.transcriptMap = hub.transcriptMap + (Samples.ZETA to chatItems + Item.User("u-new", "carry on")) }
+        rule.runOnIdle { hub.transcriptMap = hub.transcriptMap + (Samples.ZETA to chatItems + Post.Mine("u-new", "carry on")) }
         settle()
     }
 
     /** The owner: "allow me to be able to send messages but it'll stay where I'm at". docs/DECISIONS.md, "Sending never moves the chat". */
     @Test fun sendingWhileScrolledBackLeavesTheChatWhereItIs() {
         val items = longChat()
-        val hub = FakeHub(transcripts = mapOf(Samples.ZETA to items))
+        val hub = DemoStation(transcripts = mapOf(Samples.ZETA to items))
         chat(hub, Samples.ZETA)
         // A finger, as only a drag or a scroll that went backward stops following.
         repeat(2) { rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Reply number", substring = true))).performTouchInput { swipeDown() } }
@@ -337,7 +337,7 @@ class SessionScreenTest {
 
     @Test fun sendingAtTheEndKeepsFollowing() {
         val items = longChat()
-        val hub = FakeHub(transcripts = mapOf(Samples.ZETA to items))
+        val hub = DemoStation(transcripts = mapOf(Samples.ZETA to items))
         chat(hub, Samples.ZETA)
         settle()
         sendAndArrive(hub, items)
@@ -346,7 +346,7 @@ class SessionScreenTest {
 
     @Test fun enterIsANewLineWhenTheSettingIsNewLine() {
         EnterKeyPref.set(context, EnterKey.NewLine)
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.ZETA)
         rule.onNode(hasSetTextAction()).performTextInput("ship it")
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
@@ -356,7 +356,7 @@ class SessionScreenTest {
 
     // ─── An ended session, opened from History: read, and written in to resume ───
 
-    private fun endedHub() = FakeHub(sessions = Samples.sessions().map { if (it.id == Samples.MID) it.copy(phase = com.prudnikweb.hypernova.data.Phase.Ended, agentJob = null, agentRunning = null) else it })
+    private fun endedHub() = DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended, agentJob = null, agentRunning = null) else it })
 
     @Test fun anEndedSessionSaysItIsntRunningAndWritingInItResumesIt() {
         val hub = endedHub()
@@ -373,7 +373,7 @@ class SessionScreenTest {
 
     @Test fun aResumeRefusedBecauseItsFolderHasGoneSaysSoAndTheWordsGoBack() {
         val hub = endedHub()
-        hub.sendAnswer = Result.failure(com.prudnikweb.hypernova.data.HubException("The folder it ran in is gone from the server."))
+        hub.sendAnswer = Result.failure(com.prudnikweb.hypernova.data.StationException("The folder it ran in is gone from the server."))
         chat(hub, Samples.MID)
         rule.onNode(hasSetTextAction()).performTextInput("carry on")
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
@@ -389,7 +389,7 @@ class SessionScreenTest {
     private fun stripSaid(): String = strip().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString(" ")
 
     @Test fun topBarShowsTheDefaultItems() {
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         val said = stripSaid()
         assertTrue(said, said.contains(str(R.string.usage_name_five)))
         assertTrue(said, said.contains(str(R.string.usage_name_seven)))
@@ -401,7 +401,7 @@ class SessionScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun topBarAtTheOwnersWidthWithEveryPart() {
         TopBarPref.set(TopBarChoice(TopBarChoice.DEFAULT.order, TopBarItem.entries.toSet()))
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         rule.snap("chat_top_bar_owner_width")
         // One line: the band is one line of keys and values tall (its 6dp above and below, a 36dp key's box at most),
         // and it scrolls sideways to its last part.
@@ -415,7 +415,7 @@ class SessionScreenTest {
     /** The attachment choices, open over the box, at the owner's width. */
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theAttachmentChoicesOpenOverTheBox() {
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.attach_photos)).assertIsDisplayed()
@@ -423,7 +423,7 @@ class SessionScreenTest {
     }
 
     @Test fun topBarHidesFiveHoursWhenNotReported() {
-        chat(FakeHub(usage = Samples.usage(fiveHourReported = false)), Samples.ZETA)
+        chat(DemoStation(usage = Samples.usage(fiveHourReported = false)), Samples.ZETA)
         val said = stripSaid()
         assertFalse(said, said.contains(str(R.string.usage_name_five)))
         assertTrue(said, said.contains(str(R.string.usage_name_seven)))
@@ -436,7 +436,7 @@ class SessionScreenTest {
             (0 until c.order.indexOf(TopBarItem.MODEL)).fold(c) { acc, _ -> acc.move(TopBarItem.MODEL, -1) }
         }
         TopBarPref.set(choice)
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         // The Console status band (2026-11-10) says the state first ("IDLE."), then the parts in their order.
         val said = stripSaid().substringAfter(". ")
         assertTrue(said, said.startsWith(str(R.string.meta_model_said, "Opus 5.5")))
@@ -447,20 +447,20 @@ class SessionScreenTest {
     @Test fun topBarWeekPaceSaysTheDayAndThePoints() {
         TopBarPref.set(TopBarChoice.DEFAULT.set(TopBarItem.WEEK_PACE, true))
         // Samples.usage: 18% used, three days left of the week, so 57% of it gone.
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         val said = stripSaid()
         assertTrue(said, said.contains("Day 4 of 7, 39 points under an even week."))
     }
 
     @Test fun topBarWeekPaceHidesWhenThePlanIsStale() {
         TopBarPref.set(TopBarChoice.DEFAULT.set(TopBarItem.WEEK_PACE, true))
-        chat(FakeHub(usage = Samples.usage().copy(stale = true)), Samples.ZETA)
+        chat(DemoStation(usage = Samples.usage().copy(old = true)), Samples.ZETA)
         rule.onNode(hasContentDescription("Day ", substring = true)).assertDoesNotExist()
     }
 
     @Test fun topBarGitSaysTheBranchWorktreeAndLines() {
         gitOn()
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         val said = stripSaid()
         assertTrue(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
         assertTrue(said, said.contains("In worktree topbar-items."))
@@ -470,7 +470,7 @@ class SessionScreenTest {
     @Test fun topBarGitLeavesOutLinesThatDidNotChange() {
         gitOn()
         gitAnswer = gitAnswer.map { it.copy(files = emptyList(), linesAdded = 0, linesRemoved = 0, worktree = null) }
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         val said = stripSaid()
         assertTrue(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
         assertFalse(said, said.contains("added"))
@@ -478,11 +478,11 @@ class SessionScreenTest {
     }
 
     @Test fun topBarGitNeverAsksWhileOff() {
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.ZETA)
-        hub.turn(SessionState.Working)
+        hub.turn(ChatState.Busy)
         settle()
-        hub.turn(SessionState.Idle)
+        hub.turn(ChatState.Resting)
         settle()
         assertEquals(0, gitAsks)
         // Turning it on in an open chat asks once, at once.
@@ -493,25 +493,25 @@ class SessionScreenTest {
 
     @Test fun topBarGitAsksAtTheChatOpeningAndATurnsEndNotItsStart() {
         gitOn()
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.ZETA)
         assertEquals("the chat opened", 1, gitAsks)
-        hub.turn(SessionState.Working)
+        hub.turn(ChatState.Busy)
         settle()
         assertEquals("a turn starting says nothing new", 1, gitAsks)
-        hub.turn(SessionState.Idle)
+        hub.turn(ChatState.Resting)
         settle()
         assertEquals("the turn ended", 2, gitAsks)
     }
 
     @Test fun topBarGitAsksAfterAnEditInATurnAtMostOnceAMinute() {
         gitOn()
-        val hub = FakeHub()
+        val hub = DemoStation()
         chat(hub, Samples.ZETA)
-        hub.turn(SessionState.Working)
+        hub.turn(ChatState.Busy)
         settle()
         val before = hub.transcriptMap[Samples.ZETA].orEmpty()
-        hub.transcriptMap = hub.transcriptMap + (Samples.ZETA to before + Item.Diff("edit", "parser.ts", 3, 1, emptyList()))
+        hub.transcriptMap = hub.transcriptMap + (Samples.ZETA to before + Post.Patch("edit", "parser.ts", 3, 1, emptyList()))
         settle()
         assertEquals("the last ask was just now", 1, gitAsks)
         settle(60_000)
@@ -521,7 +521,7 @@ class SessionScreenTest {
     @Test fun topBarGitDrawsNothingOutsideARepository() {
         gitOn()
         gitAnswer = gitAnswer.map { it.copy(inRepository = false) }
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         assertEquals(1, gitAsks)
         val said = stripSaid()
         assertFalse(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
@@ -530,7 +530,7 @@ class SessionScreenTest {
     @Test fun topBarGitDrawsNothingWhenTheRouteFails() {
         gitOn()
         gitAnswer = Result.failure(IllegalStateException("no answer"))
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         assertEquals(1, gitAsks)
         val said = stripSaid()
         assertFalse(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
@@ -538,13 +538,13 @@ class SessionScreenTest {
     }
 
     /** The three items alone, so a picture holds them all; the session runs Fable, whose week ends in [resetIn] ms. */
-    private fun threeItems(resetIn: Long): FakeHub {
+    private fun threeItems(resetIn: Long): DemoStation {
         TopBarPref.set(
             TopBarChoice(TopBarChoice.DEFAULT.order, setOf(TopBarItem.WEEK_PACE, TopBarItem.GIT, TopBarItem.MODEL_WEEK)),
         )
-        val fable = listOf(ModelWeek("Fable", 0.41f, Samples.NOW + resetIn))
-        return FakeHub(usage = Samples.usage().copy(models = fable)).also { hub ->
-            hub.sessionList = hub.sessionList.map { if (it.id == Samples.ZETA) it.copy(model = "claude-fable-5-1") else it }
+        val fable = listOf(LlmWeek("Fable", 0.41f, Samples.NOW + resetIn))
+        return DemoStation(usage = Samples.usage().copy(perLlm = fable)).also { hub ->
+            hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(llm = "claude-fable-5-1") else it }
         }
     }
 
@@ -570,7 +570,7 @@ class SessionScreenTest {
 
     @Test fun topBarModelWeekHidesForAModelWithoutOne() {
         val hub = threeItems(5 * 3_600_000L)
-        hub.sessionList = hub.sessionList.map { if (it.id == Samples.ZETA) it.copy(model = "claude-opus-5-5") else it }
+        hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(llm = "claude-opus-5-5") else it }
         chat(hub, Samples.ZETA)
         val said = threeSaid()
         assertFalse(said, said.contains("week 41%"))
@@ -586,14 +586,14 @@ class SessionScreenTest {
     }
 
     @Test fun topBarOpensTheSessionSheet() {
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         strip().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.session_sheet_tab_overview)).assertExists()
     }
 
     @Test fun backLeaves() {
-        chat(FakeHub(), Samples.ZETA)
+        chat(DemoStation(), Samples.ZETA)
         rule.onNode(hasContentDescription(str(R.string.back))).performClick()
         assertEquals(1, backs)
     }
@@ -604,20 +604,20 @@ class SessionScreenTest {
         const val BUSY = "s-busy"
     }
 
-    private val manyTodos = List(11) { Todo("t$it", "To-do $it of the turn's list", null, if (it < 10) TodoStatus.Done else TodoStatus.Active) }
+    private val manyTodos = List(11) { Task("t$it", "To-do $it of the turn's list", null, if (it < 10) TaskStatus.Finished else TaskStatus.Ongoing) }
 
     // Started "later" than now, so their clocks stay at 0s and the pictures hold still.
-    private fun barAgent(n: Int) = WAgent(
+    private fun barAgent(n: Int) = WorkerRecord(
         "a$n", BUSY, null, null, null, null, "Survey part $n", "Explore", null, true, "in_flight", "Read: src/part$n.kt",
         Samples.NOW + 3_600_000, null, Samples.NOW, null, null, null,
     )
 
     /** A long turn: a long chat, six agents at work and eleven to-dos. */
     private fun busyHub(): FeatureHub {
-        val s = Samples.session(BUSY, "Long turn", SessionState.Working, 0, activity = "Bash: npm test")
-        val talk = (1..12).flatMap { listOf(Item.User("u$it", "Question number $it"), Item.Assistant("r$it", "Answer number $it")) }
-        return FeatureHub(FakeHub(sessions = listOf(s), approvals = emptyMap(), transcripts = mapOf(BUSY to talk)))
-            .apply { board = AgentBoard((1..6).map(::barAgent).associateBy { it.id }, emptyMap()) }
+        val s = Samples.session(BUSY, "Long turn", ChatState.Busy, 0, activity = "Bash: npm test")
+        val talk = (1..12).flatMap { listOf(Post.Mine("u$it", "Question number $it"), Post.Reply("r$it", "Answer number $it")) }
+        return FeatureHub(DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = mapOf(BUSY to talk)))
+            .apply { board = WorkerBoard((1..6).map(::barAgent).associateBy { it.ref }, emptyMap()) }
     }
 
     private lateinit var rootView: View
@@ -782,7 +782,7 @@ class SessionScreenTest {
 
     /** Eight lines (the box shows six) and a file in its strip. */
     private fun growTheBox() {
-        AttachDrafts.add(BUSY, DraftFile(AttachDrafts.nextId(), "shot.png", isImage = true).apply { failed = "no" })
+        EncloseDrafts.put(BUSY, DraftDocument(EncloseDrafts.freshId(), "shot.png", picture = true).apply { broke = "no" })
         box().performTextInput((1..8).joinToString("\n") { "Line $it" })
         rule.waitForIdle()
     }

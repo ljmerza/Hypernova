@@ -20,8 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.FileRefused
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.files.FilesWords
 import com.prudnikweb.hypernova.data.files.FolderPage
 import com.prudnikweb.hypernova.data.files.FolderRow
@@ -74,7 +74,7 @@ class FilesScreensTest {
     }
 
     private fun files(hub: FeatureHub, root: String = ROOT) {
-        rule.setContent { Harness(spy) { FilesScreen(hub, Route.Files(root, "hypernova"), onBack = { backs++ }) } }
+        rule.setContent { Harness(spy) { FilesScreen(hub, Screen.Documents(root, "hypernova"), onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 
@@ -115,10 +115,10 @@ class FilesScreensTest {
 
     @Test fun aFolderOutsideTheProjectsOffersTheSetting() {
         val hub = hub()
-        hub.base.macState = hub.base.macState.copy(browseOutsideProjects = false)
+        hub.base.macState = hub.base.macState.copy(browseOutsideWorkspaces = false)
         files(hub, root = "/etc")
         rule.onNodeWithText(FilesWords.allowInSettings).performClick()
-        assertEquals(listOf("settings:${com.prudnikweb.hypernova.ui.settings.SettingsJump.FILES}"), spy.opened)
+        assertEquals(listOf("settings:${com.prudnikweb.hypernova.ui.settings.SettingsLink.FILES}"), spy.opened)
     }
 
     // ─── A file ───
@@ -271,10 +271,10 @@ class FilesScreensTest {
     }
 
     @Test fun aPlansRowOpensFromASessionWhoseFolderIsClosed() {
-        val closed = Samples.session("s-closed", "Outside", com.prudnikweb.hypernova.data.SessionState.Idle, 0).copy(browsable = false)
-        val hub = FakeHub(sessions = listOf(closed), approvals = emptyMap(), transcripts = emptyMap())
-        val plan = Item.Tool("t1", "Read", "handoff.md", path = "/home/owner/.codex/plans/handoff.md")
-        val other = Item.Tool("t2", "Read", "main.ts", path = "/home/owner/work/main.ts")
+        val closed = Samples.session("s-closed", "Outside", com.prudnikweb.hypernova.data.ChatState.Idle, 0).copy(canOpenFolder = false)
+        val hub = DemoStation(sessions = listOf(closed), approvals = emptyMap(), transcripts = emptyMap())
+        val plan = Post.Call("t1", "Read", "handoff.md", location = "/home/owner/.codex/plans/handoff.md")
+        val other = Post.Call("t2", "Read", "main.ts", location = "/home/owner/work/main.ts")
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {

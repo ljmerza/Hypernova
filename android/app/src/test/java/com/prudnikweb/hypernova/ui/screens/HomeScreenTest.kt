@@ -27,10 +27,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.CardSwipes
 import com.prudnikweb.hypernova.ui.home.Everywhere
@@ -62,9 +62,9 @@ class HomeScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun only(vararg ids: String): List<Session> = Samples.sessions().filter { it.id in ids }
+    private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
 
-    private fun home(hub: FakeHub, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
+    private fun home(hub: DemoStation, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
         rule.setContent {
             Harness(spy) {
                 HomeScreen(
@@ -91,7 +91,7 @@ class HomeScreenTest {
                 val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 holder.SaveableStateProvider(server.value) {
                     HomeScreen(
-                        FakeHub(sessions = Samples.sessions()), 
+                        DemoStation(sessions = Samples.sessions()), 
                         project = null, onClearProject = {},
                         onOpen = {}, onNewSession = {},
                         settings = { androidx.compose.foundation.text.BasicText("Settings page") },
@@ -120,7 +120,7 @@ class HomeScreenTest {
 
     @Config(qualifiers = "+h1900dp")
     @Test fun groupsInOrderEachSorted() {
-        home(FakeHub())
+        home(DemoStation())
         fun seam(label: Int, n: Int) = rule.topOfSaid(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.sessions_count, n, n)))
         val needs = seam(R.string.group_needs, 2)
         val working = seam(R.string.group_working, 2)
@@ -137,7 +137,7 @@ class HomeScreenTest {
     }
 
     @Test fun workingCardSaysItsTodoAndForHowLong() {
-        home(FakeHub(sessions = only(Samples.PARSER)))
+        home(DemoStation(sessions = only(Samples.PARSER)))
         rule.onNodeWithText("Running the tests", substring = true).assertExists()
         rule.onNodeWithText("3/7", substring = true).assertExists()
         // The state line says it with the card's age after it (the Console look's one line).
@@ -152,19 +152,19 @@ class HomeScreenTest {
     private fun seamOf(group: Int) = str(R.string.group_said, str(group), context.resources.getQuantityString(R.plurals.sessions_count, 1, 1))
 
     @Test fun aPlainShellStaysInCompletedWithAQuietMark() {
-        home(FakeHub(sessions = only(Samples.MID).map { it.copy(shellsRunning = 2) }))
+        home(DemoStation(sessions = only(Samples.MID).map { it.copy(shellsRunning = 2) }))
         rule.onNodeWithContentDescription(seamOf(R.string.group_done), useUnmergedTree = true).assertExists()
         marks(2).assertCountEquals(1)
         rule.onNodeWithText("Wrote the summary").assertExists()
     }
 
     @Test fun nothingShowsAtNoShellsOrAfterItsSessionEnded() {
-        home(FakeHub(sessions = only(Samples.MID) + only(Samples.ALPHA).map { it.copy(phase = com.prudnikweb.hypernova.data.Phase.Ended, shellsRunning = 1) }))
+        home(DemoStation(sessions = only(Samples.MID) + only(Samples.ALPHA).map { it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended, shellsRunning = 1) }))
         marks(1).assertCountEquals(0)
     }
 
     @Test fun aMonitorIsWorkingAndNotInTheMark() {
-        home(FakeHub(sessions = only(Samples.MID).map { it.copy(shellsRunning = 1, monitorsRunning = 1, activity = "Waiting for its Monitor") }))
+        home(DemoStation(sessions = only(Samples.MID).map { it.copy(shellsRunning = 1, monitorsRunning = 1, busyWith = "Waiting for its Monitor") }))
         rule.onNodeWithContentDescription(seamOf(R.string.group_working), useUnmergedTree = true).assertExists()
         // After the working line's `>` mark (the Console look).
         rule.onNodeWithText("> Waiting for its Monitor").assertExists()
@@ -172,7 +172,7 @@ class HomeScreenTest {
     }
 
     @Test fun bothWorkingWithOnlyTheShellMarked() {
-        home(FakeHub(sessions = only(Samples.MID).map { it.copy(shellsRunning = 2, monitorsRunning = 1) }))
+        home(DemoStation(sessions = only(Samples.MID).map { it.copy(shellsRunning = 2, monitorsRunning = 1) }))
         rule.onNodeWithContentDescription(seamOf(R.string.group_working), useUnmergedTree = true).assertExists()
         marks(1).assertCountEquals(1)
         marks(2).assertCountEquals(0)
@@ -183,7 +183,7 @@ class HomeScreenTest {
         // The Console look (2026-11-10): the mark is `shells 2` among the card's keys and values, which wrap between
         // pairs, so on a narrow phone it may take a line of its own; it's whole and inside the card, never cut.
         fun card() = rule.onNode(hasText("Mid sprint notes") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val hub = FakeHub(sessions = only(Samples.MID))
+        val hub = DemoStation(sessions = only(Samples.MID))
         home(hub)
         hub.sessionList = only(Samples.MID).map { it.copy(shellsRunning = 2) }
         rule.waitForIdle()
@@ -194,7 +194,7 @@ class HomeScreenTest {
     }
 
     @Test fun tappingACardOpensItsSession() {
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         rule.onNodeWithText("Mid sprint notes").performClick()
         assertEquals(listOf("session:${Samples.MID}"), spy.opened)
     }
@@ -203,7 +203,7 @@ class HomeScreenTest {
 
     /** A tap on a card that asks opens its pop-up: the whole command, Deny, Allow and Open chat. */
     @Test fun needsYouCardAllowAnswersItsApproval() {
-        val hub = FakeHub(sessions = only(Samples.BUILD))
+        val hub = DemoStation(sessions = only(Samples.BUILD))
         home(hub)
         rule.onNodeWithText("npm test", substring = true).assertExists()
         rule.onNodeWithText(str(R.string.deny)).assertExists()
@@ -215,7 +215,7 @@ class HomeScreenTest {
     }
 
     @Test fun needsYouCardDenyAnswersItsApproval() {
-        val hub = FakeHub(sessions = only(Samples.BUILD))
+        val hub = DemoStation(sessions = only(Samples.BUILD))
         home(hub)
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
@@ -223,7 +223,7 @@ class HomeScreenTest {
     }
 
     @Test fun anAnswerThatDidNotGetThroughBringsThePillsBack() {
-        val hub = FakeHub(sessions = only(Samples.BUILD)).apply { answerOk = false }
+        val hub = DemoStation(sessions = only(Samples.BUILD)).apply { answerOk = false }
         home(hub)
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
@@ -231,7 +231,7 @@ class HomeScreenTest {
     }
 
     @Test fun terminalDialogCardDeniesThroughTheMenu() {
-        val hub = FakeHub(sessions = only(Samples.DEPLOY))
+        val hub = DemoStation(sessions = only(Samples.DEPLOY))
         home(hub)
         rule.onNodeWithText("kubectl get pods -n prod", substring = true).assertExists()
         rule.onNodeWithText(str(R.string.deny)).performClick()
@@ -243,7 +243,7 @@ class HomeScreenTest {
     /** A tap on a card that asks opens its chat, as any card's does; its Deny and Allow are on the card (owner, 2026-11-11: "no pop up"). */
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun aTapOnACardThatAsksOpensItsChat() {
-        home(FakeHub(sessions = only(Samples.BUILD)))
+        home(DemoStation(sessions = only(Samples.BUILD)))
         // On the title's own line: the middle of a tool's card is its Deny and Allow.
         rule.onAllNodesWithText("Fix the build", useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
@@ -257,9 +257,9 @@ class HomeScreenTest {
      */
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun everyCardIsTheSameHeight() {
-        val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", SessionState.Working, 0,
+        val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", ChatState.Busy, 0,
             activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it" }).copy(effort = "high", blockedCalls = 2)
-        home(FakeHub(sessions = Samples.sessions() + long))
+        home(DemoStation(sessions = Samples.sessions() + long))
         // Only the cards with nothing to answer: a tool's ask carries its Deny and Allow and is taller (owner, 2026-11-10).
         val cards = rule.onAllNodes(hasClickLabel(str(R.string.open_session)) and !androidx.compose.ui.test.hasAnyDescendant(hasText(str(R.string.allow)))).fetchSemanticsNodes()
         assertTrue("several cards: ${cards.size}", cards.size >= 5)
@@ -274,7 +274,7 @@ class HomeScreenTest {
 
     /** The first line is the tag, the title and `@server`, the age: no state words and no project drawn, all of it heard. */
     @Test fun theFirstLineIsTheTagTheTitleAndItsServer() {
-        val s = Samples.session("s-one", "Tidy the parser", SessionState.Working, 3, project = "pkgx")
+        val s = Samples.session("s-one", "Tidy the parser", ChatState.Busy, 3, project = "pkgx")
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
         rule.waitForIdle()
         // The line is one thing to TalkBack: its text the title, its words the state, the title, the project on its server, the age.
@@ -294,7 +294,7 @@ class HomeScreenTest {
     /** Home's groups say the state, so its cards have no tag (owner, 2026-11-15, "do when only grouped"); TalkBack still hears it first. */
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun homeCardsHaveNoStateTagAndStillSayTheirState() {
-        home(FakeHub(sessions = Samples.sessions()))
+        home(DemoStation(sessions = Samples.sessions()))
         for (t in stateTags) rule.onAllNodesWithText(str(t), useUnmergedTree = true).assertCountEquals(0)
         fun firstLine(name: String) = said(rule.onNode(hasText(name) and hasContentDescription(name, substring = true), useUnmergedTree = true))
         for (name in listOf("Mid sprint notes", "Alpha release")) {
@@ -309,12 +309,12 @@ class HomeScreenTest {
 
     /** Without its tag a card says exactly what it said with it, and is exactly as tall. */
     @Test fun aCardWithoutItsTagSaysTheSameAndIsAsTall() {
-        val samples = Samples.sessions() + Samples.session("s-end", "Old run", SessionState.Idle, 5).copy(phase = com.prudnikweb.hypernova.data.Phase.Ended)
+        val samples = Samples.sessions() + Samples.session("s-end", "Old run", ChatState.Resting, 5).copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended)
         val shown = androidx.compose.runtime.mutableStateOf(samples.first())
         rule.setContent {
             Harness(spy) {
                 val s = shown.value
-                val unread = s.id == Samples.MID
+                val unread = s.ref == Samples.MID
                 androidx.compose.foundation.layout.Column {
                     SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "z2", unread = unread)
                     SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "z2", unread = unread, stateTag = false)
@@ -337,7 +337,7 @@ class HomeScreenTest {
 
     /** `Opus 5.5 / high`, then the mode's words alone against the end, heard as "Model: … Effort: … Permission mode: …". */
     @Test fun theModelAndEffortReadAsAPairAndTheModeIsAtTheEnd() {
-        val s = Samples.session("s-one", "Tidy the parser", SessionState.Idle, 3).copy(effort = "high")
+        val s = Samples.session("s-one", "Tidy the parser", ChatState.Resting, 3).copy(effort = "high")
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
         rule.waitForIdle()
         // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
@@ -357,9 +357,9 @@ class HomeScreenTest {
      */
     @Test fun aCardOnTheDefaultModelNamesWhatTheServerSays() {
         val word = context.getString(R.string.model_default)
-        val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
-        val hub = FakeHub(sessions = listOf(s))
-        hub.models = listOf(com.prudnikweb.hypernova.data.ModelList("anthropic", "claude", com.prudnikweb.hypernova.data.ModelCatalog.CLAUDE, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
+        val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
+        val hub = DemoStation(sessions = listOf(s))
+        hub.models = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
         home(hub)
         rule.waitUntil(3_000) { rule.onAllNodesWithText("Sonnet 5.5", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
@@ -367,8 +367,8 @@ class HomeScreenTest {
 
     @Test fun aCardOnTheDefaultModelSaysDefaultWhenTheServerHasntSaid() {
         val word = context.getString(R.string.model_default)
-        val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
-        home(FakeHub(sessions = listOf(s)))
+        val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
+        home(DemoStation(sessions = listOf(s)))
         // The model and the effort, both Claude Code's own: `default / default`.
         // The model and its effort are one piece now, `Sonnet 5.5 / default` (owner, 2026-11-11: no gap before the slash).
         rule.onNodeWithText("/ " + str(R.string.console_effort_default), substring = true, useUnmergedTree = true).assertExists()
@@ -380,7 +380,7 @@ class HomeScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun aLongCommandOnACardIsTwoLinesAtMost() {
         val command = (1..13).joinToString(" && ") { "echo step $it of a long script that keeps going" }
-        val s = Samples.session("s-long", "A long script", SessionState.Working, 0, activity = "Bash: $command")
+        val s = Samples.session("s-long", "A long script", ChatState.Busy, 0, activity = "Bash: $command")
         rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
         rule.waitForIdle()
         val line = rule.onNode(hasText("Bash: echo step 1", substring = true), useUnmergedTree = true)
@@ -400,9 +400,9 @@ class HomeScreenTest {
     private fun heading(label: Int, n: Int) = hasContentDescription(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.sessions_count, n, n)))
 
     @Test fun aTapOnAGroupsHeadingFoldsItAndItStaysFolded() {
-        val hub = FakeHub(sessions = only(Samples.BUILD, Samples.PARSER, Samples.MID))
+        val hub = DemoStation(sessions = only(Samples.BUILD, Samples.PARSER, Samples.MID))
         home(hub)
-        val working = Samples.sessions().first { it.id == Samples.PARSER }.name
+        val working = Samples.sessions().first { it.ref == Samples.PARSER }.name
         rule.onNodeWithText(working).assertExists()
         rule.onNode(heading(R.string.group_working, 1)).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, str(R.string.group_open))).performClick()
         rule.waitForIdle()
@@ -410,9 +410,9 @@ class HomeScreenTest {
         rule.onNodeWithText(working).assertDoesNotExist()
         rule.onNode(heading(R.string.group_working, 1)).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, str(R.string.group_folded)))
         // Another group is untouched.
-        rule.onNodeWithText(Samples.sessions().first { it.id == Samples.BUILD }.name).assertExists()
+        rule.onNodeWithText(Samples.sessions().first { it.ref == Samples.BUILD }.name).assertExists()
         // A session arriving in it leaves it folded, counted.
-        rule.runOnIdle { hub.sessionList = hub.sessionList + Samples.session("s-new", "Arrived working", SessionState.Working, 0) }
+        rule.runOnIdle { hub.sessionList = hub.sessionList + Samples.session("s-new", "Arrived working", ChatState.Busy, 0) }
         rule.waitForIdle()
         rule.onNode(heading(R.string.group_working, 2)).assertExists()
         rule.onNodeWithText("Arrived working").assertDoesNotExist()
@@ -428,12 +428,12 @@ class HomeScreenTest {
     // ─── The unread dot ───
 
     @Test fun unreadCompletedCardHasTheDot() {
-        val s = Samples.sessions().first { it.id == Samples.MID }
+        val s = Samples.sessions().first { it.ref == Samples.MID }
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {
                     SessionCard(s, Samples.NOW, scramble = false, onClick = {}, completed = true, unread = true)
-                    SessionCard(s.copy(id = "read", name = "Read one"), Samples.NOW, scramble = false, onClick = {}, completed = true, unread = false)
+                    SessionCard(s.copy(ref = "read", name = "Read one"), Samples.NOW, scramble = false, onClick = {}, completed = true, unread = false)
                 }
             }
         }
@@ -445,7 +445,7 @@ class HomeScreenTest {
     // ─── Search ───
 
     @Test fun searchOpensFiltersAndCloses() {
-        home(FakeHub())
+        home(DemoStation())
         rule.onNodeWithContentDescription(str(R.string.home_search)).performClick()
         rule.onNode(hasSetTextAction()).performTextInput("zeta")
         rule.waitForIdle()
@@ -466,13 +466,13 @@ class HomeScreenTest {
     // ─── Swipes, as Settings → Card swipes has them ───
 
     @Test fun smartSwipeOpensANeedsInputCard() {
-        home(FakeHub(sessions = only(Samples.BUILD)))
+        home(DemoStation(sessions = only(Samples.BUILD)))
         rule.onNode(hasText("Fix the build")).performCustomAccessibilityActionWithLabel(str(R.string.open_session))
         assertEquals(listOf("session:${Samples.BUILD}"), spy.opened)
     }
 
     @Test fun smartSwipeStopsACompletedJobThatRuns() {
-        val hub = FakeHub(sessions = only(Samples.ZETA))
+        val hub = DemoStation(sessions = only(Samples.ZETA))
         home(hub)
         rule.onNode(hasText("Zeta cleanup")).performCustomAccessibilityActionWithLabel(str(R.string.session_stop))
         rule.waitForIdle()
@@ -480,7 +480,7 @@ class HomeScreenTest {
     }
 
     @Test fun smartSwipeDeletesAStoppedJobAfterAsking() {
-        val hub = FakeHub(sessions = only(Samples.ALPHA))
+        val hub = DemoStation(sessions = only(Samples.ALPHA))
         home(hub)
         rule.onNode(hasText("Alpha release")).performCustomAccessibilityActionWithLabel(str(R.string.session_remove_short))
         rule.waitForIdle()
@@ -490,13 +490,13 @@ class HomeScreenTest {
     }
 
     @Test fun workingCardHasNoSmartSwipe() {
-        home(FakeHub(sessions = only(Samples.PARSER)))
+        home(DemoStation(sessions = only(Samples.PARSER)))
         assertTrue(rule.onNode(hasText("Refactor parser")).customActions().isEmpty())
     }
 
     @Test fun rightSwipeFollowsTheSetting() {
         CardSwipePref.set(context, CardSwipes(left = SwipeChoice.Nothing, right = SwipeChoice.Rename))
-        val hub = FakeHub(sessions = only(Samples.PARSER))
+        val hub = DemoStation(sessions = only(Samples.PARSER))
         home(hub)
         rule.onNode(hasText("Refactor parser")).performCustomAccessibilityActionWithLabel(str(R.string.session_rename))
         rule.waitForIdle()
@@ -508,23 +508,23 @@ class HomeScreenTest {
     @Test fun aPickThatDoesNotFitLeavesThatWayWithoutASwipe() {
         // Stop doesn't fit a session that isn't a job: no swipe at all, never something else.
         CardSwipePref.set(context, CardSwipes(left = SwipeChoice.Stop, right = SwipeChoice.Nothing))
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         assertTrue(rule.onNode(hasText("Mid sprint notes")).customActions().isEmpty())
     }
 
     // ─── All servers ───
 
-    private fun everywhere(): Pair<FakeHub, Everywhere> {
-        val z2 = FakeHub(sessions = only(Samples.BUILD, Samples.ZETA))
-        val mini = FakeHub(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", SessionState.Idle, 10, project = "backup")),
-            link = com.prudnikweb.hypernova.data.Link(LinkState.Offline),
+    private fun everywhere(): Pair<DemoStation, Everywhere> {
+        val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
+        val mini = DemoStation(
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Resting, 10, project = "backup")),
+            link = com.prudnikweb.hypernova.data.Reach(ReachState.Cut),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 1, active = true) to z2,
-                ServerStatus("mini", "mini", LinkState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 1, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
@@ -549,11 +549,11 @@ class HomeScreenTest {
 
     /** Owner, 2026-11-11: "One Step per hold don't include all". A hold steps once and opens nothing; a tap still opens the list. */
     @Test fun holdingTheServerKeyStepsOnceAndATapStillOpensTheList() {
-        val z2 = FakeHub(sessions = only(Samples.BUILD))
+        val z2 = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
         val two = listOf(
-            ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true),
-            ServerStatus("mini", "mini", LinkState.Connected, needsYou = 0, active = false),
+            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false),
         )
         home(z2, servers = ServerChoice(two, {}, {}, onNext = { steps++ }))
         val key = hasClickLabel(str(R.string.servers_chip_label))
@@ -569,9 +569,9 @@ class HomeScreenTest {
     }
 
     @Test fun withOneServerTheKeyHasNoHold() {
-        val z2 = FakeHub(sessions = only(Samples.BUILD))
+        val z2 = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
-        val one = listOf(ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true))
+        val one = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true))
         home(z2, servers = ServerChoice(one, {}, {}, onNext = { steps++ }))
         rule.onNode(hasClickLabel(str(R.string.servers_chip_label))).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         assertEquals(0, steps)
@@ -601,7 +601,7 @@ class HomeScreenTest {
     }
 
     @Test fun oneComputerNewSessionGoesStraightToTheSheet() {
-        home(FakeHub(sessions = only(Samples.MID)))
+        home(DemoStation(sessions = only(Samples.MID)))
         rule.onNode(newSessionButton()).performClick()
         assertEquals(listOf("here"), newSessions)
     }

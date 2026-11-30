@@ -8,12 +8,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.TermLink
-import com.prudnikweb.hypernova.data.TermMenu
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
+import com.prudnikweb.hypernova.data.Shortcut
+import com.prudnikweb.hypernova.data.TtyLine
+import com.prudnikweb.hypernova.data.Dialog
 import com.prudnikweb.hypernova.ui.session.CommandsTab
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import com.prudnikweb.hypernova.ui.session.isSignInCommand
@@ -42,17 +42,17 @@ class SignInRoutesTest {
     @Before fun setUp() = resetPrefs()
 
     /** /login's first screen as the daemon reads it (daemon/test/fixtures/login-screens/login-method.txt). */
-    private val method = TermMenu(
-        id = "m-login", title = "Login", body = listOf("Select login method:"),
-        options = listOf(TermMenu.Option("Claude account with subscription", null, false), TermMenu.Option("Anthropic Console account", null, false)),
-        cursor = 0, more = false, cancel = true, alt = null,
+    private val method = Dialog(
+        ref = "m-login", heading = "Login", mainText = listOf("Select login method:"),
+        alternatives = listOf(Dialog.Choice("Claude account with subscription", null, false), Dialog.Choice("Anthropic Console account", null, false)),
+        caret = 0, beyondShown = false, backOut = true, alternate = null,
     )
 
-    private fun session(codex: Boolean = false, build: Session.() -> Session = { this }) =
-        Samples.session(id, "Sign-in", SessionState.Idle, 1).copy(term = TermLink("t-login", mac = 0, phone = 0), agent = if (codex) AgentKind.CODEX else AgentKind.CLAUDE).build()
+    private fun session(codex: Boolean = false, build: Chat.() -> Chat = { this }) =
+        Samples.session(id, "Sign-in", ChatState.Resting, 1).copy(tty = TtyLine("t-login", computerCols = 0, handsetCols = 0), engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE).build()
 
-    private fun chat(s: Session): FakeHub {
-        val hub = FakeHub(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
+    private fun chat(s: Chat): DemoStation {
+        val hub = DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
         rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}) } }
         rule.waitForIdle()
         return hub
@@ -98,7 +98,7 @@ class SignInRoutesTest {
 
     @Test fun claudeCodesOwnSignInInTheTerminalGetsOneCardWithTheWaysOut() {
         // The code prompt: no menu, the session needs you. It used to be "Claude is waiting in the terminal".
-        val hub = chat(session { copy(state = SessionState.NeedsYou, loginScreen = true) })
+        val hub = chat(session { copy(state = ChatState.YourTurn, loginScreen = true) })
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertDoesNotExist()
         rule.snap("signin_terminal_card")
@@ -112,26 +112,26 @@ class SignInRoutesTest {
     }
 
     @Test fun itsMenuIsThatCardTooNotButtonsLeadingNowhere() {
-        chat(session { copy(state = SessionState.NeedsYou, loginScreen = true, menu = method) })
+        chat(session { copy(state = ChatState.YourTurn, loginScreen = true, menu = method) })
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertIsDisplayed()
         rule.onNodeWithText("Claude account with subscription").assertDoesNotExist()
     }
 
     @Test fun aMenuThatIsntASignInStaysAMenu() {
-        chat(session { copy(state = SessionState.NeedsYou, menu = method) })
+        chat(session { copy(state = ChatState.YourTurn, menu = method) })
         rule.onNodeWithText("Claude account with subscription").assertIsDisplayed()
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertDoesNotExist()
     }
 
     @Test fun anotherWaitInTheTerminalStillSaysSo() {
-        chat(session { copy(state = SessionState.NeedsYou) })
+        chat(session { copy(state = ChatState.YourTurn) })
         rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertDoesNotExist()
     }
 
     @Test fun theCommandsTabsLoginGoesToTheSignInToo() {
-        val hub = FakeHub(sessions = listOf(session()), approvals = emptyMap(), transcripts = emptyMap())
-        hub.slashCommands = listOf(SlashCommand("login", "Sign in", "", emptyList(), builtin = true))
+        val hub = DemoStation(sessions = listOf(session()), approvals = emptyMap(), transcripts = emptyMap())
+        hub.slashCommands = listOf(Shortcut("login", "Sign in", "", emptyList(), stock = true))
         var dismissed = 0
         rule.setContent { Harness(spy) { CommandsTab(hub, session(), onDismiss = { dismissed++ }) } }
         rule.waitUntil(3_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("/login")).fetchSemanticsNodes().isNotEmpty() }

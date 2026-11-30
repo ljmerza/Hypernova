@@ -156,12 +156,12 @@ class AgentRawScreenTest {
         rule.waitForIdle()
         tap(str(R.string.raw_save))
         val ask = spy.confirms.single()
-        assertTrue(ask.body, ask.body.contains("hooks: {\"Stop\":[]}"))
-        assertTrue(ask.danger)
+        assertTrue(ask.mainText, ask.mainText.contains("hooks: {\"Stop\":[]}"))
+        assertTrue(ask.risky)
         // Not pressed: the one try went without the flag.
         assertEquals(1, saves())
         assertFalse(saved().optBoolean("confirmRun"))
-        ask.onConfirm()
+        ask.onYes()
         rule.waitForIdle()
         assertTrue(saved().getBoolean("confirmRun"))
     }
@@ -188,7 +188,7 @@ class AgentRawScreenTest {
         line(1).performTextReplacement("{\n  \"theme\": \"x\",")
         rule.waitForIdle()
         tap(str(R.string.mcp_scope_user))
-        assertEquals(str(R.string.raw_discard_title), spy.confirms.single().title)
+        assertEquals(str(R.string.raw_discard_title), spy.confirms.single().heading)
     }
 
     @Test fun aFileThatDoesntParseIsNotShownAndSaysWhere() {
@@ -214,7 +214,7 @@ class AgentRawScreenTest {
         rule.setContent { Harness(spy) { AgentRawScreen(hub, "claude", onBack = {}) } }
         rule.waitForIdle()
         tap(str(R.string.raw_undo_body))
-        spy.confirms.single().onConfirm()
+        spy.confirms.single().onYes()
         rule.waitForIdle()
         assertNotNull(hub.calls.last { it.second == "/api/engines/settings-file/revert" }.third?.optBoolean("confirmRun")?.takeIf { it })
         assertFalse(hub.calls.isEmpty())

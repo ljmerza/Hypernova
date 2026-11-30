@@ -4,11 +4,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentBoard
+import com.prudnikweb.hypernova.data.WorkerBoard
 import com.prudnikweb.hypernova.data.AgentStarting
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.WAgent
-import com.prudnikweb.hypernova.data.WEvent
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.WorkerRecord
+import com.prudnikweb.hypernova.data.PostRecord
 import com.prudnikweb.hypernova.ui.session.AgentScreen
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -34,21 +34,21 @@ class AgentScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun agent(status: String, endedAfterMin: Long? = null) = WAgent(
-        id = AGENT, sessionId = Samples.BUILD, toolUseId = "toolu_agent", parentAgentId = null, workflowId = null, phase = null,
-        label = "Review the parser", type = "Explore", model = "claude-sonnet-5-5", background = true, status = status,
-        activity = "Read: parser.ts", startedAt = Samples.NOW - 3 * 60_000L, endedAt = endedAfterMin?.let { Samples.NOW - 3 * 60_000L + it * 60_000L },
-        lastActivityAt = Samples.NOW, tokens = 20_100L, toolUses = 3, result = null,
+    private fun agent(status: String, endedAfterMin: Long? = null) = WorkerRecord(
+        ref = AGENT, chatRef = Samples.BUILD, callRef = "toolu_agent", parentWorkerRef = null, pipelineRef = null, stage = null,
+        caption = "Review the parser", variety = "Explore", llm = "claude-sonnet-5-5", detached = true, progress = status,
+        busyWith = "Read: parser.ts", launchTime = Samples.NOW - 3 * 60_000L, closeTime = endedAfterMin?.let { Samples.NOW - 3 * 60_000L + it * 60_000L },
+        recentTime = Samples.NOW, units = 20_100L, callCount = 3, finalWords = null,
     )
 
-    private fun hub(a: WAgent) = FeatureHub().also { it.board = AgentBoard(mapOf(AGENT to a), emptyMap()) }
+    private fun hub(a: WorkerRecord) = FeatureHub().also { it.board = WorkerBoard(mapOf(AGENT to a), emptyMap()) }
 
     private fun screen(hub: FeatureHub) {
         rule.setContent { Harness(spy) { AgentScreen(hub, Samples.BUILD, AGENT, onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 
-    private val events: List<WEvent> get() = ScreenFixtures.events("rest-agent-events")
+    private val events: List<PostRecord> get() = ScreenFixtures.events("rest-agent-events")
     private fun asks(hub: FeatureHub) = hub.calls.count { it.startsWith("agentEvents") }
 
     @Test fun anEndedAgentsTranscriptIsReadOnceAndDrawn() {
@@ -79,7 +79,7 @@ class AgentScreenTest {
         rule.waitForIdle()
         assertEquals(3, asks(hub))
         // It ends (the socket says): one more ask, then it rests.
-        hub.board = AgentBoard(mapOf(AGENT to agent("finished", endedAfterMin = 2)), emptyMap())
+        hub.board = WorkerBoard(mapOf(AGENT to agent("finished", endedAfterMin = 2)), emptyMap())
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
         val atEnd = asks(hub)
@@ -105,7 +105,7 @@ class AgentScreenTest {
 
     @Test fun anErrorWithNothingShownHasTryAgain() {
         val hub = hub(agent("finished", endedAfterMin = 2))
-        hub.agentAnswers += Result.failure(HubException("That agent isn’t in this session any more."))
+        hub.agentAnswers += Result.failure(StationException("That agent isn’t in this session any more."))
         hub.agentAnswers += Result.success(events)
         screen(hub)
         rule.onNodeWithText("That agent isn’t in this session any more.").assertExists()

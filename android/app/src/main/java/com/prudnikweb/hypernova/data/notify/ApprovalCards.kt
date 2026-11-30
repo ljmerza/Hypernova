@@ -1,19 +1,19 @@
 package com.prudnikweb.hypernova.data.notify
 
 import com.prudnikweb.hypernova.data.NeedsYouSummary
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.NotifyButtons
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.PermitRecord
 
 /** An approval's notification: a tool's, a question's or a plan's ask. */
 object ApprovalCards {
-    fun move(gate: Gate, a: WApproval, s: Session?, failed: Boolean, server: String?, label: String?, untitled: String): Move =
-        if (!gate.canPost || !gate.allows(Notice.Kind.Approval)) Move.Skip else Move.Show(card(a, s, failed, server, label, untitled))
+    fun move(gate: Gate, a: PermitRecord, s: Chat?, failed: Boolean, server: String?, label: String?, untitled: String): Move =
+        if (!gate.canPost || !gate.allows(Alert.Sort.Permit)) Move.Skip else Move.Show(card(a, s, failed, server, label, untitled))
 
     /** The ask's short summary, the same as the app's own banner shows (the host reads its kind in its own words). */
-    fun summary(a: WApproval, s: Session?, untitled: String): NeedsYouSummary = NeedsYouSummary.of(a, s, untitled)
+    fun summary(a: PermitRecord, s: Chat?, untitled: String): NeedsYouSummary = NeedsYouSummary.of(a, s, untitled)
 
     /** "Needs you · <session> · <what>", either part left out when absent; with neither, the plain tool words. */
     fun title(summary: NeedsYouSummary): Say {
@@ -31,21 +31,21 @@ object ApprovalCards {
         }
     }
 
-    fun card(a: WApproval, s: Session?, failed: Boolean, server: String?, label: String?, untitled: String): Card {
+    fun card(a: PermitRecord, s: Chat?, failed: Boolean, server: String?, label: String?, untitled: String): Card {
         val summary = summary(a, s, untitled)
         val title = title(summary)
-        val subject = Ids.askSubject(server, a.id)
-        val open = ButtonActs.opening(a.sessionId, server)
+        val subject = Ids.askSubject(server, a.ref)
+        val open = ButtonActs.opening(a.chatRef, server)
         val call = AskKind.isCall(a)
         val buttons = if (call) emptyList() else NotifyButtons.forApproval(a).orEmpty()
         // A tool's ask always offers Deny and Allow (Change 3): the short line, whole, cut or masked, changes neither.
         val acts = if (call) {
             listOf(
-                denyOrAllow(a.id, server, subject, allow = false),
-                denyOrAllow(a.id, server, subject, allow = true),
+                denyOrAllow(a.ref, server, subject, allow = false),
+                denyOrAllow(a.ref, server, subject, allow = true),
             )
         } else {
-            ButtonActs.of(buttons, a.sessionId, a.id, server, subject, open)
+            ButtonActs.of(buttons, a.chatRef, a.ref, server, subject, open)
         }
         val short = Say.Text(summary.shortLine)
         val failure = Say.Res(R.string.notif_answer_failed)
@@ -57,13 +57,13 @@ object ApprovalCards {
             ),
         )
         return Card(
-            id = Ids.approval(a.id),
+            id = Ids.approval(a.ref),
             lane = Lane.Approvals,
             hue = Hue.Ask,
             title = title,
             text = if (failed) failure else short,
             big = big,
-            sub = ButtonActs.sub(label, a.agentId, a.agentLabel),
+            sub = ButtonActs.sub(label, a.workerRef, a.workerCaption),
             tap = open,
             tapCode = Ids.code(Purpose.Tap, subject),
             acts = acts,
@@ -71,7 +71,7 @@ object ApprovalCards {
             sort = Sort.Message,
             urgency = Urgency.High,
             alertOnce = failed,
-            kind = Notice.Kind.Approval,
+            kind = Alert.Sort.Permit,
         )
     }
 
