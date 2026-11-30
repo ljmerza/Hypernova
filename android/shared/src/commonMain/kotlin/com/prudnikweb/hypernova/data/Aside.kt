@@ -32,18 +32,18 @@ data class Aside(
 
 object AsideWire {
     /** `{aside: Aside | null}`. */
-    fun of(o: JSONObject): Aside? = o.obj("aside")?.let(::aside)
+    fun of(o: JSONObject): Aside? = o.child("aside")?.let(::aside)
 
     fun aside(o: JSONObject): Aside? {
-        val id = o.str("ref")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.text("ref")?.takeIf { it.isNotBlank() } ?: return null
         return Aside(
             id = id,
-            question = o.str("inquiry").orEmpty(),
-            state = o.str("condition") ?: Aside.UNSEEN,
-            answer = o.str("explanation")?.takeIf { it.isNotBlank() },
-            error = o.str("trouble")?.takeIf { it.isNotBlank() },
-            clipped = o.bool("clipped"),
-            askedAt = o.long("posedTime") ?: 0L,
+            question = o.text("inquiry").orEmpty(),
+            state = o.text("condition") ?: Aside.UNSEEN,
+            answer = o.text("explanation")?.takeIf { it.isNotBlank() },
+            error = o.text("trouble")?.takeIf { it.isNotBlank() },
+            clipped = o.flag("clipped"),
+            askedAt = o.bigNumber("posedTime") ?: 0L,
         )
     }
 }

@@ -41,21 +41,21 @@ data class ServerUpdate(
         /** Null for a server too old to update itself (Settings shows no switch then). */
         fun parse(o: JSONObject?): ServerUpdate? {
             if (o == null || !o.has("automatic")) return null
-            val last = o.obj("previous")?.let { l ->
-                val from = l.str("startPoint")
-                val to = l.str("toward")
-                if (from.isNullOrBlank() || to.isNullOrBlank()) null else Last(from, to, l.long("moment") ?: 0L)
+            val last = o.child("previous")?.let { l ->
+                val from = l.text("startPoint")
+                val to = l.text("toward")
+                if (from.isNullOrBlank() || to.isNullOrBlank()) null else Last(from, to, l.bigNumber("moment") ?: 0L)
             }
-            val state = when (val s = o.str("condition")) { WAITING, INSTALLING -> s; else -> IDLE }
+            val state = when (val s = o.text("condition")) { WAITING, INSTALLING -> s; else -> IDLE }
             return ServerUpdate(
-                auto = o.bool("automatic"),
-                available = o.bool("present"),
-                reason = o.str("cause")?.takeIf { it.isNotBlank() },
+                auto = o.flag("automatic"),
+                available = o.flag("present"),
+                reason = o.text("cause")?.takeIf { it.isNotBlank() },
                 state = state,
-                target = if (state == IDLE) null else o.str("aim")?.takeIf { it.isNotBlank() },
+                target = if (state == IDLE) null else o.text("aim")?.takeIf { it.isNotBlank() },
                 last = last,
-                failure = o.obj("failure")?.let { f ->
-                    f.str("marker")?.takeIf { it.isNotBlank() }?.let { Failure(it, f.str("because")?.takeIf { w -> w.isNotBlank() }, f.long("moment"), f.long("remedy")) }
+                failure = o.child("failure")?.let { f ->
+                    f.text("marker")?.takeIf { it.isNotBlank() }?.let { Failure(it, f.text("because")?.takeIf { w -> w.isNotBlank() }, f.bigNumber("moment"), f.bigNumber("remedy")) }
                 },
             )
         }

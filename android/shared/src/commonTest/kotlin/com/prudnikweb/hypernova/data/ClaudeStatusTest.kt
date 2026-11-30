@@ -63,7 +63,7 @@ class ClaudeStatusTest {
 
     @Test fun aDismissalIsKeptAgainstTheProblemsNotTheTime() {
         val a = ClaudeStatus.wire(status(problem("/a/x.md", null, "bad")))
-        assertEquals(a.problemsKey, a.copy(moment = 1L, release = "2.1.400", llm = "other").problemsKey)
+        assertEquals(a.problemsKey, a.copy(at = 1L, version = "2.1.400", model = "other").problemsKey)
         assertNotEquals(a.problemsKey, a.copy(problems = a.problems + StatusProblem(null, null, "another")).problemsKey)
         assertNotEquals(a.problemsKey, a.copy(problems = listOf(StatusProblem("/a/x.md", null, "worse"))).problemsKey)
         assertNotEquals(a.problemsKey, a.copy(moreProblems = 1).problemsKey)

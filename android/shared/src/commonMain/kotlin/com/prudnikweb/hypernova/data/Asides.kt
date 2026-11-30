@@ -66,7 +66,7 @@ object Asides {
     fun heard(sessionId: String, a: Aside?) {
         if (a != null) note(sessionId, a)
         val last = last(sessionId) ?: return
-        if (last.asking && !last.id.startsWith("local:") && last.id != a?.id) note(sessionId, last.copy(condition = Aside.UNSEEN))
+        if (last.asking && !last.id.startsWith("local:") && last.id != a?.id) note(sessionId, last.copy(state = Aside.UNSEEN))
     }
 
     /** A rewind replaced session [old] with [to]: its side questions and its typed one go on there. */

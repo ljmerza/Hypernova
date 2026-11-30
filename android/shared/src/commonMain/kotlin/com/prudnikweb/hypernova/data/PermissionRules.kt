@@ -51,28 +51,28 @@ data class RuleSource(
 object PermissionRulesWire {
     /** `{permissions: {sources, managedOnly}}`; an unknown source is skipped. */
     fun of(o: JSONObject): PermissionRules {
-        val p = o.obj("rulesInForce") ?: return PermissionRules(emptyList(), false)
-        val list = p.arr("settingFiles")
+        val p = o.child("rulesInForce") ?: return PermissionRules(emptyList(), false)
+        val list = p.list("settingFiles")
         val sources = buildList {
             for (i in 0 until (list?.length() ?: 0)) list?.optJSONObject(i)?.let(::source)?.let(::add)
         }
-        return PermissionRules(sources, p.bool("managedOnly"))
+        return PermissionRules(sources, p.flag("managedOnly"))
     }
 
     private val KNOWN = setOf(RuleSource.MANAGED, RuleSource.SESSION, RuleSource.LOCAL, RuleSource.PROJECT, RuleSource.USER)
 
     private fun source(o: JSONObject): RuleSource? {
-        val source = o.str("layer")?.takeIf { it in KNOWN } ?: return null
+        val source = o.text("layer")?.takeIf { it in KNOWN } ?: return null
         return RuleSource(
             source = source,
-            path = o.str("settingsAt")?.takeIf { it.isNotBlank() },
-            state = o.str("condition") ?: RuleSource.UNREADABLE,
-            allow = strings(o.arr("allow")),
-            ask = strings(o.arr("ask")),
-            deny = strings(o.arr("deny")),
-            defaultMode = o.str("defaultMode")?.takeIf { it.isNotBlank() },
-            additionalDirectories = strings(o.arr("additionalDirectories")),
-            clipped = o.bool("clipped"),
+            path = o.text("settingsAt")?.takeIf { it.isNotBlank() },
+            state = o.text("condition") ?: RuleSource.UNREADABLE,
+            allow = strings(o.list("allow")),
+            ask = strings(o.list("ask")),
+            deny = strings(o.list("deny")),
+            defaultMode = o.text("defaultMode")?.takeIf { it.isNotBlank() },
+            additionalDirectories = strings(o.list("additionalDirectories")),
+            clipped = o.flag("clipped"),
         )
     }
 

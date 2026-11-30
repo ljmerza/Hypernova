@@ -43,7 +43,7 @@ class AsidesTest {
     @Test fun anUpdateReplacesItInPlaceAndKeepsWhereItWasAsked() {
         val a = aside("a", 100)
         val list = Asides.merged(emptyList(), a, chat = true)
-        val answered = a.copy(condition = Aside.ANSWERED, answer = "Because.")
+        val answered = a.copy(state = Aside.ANSWERED, answer = "Because.")
         // The poll doesn't know where it was asked: it stays the prompt box's.
         val next = Asides.merged(list, answered, chat = false)
         assertEquals(1, next.size)

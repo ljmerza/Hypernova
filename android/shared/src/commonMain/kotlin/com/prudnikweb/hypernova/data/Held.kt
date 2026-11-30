@@ -23,7 +23,7 @@ object Held {
     }
 
     fun item(h: UpcomingRecord) = Post.Mine(
-        key = "held:${h.ref}",
+        rowId = "held:${h.ref}",
         content = h.content,
         delivery = Delivery.Held,
         documents = h.documents,

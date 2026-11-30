@@ -129,8 +129,8 @@ object ClaudeStatusBook {
         val r = if (fresh) hub.readClaudeStatus() else hub.claudeStatus()
         val before = entries[key] ?: Entry()
         entries = entries + (key to r.fold(
-            onSuccess = { before.copy(status = it, trouble = null, tooOld = false, loading = false) },
-            onFailure = { e -> before.copy(trouble = failed(e), tooOld = e is AgentSettingsTooOld, loading = false) },
+            onSuccess = { before.copy(status = it, failure = null, tooOld = false, loading = false) },
+            onFailure = { e -> before.copy(failure = failed(e), tooOld = e is AgentSettingsTooOld, loading = false) },
         ))
         return r
     }
