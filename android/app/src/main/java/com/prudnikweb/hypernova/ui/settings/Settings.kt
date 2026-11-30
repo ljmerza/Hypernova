@@ -582,7 +582,7 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
         // The Connection box.
         Panel {
             if (connected && routeWord(h.computer.over) != null) RouteRow(stringResource(R.string.mac_route), h.computer.over)
-            val address = h.computer.link ?: h.enrolment.baseUrl
+            val address = h.computer.link ?: h.enrolment.address
             val addressKey = stringResource(R.string.mac_address)
             val daemonKey = stringResource(R.string.about_daemon)
             val claudeKey = stringResource(R.string.about_claude)
