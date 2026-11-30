@@ -229,7 +229,7 @@ private object AndroidMark : HandOverMark {
 }
 
 private object AndroidNotice : UpdatedNotice {
-    override fun canPost(): Boolean = Kernel.alerts.canPost()
+    override fun canPost(): Boolean = Kernel.alerts.mayAlert()
 
     override fun allowed(): Boolean = NotificationPrefsStore.get(app.storage).allows(Alert.Sort.Upgrade)
 
