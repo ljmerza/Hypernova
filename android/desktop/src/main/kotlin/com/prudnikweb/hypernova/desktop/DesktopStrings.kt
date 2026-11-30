@@ -125,6 +125,7 @@ object DesktopStrings : Strings {
 enum class Ui {
     allow,
     deny,
+    group_review,
     group_needs,
     group_working,
     group_done,

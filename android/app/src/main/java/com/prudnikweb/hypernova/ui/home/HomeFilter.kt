@@ -19,7 +19,7 @@ internal enum class FilterAgent { Claude, Codex }
  * and before the search, so a search looks only among what the filter shows.
  *
  * - [groups]: which of Home's groups show, by the rule Home groups them ([homeGroup]: errored,
- *   starting and the rest go where Home puts them). Empty is every group, as all three are.
+ *   starting and the rest go where Home puts them). Empty is every group, as all four are.
  * - [agent]: Claude Code's or Codex's sessions; null both.
  * - [project]: one project's sessions (by name, as cards say it); null every project.
  * - [server]: one computer's sessions, by its id; only with "All servers" ([forServers]), else ignored.
@@ -36,14 +36,14 @@ internal data class HomeFilter(
     /** Anything is narrowed. Ask it of [forServers]' result, so a server filter outside "All servers" doesn't count. */
     val on: Boolean get() = shownGroups != ALL_GROUPS || agent != null || project != null || server != null
 
-    /** The "Active" preset is what the states are: Needs you and Working, nothing else. */
+    /** The "Active" preset is what the states are: Needs you and Working, nothing else (not Ready for review). */
     val active: Boolean get() = shownGroups == ACTIVE
 
     /**
      * The filter as it applies here: [servers] are the computers Home shows with "All servers" (their
      * ids), null with one computer. A server filter applies only with "All servers" and while that
      * computer is still paired; otherwise it waits (kept, not applied), so choosing All again brings
-     * it back. All three groups picked is no group filter.
+     * it back. All four groups picked is no group filter.
      */
     fun forServers(servers: Collection<String>?): HomeFilter = copy(
         groups = if (groups == ALL_GROUPS) emptySet() else groups,

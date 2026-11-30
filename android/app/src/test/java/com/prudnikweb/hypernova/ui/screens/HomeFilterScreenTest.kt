@@ -103,7 +103,7 @@ class HomeFilterScreenTest {
         openSheet()
         rule.onNodeWithText(str(R.string.filter_title)).assertExists()
         toggle(str(R.string.filter_active)).assertExists()
-        for (g in listOf(R.string.filter_needs_you, R.string.filter_working, R.string.filter_completed)) toggle(str(g)).assertIsOn()
+        for (g in listOf(R.string.filter_review, R.string.filter_needs_you, R.string.filter_working, R.string.filter_completed)) toggle(str(g)).assertIsOn()
         // Three projects on Home (hypernova, infra, notes): their row, All chosen. One computer: no server row.
         choice("infra").assertExists()
         rule.onNodeWithText(str(R.string.filter_project)).assertExists()

@@ -531,6 +531,7 @@ class HubState(
             todo = w.todo,
             turn = w.turn,
             verb = w.verb,
+            reviewPrs = w.reviewPrs,
         )
     }
 

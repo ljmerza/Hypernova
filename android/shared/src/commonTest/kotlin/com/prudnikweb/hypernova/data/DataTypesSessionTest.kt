@@ -295,4 +295,61 @@ class DataTypesSessionTest {
             assertNull(k, s().copy(heldUp = b).stopNow(Identity.Fine, emptyList(), 100L))
         }
     }
+
+    // ── Change 7: reviewPrs ──
+
+    @Test fun reviewPrsDefaultsToZero() {
+        assertEquals(0, s().reviewPrs)
+        assertEquals(0, Chat("h", "id", "n", "p", ChatState.Busy, "m", "mode", "act", 5L, verb = "Pondering").reviewPrs)
+    }
+
+    @Test fun reviewPrsIsPartOfEquality() {
+        val plain = s()
+        val three = s().copy(reviewPrs = 3)
+        assertEquals(3, three.reviewPrs)
+        assertEquals(3, Chat("h", "id", "n", "p", ChatState.Resting, "m", "mode", "act", 1000L, reviewPrs = 3).reviewPrs)
+        assertFalse(plain == three)
+        assertEquals(plain, three.copy(reviewPrs = 0))
+        assertEquals(plain.hashCode(), three.copy(reviewPrs = 0).hashCode())
+    }
+
+    @Test fun reviewPrsChangesNoRule() {
+        val pick = resume(PickUp.INACTIVE)
+        val chats = listOf(
+            // busy: shells, monitors, agents, a provider block that steps 3 ignores
+            s(ChatState.Busy, 200_000L).copy(madeTime = 10_000L, shellsRunning = 3, monitorsRunning = 1, busyWorkerCount = 2,
+                died = true, engine = EngineKind.CODEX, backendRef = "x", heldUp = HoldUp(HoldUp.BACKEND, "", pickUp = pick)),
+            // your turn: died, a block, moved from another session
+            s(ChatState.YourTurn, 90_000L).copy(madeTime = 30_000L, shellsRunning = 1, died = true, movedFrom = "old",
+                heldUp = HoldUp(HoldUp.CAP, "", refillTime = 50L)),
+            // resting: ended by a restart, blocked by the account
+            s(ChatState.Resting, 70_000L).copy(stage = ChatStage.Over, closedBy = COMPUTER_RESTART, madeTime = 1L,
+                shellsRunning = 2, heldUp = HoldUp(HoldUp.SIGNED_OUT, "")),
+            // resting, still open, blocked by a provider that's down
+            s(ChatState.Resting, 5_000L).copy(died = true, backendRef = "y", heldUp = HoldUp(HoldUp.BACKEND, "")),
+        )
+        val accounts = listOf(Identity.Fine, bad)
+        val providerLists = listOf(emptyList(), listOf(provider("y", trouble)), listOf(provider("x")))
+        for (c in chats) {
+            val r = c.copy(reviewPrs = 2)
+            assertEquals(2, r.reviewPrs)
+            assertEquals(c.codex, r.codex)
+            assertEquals(c.endedByRestart, r.endedByRestart)
+            assertEquals(c.occupied, r.occupied)
+            assertEquals(c.goesOn, r.goesOn)
+            assertEquals(c.plainShells, r.plainShells)
+            assertEquals(c.diedLine, r.diedLine)
+            assertEquals(c.minutesLong, r.minutesLong, 0f)
+            assertEquals(c.onHome, r.onHome)
+            assertEquals(c.inHistory, r.inHistory)
+            assertEquals(c.stage, r.stage)
+            for (a in accounts) for (ps in providerLists) for (now in listOf(0L, 100L)) {
+                assertSame(c.stopNow(a, ps, now), r.stopNow(a, ps, now))
+            }
+        }
+        // the three states really differ
+        assertTrue(chats[0].occupied)
+        assertFalse(chats[1].occupied)
+        assertTrue(chats[2].endedByRestart)
+    }
 }

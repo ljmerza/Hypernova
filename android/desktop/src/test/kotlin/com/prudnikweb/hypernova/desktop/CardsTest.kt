@@ -121,6 +121,24 @@ class CardsTest {
         assertEquals(Group.Completed, groupOf(session(ChatState.Resting, phase = ChatStage.Over)))
     }
 
+    @Test fun readyForReviewComesFirstAsInClaudeCode() {
+        assertEquals(listOf(Group.ReadyForReview, Group.NeedsInput, Group.Working, Group.Completed), Group.entries)
+        val review = session(ChatState.Resting, "r", "r").copy(reviewPrs = 6)
+        assertEquals(Group.ReadyForReview, groupOf(review))
+        assertEquals("its agents run, its own agent rests", Group.ReadyForReview, groupOf(review.copy(busyWorkerCount = 1)))
+        assertEquals(Group.NeedsInput, groupOf(review.copy(condition = ChatState.YourTurn, stage = ChatStage.YourTurn)))
+        assertEquals(Group.Working, groupOf(review.copy(condition = ChatState.Busy, stage = ChatStage.Busy)))
+        assertEquals(Group.Completed, groupOf(review.copy(stage = ChatStage.Over)))
+        assertEquals(Group.Completed, groupOf(review.copy(stage = ChatStage.Broke)))
+        val g = groupsOf(listOf(session(ChatState.Resting, "c", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.YourTurn, "n", "3"), review))
+        assertEquals(listOf(Group.ReadyForReview, Group.NeedsInput, Group.Working, Group.Completed), g.map { it.first })
+        assertEquals(listOf("r"), g[0].second.map { it.name })
+        // Its mark says the count as Claude Code's list does.
+        assertEquals("6 PRs", reviewMark(review))
+        assertEquals("1 PR", reviewMark(review.copy(reviewPrs = 1)))
+        assertEquals(null, reviewMark(session(ChatState.Resting)))
+    }
+
     @Test fun groupsGoInOrderEmptyOnesOutAToZWithin() {
         val g = groupsOf(listOf(session(ChatState.Resting, "z", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.Busy, "A", "3")))
         assertEquals(listOf(Group.Working, Group.Completed), g.map { it.first })

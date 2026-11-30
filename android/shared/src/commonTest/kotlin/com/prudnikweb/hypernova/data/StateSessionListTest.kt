@@ -165,7 +165,7 @@ class StateSessionListTest {
     }
 
     @Test fun everyFieldIsCarried() {
-        val s = one(session(
+        val sent = session(
             "s", "resting", "workFolder" to "/w", "workspaceName" to "proj", "startedIn" to "this_app", "askMode" to "plan", "depth" to "high",
             "canSkipAsking" to false, "recentTime" to 77, "contextUsedPercent" to 42.5, "roundLaunchTime" to 9, "waitingCount" to 2, "dollars" to 1.5,
             "tty" to obj("ref" to "t1", "computerCols" to 1, "handsetCols" to 0), "loginScreen" to true, "madeTime" to 3, "busyWorkerCount" to 1,
@@ -173,7 +173,9 @@ class StateSessionListTest {
             "movedFrom" to "a", "movedTo" to "b", "runsAsJob" to "j", "engineBusy" to true, "removeLeavesOpen" to true,
             "engineOutdated" to obj("tally" to "1", "present" to "2"), "died" to obj(), "inquiry" to "q?", "inquiryWords" to "qt",
             "blockedCalls" to 4, "todo" to obj("count" to 3, "finishedCount" to 1, "ongoing" to "x"), "round" to obj("waitedMs" to 5), "pausedAway" to false,
-        ))
+            "verb" to "Pondering", "reviewPrCount" to 6,
+        )
+        val s = one(sent)
         assertEquals("proj", s.workspace)
         assertEquals("plan", s.permissionLevel)
         assertEquals("high", s.effort)
@@ -208,7 +210,13 @@ class StateSessionListTest {
         assertEquals(4, s.blockedCalls)
         assertEquals(3, s.todo!!.total)
         assertEquals(5L, s.turn!!.waitedMs)
+        assertNotNull(Decode.chat(sent).verb)
+        assertEquals(Decode.chat(sent).verb, s.verb)
+        assertTrue(Decode.chat(sent).reviewPrs > 0)
+        assertEquals(Decode.chat(sent).reviewPrs, s.reviewPrs)
         val none = one(session("s", "resting"))
+        assertNull(none.verb)
+        assertEquals(0, none.reviewPrs)
         assertEquals(0L, none.turnStartedAt)
         assertNull(none.contextUsedPercent)
     }

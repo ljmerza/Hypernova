@@ -46,6 +46,19 @@ class HomeFilterTest {
         for (x in list) assertEquals(homeGroup(x) in setOf(HomeGroup.NeedsInput), HomeFilter(groups = setOf(HomeGroup.NeedsInput)).keeps(x))
     }
 
+    @Test fun readyForReviewIsAStateOfItsOwnAndNotActive() {
+        val review = s("review").copy(reviewPrs = 3)
+        val withReview = listOf(review) + list
+        assertEquals(listOf("review"), HomeFilter(groups = setOf(HomeGroup.ReadyForReview)).apply(withReview).map { it.ref })
+        assertEquals("not with Completed, where it sat before", listOf("errored", "idle"), HomeFilter(groups = setOf(HomeGroup.Completed)).apply(withReview).map { it.ref })
+        assertFalse("Active is Needs you and Working only", HomeFilter().toggleActive().keeps(review))
+        assertTrue(HomeFilter().keeps(review))
+        val noReview = HomeFilter().toggle(HomeGroup.ReadyForReview)
+        assertTrue(noReview.on)
+        assertFalse(noReview.keeps(review))
+        assertTrue(noReview.keeps(idle))
+    }
+
     @Test fun activeIsNeedsYouAndWorkingInOneTap() {
         val f = HomeFilter(project = "p").toggleActive()
         assertTrue(f.active && f.on)
@@ -58,14 +71,14 @@ class HomeFilterTest {
     }
 
     @Test fun toggleTurnsAStateOffAndOnButNeverTheLastOne() {
-        val noDone = HomeFilter().toggle(HomeGroup.Completed)
+        val noDone = HomeFilter().toggle(HomeGroup.Completed).toggle(HomeGroup.ReadyForReview)
         assertEquals(HomeFilter.ACTIVE, noDone.groups)
         assertTrue(noDone.active)
         val workingOnly = noDone.toggle(HomeGroup.NeedsInput)
         assertEquals(setOf(HomeGroup.Working), workingOnly.groups)
         assertSame("the last state shown stays", workingOnly, workingOnly.toggle(HomeGroup.Working))
-        // All three on again is no group filter at all.
-        val back = workingOnly.toggle(HomeGroup.NeedsInput).toggle(HomeGroup.Completed)
+        // All four on again is no group filter at all.
+        val back = workingOnly.toggle(HomeGroup.NeedsInput).toggle(HomeGroup.Completed).toggle(HomeGroup.ReadyForReview)
         assertEquals(emptySet<HomeGroup>(), back.groups)
         assertFalse(back.on)
     }
@@ -85,7 +98,7 @@ class HomeFilterTest {
         assertNull("a computer that's gone: none", f.forServers(listOf("z2")).server)
         assertEquals("gym", f.forServers(listOf("z2", "gym")).server)
         assertTrue(f.forServers(listOf("z2", "gym")).on)
-        // All three groups kept is no group filter.
+        // All four groups kept is no group filter.
         assertEquals(emptySet<HomeGroup>(), HomeFilter(groups = HomeFilter.ALL_GROUPS).forServers(null).groups)
     }
 
@@ -100,11 +113,12 @@ class HomeFilterTest {
     }
 
     @Test fun piecesSayWhatIsShownInTheSheetsOrder() {
-        val words = mapOf(HomeGroup.NeedsInput to "Needs you", HomeGroup.Working to "Working", HomeGroup.Completed to "Completed")
+        val words = mapOf(HomeGroup.ReadyForReview to "Ready for review", HomeGroup.NeedsInput to "Needs you", HomeGroup.Working to "Working", HomeGroup.Completed to "Completed")
         fun pieces(f: HomeFilter) = f.pieces({ words.getValue(it) }, { it.name }, { if (it == "gym") "gym" else null })
         assertEquals(listOf("Needs you + Working"), pieces(HomeFilter(groups = setOf(HomeGroup.Working, HomeGroup.NeedsInput))))
         assertEquals(listOf("Working", "Codex", "infra", "gym"), pieces(HomeFilter(setOf(HomeGroup.Working), FilterAgent.Codex, "infra", "gym")))
         assertEquals("every state: no state piece", listOf("infra"), pieces(HomeFilter(project = "infra")))
+        assertEquals(listOf("Ready for review + Needs you + Working"), pieces(HomeFilter().toggle(HomeGroup.Completed)))
         assertEquals("a computer that's gone has no name", emptyList<String>(), pieces(HomeFilter(server = "old")))
     }
 

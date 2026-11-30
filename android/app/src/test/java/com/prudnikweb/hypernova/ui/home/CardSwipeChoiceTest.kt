@@ -47,6 +47,13 @@ class CardSwipeChoiceTest {
         assertEquals(CardSwipe.Delete, of(SwipeChoice.Smart, HomeGroup.Completed, plain))
         // A Completed Codex card too: removing is no longer for good.
         assertEquals(CardSwipe.Delete, of(SwipeChoice.Smart, HomeGroup.Completed, codexIdle))
+        // A Ready for review card swipes as a Completed one: stop while its process runs, else remove.
+        val reviewIdle = idleJob.copy(reviewPrs = 2)
+        val reviewDone = doneJob.copy(reviewPrs = 2)
+        assertEquals(HomeGroup.ReadyForReview, homeGroup(reviewIdle))
+        assertEquals(CardSwipe.Stop, of(SwipeChoice.Smart, HomeGroup.ReadyForReview, reviewIdle))
+        assertEquals(CardSwipe.Delete, of(SwipeChoice.Smart, HomeGroup.ReadyForReview, reviewDone))
+        for (s in listOf(reviewIdle, reviewDone)) assertEquals(of(SwipeChoice.Smart, HomeGroup.Completed, s), of(SwipeChoice.Smart, HomeGroup.ReadyForReview, s))
     }
 
     @Test fun openFitsEveryCard() {

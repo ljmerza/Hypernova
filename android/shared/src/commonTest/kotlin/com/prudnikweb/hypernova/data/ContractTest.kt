@@ -1643,6 +1643,15 @@ class ContractTest {
         assertEquals(OutdatedClaude("2.1.312", "2.1.314"), job.agentOutdated)
         assertEquals("busy", job.condition)
         assertEquals(T, job.turnStartedAt)
+        assertEquals("busy: never Ready for review", 0, job.reviewPrs)
+
+        // Claude Code's Ready for review: a resting job whose pull requests want the owner, with only their count.
+        val review = sessions.getValue("sess-review")
+        assertEquals(1, review.reviewPrs)
+        assertEquals("review01", review.agentJob)
+        assertEquals(false, review.agentRunning)
+        assertEquals("resting", review.condition)
+        assertEquals("no other session carries a count", listOf("sess-review"), sessions.values.filter { it.reviewPrs > 0 }.map { it.ref })
 
         val held = sessions.getValue("sess-held")
         assertEquals(listOf("Also run the linter"), held.held.map { it.content })

@@ -2,14 +2,22 @@ package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ChatState
 
-/** Home's three groups, in the order they show. */
-internal enum class HomeGroup(val key: String) { NeedsInput("group-needs"), Working("group-working"), Completed("group-done") }
+/** Home's four groups, in the order they show (Claude Code's own order for its background jobs). */
+internal enum class HomeGroup(val key: String) {
+    ReadyForReview("group-review"), NeedsInput("group-needs"), Working("group-working"), Completed("group-done"),
+}
 
-/** The group a session's card sits in: it needs you, it is busy, or anything else (completed). */
+/**
+ * The group a session's card sits in: it needs you; it rests with pull requests waiting for review (even while agents
+ * or monitors it started still run), unless it has ended or stopped on an error; it is busy; or anything else (completed).
+ */
 internal fun homeGroup(s: Chat): HomeGroup = when {
     s.condition == ChatState.YourTurn -> HomeGroup.NeedsInput
+    s.reviewPrs > 0 && s.condition != ChatState.Busy && s.stage != ChatStage.Over && s.stage != ChatStage.Broke ->
+        HomeGroup.ReadyForReview
     s.occupied -> HomeGroup.Working
     else -> HomeGroup.Completed
 }

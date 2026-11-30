@@ -318,4 +318,147 @@ class WireSessionTest {
         assertNull(inner.todo)
         assertEquals(TurnNow(0, null, null, null), inner.turn)
     }
+
+    // ── Change 10: how many pull requests wait for review ──
+
+    private fun prs(value: String) = s(""","reviewPrCount":$value""").reviewPrs
+
+    @Test fun reviewPrsAbsent() = assertEquals(0, s("").reviewPrs)
+    @Test fun reviewPrsNull() = assertEquals(0, prs("null"))
+    @Test fun reviewPrsOne() = assertEquals(1, prs("1"))
+    @Test fun reviewPrsSix() = assertEquals(6, prs("6"))
+    @Test fun reviewPrsIntMax() = assertEquals(2147483647, prs("2147483647"))
+    @Test fun reviewPrsWholeDouble() = assertEquals(2, prs("2.0"))
+    @Test fun reviewPrsZero() = assertEquals(0, prs("0"))
+    @Test fun reviewPrsNegative() = assertEquals(0, prs("-3"))
+    @Test fun reviewPrsFraction() = assertEquals(0, prs("1.5"))
+    @Test fun reviewPrsJustAboveIntMax() = assertEquals(0, prs("2147483648"))
+    @Test fun reviewPrsHuge() = assertEquals(0, prs("1e12"))
+    @Test fun reviewPrsText() = assertEquals(0, prs("\"3\""))
+    @Test fun reviewPrsFlag() = assertEquals(0, prs("true"))
+    @Test fun reviewPrsObject() = assertEquals(0, prs("""{"count":3}"""))
+    @Test fun reviewPrsList() = assertEquals(0, prs("[3]"))
+
+    // The two sessions from review/snapshot.json, exactly as the file has them.
+    private val sessReview = """
+            {
+              "ref": "sess-review",
+              "heading": "Sort the widgets",
+              "workFolder": "/home/me/Projects/app-parser-fix",
+              "workspaceName": "app-parser-fix",
+              "startedIn": "tty",
+              "condition": "resting",
+              "backendRef": "anthropic",
+              "llm": null,
+              "depth": null,
+              "askMode": "default",
+              "canSkipAsking": false,
+              "madeTime": 1800000000000,
+              "recentTime": 1800000000000,
+              "roundLaunchTime": null,
+              "latestWords": null,
+              "busyWith": null,
+              "todo": null,
+              "openPermitRefs": [],
+              "pausedAway": false,
+              "contextUsedPercent": null,
+              "dollars": null,
+              "upcoming": [],
+              "waitingCount": 0,
+              "tty": null,
+              "dialog": null,
+              "busyWorkerCount": 0,
+              "heldUp": null,
+              "closedBy": null,
+              "canOpenFolder": true,
+              "beyondWorkspaces": false,
+              "runsAsJob": "review01",
+              "engineBusy": false,
+              "blockedCalls": 0,
+              "inquiry": null,
+              "upcomingEdit": true,
+              "reviewPrCount": 1
+            }
+    """
+
+    private val sessJob = """
+            {
+              "ref": "sess-job",
+              "heading": "Old job",
+              "workFolder": "/home/me/Projects/app-parser-fix",
+              "workspaceName": "app-parser-fix",
+              "startedIn": "tty",
+              "condition": "busy",
+              "backendRef": "anthropic",
+              "llm": null,
+              "depth": null,
+              "askMode": "default",
+              "canSkipAsking": false,
+              "madeTime": 1800000000000,
+              "recentTime": 1800000000000,
+              "latestWords": null,
+              "busyWith": null,
+              "openPermitRefs": [],
+              "pausedAway": false,
+              "contextUsedPercent": null,
+              "dollars": null,
+              "upcoming": [],
+              "waitingCount": 0,
+              "tty": null,
+              "dialog": null,
+              "busyWorkerCount": 0,
+              "heldUp": null,
+              "roundLaunchTime": 1800000000000,
+              "round": {
+                "waitedMs": 0,
+                "waitingSince": null,
+                "units": null,
+                "currentTool": null
+              },
+              "inquiry": null,
+              "engineOutdated": {
+                "tally": "2.1.312",
+                "present": "2.1.314"
+              },
+              "closedBy": null,
+              "canOpenFolder": true,
+              "beyondWorkspaces": false,
+              "runsAsJob": "old00001",
+              "engineBusy": true,
+              "blockedCalls": 0,
+              "upcomingEdit": true,
+              "todo": null
+            }
+    """
+
+    @Test fun reviewPrsSnapshotSessions() {
+        assertEquals(1, Decode.chat(j(sessReview)).reviewPrs)
+        assertEquals(0, Decode.chat(j(sessJob)).reviewPrs)
+    }
+
+    @Test fun reviewPrsThroughOverview() {
+        val o = Decode.overview(j("""{"chats":[$sessReview,$sessJob]}"""))
+        assertEquals(listOf("sess-review", "sess-job"), o.chats.map { it.ref })
+        assertEquals(listOf(1, 0), o.chats.map { it.reviewPrs })
+    }
+
+    @Test fun reviewPrsConstructorDefault() {
+        val c = ChatRecord(
+            ref = "s", heading = "", workFolder = "", workspaceName = "~", startedIn = "this_app", condition = "resting",
+            backendRef = null, llm = null, askMode = "default",
+            madeTime = 0, recentTime = 0, latestWords = null, busyWith = null,
+            openPermitRefs = emptyList(), pausedAway = false, contextUsedPercent = null, dollars = null, waitingCount = 0,
+        )
+        assertEquals(0, c.reviewPrs)
+    }
+
+    @Test fun reviewPrsChangesNothingElse() {
+        val with = j(sessReview)
+        val without = j(sessReview).apply { remove("reviewPrCount") }
+        val a = Decode.chat(with)
+        val b = Decode.chat(without)
+        assertEquals(1, a.reviewPrs)
+        assertEquals(0, b.reviewPrs)
+        assertEquals(b, a.copy(reviewPrs = 0))
+    }
 }

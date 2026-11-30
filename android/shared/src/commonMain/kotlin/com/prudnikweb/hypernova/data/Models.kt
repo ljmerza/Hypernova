@@ -78,6 +78,8 @@ data class Chat(
     val turn: TurnNow? = null,
     /** The word the agent's own terminal shows for the turn under way (e.g. "Pondering", no ellipsis); plain data. */
     val verb: String? = null,
+    /** How many of this background job's pull requests wait for the owner's review (0: none); plain data. */
+    val reviewPrs: Int = 0,
 ) {
     /** Runs on Codex rather than Claude. */
     val codex: Boolean get() = engine == EngineKind.CODEX

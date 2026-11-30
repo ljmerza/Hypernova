@@ -9,7 +9,8 @@
     <string name="tab_update_dot">An agent has an update</string>
     <string name="new_session">New session</string>
     <string name="open_session">Open session</string>
-    <!-- Home's sessions in three groups, as claude agents lists them, each a seam with its count. -->
+    <!-- Home's sessions in four groups, as claude agents lists them, each a seam with its count. -->
+    <string name="group_review">Ready for review</string>
     <string name="group_needs">Needs input</string>
     <string name="group_working">Working</string>
     <string name="group_done">Completed</string>
@@ -25,6 +26,16 @@
     <plurals name="sessions_count">
         <item quantity="one">%d session</item>
         <item quantity="other">%d sessions</item>
+    </plurals>
+    <!-- A Ready for review card's last line: how many of the job's pull requests wait for the owner, as claude agents says it. -->
+    <plurals name="review_prs">
+        <item quantity="one">%d PR</item>
+        <item quantity="other">%d PRs</item>
+    </plurals>
+    <!-- TalkBack on that line. -->
+    <plurals name="review_prs_said">
+        <item quantity="one">%d pull request waits for review.</item>
+        <item quantity="other">%d pull requests wait for review.</item>
     </plurals>
     <string name="dur_s">%1$d:%2$02d</string>
     <string name="dur_m">%1$dm</string>
