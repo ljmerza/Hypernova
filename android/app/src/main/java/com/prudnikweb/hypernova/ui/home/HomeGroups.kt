@@ -1,27 +1,27 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 
 /** Home's three groups, in the order they show. */
 internal enum class HomeGroup(val key: String) { NeedsInput("group-needs"), Working("group-working"), Completed("group-done") }
 
 /** The group a session's card sits in: it needs you, it is busy, or anything else (completed). */
-internal fun homeGroup(s: Session): HomeGroup = when {
-    s.state == SessionState.NeedsYou -> HomeGroup.NeedsInput
-    s.busy -> HomeGroup.Working
+internal fun homeGroup(s: Chat): HomeGroup = when {
+    s.condition == ChatState.YourTurn -> HomeGroup.NeedsInput
+    s.occupied -> HomeGroup.Working
     else -> HomeGroup.Completed
 }
 
 /** The non-empty groups of [sessions], in group order, each in [sort]'s order. */
-internal fun homeGroups(sessions: List<Session>, sort: HomeSort = HomeSort.DEFAULT): List<Pair<HomeGroup, List<Session>>> =
+internal fun homeGroups(sessions: List<Chat>, sort: HomeSort = HomeSort.DEFAULT): List<Pair<HomeGroup, List<Chat>>> =
     homeGroupsOf(sessions, { it }, sort = sort)
 
 /** The non-empty groups of [items] by their [session], in group order, each in [sort]'s order. */
 internal fun <T> homeGroupsOf(
     items: List<T>,
-    session: (T) -> Session,
+    session: (T) -> Chat,
     server: (T) -> String? = { null },
     sort: HomeSort = HomeSort.DEFAULT,
 ): List<Pair<HomeGroup, List<T>>> {
@@ -31,9 +31,9 @@ internal fun <T> homeGroupsOf(
 }
 
 /** The model a card names: the agent's default ([defaultModel], else [word]) or the session's model in short words. */
-internal fun cardModel(s: Session, defaultModel: String?, word: String): String? = when {
+internal fun cardModel(s: Chat, defaultModel: String?, word: String): String? = when {
     s.modelDefault -> defaultModel ?: word
-    s.model.isNotBlank() -> ModelNames.chip(s.model)
+    s.llm.isNotBlank() -> LlmNames.short(s.llm)
     else -> null
 }
 

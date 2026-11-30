@@ -45,7 +45,7 @@ private const val PREFS_KEY = "quick_prompts"
 private val CHIP_MAX_WIDTH: Dp = 240.dp
 
 /** The owner's quick prompts, kept on this phone. */
-object QuickPrompts {
+object Canned {
     const val MAX = 12
 
     /** Whether the saved list has been read in this process. */
@@ -123,7 +123,7 @@ private fun Modifier.bleedSides(bleed: Dp): Modifier = layout { measurable, cons
 internal fun QuickPromptChips(onSend: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = LocalView.current
-    val prompts = QuickPrompts.list(context)
+    val prompts = Canned.list(context)
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
 
     if (prompts.isNotEmpty()) {
@@ -165,7 +165,7 @@ private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
     val context = LocalContext.current
     var value by rememberSaveable(prompt) { mutableStateOf(prompt) }
     val save = {
-        QuickPrompts.replace(context, index, value)
+        Canned.replace(context, index, value)
         onClose()
     }
     val title = stringResource(R.string.chat_qp_edit)
@@ -195,7 +195,7 @@ private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(stringResource(R.string.delete), {
-                    QuickPrompts.remove(context, index)
+                    Canned.remove(context, index)
                     onClose()
                 }, kind = ButtonKind.Danger)
                 Spacer(Modifier.weight(1f))

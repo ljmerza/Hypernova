@@ -67,8 +67,8 @@ import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
 import com.prudnikweb.hypernova.ui.console.title
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.Blocked
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.HoldUp
 import android.os.Build
 import com.prudnikweb.hypernova.ui.components.EclipseMark
 import com.prudnikweb.hypernova.data.Finished
@@ -80,11 +80,11 @@ import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.R
 import android.content.res.Resources
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.components.StatusChip
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
@@ -123,39 +123,39 @@ private fun finishedSaid(res: Resources, f: Finished): String {
 
 private class CardState(val tag: String, val tone: Color, val filled: Boolean, val said: String)
 
-private fun blockCalm(b: Blocked): Boolean = when (b.kind) {
-    Blocked.LIMIT, Blocked.MODEL -> true
-    Blocked.LOGGED_OUT, Blocked.NO_SUBSCRIPTION, Blocked.ON_HOLD, Blocked.NO_CREDIT -> false
-    else -> b.resume?.let { it.armed || it.ready } == true
+private fun blockCalm(b: HoldUp): Boolean = when (b.cause) {
+    HoldUp.CAP, HoldUp.LLM -> true
+    HoldUp.SIGNED_OUT, HoldUp.PLAN_ABSENT, HoldUp.PAUSED_NOW, HoldUp.CREDIT_OUT -> false
+    else -> b.pickUp?.let { it.armed || it.ready } == true
 }
 
-private fun hasAnswers(block: Blocked?, ask: CardAsk?): Boolean =
+private fun hasAnswers(block: HoldUp?, ask: CardAsk?): Boolean =
     block == null && (ask is CardAsk.Exact || ask is CardAsk.Partial || ask is CardAsk.Terminal)
 
-private fun isWorking(s: Session, block: Blocked?): Boolean =
-    s.state != SessionState.NeedsYou && s.busy && block == null &&
-        s.phase != Phase.Starting && s.phase != Phase.Error && s.phase != Phase.Ended
+private fun isWorking(s: Chat, block: HoldUp?): Boolean =
+    s.condition != ChatState.YourTurn && s.occupied && block == null &&
+        s.stage != ChatStage.Launching && s.stage != ChatStage.Broke && s.stage != ChatStage.Over
 
-private fun cardState(res: Resources, L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?, working: Boolean, elapsed: Elapsed?): CardState = when {
+private fun cardState(res: Resources, L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, working: Boolean, elapsed: Elapsed?): CardState = when {
     block != null -> CardState(
         res.getString(R.string.console_tag_wait), if (blockCalm(block)) L.dim else L.ask, true,
         res.getString(
-            when (block.kind) {
-                Blocked.LOGGED_OUT -> R.string.console_signed_out
-                Blocked.NO_SUBSCRIPTION -> R.string.console_no_plan
-                Blocked.ON_HOLD -> R.string.console_on_hold
-                Blocked.NO_CREDIT -> R.string.console_no_credit
+            when (block.cause) {
+                HoldUp.SIGNED_OUT -> R.string.console_signed_out
+                HoldUp.PLAN_ABSENT -> R.string.console_no_plan
+                HoldUp.PAUSED_NOW -> R.string.console_on_hold
+                HoldUp.CREDIT_OUT -> R.string.console_no_credit
                 else -> R.string.console_paused
             },
         ),
     )
-    s.phase == Phase.Starting -> CardState(res.getString(R.string.console_tag_run), L.live, false, res.getString(R.string.console_starting))
-    s.phase == Phase.Error -> CardState(res.getString(R.string.console_tag_err), L.stop, true, res.getString(R.string.console_error))
-    s.phase == Phase.Ended -> CardState(
+    s.stage == ChatStage.Launching -> CardState(res.getString(R.string.console_tag_run), L.live, false, res.getString(R.string.console_starting))
+    s.stage == ChatStage.Broke -> CardState(res.getString(R.string.console_tag_err), L.stop, true, res.getString(R.string.console_error))
+    s.stage == ChatStage.Over -> CardState(
         res.getString(R.string.console_tag_end), L.dim, false,
-        res.getString(if (s.cutByRestart) R.string.console_restarted else R.string.console_ended),
+        res.getString(if (s.endedByRestart) R.string.console_restarted else R.string.console_ended),
     )
-    s.state == SessionState.NeedsYou -> CardState(
+    s.condition == ChatState.YourTurn -> CardState(
         res.getString(R.string.console_tag_ask), L.ask, true,
         res.getString(if (hasAnswers(null, ask)) R.string.console_needs_allow else R.string.console_needs_answer),
     )
@@ -171,8 +171,8 @@ private fun cardState(res: Resources, L: ConsoleLook, s: Session, block: Blocked
 /** A session's card on Home: its state and name, two lines of what it's doing, Deny and Allow when it asks, and its facts. */
 @Composable
 fun SessionCard(
-    s: Session, now: Long, scramble: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, block: Blocked? = null, waiting: Int = 0, codex: Boolean = false,
-    ask: CardAsk? = null, onAnswer: suspend (id: String, answer: Answer) -> Boolean = { _, _ -> false },
+    s: Chat, now: Long, scramble: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, block: HoldUp? = null, waiting: Int = 0, codex: Boolean = false,
+    ask: CardAsk? = null, onAnswer: suspend (id: String, answer: Ruling) -> Boolean = { _, _ -> false },
     menu: (@Composable (onDismiss: () -> Unit) -> Unit)? = null,
     held: Int = 0,
     completed: Boolean = false,
@@ -186,7 +186,7 @@ fun SessionCard(
 ) {
     val L = atlasConsoleLook()
     val res = LocalContext.current.resources
-    var menuOpen by rememberSaveable(s.id) { mutableStateOf(false) }
+    var menuOpen by rememberSaveable(s.ref) { mutableStateOf(false) }
     val haptics = rememberHaptics()
 
     // The card's clock: moves on by itself while working with a known turn start.
@@ -209,7 +209,7 @@ fun SessionCard(
     val spokenTitle = listOfNotNull(
         state.said,
         s.name,
-        if (where != null) res.getString(R.string.console_where_said, s.project, where) else s.project,
+        if (where != null) res.getString(R.string.console_where_said, s.workspace, where) else s.workspace,
         if (unread) res.getString(R.string.unread_said) else null,
     ).joinToString(". ")
 
@@ -218,7 +218,7 @@ fun SessionCard(
     ConsoleCard(
         L,
         modifier.fillMaxWidth(),
-        edge = if (s.state == SessionState.NeedsYou) L.ask else null,
+        edge = if (s.condition == ChatState.YourTurn) L.ask else null,
         onClick = onClick,
         onClickLabel = res.getString(R.string.open_session),
         onLongClick = if (menu != null) {
@@ -374,12 +374,12 @@ private fun MeasureScope.measureTagBox(measurer: TextMeasurer, word: String, sty
 
 /** The slot of exactly two `body` lines under the title. */
 @Composable
-private fun TwoLines(L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?, answers: Boolean, hit: TextHit?) {
+private fun TwoLines(L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, answers: Boolean, hit: TextHit?) {
     val res = LocalContext.current.resources
     // Two lines added together in sp, then converted once (the sp → dp conversion need not be proportional).
     val height = with(LocalDensity.current) { (L.body.lineHeight * 2).toDp() }
-    val needs = s.state == SessionState.NeedsYou
-    val plain = block == null && ask == null && (needs || !s.busy) && !s.diedLine
+    val needs = s.condition == ChatState.YourTurn
+    val plain = block == null && ask == null && (needs || !s.occupied) && !s.diedLine
     Box(Modifier.fillMaxWidth().height(height)) {
         when {
             answers && ask is CardAsk.Exact -> ConsoleLine(
@@ -394,23 +394,23 @@ private fun TwoLines(L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?,
                     markTone = L.ask, maxLines = 2,
                 )
             }
-            answers && ask is CardAsk.Partial -> ConsoleLine(s.activity, L, tone = L.ask, maxLines = 2)
+            answers && ask is CardAsk.Partial -> ConsoleLine(s.busyWith, L, tone = L.ask, maxLines = 2)
             hit != null && plain -> HitSnippet(hit, maxLines = 2)
             block != null -> {
-                val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) L.muted else L.ask
+                val tone = if (block.cause == HoldUp.CAP || block.cause == HoldUp.LLM) L.muted else L.ask
                 Row(verticalAlignment = Alignment.Top) {
                     EclipseMark(tone, Modifier.padding(top = 3.dp), size = 11.dp)
                     Spacer(Modifier.width(7.dp))
-                    ConsoleLine(s.activity, L, tone = tone, maxLines = 2)
+                    ConsoleLine(s.busyWith, L, tone = tone, maxLines = 2)
                 }
             }
-            !needs && s.busy -> when (val w = WorkingLine.of(s)) {
+            !needs && s.occupied -> when (val w = WorkingLine.of(s)) {
                 is WorkingLine.Todo -> ConsoleLine(w.text, L, mark = ">", after = w.tally, maxLines = 2)
                 is WorkingLine.Doing -> ConsoleLine(w.text, L, mark = ">", maxLines = 2)
             }
             s.diedLine -> ConsoleLine(res.getString(R.string.card_job_died), L, tone = L.stop, maxLines = 2)
             else -> ConsoleLine(
-                s.activity, L, tone = if (needs) L.ask else L.muted,
+                s.busyWith, L, tone = if (needs) L.ask else L.muted,
                 mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = L.ask, maxLines = 2,
             )
         }
@@ -420,13 +420,13 @@ private fun TwoLines(L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?,
 /** Deny and Allow (or Deny and Open when the whole command doesn't show), or the answer on its way. */
 @Composable
 private fun Answers(
-    L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit,
+    L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Ruling) -> Boolean, onOpen: () -> Unit,
 ) {
     val res = LocalContext.current.resources
     val scope = LocalAppScope.current
     val view = LocalView.current
-    var going by remember(ask.id) { mutableStateOf<Answer?>(null) }
-    val send: (Answer) -> Unit = send@{ answer ->
+    var going by remember(ask.id) { mutableStateOf<Ruling?>(null) }
+    val send: (Ruling) -> Unit = send@{ answer ->
         if (going != null) return@send
         going = answer
         scope.launch {
@@ -436,7 +436,7 @@ private fun Answers(
     }
     val now = going
     if (now != null) {
-        val allow = now == Answer.Allow
+        val allow = now == Ruling.Grant
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
             HText(
                 res.getString(if (allow) R.string.widget_allowing else R.string.widget_denying),
@@ -451,19 +451,19 @@ private fun Answers(
             deny = res.getString(R.string.deny),
             open = res.getString(R.string.notif_open),
             allow = res.getString(R.string.allow),
-            onDeny = { send(Answer.Deny) },
+            onDeny = { send(Ruling.Refuse) },
             onOpen = onOpen,
         )
     } else {
         ConsoleAnswers(
             deny = res.getString(R.string.deny),
             allow = res.getString(R.string.allow),
-            onDeny = { send(Answer.Deny) },
+            onDeny = { send(Ruling.Refuse) },
             onAllow = {
                 view.performHapticFeedback(
                     if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
                 )
-                send(Answer.Allow)
+                send(Ruling.Grant)
             },
             look = L,
             denyMark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
@@ -538,7 +538,7 @@ private fun IntrinsicMeasureScope.allowHeight(measurer: TextMeasurer, allow: Str
 /** The facts on one line, the age and the mode's glyph at its end, heard as one sentence. */
 @Composable
 private fun LastLine(
-    L: ConsoleLook, res: Resources, s: Session, now: Long, waiting: Int, codex: Boolean, ask: CardAsk?, held: Int,
+    L: ConsoleLook, res: Resources, s: Chat, now: Long, waiting: Int, codex: Boolean, ask: CardAsk?, held: Int,
     completed: Boolean, defaultModel: String?,
 ) {
     val defaultWord = res.getString(R.string.console_effort_default)
@@ -567,16 +567,16 @@ private fun LastLine(
         pairs += ConsolePair(res.getString(R.string.console_shells), s.plainShells.toString())
         said += res.getQuantityString(R.plurals.session_sheet_shells_said, s.plainShells, s.plainShells)
     }
-    said += res.getString(R.string.meta_mode_said, modeLabel(s.mode))
+    said += res.getString(R.string.meta_mode_said, modeLabel(s.permissionLevel))
     val age: String
     val ageSaid: String
     if (completed) {
-        val f = Finished.of(s.updatedAt, now)
+        val f = Finished.of(s.touchedTime, now)
         age = finishedStamp(res, f)
         ageSaid = finishedSaid(res, f)
     } else {
-        age = ago(s.updatedAt, now)
-        ageSaid = sessionSaid(res, s.updatedAt, now)
+        age = ago(s.touchedTime, now)
+        ageSaid = sessionSaid(res, s.touchedTime, now)
     }
     said += "$ageSaid."
     val spoken = said.joinToString(" ")
@@ -587,8 +587,8 @@ private fun LastLine(
         ConsolePairs(pairs, L, Modifier.weight(1f), end = ConsolePair("", age, L.dim), oneLine = true)
         Spacer(Modifier.width(8.dp))
         Icon(
-            modeGlyph(s.mode), size = 14.dp, stroke = 1.3.dp,
-            color = when (s.mode) {
+            modeGlyph(s.permissionLevel), size = 14.dp, stroke = 1.3.dp,
+            color = when (s.permissionLevel) {
                 "auto" -> L.ask
                 "bypassPermissions" -> L.stop
                 else -> L.muted
@@ -628,31 +628,31 @@ internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Mod
 
 /** A session's state as the older look's chip. */
 @Composable
-fun PhaseChip(s: Session, block: Blocked? = null) {
+fun PhaseChip(s: Chat, block: HoldUp? = null) {
     if (block != null) {
-        when (block.kind) {
-            Blocked.LIMIT, Blocked.MODEL -> StatusChip(stringResource(R.string.state_paused), HN.inkDim)
-            Blocked.LOGGED_OUT -> StatusChip(stringResource(R.string.state_signed_out), HN.amber)
-            Blocked.NO_SUBSCRIPTION -> StatusChip(stringResource(R.string.state_no_plan), HN.amber)
-            Blocked.ON_HOLD -> StatusChip(stringResource(R.string.state_on_hold), HN.amber)
-            Blocked.NO_CREDIT -> StatusChip(stringResource(R.string.state_no_credit), HN.amber)
+        when (block.cause) {
+            HoldUp.CAP, HoldUp.LLM -> StatusChip(stringResource(R.string.state_paused), HN.inkDim)
+            HoldUp.SIGNED_OUT -> StatusChip(stringResource(R.string.state_signed_out), HN.amber)
+            HoldUp.PLAN_ABSENT -> StatusChip(stringResource(R.string.state_no_plan), HN.amber)
+            HoldUp.PAUSED_NOW -> StatusChip(stringResource(R.string.state_on_hold), HN.amber)
+            HoldUp.CREDIT_OUT -> StatusChip(stringResource(R.string.state_no_credit), HN.amber)
             else -> StatusChip(
                 stringResource(R.string.state_paused),
-                if (block.resume?.let { it.armed || it.ready } == true) HN.inkDim else HN.amber,
+                if (block.pickUp?.let { it.armed || it.ready } == true) HN.inkDim else HN.amber,
             )
         }
         return
     }
     when {
-        s.phase == Phase.Starting -> StatusChip(stringResource(R.string.state_starting), HN.accent, live = true)
-        s.phase == Phase.Error -> StatusChip(stringResource(R.string.state_error), HN.danger)
-        s.phase == Phase.Ended && s.cutByRestart -> StatusChip(stringResource(R.string.state_mac_restarted), HN.inkMuted, glyph = Glyph.Reload)
-        s.phase == Phase.Ended -> StatusChip(stringResource(R.string.state_ended), HN.inkDim, hollow = true)
-        else -> when (s.state) {
-            SessionState.Working -> StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
-            SessionState.NeedsYou -> StatusChip(stringResource(R.string.state_needs_you), HN.amber, filled = true)
-            SessionState.Idle ->
-                if (s.busy) StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
+        s.stage == ChatStage.Launching -> StatusChip(stringResource(R.string.state_starting), HN.accent, live = true)
+        s.stage == ChatStage.Broke -> StatusChip(stringResource(R.string.state_error), HN.danger)
+        s.stage == ChatStage.Over && s.endedByRestart -> StatusChip(stringResource(R.string.state_mac_restarted), HN.inkMuted, glyph = Glyph.Reload)
+        s.stage == ChatStage.Over -> StatusChip(stringResource(R.string.state_ended), HN.inkDim, hollow = true)
+        else -> when (s.condition) {
+            ChatState.Busy -> StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
+            ChatState.YourTurn -> StatusChip(stringResource(R.string.state_needs_you), HN.amber, filled = true)
+            ChatState.Resting ->
+                if (s.occupied) StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
                 else StatusChip(stringResource(R.string.state_idle), HN.inkDim)
         }
     }

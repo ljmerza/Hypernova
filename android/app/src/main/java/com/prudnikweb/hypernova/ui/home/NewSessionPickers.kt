@@ -75,15 +75,15 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import android.view.HapticFeedbackConstants
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.data.Incident
-import com.prudnikweb.hypernova.ui.components.Incidents
+import com.prudnikweb.hypernova.data.Fault
+import com.prudnikweb.hypernova.ui.components.Faults
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.ui.components.PickRow
-import com.prudnikweb.hypernova.data.Project
-import com.prudnikweb.hypernova.data.ProjectPick
+import com.prudnikweb.hypernova.data.Workspace
+import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.ui.components.TextInput
@@ -236,7 +236,7 @@ private const val KEY_TRUNCATED = 8
 /** Where a new session runs: a project, a new project's name, or any folder through the browser. */
 @Composable
 internal fun ProjectPicker(
-    projects: List<Project>,
+    projects: List<Workspace>,
     root: String?,
     selected: String?,
     newName: String,
@@ -263,14 +263,14 @@ internal fun ProjectPicker(
             Spacer(Modifier.height(8.dp))
         }
 
-        val rootWords = root?.let { ProjectPick.tilde(it) } ?: TILDE
+        val rootWords = root?.let { WorkspacePick.homeShort(it) } ?: TILDE
         val trimmed = query.trim()
-        val w = ProjectPick.asName(query)
+        val w = WorkspacePick.toName(query)
         val isPath = trimmed.startsWith(SLASH) || trimmed.startsWith(TILDE)
-        val found = if (trimmed.isEmpty()) emptyList() else ProjectPick.search(projects, query)
-        val groups = remember(projects, root) { ProjectPick.groups(projects, root) }
-        fun open(g: ProjectPick.Group): Boolean {
-            val start = g.kind == ProjectPick.Kind.Recent || g.projects.any { it.path == selected }
+        val found = if (trimmed.isEmpty()) emptyList() else WorkspacePick.seek(projects, query)
+        val groups = remember(projects, root) { WorkspacePick.bands(projects, root) }
+        fun open(g: WorkspacePick.Band): Boolean {
+            val start = g.category == WorkspacePick.Sort.Latest || g.workspaces.any { it.location == selected }
             return start != (nspGroupKey(g) in flipped)
         }
 
@@ -280,12 +280,12 @@ internal fun ProjectPicker(
             var place = -1
             for (g in groups) {
                 i++
-                if (open(g)) for (p in g.projects) {
-                    if (p.path == selected && place < 0) place = i
+                if (open(g)) for (p in g.workspaces) {
+                    if (p.location == selected && place < 0) place = i
                     i++
                 }
             }
-            if (formOpen || place <= 3 + ProjectPick.RECENT) 0 else place - 1
+            if (formOpen || place <= 3 + WorkspacePick.LATEST) 0 else place - 1
         }
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
         val firstQuery = remember { arrayOf(query) }
@@ -296,7 +296,7 @@ internal fun ProjectPicker(
             }
         }
 
-        val offer = w.isNotEmpty() && ProjectPick.validName(w) && projects.none { it.name.equals(w, ignoreCase = true) }
+        val offer = w.isNotEmpty() && WorkspacePick.nameAllowed(w) && projects.none { it.name.equals(w, ignoreCase = true) }
         val newSecond = if (offer) rootWords.trimEnd('/') + SLASH + w else stringResource(R.string.ns_new_project_in, rootWords)
         val browseSecond = if (isPath) trimmed else stringResource(R.string.ns_browse_sub)
         val onNewRow = { if (offer) onNew(w) else formOpen = true }
@@ -343,16 +343,16 @@ internal fun ProjectPicker(
                         NspGroupHeading(g, isOpen) { flipped = if (key in flipped) flipped - key else flipped + key }
                     }
                     // Keyed by the group too: a project shown in two groups still has two keys.
-                    if (isOpen) for (p in g.projects) item(key = key + SLASH + p.path) {
-                        if (g.kind == ProjectPick.Kind.Recent) {
-                            NspProjectRow(p, selected, now, browse = { browseAt = p.path.trimEnd('/') + SLASH }, onPick = onPick)
+                    if (isOpen) for (p in g.workspaces) item(key = key + SLASH + p.location) {
+                        if (g.category == WorkspacePick.Sort.Latest) {
+                            NspProjectRow(p, selected, now, browse = { browseAt = p.location.trimEnd('/') + SLASH }, onPick = onPick)
                         } else {
                             NspProjectLine(p, selected, onPick)
                         }
                     }
                 }
             } else {
-                for (p in found) item(key = p.path) { NspProjectRow(p, selected, now, browse = null, onPick = onPick) }
+                for (p in found) item(key = p.location) { NspProjectRow(p, selected, now, browse = null, onPick = onPick) }
                 if (found.isEmpty()) item(key = KEY_NONE) {
                     HText(noMatch, Modifier.padding(vertical = 10.dp), style = Type.small, color = HN.inkDim)
                 }
@@ -366,7 +366,7 @@ private const val SLASH = "/"
 private const val TILDE = "~"
 
 /** A group's stable key: its kind and its label. */
-private fun nspGroupKey(g: ProjectPick.Group): String = g.kind.name + SLASH + (g.label ?: "")
+private fun nspGroupKey(g: WorkspacePick.Band): String = g.category.name + SLASH + (g.caption ?: "")
 
 /** Keeps a set of strings across the screen being rebuilt. */
 private val nspSetSaver = listSaver<Set<String>, String>(
@@ -376,14 +376,14 @@ private val nspSetSaver = listSaver<Set<String>, String>(
 
 /** A group's heading: one target the full width that opens and closes the group. */
 @Composable
-private fun NspGroupHeading(g: ProjectPick.Group, open: Boolean, onFlip: () -> Unit) {
+private fun NspGroupHeading(g: WorkspacePick.Band, open: Boolean, onFlip: () -> Unit) {
     val view = LocalView.current
-    val label = when (g.kind) {
-        ProjectPick.Kind.Recent -> stringResource(R.string.ns_recent)
-        ProjectPick.Kind.Worktrees -> stringResource(R.string.ns_worktrees, g.label ?: "")
-        else -> g.label ?: ""
+    val label = when (g.category) {
+        WorkspacePick.Sort.Latest -> stringResource(R.string.ns_recent)
+        WorkspacePick.Sort.Checkouts -> stringResource(R.string.ns_worktrees, g.caption ?: "")
+        else -> g.caption ?: ""
     }
-    val mono = g.kind == ProjectPick.Kind.Root || g.kind == ProjectPick.Kind.Folder
+    val mono = g.category == WorkspacePick.Sort.Top || g.category == WorkspacePick.Sort.Directory
     val clickLabel = stringResource(if (open) R.string.ns_part_hide else R.string.ns_part_show)
     val state = stringResource(if (open) R.string.ns_part_open else R.string.ns_part_closed)
     Row(
@@ -402,7 +402,7 @@ private fun NspGroupHeading(g: ProjectPick.Group, open: Boolean, onFlip: () -> U
             .semantics { stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PartHeader(label, mono = mono, trail = g.projects.size.toString(), modifier = Modifier.weight(1f))
+        PartHeader(label, mono = mono, trail = g.workspaces.size.toString(), modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         NspChevron(down = open)
     }
@@ -410,12 +410,12 @@ private fun NspGroupHeading(g: ProjectPick.Group, open: Boolean, onFlip: () -> U
 
 /** A project as a row: its name, its path, its age, the chosen mark and (with [browse]) a key into its folder. */
 @Composable
-private fun NspProjectRow(p: Project, selected: String?, now: Long, browse: (() -> Unit)?, onPick: (String) -> Unit) {
-    val chosen = p.path == selected
-    val path = ProjectPick.tilde(p.path)
-    val age = p.lastActivityAt?.let { ago(it, now) }
+private fun NspProjectRow(p: Workspace, selected: String?, now: Long, browse: (() -> Unit)?, onPick: (String) -> Unit) {
+    val chosen = p.location == selected
+    val path = WorkspacePick.homeShort(p.location)
+    val age = p.recentTime?.let { ago(it, now) }
     val said = listOfNotNull(p.name, path, age).joinToString(COMMA)
-    PickRow(onClick = { onPick(p.path) }, chosen = chosen, radio = true, said = said) {
+    PickRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = said) {
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {}) {
             HText(p.name, style = Type.body, color = HN.ink)
             HText(path, style = Type.monoSmall, color = HN.inkDim)
@@ -449,10 +449,10 @@ private fun NspProjectRow(p: Project, selected: String?, now: Long, browse: (() 
 
 /** A project as one line: its name, its folder's own name when that differs, the chosen mark. */
 @Composable
-private fun NspProjectLine(p: Project, selected: String?, onPick: (String) -> Unit) {
-    val chosen = p.path == selected
+private fun NspProjectLine(p: Workspace, selected: String?, onPick: (String) -> Unit) {
+    val chosen = p.location == selected
     val look = nspLook()
-    val folder = FolderPick.name(p.path)
+    val folder = FolderPick.name(p.location)
     val words: AnnotatedString = buildAnnotatedString {
         append(p.name)
         if (folder != p.name) {
@@ -460,7 +460,7 @@ private fun NspProjectLine(p: Project, selected: String?, onPick: (String) -> Un
             withStyle(SpanStyle(fontFamily = look.mono, fontSize = Type.monoSmall.fontSize, color = HN.inkDim)) { append(folder) }
         }
     }
-    PickRow(onClick = { onPick(p.path) }, chosen = chosen, radio = true, said = p.name + COMMA + ProjectPick.tilde(p.path)) {
+    PickRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = p.name + COMMA + WorkspacePick.homeShort(p.location)) {
         HText(words, Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}, style = Type.body, color = HN.ink)
         Spacer(Modifier.width(8.dp))
         ChosenMark(chosen)
@@ -490,9 +490,9 @@ private fun NspNameForm(start: String, root: String?, onUse: (String) -> Unit, o
     var name by rememberSaveable { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val valid = ProjectPick.validName(name)
+    val valid = WorkspacePick.nameAllowed(name)
     val hint = stringResource(R.string.new_project_hint)
-    val use = { if (ProjectPick.validName(name)) onUse(name.trim()) }
+    val use = { if (WorkspacePick.nameAllowed(name)) onUse(name.trim()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HText(stringResource(R.string.ns_name_it), style = Type.small, color = HN.inkMuted)
         TextInput(
@@ -715,7 +715,7 @@ private const val TAP_ASK = 1
 private const val TAP_NOTHING = 2
 
 /** What a tap on [mode] does while [current] is chosen, [case] the think-twice case found (null: none could be read). */
-private fun nspModeTap(mode: String, current: String, case: Incident?): Int = when {
+private fun nspModeTap(mode: String, current: String, case: Fault?): Int = when {
     mode == current || !needsThinkTwice(mode) -> TAP_NOW
     case != null -> TAP_ASK
     nspBypass(mode) -> TAP_NOTHING
@@ -734,7 +734,7 @@ internal fun ModeSheet(mode: String, onPick: (String) -> Unit, onDismiss: () -> 
     val title = stringResource(R.string.mode)
     ChatSheet(title = title, onDismiss = onDismiss) {
         val asked = askMode
-        val case = askId?.let { Incidents.byId(context, it) }
+        val case = askId?.let { Faults.byId(context, it) }
         if (asked != null && case != null) {
             ThinkTwiceCard(
                 mode = asked,
@@ -747,10 +747,10 @@ internal fun ModeSheet(mode: String, onPick: (String) -> Unit, onDismiss: () -> 
         HText(title, Modifier.padding(bottom = 10.dp), style = Type.title, color = HN.ink)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (m in modes) NspModeRow(m, m == mode) {
-                val found = if (m != mode && needsThinkTwice(m)) Incidents.next(context) else null
+                val found = if (m != mode && needsThinkTwice(m)) Faults.next(context) else null
                 when (nspModeTap(m, mode, found)) {
                     TAP_NOW -> onPick(m)
-                    TAP_ASK -> { askId = found?.id; askMode = m }
+                    TAP_ASK -> { askId = found?.ref; askMode = m }
                     else -> {}
                 }
             }
