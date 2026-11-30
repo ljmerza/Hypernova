@@ -60,7 +60,7 @@ class CallsApprovalsTest {
         assertEquals(NotifySent.Moved, rig.calls.answerSent("a1", Ruling.Refuse).await())
         assertNull(rig.state.answered["a1"])
         assertFalse("a1" in rig.state.approvals)
-        assertEquals("elsewhere", rig.state.resolved["a1"]?.decision)
+        assertEquals("elsewhere", rig.state.resolved["a1"]?.verdict)
         assertEquals(listOf("err_already_answered"), rig.toasts)
         assertEquals(0, rig.unpaired)
     }
