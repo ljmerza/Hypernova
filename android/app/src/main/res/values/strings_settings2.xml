@@ -2,5 +2,5 @@
 <resources>
     <string name="st_checklist_unlocked">Test checklist unlocked</string>
     <string name="st_battery_line">Android may drop the app\'s background connection to save battery; approvals then hold until the app is next opened.</string>
-    <string name="st_battery_allow">Allow in background</string>
+    <string name="st_battery_allow">Let the app run</string>
 </resources>

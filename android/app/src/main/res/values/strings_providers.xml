@@ -2,47 +2,47 @@
 <resources>
     <string name="provider_state_no_credit">Out of credit</string>
     <string name="provider_state_budget">Over budget</string>
-    <string name="provider_state_bad_key">Key refused</string>
-    <string name="provider_state_limited">Rate limited</string>
+    <string name="provider_state_bad_key">Key rejected</string>
+    <string name="provider_state_limited">Rate limit hit</string>
     <string name="provider_state_down">Not responding</string>
     <string name="provider_state_other">Can\'t answer</string>
     <string name="state_out_of_credits">Out of credit</string>
-    <string name="state_key_refused">Key refused</string>
-    <string name="state_rate_limited">Rate limited</string>
-    <string name="state_not_answering">Not answering</string>
+    <string name="state_key_refused">Key rejected</string>
+    <string name="state_rate_limited">Rate limiting</string>
+    <string name="state_not_answering">No response</string>
 
     <!-- A provider's trouble as a sentence (ProviderWords.sentence): its card's title, a session's line.
          The others are Home's card headings (strings_sky.xml). -->
     <string name="provider_is_bad_key">%1$s refused the key</string>
-    <string name="provider_back_title">%1$s is back</string>
-    <string name="provider_credit_back_title">%1$s has credit again</string>
+    <string name="provider_back_title">%1$s works again</string>
+    <string name="provider_credit_back_title">%1$s credit restored</string>
 
-    <string name="balance_left">%1$s left</string>
-    <string name="balance_today">%1$s today</string>
-    <string name="balance_free">%1$d of %2$d free today</string>
-    <string name="provider_limited_back">Rate limited until %1$s</string>
+    <string name="balance_left">%1$s remaining</string>
+    <string name="balance_today">%1$s spent today</string>
+    <string name="balance_free">Free today: %1$d of %2$d</string>
+    <string name="provider_limited_back">Rate limit lifts at %1$s</string>
 
     <string name="provider_no_reset">No word on how long the limit lasts.</string>
     <string name="provider_down_line">The provider has stopped answering. Retry shortly.</string>
     <string name="provider_key_line">Key refused. Replace it in Settings, or change provider.</string>
     <string name="provider_fix_key">Replace the key</string>
 
-    <string name="resume_carries_on">Continues by itself %1$s</string>
+    <string name="resume_carries_on">Picks up again %1$s</string>
     <string name="resume_carries_on_soon">Continues by itself any moment now</string>
-    <string name="resume_dont">Don\'t</string>
-    <string name="resume_turning_off">Turning off…</string>
-    <string name="resume_turning_on">Turning on…</string>
+    <string name="resume_dont">Skip it</string>
+    <string name="resume_turning_off">Switching off…</string>
+    <string name="resume_turning_on">Switching on…</string>
     <string name="resume_arm">Continue by itself %1$s</string>
     <string name="resume_arm_plain">Continue when it resets</string>
-    <string name="resume_back">Back %1$s</string>
-    <string name="resume_in_terminal">%1$s, in the terminal</string>
-    <string name="resume_continue">Continue</string>
+    <string name="resume_back">Resumes %1$s</string>
+    <string name="resume_in_terminal">%1$s, in its terminal</string>
+    <string name="resume_continue">Carry on</string>
     <string name="resume_failed">Couldn\'t resume on its own. The terminal will show why.</string>
     <string name="resume_ready_limit">Your usage limit has reset</string>
     <string name="resume_ready_login">You’re signed in again</string>
     <string name="resume_ready_slept">The server was asleep when your limit reset</string>
     <string name="resume_ready_dropped">It should have continued but didn’t</string>
-    <string name="resume_ready_line">Waiting for you since %1$s</string>
+    <string name="resume_ready_line">Your turn since %1$s</string>
     <string name="resume_why_far">Over a day until it resets, so continue it yourself.</string>
     <string name="resume_why_repeated">It hit the usage limit too often. Continue it yourself.</string>
     <string name="resume_why_setting">Auto-continue is turned off in Claude Code’s settings.</string>
@@ -61,11 +61,11 @@
     <string name="notice_provider_budget_title">%1$s budget used up</string>
     <string name="notice_provider_bad_key_title">New key needed for %1$s</string>
     <string name="notice_provider_bad_key">Replace it in Settings → Providers.</string>
-    <string name="notice_provider_limited_title">%1$s rate limit</string>
+    <string name="notice_provider_limited_title">%1$s at rate limit</string>
     <string name="notice_provider_limited">Sessions resume on their own %1$s.</string>
     <string name="notice_provider_limited_unknown">No word on how long the limit lasts.</string>
     <string name="notice_provider_back_title">Credit is back on %1$s</string>
-    <string name="notice_provider_answering_title">%1$s is answering again</string>
+    <string name="notice_provider_answering_title">%1$s replies again</string>
     <string name="notice_provider_back">Paused sessions can resume now.</string>
 
 </resources>

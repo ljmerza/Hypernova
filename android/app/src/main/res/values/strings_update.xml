@@ -3,10 +3,10 @@
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_checking">Checking the update…</string>
     <string name="update_permission">Asking Android to let Hypernova install apps…</string>
-    <string name="update_allow">Allow</string>
-    <string name="update_ready">Ready to install</string>
+    <string name="update_allow">Give permission</string>
+    <string name="update_ready">Update ready</string>
     <string name="update_confirming">Waiting for your OK in the Android prompt…</string>
-    <string name="update_install">Install</string>
+    <string name="update_install">Install now</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_failed">Update failed</string>
     <string name="update_fail_network">The download was cut off. Make sure the server can be reached, then try again.</string>

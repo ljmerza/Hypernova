@@ -7,5 +7,5 @@
         <item quantity="other">Codex and Claude Code on the server. Claude Code has %d providers set up.</item>
     </plurals>
     <string name="ag_about_codex">Codex</string>
-    <string name="ag_about_not_installed">not installed</string>
+    <string name="ag_about_not_installed">not on the server</string>
 </resources>

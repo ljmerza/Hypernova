@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="st_files">Files</string>
+    <string name="st_files">File browsing</string>
     <string name="st_browse_title">Browse outside projects</string>
     <string name="st_browse_desc">Sessions can browse the rest of the home folder too, read only</string>
     <string name="st_browse_why">Every phone paired with the server will be able to read those folders and download the files in them. Some places stay closed whatever the setting: anything holding secrets, such as the .ssh folder, keychains, mail, browser profiles, app data or any file with a password in it, and anything beyond the home folder.</string>
     <string name="st_browse_check_title">Open folders outside your projects?</string>
     <string name="st_browse_check_sub">Read only: nothing can be changed. Secrets stay sealed.</string>
     <string name="st_browse_check_action">Open them</string>
-    <string name="err_browse_setting">Couldn\'t change Browse outside projects.</string>
+    <string name="err_browse_setting">Browse outside projects stayed as it was.</string>
 
-    <string name="fl_ok">OK</string>
-    <string name="fl_row_folder">Folder, %1$s</string>
+    <string name="fl_ok">Got it</string>
+    <string name="fl_row_folder">%1$s, a folder</string>
     <string name="size_gb">%1$.1f GB</string>
 </resources>

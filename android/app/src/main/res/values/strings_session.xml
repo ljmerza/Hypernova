@@ -1,23 +1,23 @@
 <resources>
 
-    <string name="model_change">Change the model</string>
+    <string name="model_change">Choose a model</string>
     <string name="err_model">The model stayed the same. Try again.</string>
-    <string name="model_next_turn">%1$s from the next turn</string>
+    <string name="model_next_turn">Next turn uses %1$s</string>
     <string name="model_paid_q">Use a paid model?</string>
     <string name="model_paid_body">%1$s charges you for this session itself. Your Claude subscription won’t cover it.</string>
-    <string name="model_paid_ok">Switch anyway</string>
+    <string name="model_paid_ok">Continue anyway</string>
     <!-- Claude Code asked "Switch model?" first: its own words in the picker, and these two. -->
     <string name="model_switch_ok">Switch</string>
     <string name="model_switch_keep">Keep</string>
     <string name="model_switching">Switching to %1$s…</string>
 
-    <string name="ask_show_less">Show less</string>
+    <string name="ask_show_less">Fold away</string>
     <plurals name="ask_show_all">
         <item quantity="one">Show all %d line</item>
         <item quantity="other">Show all %d lines</item>
     </plurals>
     <string name="always_means">Always is Claude Code’s “Yes, and don’t ask again”: approves, then stops asking.</string>
-    <string name="answered_elsewhere">Answered elsewhere</string>
+    <string name="answered_elsewhere">Handled elsewhere</string>
     <string name="check_always_title">Always allow calls like this?</string>
     <string name="always_confirm_title">Allow this from now on?</string>
 
@@ -59,19 +59,19 @@
     <string name="waiting_mac_body">Connecting to the server…</string>
     <string name="waiting_mac_retry">Retry now</string>
 
-    <string name="status_stopping">Stopping…</string>
+    <string name="status_stopping">Interrupting…</string>
 
     <string name="earlier_show">Earlier messages</string>
-    <string name="earlier_loading">Loading earlier messages…</string>
+    <string name="earlier_loading">Getting earlier messages…</string>
 
     <string name="attach_too_big_named">%1$s is over the 30 MB limit</string>
-    <string name="attach_failed_named">%1$s didn’t upload. %2$s</string>
+    <string name="attach_failed_named">Couldn’t upload %1$s. %2$s</string>
     <string name="attach_retry">Retry %1$s</string>
     <string name="attach_fix_first">%1$s couldn’t get to the server. Tap to send it again, or take it off.</string>
 
-    <string name="busy_dismiss">Dismiss</string>
+    <string name="busy_dismiss">Put away</string>
 
-    <string name="menu_current">Current</string>
+    <string name="menu_current">In use</string>
 
     <string name="hint_mac_away_queue">Prompts wait until the server is back</string>
     <string name="waiting_mac_label">Waits for the server</string>
@@ -79,9 +79,9 @@
     <string name="waiting_gone_label">Session ended</string>
     <string name="waiting_gone_hint">The server has dropped this session, but what you wrote is safe.</string>
     <string name="waiting_start_new">Send it to a fresh session</string>
-    <string name="waiting_edit">Edit</string>
-    <string name="waiting_remove">Remove</string>
-    <string name="waiting_save">Save</string>
+    <string name="waiting_edit">Change</string>
+    <string name="waiting_remove">Discard</string>
+    <string name="waiting_save">Save changes</string>
     <string name="waiting_a11y">Prompts waiting for the server: %d.</string>
     <string name="waiting_orphan_title">Message kept from an ended session</string>
     <string name="waiting_files_gone">An attached file is gone from the server, so it was sent without it.</string>

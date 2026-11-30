@@ -12,7 +12,7 @@
     <string name="cx_mode_can_edit_desc">Inside this folder it can edit files and run commands. Going further needs your approval.</string>
     <string name="cx_mode_next_turn">The new mode applies when Codex starts its next turn.</string>
 
-    <string name="cx_prompt_new_hint">What should Codex do?</string>
+    <string name="cx_prompt_new_hint">Give Codex a task</string>
     <string name="cx_models_line">Codex’s own models, on the server</string>
     <string name="cx_loading_models">Getting the list of models from Codex…</string>
     <string name="cx_models_when_on">Start a Codex session to turn Codex on, and its models will show here.</string>
@@ -24,38 +24,38 @@
     <string name="cx_effort_medium">Medium</string>
     <string name="cx_effort_high">High</string>
     <string name="cx_effort_xhigh">Extra high</string>
-    <string name="cx_done">Done</string>
+    <string name="cx_done">Finish</string>
     <string name="cx_model_effort_said">Model %1$s, %2$s effort</string>
 
     <string name="cx_usage_limited">Limited</string>
     <string name="cx_usage_none">Codex hasn\'t reported any usage yet.</string>
     <string name="cx_usage_signed_out">Codex needs signing in on the server.</string>
 
-    <string name="cx_continued_from">Continued from %1$s</string>
-    <string name="cx_continued_in">Continued in %1$s</string>
+    <string name="cx_continued_from">Carried on from %1$s</string>
+    <string name="cx_continued_in">Carried on in %1$s</string>
     <string name="cx_hint_went_on">This conversation carried on in %1$s</string>
     <string name="cx_went_on">The conversation now goes on in a newer session.</string>
     <string name="cx_switch_to_codex">Continue in Codex</string>
     <string name="cx_switch_to_claude">Continue in Claude</string>
     <string name="cx_switch_line">A new session opens in this session’s folder, and %1$s takes over the conversation with what you carry across as context. It waits for your next message before doing anything.</string>
-    <string name="cx_carry">Carry over</string>
-    <string name="cx_carry_recent">Recent</string>
-    <string name="cx_carry_all">Entire</string>
-    <string name="cx_carry_none">None</string>
+    <string name="cx_carry">Bring along</string>
+    <string name="cx_carry_recent">Latest part</string>
+    <string name="cx_carry_all">All of it</string>
+    <string name="cx_carry_none">Nothing</string>
     <string name="cx_carry_empty">%1$s starts with a clean slate.</string>
-    <string name="cx_reading">Reading the conversation…</string>
+    <string name="cx_reading">Getting the conversation ready…</string>
     <plurals name="cx_messages">
         <item quantity="one">%d message</item>
         <item quantity="other">%d messages</item>
     </plurals>
     <string name="cx_size">%1$s of %2$s</string>
     <string name="cx_too_long">The text is over %1$s. Cut it down, or pick Recent.</string>
-    <string name="cx_starts_with">%1$s starts with</string>
+    <string name="cx_starts_with">%1$s will read</string>
     <string name="cx_stop_first">%1$s hasn’t finished. Switching will halt it before moving on.</string>
     <string name="cx_stop_timeout">%1$s kept running, so nothing switched. Try again shortly.</string>
-    <string name="cx_switch">Switch</string>
-    <string name="cx_stop_and_switch">Stop and switch</string>
-    <string name="cx_switching">Switching…</string>
+    <string name="cx_switch">Change agent</string>
+    <string name="cx_stop_and_switch">Stop it, then switch</string>
+    <string name="cx_switching">Changing agent…</string>
     <string name="cx_err_preview">Couldn\'t read the conversation to prepare the switch.</string>
     <string name="cx_err_switch">Switching agents failed. Try again.</string>
     <string name="cx_err_turn_on">Couldn\'t turn on Codex.</string>

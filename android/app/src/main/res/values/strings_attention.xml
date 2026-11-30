@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="more">More</string>
+    <string name="more">Others</string>
     <string name="why_it_matters">What really happened</string>
 
-    <string name="attention_dismiss">Dismiss</string>
-    <string name="attention_hidden">Hidden</string>
-    <string name="attention_undo">Undo</string>
+    <string name="attention_dismiss">Put away</string>
+    <string name="attention_hidden">Put away</string>
+    <string name="attention_undo">Bring back</string>
 </resources>
