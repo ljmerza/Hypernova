@@ -212,7 +212,7 @@ internal fun ColumnScope.SessionSheetBody(
                     }
                     SheetTab.Mcp -> McpTab(hub, session, onDismiss)
                     SheetTab.Commands -> CommandsTab(hub, session, onDismiss, onModel)
-                    SheetTab.Chat -> {
+                    SheetTab.Session -> {
                         // How it's going, then what it changed (SessionInfo.kt), before where it runs.
                         SheetSeam(stringResource(Str.session_sheet_time))
                         TimePart(session)

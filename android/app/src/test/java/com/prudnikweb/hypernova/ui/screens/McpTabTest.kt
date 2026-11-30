@@ -48,7 +48,7 @@ class McpTabTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
     private val hub = ExtHub()
-    private val session = Samples.sessions().first { it.id == Samples.ZETA }
+    private val session = Samples.sessions().first { it.ref == Samples.ZETA }
 
     @Before fun setUp() = resetPrefs()
 

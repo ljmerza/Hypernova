@@ -424,7 +424,7 @@ class ChatTimeLabelTest {
     @Test fun whileTheServerIsAwayItSaysNothing() {
         val now = System.currentTimeMillis()
         val h = hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))))
-        h.linkState = com.prudnikweb.hypernova.data.Reach(com.prudnikweb.hypernova.data.ReachState.Reconnecting)
+        h.linkState = com.prudnikweb.hypernova.data.Reach(com.prudnikweb.hypernova.data.ReachState.Reopening)
         chat(h)
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
@@ -528,7 +528,7 @@ class ChatTimeLabelTest {
 
     @Test fun aMessageWithNoRealTimeHasNoLineInItsMenu() {
         val at = ZonedDateTime.of(2024, 3, 4, 21, 14, 7, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
-        val queued = Post.Mine("queued:1", "Waiting in the queue", delivery = com.prudnikweb.hypernova.data.Delivery.QueuedStep)
+        val queued = Post.Mine("queued:1", "Waiting in the queue", delivery = com.prudnikweb.hypernova.data.Delivery.UpcomingStep)
         chat(hub(listOf(PostRecord.Mine("m0", at, "Sketch the lexer")), extra = listOf(queued)))
         longPress("Waiting in the queue")
         rule.onNodeWithText(str(R.string.chat_copy)).assertExists()

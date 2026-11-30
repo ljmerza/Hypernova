@@ -32,7 +32,7 @@ internal enum class SheetTab(val label: Str) {
     /** Claude Code's commands and the owner's skills (CommandsTab.kt); the side question has its own tab, [Btw]. */
     Commands(Str.session_sheet_tab_commands),
     /** Its time and git line (SessionInfo.kt), where it runs, and the Home card's menu. */
-    Chat(Str.session_sheet_title),
+    Session(Str.session_sheet_title),
 }
 
 /** The tab the sheet opens on: Permissions from the strip's blocked mark, Agents from its agents count, else Overview. */

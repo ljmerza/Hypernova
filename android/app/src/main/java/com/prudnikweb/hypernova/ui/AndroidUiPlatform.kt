@@ -59,7 +59,7 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.id
-import com.prudnikweb.hypernova.data.texts
+import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.components.MermaidBlock
 import com.prudnikweb.hypernova.ui.components.phoneEnterKey

@@ -284,7 +284,7 @@ class SessionScreenTest {
 
     @Test fun btwAsksAsideAndItsCardShows() {
         // A session of its own: side questions are kept app-wide (Asides), and would show in other tests' sheets.
-        val btw = Samples.session("s-btw", "Side questions", com.prudnikweb.hypernova.data.ChatState.Idle, 2).copy(agentJob = "j-btw", agentRunning = true)
+        val btw = Samples.session("s-btw", "Side questions", com.prudnikweb.hypernova.data.ChatState.Resting, 2).copy(agentJob = "j-btw", agentRunning = true)
         val hub = DemoStation(sessions = listOf(btw)).apply { asideAnswer = "The flags lived in config.ts." }
         chat(hub, btw.ref)
         rule.onNode(hasSetTextAction()).performTextInput("/btw where were the flags?")
@@ -356,7 +356,7 @@ class SessionScreenTest {
 
     // ─── An ended session, opened from History: read, and written in to resume ───
 
-    private fun endedHub() = DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended, agentJob = null, agentRunning = null) else it })
+    private fun endedHub() = DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Over, agentJob = null, agentRunning = null) else it })
 
     @Test fun anEndedSessionSaysItIsntRunningAndWritingInItResumesIt() {
         val hub = endedHub()

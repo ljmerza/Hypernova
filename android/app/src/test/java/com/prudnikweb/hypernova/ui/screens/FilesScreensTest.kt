@@ -271,7 +271,7 @@ class FilesScreensTest {
     }
 
     @Test fun aPlansRowOpensFromASessionWhoseFolderIsClosed() {
-        val closed = Samples.session("s-closed", "Outside", com.prudnikweb.hypernova.data.ChatState.Idle, 0).copy(canOpenFolder = false)
+        val closed = Samples.session("s-closed", "Outside", com.prudnikweb.hypernova.data.ChatState.Resting, 0).copy(canOpenFolder = false)
         val hub = DemoStation(sessions = listOf(closed), approvals = emptyMap(), transcripts = emptyMap())
         val plan = Post.Call("t1", "Read", "handoff.md", location = "/home/owner/.codex/plans/handoff.md")
         val other = Post.Call("t2", "Read", "main.ts", location = "/home/owner/work/main.ts")

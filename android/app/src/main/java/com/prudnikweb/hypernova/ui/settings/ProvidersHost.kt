@@ -19,7 +19,6 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentUpdateNotice
 import com.prudnikweb.hypernova.data.Credit
 import com.prudnikweb.hypernova.data.CodexIdentity
-import com.prudnikweb.hypernova.data.CodexFacts
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmNames
@@ -54,7 +53,7 @@ import com.prudnikweb.hypernova.data.providers.Reply
 import com.prudnikweb.hypernova.data.providers.SavedBackend
 import com.prudnikweb.hypernova.data.providers.Spend
 import com.prudnikweb.hypernova.data.providers.SpendReadError
-import com.prudnikweb.hypernova.data.texts
+import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
@@ -135,7 +134,7 @@ internal fun codexSignIn(a: CodexIdentity) = CodexSignIn(a.loggedIn, a.onKey, a.
 
 private fun AgentUpdateNotice.facts() = AgentUpdate(latest, canUpdate, command, updating)
 
-private fun CodexFacts.facts() = CodexFacts(present, isOn, linked, release, lower, issue, identity?.let(::codexSignIn), update?.facts())
+private fun com.prudnikweb.hypernova.data.CodexFacts.facts() = CodexFacts(present, isOn, linked, release, lower, issue, identity?.let(::codexSignIn), update?.facts())
 
 private fun BackendTrial.keyCheck() = KeyCheck(
     when (condition) {

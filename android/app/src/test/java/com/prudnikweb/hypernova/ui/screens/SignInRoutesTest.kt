@@ -98,7 +98,7 @@ class SignInRoutesTest {
 
     @Test fun claudeCodesOwnSignInInTheTerminalGetsOneCardWithTheWaysOut() {
         // The code prompt: no menu, the session needs you. It used to be "Claude is waiting in the terminal".
-        val hub = chat(session { copy(state = ChatState.YourTurn, loginScreen = true) })
+        val hub = chat(session { copy(condition = ChatState.YourTurn, loginScreen = true) })
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertDoesNotExist()
         rule.snap("signin_terminal_card")
@@ -112,19 +112,19 @@ class SignInRoutesTest {
     }
 
     @Test fun itsMenuIsThatCardTooNotButtonsLeadingNowhere() {
-        chat(session { copy(state = ChatState.YourTurn, loginScreen = true, menu = method) })
+        chat(session { copy(condition = ChatState.YourTurn, loginScreen = true, dialog = method) })
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertIsDisplayed()
         rule.onNodeWithText("Claude account with subscription").assertDoesNotExist()
     }
 
     @Test fun aMenuThatIsntASignInStaysAMenu() {
-        chat(session { copy(state = ChatState.YourTurn, menu = method) })
+        chat(session { copy(condition = ChatState.YourTurn, dialog = method) })
         rule.onNodeWithText("Claude account with subscription").assertIsDisplayed()
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertDoesNotExist()
     }
 
     @Test fun anotherWaitInTheTerminalStillSaysSo() {
-        chat(session { copy(state = ChatState.YourTurn) })
+        chat(session { copy(condition = ChatState.YourTurn) })
         rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertDoesNotExist()
     }

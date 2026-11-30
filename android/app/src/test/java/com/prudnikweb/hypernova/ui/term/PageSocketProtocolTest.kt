@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.ui.term
 
-import com.prudnikweb.hypernova.data.Api
+import com.prudnikweb.hypernova.data.Caller
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -8,7 +8,7 @@ import org.junit.Test
 class PageSocketProtocolTest {
     @Test fun theTerminalsUpgradeCarriesTheProtocolHeader() {
         val r = upgradeRequest("wss://192.168.1.76:47323/api/ttys/t1/live?pass=abc&width=80&height=24")
-        assertEquals(Api.PROTOCOL.toString(), r.header(Api.PROTOCOL_HEADER))
+        assertEquals(Caller.PROTOCOL.toString(), r.header(Caller.PROTOCOL_HEADER))
         assertEquals("/api/ttys/t1/live", r.url.encodedPath)
         assertEquals("abc", r.url.queryParameter("pass"))
     }

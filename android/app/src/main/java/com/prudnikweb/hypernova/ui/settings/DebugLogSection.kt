@@ -34,7 +34,7 @@ import com.prudnikweb.hypernova.data.DebugSendFlow
 import com.prudnikweb.hypernova.data.DebugSendState
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.data.texts
+import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast

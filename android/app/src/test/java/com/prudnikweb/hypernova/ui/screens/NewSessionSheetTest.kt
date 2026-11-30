@@ -430,7 +430,7 @@ class NewSessionSheetTest {
     }
 
     @Test fun claudeCodeSignedOutWithNothingElseToRunItStartsOnCodex() {
-        val hub = AgentsHub(account = signedOut, providers = subscriptionOnly())
+        val hub = AgentsHub(identity = signedOut, backends = subscriptionOnly())
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_claude).assertIsNotEnabled()
         segment(R.string.cx_agent_codex).assertIsSelected()
@@ -443,7 +443,7 @@ class NewSessionSheetTest {
 
     @Test fun claudeCodeSignedOutIsStillSetUpWhereAnotherProviderCanRunIt() {
         val openRouter = com.prudnikweb.hypernova.data.BackendInfo("or", "OpenRouter", "openrouter", null, secretStored = true, llms = com.prudnikweb.hypernova.data.BackendLlms(), shipped = false)
-        val hub = AgentsHub(account = signedOut, providers = Samples.providers() + openRouter)
+        val hub = AgentsHub(identity = signedOut, backends = Samples.providers() + openRouter)
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
         segment(R.string.cx_agent_codex).assertIsEnabled()
@@ -466,7 +466,7 @@ class NewSessionSheetTest {
     }
 
     @Test fun withNeitherReadyItSaysSoAndStartStaysOff() {
-        val hub = AgentsHub(account = signedOut, codex = signedOutCodex(), providers = subscriptionOnly())
+        val hub = AgentsHub(identity = signedOut, codex = signedOutCodex(), backends = subscriptionOnly())
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.notif_codex_signed_out, "z2")).assertExists()

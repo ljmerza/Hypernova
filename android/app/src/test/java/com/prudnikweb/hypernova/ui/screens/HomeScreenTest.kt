@@ -159,7 +159,7 @@ class HomeScreenTest {
     }
 
     @Test fun nothingShowsAtNoShellsOrAfterItsSessionEnded() {
-        home(DemoStation(sessions = only(Samples.MID) + only(Samples.ALPHA).map { it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended, shellsRunning = 1) }))
+        home(DemoStation(sessions = only(Samples.MID) + only(Samples.ALPHA).map { it.copy(stage = com.prudnikweb.hypernova.data.ChatStage.Over, shellsRunning = 1) }))
         marks(1).assertCountEquals(0)
     }
 
@@ -309,7 +309,7 @@ class HomeScreenTest {
 
     /** Without its tag a card says exactly what it said with it, and is exactly as tall. */
     @Test fun aCardWithoutItsTagSaysTheSameAndIsAsTall() {
-        val samples = Samples.sessions() + Samples.session("s-end", "Old run", ChatState.Resting, 5).copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended)
+        val samples = Samples.sessions() + Samples.session("s-end", "Old run", ChatState.Resting, 5).copy(stage = com.prudnikweb.hypernova.data.ChatStage.Over)
         val shown = androidx.compose.runtime.mutableStateOf(samples.first())
         rule.setContent {
             Harness(spy) {

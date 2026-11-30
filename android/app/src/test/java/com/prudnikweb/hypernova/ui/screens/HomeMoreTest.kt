@@ -314,7 +314,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalAtWorkAsksFirstSayingTheTurnStops() {
-        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 0, handsetCols = 0), condition = com.prudnikweb.hypernova.data.ChatState.Working, stage = com.prudnikweb.hypernova.data.ChatStage.Working) }
+        val hub = midAs { it.copy(startedIn = "tty", tty = TtyLine("t1", computerCols = 0, handsetCols = 0), condition = com.prudnikweb.hypernova.data.ChatState.Busy, stage = com.prudnikweb.hypernova.data.ChatStage.Busy) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -415,7 +415,7 @@ class HomeMoreTest {
 
     @Test fun aProvidersTroubleIsACardThatGoesWithASwipeAndComesBackWithUndo() {
         val bad = BackendInfo("or-1", "OpenRouter", "openrouter", "https://openrouter.ai/api", secretStored = true, llms = BackendLlms(), shipped = false, standing = BackendStatus(BackendStatus.KEY_REFUSED, "Key refused", Samples.NOW))
-        val hub = DemoStation(sessions = only(Samples.MID), providers = Samples.providers() + bad)
+        val hub = DemoStation(sessions = only(Samples.MID), backends = Samples.providers() + bad)
         home(hub)
         val title = str(R.string.provider_card_bad_key, "OpenRouter")
         rule.onNodeWithText(title).assertExists()

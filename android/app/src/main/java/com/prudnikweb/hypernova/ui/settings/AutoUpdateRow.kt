@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerUpdate
-import com.prudnikweb.hypernova.data.texts
+import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch

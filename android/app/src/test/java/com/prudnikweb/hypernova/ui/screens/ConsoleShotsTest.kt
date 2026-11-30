@@ -58,7 +58,7 @@ class ConsoleShotsTest {
                 Box(Modifier.fillMaxSize()) {
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
                     // A long title and a long command beside the samples' mix of states and efforts.
-                    val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line", com.prudnikweb.hypernova.data.ChatState.Working, 0,
+                    val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line", com.prudnikweb.hypernova.data.ChatState.Busy, 0,
                         activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it of the release script" }).copy(effort = "xhigh")
                     // A mix of modes, so the picture shows each one's glyph.
                     val modes = mapOf(Samples.PARSER to "acceptEdits", Samples.WIDGETS to "auto", Samples.ALPHA to "plan", Samples.MID to "bypassPermissions")
