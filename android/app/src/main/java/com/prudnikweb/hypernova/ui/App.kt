@@ -53,19 +53,19 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import com.prudnikweb.hypernova.ui.settings.AgentEnvScreen
 import com.prudnikweb.hypernova.ui.settings.AgentFormScreen
-import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.ui.settings.AgentRawScreen
 import com.prudnikweb.hypernova.ui.settings.AgentRulesScreen
 import com.prudnikweb.hypernova.ui.session.AgentScreen
 import com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen
-import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import androidx.activity.compose.BackHandler
 import android.os.Build
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.files.FileViewer
@@ -74,11 +74,11 @@ import com.prudnikweb.hypernova.ui.fx.Grain
 import android.view.HapticFeedbackConstants
 import dev.chrisbanes.haze.HazeState
 import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubViewModel
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationViewModel
 import com.prudnikweb.hypernova.ui.components.LinkConfirmHost
 import com.prudnikweb.hypernova.ui.chat.LinkHandler
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ReachState
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.components.LocalHaze
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
@@ -91,14 +91,14 @@ import com.prudnikweb.hypernova.ui.settings.McpEditScreen
 import com.prudnikweb.hypernova.ui.settings.McpServerScreen
 import com.prudnikweb.hypernova.ui.settings.McpServersScreen
 import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.data.Nav
+import com.prudnikweb.hypernova.data.Navigator
 import com.prudnikweb.hypernova.ui.home.NewSessionSheet
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.ui.components.NoticeHost
 import com.prudnikweb.hypernova.ui.onboarding.OfferScreen
 import com.prudnikweb.hypernova.ui.onboarding.Onboarding
 import com.prudnikweb.hypernova.ui.onboarding.PairScreen
-import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping
 import com.prudnikweb.hypernova.ui.settings.PluginBrowseScreen
 import com.prudnikweb.hypernova.ui.settings.PluginScreen
@@ -107,15 +107,15 @@ import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
 import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
 import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import com.prudnikweb.hypernova.ui.session.SessionScreen
-import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.home.SettingsPageBar
 import com.prudnikweb.hypernova.ui.settings.SettingsSubPage
 import com.prudnikweb.hypernova.ui.settings.SettingsTab
-import com.prudnikweb.hypernova.ui.share.ShareLaunch
+import com.prudnikweb.hypernova.ui.share.ShareStart
 import com.prudnikweb.hypernova.ui.home.SheetScrim
 import com.prudnikweb.hypernova.ui.home.SignInSheet
 import com.prudnikweb.hypernova.ui.settings.SkillsScreen
@@ -127,18 +127,18 @@ import com.prudnikweb.hypernova.ui.components.ToastHost
 import com.prudnikweb.hypernova.ui.components.ToastNow
 import com.prudnikweb.hypernova.ui.onboarding.UnpairedScreen
 import com.prudnikweb.hypernova.ui.update.UpdateBannerHost
-import com.prudnikweb.hypernova.data.Usage
+import com.prudnikweb.hypernova.data.Allowance
 import com.prudnikweb.hypernova.ui.web.WebPageHost
 import com.prudnikweb.hypernova.ui.components.Z
-import com.prudnikweb.hypernova.data.codexLeads
+import com.prudnikweb.hypernova.data.codexFirst
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.data.inSettings
 import com.prudnikweb.hypernova.data.isSettingsPage
 import com.prudnikweb.hypernova.ui.home.rememberHomeTab
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.strings
-import com.prudnikweb.hypernova.data.updateNotice
-import com.prudnikweb.hypernova.data.updateNoticed
+import com.prudnikweb.hypernova.data.upgradeAlert
+import com.prudnikweb.hypernova.data.upgradeAlerted
 import java.security.MessageDigest
 
 /** How any screen asks for the notification permission (or opens its settings page once refused). */
@@ -146,12 +146,12 @@ val LocalAskNotifications: ProvidableCompositionLocal<() -> Unit> = staticCompos
 
 /** The root of the app's screens: the chart, the screen the stack says, the sheet, pairing, dialogs and banners. */
 @Composable
-fun App(vm: HubViewModel, askNotifications: () -> Unit) {
+fun App(vm: StationViewModel, askNotifications: () -> Unit) {
     val ui = rememberRootUi()
     val hub = vm.hub
     val nav = vm.nav
-    val route = nav.top
-    val unpaired = vm.live?.link?.state == LinkState.Unpaired
+    val route = nav.current
+    val unpaired = vm.live?.reach?.condition == ReachState.Unenrolled
     val adding = vm.addingServer && vm.pairFlow == null
     val covered = vm.pairFlow != null || unpaired || adding
 
@@ -165,16 +165,16 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
     val opener = remember(hub, nav) { rootOpener(vm, hub, nav, ui, scope) }
     val links = remember(opener) { LinkHandler(opener) }
     val toast = remember(vm) { { text: String -> vm.showToast(text) } }
-    val toastNow = remember(vm) { ToastNow({ vm.toast?.text }, vm::dismissToast) }
-    val confirm = remember(vm) { { c: Confirm -> vm.confirm = c } }
+    val toastNow = remember(vm) { ToastNow({ vm.toast?.content }, vm::dismissToast) }
+    val confirm = remember(vm) { { c: AreYouSure -> vm.confirm = c } }
 
-    val leads = hub?.codexLeads == true
+    val leads = hub?.codexFirst == true
     val codex = hub?.codex
-    val usage = hub?.usage
+    val usage = hub?.allowance
     val lead = remember(hub, leads, codex, usage) {
         when {
             hub == null -> null
-            leads -> AgentLead.codexSunUsage(codex, System.currentTimeMillis())
+            leads -> EngineLead.codexSunAllowance(codex, System.currentTimeMillis())
             else -> usage
         }
     }
@@ -194,13 +194,13 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
             RootByItself(vm, hub, ui, lead)
             Box(Modifier.fillMaxSize()) {
                 // 1. The chart, the same one under every screen.
-                RootChart(week = lead?.sevenDay ?: 0f, full = route == Route.Home && hub != null && !covered, haze = haze)
+                RootChart(week = lead?.weeklyWindow ?: 0f, full = route == Screen.Front && hub != null && !covered, haze = haze)
 
                 // Back for the root: registered before the screens, so their own handlers come first.
-                BackHandler(enabled = ui.sheetOpen || nav.depth > 1 || ui.focus != null) {
+                BackHandler(enabled = ui.sheetOpen || nav.count > 1 || ui.focus != null) {
                     when {
                         ui.sheetOpen -> ui.sheetOpen = false
-                        nav.pop() -> Unit
+                        nav.back() -> Unit
                         else -> ui.focus = null
                     }
                 }
@@ -222,7 +222,7 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
 
                 // 5. Unpaired.
                 val live = vm.live
-                if (unpaired && live != null && !adding) UnpairedScreen(macName = live.mac.name, onPairAgain = vm::pairAgain)
+                if (unpaired && live != null && !adding) UnpairedScreen(macName = live.computer.name, onPairAgain = vm::pairAgain)
 
                 // 6. The pairing steps.
                 vm.pairFlow?.let { flow ->
@@ -322,19 +322,19 @@ private fun rememberRootUi(): RootUi {
 }
 
 /** Whether [hub] has a session that's alive (not ended, not switched away) in [project], by name or by its path. */
-private fun hasAliveIn(hub: Hub?, project: String): Boolean {
+private fun hasAliveIn(hub: Station?, project: String): Boolean {
     if (hub == null) return false
-    val paths = hub.projects.filter { it.name == project }.map { it.path }.toSet()
-    return hub.sessions.any { s ->
-        s.phase != Phase.Ended && s.switchedTo == null && (s.project == project || s.project in paths)
+    val paths = hub.workspaces.filter { it.name == project }.map { it.path }.toSet()
+    return hub.chats.any { s ->
+        s.stage != ChatStage.Over && s.movedTo == null && (s.workspace == project || s.workspace in paths)
     }
 }
 
 /** The session a route shows: the chat, its terminal, one of its agents. */
-private fun sessionOnScreen(r: Route): String? = when (r) {
-    is Route.Session -> r.id
-    is Route.Terminal -> r.sessionId
-    is Route.Agent -> r.sessionId
+private fun sessionOnScreen(r: Screen): String? = when (r) {
+    is Screen.Chat -> r.ref
+    is Screen.Tty -> r.chatId
+    is Screen.Worker -> r.chatId
     else -> null
 }
 
@@ -347,11 +347,11 @@ private fun homeKeyOf(token: String?): String {
 
 // ---- the opener ----
 
-private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope: CoroutineScope): Opener = Opener(
+private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: RootUi, scope: CoroutineScope): Opener = Opener(
     session = { nav.openSession(it) },
     switchSession = { nav.switchSession(it) },
-    files = { root, title -> nav.push(Route.Files(root, title)) },
-    file = { nav.push(Route.FileView(it)) },
+    files = { root, title -> nav.open(Screen.Documents(root, title)) },
+    file = { nav.open(Screen.Document(it)) },
     preview = preview@{ path, port, title ->
         // The hub on screen as the preview is asked (the opener is made again with it, but a screen may hold an older one).
         val hub = vm.hub
@@ -360,14 +360,14 @@ private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope:
         scope.launch {
             try {
                 val answer = try {
-                    hub.preview(path, port)
+                    hub.openPage(path, port)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
                 answer.fold(
-                    onSuccess = { url -> nav.push(Route.Web(url, title, preview = true, port = port)) },
+                    onSuccess = { url -> nav.open(Screen.Page(url, title, preview = true, port = port)) },
                     onFailure = { e -> vm.showToast(e.message ?: "") },
                 )
             } finally {
@@ -375,33 +375,33 @@ private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope:
             }
         }
     },
-    web = { url, title -> nav.push(Route.Web(url, title)) },
-    terminal = { nav.push(Route.Terminal(it)) },
+    web = { url, title -> nav.open(Screen.Page(url, title)) },
+    terminal = { nav.open(Screen.Tty(it)) },
     agent = { sessionId, agentId ->
-        val r = Route.Agent(sessionId, agentId)
-        if (nav.top is Route.Agent) nav.replaceTop(r) else nav.push(r)
+        val r = Screen.Worker(sessionId, agentId)
+        if (nav.current is Screen.Worker) nav.swapTop(r) else nav.open(r)
     },
     providers = {
         ui.sheetOpen = false
-        nav.push(Route.Providers)
+        nav.open(Screen.Backends)
     },
     provider = { id, kind ->
         ui.sheetOpen = false
-        nav.push(Route.ProviderEdit(id, kind))
+        nav.open(Screen.BackendEdit(id, kind))
     },
-    connectionLog = { nav.push(Route.ConnectionLog) },
+    connectionLog = { nav.open(Screen.DialLog) },
     settings = { key ->
-        val server = Core.activeId
+        val server = Kernel.activeId
         ui.sheetOpen = false
-        nav.reset()
-        SettingsJump.show(key, server)
+        nav.home()
+        SettingsLink.show(key, server)
     },
     signIn = { ui.signingIn = true },
-    mcpServers = { nav.push(Route.McpServers(it)) },
+    mcpServers = { nav.open(Screen.McpServers(it)) },
     // Change 1: the server's folder browser in pick mode, for the message box keyed [key].
-    pickFiles = { root, title, key -> nav.push(Route.Files(root, title, pickFor = key)) },
+    pickFiles = { root, title, key -> nav.open(Screen.Documents(root, title, pickFor = key)) },
     // Change 2: the "Hidden gestures" tips page, one of Settings' pages.
-    tips = { nav.push(Route.Tips) },
+    tips = { nav.open(Screen.Tips) },
 )
 
 // ---- layer 1: the chart ----
@@ -425,14 +425,14 @@ private fun RootChart(week: Float, full: Boolean, haze: HazeState) {
 // ---- what happens by itself ----
 
 @Composable
-private fun RootByItself(vm: HubViewModel, hub: Hub?, ui: RootUi, lead: Usage?) {
+private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: Allowance?) {
     val nav = vm.nav
-    val route = nav.top
+    val route = nav.current
     val view by rememberUpdatedState(LocalView.current)
     val context = LocalContext.current
     val reduced = LocalMotion.current.reduced
 
-    LaunchedEffect(route.key) { DebugLog.screen(route) }
+    LaunchedEffect(route.slot) { DebugLog.screen(route) }
 
     val tab = ui.homeTab.value
     LaunchedEffect(tab) { DebugLog.i("screen") { "Home's ${tab.name} tab" } }
@@ -455,7 +455,7 @@ private fun RootByItself(vm: HubViewModel, hub: Hub?, ui: RootUi, lead: Usage?) 
     if (pending != null && target != null) {
         LaunchedEffect(pending, pendingServer, target) {
             val arrival = launch {
-                snapshotFlow { target.session(pending) != null }.first { it }
+                snapshotFlow { target.chat(pending) != null }.first { it }
                 ui.sheetOpen = false
                 if (pendingServer != null) vm.visit(pendingServer)
                 nav.openSession(pending, fresh = true)
@@ -465,11 +465,11 @@ private fun RootByItself(vm: HubViewModel, hub: Hub?, ui: RootUi, lead: Usage?) 
             // Raced with a plain delay (not withTimeout) so the wait runs on the composition's clock.
             val connected = coroutineScope {
                 val timeUp = async { delay(CONNECT_WAIT_MS); false }
-                val link = async { snapshotFlow { target.link.state == LinkState.Connected }.first { it }; true }
+                val link = async { snapshotFlow { target.reach.condition == ReachState.Open }.first { it }; true }
                 select { timeUp.onAwait { it }; link.onAwait { it } }.also { timeUp.cancel(); link.cancel() }
             }
             if (connected) delay(ARRIVE_WAIT_MS)
-            if (vm.pendingOpen == pending && target.session(pending) == null) {
+            if (vm.pendingOpen == pending && target.chat(pending) == null) {
                 arrival.cancel()
                 vm.pendingOpen = null
                 vm.pendingServer = null
@@ -479,27 +479,27 @@ private fun RootByItself(vm: HubViewModel, hub: Hub?, ui: RootUi, lead: Usage?) 
     }
 
     // A launcher shortcut or Share asks for the sheet.
-    val launchAsk = ShareLaunch.newSession
+    val launchAsk = ShareStart.newSession
     LaunchedEffect(launchAsk, hub) {
         if (launchAsk == null || hub == null) return@LaunchedEffect
-        nav.reset()
-        ui.focus = launchAsk.projectPath?.let { path -> hub.projects.firstOrNull { it.path == path }?.name }
+        nav.home()
+        ui.focus = launchAsk.projectPath?.let { path -> hub.workspaces.firstOrNull { it.path == path }?.name }
         ui.sheetLaunch = launchAsk.id
         ui.openSheet(project = launchAsk.projectPath, server = null)
-        ShareLaunch.newSession = null
+        ShareStart.newSession = null
     }
 
     // Home again: the picked computer's History, Settings and Statistics.
-    val atHome = route == Route.Home
+    val atHome = route == Screen.Front
     val all = vm.allServers
-    val activeId = Core.activeId
+    val activeId = Kernel.activeId
     LaunchedEffect(atHome, all, activeId) { if (atHome) vm.backToPicked() }
 }
 
 // ---- layer 3: the New session sheet ----
 
 @Composable
-private fun RootSheet(vm: HubViewModel, hub: Hub, ui: RootUi) {
+private fun RootSheet(vm: StationViewModel, hub: Station, ui: RootUi) {
     AnimatedVisibility(
         visible = ui.sheetOpen,
         enter = fadeIn(tween(Motion.DIALOG)),
@@ -544,44 +544,44 @@ private fun RootSheet(vm: HubViewModel, hub: Hub, ui: RootUi) {
 
 /** The last confirm shown, kept so the dialog can animate out with its words. */
 private class RootConfirmMemo {
-    var last: Confirm? = null
+    var last: AreYouSure? = null
 }
 
 @Composable
-private fun RootConfirm(vm: HubViewModel) {
+private fun RootConfirm(vm: StationViewModel) {
     val current = vm.confirm
     val memo = remember { RootConfirmMemo() }
     if (current != null) memo.last = current
     val c = memo.last ?: return
     ConfirmDialog(
         visible = current != null,
-        title = c.title,
-        body = c.body,
-        confirm = c.action,
+        title = c.heading,
+        body = c.mainText,
+        confirm = c.intent,
         onConfirm = {
             vm.confirm = null
-            c.onConfirm()
+            c.onYes()
         },
         onDismiss = { vm.confirm = null },
-        danger = c.danger,
+        danger = c.risky,
     )
 }
 
 // ---- layer 10: banners ----
 
 @Composable
-private fun RootBanners(vm: HubViewModel, hub: Hub?, ui: RootUi, opener: Opener) {
+private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener: Opener) {
     val nav = vm.nav
     val view by rememberUpdatedState(LocalView.current)
     val context = LocalContext.current
 
     LaunchedEffect(hub) {
         val h = hub ?: return@LaunchedEffect
-        h.notices.collect { n ->
+        h.alerts.collect { n ->
             // As things are now, not as they were when collecting began.
-            val top = nav.top
-            val show = n.sessionId == null || (n.sessionId != sessionOnScreen(top) && top != Route.Home)
-            if (show && vm.showNotice(n) && n.kind != Notice.Kind.Finished && n.kind != Notice.Kind.Update) {
+            val top = nav.current
+            val show = n.chatId == null || (n.chatId != sessionOnScreen(top) && top != Screen.Front)
+            if (show && vm.showNotice(n) && n.category != Alert.Sort.Done && n.category != Alert.Sort.Upgrade) {
                 view.performHapticFeedback(
                     if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP,
                 )
@@ -589,38 +589,38 @@ private fun RootBanners(vm: HubViewModel, hub: Hub?, ui: RootUi, opener: Opener)
         }
     }
 
-    val update = hub?.appUpdate
-    LaunchedEffect(update?.versionCode) {
-        if (update != null && updateNoticed(context.storage, update.versionCode)) {
-            vm.showNotice(updateNotice(context.strings, update))
+    val update = hub?.appUpgrade
+    LaunchedEffect(update?.build) {
+        if (update != null && upgradeAlerted(context.storage, update.build)) {
+            vm.showNotice(upgradeAlert(context.strings, update))
         }
     }
 
-    val onScreen = sessionOnScreen(nav.top)
+    val onScreen = sessionOnScreen(nav.current)
     LaunchedEffect(onScreen) {
-        if (onScreen != null && vm.notice?.sessionId == onScreen) vm.dismissNotice()
+        if (onScreen != null && vm.notice?.chatId == onScreen) vm.dismissNotice()
     }
-    val atHome = nav.top == Route.Home
+    val atHome = nav.current == Screen.Front
     LaunchedEffect(atHome) {
-        if (atHome && vm.notice?.sessionId != null) vm.dismissNotice()
+        if (atHome && vm.notice?.chatId != null) vm.dismissNotice()
     }
 
-    MarkReadOnScreen(hub, (nav.top as? Route.Session)?.id)
+    MarkReadOnScreen(hub, (nav.current as? Screen.Chat)?.ref)
 
     NoticeHost(
         vm.notice,
         onOpen = { n ->
             vm.dismissNotice()
-            val id = n.sessionId
+            val id = n.chatId
             when {
-                n.kind == Notice.Kind.Update -> hub?.appUpdate?.let { AppUpdater.start(context, it) }
-                n.kind == Notice.Kind.ServerUpdateFailed -> opener.settings(SettingsJump.SERVER)
-                n.kind == Notice.Kind.Limit || n.kind == Notice.Kind.Account -> {
+                n.category == Alert.Sort.Upgrade -> hub?.appUpgrade?.let { AppUpgrader.start(context, it) }
+                n.category == Alert.Sort.ServerUpdateFailed -> opener.settings(SettingsLink.SERVER)
+                n.category == Alert.Sort.Cap || n.category == Alert.Sort.Identity -> {
                     ui.sheetOpen = false
-                    nav.reset()
+                    nav.home()
                     ui.toAccount.value = true
                 }
-                id != null && hub?.session(id) != null -> {
+                id != null && hub?.chat(id) != null -> {
                     ui.sheetOpen = false
                     nav.openSession(id)
                 }
@@ -636,32 +636,32 @@ private fun RootBanners(vm: HubViewModel, hub: Hub?, ui: RootUi, opener: Opener)
 // ---- layer 2: the screens ----
 
 /** What the screens' animated change is keyed on: the route, how deep the stack was, and the session's opening. */
-private data class RootStage(val route: Route, val depth: Int, val opening: Int)
+private data class RootStage(val route: Screen, val depth: Int, val opening: Int)
 
 /** A number for each new route object of a session's chat, so each opening lands at the latest. */
 private class RootOpenings {
-    private val seen = HashMap<String, Route>()
+    private val seen = HashMap<String, Screen>()
     private val numbers = HashMap<String, Int>()
     private var next = 0
 
-    fun of(r: Route): Int {
-        if (r !is Route.Session) return 0
-        if (seen[r.key] !== r) {
-            seen[r.key] = r
-            numbers[r.key] = ++next
+    fun of(r: Screen): Int {
+        if (r !is Screen.Chat) return 0
+        if (seen[r.slot] !== r) {
+            seen[r.slot] = r
+            numbers[r.slot] = ++next
         }
-        return numbers.getValue(r.key)
+        return numbers.getValue(r.slot)
     }
 }
 
 @Composable
-private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) {
+private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: Opener) {
     val nav = vm.nav
-    val route = nav.top
-    val onPages = inSettings(nav.stack)
+    val route = nav.current
+    val onPages = inSettings(nav.screens)
     val holder = rememberSaveableStateHolder()
     val openings = remember { RootOpenings() }
-    val stage = RootStage(route, nav.depth, openings.of(route))
+    val stage = RootStage(route, nav.count, openings.of(route))
     val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.pairing?.token)
     val density = LocalDensity.current
     val inset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -670,7 +670,7 @@ private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) 
     AnimatedContent(
         targetState = stage,
         modifier = Modifier.fillMaxSize(),
-        contentKey = { it.route.key },
+        contentKey = { it.route.slot },
         label = "screens",
         transitionSpec = {
             val enter = tween<Float>(Motion.REVEAL, easing = Motion.Expo)
@@ -684,8 +684,8 @@ private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) 
             }
         },
     ) { s ->
-        val isHome = s.route is Route.Home
-        holder.SaveableStateProvider(if (isHome) homeKey else s.route.key) {
+        val isHome = s.route is Screen.Front
+        holder.SaveableStateProvider(if (isHome) homeKey else s.route.slot) {
             val firstHub = remember { hub }
             val hadTabs = remember { onPages }
             CompositionLocalProvider(
@@ -706,7 +706,7 @@ private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) 
         onSelect = { tab ->
             val go = {
                 ui.tabsAsk.value = null
-                nav.reset()
+                nav.home()
                 ui.tabTaps += 1
                 ui.homeTab.value = tab
             }
@@ -723,17 +723,17 @@ private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) 
 }
 
 @Composable
-private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, opener: Opener) {
+private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: RootUi, opener: Opener) {
     val nav = vm.nav
-    val pop: () -> Unit = { nav.pop() }
+    val pop: () -> Unit = { nav.back() }
     val every = vm.everyHub.takeIf { it.size > 1 }
     val goHome: () -> Unit = {
-        nav.reset()
+        nav.home()
         ui.homeTab.value = Tab.Sessions
         ui.toTop.value = true
     }
     when (val r = s.route) {
-        Route.Home -> {
+        Screen.Front -> {
             val taps = ui.tabTaps
             val settings: @Composable (Dp) -> Unit = remember(taps) { { top -> key(taps) { SettingsTab(vm, top) } } }
             HomeScreen(
@@ -757,7 +757,7 @@ private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, op
                 everywhere = if (vm.allServers) {
                     Everywhere(
                         vm.everyHub,
-                        pickedName = shown.mac.name,
+                        pickedName = shown.computer.name,
                         onOpen = { server, id ->
                             vm.visit(server)
                             nav.openSession(id)
@@ -770,9 +770,9 @@ private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, op
                 settingsDot = vm.agentUpdateWaiting,
             )
         }
-        is Route.Session -> SessionScreen(shown, r.id, onBack = pop, opening = s.opening)
-        Route.Statistics -> StatisticsScreen(shown, onBack = pop, every = every, onHome = goHome)
-        Route.Scheduled -> ScheduledScreen(
+        is Screen.Chat -> SessionScreen(shown, r.ref, onBack = pop, opening = s.opening)
+        Screen.Statistics -> StatisticsScreen(shown, onBack = pop, every = every, onHome = goHome)
+        Screen.Scheduled -> ScheduledScreen(
             shown,
             onBack = pop,
             every = every,
@@ -783,73 +783,73 @@ private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, op
                 nav.openSession(id)
             },
         )
-        is Route.Files -> FilesScreen(shown, r, pop)
-        is Route.FileView -> FileViewer(shown, r.path, pop)
-        is Route.Web -> WebPageHost(r.url, r.title, pop, preview = r.preview, port = r.port)
-        is Route.Terminal -> TerminalScreen(shown, r.sessionId, pop)
-        is Route.Agent -> AgentScreen(shown, r.sessionId, r.agentId, pop)
-        Route.Providers -> ProvidersScreen(
+        is Screen.Documents -> FilesScreen(shown, r, pop)
+        is Screen.Document -> FileViewer(shown, r.location, pop)
+        is Screen.Page -> WebPageHost(r.link, r.heading, pop, preview = r.preview, port = r.port)
+        is Screen.Tty -> TerminalScreen(shown, r.chatId, pop)
+        is Screen.Worker -> AgentScreen(shown, r.chatId, r.workerId, pop)
+        Screen.Backends -> ProvidersScreen(
             shown,
             pop,
-            onEdit = { id, kind -> nav.push(Route.ProviderEdit(id, kind)) },
-            onAgentSettings = { nav.push(Route.AgentSettings(it)) },
+            onEdit = { id, kind -> nav.open(Screen.BackendEdit(id, kind)) },
+            onAgentSettings = { nav.open(Screen.AgentSettings(it)) },
         )
-        is Route.AgentSettings -> AgentSettingsScreen(
+        is Screen.AgentSettings -> AgentSettingsScreen(
             shown,
             r.agent,
             pop,
-            onMcp = { nav.push(Route.McpServers(r.agent)) },
-            onPlugins = { nav.push(Route.Plugins(r.agent)) },
-            onSkills = { nav.push(Route.Skills(r.agent)) },
-            onEnv = { nav.push(Route.AgentEnv(r.agent)) },
-            onJson = { nav.push(Route.AgentRaw(r.agent)) },
-            onRules = { nav.push(Route.AgentRules(r.agent)) },
-            onAll = { nav.push(Route.AgentForm(r.agent)) },
+            onMcp = { nav.open(Screen.McpServers(r.agent)) },
+            onPlugins = { nav.open(Screen.Plugins(r.agent)) },
+            onSkills = { nav.open(Screen.Skills(r.agent)) },
+            onEnv = { nav.open(Screen.AgentEnv(r.agent)) },
+            onJson = { nav.open(Screen.AgentRaw(r.agent)) },
+            onRules = { nav.open(Screen.AgentRules(r.agent)) },
+            onAll = { nav.open(Screen.AgentForm(r.agent)) },
         )
-        is Route.AgentRaw -> AgentRawScreen(shown, r.agent, pop)
-        is Route.AgentRules -> AgentRulesScreen(shown, r.agent, pop)
-        is Route.AgentEnv -> AgentEnvScreen(shown, r.agent, pop)
-        is Route.Skills -> SkillsScreen(shown, r.agent, pop)
-        is Route.AgentForm -> AgentFormScreen(shown, r.agent, pop, onScreen = { name ->
+        is Screen.AgentRaw -> AgentRawScreen(shown, r.agent, pop)
+        is Screen.AgentRules -> AgentRulesScreen(shown, r.agent, pop)
+        is Screen.AgentEnv -> AgentEnvScreen(shown, r.agent, pop)
+        is Screen.Skills -> SkillsScreen(shown, r.agent, pop)
+        is Screen.AgentForm -> AgentFormScreen(shown, r.agent, pop, onScreen = { name ->
             when (name) {
-                "tool_server" -> nav.push(Route.McpServers(r.agent))
-                "extensions" -> nav.push(Route.Plugins(r.agent))
-                "variables" -> nav.push(Route.AgentEnv(r.agent))
-                "policy_lists" -> nav.push(Route.AgentRules(r.agent))
-                else -> nav.pop()
+                "tool_server" -> nav.open(Screen.McpServers(r.agent))
+                "extensions" -> nav.open(Screen.Plugins(r.agent))
+                "variables" -> nav.open(Screen.AgentEnv(r.agent))
+                "policy_lists" -> nav.open(Screen.AgentRules(r.agent))
+                else -> nav.back()
             }
         })
-        is Route.Plugins -> PluginsScreen(
+        is Screen.Plugins -> PluginsScreen(
             shown,
             r.agent,
             pop,
-            onOpen = { id, scope, folder, on -> nav.push(Route.PluginPage(r.agent, id, scope, folder, on)) },
-            onBrowse = { folder -> nav.push(Route.PluginBrowse(r.agent, folder)) },
+            onOpen = { id, scope, folder, on -> nav.open(Screen.PluginPage(r.agent, id, scope, folder, on)) },
+            onBrowse = { folder -> nav.open(Screen.PluginBrowse(r.agent, folder)) },
         )
-        is Route.PluginPage -> PluginScreen(shown, r.agent, r.id, r.scope, r.folder, r.enabled, pop)
-        is Route.PluginBrowse -> PluginBrowseScreen(shown, r.agent, r.folder, pop)
-        is Route.McpServers -> McpServersScreen(
+        is Screen.PluginPage -> PluginScreen(shown, r.agent, r.id, r.scope, r.folder, r.enabled, pop)
+        is Screen.PluginBrowse -> PluginBrowseScreen(shown, r.agent, r.folder, pop)
+        is Screen.McpServers -> McpServersScreen(
             shown,
             r.agent,
             pop,
-            onOpen = { name, scope, folder -> nav.push(Route.McpServerPage(r.agent, name, scope, folder)) },
-            onAdd = { nav.push(Route.McpEdit(r.agent, null, null, null)) },
+            onOpen = { name, scope, folder -> nav.open(Screen.McpServerPage(r.agent, name, scope, folder)) },
+            onAdd = { nav.open(Screen.McpEdit(r.agent, null, null, null)) },
         )
-        is Route.McpServerPage -> McpServerScreen(
+        is Screen.McpServerPage -> McpServerScreen(
             shown,
             r.agent,
             r.name,
             r.scope,
             r.folder,
             pop,
-            onEdit = { nav.push(Route.McpEdit(r.agent, r.name, r.scope, r.folder)) },
+            onEdit = { nav.open(Screen.McpEdit(r.agent, r.name, r.scope, r.folder)) },
         )
-        is Route.McpEdit -> McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, pop)
-        Route.ConnectionLog -> ConnectionLogScreen(pop)
-        is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings,
-        Route.TypingVoiceSettings, Route.LogSettings,
+        is Screen.McpEdit -> McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, pop)
+        Screen.DialLog -> ConnectionLogScreen(pop)
+        is Screen.ServerSettings, Screen.NotificationSettings, Screen.TopBarSettings, Screen.CardSwipeSettings,
+        Screen.TypingVoiceSettings, Screen.LogSettings,
         -> SettingsSubPage(r, vm, pop)
-        is Route.ProviderEdit -> ProviderEditScreen(shown, r.id, r.kind, pop)
-        Route.Tips -> TipsScreen(pop)
+        is Screen.BackendEdit -> ProviderEditScreen(shown, r.ref, r.category, pop)
+        Screen.Tips -> TipsScreen(pop)
     }
 }

@@ -37,9 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AboutUpdate
 import com.prudnikweb.hypernova.ui.update.AboutUpdateRow
-import com.prudnikweb.hypernova.data.AgentLead
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.AppUpgrader
+import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
 import com.prudnikweb.hypernova.ui.components.BatteryMark
@@ -47,16 +47,16 @@ import com.prudnikweb.hypernova.ui.components.Bolt
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
 import android.content.Context
-import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.ui.components.EmptyState
+import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
+import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.components.FactRow
 import com.prudnikweb.hypernova.ui.components.FactRows
-import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.FontPref
 import com.prudnikweb.hypernova.ui.components.Glyph
@@ -64,42 +64,44 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.home.HOME_SOURCE
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Heading
-import com.prudnikweb.hypernova.data.HubViewModel
 import com.prudnikweb.hypernova.ui.components.Icon
 import android.content.Intent
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.data.LiveHub
 import com.prudnikweb.hypernova.ui.LocalAskNotifications
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.components.LocalHaze
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.MacBattery
 import com.prudnikweb.hypernova.ui.components.MoreToggle
+import com.prudnikweb.hypernova.data.NetStation
 import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.data.Power
 import android.os.PowerManager
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.onboarding.RouteRow
+import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.data.ServerStatus
 import android.provider.Settings
+import com.prudnikweb.hypernova.data.StationViewModel
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.theme.TextSize
 import com.prudnikweb.hypernova.ui.theme.Type
 import android.net.Uri
+import com.prudnikweb.hypernova.ui.link.VersionGap
+import com.prudnikweb.hypernova.ui.link.VersionGapNote
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.console.body
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.data.linkProblemText
 import androidx.compose.ui.res.pluralStringResource
+import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
 import com.prudnikweb.hypernova.ui.components.routeWord
 import com.prudnikweb.hypernova.ui.components.screenBottom
@@ -107,8 +109,6 @@ import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.console.strong
-import com.prudnikweb.hypernova.ui.link.VersionGap
-import com.prudnikweb.hypernova.ui.link.VersionGapNote
 
 // ─── The contract's plain values ────────────────────────────────────────────
 
@@ -121,7 +121,7 @@ internal object AboutBuild {
 }
 
 /** The testing tools' switch on this phone, kept in the app's preferences. */
-object TestingTools {
+object QaTools {
     fun unlocked(context: Context): Boolean =
         context.getSharedPreferences(SX_PREFS, Context.MODE_PRIVATE).getBoolean(SX_TESTING_KEY, false)
 
@@ -160,12 +160,12 @@ private val SxBottomRoom = 24.dp
 private val SxMarkGap = 6.dp
 
 /** The testing tools are on: a debug build, or unlocked on this phone. */
-private fun sxTestingOn(context: Context): Boolean = BuildConfig.DEBUG || TestingTools.unlocked(context)
+private fun sxTestingOn(context: Context): Boolean = BuildConfig.DEBUG || QaTools.unlocked(context)
 
 // ─── The tab ────────────────────────────────────────────────────────────────
 
 @Composable
-fun SettingsTab(vm: HubViewModel, top: Dp) {
+fun SettingsTab(vm: StationViewModel, top: Dp) {
     val context = LocalContext.current
     var testing by remember { mutableStateOf(sxTestingOn(context)) }
 
@@ -176,13 +176,13 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
         if (all) every.map { it.first } else every.map { it.first }.filter { live != null && it.id == live.serverId }
     val parts = SettingsPlan.parts(listed.map { it.id }, testing)
 
-    val offer: AppUpdate? = if (all) {
-        val connected = every.filter { it.first.state == LinkState.Connected }
+    val offer: AppOffer? = if (all) {
+        val connected = every.filter { it.first.state == ReachState.Open }
         val onScreen = connected.filter { live != null && it.first.id == live.serverId }
         val others = connected.filterNot { live != null && it.first.id == live.serverId }
-        AboutUpdate.newest((onScreen + others).map { it.second.appUpdate })
+        AboutUpdate.newest((onScreen + others).map { it.second.appUpgrade })
     } else {
-        live?.appUpdate
+        live?.appUpgrade
     }
 
     SxTabJump(vm)
@@ -202,13 +202,13 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
                             title = stringResource(R.string.stats_title),
                             detail = if (all) stringResource(R.string.st_stats_desc_all)
                             else stringResource(R.string.st_stats_desc, listed.firstOrNull()?.name.orEmpty()),
-                            onClick = { vm.nav.push(Route.Statistics) },
+                            onClick = { vm.nav.open(Screen.Statistics) },
                         )
                         SettingsPlan.Scheduled -> ListRow(
                             title = stringResource(R.string.scheduled_title),
                             detail = if (all) stringResource(R.string.st_scheduled_desc_all)
                             else stringResource(R.string.st_scheduled_desc, listed.firstOrNull()?.name.orEmpty()),
-                            onClick = { vm.nav.push(Route.Scheduled) },
+                            onClick = { vm.nav.open(Screen.Scheduled) },
                         )
                         is SettingsPlan.Phone -> SxPhonePart(vm, part.pages)
                         SettingsPlan.Display -> DisplaySection()
@@ -223,19 +223,19 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
 
 /** Another screen asked for a part of Settings: the parts it can ask for live on a server's page, so open that page. */
 @Composable
-private fun SxTabJump(vm: HubViewModel) {
-    val asked = SettingsJump.asked
+private fun SxTabJump(vm: StationViewModel) {
+    val asked = SettingsLink.asked
     val hasHub = vm.hub != null
     LaunchedEffect(asked, hasHub) {
-        if (SettingsJump.wanted() == null || vm.hub == null) return@LaunchedEffect
+        if (SettingsLink.wanted() == null || vm.hub == null) return@LaunchedEffect
         val ids = vm.everyHub.map { it.first.id }
-        val target = SettingsJump.server?.takeIf { it in ids } ?: vm.live?.serverId
-        if (target != null) vm.nav.push(Route.ServerSettings(target)) else SettingsJump.shown()
+        val target = SettingsLink.server?.takeIf { it in ids } ?: vm.live?.serverId
+        if (target != null) vm.nav.open(Screen.ServerSettings(target)) else SettingsLink.shown()
     }
 }
 
 @Composable
-private fun SxServersPart(vm: HubViewModel, listed: List<ServerStatus>, all: Boolean) {
+private fun SxServersPart(vm: StationViewModel, listed: List<ServerStatus>, all: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         // The tab's first heading: the kit's heading with nothing added above it.
         Heading(stringResource(if (all) R.string.st_servers else R.string.mac))
@@ -248,26 +248,26 @@ private fun SxServersPart(vm: HubViewModel, listed: List<ServerStatus>, all: Boo
                     title = s.name,
                     detail = rowDetail,
                     trailing = { ConnectionChip(s.state, problem = s.problem) },
-                    onClick = { vm.nav.push(Route.ServerSettings(s.id)) },
+                    onClick = { vm.nav.open(Screen.ServerSettings(s.id)) },
                 )
             }
         }
     }
 }
 
-private class SxPhoneRow(val title: Int, val detail: Int, val route: Route)
+private class SxPhoneRow(val title: Int, val detail: Int, val route: Screen)
 
 private fun sxPhoneRow(page: SettingsPlan.PhonePage): SxPhoneRow = when (page) {
-    SettingsPlan.PhonePage.Notifications -> SxPhoneRow(R.string.notifications, R.string.st_page_notifications_desc, Route.NotificationSettings)
-    SettingsPlan.PhonePage.TopBar -> SxPhoneRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Route.TopBarSettings)
-    SettingsPlan.PhonePage.CardSwipes -> SxPhoneRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Route.CardSwipeSettings)
-    SettingsPlan.PhonePage.TypingAndVoice -> SxPhoneRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Route.TypingVoiceSettings)
-    SettingsPlan.PhonePage.Tips -> SxPhoneRow(R.string.tips_title, R.string.tips_row_desc, Route.Tips)
-    SettingsPlan.PhonePage.Logs -> SxPhoneRow(R.string.st_logs, R.string.st_page_logs_desc, Route.LogSettings)
+    SettingsPlan.PhonePage.Notifications -> SxPhoneRow(R.string.notifications, R.string.st_page_notifications_desc, Screen.NotificationSettings)
+    SettingsPlan.PhonePage.TopBar -> SxPhoneRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Screen.TopBarSettings)
+    SettingsPlan.PhonePage.CardSwipes -> SxPhoneRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Screen.CardSwipeSettings)
+    SettingsPlan.PhonePage.TypingAndVoice -> SxPhoneRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Screen.TypingVoiceSettings)
+    SettingsPlan.PhonePage.Tips -> SxPhoneRow(R.string.tips_title, R.string.tips_row_desc, Screen.Tips)
+    SettingsPlan.PhonePage.Logs -> SxPhoneRow(R.string.st_logs, R.string.st_page_logs_desc, Screen.LogSettings)
 }
 
 @Composable
-private fun SxPhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
+private fun SxPhonePart(vm: StationViewModel, pages: List<SettingsPlan.PhonePage>) {
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         Heading(stringResource(R.string.st_all_phone))
         for (page in pages) {
@@ -275,7 +275,7 @@ private fun SxPhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
             ListRow(
                 title = stringResource(row.title),
                 detail = stringResource(row.detail),
-                onClick = { vm.nav.push(row.route) },
+                onClick = { vm.nav.open(row.route) },
             )
         }
     }
@@ -284,7 +284,7 @@ private fun SxPhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
 // ─── About ──────────────────────────────────────────────────────────────────
 
 @Composable
-private fun SxAbout(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Unit) {
+private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val copier = rememberCopier()
@@ -293,7 +293,7 @@ private fun SxAbout(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Unit) {
     val copiedWords = stringResource(R.string.chat_copied)
     val noBrowserWords = stringResource(R.string.about_github_no_browser)
     var taps by remember { mutableIntStateOf(0) }
-    val row = AboutUpdate.of(offer, AppUpdater.state, AppUpdater.target)
+    val row = AboutUpdate.of(offer, AppUpgrader.state, AppUpgrader.target)
 
     Section(stringResource(R.string.about)) {
         Panel {
@@ -306,7 +306,7 @@ private fun SxAbout(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Unit) {
                     taps += 1
                     if (taps == SX_UNLOCK_TAPS) {
                         onUnlock()
-                        TestingTools.unlock(context)
+                        QaTools.unlock(context)
                         toast(unlockedWords)
                     }
                 },
@@ -397,21 +397,21 @@ internal fun TypingSection() {
 // ─── The sub pages ──────────────────────────────────────────────────────────
 
 @Composable
-internal fun SettingsSubPage(r: Route, vm: HubViewModel, onBack: () -> Unit) {
+internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit) {
     when (r) {
-        is Route.ServerSettings -> SxServerPage(r.server, vm, onBack)
-        Route.NotificationSettings -> SxPhonePage(r, stringResource(R.string.notifications), onBack) { SxNotifications(vm) }
-        Route.TopBarSettings -> SxPhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
-        Route.CardSwipeSettings -> SxPhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
-        Route.TypingVoiceSettings -> SxPhonePage(r, stringResource(R.string.st_typing_voice), onBack) {
+        is Screen.ServerSettings -> SxServerPage(r.server, vm, onBack)
+        Screen.NotificationSettings -> SxPhonePage(r, stringResource(R.string.notifications), onBack) { SxNotifications(vm) }
+        Screen.TopBarSettings -> SxPhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
+        Screen.CardSwipeSettings -> SxPhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
+        Screen.TypingVoiceSettings -> SxPhonePage(r, stringResource(R.string.st_typing_voice), onBack) {
             TypingSection()
             VoiceRecognitionSection()
         }
-        Route.LogSettings -> SxPhonePage(r, stringResource(R.string.st_logs), onBack) {
+        Screen.LogSettings -> SxPhonePage(r, stringResource(R.string.st_logs), onBack) {
             ListRow(
                 title = stringResource(R.string.connlog_title),
                 detail = stringResource(R.string.connlog_desc),
-                onClick = { vm.nav.push(Route.ConnectionLog) },
+                onClick = { vm.nav.open(Screen.DialLog) },
             )
             DebugLogSection()
         }
@@ -421,9 +421,9 @@ internal fun SettingsSubPage(r: Route, vm: HubViewModel, onBack: () -> Unit) {
 
 /** A page of this phone's own settings: the app's bar, then [parts] in one scrolling column. */
 @Composable
-private fun SxPhonePage(r: Route, title: String, onBack: () -> Unit, parts: @Composable ColumnScope.() -> Unit) {
+private fun SxPhonePage(r: Screen, title: String, onBack: () -> Unit, parts: @Composable ColumnScope.() -> Unit) {
     KitScreen {
-        ScreenScaffold(sourceKey = r.key, title = title, onBack = onBack) { top, source ->
+        ScreenScaffold(sourceKey = r.slot, title = title, onBack = onBack) { top, source ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top + SxTopRoom, bottom = screenBottom() + SxBottomRoom),
@@ -451,10 +451,10 @@ private fun <T> sxPolled(read: () -> T): T {
 }
 
 @Composable
-private fun SxNotifications(vm: HubViewModel) {
+private fun SxNotifications(vm: StationViewModel) {
     val context = LocalContext.current
     val ask = LocalAskNotifications.current
-    val canPost = sxPolled { Core.notifier.canPost() }
+    val canPost = sxPolled { Kernel.alerts.mayAlert() }
     val exempt = sxPolled {
         val power = context.getSystemService(PowerManager::class.java)
         power == null || power.isIgnoringBatteryOptimizations(context.packageName)
@@ -495,7 +495,7 @@ private class SxPageWork(val scope: CoroutineScope) {
 }
 
 @Composable
-private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
+private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val testing = remember { sxTestingOn(context) }
     val entry = vm.everyHub.firstOrNull { it.first.id == server }
@@ -505,7 +505,7 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
         // Forgotten: draw nothing, and leave once if this page is still the one showing.
         val back by rememberUpdatedState(onBack)
         LaunchedEffect(Unit) {
-            if (!wentBack && vm.nav.top == Route.ServerSettings(server)) {
+            if (!wentBack && vm.nav.current == Screen.ServerSettings(server)) {
                 wentBack = true
                 back()
             }
@@ -518,8 +518,8 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
     val facts = SettingsPlan.ServerFacts(
         id = h.serverId,
         link = s.state,
-        files = h.mac.browseOutsideProjects != null,
-        claude = AgentLead.claudeAvailable(h.claude),
+        files = h.computer.browseOutsideWorkspaces != null,
+        claude = EngineLead.hasClaude(h.claude),
     )
     val parts = SettingsPlan.serverParts(facts, all, testing)
     val listState = rememberLazyListState()
@@ -527,15 +527,15 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
     val work = remember(scope) { SxPageWork(scope) }
 
     val currentParts by rememberUpdatedState(parts)
-    val asked = SettingsJump.asked
+    val asked = SettingsLink.asked
     LaunchedEffect(asked) {
-        val began = SettingsJump.asked
-        val key = SettingsJump.wanted() ?: return@LaunchedEffect
+        val began = SettingsLink.asked
+        val key = SettingsLink.wanted() ?: return@LaunchedEffect
         try {
             val index = currentParts.indexOfFirst { it.key == key }
             if (index >= 0) listState.animateScrollToItem(index)
         } finally {
-            if (SettingsJump.asked == began) SettingsJump.shown()
+            if (SettingsLink.asked == began) SettingsLink.shown()
         }
     }
 
@@ -544,7 +544,7 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
             sourceKey = SX_SERVER_SOURCE,
             title = s.name,
             onBack = onBack,
-            actions = { ConnectionChip(s.state, problem = h.link.problem) },
+            actions = { ConnectionChip(s.state, problem = h.reach.issue) },
             // The chip is drawn to the bar's edge; it isn't a button with room of its own.
             endInset = 0.dp,
         ) { top, source ->
@@ -571,23 +571,23 @@ private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: Boolean) {
+private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, waiting: Boolean) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
-    val connected = h.link.state == LinkState.Connected
+    val connected = h.reach.condition == ReachState.Open
     val unknown = stringResource(R.string.unknown)
 
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         // The Connection box.
         Panel {
-            if (connected && routeWord(h.mac.via) != null) RouteRow(stringResource(R.string.mac_route), h.mac.via)
-            val address = h.mac.url ?: h.pairing.baseUrl
+            if (connected && routeWord(h.computer.over) != null) RouteRow(stringResource(R.string.mac_route), h.computer.over)
+            val address = h.computer.link ?: h.enrolment.baseUrl
             val addressKey = stringResource(R.string.mac_address)
             val daemonKey = stringResource(R.string.about_daemon)
             val claudeKey = stringResource(R.string.about_claude)
-            val claudeValue = if (!AgentLead.claudeAvailable(h.claude)) stringResource(R.string.ag_about_not_installed)
-            else h.claude?.version ?: h.mac.claudeVersion ?: unknown
+            val claudeValue = if (!EngineLead.hasClaude(h.claude)) stringResource(R.string.ag_about_not_installed)
+            else h.claude?.release ?: h.computer.claudeRelease ?: unknown
             val codex = h.codex
             val codexKey = stringResource(R.string.ag_about_codex)
             val waitingWords = stringResource(R.string.st_all_waiting)
@@ -596,31 +596,31 @@ private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: 
                 if (waiting) {
                     HText(waitingWords, style = Type.small, color = HN.inkMuted)
                 } else {
-                    fact(daemonKey, h.mac.daemonVersion ?: unknown)
+                    fact(daemonKey, h.computer.release ?: unknown)
                     fact(claudeKey, claudeValue)
                     if (codex != null) fact(codexKey, codex.version ?: unknown)
                 }
             }
-            val battery = h.mac.battery
+            val battery = h.computer.power
             if (battery != null && connected) SxBatteryRow(battery)
         }
         if (!waiting) {
-            h.mac.update?.let { AutoUpdateRow(h, it) }
+            h.computer.update?.let { AutoUpdateRow(h, it) }
             if (connected) LoginContinueRow(h)
-            h.mac.debug?.let { ServerDebugRow(h, it) }
+            h.computer.debug?.let { ServerDebugRow(h, it) }
         }
-        if (h.link.state == LinkState.Offline || h.link.state == LinkState.Reconnecting) {
-            val link = h.link
-            when (val gap = VersionGap.of(link.problem)) {
+        if (h.reach.condition == ReachState.Cut || h.reach.condition == ReachState.Reopening) {
+            val link = h.reach
+            when (val gap = VersionGap.of(link.issue)) {
                 null -> Panel {
-                    HText(linkProblemText(context.resources.strings, link), style = Type.small, color = HN.inkMuted)
-                    link.tried?.let { RouteTriedRow(it, showBase = h.mac.via == Mac.VIA_REMOTE) }
-                    Button(stringResource(R.string.retry_now), onClick = { h.retry() })
+                    HText(reachIssueText(context.resources.strings, link), style = Type.small, color = HN.inkMuted)
+                    link.attempts?.let { RouteTriedRow(it, showBase = h.computer.over == Computer.OVER_REMOTE) }
+                    Button(stringResource(R.string.retry_now), onClick = { h.tryAgain() })
                 }
                 VersionGap.ServerBehind -> VersionGapNote(gap, s.name)
                 VersionGap.AppBehind -> {
                     val offer = link.offer
-                    VersionGapNote(gap, s.name, onUpdate = offer?.let { { AppUpdater.start(context, it) } })
+                    VersionGapNote(gap, s.name, onUpdate = offer?.let { { AppUpgrader.start(context, it) } })
                 }
             }
         }
@@ -634,7 +634,7 @@ private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: 
             kind = ButtonKind.Danger,
             onClick = {
                 confirm(
-                    Confirm(title = question, body = questionBody, action = forgetWord, danger = true) {
+                    AreYouSure(heading = question, mainText = questionBody, intent = forgetWord, risky = true) {
                         vm.forget(id) { reached -> if (!reached) toast(offlineWords) }
                     },
                 )
@@ -645,11 +645,11 @@ private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: 
 
 /** The battery's state in words. */
 @Composable
-private fun sxBatteryWords(b: MacBattery): String {
-    val minutes = b.minutesLeft
+private fun sxBatteryWords(b: Power): String {
+    val minutes = b.runtimeLeft
     return when {
-        b.charging -> stringResource(R.string.mac_battery_charging)
-        b.onAC -> stringResource(R.string.mac_battery_on_power)
+        b.plugged -> stringResource(R.string.mac_battery_charging)
+        b.onMains -> stringResource(R.string.mac_battery_on_power)
         minutes != null -> {
             val time = if (minutes < 60) stringResource(R.string.dur_m, minutes)
             else stringResource(R.string.dur_hm, minutes / 60, minutes % 60)
@@ -660,14 +660,14 @@ private fun sxBatteryWords(b: MacBattery): String {
 }
 
 @Composable
-private fun SxBatteryRow(b: MacBattery) {
+private fun SxBatteryRow(b: Power) {
     val words = sxBatteryWords(b)
     val tone = when {
-        b.critical -> HN.danger
-        b.low -> HN.amber
+        b.nearlyEmpty -> HN.danger
+        b.weak -> HN.amber
         else -> HN.inkMuted
     }
-    val said = stringResource(R.string.mac_battery_said, b.percent, words)
+    val said = stringResource(R.string.mac_battery_said, b.charge, words)
     Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically,
@@ -675,36 +675,36 @@ private fun SxBatteryRow(b: MacBattery) {
         HText(stringResource(R.string.mac_battery), style = Type.small, color = HN.inkDim)
         Spacer(Modifier.weight(1f))
         when {
-            b.charging -> Bolt(HN.accent.copy(alpha = 0.7f))
-            b.onAC -> Icon(Glyph.Plug, color = HN.inkDim)
-            b.minutesLeft != null -> Icon(Glyph.Timer, color = HN.inkDim)
+            b.plugged -> Bolt(HN.accent.copy(alpha = 0.7f))
+            b.onMains -> Icon(Glyph.Plug, color = HN.inkDim)
+            b.runtimeLeft != null -> Icon(Glyph.Timer, color = HN.inkDim)
             else -> Unit
         }
         Spacer(Modifier.width(SxMarkGap))
         // Whole and wrapping: it may take more than one line on a narrow phone, never cut.
         HText(words, modifier = Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkDim)
         Spacer(Modifier.width(SxMarkGap))
-        BatteryMark(b.percent, tone)
+        BatteryMark(b.charge, tone)
         Spacer(Modifier.width(SxMarkGap))
-        HText(b.percent.toString() + SX_PERCENT, style = Type.monoSmall, color = tone, maxLines = 1)
+        HText(b.charge.toString() + SX_PERCENT, style = Type.monoSmall, color = tone, maxLines = 1)
     }
 }
 
 @Composable
-private fun SxProvidersRow(vm: HubViewModel, h: LiveHub, server: String, all: Boolean) {
-    val n = h.providers.size
+private fun SxProvidersRow(vm: StationViewModel, h: NetStation, server: String, all: Boolean) {
+    val n = h.backends.size
     ListRow(
         title = stringResource(R.string.providers),
         detail = if (h.codex != null) pluralStringResource(R.plurals.ag_settings_desc, n, n) else stringResource(R.string.providers_desc, n),
         onClick = {
             if (all) vm.visit(server)
-            vm.nav.push(Route.Providers)
+            vm.nav.open(Screen.Backends)
         },
     )
 }
 
 @Composable
-private fun SxChecklistRow(h: LiveHub, work: SxPageWork) {
+private fun SxChecklistRow(h: NetStation, work: SxPageWork) {
     val opener = LocalOpener.current
     val toast = LocalToast.current
     val title = stringResource(R.string.testing_checklist)
@@ -716,7 +716,7 @@ private fun SxChecklistRow(h: LiveHub, work: SxPageWork) {
                 work.checklistBusy.value = true
                 work.scope.launch {
                     try {
-                        h.checklist().fold(
+                        h.qaList().fold(
                             onSuccess = { opener.web(it, title) },
                             onFailure = { toast(it.message.orEmpty()) },
                         )
@@ -730,10 +730,10 @@ private fun SxChecklistRow(h: LiveHub, work: SxPageWork) {
 }
 
 @Composable
-private fun SxFiles(h: LiveHub, work: SxPageWork) {
+private fun SxFiles(h: NetStation, work: SxPageWork) {
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
-    val on = h.mac.browseOutsideProjects == true
+    val on = h.computer.browseOutsideWorkspaces == true
     var open by rememberSaveable { mutableStateOf(false) }
     val checkTitle = stringResource(R.string.st_browse_check_title)
     val checkSub = stringResource(R.string.st_browse_check_sub)
@@ -743,7 +743,7 @@ private fun SxFiles(h: LiveHub, work: SxPageWork) {
         work.browseBusy.value = true
         work.scope.launch {
             try {
-                h.setBrowseOutsideProjects(value).onFailure { toast(it.message.orEmpty()) }
+                h.allowBeyondWorkspaces(value).onFailure { toast(it.message.orEmpty()) }
             } finally {
                 work.browseBusy.value = false
             }
@@ -756,7 +756,7 @@ private fun SxFiles(h: LiveHub, work: SxPageWork) {
             checked = on,
             onChange = { want ->
                 if (!work.browseBusy.value) {
-                    if (want) confirm(Confirm(checkTitle, checkSub, checkAction, danger = true) { set(true) }) else set(false)
+                    if (want) confirm(AreYouSure(checkTitle, checkSub, checkAction, risky = true) { set(true) }) else set(false)
                 }
             },
             detail = stringResource(R.string.st_browse_desc),

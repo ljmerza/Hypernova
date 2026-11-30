@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import com.prudnikweb.hypernova.data.AboutUpdate
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import android.content.Context
@@ -65,8 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateState
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.ui.components.screenSides
 import androidx.compose.ui.res.stringResource
 
@@ -88,30 +88,30 @@ private const val UpdUiTrackAlpha = 0.16f
 
 /** The sentence for why an update stopped. */
 @Composable
-fun updateFailureText(f: UpdateFailure): String = stringResource(
+fun updateFailureText(f: UpgradeTrouble): String = stringResource(
     when (f) {
-        UpdateFailure.Network -> R.string.update_fail_network
-        UpdateFailure.Missing -> R.string.update_fail_missing
-        UpdateFailure.Damaged -> R.string.update_fail_damaged
-        UpdateFailure.OtherApp -> R.string.update_fail_other_app
-        UpdateFailure.NotNewer -> R.string.update_fail_not_newer
-        UpdateFailure.Storage -> R.string.update_fail_storage
-        UpdateFailure.OtherKey -> R.string.update_fail_other_key
-        UpdateFailure.Blocked -> R.string.update_fail_blocked
-        UpdateFailure.Install -> R.string.update_fail_install
+        UpgradeTrouble.Offline -> R.string.update_fail_network
+        UpgradeTrouble.Absent -> R.string.update_fail_missing
+        UpgradeTrouble.Corrupt -> R.string.update_fail_damaged
+        UpgradeTrouble.ForeignApp -> R.string.update_fail_other_app
+        UpgradeTrouble.NotLater -> R.string.update_fail_not_newer
+        UpgradeTrouble.NoRoom -> R.string.update_fail_storage
+        UpgradeTrouble.ForeignKey -> R.string.update_fail_other_key
+        UpgradeTrouble.Forbidden -> R.string.update_fail_blocked
+        UpgradeTrouble.SetupBroke -> R.string.update_fail_install
     },
 )
 
 /** The banner's step line, or null while idle. */
 @Composable
-private fun updUiStepLine(s: UpdateState): String? = when (s) {
-    UpdateState.Idle -> null
-    is UpdateState.Downloading -> stringResource(R.string.update_downloading)
-    is UpdateState.Checking -> stringResource(R.string.update_checking)
-    is UpdateState.NeedsPermission -> stringResource(R.string.update_permission)
-    is UpdateState.Confirming ->
-        stringResource(if (s.shown) R.string.update_confirming else R.string.update_ready)
-    is UpdateState.Failed -> updateFailureText(s.failure)
+private fun updUiStepLine(s: UpgradeState): String? = when (s) {
+    UpgradeState.Quiet -> null
+    is UpgradeState.Fetching -> stringResource(R.string.update_downloading)
+    is UpgradeState.Verifying -> stringResource(R.string.update_checking)
+    is UpgradeState.AwaitingLeave -> stringResource(R.string.update_permission)
+    is UpgradeState.AskingOwner ->
+        stringResource(if (s.onScreen) R.string.update_confirming else R.string.update_ready)
+    is UpgradeState.Broke -> updateFailureText(s.trouble)
 }
 
 /**
@@ -151,36 +151,36 @@ private fun Modifier.updUiHeardProgress(value: Float): Modifier = semantics {
 /** The kinds of step a swipe puts away; a step's fields (progress, failure) don't change its kind. */
 private enum class UpdUiStepKind { Idle, Downloading, Checking, NeedsPermission, Confirming, Failed }
 
-private val UpdateState.updUiKind: UpdUiStepKind
+private val UpgradeState.updUiKind: UpdUiStepKind
     get() = when (this) {
-        UpdateState.Idle -> UpdUiStepKind.Idle
-        is UpdateState.Downloading -> UpdUiStepKind.Downloading
-        is UpdateState.Checking -> UpdUiStepKind.Checking
-        is UpdateState.NeedsPermission -> UpdUiStepKind.NeedsPermission
-        is UpdateState.Confirming -> UpdUiStepKind.Confirming
-        is UpdateState.Failed -> UpdUiStepKind.Failed
+        UpgradeState.Quiet -> UpdUiStepKind.Idle
+        is UpgradeState.Fetching -> UpdUiStepKind.Downloading
+        is UpgradeState.Verifying -> UpdUiStepKind.Checking
+        is UpgradeState.AwaitingLeave -> UpdUiStepKind.NeedsPermission
+        is UpgradeState.AskingOwner -> UpdUiStepKind.Confirming
+        is UpgradeState.Broke -> UpdUiStepKind.Failed
     }
 
 /** What the banner last showed, so it keeps showing it while it goes. Plain fields: only read while composing. */
 private class UpdUiBannerMemory {
-    var state: UpdateState? = null
-    var target: AppUpdate? = null
+    var state: UpgradeState? = null
+    var target: AppOffer? = null
 }
 
 /** The update's banner at the top centre of the screen it fills, while an update is under way and not put away. */
 @Composable
 fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
-    val state = AppUpdater.state
-    val target = AppUpdater.target
+    val state = AppUpgrader.state
+    val target = AppUpgrader.target
     val kind = state.updUiKind
     // Put away for this kind only: the next kind of state starts with a fresh flag.
     var putAway by remember(kind) { mutableStateOf(false) }
     val memory = remember { UpdUiBannerMemory() }
-    if (state !is UpdateState.Idle) memory.state = state
+    if (state !is UpgradeState.Quiet) memory.state = state
     if (target != null) memory.target = target
     val shownState = memory.state
     val shownTarget = memory.target
-    val visible = state !is UpdateState.Idle && target != null && !covered && !putAway
+    val visible = state !is UpgradeState.Quiet && target != null && !covered && !putAway
 
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -200,9 +200,9 @@ fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun UpdUiBannerBox(state: UpdateState, target: AppUpdate, onPutAway: (UpdUiStepKind) -> Unit) {
+private fun UpdUiBannerBox(state: UpgradeState, target: AppOffer, onPutAway: (UpdUiStepKind) -> Unit) {
     val context = LocalContext.current
-    val color = if (state is UpdateState.Failed) HN.amber else HN.accent
+    val color = if (state is UpgradeState.Broke) HN.amber else HN.accent
     val threshold = with(LocalDensity.current) { UpdUiPutAwayDistance.toPx() }
     val putAway by rememberUpdatedState(onPutAway)
     val current by rememberUpdatedState(state)
@@ -223,7 +223,7 @@ private fun UpdUiBannerBox(state: UpdateState, target: AppUpdate, onPutAway: (Up
                     if (-lift >= threshold) {
                         val step = current
                         putAway(step.updUiKind)
-                        if (step is UpdateState.Failed) AppUpdater.dismiss(context)
+                        if (step is UpgradeState.Broke) AppUpgrader.dismiss(context)
                     }
                     animate(lift, 0f, animationSpec = spring()) { v, _ -> lift = v }
                 },
@@ -237,7 +237,7 @@ private fun UpdUiBannerBox(state: UpdateState, target: AppUpdate, onPutAway: (Up
 }
 
 @Composable
-private fun UpdUiBannerInside(state: UpdateState, target: AppUpdate, color: Color, context: Context) {
+private fun UpdUiBannerInside(state: UpgradeState, target: AppOffer, color: Color, context: Context) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
@@ -248,13 +248,13 @@ private fun UpdUiBannerInside(state: UpdateState, target: AppUpdate, color: Colo
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HText(
-                        stringResource(if (state is UpdateState.Failed) R.string.update_failed else R.string.update_title),
+                        stringResource(if (state is UpgradeState.Broke) R.string.update_failed else R.string.update_title),
                         style = Type.label,
                         color = color,
                         overflow = TextOverflow.Visible,
                     )
-                    if (target.versionName.isNotBlank()) {
-                        HText(target.versionName, style = Type.monoSmall, color = HN.inkDim, overflow = TextOverflow.Visible)
+                    if (target.release.isNotBlank()) {
+                        HText(target.release, style = Type.monoSmall, color = HN.inkDim, overflow = TextOverflow.Visible)
                     }
                 }
                 // Whole, as many lines as it takes: no line limit, nothing cut.
@@ -265,8 +265,8 @@ private fun UpdUiBannerInside(state: UpdateState, target: AppUpdate, color: Colo
             UpdUiBannerEnd(state, target, context)
         }
         when (state) {
-            is UpdateState.Downloading -> UpdUiBannerBar(state.fraction, state.fraction ?: 0f)
-            is UpdateState.Checking -> UpdUiBannerBar(1f, 1f)
+            is UpgradeState.Fetching -> UpdUiBannerBar(state.share, state.share ?: 0f)
+            is UpgradeState.Verifying -> UpdUiBannerBar(1f, 1f)
             else -> {}
         }
     }
@@ -279,18 +279,18 @@ private fun UpdUiBannerBar(fraction: Float?, heard: Float) {
 }
 
 @Composable
-private fun UpdUiBannerEnd(state: UpdateState, target: AppUpdate, context: Context) {
+private fun UpdUiBannerEnd(state: UpgradeState, target: AppOffer, context: Context) {
     when (state) {
-        is UpdateState.Downloading -> state.fraction?.let {
+        is UpgradeState.Fetching -> state.share?.let {
             HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
         }
-        is UpdateState.NeedsPermission ->
-            Button(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main)
-        is UpdateState.Confirming ->
-            Button(stringResource(R.string.update_install), { AppUpdater.start(context, target) }, kind = ButtonKind.Main)
-        is UpdateState.Failed ->
-            Button(stringResource(R.string.try_again), { AppUpdater.start(context, target) })
-        is UpdateState.Checking, UpdateState.Idle -> {}
+        is UpgradeState.AwaitingLeave ->
+            Button(stringResource(R.string.update_allow), { AppUpgrader.allowInstalls(context) }, kind = ButtonKind.Main)
+        is UpgradeState.AskingOwner ->
+            Button(stringResource(R.string.update_install), { AppUpgrader.start(context, target) }, kind = ButtonKind.Main)
+        is UpgradeState.Broke ->
+            Button(stringResource(R.string.try_again), { AppUpgrader.start(context, target) })
+        is UpgradeState.Verifying, UpgradeState.Quiet -> {}
     }
 }
 
@@ -302,7 +302,7 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val failed = row.step == AboutUpdate.Step.Failed
     val color = if (failed) HN.amber else HN.accent
-    val name = row.versionName ?: stringResource(R.string.about_update_build, row.update.versionCode)
+    val name = row.versionName ?: stringResource(R.string.about_update_build, row.update.build)
     val line: String? = when (row.step) {
         AboutUpdate.Step.Offered -> null
         AboutUpdate.Step.NeedsPermission -> stringResource(R.string.update_permission)
@@ -332,16 +332,16 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
             }
             when (row.action) {
                 AboutUpdate.Action.Update -> Button(
-                    stringResource(R.string.about_update_button), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main,
+                    stringResource(R.string.about_update_button), { AppUpgrader.start(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Allow -> Button(
-                    stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main,
+                    stringResource(R.string.update_allow), { AppUpgrader.allowInstalls(context) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Install -> Button(
-                    stringResource(R.string.update_install), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main,
+                    stringResource(R.string.update_install), { AppUpgrader.start(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.TryAgain -> Button(
-                    stringResource(R.string.try_again), { AppUpdater.start(context, row.update) },
+                    stringResource(R.string.try_again), { AppUpgrader.start(context, row.update) },
                 )
                 null -> if (row.step == AboutUpdate.Step.Downloading) row.fraction?.let {
                     HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
