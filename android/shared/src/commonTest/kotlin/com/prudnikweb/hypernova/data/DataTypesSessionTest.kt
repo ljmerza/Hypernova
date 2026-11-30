@@ -9,48 +9,48 @@ import org.junit.Test
 
 class DataTypesSessionTest {
 
-    private fun s(state: SessionState = SessionState.Idle, updatedAt: Long = 1000L) =
-        Session("h", "id", "n", "p", state, "m", "mode", "act", updatedAt)
+    private fun s(state: ChatState = ChatState.Resting, updatedAt: Long = 1000L) =
+        Chat("h", "id", "n", "p", state, "m", "mode", "act", updatedAt)
 
-    private fun provider(id: String, status: ProviderStatus? = null, builtIn: Boolean = false, hasKey: Boolean = true, kind: String = "api") =
-        Provider(id, id, kind, null, hasKey, ProviderModels(), builtIn, status)
+    private fun provider(id: String, status: BackendStatus? = null, builtIn: Boolean = false, hasKey: Boolean = true, kind: String = "api") =
+        BackendInfo(id, id, kind, null, hasKey, BackendLlms(), builtIn, status)
 
-    private val trouble = ProviderStatus(ProviderStatus.DOWN, "down", null)
-    private fun resume(state: String) = Resume(state, null, false, false, false, null)
+    private val trouble = BackendStatus(BackendStatus.UNREACHABLE_NOW, "down", null)
+    private fun resume(state: String) = PickUp(state, null, false, false, false, null)
 
-    // ── Phase.of and defaults ──
+    // ── ChatStage.from and defaults ──
 
     @Test fun phaseOfEveryState() {
-        assertEquals(Phase.Working, Phase.of(SessionState.Working))
-        assertEquals(Phase.NeedsYou, Phase.of(SessionState.NeedsYou))
-        assertEquals(Phase.Idle, Phase.of(SessionState.Idle))
+        assertEquals(ChatStage.Busy, ChatStage.from(ChatState.Busy))
+        assertEquals(ChatStage.YourTurn, ChatStage.from(ChatState.YourTurn))
+        assertEquals(ChatStage.Resting, ChatStage.from(ChatState.Resting))
     }
 
     @Test fun defaultPhaseFollowsState() {
-        for (st in SessionState.entries) assertEquals(Phase.of(st), s(st).phase)
+        for (st in ChatState.entries) assertEquals(ChatStage.from(st), s(st).stage)
     }
 
     @Test fun sessionDefaults() {
-        val x = Session("h", "i", "n", "p", SessionState.Working, "m", "md", "a", 7L)
-        assertEquals("h", x.hex); assertEquals("i", x.id); assertEquals("n", x.name); assertEquals("p", x.project)
-        assertEquals(SessionState.Working, x.state); assertEquals("m", x.model); assertEquals("md", x.mode)
-        assertEquals("a", x.activity); assertEquals(7L, x.updatedAt)
-        assertFalse(x.isNew)
-        assertEquals(Phase.Working, x.phase)
-        assertNull(x.cwd); assertNull(x.origin)
-        assertFalse(x.stoppedForAway)
-        assertEquals(0, x.queued)
-        assertNull(x.providerId); assertNull(x.contextPct); assertNull(x.costUsd); assertNull(x.term); assertNull(x.menu)
+        val x = Chat("h", "i", "n", "p", ChatState.Busy, "m", "md", "a", 7L)
+        assertEquals("h", x.tag); assertEquals("i", x.ref); assertEquals("n", x.name); assertEquals("p", x.workspace)
+        assertEquals(ChatState.Busy, x.condition); assertEquals("m", x.llm); assertEquals("md", x.permissionLevel)
+        assertEquals("a", x.busyWith); assertEquals(7L, x.touchedTime)
+        assertFalse(x.fresh)
+        assertEquals(ChatStage.Busy, x.stage)
+        assertNull(x.workFolder); assertNull(x.startedIn)
+        assertFalse(x.pausedAway)
+        assertEquals(0, x.waitingCount)
+        assertNull(x.backendRef); assertNull(x.contextUsedPercent); assertNull(x.dollars); assertNull(x.tty); assertNull(x.dialog)
         assertFalse(x.loginScreen)
-        assertEquals(0L, x.createdAt)
-        assertEquals(0, x.agentsRunning); assertEquals(0, x.shellsRunning); assertEquals(0, x.monitorsRunning)
-        assertNull(x.blocked)
-        assertTrue(x.bypassAvailable)
-        assertNull(x.endedBy)
-        assertTrue(x.browsable)
-        assertFalse(x.outsideProjects)
-        assertEquals(AgentKind.CLAUDE, x.agent)
-        assertNull(x.switchedFrom); assertNull(x.switchedTo); assertNull(x.agentJob); assertNull(x.agentRunning)
+        assertEquals(0L, x.madeTime)
+        assertEquals(0, x.busyWorkerCount); assertEquals(0, x.shellsRunning); assertEquals(0, x.monitorsRunning)
+        assertNull(x.heldUp)
+        assertTrue(x.canSkipAsking)
+        assertNull(x.closedBy)
+        assertTrue(x.canOpenFolder)
+        assertFalse(x.beyondWorkspaces)
+        assertEquals(EngineKind.CLAUDE, x.engine)
+        assertNull(x.movedFrom); assertNull(x.movedTo); assertNull(x.agentJob); assertNull(x.agentRunning)
         assertFalse(x.removeLeavesOpen)
         assertNull(x.agentOutdated)
         assertFalse(x.died)
@@ -68,22 +68,22 @@ class DataTypesSessionTest {
     }
 
     @Test fun constants() {
-        assertEquals("computer_restart", MAC_RESTART)
-        assertEquals("cap_hit", Blocked.LIMIT)
-        assertEquals("llm_capped", Blocked.MODEL)
-        assertEquals("credit_out", Blocked.NO_CREDIT)
-        assertEquals("signed_out", Blocked.LOGGED_OUT)
-        assertEquals("plan_absent", Blocked.NO_SUBSCRIPTION)
-        assertEquals("paused_now", Blocked.ON_HOLD)
-        assertEquals("backend", Blocked.PROVIDER)
-        assertEquals("signed_in", Blocked.SIGNED_IN)
+        assertEquals("computer_restart", COMPUTER_RESTART)
+        assertEquals("cap_hit", HoldUp.CAP)
+        assertEquals("llm_capped", HoldUp.LLM)
+        assertEquals("credit_out", HoldUp.CREDIT_OUT)
+        assertEquals("signed_out", HoldUp.SIGNED_OUT)
+        assertEquals("plan_absent", HoldUp.PLAN_ABSENT)
+        assertEquals("paused_now", HoldUp.PAUSED_NOW)
+        assertEquals("backend", HoldUp.BACKEND)
+        assertEquals("signed_in", HoldUp.SIGNED_IN)
     }
 
     @Test fun sessionEnumOrder() {
-        assertEquals(listOf(SessionState.Working, SessionState.NeedsYou, SessionState.Idle), SessionState.entries)
+        assertEquals(listOf(ChatState.Busy, ChatState.YourTurn, ChatState.Resting), ChatState.entries)
         assertEquals(
-            listOf(Phase.Starting, Phase.Working, Phase.NeedsYou, Phase.Idle, Phase.Error, Phase.Ended, Phase.Unknown),
-            Phase.entries,
+            listOf(ChatStage.Launching, ChatStage.Busy, ChatStage.YourTurn, ChatStage.Resting, ChatStage.Broke, ChatStage.Over, ChatStage.Unclear),
+            ChatStage.entries,
         )
     }
 
@@ -91,208 +91,208 @@ class DataTypesSessionTest {
 
     @Test fun codex() {
         assertFalse(s().codex)
-        assertTrue(s().copy(agent = AgentKind.CODEX).codex)
-        assertFalse(s().copy(agent = "Codex").codex)
+        assertTrue(s().copy(engine = EngineKind.CODEX).codex)
+        assertFalse(s().copy(engine = "Codex").codex)
     }
 
     @Test fun cutByRestart() {
-        assertTrue(s().copy(phase = Phase.Ended, endedBy = MAC_RESTART).cutByRestart)
-        assertFalse(s().copy(phase = Phase.Ended, endedBy = "user").cutByRestart)
-        assertFalse(s().copy(phase = Phase.Ended).cutByRestart)
-        assertFalse(s().copy(phase = Phase.Idle, endedBy = MAC_RESTART).cutByRestart)
+        assertTrue(s().copy(stage = ChatStage.Over, closedBy = COMPUTER_RESTART).endedByRestart)
+        assertFalse(s().copy(stage = ChatStage.Over, closedBy = "user").endedByRestart)
+        assertFalse(s().copy(stage = ChatStage.Over).endedByRestart)
+        assertFalse(s().copy(stage = ChatStage.Resting, closedBy = COMPUTER_RESTART).endedByRestart)
     }
 
     @Test fun oldWireWordsNoLongerCount() {
         // Protocol 2 (Change 4): the old words are read as unknown ones.
-        val oldRestart = s().copy(phase = Phase.Ended, endedBy = "mac_restart")
-        assertFalse(oldRestart.cutByRestart)
+        val oldRestart = s().copy(stage = ChatStage.Over, closedBy = "mac_restart")
+        assertFalse(oldRestart.endedByRestart)
         assertFalse(oldRestart.onHome)
         assertTrue(oldRestart.inHistory)
-        assertTrue(s().copy(phase = Phase.Ended, endedBy = "computer_restart").cutByRestart)
-        val oldOk = Account(state = "ok")
-        assertFalse(oldOk.ok)
-        assertTrue(Account(state = "fine").ok)
-        assertFalse(oldOk.needsYou)
-        assertFalse(oldOk.eclipsed)
+        assertTrue(s().copy(stage = ChatStage.Over, closedBy = "computer_restart").endedByRestart)
+        val oldOk = Identity(condition = "ok")
+        assertFalse(oldOk.success)
+        assertTrue(Identity(condition = "fine").success)
+        assertFalse(oldOk.yourMove)
+        assertFalse(oldOk.shutOut)
     }
 
     @Test fun modelLimitBlockInNewWord() {
         // Change 5: a model's own limit is the block kind "llm_capped"; "model" is now an unknown kind.
-        val capped = Blocked("llm_capped", "")
-        assertFalse(capped.needsYou)
+        val capped = HoldUp("llm_capped", "")
+        assertFalse(capped.yourMove)
         // Held until its reset, whatever the account.
-        val open = s().copy(blocked = capped)
-        assertSame(capped, open.activeBlock(bad, emptyList(), 100L))
-        val later = Blocked("llm_capped", "", resetsAt = 101L)
-        assertSame(later, s().copy(blocked = later).activeBlock(Account.Ok, emptyList(), 100L))
-        val reset = Blocked("llm_capped", "", resetsAt = 100L)
-        assertNull(s().copy(blocked = reset).activeBlock(bad, emptyList(), 100L))
-        // The old word: the owner's to fix, follows the account, resetsAt ignored.
-        val old = Blocked("model", "", resetsAt = 1L)
-        assertTrue(old.needsYou)
-        assertSame(old, s().copy(blocked = old).activeBlock(bad, emptyList(), 100L))
-        assertNull(s().copy(blocked = Blocked("model", "")).activeBlock(Account.Ok, emptyList(), 100L))
+        val open = s().copy(heldUp = capped)
+        assertSame(capped, open.stopNow(bad, emptyList(), 100L))
+        val later = HoldUp("llm_capped", "", refillTime = 101L)
+        assertSame(later, s().copy(heldUp = later).stopNow(Identity.Fine, emptyList(), 100L))
+        val reset = HoldUp("llm_capped", "", refillTime = 100L)
+        assertNull(s().copy(heldUp = reset).stopNow(bad, emptyList(), 100L))
+        // The old word: the owner's to fix, follows the account, refillTime ignored.
+        val old = HoldUp("model", "", refillTime = 1L)
+        assertTrue(old.yourMove)
+        assertSame(old, s().copy(heldUp = old).stopNow(bad, emptyList(), 100L))
+        assertNull(s().copy(heldUp = HoldUp("model", "")).stopNow(Identity.Fine, emptyList(), 100L))
     }
 
     @Test fun goesOn() {
         assertFalse(s().goesOn)
-        assertTrue(s().copy(agentsRunning = 1).goesOn)
+        assertTrue(s().copy(busyWorkerCount = 1).goesOn)
         assertTrue(s().copy(monitorsRunning = 1).goesOn)
         assertFalse(s().copy(shellsRunning = 3).goesOn)
     }
 
     @Test fun busy() {
-        assertTrue(s(SessionState.Working).busy)
-        assertFalse(s(SessionState.Idle).busy)
-        assertTrue(s(SessionState.Idle).copy(agentsRunning = 1).busy)
-        assertTrue(s(SessionState.Idle).copy(monitorsRunning = 1).busy)
-        assertFalse(s(SessionState.Idle).copy(shellsRunning = 1).busy)
+        assertTrue(s(ChatState.Busy).occupied)
+        assertFalse(s(ChatState.Resting).occupied)
+        assertTrue(s(ChatState.Resting).copy(busyWorkerCount = 1).occupied)
+        assertTrue(s(ChatState.Resting).copy(monitorsRunning = 1).occupied)
+        assertFalse(s(ChatState.Resting).copy(shellsRunning = 1).occupied)
         // Needing the owner always wins.
-        assertFalse(s(SessionState.NeedsYou).copy(agentsRunning = 2).busy)
+        assertFalse(s(ChatState.YourTurn).copy(busyWorkerCount = 2).occupied)
         // Ended never busy.
-        assertFalse(s(SessionState.Working).copy(phase = Phase.Ended).busy)
-        assertFalse(s(SessionState.Idle).copy(phase = Phase.Ended, agentsRunning = 1).busy)
+        assertFalse(s(ChatState.Busy).copy(stage = ChatStage.Over).occupied)
+        assertFalse(s(ChatState.Resting).copy(stage = ChatStage.Over, busyWorkerCount = 1).occupied)
     }
 
     @Test fun busyWhileStartingAndNeverOverAnAsk() {
         // A session whose first turn is still being set up already counts as at work.
-        assertTrue(s(SessionState.Working).copy(phase = Phase.Starting).busy)
+        assertTrue(s(ChatState.Busy).copy(stage = ChatStage.Launching).occupied)
         // A waiting Monitor and a plain shell together still lose to a question for the owner.
-        assertFalse(s(SessionState.NeedsYou).copy(monitorsRunning = 1, shellsRunning = 1).busy)
+        assertFalse(s(ChatState.YourTurn).copy(monitorsRunning = 1, shellsRunning = 1).occupied)
     }
 
     @Test fun plainShells() {
         assertEquals(2, s().copy(shellsRunning = 3, monitorsRunning = 1).plainShells)
         assertEquals(0, s().copy(shellsRunning = 1, monitorsRunning = 3).plainShells)
-        assertEquals(0, s().copy(shellsRunning = 3, phase = Phase.Ended).plainShells)
+        assertEquals(0, s().copy(shellsRunning = 3, stage = ChatStage.Over).plainShells)
         assertEquals(0, s().copy(shellsRunning = Int.MIN_VALUE, monitorsRunning = 1).plainShells)
         assertEquals(Int.MAX_VALUE, s().copy(shellsRunning = Int.MAX_VALUE, monitorsRunning = -1).plainShells)
     }
 
     @Test fun diedLine() {
-        assertTrue(s(SessionState.Idle).copy(died = true).diedLine)
-        assertFalse(s(SessionState.Idle).diedLine)
-        assertFalse(s(SessionState.Idle).copy(died = true, phase = Phase.Ended).diedLine)
-        assertFalse(s(SessionState.NeedsYou).copy(died = true).diedLine)
-        assertFalse(s(SessionState.Working).copy(died = true).diedLine)
-        assertFalse(s(SessionState.Idle).copy(died = true, agentsRunning = 1).diedLine)
-        assertTrue(s(SessionState.Idle).copy(died = true, phase = Phase.Error).diedLine)
+        assertTrue(s(ChatState.Resting).copy(died = true).diedLine)
+        assertFalse(s(ChatState.Resting).diedLine)
+        assertFalse(s(ChatState.Resting).copy(died = true, stage = ChatStage.Over).diedLine)
+        assertFalse(s(ChatState.YourTurn).copy(died = true).diedLine)
+        assertFalse(s(ChatState.Busy).copy(died = true).diedLine)
+        assertFalse(s(ChatState.Resting).copy(died = true, busyWorkerCount = 1).diedLine)
+        assertTrue(s(ChatState.Resting).copy(died = true, stage = ChatStage.Broke).diedLine)
     }
 
     @Test fun lengthMin() {
-        assertEquals(2.5f, s(updatedAt = 1_150_000L).copy(createdAt = 1_000_000L).lengthMin, 0f)
-        assertEquals(1f / 60_000f, s(updatedAt = 1_000_001L).copy(createdAt = 1_000_000L).lengthMin, 1e-9f)
-        assertEquals(0f, s(updatedAt = 1_150_000L).copy(createdAt = 0L).lengthMin, 0f)
-        assertEquals(0f, s(updatedAt = 1_150_000L).copy(createdAt = -5L).lengthMin, 0f)
-        assertEquals(0f, s(updatedAt = 900_000L).copy(createdAt = 1_000_000L).lengthMin, 0f)
-        assertEquals(0f, s(updatedAt = 1_000_000L).copy(createdAt = 1_000_000L).lengthMin, 0f)
-        assertTrue(s(updatedAt = Long.MAX_VALUE).copy(createdAt = 1L).lengthMin > 0f)
+        assertEquals(2.5f, s(updatedAt = 1_150_000L).copy(madeTime = 1_000_000L).minutesLong, 0f)
+        assertEquals(1f / 60_000f, s(updatedAt = 1_000_001L).copy(madeTime = 1_000_000L).minutesLong, 1e-9f)
+        assertEquals(0f, s(updatedAt = 1_150_000L).copy(madeTime = 0L).minutesLong, 0f)
+        assertEquals(0f, s(updatedAt = 1_150_000L).copy(madeTime = -5L).minutesLong, 0f)
+        assertEquals(0f, s(updatedAt = 900_000L).copy(madeTime = 1_000_000L).minutesLong, 0f)
+        assertEquals(0f, s(updatedAt = 1_000_000L).copy(madeTime = 1_000_000L).minutesLong, 0f)
+        assertTrue(s(updatedAt = Long.MAX_VALUE).copy(madeTime = 1L).minutesLong > 0f)
     }
 
     @Test fun onHomeAndInHistory() {
         val alive = s()
         assertTrue(alive.onHome); assertFalse(alive.inHistory)
-        val ended = s().copy(phase = Phase.Ended)
+        val ended = s().copy(stage = ChatStage.Over)
         assertFalse(ended.onHome); assertTrue(ended.inHistory)
-        val cut = s().copy(phase = Phase.Ended, endedBy = MAC_RESTART)
+        val cut = s().copy(stage = ChatStage.Over, closedBy = COMPUTER_RESTART)
         assertTrue(cut.onHome); assertFalse(cut.inHistory)
-        val switchedAlive = s().copy(switchedTo = "other")
+        val switchedAlive = s().copy(movedTo = "other")
         assertFalse(switchedAlive.onHome); assertFalse(switchedAlive.inHistory)
-        val switchedEnded = s().copy(phase = Phase.Ended, switchedTo = "other")
+        val switchedEnded = s().copy(stage = ChatStage.Over, movedTo = "other")
         assertFalse(switchedEnded.onHome); assertTrue(switchedEnded.inHistory)
-        val switchedCut = s().copy(phase = Phase.Ended, endedBy = MAC_RESTART, switchedTo = "o")
+        val switchedCut = s().copy(stage = ChatStage.Over, closedBy = COMPUTER_RESTART, movedTo = "o")
         assertFalse(switchedCut.onHome); assertFalse(switchedCut.inHistory)
-        // phase, not state
-        val idleStateEndedPhase = s(SessionState.Working).copy(phase = Phase.Ended)
+        // stage, not condition
+        val idleStateEndedPhase = s(ChatState.Busy).copy(stage = ChatStage.Over)
         assertFalse(idleStateEndedPhase.onHome); assertTrue(idleStateEndedPhase.inHistory)
     }
 
-    // ── Blocked.needsYou ──
+    // ── HoldUp.yourMove ──
 
     @Test fun blockedNeedsYou() {
-        for (k in listOf(Blocked.LIMIT, Blocked.MODEL, Blocked.SIGNED_IN)) assertFalse(k, Blocked(k, "").needsYou)
-        for (k in listOf(Blocked.NO_CREDIT, Blocked.LOGGED_OUT, Blocked.NO_SUBSCRIPTION, Blocked.ON_HOLD, Blocked.PROVIDER, "mystery"))
-            assertTrue(k, Blocked(k, "").needsYou)
+        for (k in listOf(HoldUp.CAP, HoldUp.LLM, HoldUp.SIGNED_IN)) assertFalse(k, HoldUp(k, "").yourMove)
+        for (k in listOf(HoldUp.CREDIT_OUT, HoldUp.SIGNED_OUT, HoldUp.PLAN_ABSENT, HoldUp.PAUSED_NOW, HoldUp.BACKEND, "mystery"))
+            assertTrue(k, HoldUp(k, "").yourMove)
     }
 
     @Test fun blockedDefaults() {
-        val b = Blocked("k", "t")
-        assertNull(b.resetsAt); assertNull(b.autoResumeAt); assertNull(b.resume)
+        val b = HoldUp("k", "t")
+        assertNull(b.refillTime); assertNull(b.wakeTime); assertNull(b.pickUp)
     }
 
-    // ── activeBlock, step by step ──
+    // ── stopNow, step by step ──
 
-    private val bad = Account(state = Account.LOGGED_OUT)
+    private val bad = Identity(condition = Identity.SIGNED_OUT)
 
     @Test fun step1NoBlock() {
-        assertNull(s().activeBlock(bad, emptyList(), 0L))
+        assertNull(s().stopNow(bad, emptyList(), 0L))
     }
 
     @Test fun step2EndedWinsOverArmedResume() {
-        val b = Blocked(Blocked.LIMIT, "", resume = resume(Resume.ARMED))
-        assertNull(s().copy(blocked = b, phase = Phase.Ended).activeBlock(bad, emptyList(), 0L))
+        val b = HoldUp(HoldUp.CAP, "", pickUp = resume(PickUp.SCHEDULED))
+        assertNull(s().copy(heldUp = b, stage = ChatStage.Over).stopNow(bad, emptyList(), 0L))
     }
 
     @Test fun step3WorkingOrWaitingIgnoresBlock() {
-        val b = Blocked(Blocked.LOGGED_OUT, "", resume = resume(Resume.READY))
-        assertNull(s(SessionState.Working).copy(blocked = b).activeBlock(bad, emptyList(), 0L))
-        assertNull(s(SessionState.NeedsYou).copy(blocked = b).activeBlock(bad, emptyList(), 0L))
-        // Phase Error lets a non-idle state through.
-        assertSame(b, s(SessionState.Working).copy(blocked = b, phase = Phase.Error).activeBlock(bad, emptyList(), 0L))
-        // Idle state with a Starting phase still counts.
-        assertSame(b, s(SessionState.Idle).copy(blocked = b, phase = Phase.Starting).activeBlock(bad, emptyList(), 0L))
+        val b = HoldUp(HoldUp.SIGNED_OUT, "", pickUp = resume(PickUp.DUE))
+        assertNull(s(ChatState.Busy).copy(heldUp = b).stopNow(bad, emptyList(), 0L))
+        assertNull(s(ChatState.YourTurn).copy(heldUp = b).stopNow(bad, emptyList(), 0L))
+        // Stage Broke lets a non-idle state through.
+        assertSame(b, s(ChatState.Busy).copy(heldUp = b, stage = ChatStage.Broke).stopNow(bad, emptyList(), 0L))
+        // Resting condition with a Launching stage still counts.
+        assertSame(b, s(ChatState.Resting).copy(heldUp = b, stage = ChatStage.Launching).stopNow(bad, emptyList(), 0L))
     }
 
     @Test fun step4ResumeArmedOrReadyKeepsBlockWhateverKind() {
         // Kind limit, already reset: step 5 would say null.
-        val armed = Blocked(Blocked.LIMIT, "", resetsAt = 10L, resume = resume(Resume.ARMED))
-        assertSame(armed, s().copy(blocked = armed).activeBlock(Account.Ok, emptyList(), 100L))
-        val ready = Blocked(Blocked.NO_CREDIT, "", resume = resume(Resume.READY))
-        assertSame(ready, s().copy(blocked = ready).activeBlock(Account.Ok, emptyList(), 100L))
+        val armed = HoldUp(HoldUp.CAP, "", refillTime = 10L, pickUp = resume(PickUp.SCHEDULED))
+        assertSame(armed, s().copy(heldUp = armed).stopNow(Identity.Fine, emptyList(), 100L))
+        val ready = HoldUp(HoldUp.CREDIT_OUT, "", pickUp = resume(PickUp.DUE))
+        assertSame(ready, s().copy(heldUp = ready).stopNow(Identity.Fine, emptyList(), 100L))
         // Off doesn't keep it.
-        val off = Blocked(Blocked.LIMIT, "", resetsAt = 10L, resume = resume(Resume.OFF))
-        assertNull(s().copy(blocked = off).activeBlock(Account.Ok, emptyList(), 100L))
-        val unknown = Blocked(Blocked.LIMIT, "", resetsAt = 10L, resume = resume("weird"))
-        assertNull(s().copy(blocked = unknown).activeBlock(Account.Ok, emptyList(), 100L))
+        val off = HoldUp(HoldUp.CAP, "", refillTime = 10L, pickUp = resume(PickUp.INACTIVE))
+        assertNull(s().copy(heldUp = off).stopNow(Identity.Fine, emptyList(), 100L))
+        val unknown = HoldUp(HoldUp.CAP, "", refillTime = 10L, pickUp = resume("weird"))
+        assertNull(s().copy(heldUp = unknown).stopNow(Identity.Fine, emptyList(), 100L))
     }
 
     @Test fun step5LimitAndModel() {
-        for (k in listOf(Blocked.LIMIT, Blocked.MODEL)) {
-            val open = Blocked(k, "")
-            // An account in trouble doesn't matter for these kinds (step 7 would keep it; here null resetsAt keeps it anyway).
-            assertSame(open, s().copy(blocked = open).activeBlock(Account.Ok, emptyList(), 100L))
-            val later = Blocked(k, "", resetsAt = 101L)
-            assertSame(later, s().copy(blocked = later).activeBlock(Account.Ok, emptyList(), 100L))
-            val exact = Blocked(k, "", resetsAt = 100L)
-            assertNull(s().copy(blocked = exact).activeBlock(bad, emptyList(), 100L))
-            val past = Blocked(k, "", resetsAt = 99L)
-            assertNull(s().copy(blocked = past).activeBlock(bad, emptyList(), 100L))
+        for (k in listOf(HoldUp.CAP, HoldUp.LLM)) {
+            val open = HoldUp(k, "")
+            // An account in trouble doesn't matter for these kinds (step 7 would keep it; here null refillTime keeps it anyway).
+            assertSame(open, s().copy(heldUp = open).stopNow(Identity.Fine, emptyList(), 100L))
+            val later = HoldUp(k, "", refillTime = 101L)
+            assertSame(later, s().copy(heldUp = later).stopNow(Identity.Fine, emptyList(), 100L))
+            val exact = HoldUp(k, "", refillTime = 100L)
+            assertNull(s().copy(heldUp = exact).stopNow(bad, emptyList(), 100L))
+            val past = HoldUp(k, "", refillTime = 99L)
+            assertNull(s().copy(heldUp = past).stopNow(bad, emptyList(), 100L))
         }
     }
 
     @Test fun step6Provider() {
-        val b = Blocked(Blocked.PROVIDER, "")
-        val withId = s().copy(blocked = b, providerId = "x")
+        val b = HoldUp(HoldUp.BACKEND, "")
+        val withId = s().copy(heldUp = b, backendRef = "x")
         // Found, in trouble.
-        assertSame(b, withId.activeBlock(Account.Ok, listOf(provider("x", trouble)), 0L))
+        assertSame(b, withId.stopNow(Identity.Fine, listOf(provider("x", trouble)), 0L))
         // Found, healthy: null even though the account is bad (step 7 would keep it).
-        assertNull(withId.activeBlock(bad, listOf(provider("x")), 0L))
+        assertNull(withId.stopNow(bad, listOf(provider("x")), 0L))
         // Not found, list non-empty: removed.
-        assertSame(b, withId.activeBlock(Account.Ok, listOf(provider("y")), 0L))
+        assertSame(b, withId.stopNow(Identity.Fine, listOf(provider("y")), 0L))
         // Not found, list empty: nothing known yet.
-        assertNull(withId.activeBlock(bad, emptyList(), 0L))
-        // No providerId.
-        assertNull(s().copy(blocked = b).activeBlock(bad, listOf(provider("y", trouble)), 0L))
+        assertNull(withId.stopNow(bad, emptyList(), 0L))
+        // No backendRef.
+        assertNull(s().copy(heldUp = b).stopNow(bad, listOf(provider("y", trouble)), 0L))
         // First match by id is used.
-        assertNull(withId.activeBlock(Account.Ok, listOf(provider("y", trouble), provider("x")), 0L))
+        assertNull(withId.stopNow(Identity.Fine, listOf(provider("y", trouble), provider("x")), 0L))
     }
 
     @Test fun step7OtherKindsFollowAccount() {
-        for (k in listOf(Blocked.NO_CREDIT, Blocked.LOGGED_OUT, Blocked.NO_SUBSCRIPTION, Blocked.ON_HOLD, Blocked.SIGNED_IN, "unknown_kind")) {
-            val b = Blocked(k, "", resetsAt = 1L) // resetsAt in the past doesn't matter here
-            assertSame(k, b, s().copy(blocked = b).activeBlock(bad, emptyList(), 100L))
-            assertSame(k, b, s().copy(blocked = b).activeBlock(Account(state = Account.LIMITED), emptyList(), 100L))
-            assertNull(k, s().copy(blocked = b).activeBlock(Account.Ok, emptyList(), 100L))
+        for (k in listOf(HoldUp.CREDIT_OUT, HoldUp.SIGNED_OUT, HoldUp.PLAN_ABSENT, HoldUp.PAUSED_NOW, HoldUp.SIGNED_IN, "unknown_kind")) {
+            val b = HoldUp(k, "", refillTime = 1L) // refillTime in the past doesn't matter here
+            assertSame(k, b, s().copy(heldUp = b).stopNow(bad, emptyList(), 100L))
+            assertSame(k, b, s().copy(heldUp = b).stopNow(Identity(condition = Identity.CAPPED), emptyList(), 100L))
+            assertNull(k, s().copy(heldUp = b).stopNow(Identity.Fine, emptyList(), 100L))
         }
     }
 }

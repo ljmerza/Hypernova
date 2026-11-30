@@ -8,73 +8,73 @@ import org.junit.Test
 
 class DataTypesItemsTest {
 
-    // ── Mac and battery ──
+    // ── Computer and power ──
 
     @Test fun macDefaultsAndConstants() {
-        val m = Mac("n", true, Mac.VIA_LOCAL)
-        assertNull(m.url); assertNull(m.daemonVersion); assertNull(m.claudeVersion); assertNull(m.battery)
-        assertEquals("darwin", m.platform); assertNull(m.browseOutsideProjects); assertNull(m.update); assertNull(m.debug)
-        assertEquals(emptyMap<String, String>(), m.unavailable)
-        assertEquals("darwin", Mac.DARWIN)
-        assertEquals("linux", Mac.LINUX)
-        assertEquals("showWindow", Mac.FEATURE_OPEN_WINDOW)
-        assertEquals("local", Mac.VIA_LOCAL)
-        assertEquals("remote", Mac.VIA_REMOTE)
-        assertNull(MacBattery(50, false, false).minutesLeft)
+        val m = Computer("n", true, Computer.OVER_LOCAL)
+        assertNull(m.link); assertNull(m.release); assertNull(m.claudeRelease); assertNull(m.power)
+        assertEquals("darwin", m.os); assertNull(m.browseOutsideWorkspaces); assertNull(m.update); assertNull(m.debug)
+        assertEquals(emptyMap<String, String>(), m.missingFeatures)
+        assertEquals("darwin", Computer.DARWIN)
+        assertEquals("linux", Computer.LINUX)
+        assertEquals("showWindow", Computer.FEATURE_RAISE_WINDOW)
+        assertEquals("local", Computer.OVER_LOCAL)
+        assertEquals("remote", Computer.OVER_REMOTE)
+        assertNull(Power(50, false, false).runtimeLeft)
     }
 
     @Test fun isMacAndHas() {
-        val m = Mac("n", true, Mac.VIA_REMOTE)
-        assertTrue(m.isMac)
-        assertFalse(m.copy(platform = Mac.LINUX).isMac)
-        assertTrue(m.copy(platform = "win32").isMac)
-        assertTrue(m.copy(platform = "").isMac)
-        assertTrue(m.has(Mac.FEATURE_OPEN_WINDOW))
-        val off = m.copy(unavailable = mapOf(Mac.FEATURE_OPEN_WINDOW to "not on Linux"))
-        assertFalse(off.has(Mac.FEATURE_OPEN_WINDOW))
-        assertTrue(off.has("other"))
+        val m = Computer("n", true, Computer.OVER_REMOTE)
+        assertTrue(m.onDarwin)
+        assertFalse(m.copy(os = Computer.LINUX).onDarwin)
+        assertTrue(m.copy(os = "win32").onDarwin)
+        assertTrue(m.copy(os = "").onDarwin)
+        assertTrue(m.offers(Computer.FEATURE_RAISE_WINDOW))
+        val off = m.copy(missingFeatures = mapOf(Computer.FEATURE_RAISE_WINDOW to "not on Linux"))
+        assertFalse(off.offers(Computer.FEATURE_RAISE_WINDOW))
+        assertTrue(off.offers("other"))
     }
 
     @Test fun battery() {
-        assertTrue(MacBattery(50, false, false).draining)
-        assertFalse(MacBattery(50, true, false).draining)
-        assertFalse(MacBattery(50, false, true).draining)
-        assertTrue(MacBattery(20, false, false).low)
-        assertFalse(MacBattery(21, false, false).low)
-        assertFalse(MacBattery(20, true, false).low)
-        assertFalse(MacBattery(5, false, true).low)
-        assertTrue(MacBattery(9, false, false).critical)
-        assertFalse(MacBattery(10, false, false).critical)
-        assertTrue(MacBattery(10, false, false).low)
-        assertFalse(MacBattery(5, true, false).critical)
-        assertFalse(MacBattery(5, false, true).critical)
+        assertTrue(Power(50, false, false).onBattery)
+        assertFalse(Power(50, true, false).onBattery)
+        assertFalse(Power(50, false, true).onBattery)
+        assertTrue(Power(20, false, false).weak)
+        assertFalse(Power(21, false, false).weak)
+        assertFalse(Power(20, true, false).weak)
+        assertFalse(Power(5, false, true).weak)
+        assertTrue(Power(9, false, false).nearlyEmpty)
+        assertFalse(Power(10, false, false).nearlyEmpty)
+        assertTrue(Power(10, false, false).weak)
+        assertFalse(Power(5, true, false).nearlyEmpty)
+        assertFalse(Power(5, false, true).nearlyEmpty)
     }
 
-    // ── Item.User ──
+    // ── Post.Mine ──
 
     @Test fun userDefaults() {
-        val u = Item.User("k", "t")
-        assertNull(u.status); assertEquals(emptyList<Attachment>(), u.files); assertNull(u.command)
-        assertEquals(emptyList<CommandOutput>(), u.output); assertEquals(0L, u.sentAt)
-        assertNull(u.waitingId); assertNull(u.heldId); assertNull(u.queueId); assertFalse(u.editing)
+        val u = Post.Mine("k", "t")
+        assertNull(u.delivery); assertEquals(emptyList<Enclosure>(), u.documents); assertNull(u.invocation)
+        assertEquals(emptyList<ShortcutPrintout>(), u.printout); assertEquals(0L, u.deliveredAt)
+        assertNull(u.pendingId); assertNull(u.heldId); assertNull(u.queueId); assertFalse(u.editing)
     }
 
     @Test fun userRules() {
-        data class Row(val s: SendStatus?, val pending: Boolean, val queued: Boolean, val waiting: Boolean, val held: Boolean)
+        data class Row(val s: Delivery?, val pending: Boolean, val queued: Boolean, val waiting: Boolean, val held: Boolean)
         val rows = listOf(
             Row(null, false, false, false, false),
-            Row(SendStatus.Sending, true, false, false, false),
-            Row(SendStatus.QueuedStep, true, true, false, false),
-            Row(SendStatus.QueuedReply, true, true, false, false),
-            Row(SendStatus.WaitingMac, true, false, true, false),
-            Row(SendStatus.SessionGone, true, false, true, false),
-            Row(SendStatus.Held, true, false, false, true),
+            Row(Delivery.Delivering, true, false, false, false),
+            Row(Delivery.UpcomingStep, true, true, false, false),
+            Row(Delivery.UpcomingReply, true, true, false, false),
+            Row(Delivery.AwaitingComputer, true, false, true, false),
+            Row(Delivery.ChatGone, true, false, true, false),
+            Row(Delivery.Held, true, false, false, true),
         )
         for (r in rows) {
-            val u = Item.User("k", "t", status = r.s)
-            assertEquals("${r.s}", r.pending, u.pending)
-            assertEquals("${r.s}", r.queued, u.queued)
-            assertEquals("${r.s}", r.waiting, u.waiting)
+            val u = Post.Mine("k", "t", delivery = r.s)
+            assertEquals("${r.s}", r.pending, u.notSent)
+            assertEquals("${r.s}", r.queued, u.linedUp)
+            assertEquals("${r.s}", r.waiting, u.pending)
             assertEquals("${r.s}", r.held, u.held)
             assertEquals("${r.s}", r.waiting || r.held, u.changeable)
             assertTrue(u.copy(queueId = "q").changeable)
@@ -82,128 +82,128 @@ class DataTypesItemsTest {
     }
 
     @Test fun userCommandType() {
-        val u = Item.User("k", "!ls", command = CommandRun.typed("!ls"))
-        assertEquals(CommandKind.Bash, u.command?.type)
+        val u = Post.Mine("k", "!ls", invocation = ShortcutCall.fromText("!ls"))
+        assertEquals(ShortcutKind.ShellCommand, u.invocation?.variety)
     }
 
-    // ── Item.Approval ──
+    // ── Post.Permit ──
 
     @Test fun approvalDefaults() {
-        val a = Item.Approval("k", "Bash", "ls", "why")
-        assertNull(a.resolved); assertNull(a.approvalId); assertEquals(ApprovalKind.Tool, a.kind)
-        assertTrue(a.canAlways); assertFalse(a.canSession); assertEquals(emptyList<Question>(), a.questions)
-        assertNull(a.plan); assertNull(a.expiresAt); assertNull(a.by); assertFalse(a.partial); assertNull(a.agent)
-        assertNull(a.change); assertFalse(a.autoDeny); assertEquals(emptyList<String>(), a.alwaysRules)
+        val a = Post.Permit("k", "Bash", "ls", "why")
+        assertNull(a.settled); assertNull(a.permitId); assertEquals(PermitKind.Call, a.category)
+        assertTrue(a.canRemember); assertFalse(a.canForChat); assertEquals(emptyList<Inquiry>(), a.inquiries)
+        assertNull(a.proposal); assertNull(a.lapseTime); assertNull(a.actor); assertFalse(a.incomplete); assertNull(a.worker)
+        assertNull(a.editLines); assertFalse(a.autoDeny); assertEquals(emptyList<String>(), a.alwaysRules)
         assertNull(a.alwaysScope); assertNull(a.why)
     }
 
     @Test fun autoDenyIn() {
-        val a = Item.Approval("k", "Bash", "ls", "why", expiresAt = 1000L, autoDeny = true)
+        val a = Post.Permit("k", "Bash", "ls", "why", lapseTime = 1000L, autoDeny = true)
         assertEquals(400L, a.autoDenyIn(600L))
         assertEquals(1L, a.autoDenyIn(999L))
         assertNull(a.autoDenyIn(1000L))
         assertNull(a.autoDenyIn(1001L))
         assertNull(a.copy(autoDeny = false).autoDenyIn(600L))
-        assertNull(a.copy(expiresAt = null).autoDenyIn(600L))
+        assertNull(a.copy(lapseTime = null).autoDenyIn(600L))
         // Never throws, even at the extremes.
-        assertEquals(Long.MAX_VALUE, a.copy(expiresAt = Long.MAX_VALUE).autoDenyIn(Long.MIN_VALUE))
+        assertEquals(Long.MAX_VALUE, a.copy(lapseTime = Long.MAX_VALUE).autoDenyIn(Long.MIN_VALUE))
     }
 
     // ── Other rows' defaults ──
 
     @Test fun otherRowDefaults() {
-        Item.Assistant("k", "t").let { assertFalse(it.streaming); assertEquals(emptyList<Int>(), it.ports) }
-        Item.Tool("k", "Read", "f").let {
-            assertNull(it.path); assertFalse(it.running); assertFalse(it.failed); assertNull(it.error)
-            assertEquals(emptyList<Int>(), it.ports); assertNull(it.server)
+        Post.Reply("k", "t").let { assertFalse(it.stillComing); assertEquals(emptyList<Int>(), it.servesOn) }
+        Post.Call("k", "Read", "f").let {
+            assertNull(it.location); assertFalse(it.inFlight); assertFalse(it.broke); assertNull(it.trouble)
+            assertEquals(emptyList<Int>(), it.servesOn); assertNull(it.server)
         }
-        Item.Terminal("k", "ls", emptyList(), false, 0, 1L).let {
-            assertNull(it.startedAt); assertEquals(emptyList<Int>(), it.ports); assertFalse(it.stopped)
+        Post.Shell("k", "ls", emptyList(), false, 0, 1L).let {
+            assertNull(it.launchTime); assertEquals(emptyList<Int>(), it.servesOn); assertFalse(it.halted)
         }
-        Item.Diff("k", "f", 1, 2, emptyList()).let { assertNull(it.path); assertNull(it.verb) }
-        Item.Thinking("k", 3).let { assertFalse(it.ongoing); assertNull(it.tookMs) }
-        Item.Notice("k", "t", Tone.Info).let { assertNull(it.command); assertNull(it.blocker) }
-        val av = AgentView("i", "l", "t", AgentState.Done, null, 0L, null, null, null, null)
-        assertFalse(av.asking); assertEquals(0, av.depth); assertNull(av.phase)
-        assertEquals(emptyList<AgentView>(), Item.AgentCard("k", av).nested)
-        val items: List<Item> = listOf(Item.Assistant("a", ""), Item.Result("r", true, null, null, null, null))
-        assertEquals(listOf("a", "r"), items.map { it.key })
+        Post.Patch("k", "f", 1, 2, emptyList()).let { assertNull(it.location); assertNull(it.action) }
+        Post.Musing("k", 3).let { assertFalse(it.stillGoing); assertNull(it.spentMs) }
+        Post.Alert("k", "t", Mood.Plain).let { assertNull(it.invocation); assertNull(it.holdup) }
+        val av = WorkerView("i", "l", "t", WorkerState.Finished, null, 0L, null, null, null, null)
+        assertFalse(av.waitsOnYou); assertEquals(0, av.level); assertNull(av.stage)
+        assertEquals(emptyList<WorkerView>(), Post.WorkerCard("k", av).under)
+        val items: List<Post> = listOf(Post.Reply("a", ""), Post.RoundEnd("r", true, null, null, null, null))
+        assertEquals(listOf("a", "r"), items.map { it.rowId })
     }
 
     @Test fun workflowViewDefaults() {
-        val w = WorkflowView("i", "n", null, AgentState.Running, 0L, null, null, 2, 1, emptyList())
+        val w = PipelineView("i", "n", null, WorkerState.InFlight, 0L, null, null, 2, 1, emptyList())
         assertEquals(0, w.finished)
-        assertEquals(emptyList<AgentView>(), w.loose)
+        assertEquals(emptyList<WorkerView>(), w.unstaged)
     }
 
     @Test fun agentViewRunning() {
-        for (st in AgentState.entries) {
-            val av = AgentView("i", "l", "t", st, null, 0L, null, null, null, null)
-            assertEquals(st == AgentState.Running, av.running)
+        for (st in WorkerState.entries) {
+            val av = WorkerView("i", "l", "t", st, null, 0L, null, null, null, null)
+            assertEquals(st == WorkerState.InFlight, av.inFlight)
         }
     }
 
     // ── Enum order ──
 
     @Test fun enumOrder() {
-        assertEquals(listOf(ApprovalKind.Tool, ApprovalKind.Question, ApprovalKind.Plan), ApprovalKind.entries)
-        assertEquals(listOf(Tone.Info, Tone.Warn, Tone.Error), Tone.entries)
-        assertEquals(listOf(CommandKind.Local, CommandKind.Skill, CommandKind.Prompt, CommandKind.Bash), CommandKind.entries)
+        assertEquals(listOf(PermitKind.Call, PermitKind.Inquiry, PermitKind.Proposal), PermitKind.entries)
+        assertEquals(listOf(Mood.Plain, Mood.Alert, Mood.Broke), Mood.entries)
+        assertEquals(listOf(ShortcutKind.Native, ShortcutKind.Ability, ShortcutKind.WordsSent, ShortcutKind.ShellCommand), ShortcutKind.entries)
         assertEquals(
-            listOf(SendStatus.Sending, SendStatus.QueuedStep, SendStatus.QueuedReply, SendStatus.WaitingMac, SendStatus.SessionGone, SendStatus.Held),
-            SendStatus.entries,
+            listOf(Delivery.Delivering, Delivery.UpcomingStep, Delivery.UpcomingReply, Delivery.AwaitingComputer, Delivery.ChatGone, Delivery.Held),
+            Delivery.entries,
         )
-        assertEquals(listOf(AgentState.Running, AgentState.Done, AgentState.Failed, AgentState.Stopped), AgentState.entries)
-        assertEquals(listOf(PhaseState.Waiting, PhaseState.Live, PhaseState.Done, PhaseState.Failed), PhaseState.entries)
+        assertEquals(listOf(WorkerState.InFlight, WorkerState.Finished, WorkerState.Broke, WorkerState.Halted), WorkerState.entries)
+        assertEquals(listOf(StageState.QueuedUp, StageState.Running, StageState.Finished, StageState.Broke), StageState.entries)
         assertEquals(
             listOf(
-                Resolution.Allowed, Resolution.AllowedAlways, Resolution.AllowedSession, Resolution.Denied, Resolution.TimedOut,
-                Resolution.Answered, Resolution.PlanApproved, Resolution.KeptPlanning, Resolution.AnsweredOnMac,
-                Resolution.AnsweredElsewhere, Resolution.Closed,
+                Settlement.Granted, Settlement.Remembered, Settlement.GrantedForChat, Settlement.Refused, Settlement.Lapsed,
+                Settlement.Replied, Settlement.WentAhead, Settlement.KeptDrafting, Settlement.RepliedOnComputer,
+                Settlement.RepliedElsewhere, Settlement.Shut,
             ),
-            Resolution.entries,
+            Settlement.entries,
         )
     }
 
     @Test fun dataClassEquality() {
-        assertEquals(DiffLine('+', "a"), DiffLine('+', "a"))
-        assertEquals(Question("q", "h", false, listOf(Question.Option("l", null))), Question("q", "h", false, listOf(Question.Option("l", null))))
-        assertEquals(Item.User("k", "t"), Item.User("k", "t"))
+        assertEquals(PatchLine('+', "a"), PatchLine('+', "a"))
+        assertEquals(Inquiry("q", "h", false, listOf(Inquiry.Choice("l", null))), Inquiry("q", "h", false, listOf(Inquiry.Choice("l", null))))
+        assertEquals(Post.Mine("k", "t"), Post.Mine("k", "t"))
     }
 
     // ── Change 2: a chart on a tool row ──
 
     @Test fun toolChartDefaultsToNull() {
-        assertNull(Item.Tool("k", "Read", "f").chart)
-        assertNull(Item.Tool(key = "k", verb = "Read", target = "f", server = "s").chart)
+        assertNull(Post.Call("k", "Read", "f").chart)
+        assertNull(Post.Call(rowId = "k", action = "Read", aim = "f", server = "s").chart)
         // Every earlier positional argument still means what it did.
-        val t = Item.Tool("k", "Run", "t", "p", true, true, "e", listOf(3000), "s")
+        val t = Post.Call("k", "Run", "t", "p", true, true, "e", listOf(3000), "s")
         assertEquals("s", t.server)
         assertNull(t.chart)
     }
 
     @Test fun toolChartIsLastParameterAfterServer() {
         val c = chartForTests("a")
-        val t = Item.Tool("k", "Chart", "t", "p", false, false, null, listOf(1), "s", c)
+        val t = Post.Call("k", "Chart", "t", "p", false, false, null, listOf(1), "s", c)
         assertEquals("s", t.server)
         assertEquals(c, t.chart)
     }
 
     @Test fun toolChartIsPartOfEquality() {
-        val plain = Item.Tool("k", "Chart", "t", server = "s")
-        val withChart = Item.Tool("k", "Chart", "t", server = "s", chart = chartForTests("a"))
+        val plain = Post.Call("k", "Chart", "t", server = "s")
+        val withChart = Post.Call("k", "Chart", "t", server = "s", chart = chartForTests("a"))
         assertEquals(chartForTests("a"), withChart.chart)
         assertFalse(plain == withChart)
-        assertFalse(withChart == Item.Tool("k", "Chart", "t", server = "s", chart = chartForTests("b")))
+        assertFalse(withChart == Post.Call("k", "Chart", "t", server = "s", chart = chartForTests("b")))
         assertEquals(plain, withChart.copy(chart = null))
         assertEquals(plain.hashCode(), withChart.copy(chart = null).hashCode())
         assertEquals(withChart, plain.copy(chart = chartForTests("a")))
     }
 
     @Test fun toolChartKeepsKey() {
-        val plain = Item.Tool("k", "Chart", "t")
+        val plain = Post.Call("k", "Chart", "t")
         val withChart = plain.copy(chart = chartForTests("a"))
-        assertEquals(plain.key, withChart.key)
-        assertEquals("k", (withChart as Item).key)
+        assertEquals(plain.rowId, withChart.rowId)
+        assertEquals("k", (withChart as Post).rowId)
     }
 }
