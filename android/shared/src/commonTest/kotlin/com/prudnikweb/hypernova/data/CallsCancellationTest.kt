@@ -30,14 +30,14 @@ class CallsCancellationTest {
 
     private val patterns: List<Pair<String, suspend (CallsRig) -> Any?>> = listOf(
         "the usual rule" to { r -> r.calls.renameSession("s1", "x") },
-        "a required part" to { r -> r.calls.start(NewSessionRequest("/p", null, "hi", null, null, "default")) },
+        "a required part" to { r -> r.calls.start(ChatOrder("/p", null, "hi", null, null, "default")) },
         "askAside" to { r -> r.calls.askAside("s1", "q") },
         "setModel" to { r -> r.calls.setModel("s1", "m") },
         "signIn" to { r -> r.calls.signIn(true) },
         "answerMenuFrom" to { r -> r.calls.answerMenuFrom("s1", "m1", 1, null) },
         "switchAgent" to { r -> r.calls.switchAgent("s1", "codex", "t", null, null, null) },
         "the setting rule" to { r -> r.calls.changeAgentSetting("claude", "k", "v", null) },
-        "the provider rule" to { r -> r.calls.saveProvider(null, ProviderInput("P", "self_hosted", null, null, ProviderModels())) },
+        "the provider rule" to { r -> r.calls.saveProvider(null, BackendForm("P", "self_hosted", null, null, BackendLlms())) },
         "files" to { r -> r.calls.files("/p") },
         "send later" to { r -> r.calls.loadDeferred("s1") },
         "searchHistory" to { r -> r.calls.searchHistory("x") },
@@ -46,7 +46,7 @@ class CallsCancellationTest {
         "codexModels" to { r -> r.calls.codexModels() },
         "commands" to { r -> r.calls.commands(null) },
         "forget" to { r -> r.calls.forget() },
-        "answerApproval" to { r -> r.calls.answerApproval("a1", Answer.Allow) },
+        "answerApproval" to { r -> r.calls.answerApproval("a1", Ruling.Grant) },
     )
 
     @Test
@@ -68,7 +68,7 @@ class CallsCancellationTest {
         var outcome: Any? = "none"
         val job = launch { outcome = rig.calls.allowSeveral("s1", listOf("a1", "a2")) }
         runCurrent()
-        assertEquals(Resolution.Allowed, rig.state.answered["a1"])
+        assertEquals(Settlement.Granted, rig.state.answered["a1"])
         rig.take()
         job.cancel()
         job.join()
@@ -81,8 +81,8 @@ class CallsCancellationTest {
     @Test
     fun aCancelledAnswerUndoesItsMark() = callsTest { rig ->
         rig.server.enqueue(MockResponse().setBody("{}").setHeadersDelay(300, TimeUnit.MILLISECONDS))
-        val sent = rig.calls.answerSent("a1", Answer.Deny)
-        assertEquals(Resolution.Denied, rig.state.answered["a1"])
+        val sent = rig.calls.answerSent("a1", Ruling.Refuse)
+        assertEquals(Settlement.Refused, rig.state.answered["a1"])
         runCurrent()
         rig.take()
         sent.cancel()

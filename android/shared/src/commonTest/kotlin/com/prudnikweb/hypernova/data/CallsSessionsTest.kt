@@ -19,20 +19,20 @@ class CallsSessionsTest {
     fun answersAndRefusalsInTheOldWireNamesAreNoLongerRead() = callsTest { rig ->
         // The session under the old key `session`, the old `applies` and `model`: none of them is read.
         rig.answer("""{"session":${CallsData.session("s1", "Old names")},"applies":"next_turn","model":"m-old-name"}""")
-        assertEquals(ModelSwitch("m-asked", false), rig.calls.setModel("s1", "m-asked").getOrThrow())
-        assertEquals("One", rig.state.wire("s1")!!.title)
-        assertEquals("m-asked", rig.state.wire("s1")!!.model)
+        assertEquals(LlmChange("m-asked", false), rig.calls.setModel("s1", "m-asked").getOrThrow())
+        assertEquals("One", rig.state.wire("s1")!!.heading)
+        assertEquals("m-asked", rig.state.wire("s1")!!.llm)
         // The old word under the new key no longer matches.
         rig.answer("""{"takesEffect":"next_turn"}""")
         assertFalse(rig.calls.setMode("s1", "plan").getOrThrow())
         // A refusal in the old envelope: neither its code nor its message is read.
         rig.answer("""{"error":{"code":"confirm_paid","message":"Costs money"}}""", 409)
         val e = callsFailure(rig.calls.setModel("s1", "opus"))
-        assertFalse(e is PaidModel)
+        assertFalse(e is PaidLlm)
         assertEquals("err_model", e.message)
         // The old code in the new envelope isn't the paid-model question either.
         rig.refuse(409, "confirm_paid", "Costs money")
-        assertFalse(callsFailure(rig.calls.setModel("s1", "opus")) is PaidModel)
+        assertFalse(callsFailure(rig.calls.setModel("s1", "opus")) is PaidLlm)
         // A send-later list under the old `items`: no list.
         rig.answer("""{"items":[]}""")
         assertEquals("err_generic", callsFailure(rig.calls.loadScheduled()).message)
@@ -44,8 +44,8 @@ class CallsSessionsTest {
     fun uploadReadsTheAttachment() = callsTest { rig ->
         val answer = """{"upload":{"location":"/up/a.png","handle":"a.png","mediaType":"image/png","byteCount":3}}"""
         rig.answer(answer)
-        val got = rig.calls.upload(Upload("a.png", "image/png", 3) { it.write(byteArrayOf(1, 2, 3)) }).getOrThrow()
-        assertEquals(Wire.attachment(JSONObject(answer).getJSONObject("upload")), got)
+        val got = rig.calls.upload(Transfer("a.png", "image/png", 3) { it.write(byteArrayOf(1, 2, 3)) }).getOrThrow()
+        assertEquals(Decode.enclosure(JSONObject(answer).getJSONObject("upload")), got)
         val req = rig.take()
         assertEquals(3L, req.bodySize)
         assertEquals("image/png", req.getHeader("Content-Type"))
@@ -54,9 +54,9 @@ class CallsSessionsTest {
     @Test
     fun uploadWithoutAnAttachmentFailsWithTheFallback() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_upload", callsFailure(rig.calls.upload(Upload("a", "text/plain", 0) {})).message)
+        assertEquals("err_upload", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
         rig.answer("""{"upload":{"handle":"no path"}}""")
-        assertEquals("err_upload", callsFailure(rig.calls.upload(Upload("a", "text/plain", 0) {})).message)
+        assertEquals("err_upload", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
     }
 
     // ── interrupt ──
@@ -94,35 +94,35 @@ class CallsSessionsTest {
 
     @Test
     fun resumeClearsStoppedForAwayAndGivesTheAppliedId() = callsTest { rig ->
-        assertTrue(rig.state.wire("s1")!!.stoppedForAway)
+        assertTrue(rig.state.wire("s1")!!.pausedAway)
         rig.answer("{}")
         assertEquals("s1", rig.calls.resume("s1").getOrThrow())
-        assertFalse(rig.state.wire("s1")!!.stoppedForAway)
+        assertFalse(rig.state.wire("s1")!!.pausedAway)
         rig.answer(withSession("s5"))
         assertEquals("s5", rig.calls.resume("s1").getOrThrow())
-        assertEquals("Applied", rig.state.wire("s5")!!.title)
+        assertEquals("Applied", rig.state.wire("s5")!!.heading)
     }
 
     // ── reopen (Change 3) ──
 
     @Test
     fun reopenGivesTheAppliedIdAndPatchesNothingElse() = callsTest { rig ->
-        assertTrue(rig.state.wire("s1")!!.stoppedForAway)
+        assertTrue(rig.state.wire("s1")!!.pausedAway)
         rig.answer("{}")
         assertEquals("s1", rig.calls.reopen("s1").getOrThrow())
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/pick-up", "{}")
-        assertTrue("reopen patches nothing", rig.state.wire("s1")!!.stoppedForAway)
+        assertTrue("reopen patches nothing", rig.state.wire("s1")!!.pausedAway)
         rig.answer(withSession("s5"))
         assertEquals("s5", rig.calls.reopen("s1").getOrThrow())
-        assertEquals("Applied", rig.state.wire("s5")!!.title)
-        assertTrue(rig.state.wire("s1")!!.stoppedForAway)
+        assertEquals("Applied", rig.state.wire("s5")!!.heading)
+        assertTrue(rig.state.wire("s1")!!.pausedAway)
     }
 
     @Test
     fun reopenRefusedWithFolderGoneFailsWithTheServersOwnWords() = callsTest { rig ->
         rig.refuse(409, "folder_gone", "The folder /p/app is gone")
         val e = callsFailure(rig.calls.reopen("s1"))
-        assertTrue(e is HubException)
+        assertTrue(e is StationException)
         assertEquals("The folder /p/app is gone", e.message)
         assertEquals(0, rig.unpaired)
     }
@@ -142,7 +142,7 @@ class CallsSessionsTest {
     fun askAsideWithoutAnAsideFails() = callsTest { rig ->
         rig.answer("{}")
         val e = callsFailure(rig.calls.askAside("s1", "q"))
-        assertTrue(e is HubException)
+        assertTrue(e is StationException)
         assertEquals("aside_err_ask", e.message)
     }
 
@@ -168,7 +168,7 @@ class CallsSessionsTest {
     fun setModeSaysWhetherItAppliesNextTurn() = callsTest { rig ->
         rig.answer(withSession("s1", ""","askMode":"bypassPermissions"""", ""","takesEffect":"following_round""""))
         assertTrue(rig.calls.setMode("s1", "bypassPermissions").getOrThrow())
-        assertEquals("bypassPermissions", rig.state.wire("s1")!!.permissionMode)
+        assertEquals("bypassPermissions", rig.state.wire("s1")!!.askMode)
         rig.answer("""{"takesEffect":"immediately"}""")
         assertFalse(rig.calls.setMode("s1", "plan").getOrThrow())
     }
@@ -227,40 +227,40 @@ class CallsSessionsTest {
     @Test
     fun setModelSendsNullForTheDefaultAndNoFlagsWhenOff() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals(ModelSwitch(null, false), rig.calls.setModel("s1", null).getOrThrow())
+        assertEquals(LlmChange(null, false), rig.calls.setModel("s1", null).getOrThrow())
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/llm", """{"llm":null}""")
-        assertEquals("m-old", rig.state.wire("s1")!!.model)
+        assertEquals("m-old", rig.state.wire("s1")!!.llm)
     }
 
     @Test
     fun setModelFollowsTheAnswersModelAndPatchesTheChip() = callsTest { rig ->
         rig.answer("""{"llm":"m-server","takesEffect":"on_resume"}""")
-        assertEquals(ModelSwitch("m-server", true), rig.calls.setModel("s1", "m-asked").getOrThrow())
-        assertEquals("m-server", rig.state.wire("s1")!!.model)
+        assertEquals(LlmChange("m-server", true), rig.calls.setModel("s1", "m-asked").getOrThrow())
+        assertEquals("m-server", rig.state.wire("s1")!!.llm)
         rig.answer("""{"llm":"  ","takesEffect":"following_round"}""")
-        assertEquals(ModelSwitch("m-asked", true), rig.calls.setModel("s1", "m-asked").getOrThrow())
-        assertEquals("m-asked", rig.state.wire("s1")!!.model)
+        assertEquals(LlmChange("m-asked", true), rig.calls.setModel("s1", "m-asked").getOrThrow())
+        assertEquals("m-asked", rig.state.wire("s1")!!.llm)
         rig.answer("""{"takesEffect":"immediately"}""")
-        assertEquals(ModelSwitch("m-3", false), rig.calls.setModel("s1", "m-3").getOrThrow())
+        assertEquals(LlmChange("m-3", false), rig.calls.setModel("s1", "m-3").getOrThrow())
     }
 
     @Test
     fun setModelAppliesTheSessionThenPatchesWhenItDiffers() = callsTest { rig ->
         rig.answer(withSession("s1", ""","llm":"m-session"""", ""","llm":"m-answer""""))
         rig.calls.setModel("s1", "x").getOrThrow()
-        assertEquals("Applied", rig.state.wire("s1")!!.title)
-        assertEquals("m-answer", rig.state.wire("s1")!!.model)
+        assertEquals("Applied", rig.state.wire("s1")!!.heading)
+        assertEquals("m-answer", rig.state.wire("s1")!!.llm)
     }
 
     @Test
     fun setModelsConfirmPaidIsAPaidModelWithTheServersWords() = callsTest { rig ->
         rig.refuse(409, "paid_needs_ok", "This one costs money")
         val e = callsFailure(rig.calls.setModel("s1", "opus"))
-        assertTrue(e is PaidModel)
+        assertTrue(e is PaidLlm)
         assertEquals("This one costs money", e.message)
         rig.refuse(409, "paid_needs_ok", null)
         val e2 = callsFailure(rig.calls.setModel("s1", "opus"))
-        assertTrue(e2 is PaidModel)
+        assertTrue(e2 is PaidLlm)
         assertEquals("model_paid_q", e2.message)
     }
 
@@ -273,16 +273,16 @@ class CallsSessionsTest {
     @Test
     fun setModelOnAnOlderServerTypesModelIntoTheTerminal() = callsTest { rig ->
         rig.refuse(404, "nothing_there", "Not found")
-        assertEquals(ModelSwitch("opus", false), rig.calls.setModel("s1", "opus").getOrThrow())
+        assertEquals(LlmChange("opus", false), rig.calls.setModel("s1", "opus").getOrThrow())
         assertEquals(listOf("s1" to "/model opus"), rig.sends)
         rig.refuse(404, "nothing_there", "Not found")
-        assertEquals(ModelSwitch(null, false), rig.calls.setModel("s1", null).getOrThrow())
+        assertEquals(LlmChange(null, false), rig.calls.setModel("s1", null).getOrThrow())
         assertEquals("s1" to "/model default", rig.sends.last())
     }
 
     @Test
     fun setModelsTerminalFallbackFailsAsTheSendFailed() = callsTest { rig ->
-        val sendFailure = HubException("send failed")
+        val sendFailure = StationException("send failed")
         rig.sendResult = Result.failure(sendFailure)
         rig.refuse(404, "nothing_there", "Not found")
         assertSame(sendFailure, callsFailure(rig.calls.setModel("s1", "opus")))
@@ -300,11 +300,11 @@ class CallsSessionsTest {
     @Test
     fun setCodexModelsNextTurnIsOnlyNextTurn() = callsTest { rig ->
         rig.answer("""{"takesEffect":"on_resume","llm":"gpt-x"}""")
-        assertEquals(ModelSwitch("gpt-x", false), rig.calls.setCodexModel("s1", "gpt", null).getOrThrow())
+        assertEquals(LlmChange("gpt-x", false), rig.calls.setCodexModel("s1", "gpt", null).getOrThrow())
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/llm", """{"llm":"gpt"}""")
-        assertEquals("gpt-x", rig.state.wire("s1")!!.model)
+        assertEquals("gpt-x", rig.state.wire("s1")!!.llm)
         rig.answer("""{"takesEffect":"following_round"}""")
-        assertEquals(ModelSwitch("gpt", true), rig.calls.setCodexModel("s1", "gpt", "high").getOrThrow())
+        assertEquals(LlmChange("gpt", true), rig.calls.setCodexModel("s1", "gpt", "high").getOrThrow())
         rig.refuse(409, "paid_needs_ok", null)
         assertEquals("err_model", callsFailure(rig.calls.setCodexModel("s1", "gpt", null)).message)
     }
@@ -388,7 +388,7 @@ class CallsSessionsTest {
     fun deleteSessionKeepsTheSessionTheAnswerCarries() = callsTest { rig ->
         rig.answer(withSession("s2", ""","condition":"over""""))
         rig.calls.deleteSession("s2").getOrThrow()
-        assertEquals("over", rig.state.wire("s2")!!.state)
+        assertEquals("over", rig.state.wire("s2")!!.condition)
     }
 
     @Test
@@ -403,9 +403,9 @@ class CallsSessionsTest {
     @Test
     fun startInANewProjectWithFiles() = callsTest { rig ->
         rig.answer(withSession("s9"))
-        val req = NewSessionRequest(
-            projectPath = "/ignored", newProject = "  fresh ", prompt = "hi", providerId = null, model = null, permissionMode = "plan",
-            files = listOf(Attachment("/up/a", "a", null, 1), Attachment("/up/b", "b", null, 2)), effort = "high",
+        val req = ChatOrder(
+            workspacePath = "/ignored", createWorkspace = "  fresh ", firstWords = "hi", backendRef = null, llm = null, askMode = "plan",
+            documents = listOf(Enclosure("/up/a", "a", null, 1), Enclosure("/up/b", "b", null, 2)), depth = "high",
         )
         assertEquals("s9", rig.calls.start(req).getOrThrow())
         callsAssertRequest(
@@ -417,7 +417,7 @@ class CallsSessionsTest {
     @Test
     fun startForCodexLeavesTheProviderOut() = callsTest { rig ->
         rig.answer(withSession("s9"))
-        val req = NewSessionRequest("/p", null, "hi", "p1", "gpt", "read-only", agent = AgentKind.CODEX, effort = "low")
+        val req = ChatOrder("/p", null, "hi", "p1", "gpt", "read-only", engine = EngineKind.CODEX, depth = "low")
         rig.calls.start(req).getOrThrow()
         callsAssertRequest(
             rig.take(), "POST", "/api/chats",
@@ -428,9 +428,9 @@ class CallsSessionsTest {
     @Test
     fun startWithoutASessionInTheAnswerFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_start", callsFailure(rig.calls.start(NewSessionRequest("/p", null, "hi", null, null, "default"))).message)
+        assertEquals("err_start", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
         rig.answer("""{"chat":{"heading":"no id"}}""")
-        assertEquals("err_start", callsFailure(rig.calls.start(NewSessionRequest("/p", null, "hi", null, null, "default"))).message)
+        assertEquals("err_start", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
     }
 
     // ── terminal and open ──
@@ -439,9 +439,9 @@ class CallsSessionsTest {
     fun terminalGivesATicketOnTheRouteInUse() = callsTest { rig ->
         rig.answer("""{"link":"wss://127.0.0.1:9/term/1"}""")
         val t = rig.calls.terminal("s1").getOrThrow()
-        val expected = TermTicket.of("wss://127.0.0.1:9/term/1", rig.api.route())
-        assertEquals(expected.url, t.url)
-        assertSame(expected.client, t.client)
+        val expected = TtyPass.forLane("wss://127.0.0.1:9/term/1", rig.api.lane())
+        assertEquals(expected.link, t.link)
+        assertSame(expected.http, t.http)
     }
 
     @Test
@@ -478,7 +478,7 @@ class CallsSessionsTest {
         assertEquals(expected, rig.calls.blocked("s1").getOrThrow())
         rig.answer(withSession("s1", top = ""","stoppedCalls":[{"ref":"b1","chatRef":"s1","function":"Bash","aim":"rm","cause":"no","moment":5}]"""))
         assertEquals(expected, rig.calls.retryBlocked("s1", "b1").getOrThrow())
-        assertEquals("Applied", rig.state.wire("s1")!!.title)
+        assertEquals("Applied", rig.state.wire("s1")!!.heading)
         rig.answer(answer)
         assertEquals(expected, rig.calls.dismissBlocked("s1", "b1").getOrThrow())
     }
@@ -488,7 +488,7 @@ class CallsSessionsTest {
         rig.answer(withSession("s2"))
         rig.calls.autoContinue("s2", false).getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/chats/s2/carry-on", """{"engaged":false}""")
-        assertEquals("Applied", rig.state.wire("s2")!!.title)
+        assertEquals("Applied", rig.state.wire("s2")!!.heading)
     }
 
     @Test

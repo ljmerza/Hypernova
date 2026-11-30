@@ -12,22 +12,22 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallsApprovalsTest {
 
-    private val table: List<Triple<Answer, String, Resolution>> = listOf(
-        Triple(Answer.Allow, """{"verdict":"grant"}""", Resolution.Allowed),
-        Triple(Answer.Always, """{"verdict":"remember"}""", Resolution.AllowedAlways),
+    private val table: List<Triple<Ruling, String, Settlement>> = listOf(
+        Triple(Ruling.Grant, """{"verdict":"grant"}""", Settlement.Granted),
+        Triple(Ruling.Remember, """{"verdict":"remember"}""", Settlement.Remembered),
         Triple(
-            Answer.AlwaysAs(AlwaysScope.Project, listOf("Bash(ls:*)", "Read")),
+            Ruling.AlwaysAs(AlwaysScope.Project, listOf("Bash(ls:*)", "Read")),
             """{"verdict":"remember","reach":"project","policies":["Bash(ls:*)","Read"]}""",
-            Resolution.AllowedAlways,
+            Settlement.Remembered,
         ),
-        Triple(Answer.Session, """{"verdict":"chat"}""", Resolution.AllowedSession),
-        Triple(Answer.Deny, """{"verdict":"refuse"}""", Resolution.Denied),
-        Triple(Answer.ApprovePlan, """{"verdict":"grant"}""", Resolution.PlanApproved),
-        Triple(Answer.KeepPlanning, """{"verdict":"refuse","sentence":"plan_keep_message"}""", Resolution.KeptPlanning),
+        Triple(Ruling.ForChat, """{"verdict":"chat"}""", Settlement.GrantedForChat),
+        Triple(Ruling.Refuse, """{"verdict":"refuse"}""", Settlement.Refused),
+        Triple(Ruling.GoAhead, """{"verdict":"grant"}""", Settlement.WentAhead),
+        Triple(Ruling.KeepDrafting, """{"verdict":"refuse","sentence":"plan_keep_message"}""", Settlement.KeptDrafting),
         Triple(
-            Answer.Answers(mapOf("Which?" to "This one", "Why?" to "Because")),
+            Ruling.Replies(mapOf("Which?" to "This one", "Why?" to "Because")),
             """{"verdict":"grant","responses":{"Which?":"This one","Why?":"Because"}}""",
-            Resolution.Answered,
+            Settlement.Replied,
         ),
     )
 
@@ -49,7 +49,7 @@ class CallsApprovalsTest {
     fun okDropsTheApproval() = callsTest { rig ->
         assertTrue("a1" in rig.state.approvals)
         rig.answer("{}")
-        assertEquals(NotifySent.Ok, rig.calls.answerSent("a1", Answer.Allow).await())
+        assertEquals(NotifySent.Ok, rig.calls.answerSent("a1", Ruling.Grant).await())
         assertFalse("a1" in rig.state.approvals)
         assertTrue(rig.toasts.isEmpty())
     }
@@ -57,7 +57,7 @@ class CallsApprovalsTest {
     @Test
     fun a409IsAnsweredElsewhereWithAToast() = callsTest { rig ->
         rig.refuse(409, "settled_already", "This was already answered.")
-        assertEquals(NotifySent.Moved, rig.calls.answerSent("a1", Answer.Deny).await())
+        assertEquals(NotifySent.Moved, rig.calls.answerSent("a1", Ruling.Refuse).await())
         assertNull(rig.state.answered["a1"])
         assertFalse("a1" in rig.state.approvals)
         assertEquals("elsewhere", rig.state.resolved["a1"]?.decision)
@@ -68,19 +68,19 @@ class CallsApprovalsTest {
     @Test
     fun anyOtherFailureUnmarksAndToastsTheFailure() = callsTest { rig ->
         rig.refuse(500, "boom", "It broke")
-        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Answer.Allow).await())
+        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Ruling.Grant).await())
         assertNull(rig.state.answered["a1"])
         assertTrue("a1" in rig.state.approvals)
         assertEquals(listOf("It broke"), rig.toasts)
         rig.refuse(500, "boom", null)
-        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Answer.Allow).await())
+        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Ruling.Grant).await())
         assertEquals("err_answer", rig.toasts.last())
     }
 
     @Test
     fun a401UnpairsAndFails() = callsTest { rig ->
         rig.refuse(401, null, null)
-        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Answer.Allow).await())
+        assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Ruling.Grant).await())
         assertEquals(1, rig.unpaired)
         assertEquals(listOf("problem_unpaired"), rig.toasts)
     }
@@ -88,35 +88,35 @@ class CallsApprovalsTest {
     @Test
     fun answerAsyncIsTrueUnlessItFailed() = callsTest { rig ->
         rig.answer("{}")
-        assertTrue(rig.calls.answerAsync("a1", Answer.Allow).await())
+        assertTrue(rig.calls.answerAsync("a1", Ruling.Grant).await())
         rig.refuse(409, "settled_already", null)
-        assertTrue(rig.calls.answerAsync("a2", Answer.Allow).await())
+        assertTrue(rig.calls.answerAsync("a2", Ruling.Grant).await())
         rig.refuse(500, "boom", null)
-        val d = rig.calls.answerAsync("a3", Answer.Session)
-        assertEquals(Resolution.AllowedSession, rig.state.answered["a3"])
+        val d = rig.calls.answerAsync("a3", Ruling.ForChat)
+        assertEquals(Settlement.GrantedForChat, rig.state.answered["a3"])
         assertFalse(d.await())
     }
 
     @Test
     fun answerApprovalWaitsForTheOutcome() = callsTest { rig ->
         rig.answer("{}")
-        assertTrue(rig.calls.answerApproval("a1", Answer.Allow))
+        assertTrue(rig.calls.answerApproval("a1", Ruling.Grant))
         rig.refuse(500, "boom", null)
-        assertFalse(rig.calls.answerApproval("a2", Answer.Allow))
+        assertFalse(rig.calls.answerApproval("a2", Ruling.Grant))
     }
 
     @Test
     fun answerUsesTheItemsApprovalId() = callsTest { rig ->
         rig.answer("{}")
-        rig.calls.answer("s1", Item.Approval("k", "Bash", "ls", "", approvalId = "a2"), Answer.Deny)
-        assertEquals(Resolution.Denied, rig.state.answered["a2"])
+        rig.calls.answer("s1", Post.Permit("k", "Bash", "ls", "", permitId = "a2"), Ruling.Refuse)
+        assertEquals(Settlement.Refused, rig.state.answered["a2"])
         callsWaitFor { "a2" !in rig.state.approvals }
         callsAssertRequest(rig.take(), "POST", "/api/permits/a2", """{"verdict":"refuse"}""")
     }
 
     @Test
     fun answerWithoutAnApprovalIdDoesNothing() = callsTest { rig ->
-        rig.calls.answer("s1", Item.Approval("k", "Bash", "ls", ""), Answer.Allow)
+        rig.calls.answer("s1", Post.Permit("k", "Bash", "ls", ""), Ruling.Grant)
         advanceUntilIdle()
         Thread.sleep(50)
         advanceUntilIdle()
@@ -140,8 +140,8 @@ class CallsApprovalsTest {
         rig.server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("{}").setHeadersDelay(200, java.util.concurrent.TimeUnit.MILLISECONDS))
         val job = backgroundScope.async { rig.calls.allowSeveral("s1", listOf("a1", "a2")) }
         callsWaitFor { rig.server.requestCount == 1 }
-        assertEquals(Resolution.Allowed, rig.state.answered["a1"])
-        assertEquals(Resolution.Allowed, rig.state.answered["a2"])
+        assertEquals(Settlement.Granted, rig.state.answered["a1"])
+        assertEquals(Settlement.Granted, rig.state.answered["a2"])
         assertEquals(2, job.await().getOrThrow())
     }
 

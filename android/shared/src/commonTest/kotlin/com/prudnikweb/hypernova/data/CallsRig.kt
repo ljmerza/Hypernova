@@ -73,7 +73,7 @@ class CallsPlatform : Platform {
     }
     override val network: NetworkWatcher = object : NetworkWatcher {
         override fun hasNetwork(): Boolean = true
-        override fun kind(): NetKind = NetKind.Wifi
+        override fun kind(): Carrier = Carrier.Wireless
         override fun words(): String = "test network"
         override fun subnets(): List<Pair<String, Int>> = emptyList()
         override fun hotspotGateways(): List<String> = emptyList()
@@ -100,32 +100,32 @@ class CallsPlatform : Platform {
         override fun firstTime(ids: List<String>): Boolean = true
         override fun post(key: String, title: String, text: String) {}
     }
-    override fun notifier(): Notifier = object : Notifier {
-        override fun canPost(): Boolean = false
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {}
-        override fun answered(id: String) {}
-        override fun notice(n: Notice, server: String?) {}
-        override fun replied(sessionId: String, server: String?) {}
+    override fun notifier(): Alerter = object : Alerter {
+        override fun mayAlert(): Boolean = false
+        override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {}
+        override fun permitSettled(id: String) {}
+        override fun alert(n: Alert, server: String?) {}
+        override fun gotReply(sessionId: String, server: String?) {}
         override fun cancelSilenced() {}
-        override fun replyFailed(sessionId: String, title: String, why: String, server: String?) {}
-        override fun cancelAccount(server: String?) {}
+        override fun replyBroke(sessionId: String, title: String, why: String, server: String?) {}
+        override fun cancelIdentity(server: String?) {}
         override fun cancelServerUpdate(server: String?) {}
-        override fun cancelApproval(id: String) {}
-        override fun cancelAllApprovals(server: String?) {}
+        override fun cancelPermit(id: String) {}
+        override fun cancelAllPermits(server: String?) {}
     }
     override fun thumbOf(path: String): Any? = null
     override fun started() {}
 }
 
 class CallsEvents : StateEvents {
-    override fun approval(a: WApproval, s: Session?) {}
+    override fun approval(a: PermitRecord, s: Chat?) {}
     override fun approvalGone(id: String) {}
-    override fun notice(n: Notice) {}
+    override fun notice(n: Alert) {}
     override fun sessionReplaced(old: String) {}
     override fun accountFine() {}
     override fun serverUpdateFine() {}
     override fun published() {}
-    override fun sessionUpdated(old: WSession, new: WSession) {}
+    override fun sessionUpdated(old: ChatRecord, new: ChatRecord) {}
 }
 
 /** What the tests feed the state and answer with. */
@@ -168,13 +168,13 @@ object CallsData {
 class CallsRig(scope: CoroutineScope) {
     val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
     val base = "http://127.0.0.1:${server.port}"
-    val api = Api(base, "token", NetRoute(base, RouteKind.Remote, Net.client))
+    val api = Caller(base, "token", HttpLane(base, LaneKind.Far, Http.plain))
     val platform = CallsPlatform()
     val state = HubState(
-        platform, scope, Pairing(base, "token", "Studio", "mac-id", "dev"), "srv",
-        OfflineQueue(object : QueueStore {
-            override fun read(): String? = null
-            override fun write(json: String) {}
+        platform, scope, Enrolment(base, "token", "Studio", "mac-id", "dev"), "srv",
+        Outbox(object : OutboxStore {
+            override fun load(): String? = null
+            override fun store(json: String) {}
         }),
         { CallsData.NOW }, { false }, { true }, CallsEvents(),
     )
@@ -193,7 +193,7 @@ class CallsRig(scope: CoroutineScope) {
     )
 
     init {
-        state.snapshot(Wire.snapshot(CallsData.snapshot()))
+        state.snapshot(Decode.overview(CallsData.snapshot()))
     }
 
     fun answer(body: String = "{}", code: Int = 200) {
