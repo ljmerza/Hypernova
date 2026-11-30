@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Home's three groups (homeGroups): needs input and working A to Z by name, completed newest first. */
+/** Home's four groups (homeGroups): Ready for review first, as Claude Code has them; each A to Z by name by default. */
 class HomeGroupsTest {
     private fun s(id: String, name: String, state: ChatState, phase: ChatStage = ChatStage.from(state), agents: Int = 0, endedBy: String? = null, updatedAt: Long = 0L) =
         Chat(tag = id, ref = id, name = name, workspace = "p", condition = state, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = updatedAt, stage = phase, busyWorkerCount = agents, closedBy = endedBy)
@@ -98,6 +98,43 @@ class HomeGroupsTest {
     @Test fun eachSeamHasItsOwnKey() {
         val keys = HomeGroup.entries.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test fun claudeCodesFourGroupsInItsOrder() {
+        // Claude Code 2.1.332's agents view: Ready for review, Needs input, Working, Completed.
+        assertEquals(listOf(HomeGroup.ReadyForReview, HomeGroup.NeedsInput, HomeGroup.Working, HomeGroup.Completed), HomeGroup.entries)
+        assertEquals("group-review", HomeGroup.ReadyForReview.key)
+        val groups = homeGroups(
+            listOf(
+                s("a", "idle", ChatState.Resting),
+                s("b", "asks", ChatState.YourTurn),
+                s("c", "works", ChatState.Busy),
+                s("d", "two PRs", ChatState.Resting).copy(reviewPrs = 2),
+            ),
+        )
+        assertEquals(
+            listOf(
+                HomeGroup.ReadyForReview to listOf("two PRs"),
+                HomeGroup.NeedsInput to listOf("asks"),
+                HomeGroup.Working to listOf("works"),
+                HomeGroup.Completed to listOf("idle"),
+            ),
+            names(groups),
+        )
+    }
+
+    @Test fun readyForReviewHoldsARestingJobWithPullRequestsWaiting() {
+        fun g(x: Chat) = homeGroup(x)
+        val resting = s("r", "r", ChatState.Resting)
+        assertEquals(HomeGroup.ReadyForReview, g(resting.copy(reviewPrs = 1)))
+        assertEquals(HomeGroup.Completed, g(resting))
+        // Its agents still run, its own agent rests: still ready for review.
+        assertEquals(HomeGroup.ReadyForReview, g(s("r", "r", ChatState.Resting, agents = 1).copy(reviewPrs = 1)))
+        // Asking, its own agent busy, ended, stopped on an error: where they were.
+        assertEquals(HomeGroup.NeedsInput, g(s("r", "r", ChatState.YourTurn).copy(reviewPrs = 1)))
+        assertEquals(HomeGroup.Working, g(s("r", "r", ChatState.Busy).copy(reviewPrs = 1)))
+        assertEquals(HomeGroup.Completed, g(s("r", "r", ChatState.Resting, ChatStage.Over).copy(reviewPrs = 1)))
+        assertEquals(HomeGroup.Completed, g(s("r", "r", ChatState.Resting, ChatStage.Broke).copy(reviewPrs = 1)))
     }
 
     @Test fun theAccountCardFollowsWhatsOverIt() {

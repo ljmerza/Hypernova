@@ -35,11 +35,13 @@ import kotlin.math.roundToInt
  * What a session card says and offers, as plain Kotlin for the tests; ui/SessionsScreen.kt only draws it.
  */
 
-/** The list's groups, as on the phone's Home (HomeScreen.kt, docs/DESIGN.md, "Group seams"). */
-enum class Group { NeedsInput, Working, Completed }
+/** The list's groups, as on the phone's Home (HomeScreen.kt, docs/DESIGN.md, "Group seams"), in Claude Code's order. */
+enum class Group { ReadyForReview, NeedsInput, Working, Completed }
 
 fun groupOf(s: Chat): Group = when {
     s.condition == ChatState.YourTurn -> Group.NeedsInput
+    // A `claude agents` job whose pull requests wait for the owner, while its own agent rests and it hasn't ended.
+    s.reviewPrs > 0 && s.condition != ChatState.Busy && s.stage != ChatStage.Over && s.stage != ChatStage.Broke -> Group.ReadyForReview
     // Working by the one rule: its agents count, though its main agent is idle.
     s.occupied -> Group.Working
     // Idle or done, and what a restart of the server cut short.
@@ -111,6 +113,9 @@ fun inChatWords(offer: CardOffer.InChat): String = if (offer.plan) Ui.desk_ask_p
 
 /** A row's quiet mark for plain background commands going on ("2 shells"): null at none, so nothing shows. */
 fun shellMark(s: Chat): String? = s.plainShells.takeIf { it > 0 }?.let { DesktopStrings.quantityNamed("top_bar_shells", it).format(it) }
+
+/** A row's mark for the pull requests that wait for review ("6 PRs", as Claude Code's list says it): null at none. */
+fun reviewMark(s: Chat): String? = s.reviewPrs.takeIf { it > 0 }?.let { DesktopStrings.quantityNamed("review_prs", it).format(it) }
 
 /** A row has a chip only for what its group's seam doesn't already say: paused, starting, an error, ended. */
 fun rowHasChip(s: Chat, block: HoldUp?): Boolean = block != null || s.stage == ChatStage.Launching || s.stage == ChatStage.Broke || s.stage == ChatStage.Over

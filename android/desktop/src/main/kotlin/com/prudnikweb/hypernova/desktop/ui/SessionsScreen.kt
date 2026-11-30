@@ -114,6 +114,7 @@ import com.prudnikweb.hypernova.desktop.orderOf
 import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
+import com.prudnikweb.hypernova.desktop.reviewMark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -530,6 +531,7 @@ private fun NoSessions(modifier: Modifier = Modifier) {
 @Composable
 private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
     val (label, color, mark) = when (group) {
+        Group.ReadyForReview -> Triple(Ui.group_review.text(), HN.accent, Activity.Rest)
         Group.NeedsInput -> Triple(Ui.group_needs.text(), HN.amber, Activity.Alert)
         Group.Working -> Triple(Ui.group_working.text(), HN.accent, Activity.Live)
         Group.Completed -> Triple(Ui.group_done.text(), HN.inkDim, Activity.Rest)
@@ -559,6 +561,10 @@ private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, 
                 trailContent = {
                     // On the line that's always there, so a row is no taller with it.
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        reviewMark(s)?.let {
+                            HText(it, style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         shellMark(s)?.let {
                             HText(it, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
                             Spacer(Modifier.width(8.dp))

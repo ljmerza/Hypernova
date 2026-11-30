@@ -39,10 +39,11 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
-/** A state's word in the filter sheet and on the chip: the owner's words, "Needs you", "Working", "Completed". */
+/** A state's word in the filter sheet and on the chip: the owner's words, "Ready for review", "Needs you", "Working", "Completed". */
 @Composable
 internal fun filterGroupWord(g: HomeGroup): String = stringResource(
     when (g) {
+        HomeGroup.ReadyForReview -> R.string.filter_review
         HomeGroup.NeedsInput -> R.string.filter_needs_you
         HomeGroup.Working -> R.string.filter_working
         HomeGroup.Completed -> R.string.filter_completed
@@ -60,7 +61,7 @@ internal fun filterAgentWord(a: FilterAgent): String = stringResource(
 /**
  * Home's filter sheet (owner, 2026-11-01; docs/DECISIONS.md, "Home filters"), opened by the filter
  * button in Home's top bar, in the switcher's glass (ServerSwitcher.kt). "Active: Needs you +
- * Working" in one tap, then STATE (each of Home's three groups on or off; never all off), AGENT
+ * Working" in one tap, then STATE (each of Home's four groups on or off; never all off), AGENT
  * ([agents]: only while both agents are in use, or one is chosen), PROJECT ([projects]: only with two
  * or more, or one chosen) and SERVER ([servers], id and name: only with "All servers"), each All or
  * one. Every tap applies at once; Clear shows everything again ([onClear]: the one-project filter too).

@@ -6,6 +6,7 @@
     <string name="filter_button_on">Filter sessions, on</string>
     <string name="filter_active">Active: Needs you + Working</string>
     <string name="filter_state">State</string>
+    <string name="filter_review">Ready for review</string>
     <string name="filter_needs_you">Needs you</string>
     <string name="filter_working">Working</string>
     <string name="filter_completed">Completed</string>
@@ -35,7 +36,7 @@
     <string name="sort_recent">Recent activity, newest first</string>
     <string name="sort_project">Project, A to Z, then name</string>
     <string name="sort_server">Server, then name</string>
-    <string name="sort_within_groups">Within each group: Needs input, Working, Completed.</string>
+    <string name="sort_within_groups">Within each group: Ready for review, Needs input, Working, Completed.</string>
     <!-- The top bar's New session pill, short of room for both words. -->
     <string name="new_session_short">New</string>
 </resources>

@@ -136,6 +136,34 @@ class RendersTest {
 
     // A whole 4K and 1080p screen, as a maximized window: the owner's picture had a small card in a huge window.
 
+    /** Claude Code's Ready for review first, a job's pull requests counted as it counts them, at the owner's small text (0.85). */
+    @Test fun theListWithReadyForReviewAtSmallText() = runDesktopComposeUiTest(960, 1240) {
+        val d = daemon()
+        d.snapshot = snapshot(
+            "atlas",
+            sessions = sessions() + listOf(
+                session("5e550012", state = "resting", title = "Sort the widgets by their last use") {
+                    put("workspaceName", "parcelkit").put("busyWith", "Opened two pull requests").put("runsAsJob", "review01").put("engineBusy", false).put("reviewPrCount", 6)
+                },
+                session("5e550013", state = "resting", title = "Bump the parser") {
+                    put("workspaceName", "quillpad").put("busyWith", "CI failed on lint").put("runsAsJob", "review02").put("engineBusy", true).put("reviewPrCount", 1)
+                },
+            ),
+            approvals = approvals(),
+        )
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 0.85f),
+            ) { App(shell, reduced = true) }
+        }
+        pairedWith(d)
+        until("the sessions") { Kernel.running?.chats?.size == 9 }
+        waitForIdle()
+        onNodeWithText("6 PRs").assertExists()
+        onNodeWithText("1 PR").assertExists()
+        ok(render("07-list-review-small"))
+    }
+
     @Test fun thePairScreenOnAWhole4kScreenAt2x() = runDesktopComposeUiTest(3840, 2160) {
         setContent { Scaled(2f) { App(shell, reduced = true) } }
         ok(render("11-pair-4k-2x"))

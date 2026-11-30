@@ -173,6 +173,28 @@ class PanesTest {
         assertTrue(needs < working && working < done)
     }
 
+    @Test fun aJobWithPullRequestsWaitingIsReadyForReviewFirst() = runDesktopComposeUiTest(1200, 800) {
+        // The server sends reviewPrCount only while Claude Code's rule puts the job in Ready for review.
+        val review = "Sort the widgets"
+        d.snapshot = snapshot(
+            "z2",
+            sessions = sessions() + session("s5", state = "resting", title = review) {
+                put("workspaceName", "widgets").put("runsAsJob", "review01").put("engineBusy", false).put("reviewPrCount", 6)
+            },
+            approvals = listOf(allowable()),
+        )
+        up()
+        row(review).assertExists()
+        val top = { t: String -> onNode(hasText(t) and hasAnyAncestor(hasTestTag(LIST_TAG))).getBoundsInRoot().top }
+        val ready = top(Ui.group_review.text())
+        val needs = top(Ui.group_needs.text())
+        val working = top(Ui.group_working.text())
+        val done = top(Ui.group_done.text())
+        assertTrue(ready < top(review) && top(review) < needs && needs < working && working < done)
+        assertTrue("the quiet one stays Completed", top(toc) > done)
+        onNode(hasText("6 PRs") and hasAnyAncestor(hasTestTag(LIST_TAG))).assertIsDisplayed()
+    }
+
     @Test fun allowIsBesideTheWholeCommandAndAnswersTheChosenOne() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot(
             "z2",
