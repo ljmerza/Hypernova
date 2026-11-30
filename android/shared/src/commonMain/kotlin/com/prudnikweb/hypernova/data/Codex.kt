@@ -7,120 +7,120 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 
 /** The agents a session runs on, and Codex's two permission modes. */
-object AgentKind {
+object EngineKind {
     const val CLAUDE = "claude"
     const val CODEX = "codex"
-    const val CODEX_PROVIDER = "codex"
+    const val CODEX_BACKEND = "codex"
     /** It reads, and asks before changing anything (the default). */
     const val READ_ONLY = "read-only"
     /** It edits and runs commands in its folder, and asks before going further. */
-    const val CAN_EDIT = "workspace-write"
-    val CODEX_MODES: List<String> = listOf(READ_ONLY, CAN_EDIT)
+    const val WORKSPACE_WRITE = "workspace-write"
+    val CODEX_SANDBOXES: List<String> = listOf(READ_ONLY, WORKSPACE_WRITE)
 
-    fun codexMode(mode: String?): Boolean = mode == READ_ONLY || mode == CAN_EDIT
+    fun isCodexSandbox(mode: String?): Boolean = mode == READ_ONLY || mode == WORKSPACE_WRITE
 }
 
 /** Codex on the server; a server without it sends `codex: null`. */
 @Immutable
-data class CodexState(
-    val available: Boolean,
-    val enabled: Boolean,
-    val connected: Boolean,
-    val version: String? = null,
-    val problem: String? = null,
-    val account: CodexAccount? = null,
-    val usage: CodexUsage? = null,
-    val min: String? = null,
-    val path: String? = null,
+data class CodexFacts(
+    val present: Boolean,
+    val isOn: Boolean,
+    val linked: Boolean,
+    val release: String? = null,
+    val issue: String? = null,
+    val identity: CodexIdentity? = null,
+    val allowance: CodexAllowance? = null,
+    val lower: String? = null,
+    val location: String? = null,
     val startMode: String? = null,
     val update: AgentUpdateNotice? = null,
 ) {
-    val canSwitchTo: Boolean get() = available && enabled
+    val canMoveTo: Boolean get() = present && isOn
 }
 
 @Immutable
-data class CodexAccount(val signedIn: Boolean, val type: String?, val planType: String?) {
-    val paid: Boolean get() = type == "secretKey"
+data class CodexIdentity(val loggedIn: Boolean, val variety: String?, val tier: String?) {
+    val onKey: Boolean get() = variety == "secretKey"
 }
 
-@Immutable data class CodexUsage(val fiveHour: Window?, val sevenDay: Window?, val limited: Boolean, val observedAt: Long?)
+@Immutable data class CodexAllowance(val shortWindow: Bucket?, val weeklyWindow: Bucket?, val capped: Boolean, val seenTime: Long?)
 
 @Immutable
-data class CodexModel(
-    val value: String,
+data class CodexLlm(
+    val setTo: String,
     val name: String,
-    val description: String?,
-    val efforts: List<String>,
-    val defaultEffort: String?,
-    val isDefault: Boolean,
+    val about: String?,
+    val thinkingLevels: List<String>,
+    val usualEffort: String?,
+    val isUsual: Boolean,
 )
 
 /** What switching a conversation to the other agent would carry. */
-@Immutable data class SwitchPreview(val text: String, val messages: Int, val bytes: Int, val maxBytes: Int)
+@Immutable data class MoveDryRun(val content: String, val turnCount: Int, val length: Int, val byteCap: Int)
 
-/** The server turned a switch down, with its [code]. */
-class SwitchRefused(message: String, val code: String?, val to: String? = null, val maxBytes: Int? = null) : HubException(message)
+/** The server turned a switch down, with its [causeWord]. */
+class MoveRefused(message: String, val causeWord: String?, val toward: String? = null, val byteCap: Int? = null) : StationException(message)
 
-/** A prompt went to a conversation that has since gone on with the other agent, in session [to]. */
-class SessionSwitched(message: String, val to: String) : HubException(message)
+/** A prompt went to a conversation that has since gone on with the other agent, in session [toward]. */
+class ChatMoved(message: String, val toward: String) : StationException(message)
 
-object CodexWire {
-    const val SWITCH_MAX_BYTES = 96 * 1024
+object CodexDecode {
+    const val MOVE_MAX_BYTES = 96 * 1024
 
-    fun state(o: JSONObject?): CodexState? {
+    fun facts(o: JSONObject?): CodexFacts? {
         if (o == null) return null
         return try {
-            CodexState(
-                available = o.bool("present"),
-                enabled = o.bool("isOn"),
-                connected = o.bool("linked"),
-                version = o.str("release"),
-                problem = o.text("issue"),
-                account = o.obj("identity")?.let { a -> CodexAccount(a.bool("loggedIn"), a.text("variety"), a.text("tier")) },
-                usage = o.obj("allowance")?.let { u ->
-                    CodexUsage(window(u.obj("shortWindow")), window(u.obj("weeklyWindow")), u.bool("capped"), u.long("seenTime"))
+            CodexFacts(
+                present = o.flag("present"),
+                isOn = o.flag("isOn"),
+                linked = o.flag("linked"),
+                release = o.text("release"),
+                issue = o.filledText("issue"),
+                identity = o.child("identity")?.let { a -> CodexIdentity(a.flag("loggedIn"), a.filledText("variety"), a.filledText("tier")) },
+                allowance = o.child("allowance")?.let { u ->
+                    CodexAllowance(window(u.child("shortWindow")), window(u.child("weeklyWindow")), u.flag("capped"), u.bigNumber("seenTime"))
                 },
-                min = o.text("lower"),
-                path = o.text("location"),
-                startMode = o.str("startMode"),
-                update = AgentUpdateNotice.wire(o.obj("upgrade")),
+                lower = o.filledText("lower"),
+                location = o.filledText("location"),
+                startMode = o.text("startMode"),
+                update = AgentUpdateNotice.wire(o.child("upgrade")),
             )
         } catch (e: Exception) {
             null
         }
     }
 
-    fun models(o: JSONObject): List<CodexModel> = try {
-        o.arr("llms").mapObjects { m ->
-            val value = m.text("setTo") ?: return@mapObjects null
-            CodexModel(
-                value = value,
-                name = m.text("handle") ?: value,
-                description = m.text("about"),
-                efforts = m.arr("thinkingLevels").strings().filter { it.isNotBlank() },
-                defaultEffort = m.text("usualEffort"),
-                isDefault = m.bool("isUsual"),
+    fun llms(o: JSONObject): List<CodexLlm> = try {
+        o.list("llms").eachChild { m ->
+            val value = m.filledText("setTo") ?: return@eachChild null
+            CodexLlm(
+                setTo = value,
+                name = m.filledText("handle") ?: value,
+                about = m.filledText("about"),
+                thinkingLevels = m.list("thinkingLevels").texts().filter { it.isNotBlank() },
+                usualEffort = m.filledText("usualEffort"),
+                isUsual = m.flag("isUsual"),
             )
         }
     } catch (e: Exception) {
         emptyList()
     }
 
-    fun preview(o: JSONObject): SwitchPreview = SwitchPreview(
-        text = o.str("content") ?: "",
-        messages = o.int("turnCount") ?: 0,
-        bytes = o.int("length") ?: 0,
-        maxBytes = o.int("byteCap")?.takeIf { it > 0 } ?: SWITCH_MAX_BYTES,
+    fun dryRun(o: JSONObject): MoveDryRun = MoveDryRun(
+        content = o.text("content") ?: "",
+        turnCount = o.wholeNumber("turnCount") ?: 0,
+        length = o.wholeNumber("length") ?: 0,
+        byteCap = o.wholeNumber("byteCap")?.takeIf { it > 0 } ?: MOVE_MAX_BYTES,
     )
 
-    private fun window(w: JSONObject?): Window? {
-        val pct = w?.dbl("percentUsed") ?: return null
-        return Window(pct, w.long("refillTime") ?: 0L)
+    private fun window(w: JSONObject?): Bucket? {
+        val pct = w?.real("percentUsed") ?: return null
+        return Bucket(pct, w.bigNumber("refillTime") ?: 0L)
     }
 
-    private fun JSONObject.text(key: String): String? = str(key)?.takeIf { it.isNotBlank() }
+    private fun JSONObject.filledText(key: String): String? = text(key)?.takeIf { it.isNotBlank() }
 }
 
 /** For null, Codex's default (the first marked, else the first); for a value, the model with it. */
-fun List<CodexModel>.pick(value: String?): CodexModel? =
-    if (value == null) firstOrNull { it.isDefault } ?: firstOrNull() else firstOrNull { it.value == value }
+fun List<CodexLlm>.byValue(value: String?): CodexLlm? =
+    if (value == null) firstOrNull { it.isUsual } ?: firstOrNull() else firstOrNull { it.setTo == value }

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionPickPathsTest {
-    private fun p(path: String, at: Long?, name: String = path.trimEnd('/').substringAfterLast('/')) = Project(path, name, at, 0)
+    private fun p(path: String, at: Long?, name: String = path.trimEnd('/').substringAfterLast('/')) = Workspace(path, name, at, 0)
 
     @Test fun tildeTable() {
         val rows = listOf(
@@ -20,85 +20,85 @@ class SessionPickPathsTest {
             "/Users/" to "/Users/",
             "/homes/me/x" to "/homes/me/x",
         )
-        for ((path, want) in rows) assertEquals(path, want, ProjectPick.tilde(path))
+        for ((path, want) in rows) assertEquals(path, want, WorkspacePick.homeShort(path))
     }
 
     @Test fun tildeOddCases() {
-        assertEquals("/Users", ProjectPick.tilde("/Users"))
-        assertEquals("/home//x", ProjectPick.tilde("/home//x"))
-        assertEquals("", ProjectPick.tilde(""))
-        assertEquals("x/Users/me", ProjectPick.tilde("x/Users/me"))
-        assertEquals("~/a/Users/b", ProjectPick.tilde("/Users/me/a/Users/b"))
+        assertEquals("/Users", WorkspacePick.homeShort("/Users"))
+        assertEquals("/home//x", WorkspacePick.homeShort("/home//x"))
+        assertEquals("", WorkspacePick.homeShort(""))
+        assertEquals("x/Users/me", WorkspacePick.homeShort("x/Users/me"))
+        assertEquals("~/a/Users/b", WorkspacePick.homeShort("/Users/me/a/Users/b"))
     }
 
     @Test fun parentExamples() {
-        assertEquals("~/Programming", ProjectPick.parent("/Users/me/Programming/hypernova"))
-        assertEquals("~", ProjectPick.parent("/Users/me/dotfiles"))
-        assertEquals("", ProjectPick.parent("/Users/me"))
-        assertEquals("", ProjectPick.parent("/srv"))
-        assertEquals("~/Programming", ProjectPick.parent("/Users/me/Programming/hypernova/"))
-        assertEquals("/opt", ProjectPick.parent("/opt/thing//"))
-        assertEquals("", ProjectPick.parent("/"))
+        assertEquals("~/Programming", WorkspacePick.above("/Users/me/Programming/hypernova"))
+        assertEquals("~", WorkspacePick.above("/Users/me/dotfiles"))
+        assertEquals("", WorkspacePick.above("/Users/me"))
+        assertEquals("", WorkspacePick.above("/srv"))
+        assertEquals("~/Programming", WorkspacePick.above("/Users/me/Programming/hypernova/"))
+        assertEquals("/opt", WorkspacePick.above("/opt/thing//"))
+        assertEquals("", WorkspacePick.above("/"))
     }
 
     @Test fun validNameExamples() {
-        assertTrue(ProjectPick.validName("my-app_2.0"))
-        assertTrue(ProjectPick.validName("_x"))
-        assertTrue(ProjectPick.validName("9"))
-        assertTrue(ProjectPick.validName("  app  "))
-        for (bad in listOf("-x", "a b", "", "   ", ".hidden", "café", "a/b")) assertFalse(bad, ProjectPick.validName(bad))
-        assertTrue(ProjectPick.validName("a".repeat(64)))
-        assertFalse(ProjectPick.validName("a".repeat(65)))
-        assertTrue(ProjectPick.validName(" " + "a".repeat(64) + " "))
+        assertTrue(WorkspacePick.nameAllowed("my-app_2.0"))
+        assertTrue(WorkspacePick.nameAllowed("_x"))
+        assertTrue(WorkspacePick.nameAllowed("9"))
+        assertTrue(WorkspacePick.nameAllowed("  app  "))
+        for (bad in listOf("-x", "a b", "", "   ", ".hidden", "café", "a/b")) assertFalse(bad, WorkspacePick.nameAllowed(bad))
+        assertTrue(WorkspacePick.nameAllowed("a".repeat(64)))
+        assertFalse(WorkspacePick.nameAllowed("a".repeat(65)))
+        assertTrue(WorkspacePick.nameAllowed(" " + "a".repeat(64) + " "))
     }
 
     @Test fun asNameExamples() {
-        assertEquals("my-new-app", ProjectPick.asName("  my new  app "))
-        assertEquals("caf", ProjectPick.asName("café/"))
-        assertEquals("-x", ProjectPick.asName("-x"))
-        assertEquals("a-b", ProjectPick.asName("a\t\n b"))
-        assertEquals("", ProjectPick.asName("   "))
-        assertEquals("a".repeat(64), ProjectPick.asName("a".repeat(70)))
-        assertEquals(64, ProjectPick.asName("  " + "b".repeat(64) + "  ").length)
+        assertEquals("my-new-app", WorkspacePick.toName("  my new  app "))
+        assertEquals("caf", WorkspacePick.toName("café/"))
+        assertEquals("-x", WorkspacePick.toName("-x"))
+        assertEquals("a-b", WorkspacePick.toName("a\t\n b"))
+        assertEquals("", WorkspacePick.toName("   "))
+        assertEquals("a".repeat(64), WorkspacePick.toName("a".repeat(70)))
+        assertEquals(64, WorkspacePick.toName("  " + "b".repeat(64) + "  ").length)
     }
 
     @Test fun initialAskedPath() {
         val ps = listOf(p("/a/one", 1), p("/a/two", 5))
-        assertEquals("/a/one", ProjectPick.initial(ps, "/a/one", "/a/two"))
+        assertEquals("/a/one", WorkspacePick.firstPick(ps, "/a/one", "/a/two"))
     }
 
     @Test fun initialAskedName() {
         val ps = listOf(p("/a/x", 1, "Alpha"), p("/b/x", 5, "Alpha"), p("/c", 9))
-        assertEquals("/a/x", ProjectPick.initial(ps, "Alpha", "/c"))
+        assertEquals("/a/x", WorkspacePick.firstPick(ps, "Alpha", "/c"))
     }
 
     @Test fun initialAskedPathBeatsName() {
         val ps = listOf(p("/a/x", 1, "/b/y"), p("/b/y", 5))
-        assertEquals("/b/y", ProjectPick.initial(ps, "/b/y", null))
+        assertEquals("/b/y", WorkspacePick.firstPick(ps, "/b/y", null))
     }
 
     @Test fun initialAskedMissingFallsToLast() {
         val ps = listOf(p("/a", 1), p("/b", 5))
-        assertEquals("/a", ProjectPick.initial(ps, "/gone", "/a"))
+        assertEquals("/a", WorkspacePick.firstPick(ps, "/gone", "/a"))
     }
 
     @Test fun initialLastGoneFallsToMostRecent() {
         val ps = listOf(p("/a", 1), p("/b", 5), p("/c", null))
-        assertEquals("/b", ProjectPick.initial(ps, null, "/gone"))
+        assertEquals("/b", WorkspacePick.firstPick(ps, null, "/gone"))
     }
 
     @Test fun initialNothingEverActiveIsFirst() {
         val ps = listOf(p("/a", null), p("/b", null))
-        assertEquals("/a", ProjectPick.initial(ps, null, null))
+        assertEquals("/a", WorkspacePick.firstPick(ps, null, null))
     }
 
     @Test fun initialEqualTimesFirst() {
         val ps = listOf(p("/n", null), p("/a", 5), p("/b", 5))
-        assertEquals("/a", ProjectPick.initial(ps, null, null))
+        assertEquals("/a", WorkspacePick.firstPick(ps, null, null))
     }
 
     @Test fun initialNoProjects() {
-        assertNull(ProjectPick.initial(emptyList(), "/a", "/b"))
-        assertNull(ProjectPick.initial(emptyList(), null, null))
+        assertNull(WorkspacePick.firstPick(emptyList(), "/a", "/b"))
+        assertNull(WorkspacePick.firstPick(emptyList(), null, null))
     }
 }

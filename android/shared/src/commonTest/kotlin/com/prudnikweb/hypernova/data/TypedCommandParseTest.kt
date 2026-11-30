@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Command names, CommandRun.typed and CommandRun.lead. */
+/** Command names, ShortcutCall.fromText and ShortcutCall.nameRange. */
 class TypedCommandParseTest {
     private val ownCommands = listOf(
         "add-dir", "advisor", "agents", "allowed-tools", "autocompact", "btw", "bug", "clear", "color",
@@ -20,24 +20,24 @@ class TypedCommandParseTest {
 
     private val asciiSpaces = listOf(' ', '\t', '\n', '\r', '\u000C', '\u000B')
 
-    private fun assertRun(expected: CommandRun, text: String) {
-        val run = CommandRun.typed(text)
+    private fun assertRun(expected: ShortcutCall, text: String) {
+        val run = ShortcutCall.fromText(text)
         assertNotNull("typed(\"$text\")", run)
         assertEquals(expected.name, run!!.name)
-        assertEquals(expected.args, run.args)
-        assertEquals(expected.kind, run.kind)
-        assertEquals(expected.guessed, run.guessed)
+        assertEquals(expected.arguments, run.arguments)
+        assertEquals(expected.category, run.category)
+        assertEquals(expected.assumed, run.assumed)
         assertEquals(expected, run)
     }
 
     /** Whether [text] is a command name, seen through both typed and lead. */
     private fun assertName(yes: Boolean, text: String) {
         if (yes) {
-            assertEquals(text, CommandRun.typed(text)?.name)
-            assertEquals(0 until text.length, CommandRun.lead(text))
+            assertEquals(text, ShortcutCall.fromText(text)?.name)
+            assertEquals(0 until text.length, ShortcutCall.nameRange(text))
         } else {
-            assertNull(text, CommandRun.typed(text))
-            if (text != "/") assertNull(text, CommandRun.lead(text))
+            assertNull(text, ShortcutCall.fromText(text))
+            if (text != "/") assertNull(text, ShortcutCall.nameRange(text))
         }
     }
 
@@ -52,7 +52,7 @@ class TypedCommandParseTest {
     }
 
     @Test fun slashAloneIsNotACommandForTyped() {
-        assertNull(CommandRun.typed("/"))
+        assertNull(ShortcutCall.fromText("/"))
     }
 
     @Test fun pathIsNotACommandName() {
@@ -61,8 +61,8 @@ class TypedCommandParseTest {
 
     @Test fun otherCharactersRejected() {
         for (t in listOf("/ñandu", "/deploy!", "/añb", "/x/", "/x@y", "/x+y", "/É")) assertName(false, t)
-        assertNull(CommandRun.typed("/a b")?.takeIf { it.name == "/a b" })
-        assertEquals("/a", CommandRun.typed("/a b")?.name)
+        assertNull(ShortcutCall.fromText("/a b")?.takeIf { it.name == "/a b" })
+        assertEquals("/a", ShortcutCall.fromText("/a b")?.name)
     }
 
     @Test fun eachPunctuationMarkLater() {
@@ -81,106 +81,106 @@ class TypedCommandParseTest {
     // ---- typed ----
 
     @Test fun typedTableExamples() {
-        assertRun(CommandRun("/Compact", "", "local", true), "/Compact")
-        assertRun(CommandRun("/effort", "max", "local", true), "\t/effort   max  ")
-        assertRun(CommandRun("/deploy", "staging\nthen tell me", "words_sent", true), "/deploy staging\nthen tell me")
-        assertRun(CommandRun("/models", "", "words_sent", true), "/models")
-        assertRun(CommandRun("!", "pwd", "shell_command", true), "!pwd")
-        assertRun(CommandRun("!", "ls -la", "shell_command", true), " !   ls -la ")
+        assertRun(ShortcutCall("/Compact", "", "local", true), "/Compact")
+        assertRun(ShortcutCall("/effort", "max", "local", true), "\t/effort   max  ")
+        assertRun(ShortcutCall("/deploy", "staging\nthen tell me", "words_sent", true), "/deploy staging\nthen tell me")
+        assertRun(ShortcutCall("/models", "", "words_sent", true), "/models")
+        assertRun(ShortcutCall("!", "pwd", "shell_command", true), "!pwd")
+        assertRun(ShortcutCall("!", "ls -la", "shell_command", true), " !   ls -la ")
     }
 
     @Test fun typedNullExamples() {
-        for (t in listOf("!  ", "what now", "/", "/home/me/pic.jpg is broken", "")) assertNull(t, CommandRun.typed(t))
+        for (t in listOf("!  ", "what now", "/", "/home/me/pic.jpg is broken", "")) assertNull(t, ShortcutCall.fromText(t))
     }
 
     @Test fun typedBangAloneAndBangWithWhitespaceAreNull() {
-        assertNull(CommandRun.typed("!"))
-        assertNull(CommandRun.typed("  !\n\t "))
-        assertNull(CommandRun.typed("   "))
+        assertNull(ShortcutCall.fromText("!"))
+        assertNull(ShortcutCall.fromText("  !\n\t "))
+        assertNull(ShortcutCall.fromText("   "))
     }
 
     @Test fun typedEachAsciiSpaceEndsTheFirstWord() {
         for (s in asciiSpaces) {
-            val run = CommandRun.typed("/deploy${s}now")
+            val run = ShortcutCall.fromText("/deploy${s}now")
             assertNotNull("space ${s.code}", run)
             assertEquals("/deploy", run!!.name)
-            assertEquals("now", run.args)
-            assertEquals("words_sent", run.kind)
+            assertEquals("now", run.arguments)
+            assertEquals("words_sent", run.category)
         }
     }
 
     @Test fun typedFirstWordEndsOnlyAtAsciiSpace() {
         // A no-break space is not ASCII whitespace, so it is part of the first word, which then isn't a name.
-        assertNull(CommandRun.typed("/deploy\u00A0now"))
+        assertNull(ShortcutCall.fromText("/deploy\u00A0now"))
     }
 
     @Test fun typedOwnCommandsAreLocal() {
         assertEquals(55, ownCommands.size)
         for (c in ownCommands) {
-            assertEquals(c, "local", CommandRun.typed("/$c")?.kind)
-            assertEquals(c, "local", CommandRun.typed("/${c.uppercase()}")?.kind)
-            assertEquals(c, "local", CommandRun.typed("/$c some args")?.kind)
+            assertEquals(c, "local", ShortcutCall.fromText("/$c")?.category)
+            assertEquals(c, "local", ShortcutCall.fromText("/${c.uppercase()}")?.category)
+            assertEquals(c, "local", ShortcutCall.fromText("/$c some args")?.category)
         }
     }
 
     @Test fun typedNeighboursOfOwnCommandsArePrompt() {
         for (t in listOf("/models", "/mode", "/compacts", "/clea", "/add_dir", "/usage-credit")) {
-            assertEquals(t, "words_sent", CommandRun.typed(t)?.kind)
+            assertEquals(t, "words_sent", ShortcutCall.fromText(t)?.category)
         }
     }
 
     @Test fun typedIsGuessed() {
-        assertTrue(CommandRun.typed("/deploy")!!.guessed)
-        assertTrue(CommandRun.typed("/compact")!!.guessed)
-        assertTrue(CommandRun.typed("!ls")!!.guessed)
+        assertTrue(ShortcutCall.fromText("/deploy")!!.assumed)
+        assertTrue(ShortcutCall.fromText("/compact")!!.assumed)
+        assertTrue(ShortcutCall.fromText("!ls")!!.assumed)
     }
 
     @Test fun typedKeepsNameAsTyped() {
-        assertEquals("/HeLp", CommandRun.typed("/HeLp me")!!.name)
+        assertEquals("/HeLp", ShortcutCall.fromText("/HeLp me")!!.name)
     }
 
     @Test fun typedBangArgsAreTrimmedInside() {
-        assertRun(CommandRun("!", "echo  a\nb", "shell_command", true), "!\techo  a\nb\n")
+        assertRun(ShortcutCall("!", "echo  a\nb", "shell_command", true), "!\techo  a\nb\n")
     }
 
     @Test fun typedPlainWordsAreNull() {
-        assertNull(CommandRun.typed("hello /deploy"))
-        assertNull(CommandRun.typed("x!ls"))
+        assertNull(ShortcutCall.fromText("hello /deploy"))
+        assertNull(ShortcutCall.fromText("x!ls"))
     }
 
     // ---- lead ----
 
     @Test fun leadTableExamples() {
-        assertEquals(0..6, CommandRun.lead("/deploy now"))
-        assertEquals(3..9, CommandRun.lead("   /fix-it"))
-        assertEquals(1..1, CommandRun.lead(" /"))
-        assertNull(CommandRun.lead("/ "))
-        assertNull(CommandRun.lead("/\n"))
-        assertEquals(0..0, CommandRun.lead("!echo hi"))
-        assertEquals(2..2, CommandRun.lead("\n\n!x"))
-        assertNull(CommandRun.lead("/home/me/pic.jpg"))
-        assertNull(CommandRun.lead("hello /deploy"))
-        assertNull(CommandRun.lead(""))
-        assertNull(CommandRun.lead("  "))
-        assertEquals(0..6, CommandRun.lead("/deploy\tnow"))
+        assertEquals(0..6, ShortcutCall.nameRange("/deploy now"))
+        assertEquals(3..9, ShortcutCall.nameRange("   /fix-it"))
+        assertEquals(1..1, ShortcutCall.nameRange(" /"))
+        assertNull(ShortcutCall.nameRange("/ "))
+        assertNull(ShortcutCall.nameRange("/\n"))
+        assertEquals(0..0, ShortcutCall.nameRange("!echo hi"))
+        assertEquals(2..2, ShortcutCall.nameRange("\n\n!x"))
+        assertNull(ShortcutCall.nameRange("/home/me/pic.jpg"))
+        assertNull(ShortcutCall.nameRange("hello /deploy"))
+        assertNull(ShortcutCall.nameRange(""))
+        assertNull(ShortcutCall.nameRange("  "))
+        assertEquals(0..6, ShortcutCall.nameRange("/deploy\tnow"))
     }
 
     @Test fun leadSlashAloneAtEnd() {
-        assertEquals(0..0, CommandRun.lead("/"))
+        assertEquals(0..0, ShortcutCall.nameRange("/"))
     }
 
     @Test fun leadBangAlone() {
-        assertEquals(0..0, CommandRun.lead("!"))
-        assertEquals(1..1, CommandRun.lead(" ! "))
+        assertEquals(0..0, ShortcutCall.nameRange("!"))
+        assertEquals(1..1, ShortcutCall.nameRange(" ! "))
     }
 
     @Test fun leadWordEndsAtAnyKotlinWhitespace() {
-        assertEquals(0..6, CommandRun.lead("/deploy\u00A0now"))
-        assertEquals(1..7, CommandRun.lead("\u2003/deploy\u2003now"))
+        assertEquals(0..6, ShortcutCall.nameRange("/deploy\u00A0now"))
+        assertEquals(1..7, ShortcutCall.nameRange("\u2003/deploy\u2003now"))
     }
 
     @Test fun leadBadWordIsNull() {
-        assertNull(CommandRun.lead("/_x now"))
-        assertNull(CommandRun.lead("x"))
+        assertNull(ShortcutCall.nameRange("/_x now"))
+        assertNull(ShortcutCall.nameRange("x"))
     }
 }

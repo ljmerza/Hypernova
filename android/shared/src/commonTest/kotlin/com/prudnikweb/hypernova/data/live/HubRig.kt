@@ -1,17 +1,17 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.ComputerWords
-import com.prudnikweb.hypernova.data.DeviceCertStore
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.LiveHub
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.HostWords
+import com.prudnikweb.hypernova.data.PhoneCredentialStore
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.NetStation
+import com.prudnikweb.hypernova.data.Alert
+import com.prudnikweb.hypernova.data.Enrolment
 import com.prudnikweb.hypernova.data.Platform
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Storage
 import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.PermitRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +24,7 @@ import kotlinx.coroutines.test.TestDispatcher
 import org.junit.Assert.fail
 
 /**
- * The real [LiveHub] against a [FakeDaemon], on a device off Android ([TestDevice]) and a test
+ * The real [NetStation] against a [FakeDaemon], on a device off Android ([TestDevice]) and a test
  * dispatcher: the hub's own coroutines run only when the test [pump]s, and its delays (the 30 s
  * retry, the watchdog) wait for [advance]. Requests and the socket are real (OkHttp to MockWebServer
  * on loopback), so [until] waits for them in real time. The tests in shared/src/hubTest run on this
@@ -47,8 +47,8 @@ class HubRig(
     val res: Strings get() = platform.strings
     val storage: Storage get() = platform.storage
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    val pairing = Pairing(baseUrl = if (baseIsListener) "https://127.0.0.1:${daemon.lanPort}" else daemon.base, token = token, macName = daemon.name, macId = "m-${daemon.name}", deviceId = deviceId).let {
-        if (viaLan) it.copy(fingerprint = daemon.fingerprint, lanAddresses = listOf("127.0.0.1"), lanPort = daemon.lanPort) else it
+    val pairing = Enrolment(address = if (baseIsListener) "https://127.0.0.1:${daemon.lanPort}" else daemon.base, secret = token, computerName = daemon.name, computerId = "m-${daemon.name}", phoneId = deviceId).let {
+        if (viaLan) it.copy(certHash = daemon.fingerprint, localnetAddresses = listOf("127.0.0.1"), localnetPort = daemon.lanPort) else it
     }
     private val startedAt = System.currentTimeMillis()
     /** The hub's wall clock: real time at the start, then moving with [advance] only. */
@@ -61,22 +61,22 @@ class HubRig(
 
     val toasts = mutableListOf<String>()
     /** Approvals the hub asked to notify (off screen). */
-    val notified = mutableListOf<Pair<WApproval, Session?>>()
+    val notified = mutableListOf<Pair<PermitRecord, Chat?>>()
     /** Approvals whose notification can go. */
     /** Sessions a rewind replaced, as Core takes their notifications away. */
     val replaced = mutableListOf<String>()
     val gone = mutableListOf<String>()
     /** Notices as system notifications (off screen). */
-    val notices = mutableListOf<Notice>()
-    /** Notices as banners (on screen): [LiveHub.notices]. */
-    val banners = mutableListOf<Notice>()
+    val notices = mutableListOf<Alert>()
+    /** Notices as banners (on screen): [NetStation.alerts]. */
+    val banners = mutableListOf<Alert>()
 
     init {
         // A fresh install's words (a Mac's): ComputerWords is process-wide and outlives a test.
-        ComputerWords.clear(storage)
+        HostWords.reset(storage)
     }
 
-    val hub = LiveHub(
+    val hub = NetStation(
         platform, scope, pairing,
         toast = { toasts += it },
         onApproval = { a, s -> notified += a to s },
@@ -92,7 +92,7 @@ class HubRig(
 
     init {
         online(true)
-        scope.launch { hub.notices.collect { banners += it } }
+        scope.launch { hub.alerts.collect { banners += it } }
         pump()
     }
 
@@ -118,7 +118,7 @@ class HubRig(
         while (true) {
             pump()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (link ${hub.link}; ${linkStory()})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (link ${hub.reach}; ${linkStory()})")
             Thread.sleep(3)
         }
     }
@@ -139,7 +139,7 @@ class HubRig(
     fun connect(): HubRig {
         val before = daemon.opened.get()
         hub.start()
-        until("the socket") { hub.link.state == LinkState.Connected && daemon.opened.get() > before }
+        until("the socket") { hub.reach.condition == ReachState.Open && daemon.opened.get() > before }
         return this
     }
 
@@ -176,10 +176,10 @@ class HubRig(
     }
 
     /** This computer's device certificate, as the app keeps it. */
-    fun certs(): DeviceCertStore = DeviceCertStore(storage, platform.deviceKeys, serverId)
+    fun certs(): PhoneCredentialStore = PhoneCredentialStore(storage, platform.deviceKeys, serverId)
 
     override fun close() {
-        runCatching { hub.close() }
+        runCatching { hub.shut() }
         pump()
         scope.cancel()
         daemon.close()

@@ -9,19 +9,19 @@ import java.util.Locale
 /**
  * The kind of server that is paired, and the app's Mac sentences said for a server that isn't a Mac.
  */
-object ComputerWords {
+object HostWords {
     /** What a server that isn't a Mac is called in the app's sentences. */
-    const val WORD = "server"
+    const val DEFAULT = "server"
 
     private const val PREFS = "hypernova"
     private const val KEY = "computerPlatform"
 
-    /** [Mac.DARWIN] or [Mac.LINUX]. Compose state; changed only by [load], [set] and [clear]. */
-    var platform: String by mutableStateOf(Mac.DARWIN)
+    /** [Computer.DARWIN] or [Computer.LINUX]. Compose state; changed only by [recall], [set] and [reset]. */
+    var os: String by mutableStateOf(Computer.DARWIN)
         private set
 
     /** Strings replaced whole on Linux: each key to its replacement. */
-    val INSTEAD: Map<Str, Str> = mapOf(
+    val SWAPS: Map<Str, Str> = mapOf(
         Str.problem_not_running to Str.problem_not_running_linux,
         Str.problem_tls to Str.problem_tls_linux,
         Str.unpaired_body to Str.unpaired_body_linux,
@@ -29,27 +29,27 @@ object ComputerWords {
         Str.problem_code_expired to Str.problem_code_expired_linux,
     )
 
-    /** [platform] becomes the kept value as it is, or [Mac.DARWIN] when nothing (or no text) is kept. */
-    fun load(storage: Storage) {
+    /** [os] becomes the kept value as it is, or [Computer.DARWIN] when nothing (or no text) is kept. */
+    fun recall(storage: Storage) {
         val kept = try {
             storage.prefs(PREFS).getString(KEY, null)
         } catch (_: ClassCastException) {
             null // Something other than text under the key: as if nothing were kept.
         }
-        platform = kept ?: Mac.DARWIN
+        os = kept ?: Computer.DARWIN
     }
 
-    /** The server said what it is. True when that changed [platform] (and it was kept). */
+    /** The server said what it is. True when that changed [os] (and it was kept). */
     fun set(storage: Storage, p: String): Boolean {
-        val now = if (p == Mac.LINUX) Mac.LINUX else Mac.DARWIN
-        if (now == platform) return false
-        platform = now
+        val now = if (p == Computer.LINUX) Computer.LINUX else Computer.DARWIN
+        if (now == os) return false
+        os = now
         storage.prefs(PREFS).edit().putString(KEY, now).apply()
         return true
     }
 
     /** The phone was unpaired. */
-    fun clear(storage: Storage): Boolean = set(storage, Mac.DARWIN)
+    fun reset(storage: Storage): Boolean = set(storage, Computer.DARWIN)
 
     private val ARTICLES = setOf("your", "Your", "the", "The", "this", "This", "a", "A")
     private const val MAC = "Mac"
@@ -71,7 +71,7 @@ object ComputerWords {
         if (word.isEmpty()) word else word[0].uppercaseChar() + word.substring(1)
 
     /** A sentence written for a Mac, said for a server called [word]. */
-    fun reword(text: String, word: String = WORD): String {
+    fun swap(text: String, word: String = DEFAULT): String {
         if (!text.contains(MAC)) return text
         val out = StringBuilder(text.length + 16)
         var copied = 0 // Text before this index is already in [out].
@@ -112,16 +112,16 @@ object ComputerWords {
 
     /** The app's strings for a server of the kind [computer]. */
     fun wordedFor(base: Strings, computer: String): Strings =
-        if (computer == Mac.LINUX) Reworded(base.plain) else base.plain
+        if (computer == Computer.LINUX) Swapped(base.plain) else base.plain
 
     /** [p]'s strings as said for a Linux server. */
-    private class Reworded(private val p: Strings) : Strings {
+    private class Swapped(private val p: Strings) : Strings {
         override fun text(key: Str): String {
-            val instead = INSTEAD[key]
-            return if (instead != null) p.text(instead) else reword(p.text(key))
+            val instead = SWAPS[key]
+            return if (instead != null) p.text(instead) else swap(p.text(key))
         }
 
-        override fun quantityText(key: Plural, quantity: Int): String = reword(p.quantityText(key, quantity))
+        override fun quantityText(key: Plural, quantity: Int): String = swap(p.quantityText(key, quantity))
         override val locale: Locale get() = p.locale
         override val plain: Strings get() = p
         override fun timePattern(withDay: Boolean): String = p.timePattern(withDay)

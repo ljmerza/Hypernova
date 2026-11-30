@@ -2,12 +2,12 @@
 package com.prudnikweb.hypernova.data
 
 /** Short facts read as one plain-language list. */
-object Phrases {
+object Sayings {
     /**
      * [parts] as "a", "a and b", "a, b and c": blank parts dropped, the rest kept untrimmed and in order, all but
      * the last joined with ", ", then [and] (spaces included), then the last. No parts left gives "".
      */
-    fun list(parts: List<String>, and: String): String {
+    fun joined(parts: List<String>, and: String): String {
         val kept = parts.filter { it.isNotBlank() }
         return when (kept.size) {
             0 -> ""

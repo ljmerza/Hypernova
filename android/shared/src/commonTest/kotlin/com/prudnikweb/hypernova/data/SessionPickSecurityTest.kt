@@ -1,9 +1,9 @@
 package com.prudnikweb.hypernova.data
 
-import com.prudnikweb.hypernova.data.AgentKind.CAN_EDIT
-import com.prudnikweb.hypernova.data.AgentKind.CLAUDE
-import com.prudnikweb.hypernova.data.AgentKind.CODEX
-import com.prudnikweb.hypernova.data.AgentKind.READ_ONLY
+import com.prudnikweb.hypernova.data.EngineKind.CLAUDE
+import com.prudnikweb.hypernova.data.EngineKind.CODEX
+import com.prudnikweb.hypernova.data.EngineKind.READ_ONLY
+import com.prudnikweb.hypernova.data.EngineKind.WORKSPACE_WRITE
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,21 +19,21 @@ class SessionPickSecurityTest {
     )
 
     private val memories = listOf(
-        Remembered(null, null, emptyMap()),
-        Remembered(null, null, emptyMap(), codexMode = CAN_EDIT),
-        Remembered(null, null, emptyMap(), codexMode = "danger-full-access"),
-        Remembered(null, null, emptyMap(), codexMode = "bypassPermissions"),
+        LastChoices(null, null, emptyMap()),
+        LastChoices(null, null, emptyMap(), codexSandbox = WORKSPACE_WRITE),
+        LastChoices(null, null, emptyMap(), codexSandbox = "danger-full-access"),
+        LastChoices(null, null, emptyMap(), codexSandbox = "bypassPermissions"),
     )
 
     private val agents = listOf(CLAUDE, CODEX, "gemini", "", "CODEX")
 
-    private class H(override val claude: ClaudeState?, override val codex: CodexState?) : LinkSmallHub()
+    private class H(override val claude: ClaudeFacts?, override val codex: CodexFacts?) : LinkSmallHub()
 
-    private fun own(agent: String) = if (agent == CODEX) AgentKind.CODEX_MODES else NewSessionMemory.START_MODES
+    private fun own(agent: String) = if (agent == CODEX) EngineKind.CODEX_SANDBOXES else ChatDefaults.START_MODES
 
     @Test fun startsInOnlyOwnModes() {
         for (agent in agents) for (v in values) for (m in memories) {
-            val r = NewSessionMemory.startsIn(agent, v, m)
+            val r = ChatDefaults.startsIn(agent, v, m)
             assertTrue("$agent/$v -> $r", r in own(agent))
             assertFalse("$agent/$v -> $r", r in forbidden)
         }
@@ -42,13 +42,13 @@ class SessionPickSecurityTest {
     @Test fun startsInHubOnlyOwnModes() {
         for (agent in agents) for (a in values) for (b in values) for (m in memories) {
             val hubs = listOf(
-                H(ClaudeState(available = true, version = null, startMode = a), CodexState(available = true, enabled = true, connected = true, startMode = b)),
-                H(ClaudeState(available = false, version = null, startMode = a), null),
-                H(null, CodexState(available = true, enabled = true, connected = true, startMode = b)),
+                H(ClaudeFacts(present = true, release = null, startMode = a), CodexFacts(present = true, isOn = true, linked = true, startMode = b)),
+                H(ClaudeFacts(present = false, release = null, startMode = a), null),
+                H(null, CodexFacts(present = true, isOn = true, linked = true, startMode = b)),
                 H(null, null),
             )
             for (h in hubs) {
-                val r = NewSessionMemory.startsIn(agent, h, m)
+                val r = ChatDefaults.startsIn(agent, h, m)
                 assertTrue("$agent/$a/$b -> $r", r in own(agent))
                 assertFalse(r in forbidden)
             }
@@ -57,10 +57,10 @@ class SessionPickSecurityTest {
 
     @Test fun startModeAndCodexModeNeverWide() {
         for (v in values) {
-            assertTrue(NewSessionMemory.startMode(v) in NewSessionMemory.START_MODES)
-            assertTrue(NewSessionMemory.keptCodexMode(v) in listOf(READ_ONLY, CAN_EDIT))
+            assertTrue(ChatDefaults.startMode(v) in ChatDefaults.START_MODES)
+            assertTrue(ChatDefaults.keptSandbox(v) in listOf(READ_ONLY, WORKSPACE_WRITE))
         }
-        for (f in forbidden) assertFalse(f in NewSessionMemory.START_MODES)
+        for (f in forbidden) assertFalse(f in ChatDefaults.START_MODES)
     }
 
     private fun assertNothingForbidden(s: SessionPickMemoryTest.FakeStorage) {
@@ -69,16 +69,16 @@ class SessionPickSecurityTest {
             for (f in forbidden) assertFalse("$k=$v", text == f.lowercase())
             assertFalse("$k", k.lowercase().endsWith(".startmode"))
         }
-        val r = NewSessionMemory.load(s)
-        assertTrue(r.codexMode in AgentKind.CODEX_MODES)
+        val r = ChatDefaults.recall(s)
+        assertTrue(r.codexSandbox in EngineKind.CODEX_SANDBOXES)
     }
 
     @Test fun saveNeverWritesForbidden() {
         for (v in values) {
             val s = SessionPickMemoryTest.FakeStorage()
-            NewSessionMemory.save(s, v, v, v, v)
+            ChatDefaults.store(s, v, v, v, v)
             assertNothingForbidden(s)
-            NewSessionMemory.save(s, "/p", "prov", v, v)
+            ChatDefaults.store(s, "/p", "prov", v, v)
             assertNothingForbidden(s)
         }
     }
@@ -86,9 +86,9 @@ class SessionPickSecurityTest {
     @Test fun saveCodexNeverWritesForbidden() {
         for (v in values) {
             val s = SessionPickMemoryTest.FakeStorage()
-            NewSessionMemory.saveCodex(s, v, v, v, v ?: "")
+            ChatDefaults.storeCodex(s, v, v, v, v ?: "")
             assertNothingForbidden(s)
-            NewSessionMemory.saveCodex(s, "/p", v, v, v ?: "danger-full-access")
+            ChatDefaults.storeCodex(s, "/p", v, v, v ?: "danger-full-access")
             assertNothingForbidden(s)
         }
     }
@@ -98,8 +98,8 @@ class SessionPickSecurityTest {
         for (f in forbidden) {
             s.of().map["newSession.codex.mode"] = f
             s.of().map["newSession.effort"] = f
-            val r = NewSessionMemory.load(s)
-            assertTrue(r.codexMode in AgentKind.CODEX_MODES)
+            val r = ChatDefaults.recall(s)
+            assertTrue(r.codexSandbox in EngineKind.CODEX_SANDBOXES)
             assertFalse(r.effort in forbidden)
         }
     }

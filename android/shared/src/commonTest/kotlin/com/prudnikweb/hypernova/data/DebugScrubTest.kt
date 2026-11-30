@@ -94,7 +94,7 @@ class DebugScrubTest {
             DebugLog.e("test", java.net.ConnectException(line)) { "caught" }
             DebugLog.e("test", IllegalStateException(line, RuntimeException(line))) { "caught" }
             // The connection log's lines go through it again.
-            ConnLog.add(ConnKind.Link, ConnResult.Failed, text = line)
+            DialLog.put(DialKind.Reach, DialResult.Broke, text = line)
         }
         // The crash file has its own way in.
         l.crashed(Thread.currentThread(), IllegalStateException(plants.joinToString(" ") { it.first }))
@@ -117,7 +117,7 @@ class DebugScrubTest {
     }
 
     @Test fun anApiCarriesItsTokenIntoTheScrubber() {
-        Api("https://127.0.0.1:1", "looks-like-nothing-special")
+        Caller("https://127.0.0.1:1", "looks-like-nothing-special")
         assertEquals("a …", DebugScrub.line("a looks-like-nothing-special"))
     }
 
@@ -163,7 +163,7 @@ class DebugScrubTest {
         assertEquals("java.net.ConnectException: Failed to connect to /192.168.0.2:47323", refused)
         assertFalse(DebugScrub.throwable(java.net.ConnectException("Failed to connect"), messages = false).first().contains("Failed"))
 
-        val api = DebugScrub.throwable(ApiException(Problem.Server, 409, "already_running", "PLANTEDSERVERWORDS")).first()
+        val api = DebugScrub.throwable(CallerException(Issue.HostFault, 409, "already_running", "PLANTEDSERVERWORDS")).first()
         assertTrue(api, api.contains("Server, status 409, already_running"))
         assertFalse(api, api.contains("PLANTEDSERVERWORDS"))
     }
@@ -197,15 +197,15 @@ class DebugScrubTest {
 
     @Test fun aScreenIsItsKindAndIdsAndNeverATitleOrAPath() {
         val screens = listOf(
-            Route.Files("/home/me/PLANTEDROOT", "PLANTEDTITLE"),
-            Route.FileView("/home/me/PLANTEDFILE.txt"),
-            Route.Web("https://h/?q=PLANTEDURL", "PLANTEDTITLE"),
-            Route.McpServerPage("claude", "PLANTEDSERVER", "user", "/home/me/PLANTEDFOLDER"),
-            Route.PluginPage("claude", "PLANTEDPLUGIN", "user", null, true),
-            Route.ServerSettings("PLANTEDSERVER"),
+            Screen.Documents("/home/me/PLANTEDROOT", "PLANTEDTITLE"),
+            Screen.Document("/home/me/PLANTEDFILE.txt"),
+            Screen.Page("https://h/?q=PLANTEDURL", "PLANTEDTITLE"),
+            Screen.McpServerPage("claude", "PLANTEDSERVER", "user", "/home/me/PLANTEDFOLDER"),
+            Screen.PluginPage("claude", "PLANTEDPLUGIN", "user", null, true),
+            Screen.ServerSettings("PLANTEDSERVER"),
         )
         for (r in screens) assertFalse(r.debugWords, r.debugWords.contains("PLANTED"))
-        assertEquals("session s1", Route.Session("s1").debugWords)
-        assertEquals("agent a1 of session s1", Route.Agent("s1", "a1").debugWords)
+        assertEquals("session s1", Screen.Chat("s1").debugWords)
+        assertEquals("agent a1 of session s1", Screen.Worker("s1", "a1").debugWords)
     }
 }

@@ -13,12 +13,12 @@ import org.json.JSONObject
 @Immutable
 data class JobDied(val sessionId: String, val reason: String?, val at: Long) {
     /** The notice: "<name> stopped on an error", then why ([fallback] when Claude Code didn't say). One per death. */
-    fun notice(name: String, fallback: String) = Notice("died:$sessionId:$at", Notice.Kind.Error, sessionId, name, reason ?: fallback)
+    fun notice(name: String, fallback: String) = Alert("died:$sessionId:$at", Alert.Sort.Broke, sessionId, name, reason ?: fallback)
 
     companion object {
         fun parse(o: JSONObject): JobDied? {
-            val sid = o.str("chatRef")?.takeIf { it.isNotBlank() } ?: return null
-            return JobDied(sid, o.str("cause")?.trim()?.takeIf { it.isNotEmpty() }, o.long("moment") ?: 0L)
+            val sid = o.text("chatRef")?.takeIf { it.isNotBlank() } ?: return null
+            return JobDied(sid, o.text("cause")?.trim()?.takeIf { it.isNotEmpty() }, o.bigNumber("moment") ?: 0L)
         }
     }
 }

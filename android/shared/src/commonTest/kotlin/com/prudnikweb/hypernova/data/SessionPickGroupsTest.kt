@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.data
 
-import com.prudnikweb.hypernova.data.ProjectPick.Kind
+import com.prudnikweb.hypernova.data.WorkspacePick.Sort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,12 +10,12 @@ class SessionPickGroupsTest {
     private val hour = 3_600_000L
 
     private fun p(path: String, hoursAgo: Long?, name: String = path.trimEnd('/').substringAfterLast('/')) =
-        Project(path, name, hoursAgo?.let { now - it * hour }, 1)
+        Workspace(path, name, hoursAgo?.let { now - it * hour }, 1)
 
-    private fun shape(groups: List<ProjectPick.Group>) = groups.map { Triple(it.kind, it.label, it.projects.map { p -> p.name }) }
+    private fun shape(groups: List<WorkspacePick.Band>) = groups.map { Triple(it.category, it.caption, it.workspaces.map { p -> p.name }) }
 
-    private fun assertEachOnce(input: List<Project>, groups: List<ProjectPick.Group>) {
-        val out = groups.flatMap { it.projects }
+    private fun assertEachOnce(input: List<Workspace>, groups: List<WorkspacePick.Band>) {
+        val out = groups.flatMap { it.workspaces }
         assertEquals(input.size, out.size)
         assertEquals(input.toSet(), out.toSet())
     }
@@ -36,15 +36,15 @@ class SessionPickGroupsTest {
     )
 
     @Test fun theExample() {
-        val g = ProjectPick.groups(example, "/Users/me/Programming")
+        val g = WorkspacePick.bands(example, "/Users/me/Programming")
         assertEquals(
             listOf(
-                Triple(Kind.Recent, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
-                Triple(Kind.Root, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
-                Triple(Kind.Worktrees, "hypernova", listOf("drawn-ui")),
-                Triple(Kind.Folder, "~", listOf("dotfiles")),
-                Triple(Kind.Folder, "~/Documents/programming/even_realities", listOf("Hypertasks")),
-                Triple(Kind.Folder, "~/Programming/Sandbox", listOf("weather-glance")),
+                Triple(Sort.Latest, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
+                Triple(Sort.Top, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
+                Triple(Sort.Checkouts, "hypernova", listOf("drawn-ui")),
+                Triple(Sort.Directory, "~", listOf("dotfiles")),
+                Triple(Sort.Directory, "~/Documents/programming/even_realities", listOf("Hypertasks")),
+                Triple(Sort.Directory, "~/Programming/Sandbox", listOf("weather-glance")),
             ),
             shape(g),
         )
@@ -52,26 +52,26 @@ class SessionPickGroupsTest {
     }
 
     @Test fun exampleInputOrderDoesNotMatter() {
-        val g = ProjectPick.groups(example.reversed(), "/Users/me/Programming")
-        assertEquals(shape(ProjectPick.groups(example, "/Users/me/Programming")), shape(g))
+        val g = WorkspacePick.bands(example.reversed(), "/Users/me/Programming")
+        assertEquals(shape(WorkspacePick.bands(example, "/Users/me/Programming")), shape(g))
     }
 
     @Test fun rootWithTrailingSlash() {
-        assertEquals(shape(ProjectPick.groups(example, "/Users/me/Programming")), shape(ProjectPick.groups(example, "/Users/me/Programming/")))
-        assertEquals(shape(ProjectPick.groups(example, "/Users/me/Programming")), shape(ProjectPick.groups(example, "/Users/me/Programming///")))
+        assertEquals(shape(WorkspacePick.bands(example, "/Users/me/Programming")), shape(WorkspacePick.bands(example, "/Users/me/Programming/")))
+        assertEquals(shape(WorkspacePick.bands(example, "/Users/me/Programming")), shape(WorkspacePick.bands(example, "/Users/me/Programming///")))
     }
 
     @Test fun rootNull() {
-        val g = ProjectPick.groups(example, null)
-        assertTrue(g.none { it.kind == Kind.Root })
+        val g = WorkspacePick.bands(example, null)
+        assertTrue(g.none { it.category == Sort.Top })
         assertEquals(
             listOf(
-                Triple(Kind.Recent, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
-                Triple(Kind.Worktrees, "hypernova", listOf("drawn-ui")),
-                Triple(Kind.Folder, "~", listOf("dotfiles")),
-                Triple(Kind.Folder, "~/Documents/programming/even_realities", listOf("Hypertasks")),
-                Triple(Kind.Folder, "~/Programming/Sandbox", listOf("weather-glance")),
-                Triple(Kind.Folder, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
+                Triple(Sort.Latest, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
+                Triple(Sort.Checkouts, "hypernova", listOf("drawn-ui")),
+                Triple(Sort.Directory, "~", listOf("dotfiles")),
+                Triple(Sort.Directory, "~/Documents/programming/even_realities", listOf("Hypertasks")),
+                Triple(Sort.Directory, "~/Programming/Sandbox", listOf("weather-glance")),
+                Triple(Sort.Directory, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
             ),
             shape(g),
         )
@@ -80,33 +80,33 @@ class SessionPickGroupsTest {
 
     @Test fun noRecentWhenNothingActive() {
         val ps = listOf(p("/srv/b", null), p("/srv/a", null), p("/opt/c", null))
-        val g = ProjectPick.groups(ps, "/srv")
+        val g = WorkspacePick.bands(ps, "/srv")
         assertEquals(
             listOf(
-                Triple(Kind.Root, "/srv", listOf("a", "b")),
-                Triple(Kind.Folder, "/opt", listOf("c")),
+                Triple(Sort.Top, "/srv", listOf("a", "b")),
+                Triple(Sort.Directory, "/opt", listOf("c")),
             ),
             shape(g),
         )
     }
 
     @Test fun empty() {
-        assertEquals(emptyList<ProjectPick.Group>(), ProjectPick.groups(emptyList(), "/srv"))
+        assertEquals(emptyList<WorkspacePick.Band>(), WorkspacePick.bands(emptyList(), "/srv"))
     }
 
     @Test fun moreThanFiveActive() {
         val ps = (1..8).map { p("/srv/p$it", it.toLong()) }
-        val g = ProjectPick.groups(ps, "/srv")
-        assertEquals(Kind.Recent, g[0].kind)
-        assertEquals(listOf("p1", "p2", "p3", "p4", "p5"), g[0].projects.map { it.name })
-        assertEquals(Triple(Kind.Root, "/srv", listOf("p6", "p7", "p8")), shape(g)[1])
+        val g = WorkspacePick.bands(ps, "/srv")
+        assertEquals(Sort.Latest, g[0].category)
+        assertEquals(listOf("p1", "p2", "p3", "p4", "p5"), g[0].workspaces.map { it.name })
+        assertEquals(Triple(Sort.Top, "/srv", listOf("p6", "p7", "p8")), shape(g)[1])
         assertEquals(2, g.size)
         assertEachOnce(ps, g)
     }
 
     @Test fun recentTiesKeepInputOrder() {
         val ps = listOf(p("/a/z", 1), p("/a/y", 1), p("/a/x", 0))
-        assertEquals(listOf("x", "z", "y"), ProjectPick.groups(ps, null)[0].projects.map { it.name })
+        assertEquals(listOf("x", "z", "y"), WorkspacePick.bands(ps, null)[0].workspaces.map { it.name })
     }
 
     @Test fun worktreeLabel() {
@@ -115,28 +115,28 @@ class SessionPickGroupsTest {
             p("/Users/me/code/app/.claude/worktrees/feat/.claude/worktrees/deeper", 60),
             p("/Users/me/code/app/.claude/worktreesX", 70),
         )
-        val g = ProjectPick.groups(ps, "/Users/me/code")
-        val wt = g.filter { it.kind == Kind.Worktrees }
+        val g = WorkspacePick.bands(ps, "/Users/me/code")
+        val wt = g.filter { it.category == Sort.Checkouts }
         assertEquals(1, wt.size)
-        assertEquals("app", wt[0].label)
-        assertEquals(listOf("deeper", "feat"), wt[0].projects.map { it.name })
+        assertEquals("app", wt[0].caption)
+        assertEquals(listOf("deeper", "feat"), wt[0].workspaces.map { it.name })
         // Not a worktree: lives in ~/code/app/.claude
-        assertTrue(g.any { it.kind == Kind.Folder && it.label == "~/code/app/.claude" })
+        assertTrue(g.any { it.category == Sort.Directory && it.caption == "~/code/app/.claude" })
     }
 
     @Test fun worktreeAndFolderWithSameLabelAreDifferentGroups() {
         val ps = listOf(p("/x/hypernova/.claude/worktrees/w", null), p("/hypernova/k", null))
-        val g = ProjectPick.groups(ps, null)
+        val g = WorkspacePick.bands(ps, null)
         // Equal activity (0): by label in plain string order ("/" before "h").
-        assertEquals(listOf(Kind.Folder to "/hypernova", Kind.Worktrees to "hypernova"), g.map { it.kind to it.label })
+        assertEquals(listOf(Sort.Directory to "/hypernova", Sort.Checkouts to "hypernova"), g.map { it.category to it.caption })
     }
 
     @Test fun equalActivityAndLabelKeepInputOrder() {
         // A worktree of a top-level "/" project and a top-level project both get the label "/".
         val ps = listOf(p("/.claude/worktrees/w", null), p("/srv", null))
-        val g = ProjectPick.groups(ps, null)
-        assertEquals(listOf(Kind.Worktrees to "/", Kind.Folder to "/"), g.map { it.kind to it.label })
-        assertEquals(listOf(Kind.Folder to "/", Kind.Worktrees to "/"), ProjectPick.groups(ps.reversed(), null).map { it.kind to it.label })
+        val g = WorkspacePick.bands(ps, null)
+        assertEquals(listOf(Sort.Checkouts to "/", Sort.Directory to "/"), g.map { it.category to it.caption })
+        assertEquals(listOf(Sort.Directory to "/", Sort.Checkouts to "/"), WorkspacePick.bands(ps.reversed(), null).map { it.category to it.caption })
     }
 
     @Test fun otherGroupsByActivityThenLabelThenInput() {
@@ -149,10 +149,10 @@ class SessionPickGroupsTest {
             p("/never1/a", null),
             p("/root/q", 1000),
         )
-        val g = ProjectPick.groups(ps, "/root")
+        val g = WorkspacePick.bands(ps, "/root")
         assertEquals(
             listOf("/root", "/new", "/alpha", "/zeta", "/old", "/never1", "/never2"),
-            g.drop(1).map { it.label },
+            g.drop(1).map { it.caption },
         )
     }
 
@@ -160,25 +160,25 @@ class SessionPickGroupsTest {
         val ps = (1..5).map { p("/r/r$it", it.toLong()) } + listOf(
             p("/b/old", 900), p("/b/fresh", 6), p("/a/mid", 50),
         )
-        val g = ProjectPick.groups(ps, null)
-        assertEquals(listOf("/b", "/a"), g.drop(1).map { it.label })
-        assertEquals(listOf("fresh", "old"), g[1].projects.map { it.name })
+        val g = WorkspacePick.bands(ps, null)
+        assertEquals(listOf("/b", "/a"), g.drop(1).map { it.caption })
+        assertEquals(listOf("fresh", "old"), g[1].workspaces.map { it.name })
     }
 
     @Test fun insideByNameIgnoringCaseThenPath() {
         val ps = listOf(p("/s/z", null, "beta"), p("/s/y", null, "Alpha"), p("/s/x", null, "alpha"), p("/s/w", null, "Gamma"))
-        assertEquals(listOf("/s/x", "/s/y", "/s/z", "/s/w"), ProjectPick.groups(ps, "/s")[0].projects.map { it.path })
+        assertEquals(listOf("/s/x", "/s/y", "/s/z", "/s/w"), WorkspacePick.bands(ps, "/s")[0].workspaces.map { it.location })
     }
 
     @Test fun projectsAtTopLevelGoUnderSlash() {
         val ps = listOf(p("/srv", null), p("/Users/me", null))
-        val g = ProjectPick.groups(ps, null)
-        assertEquals(listOf(Triple(Kind.Folder, "/", listOf("me", "srv"))), shape(g))
+        val g = WorkspacePick.bands(ps, null)
+        assertEquals(listOf(Triple(Sort.Directory, "/", listOf("me", "srv"))), shape(g))
     }
 
     @Test fun recentPathRemovesDuplicatesFromRest() {
         val ps = listOf(p("/a/x", 1), p("/a/x", null, "dup"), p("/a/y", null))
-        val g = ProjectPick.groups(ps, null)
-        assertEquals(listOf(Triple(Kind.Recent, null, listOf("x")), Triple(Kind.Folder, "/a", listOf("y"))), shape(g))
+        val g = WorkspacePick.bands(ps, null)
+        assertEquals(listOf(Triple(Sort.Latest, null, listOf("x")), Triple(Sort.Directory, "/a", listOf("y"))), shape(g))
     }
 }

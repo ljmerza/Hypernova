@@ -55,18 +55,18 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** What [Pin.check] found. */
-enum class PinResult { Ok, Wrong, Expired, Missing }
+/** What [Anchor.test] found. */
+enum class AnchorResult { Fine, Mismatch, Stale, Absent }
 
 /**
  * The pin: the SHA-256 of the listener certificate's DER encoding, learnt at pairing. It is the only trust
  * there is for the local listener (SPEC security rules 1 to 4).
  */
-object Pin {
+object Anchor {
     private val HEX = "0123456789abcdef".toCharArray()
 
     /** 64 lowercase hexadecimal digits. */
-    fun sha256Hex(bytes: ByteArray): String {
+    fun sha256Text(bytes: ByteArray): String {
         val d = MessageDigest.getInstance("SHA-256").digest(bytes)
         val out = CharArray(d.size * 2)
         for (i in d.indices) {
@@ -77,33 +77,33 @@ object Pin {
         return String(out)
     }
 
-    fun fingerprint(cert: X509Certificate): String = sha256Hex(cert.encoded)
+    fun certHash(cert: X509Certificate): String = sha256Text(cert.encoded)
 
     /**
      * Rule 1: only the first certificate counts, by fingerprint alone (letter case ignored); a blank or
      * malformed pin matches nothing. Rule 2: the pinned certificate within its dates, both ends valid.
      */
-    fun check(chain: Array<out X509Certificate>?, fingerprint: String, now: Long = System.currentTimeMillis()): PinResult {
-        if (chain == null || chain.isEmpty()) return PinResult.Missing
+    fun test(chain: Array<out X509Certificate>?, fingerprint: String, now: Long = System.currentTimeMillis()): AnchorResult {
+        if (chain == null || chain.isEmpty()) return AnchorResult.Absent
         @Suppress("USELESS_CAST")
-        val first = chain[0] as X509Certificate? ?: return PinResult.Missing // Java may hand us a null
-        val pin = wellFormed(fingerprint) ?: return PinResult.Wrong
+        val first = chain[0] as X509Certificate? ?: return AnchorResult.Absent // Java may hand us a null
+        val pin = wellFormed(fingerprint) ?: return AnchorResult.Mismatch
         val actual = try {
-            fingerprint(first)
+            certHash(first)
         } catch (e: Exception) {
-            return PinResult.Wrong
+            return AnchorResult.Mismatch
         }
         if (!MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII), pin.toByteArray(Charsets.US_ASCII))) {
-            return PinResult.Wrong
+            return AnchorResult.Mismatch
         }
-        val start = first.notBefore?.time ?: return PinResult.Expired
-        val end = first.notAfter?.time ?: return PinResult.Expired
-        if (now < start || now > end) return PinResult.Expired
-        return PinResult.Ok
+        val start = first.notBefore?.time ?: return AnchorResult.Stale
+        val end = first.notAfter?.time ?: return AnchorResult.Stale
+        if (now < start || now > end) return AnchorResult.Stale
+        return AnchorResult.Fine
     }
 
     /** Rules 1 to 4: a trust manager for servers only, trusting nothing but the pin. */
-    fun trustManager(fingerprint: String, now: () -> Long = System::currentTimeMillis): X509TrustManager =
+    fun trustCheck(fingerprint: String, now: () -> Long = System::currentTimeMillis): X509TrustManager =
         PinTrustManager(fingerprint, now)
 
     /** The pin lowercased when it is exactly 64 hexadecimal digits; anything else is no pin at all. */
@@ -115,6 +115,17 @@ object Pin {
     }
 
     /**
+     * The word a refusal's message carries for [r]: today's word for each entry (its name before CHANGE-7), kept
+     * as data, because the message reaches the connection log a person reads and the rules file reads it back.
+     */
+    private fun wordOf(r: AnchorResult): String = when (r) {
+        AnchorResult.Fine -> "Ok"
+        AnchorResult.Mismatch -> "Wrong"
+        AnchorResult.Stale -> "Expired"
+        AnchorResult.Absent -> "Missing"
+    }
+
+    /**
      * Extended, so the platform adds no checks of its own around it (no hostname, no chain building): what
      * this says is all there is. Every refusal is a [CertificateException] whose message holds only the
      * verdict (rule 3).
@@ -122,11 +133,11 @@ object Pin {
     private class PinTrustManager(private val fingerprint: String, private val now: () -> Long) : X509ExtendedTrustManager() {
         private fun server(chain: Array<out X509Certificate>?) {
             val r = try {
-                check(chain, fingerprint, now())
+                test(chain, fingerprint, now())
             } catch (e: Exception) {
-                PinResult.Wrong
+                AnchorResult.Mismatch
             }
-            if (r != PinResult.Ok) throw CertificateException("pinned certificate: ${r.name}")
+            if (r != AnchorResult.Fine) throw CertificateException("pinned certificate: ${wordOf(r)}")
         }
 
         private fun client(): Nothing = throw CertificateException("pinned trust: never trusts a client")
@@ -143,17 +154,17 @@ object Pin {
 }
 
 /** The pinned TLS client (rules 5, 6, 8, 9). */
-object PinnedTls {
+object AnchoredTls {
     /** Every pinned socket factory made here, with the trust manager its context holds. */
     private val made = WeakHashMap<SSLSocketFactory, X509TrustManager>()
 
     /** The pin replaces the host name check (addresses are IP addresses). Only ever on a pinned client. */
     private val anyHost = HostnameVerifier { _, _ -> true }
 
-    fun client(fingerprint: String, identity: DeviceIdentity?, connectTimeoutMs: Long = 4_000): OkHttpClient {
-        val tm = Pin.trustManager(fingerprint)
+    fun http(fingerprint: String, identity: PhoneKeys?, connectTimeoutMs: Long = 4_000): OkHttpClient {
+        val tm = Anchor.trustCheck(fingerprint)
         // Rule 6: the identity's key manager, or none at all (never the platform's default key store).
-        val kms: Array<KeyManager> = if (identity != null) arrayOf(identity.keyManager()) else arrayOf()
+        val kms: Array<KeyManager> = if (identity != null) arrayOf(identity.keyChooser()) else arrayOf()
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(kms, arrayOf(tm), null)
         val sf = ctx.socketFactory
@@ -179,18 +190,18 @@ object PinnedTls {
      * For trying a whole hotspot subnet at once. Only ever made from a pinned client (anything else is refused,
      * so a sweep can never go out unpinned); it shares that client's TLS setup and has a queue of its own.
      */
-    fun sweep(client: OkHttpClient): OkHttpClient {
+    fun scanner(client: OkHttpClient): OkHttpClient {
         require(isOurs(client)) { "not a pinned client" }
         val queue = Dispatcher()
-        queue.maxRequests = RoutePolicy.PARALLEL
-        queue.maxRequestsPerHost = RoutePolicy.PARALLEL
+        queue.maxRequests = LaneRules.AT_ONCE
+        queue.maxRequestsPerHost = LaneRules.AT_ONCE
         return client.newBuilder()
             .dispatcher(queue)
-            .connectTimeout(RoutePolicy.SWEEP_CONNECT_MS, TimeUnit.MILLISECONDS)
+            .connectTimeout(LaneRules.SWEEP_DIAL_MS, TimeUnit.MILLISECONDS)
             .build()
     }
 
-    /** Built by [client] here: its socket factory is one of ours, with its own trust manager and the any-host check. */
+    /** Built by [http] here: its socket factory is one of ours, with its own trust manager and the any-host check. */
     private fun isOurs(client: OkHttpClient): Boolean {
         val factory = try {
             client.sslSocketFactory
@@ -203,65 +214,65 @@ object PinnedTls {
 }
 
 /** Where requests for one server go. */
-class NetRoute(
-    val base: String,
-    val kind: RouteKind,
-    val client: OkHttpClient,
-    val fingerprint: String? = null,
-    val identity: DeviceIdentity? = null,
+class HttpLane(
+    val root: String,
+    val category: LaneKind,
+    val http: OkHttpClient,
+    val certHash: String? = null,
+    val keys: PhoneKeys? = null,
 ) {
     /** For big transfers: made on first use, then the same object. */
-    val uploads: OkHttpClient by lazy(::forTransfers)
+    val transfers: OkHttpClient by lazy(::forTransfers)
 
-    /** The app's own uploads client for [Net.client]; else [client]'s very TLS setup (rule 5) with a queue of its own. */
+    /** The app's own uploads client for [Http.plain]; else [http]'s very TLS setup (rule 5) with a queue of its own. */
     private fun forTransfers(): OkHttpClient {
-        if (client === Net.client) return Net.uploads
+        if (http === Http.plain) return Http.transfers
         val slow = TimeUnit.MINUTES.toMillis(2)
-        return client.newBuilder()
+        return http.newBuilder()
             .dispatcher(Dispatcher())
             .readTimeout(slow, TimeUnit.MILLISECONDS)
             .writeTimeout(slow, TimeUnit.MILLISECONDS)
             .build()
     }
 
-    override fun toString() = "NetRoute($kind)" // nothing about the pin or the identity
+    override fun toString() = "NetRoute($category)" // nothing about the pin or the identity
 
     companion object {
-        fun remote(base: String): NetRoute = NetRoute(base, RouteKind.Remote, Net.client)
+        fun far(base: String): HttpLane = HttpLane(base, LaneKind.Far, Http.plain)
     }
 }
 
 
 /** Every request for a server asks here for its route (rules 14 and 16). Safe from any thread. */
-object ActiveRoutes {
-    private val routers = LinkedHashMap<String, LanRouter>()
+object OpenLanes {
+    private val routers = LinkedHashMap<String, LocalNetLanes>()
 
     private fun key(base: String) = base.trimEnd('/')
 
-    fun register(base: String, r: LanRouter) {
+    fun enlist(base: String, r: LocalNetLanes) {
         synchronized(routers) { routers[key(base)] = r }
     }
 
-    fun unregister(base: String, r: LanRouter) {
+    fun delist(base: String, r: LocalNetLanes) {
         synchronized(routers) {
             val k = key(base)
             if (routers[k] === r) routers.remove(k)
         }
     }
 
-    fun route(base: String): NetRoute {
+    fun lane(base: String): HttpLane {
         val r = synchronized(routers) { routers[key(base)] }
-        return r?.route ?: NetRoute.remote(base)
+        return r?.lane ?: HttpLane.far(base)
     }
 
-    fun listenerFor(url: String): Pair<PinnedListener, DeviceIdentity?>? {
+    fun listenerFor(url: String): Pair<PinnedListener, PhoneKeys?>? {
         val all = synchronized(routers) { routers.entries.map { it.key to it.value } }
         for ((paired, r) in all) {
-            val route = r.route
-            if (route.kind != RouteKind.Local) continue
-            val fp = route.fingerprint ?: continue
-            if (!RoutePolicy.sameOrigin(route.base, url)) continue
-            return PinnedListener(listenerBase = route.base, pairedBase = paired, pinSha256 = fp) to route.identity
+            val route = r.lane
+            if (route.category != LaneKind.Near) continue
+            val fp = route.certHash ?: continue
+            if (!LaneRules.sameSite(route.root, url)) continue
+            return PinnedListener(listenerBase = route.root, pairedBase = paired, pinSha256 = fp) to route.keys
         }
         return null
     }
@@ -274,70 +285,70 @@ object ActiveRoutes {
  *
  * Inside, in a few words:
  * - **Confinement.** All of its state lives on the scope's own dispatcher ([loop]); the network watcher and the
- *   identity are read on `Dispatchers.IO` (except in [identityChanged] on Local, CHANGE-1).
+ *   identity are read on `Dispatchers.IO` (except in [keysChanged] on Local, CHANGE-1).
  * - **What it holds.** [held] is the Local hold (the address that answered, its port, and the [Keys] it answered
- *   through) or null for the base URL; [route] is only ever derived from it ([show]). The rules file's
- *   [RouteChooser] is kept as the [ledger]: failure streaks, holds, demotions, the last address that answered,
+ *   through) or null for the base URL; [lane] is only ever derived from it ([show]). The rules file's
+ *   [LaneChooser] is kept as the [ledger]: failure streaks, holds, demotions, the last address that answered,
  *   and whether a re-check is worth it.
  * - **Keys.** One pinned client per (pin, identity epoch), kept in [keys] for reuse while both stay the same.
  * - **Passes.** A round is a [Pass]; only the [newest] one may decide. Its tries race on a [Board], which applies
- *   the rules file's [RoundJudge] as each try reports, and ends the pass by completing `Board.over`.
+ *   the rules file's [RoundReferee] as each try reports, and ends the pass by completing `Board.over`.
  * - **The lookout.** A coroutine that, while not on Local, looks at the network every tick and asks the
- *   rules file's [RecheckBackoff] whether to look for Local again.
+ *   rules file's [RetestEasing] whether to look for Local again.
  */
-class LanRouter(
+class LocalNetLanes(
     private val network: NetworkWatcher,
     private val ticks: Ticks,
     private val scope: CoroutineScope,
-    private val pairing: Pairing,
-    private val identity: () -> DeviceIdentity?,
-    private val onRoute: (NetRoute) -> Unit,
+    private val pairing: Enrolment,
+    private val identity: () -> PhoneKeys?,
+    private val onRoute: (HttpLane) -> Unit,
 ) {
     constructor(
         network: NetworkWatcher,
         ticks: Ticks,
         scope: CoroutineScope,
-        pairing: Pairing,
-        certs: DeviceCertStore,
-        onRoute: (NetRoute) -> Unit,
-    ) : this(network, ticks, scope, pairing, { certs.identity() }, onRoute)
+        pairing: Enrolment,
+        certs: PhoneCredentialStore,
+        onRoute: (HttpLane) -> Unit,
+    ) : this(network, ticks, scope, pairing, { certs.keys() }, onRoute)
 
     // ---- the model -------------------------------------------------------------------------------
 
     /** The pinned client for one pin and one identity (of one identity epoch), with the probing views of it. */
-    private class Keys(val pin: String, val identity: DeviceIdentity?, val epoch: Int, val http: OkHttpClient) {
+    private class Keys(val pin: String, val identity: PhoneKeys?, val epoch: Int, val http: OkHttpClient) {
         /** For a named address: the same client, never following a redirect (an answer is from the address asked). */
         val direct: OkHttpClient by lazy { http.newBuilder().followRedirects(false).followSslRedirects(false).build() }
 
         /** For hotspot neighbours: the sweep of the same client, likewise. */
-        val sweep: OkHttpClient by lazy { PinnedTls.sweep(http).newBuilder().followRedirects(false).followSslRedirects(false).build() }
+        val sweep: OkHttpClient by lazy { AnchoredTls.scanner(http).newBuilder().followRedirects(false).followSslRedirects(false).build() }
     }
 
     /** Holding Local: where it answered, and through which keys. */
     private class Held(val address: String, val port: Int, val keys: Keys) {
-        val base: String get() = RoutePolicy.baseOf(address, port)
+        val base: String get() = LaneRules.urlFor(address, port)
     }
 
     /** One round. [outcome] is its first decision, or null when it ended without one. */
     private class Pass(val serial: Int) {
-        val outcome = CompletableDeferred<RouteReport?>()
+        val outcome = CompletableDeferred<LaneReport?>()
         var job: Job? = null
     }
 
     /** The latest decided report, when it was decided and how many failures and holds had been noted by then. */
-    private class Freshness(val report: RouteReport, val at: Long, val mishaps: Int)
+    private class Freshness(val report: LaneReport, val at: Long, val mishaps: Int)
 
     /** What a pass sees of the server at its start. */
     private class Word(val pin: String?, val port: Int, val addresses: List<String>)
 
     /** What a pass sees of the network at its start. */
-    private class Sight(val kind: NetKind, val gateways: List<String>, val subnets: List<Pair<String, Int>>, val words: String)
+    private class Sight(val kind: Carrier, val gateways: List<String>, val subnets: List<Pair<String, Int>>, val words: String)
 
     /** What the lookout sees of the network at a tick. */
-    private class Look(val kind: NetKind, val gateways: List<String>, val active: Any?, val subnets: List<Pair<String, Int>>)
+    private class Look(val kind: Carrier, val gateways: List<String>, val active: Any?, val subnets: List<Pair<String, Int>>)
 
     /** One probe's verdict. */
-    private class Answer(val result: ConnResult, val detail: String?, val ms: Long)
+    private class Answer(val result: DialResult, val detail: String?, val ms: Long)
 
     /** Where one probe asks: the current version check, then (on 401 or 404 only) the legacy one. */
     private class Doors(val current: HttpUrl, val legacy: HttpUrl) {
@@ -357,7 +368,7 @@ class LanRouter(
     private val loop: CoroutineContext =
         scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default.limitedParallelism(1)
 
-    private val ledger = RouteChooser(pairing.baseUrl, pairing.lanPort)
+    private val ledger = LaneChooser(pairing.address, pairing.localnetPort)
 
     @Volatile private var phase = Phase.Idle
     private val closed: Boolean get() = phase == Phase.Closed
@@ -375,7 +386,7 @@ class LanRouter(
     // ---- the public state --------------------------------------------------------------------------
 
     /** The server's latest word on its listener (null until one says). */
-    var lan: LanInfo? = null
+    var localNet: LocalNetFacts? = null
         set(value) {
             val before = field
             val pinBefore = pin()
@@ -383,24 +394,24 @@ class LanRouter(
             if (!differs(before, value) || closed) return
             // CHANGE-2 / rule 13: the keys go only when the pin in effect changes.
             if (pin() != pinBefore) keys = null
-            ConnLog.add(ConnKind.Mac, ConnResult.Info, RouteKind.Local, null, macWords(value))
+            DialLog.put(DialKind.Computer, DialResult.Note, LaneKind.Near, null, macWords(value))
             begin(LAN_REASON)
         }
 
-    var route: NetRoute by mutableStateOf(NetRoute.remote(pairing.baseUrl))
+    var lane: HttpLane by mutableStateOf(HttpLane.far(pairing.address))
         private set
 
-    val kind: RouteKind get() = route.kind
+    val category: LaneKind get() = lane.category
 
-    var report: RouteReport? by mutableStateOf(null)
+    var findings: LaneReport? by mutableStateOf(null)
         private set
 
     // ---- lifecycle -------------------------------------------------------------------------------
 
-    fun start() {
+    fun begin() {
         if (phase != Phase.Idle) return
         phase = Phase.Running
-        ActiveRoutes.register(pairing.baseUrl, this)
+        OpenLanes.enlist(pairing.address, this)
         scope.launch(loop) {
             val made = try {
                 withContext(Dispatchers.IO + NonCancellable) { network.watchRoute(::heard) }
@@ -417,10 +428,10 @@ class LanRouter(
         }
     }
 
-    fun close() {
+    fun shut() {
         if (closed) return
         phase = Phase.Closed
-        ActiveRoutes.unregister(pairing.baseUrl, this)
+        OpenLanes.delist(pairing.address, this)
         watch?.let(::stopQuietly)
         watch = null
         lookout?.cancel()
@@ -447,22 +458,22 @@ class LanRouter(
 
     // ---- what the hub tells it -----------------------------------------------------------------------
 
-    fun failed(kind: RouteKind) {
+    fun broke(kind: LaneKind) {
         if (closed) return
         mishaps++
-        val holdMs = ledger.failedInUse(kind, ticks.elapsed())
+        val holdMs = ledger.brokeInUse(kind, ticks.elapsed())
         if (holdMs > 0) {
-            ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, null, "failed again within minutes: tried after the other routes for ${holdMs / 1000}s")
+            DialLog.put(DialKind.Pause, DialResult.Note, kind, null, "failed again within minutes: tried after the other routes for ${holdMs / 1000}s")
         }
         if (held != null) leaveLocal()
     }
 
-    fun hold(kind: RouteKind, ms: Long, why: String) {
+    fun pause(kind: LaneKind, ms: Long, why: String) {
         if (closed) return
-        ledger.hold(kind, ticks.elapsed() + ms)
+        ledger.pause(kind, ticks.elapsed() + ms)
         mishaps++
-        ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, null, "$why: tried after the other routes for ${ms / 1000}s")
-        if (kind == RouteKind.Local && held != null) leaveLocal()
+        DialLog.put(DialKind.Pause, DialResult.Note, kind, null, "$why: tried after the other routes for ${ms / 1000}s")
+        if (kind == LaneKind.Near && held != null) leaveLocal()
     }
 
     /**
@@ -470,7 +481,7 @@ class LanRouter(
      * the caller's thread, with no suspension. If that can't be done with the route's own pin, Local is left at
      * once and a round looks again. Off Local: a round.
      */
-    fun identityChanged() {
+    fun keysChanged() {
         if (closed) return
         epoch++ // whatever keys a pass is building meanwhile hold the old identity: they are never kept or used
         keys = null
@@ -483,7 +494,7 @@ class LanRouter(
         val fresh = if (pin != null && pin == h.keys.pin) {
             try {
                 val id = identity()
-                Keys(pin, id, epoch, PinnedTls.client(pin, id)) // rule 6: the identity only ever in a pinned client
+                Keys(pin, id, epoch, AnchoredTls.http(pin, id)) // rule 6: the identity only ever in a pinned client
             } catch (e: Exception) {
                 null
             }
@@ -500,33 +511,33 @@ class LanRouter(
         show(notify = false)
     }
 
-    fun recheck(reason: String = "re-check") {
+    fun retest(reason: String = "re-check") {
         if (!closed) begin(reason)
     }
 
-    suspend fun prepare(reason: String): RouteReport = withContext(loop) {
+    suspend fun ready(reason: String): LaneReport = withContext(loop) {
         ensureOpen()
         reusable() ?: awaitDecision(newest?.takeIf { !it.outcome.isCompleted } ?: begin(reason) ?: throw closedError())
     }
 
     // ---- the server's word --------------------------------------------------------------------------
 
-    private fun pin(): String? = normalPin(lan?.fingerprint ?: pairing.fingerprint)
+    private fun pin(): String? = normalPin(localNet?.certHash ?: pairing.certHash)
 
-    private fun port(): Int = lan?.port ?: pairing.lanPort
+    private fun port(): Int = localNet?.listenOn ?: pairing.localnetPort
 
     /** The last address that answered Local, then `lan`'s addresses, then the pairing's. */
-    private fun knownAddresses(): List<String> = ledger.known(lan?.addresses.orEmpty() + pairing.lanAddresses)
+    private fun knownAddresses(): List<String> = ledger.merged(localNet?.ips.orEmpty() + pairing.localnetAddresses)
 
-    private fun differs(a: LanInfo?, b: LanInfo?): Boolean = when {
+    private fun differs(a: LocalNetFacts?, b: LocalNetFacts?): Boolean = when {
         a == null || b == null -> (a == null) != (b == null)
-        else -> a.addresses != b.addresses || a.fingerprint != b.fingerprint || a.port != b.port
+        else -> a.ips != b.ips || a.certHash != b.certHash || a.listenOn != b.listenOn
     }
 
-    private fun macWords(v: LanInfo?): String {
+    private fun macWords(v: LocalNetFacts?): String {
         if (v == null) return "the Mac's local listener is off"
-        val at = v.addresses.take(3).joinToString(", ").ifEmpty { "no local address" }
-        return "the Mac is at $at on port ${v.port}"
+        val at = v.ips.take(3).joinToString(", ").ifEmpty { "no local address" }
+        return "the Mac is at $at on port ${v.listenOn}"
     }
 
     // ---- keys ---------------------------------------------------------------------------------------
@@ -540,7 +551,7 @@ class LanRouter(
         val at = epoch
         val made = withContext(Dispatchers.IO) {
             val id = identity()
-            Keys(pin, id, at, PinnedTls.client(pin, id))
+            Keys(pin, id, at, AnchoredTls.http(pin, id))
         }
         kept(pin)?.let { return it } // another pass kept some meanwhile: one client per pin and identity
         if (!closed && at == epoch && pin() == pin) keys = made
@@ -556,24 +567,24 @@ class LanRouter(
 
     // ---- the route ----------------------------------------------------------------------------------
 
-    /** Makes [route] follow [held]; a route with the same base, kind and client is left as the very same object. */
+    /** Makes [lane] follow [held]; a route with the same base, kind and client is left as the very same object. */
     private fun show(notify: Boolean) {
         if (closed) return
         val h = held
         val next = if (h != null) {
-            NetRoute(h.base, RouteKind.Local, h.keys.http, h.keys.pin, h.keys.identity)
+            HttpLane(h.base, LaneKind.Near, h.keys.http, h.keys.pin, h.keys.identity)
         } else {
-            NetRoute.remote(pairing.baseUrl)
+            HttpLane.far(pairing.address)
         }
-        val now = route
-        if (now.base == next.base && now.kind == next.kind && now.client === next.client) return
-        route = next
+        val now = lane
+        if (now.root == next.root && now.category == next.category && now.http === next.http) return
+        lane = next
         if (notify) onRoute(next)
     }
 
     private fun leaveLocal() {
         held = null
-        ledger.localFailed()
+        ledger.localBroke()
         show(notify = false)
     }
 
@@ -585,15 +596,15 @@ class LanRouter(
 
     private fun closedError() = CancellationException("the router is closed")
 
-    private fun reusable(): RouteReport? {
+    private fun reusable(): LaneReport? {
         val f = freshness ?: return null
-        val fresh = f.report === report && f.report.winner != null && f.mishaps == mishaps &&
-            ticks.elapsed() - f.at < RoutePolicy.FRESH_MS
+        val fresh = f.report === findings && f.report.pick != null && f.mishaps == mishaps &&
+            ticks.elapsed() - f.at < LaneRules.RECENT_MS
         return if (fresh) f.report else null
     }
 
     /** The first decision of [first], or of the passes that replaced it before it decided (at most 20 in all). */
-    private suspend fun awaitDecision(first: Pass): RouteReport {
+    private suspend fun awaitDecision(first: Pass): LaneReport {
         var pass = first
         var followed = 1
         while (true) {
@@ -601,13 +612,13 @@ class LanRouter(
             ensureOpen()
             if (got != null) return got
             val successor = newest?.takeIf { it.serial > pass.serial }
-            if (successor == null || followed >= FOLLOW_AT_MOST) return report ?: blankReport()
+            if (successor == null || followed >= FOLLOW_AT_MOST) return findings ?: blankReport()
             pass = successor
             followed++
         }
     }
 
-    private fun blankReport() = RouteReport(System.currentTimeMillis(), NetKind.None, false, emptyList(), null)
+    private fun blankReport() = LaneReport(System.currentTimeMillis(), Carrier.Offline, false, emptyList(), null)
 
     // ---- the lookout --------------------------------------------------------------------------------
 
@@ -617,9 +628,9 @@ class LanRouter(
     }
 
     private suspend fun keepLooking() {
-        val schedule = RecheckBackoff(ticks.elapsed())
+        val schedule = RetestEasing(ticks.elapsed())
         while (true) {
-            delay(RoutePolicy.TICK_MS)
+            delay(LaneRules.BEAT_MS)
             if (closed) return
             if (held != null) continue // on Local there is nothing better to find
             val look = try {
@@ -632,9 +643,9 @@ class LanRouter(
             if (closed) return
             if (held != null) continue
             val known = knownAddresses()
-            val near = look.kind == NetKind.Wifi && RoutePolicy.sameSubnet(look.subnets, known)
-            val due = schedule.due(ticks.elapsed(), look.gateways, look.active, near)
-            if (due && ledger.wantsRecheck(look.kind, look.gateways.isNotEmpty(), known, look.gateways)) {
+            val near = look.kind == Carrier.Wireless && LaneRules.sharesSubnet(look.subnets, known)
+            val due = schedule.time(ticks.elapsed(), look.gateways, look.active, near)
+            if (due && ledger.wantsRetest(look.kind, look.gateways.isNotEmpty(), known, look.gateways)) {
                 begin(if (near) NEAR_REASON else PERIODIC_REASON)
             }
         }
@@ -663,10 +674,10 @@ class LanRouter(
         } catch (e: Exception) {
             if (closed) return
             // Rule 12: a pass that throws changes no route, and reports that nothing answered.
-            ConnLog.add(ConnKind.Route, ConnResult.Failed, null, null, "the round stopped: ${e.javaClass.simpleName}")
+            DialLog.put(DialKind.Lane, DialResult.Broke, null, null, "the round stopped: ${classWord(e)}")
             if (newest === pass && !pass.outcome.isCompleted) {
                 val blank = blankReport()
-                report = blank
+                findings = blank
                 freshness = null
                 pass.outcome.complete(blank)
             }
@@ -681,36 +692,36 @@ class LanRouter(
             Sight(network.kind(), network.hotspotGateways(), network.subnets(), network.words())
         }
         val hotspot = sight.gateways.isNotEmpty()
-        val near = sight.kind == NetKind.Wifi && RoutePolicy.sameSubnet(sight.subnets, word.addresses)
-        ConnLog.add(
-            ConnKind.Network, ConnResult.Info, null, null,
+        val near = sight.kind == Carrier.Wireless && LaneRules.sharesSubnet(sight.subnets, word.addresses)
+        DialLog.put(
+            DialKind.Net, DialResult.Note, null, null,
             "$reason: ${sight.words}" + (if (near) ", same subnet as the Mac" else "") + (if (hotspot) ", hosting a hotspot" else ""),
         )
 
-        val candidates = if (word.pin != null && RoutePolicy.shouldProbe(sight.kind, hotspot)) {
-            RoutePolicy.candidates(word.addresses, sight.gateways)
+        val candidates = if (word.pin != null && LaneRules.worthPing(sight.kind, hotspot)) {
+            LaneRules.addressesToTry(word.addresses, sight.gateways)
         } else {
             emptyList()
         }
         val localSkip = when {
             word.pin == null -> "no certificate pin from the Mac yet"
-            sight.kind == NetKind.None && !hotspot -> "no network"
-            !RoutePolicy.shouldProbe(sight.kind, hotspot) -> "on mobile data: the Mac can't be next door"
+            sight.kind == Carrier.Offline && !hotspot -> "no network"
+            !LaneRules.worthPing(sight.kind, hotspot) -> "on mobile data: the Mac can't be next door"
             candidates.isEmpty() -> "no local address known"
             else -> null
         }
         // Rule 11: the listener itself is never an ordinary site.
-        val baseSkip = if (RoutePolicy.isListener(pairing.baseUrl, word.addresses, word.port)) "the base URL is the local listener" else null
+        val baseSkip = if (LaneRules.isListener(pairing.address, word.addresses, word.port)) "the base URL is the local listener" else null
 
-        val board = Board(pass, began, sight.kind, near, word.port, RoundJudge(waitForLocal = near || hotspot, demoted = ledger.demoted(began)))
-        localSkip?.let { board.skip(RouteKind.Local, it) }
-        baseSkip?.let { board.skip(RouteKind.Remote, it) }
+        val board = Board(pass, began, sight.kind, near, word.port, RoundReferee(waitForLocal = near || hotspot, demoted = ledger.sidelined(began)))
+        localSkip?.let { board.skip(LaneKind.Near, it) }
+        baseSkip?.let { board.skip(LaneKind.Far, it) }
         val localKeys = if (localSkip == null) keysFor(word.pin!!) else null
         board.keys = localKeys
 
-        val entrants = LinkedHashMap<RouteKind, suspend () -> Pair<RouteTry, String?>>()
-        if (localKeys != null) entrants[RouteKind.Local] = { askLocal(localKeys, candidates, word) }
-        if (baseSkip == null) entrants[RouteKind.Remote] = { askBase() to null }
+        val entrants = LinkedHashMap<LaneKind, suspend () -> Pair<LaneTry, String?>>()
+        if (localKeys != null) entrants[LaneKind.Near] = { askLocal(localKeys, candidates, word) }
+        if (baseSkip == null) entrants[LaneKind.Far] = { askBase() to null }
         board.race(entrants)
         if (board.settled == null) decide(board, null, upgrade = false)
     }
@@ -719,28 +730,28 @@ class LanRouter(
     private inner class Board(
         val pass: Pass,
         val began: Long,
-        val net: NetKind,
+        val net: Carrier,
         val near: Boolean,
         val port: Int,
-        val judge: RoundJudge,
+        val judge: RoundReferee,
     ) {
-        val tries = ArrayList<RouteTry>()
-        private val pending = LinkedHashSet<RouteKind>()
-        private val answered = LinkedHashSet<RouteKind>()
+        val tries = ArrayList<LaneTry>()
+        private val pending = LinkedHashSet<LaneKind>()
+        private val answered = LinkedHashSet<LaneKind>()
         private val over = CompletableDeferred<Unit>()
-        var settled: RouteKind? = null
+        var settled: LaneKind? = null
             private set
         var winner: String? = null
             private set
         var keys: Keys? = null
 
-        fun skip(k: RouteKind, why: String) {
-            tries += RouteTry(k, ConnResult.Skipped, why = why)
-            ConnLog.add(ConnKind.Probe, ConnResult.Skipped, k, null, why)
+        fun skip(k: LaneKind, why: String) {
+            tries += LaneTry(k, DialResult.Passed, because = why)
+            DialLog.put(DialKind.Ping, DialResult.Passed, k, null, why)
         }
 
         /** Runs every entrant at once until the pass ends; then every try still running is cancelled. */
-        suspend fun race(entrants: Map<RouteKind, suspend () -> Pair<RouteTry, String?>>) {
+        suspend fun race(entrants: Map<LaneKind, suspend () -> Pair<LaneTry, String?>>) {
             pending += entrants.keys // all of them before any can report
             if (pending.isEmpty()) return
             coroutineScope {
@@ -755,25 +766,25 @@ class LanRouter(
             }
         }
 
-        private fun reported(t: RouteTry, address: String?) {
+        private fun reported(t: LaneTry, address: String?) {
             if (over.isCompleted) return
-            pending -= t.route
+            pending -= t.lane
             tries += t
-            if (t.result == ConnResult.Ok) {
-                answered += t.route
-                if (t.route == RouteKind.Local) winner = address
+            if (t.outcome == DialResult.Fine) {
+                answered += t.lane
+                if (t.lane == LaneKind.Near) winner = address
             }
             val on = settled
             if (on == null) {
-                val pick = judge.settle(answered, pending)
+                val pick = judge.decide(answered, pending)
                 if (pick != null) {
                     settled = pick
                     decide(this, pick, upgrade = false)
-                    if (!judge.mayImprove(pick, pending)) over.complete(Unit)
+                    if (!judge.couldImprove(pick, pending)) over.complete(Unit)
                 }
-            } else if (t.result == ConnResult.Ok && judge.upgrade(on, t.route)) {
-                settled = t.route
-                decide(this, t.route, upgrade = true)
+            } else if (t.outcome == DialResult.Fine && judge.better(on, t.lane)) {
+                settled = t.lane
+                decide(this, t.lane, upgrade = true)
                 over.complete(Unit)
             }
             if (pending.isEmpty()) over.complete(Unit)
@@ -781,28 +792,28 @@ class LanRouter(
     }
 
     /** A decision of [board]'s pass, on [kind] or on none; any but the newest pass's, or after close, is ignored. */
-    private fun decide(board: Board, kind: RouteKind?, upgrade: Boolean) {
+    private fun decide(board: Board, kind: LaneKind?, upgrade: Boolean) {
         if (closed || newest !== board.pass) return
-        val next = if (kind == RouteKind.Local) {
+        val next = if (kind == LaneKind.Near) {
             // Never Local without an answer through keys holding the pin still in effect (rules 12, 13).
             val address = board.winner ?: return
             Held(address, board.port, usable(board.keys) ?: return)
         } else {
             null
         }
-        ledger.settle(next?.address, lanPort = board.port)
+        ledger.fix(next?.address, lanPort = board.port)
         held = next
-        val rep = RouteReport(System.currentTimeMillis(), board.net, board.near, board.tries.toList(), kind)
+        val rep = LaneReport(System.currentTimeMillis(), board.net, board.near, board.tries.toList(), kind)
         // Logged before the report shows, so whoever sees the report finds its line already written.
-        ConnLog.add(
-            ConnKind.Route,
-            if (kind != null) ConnResult.Ok else ConnResult.Failed,
-            kind ?: RouteKind.Remote,
-            ConnScrub.hostPort(next?.base ?: pairing.baseUrl),
-            RouteWords.summary(rep, upgrade),
+        DialLog.put(
+            DialKind.Lane,
+            if (kind != null) DialResult.Fine else DialResult.Broke,
+            kind ?: LaneKind.Far,
+            DialScrub.where(next?.base ?: pairing.address),
+            LaneText.gist(rep, upgrade),
             ticks.elapsed() - board.began,
         )
-        report = rep
+        findings = rep
         freshness = Freshness(rep, ticks.elapsed(), mishaps)
         show(notify = true)
         board.pass.outcome.complete(rep)
@@ -810,41 +821,41 @@ class LanRouter(
 
     // ---- the tries ----------------------------------------------------------------------------------
 
-    /** Local: the candidates through [RoutePolicy.choose]; the try, and the address that answered. */
-    private suspend fun askLocal(k: Keys, candidates: List<String>, word: Word): Pair<RouteTry, String?> {
+    /** Local: the candidates through [LaneRules.pick]; the try, and the address that answered. */
+    private suspend fun askLocal(k: Keys, candidates: List<String>, word: Word): Pair<LaneTry, String?> {
         val named = word.addresses.mapNotNullTo(HashSet()) { a -> a.trim().ifEmpty { null } }
         val heard = ConcurrentHashMap<String, Answer>()
         val neighbours = AtomicInteger()
-        fun target(address: String) = ConnScrub.hostPort(RoutePolicy.baseOf(address, word.port))
+        fun target(address: String) = DialScrub.where(LaneRules.urlFor(address, word.port))
 
-        val winner = RoutePolicy.choose(candidates) { address ->
+        val winner = LaneRules.pick(candidates) { address ->
             val isNamed = address in named
             if (!isNamed) neighbours.incrementAndGet()
             val a = health(if (isNamed) k.direct else k.sweep, listenerHealth(address, word.port))
             currentCoroutineContext().ensureActive() // one cut short reports nothing
             heard[address] = a
-            if (isNamed || a.result == ConnResult.Ok || a.result == ConnResult.Http) {
+            if (isNamed || a.result == DialResult.Fine || a.result == DialResult.BadHttp) {
                 val text = a.detail ?: if (isNamed) null else "on this phone's hotspot"
-                ConnLog.add(ConnKind.Probe, a.result, RouteKind.Local, target(address), text, a.ms)
+                DialLog.put(DialKind.Ping, a.result, LaneKind.Near, target(address), text, a.ms)
             }
-            a.result == ConnResult.Ok
+            a.result == DialResult.Fine
         }
         if (winner != null) {
-            return RouteTry(RouteKind.Local, ConnResult.Ok, target(winner), heard[winner]?.ms) to winner
+            return LaneTry(LaneKind.Near, DialResult.Fine, target(winner), heard[winner]?.ms) to winner
         }
 
         val namedAnswers = candidates.filter { it in named }.map { address ->
-            address to (heard[address] ?: Answer(ConnResult.Timeout, "no answer in 4s", RoutePolicy.PROBE_TIMEOUT_MS).also {
-                ConnLog.add(ConnKind.Probe, it.result, RouteKind.Local, target(address), it.detail, it.ms)
+            address to (heard[address] ?: Answer(DialResult.TooSlow, "no answer in 4s", LaneRules.PING_TIMEOUT_MS).also {
+                DialLog.put(DialKind.Ping, it.result, LaneKind.Near, target(address), it.detail, it.ms)
             })
         }
         if (neighbours.get() > 0) {
-            ConnLog.add(ConnKind.Probe, ConnResult.Timeout, RouteKind.Local, null, "hotspot sweep: ${neighbours.get()} addresses, none answered")
+            DialLog.put(DialKind.Ping, DialResult.TooSlow, LaneKind.Near, null, "hotspot sweep: ${neighbours.get()} addresses, none answered")
         }
-        val worst = RoutePolicy.worst(namedAnswers.map { it.second.result }) ?: ConnResult.Timeout
+        val worst = LaneRules.gravest(namedAnswers.map { it.second.result }) ?: DialResult.TooSlow
         val telling = namedAnswers.firstOrNull { it.second.result == worst }
-        val t = RouteTry(
-            RouteKind.Local, worst,
+        val t = LaneTry(
+            LaneKind.Near, worst,
             telling?.let { target(it.first) },
             telling?.second?.ms,
             telling?.second?.detail,
@@ -852,14 +863,14 @@ class LanRouter(
         return t to null
     }
 
-    /** The base URL, exactly as stored, through [Net.client]. */
-    private suspend fun askBase(): RouteTry {
-        val target = ConnScrub.hostPort(pairing.baseUrl)
+    /** The base URL, exactly as stored, through [Http.plain]. */
+    private suspend fun askBase(): LaneTry {
+        val target = DialScrub.where(pairing.address)
         val from = ticks.elapsed()
-        val a = withTimeoutOrNull(RoutePolicy.BASE_PROBE_MS) { health(Net.client, baseHealth(pairing.baseUrl)) }
-            ?: Answer(ConnResult.Timeout, "no answer in 8s", ticks.elapsed() - from)
-        ConnLog.add(ConnKind.Probe, a.result, RouteKind.Remote, target, "the base URL as it is" + (a.detail?.let { ": $it" } ?: ""), a.ms)
-        return RouteTry(RouteKind.Remote, a.result, target, a.ms, a.detail)
+        val a = withTimeoutOrNull(LaneRules.LANE_PING_MS) { health(Http.plain, baseHealth(pairing.address)) }
+            ?: Answer(DialResult.TooSlow, "no answer in 8s", ticks.elapsed() - from)
+        DialLog.put(DialKind.Ping, a.result, LaneKind.Far, target, "the base URL as it is" + (a.detail?.let { ": $it" } ?: ""), a.ms)
+        return LaneTry(LaneKind.Far, a.result, target, a.ms, a.detail)
     }
 
     /**
@@ -873,11 +884,11 @@ class LanRouter(
             val d = doors ?: throw IllegalArgumentException("not a usable address")
             var code = statusOf(client, d.current)
             if (code == 401 || code == 404) code = statusOf(client, d.legacy)
-            if (code in 200..299) ConnResult.Ok to null else ConnResult.Http to "HTTP $code"
+            if (code in 200..299) DialResult.Fine to null else DialResult.BadHttp to "HTTP $code"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val (r, d) = RoutePolicy.classify(e)
+            val (r, d) = LaneRules.sortOut(e)
             r to clean(d)
         }
         return Answer(result, detail, ticks.elapsed() - from)
@@ -911,6 +922,44 @@ class LanRouter(
         private val KEYLIKE = Regex("[A-Za-z0-9+/=_-]{24,}")
         private val URL_IN_TEXT = Regex("[A-Za-z][A-Za-z0-9+.-]*://\\S*")
 
+        /**
+         * An exception's class simple name as the log has always shown it: a class the app's names table renamed
+         * (CHANGE-7) shows its old name, kept as data; any other class shows its own.
+         */
+        private fun classWord(e: Throwable): String = e.javaClass.simpleName.let { OLD_CLASS_NAMES[it] ?: it }
+
+        /** Each class the names table renames: its new simple name to its old one. */
+        private val OLD_CLASS_NAMES: Map<String, String> = mapOf(
+            "Issue" to "Problem", "CallerException" to "ApiException", "Http" to "Net", "Caller" to "Api",
+            "DialKind" to "ConnKind", "DialResult" to "ConnResult", "DialEntry" to "ConnEntry",
+            "DialRing" to "ConnRing", "DialScrub" to "ConnScrub", "DialText" to "ConnText", "DialLog" to "ConnLog",
+            "Asn1" to "Der", "SigningRequest" to "Csr", "PhoneKeys" to "DeviceIdentity",
+            "PhoneCredentialStore" to "DeviceCertStore", "ReachState" to "LinkState", "Reach" to "Link",
+            "Ruling" to "Answer", "Replies" to "Answers", "ChatOrder" to "NewSessionRequest", "Station" to "Hub",
+            "StationException" to "HubException", "TtyBusy" to "TerminalBusy", "LlmChange" to "ModelSwitch",
+            "PaidLlm" to "PaidModel", "AnchorResult" to "PinResult", "Anchor" to "Pin", "AnchoredTls" to "PinnedTls",
+            "HttpLane" to "NetRoute", "OpenLanes" to "ActiveRoutes", "LocalNetLanes" to "LanRouter",
+            "ChatState" to "SessionState", "ChatStage" to "Phase", "Chat" to "Session", "HoldUp" to "Blocked",
+            "Identity" to "Account", "Cap" to "Limit", "Signin" to "Login", "AllowancePace" to "UsageRate",
+            "Allowance" to "Usage", "Computer" to "Mac", "Power" to "MacBattery", "PermitKind" to "ApprovalKind",
+            "Mood" to "Tone", "ShortcutKind" to "CommandKind", "Delivery" to "SendStatus", "Post" to "Item",
+            "Mine" to "User", "Reply" to "Assistant", "Call" to "Tool", "Shell" to "Terminal", "Patch" to "Diff",
+            "Permit" to "Approval", "Musing" to "Thinking", "RoundEnd" to "Result", "Alert" to "Notice",
+            "WorkerCard" to "AgentCard", "PipelineCard" to "WorkflowCard", "WorkerState" to "AgentState",
+            "WorkerView" to "AgentView", "StageState" to "PhaseState", "StageView" to "PhaseView",
+            "PipelineView" to "WorkflowView", "ShortcutPrintout" to "CommandOutput", "PatchLine" to "DiffLine",
+            "Inquiry" to "Question", "Choice" to "Option", "Settlement" to "Resolution", "Screen" to "Route",
+            "Documents" to "Files", "Document" to "FileView", "Page" to "Web", "Tty" to "Terminal",
+            "Worker" to "Agent", "BackendEdit" to "ProviderEdit", "Navigator" to "Nav", "EnrolSteps" to "PairFlow",
+            "Busy" to "Working", "Finished" to "Done", "Broke" to "Failed", "Flash" to "Toast",
+            "AreYouSure" to "Confirm", "Enrolment" to "Pairing", "EnrolUrl" to "PairLink",
+            "EnrolUrls" to "PairLinks", "Sort" to "Kind", "EnrolmentStore" to "PairingStore", "Enroller" to "Pairer",
+            "LocalNetFacts" to "LanInfo", "LaneKind" to "RouteKind", "Carrier" to "NetKind",
+            "LaneRules" to "RoutePolicy", "Site" to "Origin", "LaneChooser" to "RouteChooser",
+            "RetestEasing" to "RecheckBackoff", "LaneTry" to "RouteTry", "LaneReport" to "RouteReport",
+            "RoundReferee" to "RoundJudge", "LaneIssue" to "RouteProblem", "LaneText" to "RouteWords",
+        )
+
         /** The pin lowercased when it is exactly 64 hexadecimal digits; anything else is no pin. */
         private fun normalPin(fp: String?): String? {
             val p = fp?.lowercase() ?: return null
@@ -927,7 +976,7 @@ class LanRouter(
 
         /** `https://<address>:<port>`'s health checks, only when the address really is just a host (rule 10). */
         private fun listenerHealth(address: String, port: Int): Doors? {
-            val u = RoutePolicy.baseOf(address, port).toHttpUrlOrNull() ?: return null
+            val u = LaneRules.urlFor(address, port).toHttpUrlOrNull() ?: return null
             val plain = u.scheme == "https" && u.port == port && u.encodedPath == "/" && u.query == null &&
                 u.fragment == null && u.username.isEmpty() && u.password.isEmpty()
             return if (plain) Doors.under(u, "") else null
@@ -943,14 +992,14 @@ class LanRouter(
         private fun clean(d: String?): String? {
             if (d == null) return null
             val line = d.lineSequence().firstOrNull().orEmpty()
-            val noUrls = URL_IN_TEXT.replace(line) { m -> ConnScrub.hostPort(m.value) ?: "…" }
+            val noUrls = URL_IN_TEXT.replace(line) { m -> DialScrub.where(m.value) ?: "…" }
             return KEYLIKE.replace(noUrls) { m -> if (m.value.any(Char::isDigit)) "…" else m.value }
         }
 
-        fun phoneSubnets(): List<Pair<String, Int>> =
+        fun ownSubnets(): List<Pair<String, Int>> =
             privateV4 { ia -> ia.address.hostAddress?.let { it to ia.networkPrefixLength.toInt() } }
 
-        fun hotspotGateways(): List<String> =
+        fun tetherGateways(): List<String> =
             privateV4 { ia ->
                 val lastByte = ia.address.address.last().toInt() and 0xff
                 ia.address.hostAddress?.takeIf { lastByte == 1 && it.isNotEmpty() }

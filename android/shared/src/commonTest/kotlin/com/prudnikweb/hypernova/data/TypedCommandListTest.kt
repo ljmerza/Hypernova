@@ -8,10 +8,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** refined, find and sameCommand. */
+/** checked, named and sameShortcut. */
 class TypedCommandListTest {
     private fun cmd(name: String, aliases: List<String> = emptyList(), builtin: Boolean = false) =
-        SlashCommand(name, "does $name", "", aliases, builtin)
+        Shortcut(name, "does $name", "", aliases, builtin)
 
     private val compact = cmd("compact", builtin = true)
     private val quitByAlias = cmd("leave", listOf("exit"), builtin = true)
@@ -23,149 +23,149 @@ class TypedCommandListTest {
     // ---- refined ----
 
     @Test fun refinedSameWhenNotGuessed() {
-        val run = CommandRun("/compact", "", "words_sent", guessed = false)
-        assertSame(run, run.refined(list))
+        val run = ShortcutCall("/compact", "", "words_sent", assumed = false)
+        assertSame(run, run.checked(list))
     }
 
     @Test fun refinedSameWhenBash() {
-        val run = CommandRun("!", "ls", "shell_command", guessed = true)
-        assertSame(run, run.refined(list))
-        val bangOtherKind = CommandRun("!", "ls", "words_sent", guessed = true)
-        assertSame(bangOtherKind, bangOtherKind.refined(listOf(cmd("!", builtin = true))))
-        val bashKind = CommandRun("/compact", "", "shell_command", guessed = true)
-        assertSame(bashKind, bashKind.refined(list))
+        val run = ShortcutCall("!", "ls", "shell_command", assumed = true)
+        assertSame(run, run.checked(list))
+        val bangOtherKind = ShortcutCall("!", "ls", "words_sent", assumed = true)
+        assertSame(bangOtherKind, bangOtherKind.checked(listOf(cmd("!", builtin = true))))
+        val bashKind = ShortcutCall("/compact", "", "shell_command", assumed = true)
+        assertSame(bashKind, bashKind.checked(list))
     }
 
     @Test fun refinedSameWhenListUnknown() {
-        val run = CommandRun("/compact", "", "words_sent", guessed = true)
-        assertSame(run, run.refined(null))
+        val run = ShortcutCall("/compact", "", "words_sent", assumed = true)
+        assertSame(run, run.checked(null))
     }
 
     @Test fun refinedSameWhenNotFound() {
-        val run = CommandRun("/nowhere", "", "local", guessed = true)
-        assertSame(run, run.refined(list))
-        assertSame(run, run.refined(emptyList()))
+        val run = ShortcutCall("/nowhere", "", "local", assumed = true)
+        assertSame(run, run.checked(list))
+        assertSame(run, run.checked(emptyList()))
     }
 
     @Test fun refinedSameWhenKindAlreadyRight() {
-        val local = CommandRun("/compact", "", "local", guessed = true)
-        assertSame(local, local.refined(list))
-        val prompt = CommandRun("/deploy", "", "words_sent", guessed = true)
-        assertSame(prompt, prompt.refined(list))
+        val local = ShortcutCall("/compact", "", "local", assumed = true)
+        assertSame(local, local.checked(list))
+        val prompt = ShortcutCall("/deploy", "", "words_sent", assumed = true)
+        assertSame(prompt, prompt.checked(list))
     }
 
     @Test fun refinedBuiltinOwnCommandBecomesLocal() {
-        val run = CommandRun("/compact", "now", "words_sent", guessed = true)
-        val out = run.refined(list)
+        val run = ShortcutCall("/compact", "now", "words_sent", assumed = true)
+        val out = run.checked(list)
         assertNotSame(run, out)
-        assertEquals(CommandRun("/compact", "now", "local", true), out)
+        assertEquals(ShortcutCall("/compact", "now", "local", true), out)
     }
 
     @Test fun refinedFoundThroughAlias() {
         val list2 = listOf(cmd("compact", listOf("squash"), builtin = true))
-        val out = CommandRun("/squash", "", "words_sent", guessed = true).refined(list2)
-        assertEquals("local", out.kind)
+        val out = ShortcutCall("/squash", "", "words_sent", assumed = true).checked(list2)
+        assertEquals("local", out.category)
         assertEquals("/squash", out.name)
     }
 
     @Test fun refinedBuiltinNotOwnBecomesPrompt() {
-        val out = CommandRun("/review", "", "local", guessed = true).refined(list)
-        assertEquals("words_sent", out.kind)
+        val out = ShortcutCall("/review", "", "local", assumed = true).checked(list)
+        assertEquals("words_sent", out.category)
     }
 
     @Test fun refinedOwnNameOnlyAmongAliases() {
-        val out = CommandRun("/leave", "", "words_sent", guessed = true).refined(list)
-        assertEquals("local", out.kind)
+        val out = ShortcutCall("/leave", "", "words_sent", assumed = true).checked(list)
+        assertEquals("local", out.category)
     }
 
     @Test fun refinedNotBuiltinIsPromptEvenWithOwnName() {
-        val run = CommandRun("/status", "", "local", guessed = true)
-        assertEquals("words_sent", run.refined(list).kind)
-        val deployRun = CommandRun("/deploy", "", "ability", guessed = true)
-        assertEquals("words_sent", deployRun.refined(list).kind)
+        val run = ShortcutCall("/status", "", "local", assumed = true)
+        assertEquals("words_sent", run.checked(list).category)
+        val deployRun = ShortcutCall("/deploy", "", "ability", assumed = true)
+        assertEquals("words_sent", deployRun.checked(list).category)
     }
 
     @Test fun refinedUnknownKindIsCorrected() {
-        val out = CommandRun("/compact", "", "mystery", guessed = true).refined(list)
-        assertEquals("local", out.kind)
+        val out = ShortcutCall("/compact", "", "mystery", assumed = true).checked(list)
+        assertEquals("local", out.category)
     }
 
     @Test fun refinedOldWireKindNoLongerMatches() {
         // Protocol 1's "prompt" isn't the kind a non-own entry gets any more, so the guess is corrected.
-        val run = CommandRun("/deploy", "", "prompt", guessed = true)
-        val out = run.refined(list)
+        val run = ShortcutCall("/deploy", "", "prompt", assumed = true)
+        val out = run.checked(list)
         assertNotSame(run, out)
-        assertEquals("words_sent", out.kind)
+        assertEquals("words_sent", out.category)
     }
 
     @Test fun refinedKeepsNameArgsAndGuessed() {
-        val out = CommandRun("/Review", "a b\nc", "local", guessed = true)
-            .refined(listOf(cmd("Review", builtin = true)))
+        val out = ShortcutCall("/Review", "a b\nc", "local", assumed = true)
+            .checked(listOf(cmd("Review", builtin = true)))
         assertEquals("/Review", out.name)
-        assertEquals("a b\nc", out.args)
-        assertTrue(out.guessed)
-        assertEquals("words_sent", out.kind)
+        assertEquals("a b\nc", out.arguments)
+        assertTrue(out.assumed)
+        assertEquals("words_sent", out.category)
     }
 
     @Test fun refinedComparesOwnNamesExactly() {
-        val out = CommandRun("/Compact", "", "local", guessed = true)
-            .refined(listOf(cmd("Compact", builtin = true)))
-        assertEquals("words_sent", out.kind)
+        val out = ShortcutCall("/Compact", "", "local", assumed = true)
+            .checked(listOf(cmd("Compact", builtin = true)))
+        assertEquals("words_sent", out.category)
     }
 
     // ---- find ----
 
     @Test fun findByNameWithAndWithoutSlash() {
-        assertSame(deploy, list.find("/deploy"))
-        assertSame(deploy, list.find("deploy"))
+        assertSame(deploy, list.named("/deploy"))
+        assertSame(deploy, list.named("deploy"))
     }
 
     @Test fun findByAlias() {
-        assertSame(quitByAlias, list.find("/exit"))
-        assertSame(quitByAlias, list.find("exit"))
+        assertSame(quitByAlias, list.named("/exit"))
+        assertSame(quitByAlias, list.named("exit"))
     }
 
     @Test fun findNameBeatsEarlierAlias() {
         val byAlias = cmd("first", listOf("target"))
         val byName = cmd("target")
-        assertSame(byName, listOf(byAlias, byName).find("/target"))
+        assertSame(byName, listOf(byAlias, byName).named("/target"))
     }
 
     @Test fun findFirstOfEqualNames() {
         val a = cmd("dup", builtin = true)
         val b = cmd("dup")
-        assertSame(a, listOf(a, b).find("dup"))
+        assertSame(a, listOf(a, b).named("dup"))
         val c = cmd("x", listOf("al"))
         val d = cmd("y", listOf("al"))
-        assertSame(c, listOf(c, d).find("/al"))
+        assertSame(c, listOf(c, d).named("/al"))
     }
 
     @Test fun findNotFound() {
-        assertNull(list.find("/nowhere"))
-        assertNull(list.find("//deploy"))
-        assertNull(list.find("/Deploy"))
-        assertNull(emptyList<SlashCommand>().find("deploy"))
+        assertNull(list.named("/nowhere"))
+        assertNull(list.named("//deploy"))
+        assertNull(list.named("/Deploy"))
+        assertNull(emptyList<Shortcut>().named("deploy"))
     }
 
-    // ---- sameCommand ----
+    // ---- sameShortcut ----
 
     private val report = cmd("report", listOf("stats-now"))
     private val tableList = listOf(report, cmd("deploy"))
 
     @Test fun sameCommandTable() {
-        assertTrue(sameCommand("/stats-now", "/report", tableList))
-        assertTrue(sameCommand("stats-now", "/report", tableList))
-        assertFalse(sameCommand("/stats-now", "/report", null))
-        assertFalse(sameCommand("/deploy", "/report", tableList))
-        assertTrue(sameCommand("/zzz", "/zzz", null))
-        assertFalse(sameCommand("/zzz", "/report", tableList))
+        assertTrue(sameShortcut("/stats-now", "/report", tableList))
+        assertTrue(sameShortcut("stats-now", "/report", tableList))
+        assertFalse(sameShortcut("/stats-now", "/report", null))
+        assertFalse(sameShortcut("/deploy", "/report", tableList))
+        assertTrue(sameShortcut("/zzz", "/zzz", null))
+        assertFalse(sameShortcut("/zzz", "/report", tableList))
     }
 
     @Test fun sameCommandEqualStringsWithList() {
-        assertTrue(sameCommand("/zzz", "/zzz", tableList))
+        assertTrue(sameShortcut("/zzz", "/zzz", tableList))
     }
 
     @Test fun sameCommandSecondNotFound() {
-        assertFalse(sameCommand("/report", "/zzz", tableList))
+        assertFalse(sameShortcut("/report", "/zzz", tableList))
     }
 }

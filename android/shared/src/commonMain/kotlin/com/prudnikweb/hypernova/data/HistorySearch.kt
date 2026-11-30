@@ -17,13 +17,13 @@ data class TextHits(val hits: List<TextHit>, val partial: Boolean) {
     fun of(id: String): TextHit? = hits.firstOrNull { it.id == id }
 }
 
-/** One row of the ended-sessions list; [key] is the session's id. A plain class, not a data class. */
-class HistoryEntry(val key: String, val session: Session)
+/** One row of the ended-sessions list; [rowId] is the session's id. A plain class, not a data class. */
+class PastEntry(val rowId: String, val chat: Chat)
 
 /** The rules for narrowing the list of ended sessions: by typed words, by project, and by the server's full-text answer. */
-object HistorySearch {
+object PastSearch {
     /** The most project chips shown. */
-    const val MAX_PROJECTS = 8
+    const val MAX_WORKSPACES = 8
 
     /** The fewest characters (of the trimmed query) before the server is asked. */
     const val FULL_TEXT_MIN = 3
@@ -34,28 +34,28 @@ object HistorySearch {
     // ── Finding ────────────────────────────────────────────────────────────────────────────────────
 
     /** The sessions of [ended] that match [query] (and are in [project] when given), newest first. */
-    fun find(
-        ended: List<Session>,
+    fun seek(
+        ended: List<Chat>,
         query: String,
         project: String? = null,
-        by: (Session) -> String = ::searched,
-    ): List<Session> {
+        by: (Chat) -> String = ::searched,
+    ): List<Chat> {
         val newest = newestFirst(inProject(ended, project))
-        val words = Fuzzy.words(query)
+        val words = Loose.split(query)
         if (words.isEmpty()) return newest
-        val scored = ArrayList<Pair<Session, Int>>()
+        val scored = ArrayList<Pair<Chat, Int>>()
         for (s in newest) {
             val text = by(s)
             var lowest = Int.MAX_VALUE
             var all = true
             for (w in words) {
-                val score = Fuzzy.word(w, text)
+                val score = Loose.termHit(w, text)
                 if (score == null) { all = false; break }
                 if (score < lowest) lowest = score
             }
             if (all) scored.add(s to lowest)
         }
-        return Fuzzy.keepStrong(scored)
+        return Loose.sureOnly(scored)
     }
 
     /** Whether the query is long enough to ask the server. */
@@ -64,46 +64,46 @@ object HistorySearch {
     // ── Merging ────────────────────────────────────────────────────────────────────────────────────
 
     /** [local] with the sessions of [ended] the server found added, each once, newest first. */
-    fun merge(ended: List<Session>, local: List<Session>, hits: TextHits?, project: String? = null): List<Session> {
+    fun merge(ended: List<Chat>, local: List<Chat>, hits: TextHits?, project: String? = null): List<Chat> {
         if (hits == null || hits.hits.isEmpty()) return local
         val hitIds = hits.hits.mapTo(HashSet()) { it.id }
-        val seen = local.mapTo(HashSet()) { it.id }
-        val added = ArrayList<Session>()
+        val seen = local.mapTo(HashSet()) { it.ref }
+        val added = ArrayList<Chat>()
         for (s in ended) {
-            if (s.id !in hitIds) continue
-            if (project != null && s.project != project) continue
-            if (!seen.add(s.id)) continue
+            if (s.ref !in hitIds) continue
+            if (project != null && s.workspace != project) continue
+            if (!seen.add(s.ref)) continue
             added.add(s)
         }
         if (added.isEmpty()) return local
         return newestFirst(local + added)
     }
 
-    /** The rows to show: [find] then [merge], each session keyed by its id. */
-    fun rows(ended: List<Session>, query: String = "", project: String? = null, hits: TextHits? = null): List<HistoryEntry> =
-        merge(ended, find(ended, query, project), hits, project).map { HistoryEntry(it.id, it) }
+    /** The rows to show: [seek] then [merge], each session keyed by its id. */
+    fun rows(ended: List<Chat>, query: String = "", project: String? = null, hits: TextHits? = null): List<PastEntry> =
+        merge(ended, seek(ended, query, project), hits, project).map { PastEntry(it.ref, it) }
 
     // ── The server's answer ────────────────────────────────────────────────────────────────────────
 
     /** Reads the server's answer leniently. */
     fun wire(o: JSONObject): TextHits {
-        val hits = o.arr("hits").mapObjects { h ->
-            val id = h.str("ref") ?: return@mapObjects null
-            val snippet = h.str("snippet") ?: ""
-            val raw = h.arr("highlights").mapObjects { m ->
-                val start = clampedInt(m.long("begin")) ?: return@mapObjects null
-                val end = clampedInt(m.long("finish")) ?: return@mapObjects null
+        val hits = o.list("hits").eachChild { h ->
+            val id = h.text("ref") ?: return@eachChild null
+            val snippet = h.text("snippet") ?: ""
+            val raw = h.list("highlights").eachChild { m ->
+                val start = clampedInt(m.bigNumber("begin")) ?: return@eachChild null
+                val end = clampedInt(m.bigNumber("finish")) ?: return@eachChild null
                 start to end
             }
             TextHit(
                 id = id,
                 snippet = snippet,
                 marks = marks(snippet, raw),
-                fromClaude = h.str("speaker") == "assistant",
-                matches = h.int("hitCount") ?: 0,
+                fromClaude = h.text("speaker") == "assistant",
+                matches = h.wholeNumber("hitCount") ?: 0,
             )
         }
-        return TextHits(hits, o.bool("incomplete"))
+        return TextHits(hits, o.flag("incomplete"))
     }
 
     /** The [raw] (start, end-exclusive) pairs that can be drawn on [snippet], as ranges in order of their start. */
@@ -125,9 +125,9 @@ object HistorySearch {
     // ── Project chips ──────────────────────────────────────────────────────────────────────────────
 
     /** The projects as chips: none for fewer than two; else most sessions first, then by name, at most [max]. */
-    fun projects(ended: List<Session>, max: Int = MAX_PROJECTS): List<String> {
+    fun workspaces(ended: List<Chat>, max: Int = MAX_WORKSPACES): List<String> {
         val counts = LinkedHashMap<String, Int>()
-        for (s in ended) counts[s.project] = (counts[s.project] ?: 0) + 1
+        for (s in ended) counts[s.workspace] = (counts[s.workspace] ?: 0) + 1
         if (counts.size < 2) return emptyList()
         return counts.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
@@ -138,10 +138,10 @@ object HistorySearch {
     // ── Days ───────────────────────────────────────────────────────────────────────────────────────
 
     /** The calendar date of the moment [t] (epoch ms) in [zone]. */
-    fun day(t: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+    fun dateOf(t: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
 
     /** The heading of one day's group: [today], [yesterday], or `Fri 5 Jun` (with ` 2025` when not [now]'s year). */
-    fun label(day: LocalDate, now: LocalDate, today: String, yesterday: String, locale: Locale): String {
+    fun dayCaption(day: LocalDate, now: LocalDate, today: String, yesterday: String, locale: Locale): String {
         if (day == now) return today
         if (day == now.minusDays(1)) return yesterday
         val text = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day)
@@ -151,13 +151,13 @@ object HistorySearch {
     // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
 
     /** The default searched text: title, project and last line, joined by single spaces. */
-    private fun searched(s: Session): String = s.name + " " + s.project + " " + s.activity
+    private fun searched(s: Chat): String = s.name + " " + s.workspace + " " + s.busyWith
 
-    private fun inProject(list: List<Session>, project: String?): List<Session> =
-        if (project == null) list else list.filter { it.project == project }
+    private fun inProject(list: List<Chat>, project: String?): List<Chat> =
+        if (project == null) list else list.filter { it.workspace == project }
 
     /** By updatedAt, larger first; a stable sort, so equal times keep their order. */
-    private fun newestFirst(list: List<Session>): List<Session> = list.sortedByDescending { it.updatedAt }
+    private fun newestFirst(list: List<Chat>): List<Chat> = list.sortedByDescending { it.touchedTime }
 
     /** A long kept within Int's range, so a huge mark position is cut to the snippet rather than wrapping around. */
     private fun clampedInt(v: Long?): Int? = v?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt()

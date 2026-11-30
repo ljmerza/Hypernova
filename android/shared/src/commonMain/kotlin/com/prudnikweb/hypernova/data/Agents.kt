@@ -11,82 +11,82 @@ import androidx.compose.runtime.Immutable
  * they are the same object, which is how the app notices a change.
  */
 @Immutable
-class AgentBoard(
-    val agents: Map<String, WAgent>,
-    val workflows: Map<String, WWorkflow>,
+class WorkerBoard(
+    val workers: Map<String, WorkerRecord>,
+    val pipelines: Map<String, PipelineRecord>,
     val shells: Map<String, WShell> = emptyMap(),
 ) {
-    /** Agents with a `toolUseId`, keyed by it; on a shared id the later one in [agents] wins. */
-    val byCall: Map<String, WAgent> by lazy {
-        val m = LinkedHashMap<String, WAgent>()
-        for (a in agents.values) a.toolUseId?.let { m[it] = a }
+    /** Agents with a `callRef`, keyed by it; on a shared id the later one in [workers] wins. */
+    val perCall: Map<String, WorkerRecord> by lazy {
+        val m = LinkedHashMap<String, WorkerRecord>()
+        for (a in workers.values) a.callRef?.let { m[it] = a }
         m
     }
 
-    /** Workflows with a `toolUseId`, keyed by it; on a shared id the later one in [workflows] wins. */
-    val workflowByCall: Map<String, WWorkflow> by lazy {
-        val m = LinkedHashMap<String, WWorkflow>()
-        for (w in workflows.values) w.toolUseId?.let { m[it] = w }
+    /** Workflows with a `callRef`, keyed by it; on a shared id the later one in [pipelines] wins. */
+    val pipelinePerCall: Map<String, PipelineRecord> by lazy {
+        val m = LinkedHashMap<String, PipelineRecord>()
+        for (w in pipelines.values) w.callRef?.let { m[it] = w }
         m
     }
 
     /** For each parent agent id: the agents it started, oldest first (ties keep map order). */
-    val children: Map<String, List<WAgent>> by lazy { groupOldestFirst { it.parentAgentId } }
+    val underlings: Map<String, List<WorkerRecord>> by lazy { groupOldestFirst { it.parentWorkerRef } }
 
     /** For each workflow id: its agents, oldest first (ties keep map order). */
-    val inWorkflow: Map<String, List<WAgent>> by lazy { groupOldestFirst { it.workflowId } }
+    val inPipeline: Map<String, List<WorkerRecord>> by lazy { groupOldestFirst { it.pipelineRef } }
 
     /** True when there are no agents and no workflows; shells don't count. */
-    fun isEmpty(): Boolean = agents.isEmpty() && workflows.isEmpty()
+    fun bare(): Boolean = workers.isEmpty() && pipelines.isEmpty()
 
-    fun with(a: WAgent): AgentBoard = AgentBoard(agents = agents + (a.id to a), workflows = workflows, shells = shells)
+    fun plus(a: WorkerRecord): WorkerBoard = WorkerBoard(workers = workers + (a.ref to a), pipelines = pipelines, shells = shells)
 
     /** Without that agent; this same board when there is no such agent. */
-    fun without(agentId: String): AgentBoard =
-        if (!agents.containsKey(agentId)) this else AgentBoard(agents = agents - agentId, workflows = workflows, shells = shells)
+    fun minus(agentId: String): WorkerBoard =
+        if (!workers.containsKey(agentId)) this else WorkerBoard(workers = workers - agentId, pipelines = pipelines, shells = shells)
 
-    fun with(w: WWorkflow): AgentBoard = AgentBoard(agents = agents, workflows = workflows + (w.id to w), shells = shells)
+    fun plus(w: PipelineRecord): WorkerBoard = WorkerBoard(workers = workers, pipelines = pipelines + (w.ref to w), shells = shells)
 
-    fun with(s: WShell): AgentBoard = AgentBoard(agents = agents, workflows = workflows, shells = shells + (s.id to s))
+    fun plus(s: WShell): WorkerBoard = WorkerBoard(workers = workers, pipelines = pipelines, shells = shells + (s.id to s))
 
-    private inline fun groupOldestFirst(key: (WAgent) -> String?): Map<String, List<WAgent>> {
-        val m = LinkedHashMap<String, MutableList<WAgent>>()
-        for (a in agents.values) {
+    private inline fun groupOldestFirst(key: (WorkerRecord) -> String?): Map<String, List<WorkerRecord>> {
+        val m = LinkedHashMap<String, MutableList<WorkerRecord>>()
+        for (a in workers.values) {
             val k = key(a) ?: continue
             m.getOrPut(k) { ArrayList() }.add(a)
         }
-        // sortedBy is stable: equal startedAt keep the agents map's order.
-        return m.mapValues { (_, list) -> list.sortedBy { it.startedAt } }
+        // sortedBy is stable: equal launchTime keep the workers map's order.
+        return m.mapValues { (_, list) -> list.sortedBy { it.launchTime } }
     }
 
     companion object {
-        val Empty: AgentBoard = AgentBoard(agents = emptyMap(), workflows = emptyMap(), shells = emptyMap())
+        val Nothing: WorkerBoard = WorkerBoard(workers = emptyMap(), pipelines = emptyMap(), shells = emptyMap())
     }
 }
 
 /** The server's status word (protocol 2: `in_flight`, `finished`, `broke`, `halted`) as a card state; exact, case-sensitive. */
-fun agentState(status: String): AgentState = when (status) {
-    "in_flight" -> AgentState.Running
-    "finished" -> AgentState.Done
-    "broke" -> AgentState.Failed
-    else -> AgentState.Stopped
+fun workerState(status: String): WorkerState = when (status) {
+    "in_flight" -> WorkerState.InFlight
+    "finished" -> WorkerState.Finished
+    "broke" -> WorkerState.Broke
+    else -> WorkerState.Halted
 }
 
 /** This agent's card. */
-fun WAgent.view(asking: Boolean = false, depth: Int = 0): AgentView = AgentView(
-    id = id,
-    label = label,
-    type = type,
-    state = agentState(status),
-    activity = activity,
-    startedAt = startedAt,
-    endedAt = endedAt,
-    tokens = tokens,
-    toolUses = toolUses,
-    result = result,
-    asking = asking,
-    depth = depth,
-    phase = phase,
+fun WorkerRecord.shown(asking: Boolean = false, depth: Int = 0): WorkerView = WorkerView(
+    ref = ref,
+    caption = caption,
+    variety = variety,
+    condition = workerState(progress),
+    busyWith = busyWith,
+    launchTime = launchTime,
+    closeTime = closeTime,
+    units = units,
+    callCount = callCount,
+    finalWords = finalWords,
+    waitsOnYou = asking,
+    level = depth,
+    stage = stage,
 )
 
 private const val NESTED_MAX_DEPTH = 4
@@ -97,56 +97,56 @@ private const val NESTED_MAX_CARDS = 12
  * once by everything under it). At most [NESTED_MAX_DEPTH] levels and [NESTED_MAX_CARDS] cards; the level
  * limit also ends any loop of parent ids.
  */
-fun AgentBoard.nested(agentId: String, asking: Set<String>): List<AgentView> {
-    val out = ArrayList<AgentView>()
+fun WorkerBoard.under(agentId: String, asking: Set<String>): List<WorkerView> {
+    val out = ArrayList<WorkerView>()
     nestedInto(this, agentId, 1, asking, out)
     return out
 }
 
-private fun nestedInto(board: AgentBoard, parentId: String, depth: Int, asking: Set<String>, out: MutableList<AgentView>) {
+private fun nestedInto(board: WorkerBoard, parentId: String, depth: Int, asking: Set<String>, out: MutableList<WorkerView>) {
     if (depth > NESTED_MAX_DEPTH) return
-    val kids = board.children[parentId] ?: return
+    val kids = board.underlings[parentId] ?: return
     for (k in kids) {
         if (out.size >= NESTED_MAX_CARDS) return
-        out.add(k.view(asking = k.id in asking, depth = depth))
-        nestedInto(board, k.id, depth + 1, asking, out)
+        out.add(k.shown(asking = k.ref in asking, depth = depth))
+        nestedInto(board, k.ref, depth + 1, asking, out)
     }
 }
 
 /** A workflow's card, its agents placed in the script's phases. */
-fun AgentBoard.workflowView(w: WWorkflow, asking: Set<String>): WorkflowView {
-    val mine = inWorkflow[w.id] ?: emptyList()
-    fun card(a: WAgent) = a.view(asking = a.id in asking, depth = 0)
-    val titles = w.phases.mapTo(HashSet()) { it.title }
-    val phases = w.phases.map { p ->
-        val inPhase = mine.filter { it.phase == p.title }
+fun WorkerBoard.pipelineView(w: PipelineRecord, asking: Set<String>): PipelineView {
+    val mine = inPipeline[w.ref] ?: emptyList()
+    fun card(a: WorkerRecord) = a.shown(asking = a.ref in asking, depth = 0)
+    val titles = w.stages.mapTo(HashSet()) { it.heading }
+    val phases = w.stages.map { p ->
+        val inPhase = mine.filter { it.stage == p.heading }
         val state = when {
-            inPhase.any { it.status == "in_flight" } -> PhaseState.Live
-            inPhase.isEmpty() -> PhaseState.Waiting
-            inPhase.any { it.status == "broke" } -> PhaseState.Failed
-            else -> PhaseState.Done
+            inPhase.any { it.progress == "in_flight" } -> StageState.Running
+            inPhase.isEmpty() -> StageState.QueuedUp
+            inPhase.any { it.progress == "broke" } -> StageState.Broke
+            else -> StageState.Finished
         }
-        PhaseView(
-            title = p.title,
-            detail = p.detail,
-            agents = inPhase.map(::card),
-            done = inPhase.count { it.status == "finished" },
-            state = state,
+        StageView(
+            heading = p.heading,
+            subline = p.subline,
+            workers = inPhase.map(::card),
+            finished = inPhase.count { it.progress == "finished" },
+            condition = state,
         )
     }
-    val running = mine.count { it.status == "in_flight" }
-    return WorkflowView(
-        id = w.id,
+    val running = mine.count { it.progress == "in_flight" }
+    return PipelineView(
+        ref = w.ref,
         name = w.name,
-        summary = w.summary,
-        state = agentState(w.status),
-        startedAt = w.startedAt,
-        endedAt = w.endedAt,
-        tokens = w.tokens,
-        agentCount = maxOf(w.agentCount, mine.size),
-        running = running,
-        phases = phases,
-        finished = maxOf(w.done + w.failed, mine.size - running),
-        loose = mine.filter { it.phase == null || it.phase !in titles }.map(::card),
+        gist = w.gist,
+        condition = workerState(w.progress),
+        launchTime = w.launchTime,
+        closeTime = w.closeTime,
+        units = w.units,
+        workerCount = maxOf(w.workerCount, mine.size),
+        inFlight = running,
+        stages = phases,
+        finished = maxOf(w.finishedCount + w.brokeCount, mine.size - running),
+        unstaged = mine.filter { it.stage == null || it.stage !in titles }.map(::card),
     )
 }

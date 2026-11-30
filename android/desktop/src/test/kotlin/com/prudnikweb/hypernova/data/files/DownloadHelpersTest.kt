@@ -128,7 +128,7 @@ class DownloadHelpersTest {
         val fresh = File(keepDir, "fresh.bin").apply { writeText("x"); setLastModified(now - 3_600_000L) }
         val staleInKeep = File(keepDir, "stale.part").apply { writeText("x"); setLastModified(now - 48 * 3_600_000L) }
         val emptyDir = File(root, "empty").apply { mkdirs() }
-        sweepDownloads(root, now)
+        tidyFetched(root, now)
         assertFalse(old.exists())
         assertFalse(oldDir.exists())
         assertTrue(fresh.exists())
@@ -136,10 +136,10 @@ class DownloadHelpersTest {
         assertFalse(emptyDir.exists())
         assertTrue(root.exists())
         // A shorter age limit.
-        sweepDownloads(root, now, maxAgeMs = 1000)
+        tidyFetched(root, now, maxAgeMs = 1000)
         assertFalse(fresh.exists())
         // A missing folder does nothing.
-        sweepDownloads(File(root, "missing"), now)
+        tidyFetched(File(root, "missing"), now)
         root.deleteRecursively()
     }
 }

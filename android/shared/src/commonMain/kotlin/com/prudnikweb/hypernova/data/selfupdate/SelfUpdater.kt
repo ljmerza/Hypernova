@@ -9,14 +9,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.ArchiveVerdict
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateFlow
-import com.prudnikweb.hypernova.data.UpdateFlow.Event
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
 import okhttp3.Call
 import okhttp3.Request
 import java.io.File
@@ -24,12 +16,20 @@ import java.io.IOException
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import com.prudnikweb.hypernova.data.AppOffer
+import com.prudnikweb.hypernova.data.PackageCheck
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeSteps
+import com.prudnikweb.hypernova.data.UpgradeSteps.Signal
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /**
  * The app's self-update: downloads the APK from a paired server, checks it, hands it to the installer and follows its answers.
  *
  * Every public function is called on the main thread ([scope]'s dispatcher); every event is applied there too, through
- * [UpdateFlow.next]. Network, file and installer work runs on [io]. Deleting runs on [io] too, one deletion after another,
+ * [UpgradeSteps.next]. Network, file and installer work runs on [io]. Deleting runs on [io] too, one deletion after another,
  * and any work (a download or a hand-over) starts only once every deletion asked for before it has finished.
  *
  * @param scope the app's main-thread scope.
@@ -52,14 +52,14 @@ class SelfUpdater(
     private val mark: HandOverMark,
     private val buildVersion: Int,
     private val log: (String) -> Unit = {},
-    private val onEvent: (Event, UpdateState) -> Unit = { _, _ -> },
+    private val onEvent: (Signal, UpgradeState) -> Unit = { _, _ -> },
 ) {
     /** Where the update stands (Compose state). */
-    var state: UpdateState by mutableStateOf(UpdateState.Idle)
+    var state: UpgradeState by mutableStateOf(UpgradeState.Quiet)
         private set
 
     /** The offer the update is for, or null (Compose state). */
-    var target: AppUpdate? by mutableStateOf(null)
+    var target: AppOffer? by mutableStateOf(null)
         private set
 
     /** Android's confirmation, held until an answer other than "pending" arrives or the update is put away. */
@@ -83,20 +83,20 @@ class SelfUpdater(
     fun canInstall(): Boolean = permission.granted()
 
     /** "Get the update", Install, Try again. */
-    fun start(u: AppUpdate) {
+    fun start(u: AppOffer) {
         val s = state
-        if (s is UpdateState.Confirming && s.versionCode == u.versionCode) {
+        if (s is UpgradeState.AskingOwner && s.build == u.build) {
             installAgain()
             return
         }
-        if (UpdateFlow.busy(s)) return
-        if (s is UpdateState.Confirming) {
-            apply(Event.Dismiss)
+        if (UpgradeSteps.working(s)) return
+        if (s is UpgradeState.AskingOwner) {
+            apply(Signal.Wave)
             putAway()
         }
         target = u
-        apply(Event.Start(u.versionCode, canInstall()))
-        if (state is UpdateState.Downloading) download(u.server)
+        apply(Signal.Begin(u.build, canInstall()))
+        if (state is UpgradeState.Fetching) download(u.server)
     }
 
     /** The app is on screen again. */
@@ -104,61 +104,61 @@ class SelfUpdater(
         val s = state
         val h = held
         when {
-            s is UpdateState.NeedsPermission && canInstall() -> {
-                apply(Event.Allowed)
-                if (state is UpdateState.Downloading) download(target?.server)
+            s is UpgradeState.AwaitingLeave && canInstall() -> {
+                apply(Signal.Permitted)
+                if (state is UpgradeState.Fetching) download(target?.server)
             }
-            s is UpdateState.Confirming && !s.shown && h != null -> show(h)
+            s is UpgradeState.AskingOwner && !s.onScreen && h != null -> show(h)
         }
     }
 
     /** The person put the update away. */
     fun dismiss() {
-        if (UpdateFlow.busy(state)) return
-        apply(Event.Dismiss)
-        if (state == UpdateState.Idle) putAway()
+        if (UpgradeSteps.working(state)) return
+        apply(Signal.Wave)
+        if (state == UpgradeState.Quiet) putAway()
     }
 
     /**
-     * Puts everything away whatever the state, and leaves the state [UpdateState.Idle]. When the update is busy, its
-     * cancelled work ends as `Failed(Network)` and is then dismissed, both applied here before returning; otherwise it
+     * Puts everything away whatever the state, and leaves the state [UpgradeState.Quiet]. When the update is busy, its
+     * cancelled work ends as `Broke(Offline)` and is then dismissed, both applied here before returning; otherwise it
      * is dismissed as [dismiss] would. Nothing from the cancelled work changes the state afterwards.
      */
     fun cleanUp() {
         cancelWork()
-        if (UpdateFlow.busy(state)) apply(Event.Failed(UpdateFailure.Network))
-        apply(Event.Dismiss)
+        if (UpgradeSteps.working(state)) apply(Signal.Broke(UpgradeTrouble.Offline))
+        apply(Signal.Wave)
         putAway()
     }
 
     /**
-     * The installer's answer: its [status] (one of [UpdatePolicy]'s `STATUS_*`, or another of Android's), its [message]
+     * The installer's answer: its [status] (one of [UpgradeRules]' installer status numbers, or another of Android's), its [message]
      * and, while it waits for the person, its [confirmation].
      */
     fun answer(status: Int, message: String?, confirmation: Confirmation?) {
         when (status) {
-            UpdatePolicy.STATUS_PENDING_USER_ACTION ->
+            UpgradeRules.ASKS_OWNER ->
                 if (confirmation != null) {
                     // A confirmation for an update already put away belongs to an abandoned session: not shown.
-                    if (state is UpdateState.Confirming) {
+                    if (state is UpgradeState.AskingOwner) {
                         held = confirmation
                         show(confirmation)
                     }
                 } else {
                     held = null
-                    apply(Event.Failed(UpdateFailure.Install, message))
+                    apply(Signal.Broke(UpgradeTrouble.SetupBroke, message))
                 }
-            UpdatePolicy.STATUS_SUCCESS -> {
-                apply(Event.Installed)
+            UpgradeRules.INSTALL_OK -> {
+                apply(Signal.SetUp)
                 putAway()
             }
-            UpdatePolicy.STATUS_FAILURE_ABORTED -> {
+            UpgradeRules.INSTALL_ABANDONED -> {
                 held = null
-                apply(Event.Declined)
+                apply(Signal.Refused)
             }
             else -> {
                 held = null
-                apply(Event.InstallFailed(status, message))
+                apply(Signal.SetupBroke(status, message))
                 chore { apk.delete() }
             }
         }
@@ -177,24 +177,24 @@ class SelfUpdater(
 
     // ---------------------------------------------------------------- state
 
-    private fun apply(e: Event) {
+    private fun apply(e: Signal) {
         val before = state
-        val after = UpdateFlow.next(before, e)
+        val after = UpgradeSteps.next(before, e)
         state = after
-        if (after != before && e !is Event.Progress) {
-            val failure = (after as? UpdateState.Failed)?.let { " (${it.failure}${it.detail?.let { d -> ": $d" } ?: ""})" } ?: ""
+        if (after != before && e !is Signal.Advance) {
+            val failure = (after as? UpgradeState.Broke)?.let { " (${it.trouble}${it.subline?.let { d -> ": $d" } ?: ""})" } ?: ""
             log("update: ${before.name()} -> ${after.name()}$failure")
         }
         onEvent(e, after)
     }
 
-    private fun UpdateState.name(): String = this::class.simpleName ?: toString()
+    private fun UpgradeState.name(): String = this::class.simpleName ?: toString()
 
     /**
      * Applies [e] on the main thread, from work running elsewhere; nothing when the work was cancelled. The check is made
      * on the main thread, where cancelling happens too, so a cancel can't slip in between the check and the change.
      */
-    private suspend fun post(e: Event) = withContext(main) {
+    private suspend fun post(e: Signal) = withContext(main) {
         coroutineContext.ensureActive()
         apply(e)
     }
@@ -203,7 +203,7 @@ class SelfUpdater(
 
     private fun show(h: Confirmation) {
         if (!screen.visible()) {
-            apply(Event.ConfirmWaiting)
+            apply(Signal.AskPending)
             return
         }
         val started = try {
@@ -213,10 +213,10 @@ class SelfUpdater(
             log("update: confirmation couldn't start: ${e.javaClass.simpleName}")
             false
         }
-        apply(if (started) Event.ConfirmShown else Event.ConfirmWaiting)
+        apply(if (started) Signal.AskShown else Signal.AskPending)
     }
 
-    /** Install again for the version already Confirming: the held confirmation, or a fresh session from the file. */
+    /** Install again for the version already AskingOwner: the held confirmation, or a fresh session from the file. */
     private fun installAgain() {
         val h = held
         if (h != null) show(h) else launchWork { handOver() }
@@ -304,7 +304,7 @@ class SelfUpdater(
     }
 
     /** The server the APK comes from: the offer's server while it is paired, else the one on screen. */
-    private fun pairingFor(serverId: String?): Pairing? {
+    private fun pairingFor(serverId: String?): Enrolment? {
         val named = serverId?.let { id -> servers.servers().firstOrNull { it.id == id } }
         return named?.pairing ?: servers.onScreen()
     }
@@ -313,40 +313,40 @@ class SelfUpdater(
         val pairing = pairingFor(serverId)
         if (pairing == null) {
             log("update: no paired server to fetch from")
-            apply(Event.Failed(UpdateFailure.Network))
+            apply(Signal.Broke(UpgradeTrouble.Offline))
             return
         }
         launchWork { slot ->
             if (!fetch(pairing, slot)) return@launchWork
-            post(Event.Downloaded)
+            post(Signal.Fetched)
             val verdict = check(apk)
-            if (verdict != ArchiveVerdict.Ok) apk.delete()
-            post(Event.Checked(verdict))
-            if (verdict == ArchiveVerdict.Ok) handOver()
+            if (verdict != PackageCheck.Fine) apk.delete()
+            post(Signal.Vetted(verdict))
+            if (verdict == PackageCheck.Fine) handOver()
         }
     }
 
     /** Downloads the APK into [apk]: true when the whole file is there; otherwise the failure is posted and nothing kept. */
-    private suspend fun fetch(pairing: Pairing, slot: CallSlot): Boolean {
+    private suspend fun fetch(pairing: Enrolment, slot: CallSlot): Boolean {
         val dir = updateDir
         var part: File? = null
         try {
-            val route = servers.route(pairing.baseUrl)
+            val route = servers.route(pairing.address)
             // A plain GET of the route's own URL, through the route's client for big transfers: nothing else is added.
-            val request = Request.Builder().url(UpdatePolicy.apkUrl(route.base)).get().build()
-            val call = route.uploads.newCall(request)
+            val request = Request.Builder().url(UpgradeRules.fetchAddress(route.root)).get().build()
+            val call = route.transfers.newCall(request)
             slot.hold(call)
             coroutineContext.ensureActive()
             call.execute().use { response ->
-                UpdatePolicy.httpFailure(response.code)?.let { failure ->
+                UpgradeRules.httpTrouble(response.code)?.let { failure ->
                     log("update: server answered ${response.code}")
-                    post(Event.Failed(failure, "HTTP ${response.code}"))
+                    post(Signal.Broke(failure, "HTTP ${response.code}"))
                     return false
                 }
                 val body = response.body
                 val size = body?.contentLength() ?: 0L
                 if (body == null || size == 0L || response.code == 204 || response.code == 205) {
-                    post(Event.Failed(UpdateFailure.Network, "No file in the answer"))
+                    post(Signal.Broke(UpgradeTrouble.Offline, "No file in the answer"))
                     return false
                 }
                 if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Can't make ${dir.name}")
@@ -365,9 +365,9 @@ class SelfUpdater(
                             out.write(buffer, 0, n)
                             read += n
                             if (size >= 0 && read > size) break
-                            if (UpdatePolicy.progressWorthShowing(shown, read, size)) {
+                            if (UpgradeRules.worthRedraw(shown, read, size)) {
                                 shown = read
-                                post(Event.Progress(read, size))
+                                post(Signal.Advance(read, size))
                             }
                         }
                         out.flush()
@@ -376,34 +376,34 @@ class SelfUpdater(
                 }
                 coroutineContext.ensureActive()
                 if (read == 0L) {
-                    post(Event.Failed(UpdateFailure.Network, "No file in the answer"))
+                    post(Signal.Broke(UpgradeTrouble.Offline, "No file in the answer"))
                     return false
                 }
                 if (size >= 0 && read != size) {
                     log("update: got $read of $size bytes")
-                    post(Event.Failed(UpdateFailure.Network, "Got $read of $size bytes"))
+                    post(Signal.Broke(UpgradeTrouble.Offline, "Got $read of $size bytes"))
                     return false
                 }
                 val target = apk
                 if (target.exists() && !target.delete() || !part!!.renameTo(target)) {
-                    post(Event.Failed(UpdateFailure.Storage, "Can't keep the download"))
+                    post(Signal.Broke(UpgradeTrouble.NoRoom, "Can't keep the download"))
                     return false
                 }
-                log("update: downloaded $read bytes over the ${route.kind} route")
+                log("update: downloaded $read bytes over the ${route.category} route")
                 return true
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
             coroutineContext.ensureActive()
-            val failure = if (mentionsNoSpace(e)) UpdateFailure.Storage else UpdateFailure.Network
+            val failure = if (mentionsNoSpace(e)) UpgradeTrouble.NoRoom else UpgradeTrouble.Offline
             log("update: download failed: ${e.javaClass.simpleName}")
-            post(Event.Failed(failure, e.message))
+            post(Signal.Broke(failure, e.message))
             return false
         } catch (e: Exception) {
             coroutineContext.ensureActive()
             log("update: download failed: ${e.javaClass.simpleName}")
-            post(Event.Failed(UpdateFailure.Network, e.message))
+            post(Signal.Broke(UpgradeTrouble.Offline, e.message))
             return false
         } finally {
             part?.delete()
@@ -411,7 +411,7 @@ class SelfUpdater(
     }
 
     /** Android's reading of the archive against this app. */
-    private fun check(file: File): ArchiveVerdict {
+    private fun check(file: File): PackageCheck {
         val facts = try {
             archives.read(file)
         } catch (e: Exception) {
@@ -422,7 +422,7 @@ class SelfUpdater(
         } catch (e: Exception) {
             null
         } ?: buildVersion.toLong()
-        return UpdatePolicy.verify(facts?.packageName, facts?.versionCode, app.packageName, installed)
+        return UpgradeRules.vet(facts?.packageName, facts?.versionCode, app.packageName, installed)
     }
 
     /** Hands the downloaded file to the installer: one fresh session, written whole, synced, marked, committed. */
@@ -430,7 +430,7 @@ class SelfUpdater(
         abandonMine()
         val file = apk
         if (!file.isFile) {
-            post(Event.Failed(UpdateFailure.Install, "The downloaded update is gone"))
+            post(Signal.Broke(UpgradeTrouble.SetupBroke, "The downloaded update is gone"))
             return
         }
         var id: Int? = null
@@ -448,9 +448,9 @@ class SelfUpdater(
             throw e
         } catch (e: Exception) {
             id?.let { abandonQuietly(it) }
-            val failure = if (e is IOException && e.mentions("ENOSPC")) UpdateFailure.Storage else UpdateFailure.Install
+            val failure = if (e is IOException && e.mentions("ENOSPC")) UpgradeTrouble.NoRoom else UpgradeTrouble.SetupBroke
             log("update: hand-over failed: ${e.javaClass.simpleName}")
-            post(Event.Failed(failure, e.message))
+            post(Signal.Broke(failure, e.message))
         }
     }
 

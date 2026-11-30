@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.HubException
-import com.prudnikweb.hypernova.data.SwitchPreview
-import com.prudnikweb.hypernova.data.SwitchRefused
+import com.prudnikweb.hypernova.data.EngineKind
+import com.prudnikweb.hypernova.data.StationException
+import com.prudnikweb.hypernova.data.MoveDryRun
+import com.prudnikweb.hypernova.data.MoveRefused
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -44,30 +44,30 @@ class CodexActionsTest {
 
     @Test fun turningCodexOnPostsItAndTheHubHasWhatTheMacSays() {
         connect()
-        assertFalse(rig.hub.codex!!.enabled)
+        assertFalse(rig.hub.codex!!.isOn)
         daemon.ok("POST", "/api/codex-engine", Fixtures.json("rest-codex"))
-        val c = rig.call { rig.hub.setCodexEnabled(true) }.getOrThrow()!!
+        val c = rig.call { rig.hub.switchCodex(true) }.getOrThrow()!!
         assertTrue(last("POST", "/api/codex-engine").json.getBoolean("isOn"))
-        assertTrue(c.enabled)
-        assertTrue(rig.hub.codex!!.enabled)
-        assertTrue(rig.hub.codex!!.canSwitchTo)
+        assertTrue(c.isOn)
+        assertTrue(rig.hub.codex!!.isOn)
+        assertTrue(rig.hub.codex!!.canMoveTo)
         // And off.
         daemon.ok("POST", "/api/codex-engine", JSONObject().put("codex", off))
-        rig.call { rig.hub.setCodexEnabled(false) }
+        rig.call { rig.hub.switchCodex(false) }
         assertFalse(last("POST", "/api/codex-engine").json.getBoolean("isOn"))
-        assertFalse(rig.hub.codex!!.enabled)
+        assertFalse(rig.hub.codex!!.isOn)
     }
 
     @Test fun aCodexTooOldIsRefusedInTheMacsWordsAndNothingChanges() {
         connect()
         daemon.on("POST", "/api/codex-engine") { refusal(409, "codex_outdated", "Codex 0.150.0 is too old: update it to 0.163.0 or newer.") }
-        val e = rig.call { rig.hub.setCodexEnabled(true) }.exceptionOrNull()!!
+        val e = rig.call { rig.hub.switchCodex(true) }.exceptionOrNull()!!
         assertEquals("Codex 0.150.0 is too old: update it to 0.163.0 or newer.", e.message)
-        assertFalse(rig.hub.codex!!.enabled)
+        assertFalse(rig.hub.codex!!.isOn)
         // Unreachable: the app's own words for turning it on.
         daemon.down = true
-        val away = rig.call { rig.hub.setCodexEnabled(true) }.exceptionOrNull()!!
-        assertTrue(away is HubException)
+        val away = rig.call { rig.hub.switchCodex(true) }.exceptionOrNull()!!
+        assertTrue(away is StationException)
         assertTrue(away.message!!.isNotBlank())
         daemon.down = false
         assertTrue(res.getString(Str.cx_err_turn_on).isNotBlank())
@@ -76,16 +76,16 @@ class CodexActionsTest {
     @Test fun theModelsAreAskedOnceAWhileAndAgainWhenCodexTurnsOn() {
         connect()
         daemon.ok("GET", "/api/codex-engine/llms", Fixtures.json("rest-codex-models"))
-        val m = rig.call { rig.hub.codexModels() }.getOrThrow()
-        assertEquals(listOf("gpt-test", "gpt-other"), m.map { it.value })
-        assertEquals(listOf("low", "high"), m[0].efforts)
-        assertTrue(m[0].isDefault)
+        val m = rig.call { rig.hub.codexLlms() }.getOrThrow()
+        assertEquals(listOf("gpt-test", "gpt-other"), m.map { it.setTo })
+        assertEquals(listOf("low", "high"), m[0].thinkingLevels)
+        assertTrue(m[0].isUsual)
         // Kept: a sheet opening again doesn't ask.
-        rig.call { rig.hub.codexModels() }
+        rig.call { rig.hub.codexLlms() }
         assertEquals(1, daemon.count("GET", "/api/codex-engine/llms"))
         // Codex turned on (the socket says): asked again.
-        rig.push(JSONObject().put("topic", "codex.changed").put("codex", Fixtures.json("rest-codex").getJSONObject("codex"))) { rig.hub.codex!!.enabled }
-        rig.call { rig.hub.codexModels() }
+        rig.push(JSONObject().put("topic", "codex.changed").put("codex", Fixtures.json("rest-codex").getJSONObject("codex"))) { rig.hub.codex!!.isOn }
+        rig.call { rig.hub.codexLlms() }
         assertEquals(2, daemon.count("GET", "/api/codex-engine/llms"))
     }
 
@@ -94,39 +94,39 @@ class CodexActionsTest {
         val answer = Fixtures.json("rest-codex-session-model")
         answer.getJSONObject("chat").put("ref", "cx1")
         daemon.ok("POST", "/api/chats/cx1/llm", answer)
-        val sw = rig.call { rig.hub.setCodexModel("cx1", "gpt-other", "medium") }.getOrThrow()
+        val sw = rig.call { rig.hub.changeCodexLlm("cx1", "gpt-other", "medium") }.getOrThrow()
         val b = last("POST", "/api/chats/cx1/llm").json
         assertEquals("gpt-other", b.getString("llm"))
         assertEquals("medium", b.getString("depth"))
-        assertEquals("gpt-other", sw.model)
-        assertFalse(sw.nextTurn)
-        assertEquals("gpt-other", rig.hub.session("cx1")!!.model)
+        assertEquals("gpt-other", sw.llm)
+        assertFalse(sw.fromNextRound)
+        assertEquals("gpt-other", rig.hub.chat("cx1")!!.llm)
 
         // Codex's default (no model), its effort left to it; the Mac says it applies from the next turn.
         daemon.ok("POST", "/api/chats/cx1/llm", JSONObject().put("llm", "gpt-test").put("takesEffect", "following_round"))
-        val def = rig.call { rig.hub.setCodexModel("cx1", null, null) }.getOrThrow()
+        val def = rig.call { rig.hub.changeCodexLlm("cx1", null, null) }.getOrThrow()
         val d = last("POST", "/api/chats/cx1/llm").json
         assertTrue(d.isNull("llm"))
         assertFalse(d.has("depth"))
-        assertTrue(def.nextTurn)
-        assertEquals("gpt-test", rig.hub.session("cx1")!!.model)
+        assertTrue(def.fromNextRound)
+        assertEquals("gpt-test", rig.hub.chat("cx1")!!.llm)
 
         // An effort the model doesn't offer (400): the Mac's words.
         daemon.on("POST", "/api/chats/cx1/llm") { refusal(400, "bad_effort", "GPT-Other doesn’t offer high.") }
-        assertEquals("GPT-Other doesn’t offer high.", rig.call { rig.hub.setCodexModel("cx1", "gpt-other", "high") }.exceptionOrNull()!!.message)
+        assertEquals("GPT-Other doesn’t offer high.", rig.call { rig.hub.changeCodexLlm("cx1", "gpt-other", "high") }.exceptionOrNull()!!.message)
     }
 
     @Test fun aSwitchsPreviewAsksForTheAgentAndHowMuchToCarry() {
         connect(codexSession("cx1"))
         daemon.ok("POST", "/api/chats/cx1/move-engine/dry-run", Fixtures.json("rest-switch-preview"))
-        val p = rig.call { rig.hub.switchPreview("cx1", AgentKind.CLAUDE, "recent") }.getOrThrow()
+        val p = rig.call { rig.hub.moveDryRun("cx1", EngineKind.CLAUDE, "recent") }.getOrThrow()
         val b = last("POST", "/api/chats/cx1/move-engine/dry-run").json
         assertEquals("claude", b.getString("toward"))
         assertEquals("latest", b.getString("carryOver"))
         assertFalse("the old key", b.has("windowTokens"))
-        assertEquals(SwitchPreview("User: [Hypernova test] make notes.txt\nCodex: Made notes.txt", 2, 59, 98_304), p)
+        assertEquals(MoveDryRun("User: [Hypernova test] make notes.txt\nCodex: Made notes.txt", 2, 59, 98_304), p)
         daemon.on("POST", "/api/chats/cx1/move-engine/dry-run") { refusal(409, "engine_unchanged", "It already runs on Codex.") }
-        assertEquals("It already runs on Codex.", rig.call { rig.hub.switchPreview("cx1", AgentKind.CODEX, "all") }.exceptionOrNull()!!.message)
+        assertEquals("It already runs on Codex.", rig.call { rig.hub.moveDryRun("cx1", EngineKind.CODEX, "all") }.exceptionOrNull()!!.message)
     }
 
     @Test fun aSwitchSendsTheTextAndChoicesAndOpensTheNewSession() {
@@ -134,7 +134,7 @@ class CodexActionsTest {
         val answer = Fixtures.json("rest-switch")
         answer.getJSONObject("chat").put("ref", "cl1").put("movedFrom", "cx1")
         daemon.ok("POST", "/api/chats/cx1/move-engine", answer)
-        val id = rig.call { rig.hub.switchAgent("cx1", AgentKind.CLAUDE, "User: hi", "sonnet", "high", "acceptEdits") }.getOrThrow()
+        val id = rig.call { rig.hub.moveEngine("cx1", EngineKind.CLAUDE, "User: hi", "sonnet", "high", "acceptEdits") }.getOrThrow()
         assertEquals("cl1", id)
         val b = last("POST", "/api/chats/cx1/move-engine").json
         assertEquals("claude", b.getString("toward"))
@@ -143,30 +143,30 @@ class CodexActionsTest {
         assertEquals("high", b.getString("depth"))
         assertEquals("acceptEdits", b.getString("askMode"))
         // The new session is the hub's at once, before the socket says so.
-        assertEquals("cx1", rig.hub.session("cl1")!!.switchedFrom)
+        assertEquals("cx1", rig.hub.chat("cl1")!!.movedFrom)
         // The defaults: nothing but where to and the text.
-        rig.call { rig.hub.switchAgent("cx1", AgentKind.CLAUDE, "User: hi", null, null, null) }
+        rig.call { rig.hub.moveEngine("cx1", EngineKind.CLAUDE, "User: hi", null, null, null) }
         assertEquals(setOf("toward", "content"), last("POST", "/api/chats/cx1/move-engine").json.keys().asSequence().toSet())
     }
 
     @Test fun aSwitchTurnedDownSaysWhyWhereItWentAndTheMostItTakes() {
         connect(codexSession("cx1"))
         daemon.on("POST", "/api/chats/cx1/move-engine") { json(413, Fixtures.json("rest-switch-too-large")) }
-        val big = rig.call { rig.hub.switchAgent("cx1", AgentKind.CLAUDE, "x".repeat(10), null, null, null) }.exceptionOrNull() as SwitchRefused
-        assertEquals("window_overflow", big.code)
-        assertEquals(98_304, big.maxBytes)
-        assertNull(big.to)
+        val big = rig.call { rig.hub.moveEngine("cx1", EngineKind.CLAUDE, "x".repeat(10), null, null, null) }.exceptionOrNull() as MoveRefused
+        assertEquals("window_overflow", big.causeWord)
+        assertEquals(98_304, big.byteCap)
+        assertNull(big.toward)
         assertTrue(big.message!!.startsWith("That’s more than 96 KB"))
 
         daemon.on("POST", "/api/chats/cx1/move-engine") { json(409, Fixtures.json("rest-switch-switched")) }
-        val gone = rig.call { rig.hub.switchAgent("cx1", AgentKind.CLAUDE, "x", null, null, null) }.exceptionOrNull() as SwitchRefused
-        assertEquals("moved_on", gone.code)
-        assertEquals("00000000-0000-4000-8000-000000000001", gone.to)
+        val gone = rig.call { rig.hub.moveEngine("cx1", EngineKind.CLAUDE, "x", null, null, null) }.exceptionOrNull() as MoveRefused
+        assertEquals("moved_on", gone.causeWord)
+        assertEquals("00000000-0000-4000-8000-000000000001", gone.toward)
 
         // Not the Mac saying no (it's away): no code to act on.
         daemon.down = true
-        val away = rig.call { rig.hub.switchAgent("cx1", AgentKind.CLAUDE, "x", null, null, null) }.exceptionOrNull()!!
-        assertFalse(away is SwitchRefused)
+        val away = rig.call { rig.hub.moveEngine("cx1", EngineKind.CLAUDE, "x", null, null, null) }.exceptionOrNull()!!
+        assertFalse(away is MoveRefused)
         daemon.down = false
     }
 }

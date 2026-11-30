@@ -1,15 +1,15 @@
 package com.prudnikweb.hypernova.data
 
-import com.prudnikweb.hypernova.data.AgentKind.CAN_EDIT
-import com.prudnikweb.hypernova.data.AgentKind.CLAUDE
-import com.prudnikweb.hypernova.data.AgentKind.CODEX
-import com.prudnikweb.hypernova.data.AgentKind.READ_ONLY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.prudnikweb.hypernova.data.EngineKind.WORKSPACE_WRITE
+import com.prudnikweb.hypernova.data.EngineKind.CLAUDE
+import com.prudnikweb.hypernova.data.EngineKind.CODEX
+import com.prudnikweb.hypernova.data.EngineKind.READ_ONLY
 
 class SessionPickMemoryTest {
     /** An in-memory [Storage]: one map per settings file, counting applied edits. */
@@ -54,10 +54,10 @@ class SessionPickMemoryTest {
 
     @Test fun draftStartsEmptyAndKeeps() {
         // No other test sets the draft, and it puts it back, so this sees the initial value.
-        assertEquals("", NewSessionMemory.draft)
-        NewSessionMemory.draft = "fix the tests"
-        assertEquals("fix the tests", NewSessionMemory.draft)
-        NewSessionMemory.draft = ""
+        assertEquals("", ChatDefaults.typed)
+        ChatDefaults.typed = "fix the tests"
+        assertEquals("fix the tests", ChatDefaults.typed)
+        ChatDefaults.typed = ""
     }
 
     // ---- forgetOldStartMode
@@ -65,7 +65,7 @@ class SessionPickMemoryTest {
     @Test fun forgetNeither() {
         val s = FakeStorage()
         s.of().map["newSession.project"] = "/p"
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals(0, s.of().applied)
         assertEquals(mapOf("newSession.project" to "/p"), s.of().map)
     }
@@ -74,7 +74,7 @@ class SessionPickMemoryTest {
         val s = FakeStorage()
         s.of().map["newSession.startMode"] = "bypassPermissions"
         s.of().map["newSession.project"] = "/p"
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals(1, s.of().applied)
         assertEquals(mapOf("newSession.project" to "/p"), s.of().map)
     }
@@ -83,7 +83,7 @@ class SessionPickMemoryTest {
         val s = FakeStorage()
         s.of().map["newSession.startModeOwed"] = "hubA,hubB"
         s.of().map["newSession.agent"] = "codex"
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals(1, s.of().applied)
         assertEquals(mapOf("newSession.agent" to "codex"), s.of().map)
     }
@@ -94,10 +94,10 @@ class SessionPickMemoryTest {
         s.of().map["newSession.startModeOwed"] = "x"
         s.of().map["newSession.model.p"] = "m"
         s.of().map["other"] = 3
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals(1, s.of().applied)
         assertEquals(mapOf("newSession.model.p" to "m", "other" to 3), s.of().map)
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals(1, s.of().applied)
         assertEquals(mapOf("newSession.model.p" to "m", "other" to 3), s.of().map)
     }
@@ -105,7 +105,7 @@ class SessionPickMemoryTest {
     @Test fun forgetTouchesOnlyHypernova() {
         val s = FakeStorage()
         s.of("elsewhere").map["newSession.startMode"] = "plan"
-        NewSessionMemory.forgetOldStartMode(s)
+        ChatDefaults.forgetOldStartMode(s)
         assertEquals("plan", s.of("elsewhere").map["newSession.startMode"])
         assertEquals(0, s.of().applied)
     }
@@ -114,11 +114,11 @@ class SessionPickMemoryTest {
 
     @Test fun loadEmpty() {
         val s = FakeStorage()
-        val r = NewSessionMemory.load(s)
-        assertEquals(Remembered(null, null, emptyMap()), r)
-        assertEquals(CLAUDE, r.agent)
-        assertFalse(r.agentSaved)
-        assertEquals(READ_ONLY, r.codexMode)
+        val r = ChatDefaults.recall(s)
+        assertEquals(LastChoices(null, null, emptyMap()), r)
+        assertEquals(CLAUDE, r.engine)
+        assertFalse(r.engineSaved)
+        assertEquals(READ_ONLY, r.codexSandbox)
         assertEquals(0, s.of().applied)
     }
 
@@ -139,17 +139,17 @@ class SessionPickMemoryTest {
                 "newSession.effort" to "xhigh",
             ),
         )
-        val r = NewSessionMemory.load(s)
-        assertEquals("/Users/me/x", r.project)
-        assertEquals("anthropic", r.provider)
-        assertEquals(mapOf("anthropic" to "opus", "bedrock" to null), r.models)
-        assertEquals("opus", r.model("anthropic"))
-        assertNull(r.model("bedrock"))
-        assertEquals(CODEX, r.agent)
-        assertTrue(r.agentSaved)
-        assertEquals("gpt", r.codexModel)
-        assertEquals("high", r.codexEffort)
-        assertEquals(CAN_EDIT, r.codexMode)
+        val r = ChatDefaults.recall(s)
+        assertEquals("/Users/me/x", r.workspace)
+        assertEquals("anthropic", r.backend)
+        assertEquals(mapOf("anthropic" to "opus", "bedrock" to null), r.llms)
+        assertEquals("opus", r.llm("anthropic"))
+        assertNull(r.llm("bedrock"))
+        assertEquals(CODEX, r.engine)
+        assertTrue(r.engineSaved)
+        assertEquals("gpt", r.codexLlm)
+        assertEquals("high", r.codexDepth)
+        assertEquals(WORKSPACE_WRITE, r.codexSandbox)
         assertEquals("xhigh", r.effort)
         assertEquals(0, s.of().applied)
     }
@@ -166,23 +166,23 @@ class SessionPickMemoryTest {
                 "newSession.project" to "",
             ),
         )
-        val r = NewSessionMemory.load(s)
-        assertEquals(CLAUDE, r.agent)
-        assertTrue(r.agentSaved)
-        assertNull(r.codexModel)
-        assertNull(r.codexEffort)
-        assertEquals(READ_ONLY, r.codexMode)
+        val r = ChatDefaults.recall(s)
+        assertEquals(CLAUDE, r.engine)
+        assertTrue(r.engineSaved)
+        assertNull(r.codexLlm)
+        assertNull(r.codexDepth)
+        assertEquals(READ_ONLY, r.codexSandbox)
         assertNull(r.effort)
-        assertEquals("", r.project)
+        assertEquals("", r.workspace)
         s.of().map["newSession.effort"] = ""
-        assertNull(NewSessionMemory.load(s).effort)
+        assertNull(ChatDefaults.recall(s).effort)
     }
 
-    // ---- save / saveCodex
+    // ---- save / storeCodex
 
     @Test fun saveThenLoad() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/Users/me/app", "anthropic", "opus", "high")
+        ChatDefaults.store(s, "/Users/me/app", "anthropic", "opus", "high")
         assertEquals(1, s.of().applied)
         assertEquals(
             mapOf(
@@ -194,63 +194,63 @@ class SessionPickMemoryTest {
             ),
             s.of().map,
         )
-        val r = NewSessionMemory.load(s)
-        assertEquals("/Users/me/app", r.project)
-        assertEquals("anthropic", r.provider)
-        assertEquals("opus", r.model("anthropic"))
+        val r = ChatDefaults.recall(s)
+        assertEquals("/Users/me/app", r.workspace)
+        assertEquals("anthropic", r.backend)
+        assertEquals("opus", r.llm("anthropic"))
         assertEquals("high", r.effort)
-        assertEquals(CLAUDE, r.agent)
-        assertTrue(r.agentSaved)
+        assertEquals(CLAUDE, r.engine)
+        assertTrue(r.engineSaved)
     }
 
     @Test fun saveDefaultsAndUnknownEffort() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/p", "anthropic", null, "turbo")
+        ChatDefaults.store(s, "/p", "anthropic", null, "turbo")
         assertEquals("", s.of().map["newSession.model.anthropic"])
         assertEquals("", s.of().map["newSession.effort"])
-        val r = NewSessionMemory.load(s)
-        assertNull(r.model("anthropic"))
-        assertTrue(r.models.containsKey("anthropic"))
+        val r = ChatDefaults.recall(s)
+        assertNull(r.llm("anthropic"))
+        assertTrue(r.llms.containsKey("anthropic"))
         assertNull(r.effort)
-        NewSessionMemory.save(s, "/p", "anthropic", "", null)
-        assertNull(NewSessionMemory.load(s).model("anthropic"))
+        ChatDefaults.store(s, "/p", "anthropic", "", null)
+        assertNull(ChatDefaults.recall(s).llm("anthropic"))
         assertEquals(2, s.of().applied)
     }
 
     @Test fun saveNullProjectKeepsStored() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/old", "a", "m", null)
-        NewSessionMemory.save(s, null, "a", "m2", null)
-        assertEquals("/old", NewSessionMemory.load(s).project)
-        NewSessionMemory.saveCodex(s, null, null, null, READ_ONLY)
-        assertEquals("/old", NewSessionMemory.load(s).project)
+        ChatDefaults.store(s, "/old", "a", "m", null)
+        ChatDefaults.store(s, null, "a", "m2", null)
+        assertEquals("/old", ChatDefaults.recall(s).workspace)
+        ChatDefaults.storeCodex(s, null, null, null, READ_ONLY)
+        assertEquals("/old", ChatDefaults.recall(s).workspace)
         assertEquals(3, s.of().applied)
     }
 
     @Test fun saveNullProviderKeepsProviderAndModels() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/p", "a", "m", "low")
-        NewSessionMemory.save(s, "/q", null, "ignored", "max")
-        val r = NewSessionMemory.load(s)
-        assertEquals("a", r.provider)
-        assertEquals(mapOf("a" to "m"), r.models)
+        ChatDefaults.store(s, "/p", "a", "m", "low")
+        ChatDefaults.store(s, "/q", null, "ignored", "max")
+        val r = ChatDefaults.recall(s)
+        assertEquals("a", r.backend)
+        assertEquals(mapOf("a" to "m"), r.llms)
         assertEquals("max", r.effort)
-        assertEquals("/q", r.project)
+        assertEquals("/q", r.workspace)
     }
 
     @Test fun modelsPerProvider() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/p", "a", "m1", null)
-        NewSessionMemory.save(s, "/p", "b", "m2", null)
-        val r = NewSessionMemory.load(s)
-        assertEquals("b", r.provider)
-        assertEquals("m1", r.model("a"))
-        assertEquals("m2", r.model("b"))
+        ChatDefaults.store(s, "/p", "a", "m1", null)
+        ChatDefaults.store(s, "/p", "b", "m2", null)
+        val r = ChatDefaults.recall(s)
+        assertEquals("b", r.backend)
+        assertEquals("m1", r.llm("a"))
+        assertEquals("m2", r.llm("b"))
     }
 
     @Test fun saveCodexThenLoad() {
         val s = FakeStorage()
-        NewSessionMemory.saveCodex(s, "/Users/me/app", "gpt-5", "medium", CAN_EDIT)
+        ChatDefaults.storeCodex(s, "/Users/me/app", "gpt-5", "medium", WORKSPACE_WRITE)
         assertEquals(1, s.of().applied)
         assertEquals(
             mapOf(
@@ -262,58 +262,58 @@ class SessionPickMemoryTest {
             ),
             s.of().map,
         )
-        val r = NewSessionMemory.load(s)
-        assertEquals("/Users/me/app", r.project)
-        assertEquals(CODEX, r.agent)
-        assertTrue(r.agentSaved)
-        assertEquals("gpt-5", r.codexModel)
-        assertEquals("medium", r.codexEffort)
-        assertEquals(CAN_EDIT, r.codexMode)
-        assertEquals(CODEX, r.agent(CLAUDE, true, true))
+        val r = ChatDefaults.recall(s)
+        assertEquals("/Users/me/app", r.workspace)
+        assertEquals(CODEX, r.engine)
+        assertTrue(r.engineSaved)
+        assertEquals("gpt-5", r.codexLlm)
+        assertEquals("medium", r.codexDepth)
+        assertEquals(WORKSPACE_WRITE, r.codexSandbox)
+        assertEquals(CODEX, r.engine(CLAUDE, true, true))
     }
 
     @Test fun saveCodexDefaults() {
         val s = FakeStorage()
-        NewSessionMemory.saveCodex(s, "/p", null, null, "danger-full-access")
+        ChatDefaults.storeCodex(s, "/p", null, null, "danger-full-access")
         assertEquals("", s.of().map["newSession.codex.model"])
         assertEquals("", s.of().map["newSession.codex.effort"])
         assertEquals(READ_ONLY, s.of().map["newSession.codex.mode"])
-        val r = NewSessionMemory.load(s)
-        assertNull(r.codexModel)
-        assertNull(r.codexEffort)
-        assertEquals(READ_ONLY, r.codexMode)
+        val r = ChatDefaults.recall(s)
+        assertNull(r.codexLlm)
+        assertNull(r.codexDepth)
+        assertEquals(READ_ONLY, r.codexSandbox)
     }
 
     @Test fun saveLeavesCodexKeys() {
         val s = FakeStorage()
-        NewSessionMemory.saveCodex(s, "/p", "gpt", "high", CAN_EDIT)
-        NewSessionMemory.save(s, "/q", "a", "m", "low")
-        val r = NewSessionMemory.load(s)
-        assertEquals("gpt", r.codexModel)
-        assertEquals("high", r.codexEffort)
-        assertEquals(CAN_EDIT, r.codexMode)
-        assertEquals(CLAUDE, r.agent)
-        assertEquals("/q", r.project)
+        ChatDefaults.storeCodex(s, "/p", "gpt", "high", WORKSPACE_WRITE)
+        ChatDefaults.store(s, "/q", "a", "m", "low")
+        val r = ChatDefaults.recall(s)
+        assertEquals("gpt", r.codexLlm)
+        assertEquals("high", r.codexDepth)
+        assertEquals(WORKSPACE_WRITE, r.codexSandbox)
+        assertEquals(CLAUDE, r.engine)
+        assertEquals("/q", r.workspace)
     }
 
     @Test fun saveCodexLeavesClaudeKeys() {
         val s = FakeStorage()
-        NewSessionMemory.save(s, "/p", "a", "m", "low")
-        NewSessionMemory.saveCodex(s, "/q", "gpt", "high", READ_ONLY)
-        val r = NewSessionMemory.load(s)
-        assertEquals("a", r.provider)
-        assertEquals("m", r.model("a"))
+        ChatDefaults.store(s, "/p", "a", "m", "low")
+        ChatDefaults.storeCodex(s, "/q", "gpt", "high", READ_ONLY)
+        val r = ChatDefaults.recall(s)
+        assertEquals("a", r.backend)
+        assertEquals("m", r.llm("a"))
         assertEquals("low", r.effort)
-        assertEquals(CODEX, r.agent)
-        assertEquals("/q", r.project)
+        assertEquals(CODEX, r.engine)
+        assertEquals("/q", r.workspace)
     }
 
     @Test fun saveTouchesNoOtherKey() {
         val s = FakeStorage()
         s.of().map["newSession.startMode"] = "plan"
         s.of().map["unrelated"] = true
-        NewSessionMemory.save(s, "/p", "a", "m", "low")
-        NewSessionMemory.saveCodex(s, "/p", "g", "e", READ_ONLY)
+        ChatDefaults.store(s, "/p", "a", "m", "low")
+        ChatDefaults.storeCodex(s, "/p", "g", "e", READ_ONLY)
         assertEquals("plan", s.of().map["newSession.startMode"])
         assertEquals(true, s.of().map["unrelated"])
         assertEquals(2, s.of().applied)

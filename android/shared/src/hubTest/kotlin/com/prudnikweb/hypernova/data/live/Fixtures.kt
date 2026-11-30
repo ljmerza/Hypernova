@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.ConnLog
-import com.prudnikweb.hypernova.data.Net
+import com.prudnikweb.hypernova.data.DialLog
+import com.prudnikweb.hypernova.data.Http
 import org.json.JSONObject
 import java.io.File
 
@@ -18,7 +18,7 @@ object Fixtures {
 
 /** For a wait that timed out: what the shared client has under way, and the connection log's last words. */
 fun linkStory(): String {
-    val d = Net.client.dispatcher
-    val log = ConnLog.entries().take(12).joinToString(" | ") { "${it.kind} ${it.result} ${it.target.orEmpty()} ${it.text.orEmpty()}" }
+    val d = Http.plain.dispatcher
+    val log = DialLog.entries().take(12).joinToString(" | ") { "${it.category} ${it.outcome} ${it.aim.orEmpty()} ${it.content.orEmpty()}" }
     return "running ${d.runningCalls().map { it.request().url.encodedPath }}, queued ${d.queuedCalls().map { it.request().url.encodedPath }}; log: $log"
 }

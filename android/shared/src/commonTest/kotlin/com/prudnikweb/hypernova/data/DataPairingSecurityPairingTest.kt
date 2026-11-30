@@ -27,8 +27,8 @@ class DataPairingSecurityPairingTest {
     private val token = "hn_tok_0123456789abcdef"
     private val fp64 = "b43b81" + "0".repeat(58)
 
-    private fun link(base: String, fp: String? = null, lan: List<String> = emptyList(), lp: Int = LanInfo.DEFAULT_PORT, c: String = code) =
-        PairLink(base, c, "Studio", fp, lan, lp)
+    private fun link(base: String, fp: String? = null, lan: List<String> = emptyList(), lp: Int = LocalNetFacts.USUAL_PORT, c: String = code) =
+        EnrolUrl(base, c, "Studio", fp, lan, lp)
 
     private fun assertOnlyInBody(r: RecordedRequest, secret: String) {
         assertEquals("POST", r.method)
@@ -59,7 +59,7 @@ class DataPairingSecurityPairingTest {
 
     @Test
     fun rule1_pairingToStringIsOnlyTheName() {
-        val p = Pairing("https://10.0.0.5:47323", token, "Studio", "mac-1", "dev-1", fp64, listOf("10.0.0.5"), 47323, "https://10.0.0.5:47323")
+        val p = Enrolment("https://10.0.0.5:47323", token, "Studio", "mac-1", "dev-1", fp64, listOf("10.0.0.5"), 47323, "https://10.0.0.5:47323")
         assertEquals("Pairing(Studio)", p.toString())
         assertEquals("Pairing(Studio)", "$p")
         assertFalse(listOf(p).toString().contains(token))
@@ -69,7 +69,7 @@ class DataPairingSecurityPairingTest {
 
     @Test
     fun rule1_pairLinkToStringIsOnlyTheName() {
-        val l = PairLink("https://10.0.0.5:47323", code, "Studio", fp64, listOf("10.0.0.5"), 47323)
+        val l = EnrolUrl("https://10.0.0.5:47323", code, "Studio", fp64, listOf("10.0.0.5"), 47323)
         assertEquals("PairLink(Studio)", l.toString())
         assertFalse(listOf(l).toString().contains(code))
         assertFalse(l.toString().contains("10.0.0.5"))
@@ -80,8 +80,8 @@ class DataPairingSecurityPairingTest {
     fun rule1_deviceIdentityToStringHoldsNoKeyMaterial() {
         val keys = DataPairingFakes.ecPair()
         val held = okhttp3.tls.HeldCertificate.Builder().keyPair(keys).commonName("dev").build()
-        val id = DeviceIdentity(arrayOf(held.certificate), keys.private)
-        val s = id.toString() + id.keyManager().toString()
+        val id = PhoneKeys(arrayOf(held.certificate), keys.private)
+        val s = id.toString() + id.keyChooser().toString()
         assertFalse(s.contains(keys.private.toString()))
         assertFalse(s.contains(held.certificate.toString()))
         assertFalse(s.contains("BEGIN"))
@@ -107,13 +107,13 @@ class DataPairingSecurityPairingTest {
         base.start(DataPairingFakes.LOOPBACK, 0)
         try {
             val platform = FakePlatform()
-            val p = Pairer.pair(platform, link(DataPairingFakes.baseOf(base), c = secret))
+            val p = Enroller.enrol(platform, link(DataPairingFakes.baseOf(base), c = secret))
             assertNotNull(scrubbedAtRequest[0])
             assertFalse("remembered before the request", scrubbedAtRequest[0]!!.contains(secret))
             assertEquals(listOf("D/Hypernova: pair: base=${DataPairingFakes.baseOf(base)} lan=false"), platform.log.all())
             val logged = platform.log.all().joinToString("\n")
             assertFalse(logged.contains(secret))
-            assertFalse(logged.contains(p.token))
+            assertFalse(logged.contains(p.secret))
         } finally {
             closeAll(base)
         }
@@ -128,10 +128,10 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         try {
             val platform = FakePlatform()
-            val p = Pairer.pair(platform, link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
+            val p = Enroller.enrol(platform, link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
             assertEquals(listOf("D/Hypernova: pair: base=${DataPairingFakes.baseOf(base)} lan=true"), platform.log.all())
             val logged = platform.log.all().joinToString()
-            for (s in listOf(code, fp, p.token)) assertFalse(logged.contains(s))
+            for (s in listOf(code, fp, p.secret)) assertFalse(logged.contains(s))
         } finally {
             closeAll(listener, base)
         }
@@ -147,7 +147,7 @@ class DataPairingSecurityPairingTest {
         listener.enqueue(paired(token = token))
         val base = DataPairingFakes.plain()
         try {
-            Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
+            Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
             assertOnlyInOnePairBody(listener, code)
             assertEquals("the base URL never hears it when the listener answers", 0, base.requestCount)
         } finally {
@@ -160,7 +160,7 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         base.enqueue(paired(token = token))
         try {
-            Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
+            Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base)))
             val r = assertOnlyInOnePairBody(base, code)
             assertEquals("127.0.0.1:${base.port}", r.getHeader("Host"))
             for (each in DataPairingFakes.seen(base)) assertNull("no bearer while pairing", each.getHeader("Authorization"))
@@ -178,12 +178,12 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         base.enqueue(paired(token = token))
         try {
-            val p = Pairer.pair(
+            val p = Enroller.enrol(
                 FakePlatform(),
                 link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(real.certificate.encoded), listOf("127.0.0.1"), listener.port),
             )
             assertEquals("the pin fails the handshake first", 0, listener.requestCount)
-            assertEquals(token, p.token)
+            assertEquals(token, p.secret)
             val pair = assertOnlyInOnePairBody(base, code)
             assertEquals("POST", pair.method)
         } finally {
@@ -194,7 +194,7 @@ class DataPairingSecurityPairingTest {
     /** A network watcher that says Wi-Fi, no hotspot, and starts one round at once. */
     private class OneRound : NetworkWatcher {
         override fun hasNetwork() = true
-        override fun kind() = NetKind.Wifi
+        override fun kind() = Carrier.Wireless
         override fun words() = "Wi-Fi"
         override fun subnets(): List<Pair<String, Int>> = emptyList()
         override fun hotspotGateways(): List<String> = emptyList()
@@ -227,27 +227,27 @@ class DataPairingSecurityPairingTest {
         }
         base.start(DataPairingFakes.LOOPBACK, 0)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
-        val old = Pairing(
+        val old = Enrolment(
             DataPairingFakes.baseOf(base), "hn_tok_oldpairing01", "Old", "m-old", "d-old",
             DataPairingFakes.sha256Hex(pairedCert.certificate.encoded), listOf("127.0.0.1"), pairedListener.port,
         )
-        val router = LanRouter(OneRound(), { System.nanoTime() / 1_000_000 }, scope, old, { null }, { })
+        val router = LocalNetLanes(OneRound(), { System.nanoTime() / 1_000_000 }, scope, old, { null }, { })
         try {
-            router.start()
-            val report = kotlinx.coroutines.withTimeout(20_000) { router.prepare("test") }
-            assertEquals(RouteKind.Local, report.winner)
-            assertEquals(RouteKind.Local, ActiveRoutes.route(old.baseUrl).kind)
+            router.begin()
+            val report = kotlinx.coroutines.withTimeout(20_000) { router.ready("test") }
+            assertEquals(LaneKind.Near, report.pick)
+            assertEquals(LaneKind.Near, OpenLanes.lane(old.address).category)
 
             pairing.set(true)
-            val p = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
-            assertEquals(token, p.token)
+            val p = Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base)))
+            assertEquals(token, p.secret)
             val pairs = generateSequence { pairedListener.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == DataPairingFakes.PAIR_PATH }.toList()
             assertEquals("the other server never hears the code", emptyList<RecordedRequest>(), pairs)
             val atBase = generateSequence { base.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == DataPairingFakes.PAIR_PATH }.toList()
             assertEquals(1, atBase.size)
             assertOnlyInBody(atBase.single(), code)
         } finally {
-            router.close()
+            router.shut()
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             closeAll(pairedListener, base)
         }
@@ -258,20 +258,20 @@ class DataPairingSecurityPairingTest {
     @Test
     fun rule4_upstreamDomainWebLinksAreNotPairingLinks() {
         for (host in listOf("hypernova.observer", "HYPERNOVA.Observer", "api.hypernova.observer", "Api.HyperNova.OBSERVER")) {
-            assertNull(host, PairLinks.parse("https://$host/pair?c=ABC123&n=Mac"))
-            assertNull(host, PairLinks.parse("http://$host:8080/pair?c=ABC123"))
+            assertNull(host, EnrolUrls.read("https://$host/pair?c=ABC123&n=Mac"))
+            assertNull(host, EnrolUrls.read("http://$host:8080/pair?c=ABC123"))
         }
     }
 
     @Test
     fun rule4_olderLinkIsReadFromItsFragmentAndNeverUsedAsAnAddress() {
-        val l = PairLinks.parse("scan: https://hypernova.observer/pair#v=1&u=https%3A%2F%2F192.168.0.5%3A47323&c=ABC123&n=Studio")!!
-        assertEquals("https://192.168.0.5:47323", l.baseUrl)
+        val l = EnrolUrls.read("scan: https://hypernova.observer/pair#v=1&u=https%3A%2F%2F192.168.0.5%3A47323&c=ABC123&n=Studio")!!
+        assertEquals("https://192.168.0.5:47323", l.address)
         assertFalse(l.places.any { it.contains("hypernova.observer") })
         // An app link whose base is the upstream domain is refused too.
-        assertNull(PairLinks.parse("hypernova://pair?v=1&u=https://hypernova.observer&c=ABC123"))
-        assertNull(PairLinks.parse("https://hypernova.observer/pair#v=1&u=https://api.hypernova.observer/&c=ABC123"))
-        assertNull(PairLinks.parse("https://192.168.0.5:47323/pair?c=ABC123&u=https://hypernova.observer"))
+        assertNull(EnrolUrls.read("hypernova://pair?v=1&u=https://hypernova.observer&c=ABC123"))
+        assertNull(EnrolUrls.read("https://hypernova.observer/pair#v=1&u=https://api.hypernova.observer/&c=ABC123"))
+        assertNull(EnrolUrls.read("https://192.168.0.5:47323/pair?c=ABC123&u=https://hypernova.observer"))
     }
 
     // ---- rule 5 ----
@@ -280,17 +280,17 @@ class DataPairingSecurityPairingTest {
     fun rule5_onlyExactly64HexDigitsNameAListener() {
         val bad = listOf("b43b81", "0".repeat(63), "0".repeat(65), "g".repeat(64), "0".repeat(62) + " 0", "")
         for (fp in bad) {
-            val l = PairLinks.parse("hypernova://pair?u=https://mac.example.com&c=ABC123&fp=${fp.replace(" ", "%20")}&lan=10.0.0.5,10.0.0.6&lp=5000")!!
-            assertNull(fp, l.fingerprint)
-            assertEquals(fp, emptyList<String>(), l.lan)
-            assertEquals(fp, LanInfo.DEFAULT_PORT, l.lanPort)
-            assertFalse(l.hasLan)
+            val l = EnrolUrls.read("hypernova://pair?u=https://mac.example.com&c=ABC123&fp=${fp.replace(" ", "%20")}&lan=10.0.0.5,10.0.0.6&lp=5000")!!
+            assertNull(fp, l.certHash)
+            assertEquals(fp, emptyList<String>(), l.localNet)
+            assertEquals(fp, LocalNetFacts.USUAL_PORT, l.localnetPort)
+            assertFalse(l.hasLocalnet)
             assertEquals(listOf("mac.example.com:443"), l.places)
         }
-        val ok = PairLinks.parse("hypernova://pair?u=https://mac.example.com&c=ABC123&fp=%20${"AB".repeat(32)}%20&lan=10.0.0.5&lp=5000")!!
-        assertEquals("ab".repeat(32), ok.fingerprint)
-        assertEquals(listOf("10.0.0.5"), ok.lan)
-        assertEquals(5000, ok.lanPort)
+        val ok = EnrolUrls.read("hypernova://pair?u=https://mac.example.com&c=ABC123&fp=%20${"AB".repeat(32)}%20&lan=10.0.0.5&lp=5000")!!
+        assertEquals("ab".repeat(32), ok.certHash)
+        assertEquals(listOf("10.0.0.5"), ok.localNet)
+        assertEquals(5000, ok.localnetPort)
     }
 
     @Test
@@ -299,14 +299,14 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         base.enqueue(paired(token = token))
         try {
-            val l = PairLinks.parse(
+            val l = EnrolUrls.read(
                 "hypernova://pair?u=${DataPairingFakes.baseOf(base)}&c=$code&fp=notapin&lan=127.0.0.1&lp=${listener.port}",
             )!!
-            val p = Pairer.pair(FakePlatform(), l)
+            val p = Enroller.enrol(FakePlatform(), l)
             assertEquals(0, listener.requestCount)
             assertEquals(1, DataPairingFakes.pairCount(base))
             assertNull(p.pinnedAt)
-            assertNull(p.fingerprint)
+            assertNull(p.certHash)
         } finally {
             closeAll(listener, base)
         }
@@ -322,7 +322,7 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         try {
             // A device certificate exists for this device elsewhere: still nothing is presented while pairing.
-            val p = Pairer.pair(
+            val p = Enroller.enrol(
                 FakePlatform(),
                 link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port),
             )
@@ -347,14 +347,14 @@ class DataPairingSecurityPairingTest {
         base.enqueue(paired(token = token))
         try {
             val e = try {
-                Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
+                Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
                 fail("should have refused"); null
-            } catch (x: ApiException) {
+            } catch (x: CallerException) {
                 x
             }!!
-            assertEquals(Problem.CodeExpired, e.problem)
-            assertEquals(410, e.status)
-            assertEquals("pairing_code_spent", e.code)
+            assertEquals(Issue.CodeSpent, e.issue)
+            assertEquals(410, e.httpCode)
+            assertEquals("pairing_code_spent", e.causeWord)
             assertEquals(0, base.requestCount)
         } finally {
             closeAll(listener, base)
@@ -369,14 +369,14 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         try {
             val e = try {
-                Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
+                Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
                 null
-            } catch (x: ApiException) {
+            } catch (x: CallerException) {
                 x
             }
             assertNotNull("refused", e)
-            assertEquals("attempts_used_up", e!!.code)
-            assertEquals(429, e.status)
+            assertEquals("attempts_used_up", e!!.causeWord)
+            assertEquals(429, e.httpCode)
             assertEquals(0, base.requestCount)
         } finally {
             closeAll(listener, base)
@@ -389,13 +389,13 @@ class DataPairingSecurityPairingTest {
     fun rule8_aSilentListenerThatIsTheBaseUrlIsNotTriedAgain() = runBlocking {
         val port = DataPairingFakes.closedPort()
         val e = try {
-            Pairer.pair(FakePlatform(), link("https://127.0.0.1:$port", fp64, listOf("127.0.0.1"), port))
+            Enroller.enrol(FakePlatform(), link("https://127.0.0.1:$port", fp64, listOf("127.0.0.1"), port))
             null
-        } catch (x: ApiException) {
+        } catch (x: CallerException) {
             x
         }
         assertNotNull(e)
-        assertEquals(Problem.Unreachable, e!!.problem)
+        assertEquals(Issue.NoRoute, e!!.issue)
         assertNull("rule 8's own failure, not a second try's", e.cause)
     }
 
@@ -408,12 +408,12 @@ class DataPairingSecurityPairingTest {
         try {
             val base = "https://127.0.0.1:${listener.port}"
             val e = try {
-                Pairer.pair(FakePlatform(), link(base, DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
+                Enroller.enrol(FakePlatform(), link(base, DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port))
                 null
-            } catch (x: ApiException) {
+            } catch (x: CallerException) {
                 x
             }
-            assertEquals(Problem.Unreachable, e!!.problem)
+            assertEquals(Issue.NoRoute, e!!.issue)
             assertEquals("the code was heard once", 1, DataPairingFakes.pairCount(listener))
             assertEquals("nothing more was sent (one version check, one pairing request)", 2, listener.requestCount)
         } finally {
@@ -432,17 +432,17 @@ class DataPairingSecurityPairingTest {
         base.enqueue(paired(token = token))
         try {
             val fp = DataPairingFakes.sha256Hex(cert.certificate.encoded)
-            val overLan = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
+            val overLan = Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
             assertEquals("https://127.0.0.1:${listener.port}", overLan.pinnedAt)
-            val overBase = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
+            val overBase = Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base)))
             assertNull(overBase.pinnedAt)
 
             val storage = MemStorage()
-            val store = PairingStore(storage)
+            val store = EnrolmentStore(storage)
             store.save(overLan)
             val kept = storage.mem("hypernova").all
             assertFalse(kept.containsKey("pinnedAt"))
-            assertEquals(PairingStore.PAIRING_KEYS.toSet(), kept.keys)
+            assertEquals(EnrolmentStore.PAIRING_KEYS.toSet(), kept.keys)
             assertNull(store.load()!!.pinnedAt)
             assertEquals(overLan.copy(pinnedAt = null), store.load())
         } finally {
@@ -454,14 +454,14 @@ class DataPairingSecurityPairingTest {
 
     @Test
     fun rule10_namesFromALinkAreCleaned() {
-        val l = PairLinks.parse("hypernova://pair?u=https://mac.example.com&c=ABC123&n=Evil%E2%80%AEtxt.exe%0AStudio%01" + "x".repeat(80))!!
-        assertFalse(l.macName.contains('‮'))
-        assertFalse(l.macName.contains('\n'))
-        assertFalse(l.macName.contains('\u0001'))
-        assertTrue(l.macName.length <= 60)
-        assertTrue(l.macName.startsWith("Eviltxt.exe Studio"))
-        val w = PairLinks.parse("https://10.0.0.5:47323/pair?c=ABC123&n=%E2%80%8FBad%09%09Name")!!
-        assertEquals("Bad Name", w.macName)
+        val l = EnrolUrls.read("hypernova://pair?u=https://mac.example.com&c=ABC123&n=Evil%E2%80%AEtxt.exe%0AStudio%01" + "x".repeat(80))!!
+        assertFalse(l.computerName.contains('‮'))
+        assertFalse(l.computerName.contains('\n'))
+        assertFalse(l.computerName.contains('\u0001'))
+        assertTrue(l.computerName.length <= 60)
+        assertTrue(l.computerName.startsWith("Eviltxt.exe Studio"))
+        val w = EnrolUrls.read("https://10.0.0.5:47323/pair?c=ABC123&n=%E2%80%8FBad%09%09Name")!!
+        assertEquals("Bad Name", w.computerName)
     }
 
     @Test
@@ -469,8 +469,8 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         base.enqueue(json(200, """{"secret":"$token","computer":{"handle":"‮My\n\tMac\u0007${"y".repeat(100)}","ref":"m"}}"""))
         try {
-            val p = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
-            assertEquals(("My Mac" + "y".repeat(100)).take(60), p.macName)
+            val p = Enroller.enrol(FakePlatform(), link(DataPairingFakes.baseOf(base)))
+            assertEquals(("My Mac" + "y".repeat(100)).take(60), p.computerName)
         } finally {
             closeAll(base)
         }

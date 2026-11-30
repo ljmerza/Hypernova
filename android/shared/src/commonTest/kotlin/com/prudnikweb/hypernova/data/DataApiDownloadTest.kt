@@ -36,15 +36,15 @@ class DataApiDownloadTest {
     /** What the callbacks saw, in order: `start:<etag>` and `done/total`. */
     private val events: MutableList<String> = Collections.synchronizedList(ArrayList())
 
-    private suspend fun fetch(api: Api, path: String, target: File, resume: ResumePoint?): FetchResult =
-        api.download(path, target, resume, onStart = { events += "start:$it" }, onProgress = { d, t -> events += "$d/$t" })
+    private suspend fun fetch(api: Caller, path: String, target: File, resume: ResumePoint?): FetchResult =
+        api.fetch(path, target, resume, onStart = { events += "start:$it" }, onProgress = { d, t -> events += "$d/$t" })
 
     private fun body(bytes: ByteArray) = Buffer().write(bytes)
 
-    private inline fun fails(block: () -> Unit): ApiException {
+    private inline fun fails(block: () -> Unit): CallerException {
         try {
             block()
-        } catch (e: ApiException) {
+        } catch (e: CallerException) {
             return e
         }
         fail("expected an ApiException")
@@ -54,7 +54,7 @@ class DataApiDownloadTest {
     @Test fun wholeFileIntoNewFolders() = server { s, base ->
         s.enqueue(MockResponse().setBody(body(content)).setHeader("ETag", "\"e1\""))
         val target = File(dir, "a/b/file.bin")
-        val result = runBlocking { fetch(Api(base, "tok123456"), "/api/files/x", target, null) }
+        val result = runBlocking { fetch(Caller(base, "tok123456"), "/api/files/x", target, null) }
         assertEquals(FetchResult(content.size.toLong(), "\"e1\""), result)
         assertArrayEquals(content, target.readBytes())
         val r = s.takeRequest()
@@ -76,7 +76,7 @@ class DataApiDownloadTest {
                 .setHeader("Content-Range", "bytes $from-${content.size - 1}/${content.size}").setHeader("ETag", "e1"),
         )
         val target = File(dir, "part.bin").apply { writeBytes(content.copyOfRange(0, from)) }
-        val result = runBlocking { fetch(Api(base, null), "/api/files/x", target, ResumePoint(from.toLong(), "e1")) }
+        val result = runBlocking { fetch(Caller(base, null), "/api/files/x", target, ResumePoint(from.toLong(), "e1")) }
         assertEquals(FetchResult(content.size.toLong(), "e1"), result)
         assertArrayEquals(content, target.readBytes())
         val r = s.takeRequest()
@@ -90,7 +90,7 @@ class DataApiDownloadTest {
     @Test fun a200ToAResumeStartsOver() = server { s, base ->
         s.enqueue(MockResponse().setBody(body(content)).setHeader("ETag", "e2"))
         val target = File(dir, "part.bin").apply { writeBytes(ByteArray(5_000) { 9 }) }
-        val result = runBlocking { fetch(Api(base, null), "/api/files/x", target, ResumePoint(5_000, "e1")) }
+        val result = runBlocking { fetch(Caller(base, null), "/api/files/x", target, ResumePoint(5_000, "e1")) }
         assertEquals(FetchResult(content.size.toLong(), "e2"), result)
         assertArrayEquals(content, target.readBytes())
         assertEquals("0/${content.size}", events[1])
@@ -99,8 +99,8 @@ class DataApiDownloadTest {
     @Test fun a416DeletesTheTarget() = server { s, base ->
         s.enqueue(MockResponse().setResponseCode(416))
         val target = File(dir, "part.bin").apply { writeBytes(ByteArray(10)) }
-        val e = runBlocking { fails { fetch(Api(base, null), "/api/files/x", target, ResumePoint(10, "e1")) } }
-        assertEquals(Problem.Unreachable, e.problem); assertEquals(416, e.status); assertEquals("range", e.code)
+        val e = runBlocking { fails { fetch(Caller(base, null), "/api/files/x", target, ResumePoint(10, "e1")) } }
+        assertEquals(Issue.NoRoute, e.issue); assertEquals(416, e.httpCode); assertEquals("range", e.causeWord)
         assertFalse(target.exists())
         assertTrue(events.isEmpty())
     }
@@ -110,11 +110,11 @@ class DataApiDownloadTest {
         s.enqueue(MockResponse().setResponseCode(206).setBody(body(content.copyOfRange(0, 1000))))
         val target = File(dir, "part.bin").apply { writeBytes(ByteArray(10)) }
         runBlocking {
-            val e = fails { fetch(Api(base, null), "/api/files/x", target, ResumePoint(10, "e1")) }
-            assertEquals(Problem.Unreachable, e.problem); assertEquals(206, e.status); assertEquals("bad_range", e.code)
+            val e = fails { fetch(Caller(base, null), "/api/files/x", target, ResumePoint(10, "e1")) }
+            assertEquals(Issue.NoRoute, e.issue); assertEquals(206, e.httpCode); assertEquals("bad_range", e.causeWord)
             assertFalse(target.exists())
             target.writeBytes(ByteArray(10))
-            assertEquals("bad_range", fails { fetch(Api(base, null), "/api/files/x", target, ResumePoint(10, "e1")) }.code)
+            assertEquals("bad_range", fails { fetch(Caller(base, null), "/api/files/x", target, ResumePoint(10, "e1")) }.causeWord)
             assertFalse(target.exists())
         }
         assertTrue(events.isEmpty())
@@ -122,15 +122,15 @@ class DataApiDownloadTest {
 
     @Test fun anotherErrorStatusIsTheServersError() = server { s, base ->
         s.enqueue(MockResponse().setResponseCode(404).setBody("""{"refusal":{"cause":"nothing_there","sentence":"Gone"}}"""))
-        val e = runBlocking { fails { fetch(Api(base, null), "/api/files/x", File(dir, "x"), null) } }
-        assertEquals(Problem.Server, e.problem); assertEquals(404, e.status); assertEquals("nothing_there", e.code)
+        val e = runBlocking { fails { fetch(Caller(base, null), "/api/files/x", File(dir, "x"), null) } }
+        assertEquals(Issue.HostFault, e.issue); assertEquals(404, e.httpCode); assertEquals("nothing_there", e.causeWord)
     }
 
     @Test fun fewerBytesThanTheTotalIsADroppedConnection() = server { s, base ->
         s.enqueue(MockResponse().setResponseCode(206).setBody(body(content.copyOfRange(0, 1000))).setHeader("Content-Range", "bytes 0-999/5000"))
         val target = File(dir, "part.bin")
-        val e = runBlocking { fails { fetch(Api(base, null), "/api/files/x", target, null) } }
-        assertEquals(Problem.Unreachable, e.problem)
+        val e = runBlocking { fails { fetch(Caller(base, null), "/api/files/x", target, null) } }
+        assertEquals(Issue.NoRoute, e.issue)
         assertTrue(e.cause is EOFException)
         assertEquals("The connection dropped.", e.cause!!.message)
         assertEquals("1000/5000", events.last())
@@ -138,14 +138,14 @@ class DataApiDownloadTest {
 
     @Test fun aConnectionCutShortIsClassified() = server { s, base ->
         s.enqueue(MockResponse().setBody(body(content)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
-        val e = runBlocking { fails { fetch(Api(base, null), "/api/files/x", File(dir, "part.bin"), null) } }
-        assertEquals(Problem.Unreachable, e.problem)
+        val e = runBlocking { fails { fetch(Caller(base, null), "/api/files/x", File(dir, "part.bin"), null) } }
+        assertEquals(Issue.NoRoute, e.issue)
         assertTrue(e.cause is java.io.IOException)
     }
 
     @Test fun aWholeUrlIsUsedAsItIs() = server { s, base ->
         s.enqueue(MockResponse().setBody("abc"))
-        val api = Api("https://elsewhere.invalid:1", "tok123456", NetRoute("http://127.0.0.1:1", RouteKind.Remote, Net.client))
+        val api = Caller("https://elsewhere.invalid:1", "tok123456", HttpLane("http://127.0.0.1:1", LaneKind.Far, Http.plain))
         val result = runBlocking { fetch(api, "$base/download/abc?pass=t", File(dir, "f"), null) }
         assertEquals(3L, result.totalBytes)
         assertNull(result.tag)
@@ -157,7 +157,7 @@ class DataApiDownloadTest {
 
     @Test fun anUnknownLengthCountsWithoutATotal() = server { s, base ->
         s.enqueue(MockResponse().setChunkedBody(body(content.copyOfRange(0, 5000)), 1024))
-        val result = runBlocking { fetch(Api(base, null), "/f", File(dir, "f"), null) }
+        val result = runBlocking { fetch(Caller(base, null), "/f", File(dir, "f"), null) }
         assertEquals(5000L, result.totalBytes)
         assertEquals("0/-1", events[1])
         assertEquals("5000/-1", events.last())
@@ -166,7 +166,7 @@ class DataApiDownloadTest {
     @Test fun cancellingStopsTheDownloadAsCancelled() = server { s, base ->
         s.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         runBlocking {
-            val job = async(Dispatchers.Default) { fetch(Api(base, null), "/f", File(dir, "f"), null) }
+            val job = async(Dispatchers.Default) { fetch(Caller(base, null), "/f", File(dir, "f"), null) }
             assertTrue(s.takeRequest(10, TimeUnit.SECONDS) != null)
             job.cancel()
             val ended = CountDownLatch(1)
@@ -174,7 +174,7 @@ class DataApiDownloadTest {
             job.invokeOnCompletion { cause = it; ended.countDown() }
             assertTrue(ended.await(10, TimeUnit.SECONDS))
             assertTrue(cause is CancellationException)
-            assertFalse(cause is ApiException)
+            assertFalse(cause is CallerException)
         }
     }
 }

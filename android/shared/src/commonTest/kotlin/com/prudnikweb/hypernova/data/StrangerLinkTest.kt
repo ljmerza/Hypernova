@@ -21,7 +21,7 @@ class StrangerLinkTest : LinkHarness() {
         s.snapshot = { s.refuse(401) }
         val l = link(pairing(s.base))
         l.start()
-        pump("unpaired") { l.link.state == LinkState.Unpaired }
+        pump("unpaired") { l.link.condition == ReachState.Unenrolled }
         pump("the probe, the version check and the overview") { s.total == 3 }
         LoopbackStranger.knock(s.port)
         l.retry()
@@ -31,7 +31,7 @@ class StrangerLinkTest : LinkHarness() {
         advance(30 * 60_000)
         settle(100)
         assertEquals("requests: ${s.paths}", 3, s.total)
-        assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
+        assertEquals(Reach(ReachState.Unenrolled, Issue.Unenrolled), l.link)
     }
 
     @Test
@@ -49,7 +49,7 @@ class StrangerLinkTest : LinkHarness() {
         val s = server()
         val code = runBlocking {
             withContext(Dispatchers.IO) {
-                Net.client.newCall(Request.Builder().url(s.base + "/").build()).execute().use { it.code }
+                Http.plain.newCall(Request.Builder().url(s.base + "/").build()).execute().use { it.code }
             }
         }
         assertEquals(404, code)

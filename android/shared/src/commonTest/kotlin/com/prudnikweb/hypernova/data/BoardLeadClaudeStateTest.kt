@@ -18,78 +18,78 @@ private const val WS_CLAUDE_UPDATE = """{"topic":"claude.changed","claude":{"pre
 class BoardLeadClaudeStateTest {
     private fun fixture(json: String) = JSONObject(json).getJSONObject("claude")
 
-    private fun parse(json: String) = ClaudeState.parse(JSONObject(json))!!
+    private fun parse(json: String) = ClaudeFacts.read(JSONObject(json))!!
 
     @Test fun nullIsNull() {
-        assertNull(ClaudeState.parse(null))
+        assertNull(ClaudeFacts.read(null))
     }
 
     @Test fun restFixture() {
         assertEquals(
-            ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
-            ClaudeState.parse(fixture(REST_CLAUDE)),
+            ClaudeFacts(present = true, release = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
+            ClaudeFacts.read(fixture(REST_CLAUDE)),
         )
     }
 
     @Test fun restLoginContinueFixture() {
         assertEquals(
-            ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = false, startMode = "default", update = null),
-            ClaudeState.parse(fixture(REST_CLAUDE_LOGIN_CONTINUE)),
+            ClaudeFacts(present = true, release = "2.1.314", agents = true, loginContinue = false, startMode = "default", update = null),
+            ClaudeFacts.read(fixture(REST_CLAUDE_LOGIN_CONTINUE)),
         )
     }
 
     @Test fun wsFixture() {
         assertEquals(
-            ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
-            ClaudeState.parse(fixture(WS_CLAUDE)),
+            ClaudeFacts(present = true, release = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
+            ClaudeFacts.read(fixture(WS_CLAUDE)),
         )
     }
 
     @Test fun wsUpdateFixture() {
         val o = fixture(WS_CLAUDE_UPDATE)
-        val s = ClaudeState.parse(o)!!
+        val s = ClaudeFacts.read(o)!!
         assertEquals("acceptEdits", s.startMode)
         // The notice inside is read by the host's AgentUpdateNotice.wire, whatever names it reads.
         assertEquals(AgentUpdateNotice.wire(o.getJSONObject("upgrade")), s.update)
         assertEquals("2.1.320", s.update!!.latest)
         assertFalse(s.update!!.updating)
-        assertTrue(s.available)
-        assertEquals("2.1.314", s.version)
+        assertTrue(s.present)
+        assertEquals("2.1.314", s.release)
     }
 
     @Test fun emptyObjectGivesDefaults() {
-        assertEquals(ClaudeState(available = true, version = null), parse("{}"))
+        assertEquals(ClaudeFacts(present = true, release = null), parse("{}"))
     }
 
     @Test fun positionalOrder() {
-        val s = ClaudeState(false, "1", true, false, "plan", null)
-        assertFalse(s.available)
-        assertEquals("1", s.version)
+        val s = ClaudeFacts(false, "1", true, false, "plan", null)
+        assertFalse(s.present)
+        assertEquals("1", s.release)
         assertEquals(true, s.agents)
         assertEquals(false, s.loginContinue)
         assertEquals("plan", s.startMode)
     }
 
     @Test fun availableReadings() {
-        assertTrue(parse("{}").available)
-        assertTrue(parse("""{"present":null}""").available)
-        assertTrue(parse("""{"present":true}""").available)
-        assertFalse(parse("""{"present":false}""").available)
-        assertFalse(parse("""{"present":"false"}""").available)
-        assertFalse(parse("""{"present":"FaLsE"}""").available)
-        assertTrue(parse("""{"present":"TRUE"}""").available)
-        assertTrue(parse("""{"present":"no"}""").available)
-        assertTrue(parse("""{"present":0}""").available)
-        assertTrue(parse("""{"present":{}}""").available)
+        assertTrue(parse("{}").present)
+        assertTrue(parse("""{"present":null}""").present)
+        assertTrue(parse("""{"present":true}""").present)
+        assertFalse(parse("""{"present":false}""").present)
+        assertFalse(parse("""{"present":"false"}""").present)
+        assertFalse(parse("""{"present":"FaLsE"}""").present)
+        assertTrue(parse("""{"present":"TRUE"}""").present)
+        assertTrue(parse("""{"present":"no"}""").present)
+        assertTrue(parse("""{"present":0}""").present)
+        assertTrue(parse("""{"present":{}}""").present)
     }
 
     @Test fun versionReadings() {
-        assertNull(parse("{}").version)
-        assertNull(parse("""{"release":null}""").version)
-        assertNull(parse("""{"release":""}""").version)
-        assertNull(parse("""{"release":"   "}""").version)
-        assertEquals("2.0", parse("""{"release":"2.0"}""").version)
-        assertEquals("3", parse("""{"release":3}""").version)
+        assertNull(parse("{}").release)
+        assertNull(parse("""{"release":null}""").release)
+        assertNull(parse("""{"release":""}""").release)
+        assertNull(parse("""{"release":"   "}""").release)
+        assertEquals("2.0", parse("""{"release":"2.0"}""").release)
+        assertEquals("3", parse("""{"release":3}""").release)
     }
 
     @Test fun agentsReadings() {
@@ -144,6 +144,6 @@ class BoardLeadClaudeStateTest {
         val s = parse(
             """{"available":false,"version":"2.1.314","agents":true,"update":{"latest":"9.9","canUpdate":true,"updating":false}}""",
         )
-        assertEquals(ClaudeState(available = true, version = null), s)
+        assertEquals(ClaudeFacts(present = true, release = null), s)
     }
 }

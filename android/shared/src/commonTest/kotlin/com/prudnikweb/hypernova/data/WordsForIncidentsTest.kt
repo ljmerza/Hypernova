@@ -26,7 +26,7 @@ private const val WORDS_FOR_INCIDENTS_GOOD = """
 
 class WordsForIncidentsTest {
     private fun story(id: String, whenYm: String = "2024-11") =
-        Incident(id, "tool", whenYm, "h", "w", listOf(Incident.Source("t", "https://example.com")), "")
+        Fault(id, "tool", whenYm, "h", "w", listOf(Fault.Citation("t", "https://example.com")), "")
 
     private fun assertThrows(text: String) {
         try {
@@ -46,19 +46,19 @@ class WordsForIncidentsTest {
 
     @Test fun parsesGoodTextInOrderWithoutUnsourced() {
         val list = IncidentList.parse(WORDS_FOR_INCIDENTS_GOOD)
-        assertEquals(listOf("db-drop", "rm-rf"), list.map { it.id })
+        assertEquals(listOf("db-drop", "rm-rf"), list.map { it.ref })
         assertEquals(
-            Incident(
-                id = "db-drop",
-                tool = "Agent A",
-                whenYm = "2024-11",
-                headline = "Dropped the database",
-                what = "It ran a migration against production.",
-                sources = listOf(
-                    Incident.Source("Report one", "https://example.com/1"),
-                    Incident.Source("Report two", "https://example.com/2"),
+            Fault(
+                ref = "db-drop",
+                product = "Agent A",
+                yearMonth = "2024-11",
+                heading = "Dropped the database",
+                happened = "It ran a migration against production.",
+                links = listOf(
+                    Fault.Citation("Report one", "https://example.com/1"),
+                    Fault.Citation("Report two", "https://example.com/2"),
                 ),
-                notes = "Checked twice.",
+                remarks = "Checked twice.",
             ),
             list[0],
         )
@@ -66,13 +66,13 @@ class WordsForIncidentsTest {
 
     @Test fun missingNotesIsEmpty() {
         val list = IncidentList.parse(WORDS_FOR_INCIDENTS_GOOD)
-        assertEquals("", list[1].notes)
-        assertEquals("", IncidentList.parse(one("$fullFields, \"notes\": null"))[0].notes)
+        assertEquals("", list[1].remarks)
+        assertEquals("", IncidentList.parse(one("$fullFields, \"notes\": null"))[0].remarks)
     }
 
     @Test fun emptyList() {
-        assertEquals(emptyList<Incident>(), IncidentList.parse("""{"incidents": []}"""))
-        assertEquals(emptyList<Incident>(), IncidentList.parse(one(fullFields.replace("""[{"title": "s", "url": "u"}]""", "[]"))))
+        assertEquals(emptyList<Fault>(), IncidentList.parse("""{"incidents": []}"""))
+        assertEquals(emptyList<Fault>(), IncidentList.parse(one(fullFields.replace("""[{"title": "s", "url": "u"}]""", "[]"))))
     }
 
     @Test fun eachMissingRequiredValueThrows() {
@@ -124,8 +124,8 @@ class WordsForIncidentsTest {
         val seen = HashSet<String>()
         repeat(500) {
             val got = IncidentList.pick(list, "b", random)!!
-            assertNotEquals("b", got.id)
-            seen.add(got.id)
+            assertNotEquals("b", got.ref)
+            seen.add(got.ref)
         }
         assertEquals(setOf("a", "c"), seen)
     }
@@ -146,8 +146,8 @@ class WordsForIncidentsTest {
     }
 
     @Test fun emptyIsNull() {
-        assertNull(IncidentList.pick(emptyList<Incident>(), null))
-        assertNull(IncidentList.pick(emptyList<Incident>(), "a", Random(1)))
+        assertNull(IncidentList.pick(emptyList<Fault>(), null))
+        assertNull(IncidentList.pick(emptyList<Fault>(), "a", Random(1)))
     }
 
     @Test fun lastNotInListOrNullAllowsEveryStory() {
@@ -155,7 +155,7 @@ class WordsForIncidentsTest {
         for (last in listOf("zzz", null)) {
             val random = Random(7)
             val seen = HashSet<String>()
-            repeat(300) { seen.add(IncidentList.pick(list, last, random)!!.id) }
+            repeat(300) { seen.add(IncidentList.pick(list, last, random)!!.ref) }
             assertEquals(setOf("a", "b", "c"), seen)
         }
     }
@@ -166,7 +166,7 @@ class WordsForIncidentsTest {
         val chosen = HashSet<String>()
         for (seed in 0 until 200) {
             val expected = allowed[Random(seed).nextInt(allowed.size)]
-            val got = IncidentList.pick(list, "b", Random(seed))!!.id
+            val got = IncidentList.pick(list, "b", Random(seed))!!.ref
             assertEquals(expected, got)
             chosen.add(got)
         }
@@ -177,7 +177,7 @@ class WordsForIncidentsTest {
         val list = listOf(story("a"), story("b"), story("c"))
         val random = Random(2026)
         val counts = HashMap<String, Int>()
-        repeat(6000) { IncidentList.pick(list, "c", random)!!.id.let { counts[it] = (counts[it] ?: 0) + 1 } }
+        repeat(6000) { IncidentList.pick(list, "c", random)!!.ref.let { counts[it] = (counts[it] ?: 0) + 1 } }
         assertEquals(setOf("a", "b"), counts.keys)
         assertTrue(counts.values.all { it in 2700..3300 })
     }
@@ -185,18 +185,18 @@ class WordsForIncidentsTest {
     // ── month ──
 
     @Test fun monthInTwoLocales() {
-        assertEquals("November 2024", story("a", "2024-11").month(Locale.US))
-        assertEquals("January 2025", story("a", "2025-01").month(Locale.UK))
-        assertEquals("Noviembre 2024", story("a", "2024-11").month(Locale.forLanguageTag("es")))
-        assertEquals("Ноябрь 2024", story("a", "2024-11").month(Locale.forLanguageTag("ru")))
-        assertEquals("Juni 2025", story("a", "2025-06").month(Locale.GERMANY))
+        assertEquals("November 2024", story("a", "2024-11").period(Locale.US))
+        assertEquals("January 2025", story("a", "2025-01").period(Locale.UK))
+        assertEquals("Noviembre 2024", story("a", "2024-11").period(Locale.forLanguageTag("es")))
+        assertEquals("Ноябрь 2024", story("a", "2024-11").period(Locale.forLanguageTag("ru")))
+        assertEquals("Juni 2025", story("a", "2025-06").period(Locale.GERMANY))
     }
 
     @Test fun monthDefaultLocale() {
         val before = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
-            assertEquals("March 2023", story("a", "2023-03").month())
+            assertEquals("March 2023", story("a", "2023-03").period())
         } finally {
             Locale.setDefault(before)
         }
@@ -204,7 +204,7 @@ class WordsForIncidentsTest {
 
     @Test fun notAMonthAsItIs() {
         for (t in listOf("", "soon", "2024", "2024-13", "2024-00", "2024-1", "24-11", "2024-11-05", " 2024-11", "2024/11")) {
-            assertEquals(t, story("a", t).month(Locale.US))
+            assertEquals(t, story("a", t).period(Locale.US))
         }
     }
 }

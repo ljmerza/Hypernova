@@ -10,47 +10,47 @@ import java.util.UUID
 
 // Prompts typed while the server can't be reached. They wait here, in the order typed, and the host sends
 // them once the server is back. Layout of this file:
-//   1. Waiting          – one waiting prompt (a plain value).
-//   2. QueueStore       – where the list is kept between runs; PrefsQueueStore keeps it in Prefs.
-//   3. OfflineQueue     – the list itself: what screens read, edits, what goes next, what's in flight,
+//   1. Pending          – one waiting prompt (a plain value).
+//   2. OutboxStore      – where the list is kept between runs; PrefsOutboxStore keeps it in Prefs.
+//   3. Outbox           – the list itself: what screens read, edits, what goes next, what's in flight,
 //                         and (companion) the stored JSON format.
-//   4. Waiting.item()   – the prompt as the chat draws it.
+//   4. Pending.post()   – the prompt as the chat draws it.
 
 /**
  * One prompt typed while the server was away.
  *
- * [id] is the send's idempotency key (the client id the host sends with it); [sessionId] the session it's
- * for; [text] its words; [files] attachments already uploaded; [at] when it was typed (the queue's clock);
- * [cwd] and [mode] what a new session would need if [sessionId] is gone; [ended] the server has no such
- * session any more; [editing] the owner has it open to change, so it and everything behind it in its
- * session wait.
+ * [ref] is the send's idempotency key (the client id the host sends with it); [chatId] the session it's
+ * for; [content] its words; [documents] attachments already uploaded; [moment] when it was typed (the queue's
+ * clock); [workFolder] and [permissionLevel] what a new session would need if [chatId] is gone; [over] the
+ * server has no such session any more; [editing] the owner has it open to change, so it and everything behind
+ * it in its session wait.
  */
-data class Waiting(
-    val id: String,
-    val sessionId: String,
-    val text: String,
-    val files: List<Attachment>,
-    val at: Long,
-    val cwd: String? = null,
-    val mode: String? = null,
-    val ended: Boolean = false,
+data class Pending(
+    val ref: String,
+    val chatId: String,
+    val content: String,
+    val documents: List<Enclosure>,
+    val moment: Long,
+    val workFolder: String? = null,
+    val permissionLevel: String? = null,
+    val over: Boolean = false,
     val editing: Boolean = false,
 )
 
 /** Where the queue's list is kept as text between runs of the app. */
-interface QueueStore {
+interface OutboxStore {
     /** The stored text, or null when nothing is stored. */
-    fun read(): String?
+    fun load(): String?
 
     /** Replaces the stored text with [json]. */
-    fun write(json: String)
+    fun store(json: String)
 }
 
-/** A [QueueStore] that keeps the list in [prefs] under [key] (the host gives each server its own key). */
-class PrefsQueueStore(private val prefs: Prefs, private val key: String = "offlineQueue") : QueueStore {
-    override fun read(): String? = prefs.getString(key, null)
+/** An [OutboxStore] that keeps the list in [prefs] under [key] (the host gives each server its own key). */
+class PrefsOutboxStore(private val prefs: Prefs, private val key: String = "offlineQueue") : OutboxStore {
+    override fun load(): String? = prefs.getString(key, null)
 
-    override fun write(json: String) {
+    override fun store(json: String) {
         prefs.edit().putString(key, json).apply()
     }
 }
@@ -61,82 +61,82 @@ class PrefsQueueStore(private val prefs: Prefs, private val key: String = "offli
  *
  * Not thread-safe: the host calls it from one thread (the main thread), like the rest of its UI state.
  */
-class OfflineQueue(private val store: QueueStore, private val clock: () -> Long = System::currentTimeMillis) {
+class Outbox(private val store: OutboxStore, private val clock: () -> Long = System::currentTimeMillis) {
 
     /** Compose state that grows on every change to the list and every change of what's in flight. */
-    var version: Int by mutableIntStateOf(0)
+    var layoutNo: Int by mutableIntStateOf(0)
         private set
 
     /** The list, in order. Replaced (never mutated in place) so a list handed out never changes under a caller. */
-    private var list: List<Waiting> = parse(store.read())
+    private var list: List<Pending> = unpack(store.load())
 
     /** Ids of the prompts in flight. */
     private val inFlight = HashSet<String>()
 
     /** Every prompt in the list, in order, in flight or not. */
-    val all: List<Waiting>
+    val everything: List<Pending>
         get() {
-            version
+            layoutNo
             return list
         }
 
     /** That session's prompts, in order, without the ones in flight (what the session's screen shows). */
-    fun of(sessionId: String): List<Waiting> {
-        version
-        return list.filter { it.sessionId == sessionId && it.id !in inFlight }
+    fun forChat(sessionId: String): List<Pending> {
+        layoutNo
+        return list.filter { it.chatId == sessionId && it.ref !in inFlight }
     }
 
     /** How many of that session's prompts are not ended (in flight ones count). */
-    fun count(sessionId: String): Int {
-        version
-        return list.count { it.sessionId == sessionId && !it.ended }
+    fun sizeFor(sessionId: String): Int {
+        layoutNo
+        return list.count { it.chatId == sessionId && !it.over }
     }
 
     /** Every ended prompt not in flight, in order. */
-    fun orphans(): List<Waiting> {
-        version
-        return list.filter { it.ended && it.id !in inFlight }
+    fun strays(): List<Pending> {
+        layoutNo
+        return list.filter { it.over && it.ref !in inFlight }
     }
 
     /** The prompt with that id, in flight or not. */
-    fun get(id: String): Waiting? {
-        version
-        return list.firstOrNull { it.id == id }
+    fun get(id: String): Pending? {
+        layoutNo
+        return list.firstOrNull { it.ref == id }
     }
 
     /**
      * Puts a new prompt at the end and returns it. When a prompt with [id] is already in the list, the add
      * is a repeat of that same send: nothing changes and the existing prompt is returned.
      */
-    fun add(
+    fun put(
         sessionId: String,
         text: String,
-        files: List<Attachment>,
+        files: List<Enclosure>,
         cwd: String? = null,
         mode: String? = null,
         id: String = UUID.randomUUID().toString(),
-    ): Waiting {
-        list.firstOrNull { it.id == id }?.let { return it }
-        val w = Waiting(
-            id = id,
-            sessionId = sessionId,
-            text = text.trim(),
-            files = files.toList(),
-            at = clock(),
-            cwd = cwd,
-            mode = mode,
+    ): Pending {
+        list.firstOrNull { it.ref == id }?.let { return it }
+        val w = Pending(
+            ref = id,
+            chatId = sessionId,
+            content = text.trim(),
+            documents = files.toList(),
+            moment = clock(),
+            workFolder = cwd,
+            permissionLevel = mode,
         )
         commit(list + w)
         return w
     }
 
     /** New words for a prompt; it's no longer being edited. False when it's missing, in flight, or would be empty. */
-    fun edit(id: String, text: String): Boolean {
+    fun reword(id: String, text: String): Boolean {
         val w = find(id) ?: return false
         if (id in inFlight) return false
         val words = text.trim()
-        if (words.isEmpty() && w.files.isEmpty()) return false
-        replace(id) { it.copy(text = words, editing = false) }
+        if (words.isEmpty() && w.documents.isEmpty()) return false
+        replace(id) { it.copy(content = words, editing = false) }
         return true
     }
 
@@ -154,75 +154,75 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
     }
 
     /** Takes it out. False when it's missing or in flight. */
-    fun remove(id: String): Boolean {
+    fun drop(id: String): Boolean {
         find(id) ?: return false
         if (id in inFlight) return false
-        commit(list.filter { it.id != id })
+        commit(list.filter { it.ref != id })
         return true
     }
 
     /** Its files are gone from the server: its file list becomes empty, the words stay. */
-    fun dropFiles(id: String) {
-        replace(id) { it.copy(files = emptyList()) }
+    fun dropDocuments(id: String) {
+        replace(id) { it.copy(documents = emptyList()) }
     }
 
     /** The server has no such session: it's marked ended. */
-    fun markEnded(id: String) {
-        replace(id) { it.copy(ended = true) }
+    fun markOver(id: String) {
+        replace(id) { it.copy(over = true) }
     }
 
     /** A rewind replaced session [old] with session [to]: every prompt for [old] is now for [to], in place. */
     fun moved(old: String, to: String) {
-        if (old == to || list.none { it.sessionId == old }) return
-        commit(list.map { if (it.sessionId == old) it.copy(sessionId = to) else it })
+        if (old == to || list.none { it.chatId == old }) return
+        commit(list.map { if (it.chatId == old) it.copy(chatId = to) else it })
     }
 
     /**
      * What to send now: per session, its first prompt that isn't ended — unless the session has a prompt in
-     * flight or that first prompt is being edited — ordered by [Waiting.at] (ties in list order).
+     * flight or that first prompt is being edited — ordered by [Pending.moment] (ties in list order).
      */
-    fun due(): List<Waiting> {
-        version
-        val busy = list.filter { it.id in inFlight }.mapTo(HashSet()) { it.sessionId }
+    fun ready(): List<Pending> {
+        layoutNo
+        val busy = list.filter { it.ref in inFlight }.mapTo(HashSet()) { it.chatId }
         val seen = HashSet<String>()
-        val firsts = ArrayList<Waiting>()
+        val firsts = ArrayList<Pending>()
         for (w in list) {
-            if (w.ended || w.id in inFlight || w.sessionId in busy) continue
-            if (!seen.add(w.sessionId)) continue
+            if (w.over || w.ref in inFlight || w.chatId in busy) continue
+            if (!seen.add(w.chatId)) continue
             if (!w.editing) firsts.add(w)
         }
-        return firsts.sortedBy { it.at }
+        return firsts.sortedBy { it.moment }
     }
 
     /** Marks it in flight. False when it's missing, being edited, or already in flight. */
-    fun sending(id: String): Boolean {
+    fun delivering(id: String): Boolean {
         val w = find(id) ?: return false
         if (w.editing || id in inFlight) return false
         inFlight.add(id)
-        version++
+        layoutNo++
         return true
     }
 
     /** The server has it: no longer in flight, and it leaves the list. */
-    fun sent(id: String) {
+    fun delivered(id: String) {
         val wasInFlight = inFlight.remove(id)
         if (find(id) != null) {
-            commit(list.filter { it.id != id })
+            commit(list.filter { it.ref != id })
         } else if (wasInFlight) {
-            version++
+            layoutNo++
         }
     }
 
     /** The send didn't get through: no longer in flight, waiting again in the same place. */
-    fun failed(id: String) {
-        if (inFlight.remove(id)) version++
+    fun broke(id: String) {
+        if (inFlight.remove(id)) layoutNo++
     }
 
-    private fun find(id: String): Waiting? = list.firstOrNull { it.id == id }
+    private fun find(id: String): Pending? = list.firstOrNull { it.ref == id }
 
-    /** Applies [change] to the prompt with [id]; writes and bumps [version] only if that changed anything. */
-    private fun replace(id: String, change: (Waiting) -> Waiting) {
-        val i = list.indexOfFirst { it.id == id }
+    /** Applies [change] to the prompt with [id]; writes and bumps [layoutNo] only if that changed anything. */
+    private fun replace(id: String, change: (Pending) -> Pending) {
+        val i = list.indexOfFirst { it.ref == id }
         if (i < 0) return
         val before = list[i]
         val after = change(before)
@@ -230,36 +230,36 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
         commit(list.toMutableList().also { it[i] = after })
     }
 
-    /** Makes [next] the list, writes it to the store, and bumps [version]. */
-    private fun commit(next: List<Waiting>) {
+    /** Makes [next] the list, writes it to the store, and bumps [layoutNo]. */
+    private fun commit(next: List<Pending>) {
         list = next
-        store.write(json(next))
-        version++
+        store.store(pack(next))
+        layoutNo++
     }
 
     companion object {
         /** The stored format: a JSON array with one object per prompt, in list order. */
-        fun json(list: List<Waiting>): String {
+        fun pack(list: List<Pending>): String {
             val arr = JSONArray()
             for (w in list) {
                 val o = JSONObject()
-                o.put("id", w.id)
-                o.put("session", w.sessionId)
-                o.put("text", w.text)
-                o.put("at", w.at)
+                o.put("id", w.ref)
+                o.put("session", w.chatId)
+                o.put("text", w.content)
+                o.put("at", w.moment)
                 val files = JSONArray()
-                for (f in w.files) {
+                for (f in w.documents) {
                     val fo = JSONObject()
-                    fo.put("path", f.path)
+                    fo.put("path", f.location)
                     fo.put("name", f.name)
-                    fo.put("mime", f.mime ?: JSONObject.NULL)
-                    fo.put("size", f.size)
+                    fo.put("mime", f.mediaType ?: JSONObject.NULL)
+                    fo.put("size", f.byteCount)
                     files.put(fo)
                 }
                 o.put("files", files)
-                if (w.cwd != null) o.put("cwd", w.cwd)
-                if (w.mode != null) o.put("mode", w.mode)
-                if (w.ended) o.put("ended", true)
+                if (w.workFolder != null) o.put("cwd", w.workFolder)
+                if (w.permissionLevel != null) o.put("mode", w.permissionLevel)
+                if (w.over) o.put("ended", true)
                 if (w.editing) o.put("editing", true)
                 arr.put(o)
             }
@@ -267,11 +267,11 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
         }
 
         /** Reads the stored format. Never throws: damaged entries are skipped, damaged text gives an empty list. */
-        fun parse(json: String?): List<Waiting> {
+        fun unpack(json: String?): List<Pending> {
             if (json == null) return emptyList()
             return try {
                 val arr = JSONArray(json)
-                val out = ArrayList<Waiting>(arr.length())
+                val out = ArrayList<Pending>(arr.length())
                 for (i in 0 until arr.length()) {
                     val w = try {
                         entry(arr.opt(i))
@@ -280,18 +280,18 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
                     }
                     if (w != null) out.add(w)
                 }
-                out.sortedBy { it.at }
+                out.sortedBy { it.moment }
             } catch (_: Exception) {
                 emptyList()
             }
         }
 
-        private fun entry(value: Any?): Waiting? {
+        private fun entry(value: Any?): Pending? {
             val o = value as? JSONObject ?: return null
             val id = str(o, "id")
             val session = str(o, "session")
             if (id.isNullOrEmpty() || session.isNullOrEmpty()) return null
-            val files = ArrayList<Attachment>()
+            val files = ArrayList<Enclosure>()
             val arr = o.optJSONArray("files")
             if (arr != null) {
                 for (i in 0 until arr.length()) {
@@ -299,24 +299,24 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
                     val path = str(f, "path")
                     if (path.isNullOrEmpty()) continue
                     files.add(
-                        Attachment(
-                            path = path,
+                        Enclosure(
+                            location = path,
                             name = str(f, "name") ?: path.substringAfterLast('/'),
-                            mime = str(f, "mime"),
-                            size = f.optLong("size", 0L),
+                            mediaType = str(f, "mime"),
+                            byteCount = f.optLong("size", 0L),
                         ),
                     )
                 }
             }
-            return Waiting(
-                id = id,
-                sessionId = session,
-                text = str(o, "text") ?: "",
-                files = files,
-                at = o.optLong("at", 0L),
-                cwd = str(o, "cwd")?.takeIf { it.isNotEmpty() },
-                mode = str(o, "mode")?.takeIf { it.isNotEmpty() },
-                ended = o.optBoolean("ended", false),
+            return Pending(
+                ref = id,
+                chatId = session,
+                content = str(o, "text") ?: "",
+                documents = files,
+                moment = o.optLong("at", 0L),
+                workFolder = str(o, "cwd")?.takeIf { it.isNotEmpty() },
+                permissionLevel = str(o, "mode")?.takeIf { it.isNotEmpty() },
+                over = o.optBoolean("ended", false),
                 editing = o.optBoolean("editing", false),
             )
         }
@@ -328,12 +328,12 @@ class OfflineQueue(private val store: QueueStore, private val clock: () -> Long 
 }
 
 /** The prompt as the chat draws it: the person's own message, saying what it waits for. */
-fun Waiting.item(): Item.User = Item.User(
-    key = "waiting:$id",
-    text = text,
-    status = if (ended) SendStatus.SessionGone else SendStatus.WaitingMac,
-    files = files,
-    sentAt = at,
-    waitingId = id,
+fun Pending.post(): Post.Mine = Post.Mine(
+    rowId = "waiting:$ref",
+    content = content,
+    delivery = if (over) Delivery.ChatGone else Delivery.AwaitingComputer,
+    documents = documents,
+    deliveredAt = moment,
+    pendingId = ref,
     editing = editing,
 )

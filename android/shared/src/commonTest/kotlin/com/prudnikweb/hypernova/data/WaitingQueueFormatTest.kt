@@ -17,14 +17,14 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
         return out
     }
 
-    private val full = Waiting(
-        "id1", "s1", "hi", listOf(Attachment("/up/a.png", "a.png", "image/png", 12), Attachment("/up/b", "b", null, 0)),
-        77, cwd = "/w", mode = "plan", ended = true, editing = true,
+    private val full = Pending(
+        "id1", "s1", "hi", listOf(Enclosure("/up/a.png", "a.png", "image/png", 12), Enclosure("/up/b", "b", null, 0)),
+        77, workFolder = "/w", permissionLevel = "plan", over = true, editing = true,
     )
-    private val bare = Waiting("id2", "s2", "", emptyList(), 78)
+    private val bare = Pending("id2", "s2", "", emptyList(), 78)
 
     @Test fun exactlyTheKeys() {
-        val arr = JSONArray(OfflineQueue.json(listOf(full, bare)))
+        val arr = JSONArray(Outbox.pack(listOf(full, bare)))
         assertEquals(2, arr.length())
         val f = arr.getJSONObject(0)
         assertEquals(setOf("id", "session", "text", "at", "files", "cwd", "mode", "ended", "editing"), keys(f))
@@ -48,13 +48,13 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
     }
 
     @Test fun emptyListIsEmptyArray() {
-        assertEquals(0, JSONArray(OfflineQueue.json(emptyList())).length())
-        assertEquals(emptyList<Waiting>(), OfflineQueue.parse(OfflineQueue.json(emptyList())))
+        assertEquals(0, JSONArray(Outbox.pack(emptyList())).length())
+        assertEquals(emptyList<Pending>(), Outbox.unpack(Outbox.pack(emptyList())))
     }
 
     @Test fun roundTrip() {
-        val list = listOf(full, bare, bare.copy(id = "id3", text = "q\"uote\né / \\", at = 78, cwd = "c"))
-        assertEquals(list, OfflineQueue.parse(OfflineQueue.json(list)))
+        val list = listOf(full, bare, bare.copy(ref = "id3", content = "q\"uote\né / \\", moment = 78, workFolder = "c"))
+        assertEquals(list, Outbox.unpack(Outbox.pack(list)))
     }
 
     @Test fun handWrittenText() {
@@ -69,20 +69,20 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
         """.trimIndent()
         assertEquals(
             listOf(
-                Waiting(
+                Pending(
                     "w1", "sA", "fix the build",
-                    listOf(Attachment("/srv/up/log.txt", "log.txt", "text/plain", 2048), Attachment("/srv/up/raw", "raw", null, 5)),
+                    listOf(Enclosure("/srv/up/log.txt", "log.txt", "text/plain", 2048), Enclosure("/srv/up/raw", "raw", null, 5)),
                     1700000000000, "/home/me/app", "default",
                 ),
-                Waiting("w2", "sB", "and again", emptyList(), 1700000000500, ended = true, editing = true),
+                Pending("w2", "sB", "and again", emptyList(), 1700000000500, over = true, editing = true),
             ),
-            OfflineQueue.parse(text),
+            Outbox.unpack(text),
         )
     }
 
     @Test fun damagedTextGivesEmptyList() {
         for (t in listOf(null, "", "   ", "{", "{}", "\"str\"", "42", "null", "true", "[1,", "not json at all", "{\"id\":\"a\"}")) {
-            assertEquals("for $t", emptyList<Waiting>(), OfflineQueue.parse(t))
+            assertEquals("for $t", emptyList<Pending>(), Outbox.unpack(t))
         }
     }
 
@@ -96,27 +96,27 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
             {"id": null, "session": "s", "at": 5},
             {"id": "ok", "session": "s", "at": 6, "files": []}
         ]"""
-        assertEquals(listOf("ok"), ids(OfflineQueue.parse(text)))
+        assertEquals(listOf("ok"), ids(Outbox.unpack(text)))
     }
 
     @Test fun missingFieldsDefault() {
-        val w = OfflineQueue.parse("""[{"id":"a","session":"s"}]""").single()
-        assertEquals(Waiting("a", "s", "", emptyList(), 0, null, null, false, false), w)
-        val n = OfflineQueue.parse("""[{"id":"a","session":"s","text":null,"cwd":null,"mode":null,"files":null}]""").single()
-        assertEquals(Waiting("a", "s", "", emptyList(), 0), n)
+        val w = Outbox.unpack("""[{"id":"a","session":"s"}]""").single()
+        assertEquals(Pending("a", "s", "", emptyList(), 0, null, null, false, false), w)
+        val n = Outbox.unpack("""[{"id":"a","session":"s","text":null,"cwd":null,"mode":null,"files":null}]""").single()
+        assertEquals(Pending("a", "s", "", emptyList(), 0), n)
     }
 
     @Test fun emptyCwdAndModeAreNull() {
-        val w = OfflineQueue.parse("""[{"id":"a","session":"s","cwd":"","mode":""}]""").single()
-        assertEquals(null, w.cwd)
-        assertEquals(null, w.mode)
+        val w = Outbox.unpack("""[{"id":"a","session":"s","cwd":"","mode":""}]""").single()
+        assertEquals(null, w.workFolder)
+        assertEquals(null, w.permissionLevel)
     }
 
     @Test fun filesNotAnArrayIsNoFiles() {
-        val w = OfflineQueue.parse("""[{"id":"a","session":"s","files":"oops"}]""").single()
-        assertEquals(emptyList<Attachment>(), w.files)
-        val o = OfflineQueue.parse("""[{"id":"a","session":"s","files":{"path":"/x"}}]""").single()
-        assertEquals(emptyList<Attachment>(), o.files)
+        val w = Outbox.unpack("""[{"id":"a","session":"s","files":"oops"}]""").single()
+        assertEquals(emptyList<Enclosure>(), w.documents)
+        val o = Outbox.unpack("""[{"id":"a","session":"s","files":{"path":"/x"}}]""").single()
+        assertEquals(emptyList<Enclosure>(), o.documents)
     }
 
     @Test fun badFileEntries() {
@@ -131,17 +131,17 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
         ]}]"""
         assertEquals(
             listOf(
-                Attachment("/srv/up/dir/photo.jpg", "photo.jpg", null, 0),
-                Attachment("plain", "plain", null, 0),
-                Attachment("/trailing/", "given", "x/y", 9),
+                Enclosure("/srv/up/dir/photo.jpg", "photo.jpg", null, 0),
+                Enclosure("plain", "plain", null, 0),
+                Enclosure("/trailing/", "given", "x/y", 9),
             ),
-            OfflineQueue.parse(text).single().files,
+            Outbox.unpack(text).single().documents,
         )
     }
 
     @Test fun mimeMissingOrNullIsNull() {
         val text = """[{"id":"a","session":"s","files":[{"path":"/a"},{"path":"/b","mime":null}]}]"""
-        assertEquals(listOf(null, null), OfflineQueue.parse(text).single().files.map { it.mime })
+        assertEquals(listOf(null, null), Outbox.unpack(text).single().documents.map { it.mediaType })
     }
 
     @Test fun orderedByAtStable() {
@@ -152,21 +152,21 @@ class WaitingQueueFormatTest : WaitingQueueBaseTest() {
             {"id":"a2","session":"s","at":10},
             {"id":"z","session":"s"}
         ]"""
-        assertEquals(listOf("z", "a1", "a2", "b", "c"), ids(OfflineQueue.parse(text)))
+        assertEquals(listOf("z", "a1", "a2", "b", "c"), ids(Outbox.unpack(text)))
     }
 
     @Test fun wrongTypesDoNotThrow() {
         val text = """[{"id":"a","session":"s","at":"soon","text":{"x":1},"ended":"maybe","editing":5,
             "files":[{"path":"/p","size":"big","name":7}]}]"""
-        val w = OfflineQueue.parse(text).single()
-        assertEquals(0L, w.at)
-        assertEquals(false, w.ended)
-        assertEquals(0L, w.files.single().size)
+        val w = Outbox.unpack(text).single()
+        assertEquals(0L, w.moment)
+        assertEquals(false, w.over)
+        assertEquals(0L, w.documents.single().byteCount)
     }
 
     @Test fun storeHoldsJsonOfTheList() {
         val q = queue()
-        q.add("s1", "x", listOf(file()), cwd = "/c", id = "a")
-        assertEquals(OfflineQueue.json(q.all), store.text)
+        q.put("s1", "x", listOf(file()), cwd = "/c", id = "a")
+        assertEquals(Outbox.pack(q.everything), store.text)
     }
 }

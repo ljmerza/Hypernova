@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.ApiException
-import com.prudnikweb.hypernova.data.PairLink
-import com.prudnikweb.hypernova.data.PairLinks
-import com.prudnikweb.hypernova.data.Pairer
-import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.CallerException
+import com.prudnikweb.hypernova.data.EnrolUrl
+import com.prudnikweb.hypernova.data.EnrolUrls
+import com.prudnikweb.hypernova.data.Enroller
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Pairing end to end (data/Pairing.kt, [Pairer.pair]; docs/PROTOCOL.md, "Pairing") against
+ * Pairing end to end (data/Pairing.kt, [Enroller.enrol]; docs/PROTOCOL.md, "Pairing") against
  * [FakeDaemon]: `POST /api/link-phone` over the computer's own listener first (its certificate pinned from
  * the link's `fp`), then the link's base URL, and what each refusal means. The daemon's answer is
  * the contract fixture itself (protocol/fixtures/rest-pair.json).
@@ -32,18 +32,18 @@ class PairTest {
     private fun FakeDaemon.pairs() = ok("POST", "/api/link-phone", answer)
 
     /** The link as `hypernova pair` gives it, through the app's own parser. */
-    private fun link(d: FakeDaemon, base: String = d.base, fp: String? = d.fingerprint, code: String = "c0de-1234"): PairLink {
+    private fun link(d: FakeDaemon, base: String = d.base, fp: String? = d.fingerprint, code: String = "c0de-1234"): EnrolUrl {
         val lan = if (fp != null) "&fp=$fp&lan=127.0.0.1&lp=${d.lanPort}" else ""
-        return PairLinks.parse("hypernova://pair?v=1&u=$base&c=$code&n=z2$lan")!!
+        return EnrolUrls.read("hypernova://pair?v=1&u=$base&c=$code&n=z2$lan")!!
     }
 
-    private fun pair(l: PairLink): Pairing = runBlocking { Pairer.pair(platform, l) }
+    private fun pair(l: EnrolUrl): Enrolment = runBlocking { Enroller.enrol(platform, l) }
 
-    private fun refused(l: PairLink): ApiException = try {
+    private fun refused(l: EnrolUrl): CallerException = try {
         pair(l)
         fail("refused")
         error("unreachable")
-    } catch (e: ApiException) {
+    } catch (e: CallerException) {
         e
     }
 
@@ -61,8 +61,8 @@ class PairTest {
             assertTrue(body.getString("llm").isNotBlank())
             assertEquals(platform.appInfo.versionName, body.getString("appRelease"))
             // This install's own id, the same every time (pairing again replaces its old device).
-            assertEquals(Pairer.installId(platform.storage), body.getString("appCopyRef"))
-            assertEquals(Pairing(d.base, "device-token", "server", "mac-id", "device-id"), p)
+            assertEquals(Enroller.copyId(platform.storage), body.getString("appCopyRef"))
+            assertEquals(Enrolment(d.base, "device-token", "server", "mac-id", "device-id"), p)
 
             pair(link(d, fp = null))
             assertEquals(body.getString("appCopyRef"), d.calls("POST", "/api/link-phone")[1].json.getString("appCopyRef"))
@@ -78,12 +78,12 @@ class PairTest {
             assertTrue("over the pinned listener", req.overLan)
             // No device certificate yet: pairing is open on the listener.
             assertEquals(null, req.clientCert)
-            assertEquals("https://127.0.0.1:${d.lanPort}", p.baseUrl)
-            assertEquals(d.fingerprint, p.fingerprint)
-            assertEquals(listOf("127.0.0.1"), p.lanAddresses)
-            assertEquals(d.lanPort, p.lanPort)
-            assertEquals("device-token", p.token)
-            assertEquals("device-id", p.deviceId)
+            assertEquals("https://127.0.0.1:${d.lanPort}", p.address)
+            assertEquals(d.fingerprint, p.certHash)
+            assertEquals(listOf("127.0.0.1"), p.localnetAddresses)
+            assertEquals(d.lanPort, p.localnetPort)
+            assertEquals("device-token", p.secret)
+            assertEquals("device-id", p.phoneId)
         }
     }
 
@@ -91,7 +91,7 @@ class PairTest {
         FakeDaemon("z2", lan = true).use { d ->
             d.pairs()
             val base = "https://127.0.0.1:${d.lanPort}"
-            assertEquals(base, pair(link(d, base = base)).baseUrl)
+            assertEquals(base, pair(link(d, base = base)).address)
             assertTrue(d.calls("POST", "/api/link-phone").single().overLan)
         }
     }
@@ -106,8 +106,8 @@ class PairTest {
             d.pairs()
             val fp = "ab".repeat(32)
             // `fp` in the link, nobody listening there: the base answered, and proves nothing about it.
-            val p = pair(PairLinks.parse("hypernova://pair?v=1&u=${d.base}&c=c0de-1234&n=z2&fp=$fp")!!)
-            assertEquals(fp, p.fingerprint)
+            val p = pair(EnrolUrls.read("hypernova://pair?v=1&u=${d.base}&c=c0de-1234&n=z2&fp=$fp")!!)
+            assertEquals(fp, p.certHash)
             assertEquals(null, p.pinnedAt)
         }
     }
@@ -115,7 +115,7 @@ class PairTest {
     @Test fun aNameInTheAnswerIsCleanedAsTheLinksIs() {
         FakeDaemon("z2").use { d ->
             d.ok("POST", "/api/link-phone", JSONObject(answer.toString()).put("computer", JSONObject().put("ref", "m").put("handle", "z2\n\u202Eknab")))
-            assertEquals("z2 knab", pair(link(d, fp = null)).macName)
+            assertEquals("z2 knab", pair(link(d, fp = null)).computerName)
         }
     }
 
@@ -124,16 +124,16 @@ class PairTest {
             FakeDaemon("z2").use { d ->
                 d.on("POST", "/api/link-phone") { refusal(status, "passcode_wrong", "That code is no good") }
                 val e = refused(link(d, fp = null))
-                assertEquals("HTTP $status", Problem.CodeExpired, e.problem)
-                assertEquals(status, e.status)
+                assertEquals("HTTP $status", Issue.CodeSpent, e.issue)
+                assertEquals(status, e.httpCode)
             }
         }
         // Over the listener: its refusal is final, the base URL isn't asked.
         FakeDaemon("z2", lan = true).use { d ->
             d.on("POST", "/api/link-phone") { refusal(403, "linking_off", "No code is being shown") }
             val e = refused(link(d))
-            assertEquals(Problem.CodeExpired, e.problem)
-            assertEquals("linking_off", e.code)
+            assertEquals(Issue.CodeSpent, e.issue)
+            assertEquals("linking_off", e.causeWord)
             assertTrue(d.calls("POST", "/api/link-phone").all { it.overLan })
         }
     }
@@ -142,9 +142,9 @@ class PairTest {
         FakeDaemon("z2", lan = true).use { d ->
             d.on("POST", "/api/link-phone") { refusal(429, "attempts_used_up", "Too many wrong codes") { put("waitSeconds", 420) } }
             val e = refused(link(d))
-            assertEquals("attempts_used_up", e.code)
-            assertEquals(429, e.status)
-            assertEquals(420, e.error?.optInt("waitSeconds"))
+            assertEquals("attempts_used_up", e.causeWord)
+            assertEquals(429, e.httpCode)
+            assertEquals(420, e.trouble?.optInt("waitSeconds"))
             assertTrue("the base URL isn't asked", d.calls("POST", "/api/link-phone").all { it.overLan })
         }
     }
@@ -156,7 +156,7 @@ class PairTest {
             val req = d.calls("POST", "/api/link-phone").single()
             assertTrue("the base URL", !req.overLan)
             // Nobody answered on the listener: the base stays the link's.
-            assertEquals(d.base, p.baseUrl)
+            assertEquals(d.base, p.address)
         }
     }
 
@@ -164,13 +164,13 @@ class PairTest {
         // The listener pinned wrong and the base URL down.
         FakeDaemon("z2", lan = true).use { d ->
             d.down = true
-            assertEquals(Problem.Unreachable, refused(link(d, fp = "ab".repeat(32))).problem)
+            assertEquals(Issue.NoRoute, refused(link(d, fp = "ab".repeat(32))).issue)
         }
         // The base is the listener itself and it doesn't answer: nothing else is tried.
         FakeDaemon("z2", lan = true).use { d ->
             d.pairs()
             val e = refused(link(d, base = "https://127.0.0.1:${d.lanPort}", fp = "ab".repeat(32)))
-            assertEquals(Problem.Unreachable, e.problem)
+            assertEquals(Issue.NoRoute, e.issue)
             assertEquals(0, d.count("POST", "/api/link-phone"))
         }
     }
@@ -179,8 +179,8 @@ class PairTest {
         FakeDaemon("z2").use { d ->
             d.ok("POST", "/api/link-phone", JSONObject().put("phoneRef", "d"))
             val e = refused(link(d, fp = null))
-            assertEquals(Problem.Server, e.problem)
-            assertEquals("no_token", e.code)
+            assertEquals(Issue.HostFault, e.issue)
+            assertEquals("no_token", e.causeWord)
         }
     }
 }

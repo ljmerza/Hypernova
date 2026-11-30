@@ -10,8 +10,8 @@ data class ServerNote(val id: String, val name: String, val text: String, val to
     companion object {
         /** Null for anything that isn't one. The wire's other keys (`automationId`, `runId`, `at`, `ask`) are ignored. */
         fun of(o: JSONObject?): ServerNote? {
-            val id = o?.str("ref") ?: return null
-            return ServerNote(id, o.str("handle").orEmpty(), o.str("content").orEmpty(), o.str("toward") ?: "handset")
+            val id = o?.text("ref") ?: return null
+            return ServerNote(id, o.text("handle").orEmpty(), o.text("content").orEmpty(), o.text("toward") ?: "handset")
         }
     }
 }
@@ -20,11 +20,11 @@ data class ServerNote(val id: String, val name: String, val text: String, val to
 class ServerNotes(
     private val notes: NoteNotifier,
     private val isVisible: () -> Boolean,
-    private val banner: (Notice) -> Unit,
+    private val banner: (Alert) -> Unit,
 ) {
     fun arrived(n: ServerNote) {
         if (n.to != "handset" || !notes.firstTime(listOf(n.id))) return
-        if (isVisible()) banner(Notice("note:${n.id}", Notice.Kind.Later, null, n.name, n.text))
+        if (isVisible()) banner(Alert("note:${n.id}", Alert.Sort.Later, null, n.name, n.text))
         else notes.post(n.id, n.name, n.text)
     }
 }

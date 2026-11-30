@@ -49,48 +49,67 @@ import kotlin.coroutines.resumeWithException
 private val JSON_TYPE: MediaType = "application/json; charset=utf-8".toMediaType()
 
 /** Why a request failed, in terms a person can be told. */
-enum class Problem {
-    /** The device itself has no network (set by callers, never by [Net.classify]). */
-    NoNetwork,
+enum class Issue {
+    /** The device itself has no network (set by callers, never by [Http.problemOf]). */
+    Offline,
     /** The server's name doesn't resolve. */
     NoName,
     /** Nothing answered: asleep, offline, or not on its network. */
-    Unreachable,
+    NoRoute,
     /** The machine answered but nothing listens: the server program isn't running. */
-    NotRunning,
+    Stopped,
     /** The secure connection failed. */
-    Tls,
+    BadTls,
     /** A plain-`http` address where only `https` is allowed. */
-    Cleartext,
+    Unencrypted,
     /** The token was refused: this device was unpaired. */
-    Unauthorized,
+    Unenrolled,
     /** A pairing code expired or was used (set by the pairing code, never here). */
-    CodeExpired,
+    CodeSpent,
     /** The server answered with an error, or something it sent can't be read. */
-    Server,
+    HostFault,
     /** The server speaks a newer protocol than this app: the person must update the app. */
     AppOutdated,
     /** The server speaks an older protocol than this app: the person must update the server. */
-    ServerOutdated,
+    ServerOutdated;
+
+    /**
+     * This entry's word from before the Kotlin rename (`NoNetwork`, `Server`…), kept as data: it is
+     * [CallerException]'s message when none is given, and a message can reach a person.
+     */
+    internal val word: String
+        get() = when (this) {
+            Offline -> "NoNetwork"
+            NoName -> "NoName"
+            NoRoute -> "Unreachable"
+            Stopped -> "NotRunning"
+            BadTls -> "Tls"
+            Unencrypted -> "Cleartext"
+            Unenrolled -> "Unauthorized"
+            CodeSpent -> "CodeExpired"
+            HostFault -> "Server"
+            AppOutdated -> "AppOutdated"
+            ServerOutdated -> "ServerOutdated"
+        }
 }
 
 /**
- * A request that failed: why ([problem]), the HTTP [status] (0 when there was no answer), the server's
- * error [code] and [error] object when it sent one. [serverMessage] is exactly the message given.
+ * A request that failed: why ([issue]), the HTTP [httpCode] (0 when there was no answer), the server's
+ * error [causeWord] and [trouble] object when it sent one. [sentence] is exactly the message given.
  */
-class ApiException(
-    val problem: Problem,
-    val status: Int = 0,
-    val code: String? = null,
+class CallerException(
+    val issue: Issue,
+    val httpCode: Int = 0,
+    val causeWord: String? = null,
     message: String? = null,
     cause: Throwable? = null,
-    val error: JSONObject? = null,
-) : IOException(message ?: problem.name, cause) {
-    val serverMessage: String? = message
+    val trouble: JSONObject? = null,
+) : IOException(message ?: issue.word, cause) {
+    val sentence: String? = message
 }
 
 /** The app's shared HTTP clients, and failures in a person's terms. */
-object Net {
+object Http {
     /** True on a desktop once it pairs: only `https`/`wss` may go out. Read at each request. */
     @Volatile var httpsOnly: Boolean = false
 
@@ -104,7 +123,7 @@ object Net {
     }
 
     /** One client for the whole app. */
-    val client: OkHttpClient = OkHttpClient.Builder()
+    val plain: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -113,28 +132,28 @@ object Net {
         .eventListenerFactory(DebugNet.events)
         .build()
 
-    /** For big or slow transfers: [client]'s setup, a queue of its own, two-minute read and write timeouts. */
-    val uploads: OkHttpClient = client.newBuilder()
+    /** For big or slow transfers: [plain]'s setup, a queue of its own, two-minute read and write timeouts. */
+    val transfers: OkHttpClient = plain.newBuilder()
         .dispatcher(Dispatcher())
         .readTimeout(2, TimeUnit.MINUTES)
         .writeTimeout(2, TimeUnit.MINUTES)
         .build()
 
-    /** How many links (causes or suppressed exceptions) [classify] follows looking for "refused". */
+    /** How many links (causes or suppressed exceptions) [problemOf] follows looking for "refused". */
     private const val MAX_LINKS = 6
 
-    /** Any throwable as an [ApiException] with it as the cause; never throws. */
-    fun classify(e: Throwable): ApiException {
-        if (e is ApiException) return e
+    /** Any throwable as an [CallerException] with it as the cause; never throws. */
+    fun problemOf(e: Throwable): CallerException {
+        if (e is CallerException) return e
         val problem = when (e) {
-            is UnknownHostException -> Problem.NoName
-            is ConnectException -> if (saysRefused(e)) Problem.NotRunning else Problem.Unreachable
-            is NoRouteToHostException, is SocketTimeoutException -> Problem.Unreachable
-            is SSLException -> Problem.Tls
-            is UnknownServiceException -> Problem.Cleartext
-            else -> Problem.Unreachable
+            is UnknownHostException -> Issue.NoName
+            is ConnectException -> if (saysRefused(e)) Issue.Stopped else Issue.NoRoute
+            is NoRouteToHostException, is SocketTimeoutException -> Issue.NoRoute
+            is SSLException -> Issue.BadTls
+            is UnknownServiceException -> Issue.Unencrypted
+            else -> Issue.NoRoute
         }
-        return ApiException(problem, cause = e)
+        return CallerException(problem, cause = e)
     }
 
     /** "refused" in [e]'s message, its causes' or their suppressed exceptions', at most [MAX_LINKS] links away. */
@@ -159,60 +178,60 @@ object Net {
 }
 
 /**
- * The server paired at [base], authenticated with this device's [token] (null while pairing). Requests go by
- * [route]: [fixed] when given, else the route [ActiveRoutes] answers now.
+ * The server paired at [root], authenticated with this device's [token] (null while pairing). Requests go by
+ * [lane]: [fixed] when given, else the route [OpenLanes] answers now.
  */
-class Api(val base: String, private val token: String?, private val fixed: NetRoute? = null) {
+class Caller(val root: String, private val token: String?, private val fixed: HttpLane? = null) {
     init {
         DebugScrub.remember(token)
     }
 
-    fun route(): NetRoute = fixed ?: ActiveRoutes.route(base)
+    fun lane(): HttpLane = fixed ?: OpenLanes.lane(root)
 
-    fun url(path: String): String = route().base.trimEnd('/') + path
+    fun address(path: String): String = lane().root.trimEnd('/') + path
 
     suspend fun get(path: String, max: Long = 8L * 1024 * 1024): JSONObject =
-        json(route().client, request(url(path)).get().build(), max)
+        json(lane().http, request(address(path)).get().build(), max)
 
     suspend fun getSlow(path: String): JSONObject =
-        json(route().uploads, request(url(path)).get().build(), MAX_JSON)
+        json(lane().transfers, request(address(path)).get().build(), MAX_JSON)
 
-    suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject =
-        json(route().client, request(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+    suspend fun send(path: String, body: JSONObject = JSONObject()): JSONObject =
+        json(lane().http, request(address(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
 
     suspend fun postSlow(path: String, body: JSONObject = JSONObject()): JSONObject =
-        json(route().uploads, request(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+        json(lane().transfers, request(address(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
 
-    suspend fun put(path: String, body: JSONObject): JSONObject =
-        json(route().client, request(url(path)).put(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+    suspend fun replace(path: String, body: JSONObject): JSONObject =
+        json(lane().http, request(address(path)).put(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
 
-    suspend fun delete(path: String): JSONObject =
-        json(route().client, request(url(path)).delete().build(), MAX_JSON)
+    suspend fun erase(path: String): JSONObject =
+        json(lane().http, request(address(path)).delete().build(), MAX_JSON)
 
-    suspend fun upload(path: String, file: Upload): JSONObject =
-        json(route().uploads, request(url(path)).post(StreamBody(file)).build(), MAX_JSON)
+    suspend fun transfer(path: String, file: Transfer): JSONObject =
+        json(lane().transfers, request(address(path)).post(StreamBody(file)).build(), MAX_JSON)
 
     /** A file's raw bytes, at most [max]. */
-    suspend fun bytes(path: String, max: Long = 20L * 1024 * 1024): OpenedFile {
-        val read = call(route().client, request(url(path)).get().build(), max)
-        if (read.status !in 200..299) throw errorOf(read.status, read.text())
+    suspend fun openFile(path: String, max: Long = 20L * 1024 * 1024): OpenedFile {
+        val read = call(lane().http, request(address(path)).get().build(), max)
+        if (read.status !in 200..299) throw refusalOf(read.status, read.text())
         return OpenedFile(read.bytes, read.type, read.viewOnly)
     }
 
     /** Streams a file to [target], resuming from [resume] when given. */
-    suspend fun download(
+    suspend fun fetch(
         pathOrUrl: String,
         target: File,
         resume: ResumePoint?,
         onStart: (etag: String?) -> Unit = {},
         onProgress: (done: Long, total: Long) -> Unit,
     ): FetchResult {
-        val builder = request(if (pathOrUrl.startsWith("http")) pathOrUrl else url(pathOrUrl))
+        val builder = request(if (pathOrUrl.startsWith("http")) pathOrUrl else address(pathOrUrl))
         if (resume != null) {
             builder.header("Range", "bytes=${resume.fromByte}-")
             builder.header("If-Range", resume.tag)
         }
-        val call = route().client.newCall(builder.get().build())
+        val call = lane().http.newCall(builder.get().build())
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
             val worker = Thread({
@@ -222,7 +241,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                 } catch (t: Throwable) {
                     // After cancellation the coroutine already ended as cancelled: this resume is ignored.
                     if (call.isCanceled()) cont.resumeWithException(CancellationException("download cancelled"))
-                    else cont.resumeWithException(Net.classify(t))
+                    else cont.resumeWithException(Http.problemOf(t))
                 }
             }, "api-download")
             worker.isDaemon = true
@@ -230,11 +249,11 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
         }
     }
 
-    fun socket(path: String, listener: WebSocketListener): WebSocket {
-        val u = url(path)
+    fun openLive(path: String, listener: WebSocketListener): WebSocket {
+        val u = address(path)
         val ws = if (u.startsWith("http")) "ws" + u.substring(4) else u
-        val route = route()
-        return route.client.newWebSocket(request(ws).build(), listener)
+        val route = lane()
+        return route.http.newWebSocket(request(ws).build(), listener)
     }
 
     // ── Internals ──
@@ -247,9 +266,9 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
     }
 
     /** A body that streams [file] as OkHttp writes it. */
-    private class StreamBody(private val file: Upload) : RequestBody() {
-        override fun contentType(): MediaType? = file.mime.toMediaTypeOrNull()
-        override fun contentLength(): Long = file.length
+    private class StreamBody(private val file: Transfer) : RequestBody() {
+        override fun contentType(): MediaType? = file.mediaType.toMediaTypeOrNull()
+        override fun contentLength(): Long = file.byteCount
         override fun writeTo(sink: BufferedSink) {
             val out = sink.outputStream()
             // The caller's code may close what it's given: the sink stays OkHttp's to close.
@@ -259,7 +278,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                 override fun flush() = out.flush()
                 override fun close() = out.flush()
             }
-            file.write(guarded)
+            file.pour(guarded)
             out.flush()
         }
     }
@@ -271,17 +290,17 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
 
     private suspend fun json(client: OkHttpClient, request: Request, max: Long): JSONObject {
         val read = call(client, request, max)
-        if (read.status !in 200..299) throw errorOf(read.status, read.text())
+        if (read.status !in 200..299) throw refusalOf(read.status, read.text())
         val text = read.text()
         if (text.isBlank()) {
-            if (request.method == "GET") throw ApiException(Problem.Server, read.status, "empty_body")
+            if (request.method == "GET") throw CallerException(Issue.HostFault, read.status, "empty_body")
             return JSONObject()
         }
         return withContext(Dispatchers.Default) {
             try {
                 JSONObject(text)
             } catch (e: Exception) {
-                throw ApiException(Problem.Server, read.status, "bad_json")
+                throw CallerException(Issue.HostFault, read.status, "bad_json")
             }
         }
     }
@@ -293,7 +312,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    cont.resumeWithException(Net.classify(e))
+                    cont.resumeWithException(Http.problemOf(e))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
@@ -301,7 +320,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                         val read = response.use { readCapped(it, max) }
                         cont.resume(read)
                     } catch (t: Throwable) {
-                        cont.resumeWithException(Net.classify(t))
+                        cont.resumeWithException(Http.problemOf(t))
                     }
                 }
             })
@@ -326,16 +345,16 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
             val status = response.code
             if (status == 416) {
                 target.delete()
-                throw ApiException(Problem.Unreachable, 416, "range")
+                throw CallerException(Issue.NoRoute, 416, "range")
             }
             val body = response.body ?: throw EOFException("The connection dropped.")
             if (status !in 200..299) {
-                throw errorOf(status, String(cappedBytes(body, MAX_ERROR_BODY, tooLarge = false), Charsets.UTF_8))
+                throw refusalOf(status, String(cappedBytes(body, MAX_ERROR_BODY, tooLarge = false), Charsets.UTF_8))
             }
             val place = writePlaceFor(status, resume?.fromByte ?: 0L, response.header("Content-Range"), body.contentLength())
             if (place == null) {
                 target.delete()
-                throw ApiException(Problem.Unreachable, status, "bad_range")
+                throw CallerException(Issue.NoRoute, status, "bad_range")
             }
             val total = if (place.total > 0) place.total else -1L
             val etag = response.header("ETag")
@@ -383,7 +402,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
          */
         private fun cappedBytes(body: ResponseBody, max: Long, tooLarge: Boolean = true): ByteArray {
             val declared = body.contentLength()
-            if (tooLarge && declared > max) throw ApiException(Problem.Server, 413, "too_large")
+            if (tooLarge && declared > max) throw CallerException(Issue.HostFault, 413, "too_large")
             val source = body.source()
             val buffer = Buffer()
             while (buffer.size <= max) {
@@ -391,36 +410,36 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                 if (n < 0) break
             }
             if (buffer.size > max) {
-                if (tooLarge) throw ApiException(Problem.Server, 413, "too_large")
+                if (tooLarge) throw CallerException(Issue.HostFault, 413, "too_large")
                 return buffer.readByteArray(max)
             }
             return buffer.readByteArray()
         }
 
         /**
-         * The server's refusal `{"refusal": {"cause", "sentence"}}` (or none) as an [ApiException]. A 426 is a
-         * protocol mismatch: [Problem.ServerOutdated] for the cause `server_too_old`, else [Problem.AppOutdated].
+         * The server's refusal `{"refusal": {"cause", "sentence"}}` (or none) as an [CallerException]. A 426 is a
+         * protocol mismatch: [Issue.ServerOutdated] for the cause `server_too_old`, else [Issue.AppOutdated].
          */
-        fun errorOf(status: Int, body: String): ApiException {
+        fun refusalOf(status: Int, body: String): CallerException {
             val refusal = try {
-                JSONObject(body).obj("refusal")
+                JSONObject(body).child("refusal")
             } catch (e: Exception) {
                 null
             }
-            val cause = refusal?.str("cause")
+            val cause = refusal?.text("cause")
             val problem = when {
-                status == 426 -> if (cause == SERVER_TOO_OLD) Problem.ServerOutdated else Problem.AppOutdated
-                status == 401 -> Problem.Unauthorized
-                status in 502..504 && refusal == null -> Problem.NotRunning
-                else -> Problem.Server
+                status == 426 -> if (cause == SERVER_TOO_OLD) Issue.ServerOutdated else Issue.AppOutdated
+                status == 401 -> Issue.Unenrolled
+                status in 502..504 && refusal == null -> Issue.Stopped
+                else -> Issue.HostFault
             }
-            return ApiException(problem, status, cause, refusal?.str("sentence"), error = refusal)
+            return CallerException(problem, status, cause, refusal?.text("sentence"), trouble = refusal)
         }
 
         /** The refusal's cause when the server's protocol is older than this app's. */
         private const val SERVER_TOO_OLD = "server_too_old"
 
         /** [path] as a query string value (`/a b` → `%2Fa+b`). */
-        fun q(path: String): String = URLEncoder.encode(path, "UTF-8")
+        fun escape(path: String): String = URLEncoder.encode(path, "UTF-8")
     }
 }

@@ -30,63 +30,63 @@ import java.util.concurrent.TimeUnit
 
 class DataApiClientTest {
 
-    private fun local(base: String, client: OkHttpClient = Net.client) = NetRoute(base, RouteKind.Remote, client)
+    private fun local(base: String, client: OkHttpClient = Http.plain) = HttpLane(base, LaneKind.Far, client)
 
-    private inline fun fails(block: () -> Unit): ApiException {
+    private inline fun fails(block: () -> Unit): CallerException {
         try {
             block()
-        } catch (e: ApiException) {
+        } catch (e: CallerException) {
             return e
         }
         fail("expected an ApiException")
         throw AssertionError()
     }
 
-    // ── Headers, url, route ──
+    // ── Headers, address, lane ──
 
     @Test fun bearerHeaderWithTokenAndNoneWithout() = server { s, base ->
         s.enqueue(MockResponse().setBody("{}"))
         s.enqueue(MockResponse().setBody("{}"))
         runBlocking {
-            Api(base, "tok123456", local(base)).get("/api/a")
-            Api(base, null, local(base)).get("/api/b")
+            Caller(base, "tok123456", local(base)).get("/api/a")
+            Caller(base, null, local(base)).get("/api/b")
         }
         assertEquals("Bearer tok123456", s.takeRequest().getHeader("Authorization"))
         assertNull(s.takeRequest().getHeader("Authorization"))
     }
 
     @Test fun urlWithAndWithoutTrailingSlash() {
-        assertEquals("http://h:1/api/x", Api("http://h:1/", null, local("http://h:1/")).url("/api/x"))
-        assertEquals("http://h:1/api/x", Api("http://h:1", null, local("http://h:1")).url("/api/x"))
-        assertEquals("http://h:1/api/x", Api("http://h:1/", null).url("/api/x"))
-        assertEquals("http://h:1/api/x?q=a", Api("http://h:1", null).url("/api/x?q=a"))
+        assertEquals("http://h:1/api/x", Caller("http://h:1/", null, local("http://h:1/")).address("/api/x"))
+        assertEquals("http://h:1/api/x", Caller("http://h:1", null, local("http://h:1")).address("/api/x"))
+        assertEquals("http://h:1/api/x", Caller("http://h:1/", null).address("/api/x"))
+        assertEquals("http://h:1/api/x?q=a", Caller("http://h:1", null).address("/api/x?q=a"))
     }
 
     @Test fun urlFollowsTheFixedRouteNotTheBase() {
-        val api = Api("https://paired:1", null, local("http://127.0.0.1:2/"))
-        assertEquals("http://127.0.0.1:2/api/x", api.url("/api/x"))
+        val api = Caller("https://paired:1", null, local("http://127.0.0.1:2/"))
+        assertEquals("http://127.0.0.1:2/api/x", api.address("/api/x"))
     }
 
     @Test fun routeIsFixedOrActiveRoutes() {
         val fixed = local("http://h:1")
-        assertSame(fixed, Api("http://x:1", null, fixed).route())
-        val r = Api("http://x:1", null).route()
-        assertEquals("http://x:1", r.base)
-        assertSame(Net.client, r.client)
-        assertSame(Net.uploads, r.uploads)
+        assertSame(fixed, Caller("http://x:1", null, fixed).lane())
+        val r = Caller("http://x:1", null).lane()
+        assertEquals("http://x:1", r.root)
+        assertSame(Http.plain, r.http)
+        assertSame(Http.transfers, r.transfers)
     }
 
     // ── The JSON calls ──
 
     @Test fun eachJsonMethodSendsItsMethodPathBodyAndType() = server { s, base ->
         repeat(6) { s.enqueue(MockResponse().setBody("""{"success":true}""")) }
-        val api = Api(base, "tok123456")
+        val api = Caller(base, "tok123456")
         runBlocking {
             assertTrue(api.get("/api/get").getBoolean("success"))
-            api.post("/api/post", JSONObject().put("a", 1))
-            api.post("/api/post-default")
-            api.put("/api/put", JSONObject().put("b", "x"))
-            api.delete("/api/del")
+            api.send("/api/post", JSONObject().put("a", 1))
+            api.send("/api/post-default")
+            api.replace("/api/put", JSONObject().put("b", "x"))
+            api.erase("/api/del")
             api.postSlow("/api/slow", JSONObject().put("c", true))
         }
         val get = s.takeRequest()
@@ -119,11 +119,11 @@ class DataApiClientTest {
             }
             .build()
         repeat(7) { s.enqueue(MockResponse().setBody("{}")) }
-        val api = Api(base, null, local(base, client))
+        val api = Caller(base, null, local(base, client))
         runBlocking {
-            api.get("/get"); api.post("/post"); api.put("/put", JSONObject()); api.delete("/delete")
+            api.get("/get"); api.send("/post"); api.replace("/put", JSONObject()); api.erase("/delete")
             api.getSlow("/getSlow"); api.postSlow("/postSlow")
-            api.upload("/upload", Upload("f", "text/plain", 2) { it.write("hi".toByteArray()) })
+            api.transfer("/upload", Transfer("f", "text/plain", 2) { it.write("hi".toByteArray()) })
         }
         for (p in listOf("/get", "/post", "/put", "/delete")) assertEquals(p, 11_000, seen[p])
         for (p in listOf("/getSlow", "/postSlow", "/upload")) assertEquals(p, 120_000, seen[p])
@@ -135,11 +135,11 @@ class DataApiClientTest {
         val chunk = ByteArray(64 * 1024) { (it % 251).toByte() }
         var writes = 0
         val length = chunk.size * 48L // 3 MiB
-        val up = Upload("big.bin", "application/octet-stream", length) { out ->
+        val up = Transfer("big.bin", "application/octet-stream", length) { out ->
             repeat(48) { out.write(chunk); writes++ }
             out.close() // the caller's code may close what it was given
         }
-        val answer = runBlocking { Api(base, "tok123456").upload("/api/upload", up) }
+        val answer = runBlocking { Caller(base, "tok123456").transfer("/api/upload", up) }
         assertEquals("/up/f", answer.getString("location"))
         val r = s.takeRequest()
         assertEquals("POST", r.method)
@@ -155,8 +155,8 @@ class DataApiClientTest {
     @Test fun uploadStreamsAnUnknownLengthChunked() = server { s, base ->
         s.enqueue(MockResponse().setBody("{}"))
         val chunk = ByteArray(32 * 1024) { 7 }
-        val up = Upload("big.bin", "not a media type", -1) { out -> repeat(40) { out.write(chunk) } }
-        runBlocking { Api(base, null).upload("/api/upload", up) }
+        val up = Transfer("big.bin", "not a media type", -1) { out -> repeat(40) { out.write(chunk) } }
+        runBlocking { Caller(base, null).transfer("/api/upload", up) }
         val r = s.takeRequest()
         assertNull(r.getHeader("Content-Length"))
         assertEquals("chunked", r.getHeader("Transfer-Encoding"))
@@ -164,26 +164,26 @@ class DataApiClientTest {
         assertEquals(40L * chunk.size, r.bodySize)
     }
 
-    // ── bytes ──
+    // ── openFile ──
 
     @Test fun bytesWithTypeAndViewOnly() = server { s, base ->
         s.enqueue(MockResponse().setBody("hello").setHeader("Content-Type", "text/plain; charset=utf-8").setHeader("Watch-Only", "1"))
         s.enqueue(MockResponse().setBody("x").setHeader("Watch-Only", "0"))
         s.enqueue(MockResponse().setResponseCode(404).setBody("""{"refusal":{"cause":"nothing_there","sentence":"No file"}}"""))
         s.enqueue(MockResponse().setBody("0123456789"))
-        val api = Api(base, "tok123456")
+        val api = Caller(base, "tok123456")
         runBlocking {
-            val f = api.bytes("/api/file")
+            val f = api.openFile("/api/file")
             assertEquals("hello", String(f.bytes))
             assertEquals("text/plain", f.type)
             assertTrue(f.viewOnly)
-            val g = api.bytes("/api/file2")
+            val g = api.openFile("/api/file2")
             assertNull(g.type)
             assertFalse(g.viewOnly)
-            val e = fails { api.bytes("/api/missing") }
-            assertEquals(Problem.Server, e.problem); assertEquals(404, e.status); assertEquals("nothing_there", e.code)
-            val big = fails { api.bytes("/api/big", max = 5) }
-            assertEquals(413, big.status); assertEquals("too_large", big.code)
+            val e = fails { api.openFile("/api/missing") }
+            assertEquals(Issue.HostFault, e.issue); assertEquals(404, e.httpCode); assertEquals("nothing_there", e.causeWord)
+            val big = fails { api.openFile("/api/big", max = 5) }
+            assertEquals(413, big.httpCode); assertEquals("too_large", big.causeWord)
         }
         assertEquals("GET", s.takeRequest().method)
     }
@@ -192,17 +192,17 @@ class DataApiClientTest {
 
     @Test fun tooLargeByDeclaredLength() = server { s, base ->
         s.enqueue(MockResponse().setBody("{\"a\":\"" + "x".repeat(100) + "\"}"))
-        val e = runBlocking { fails { Api(base, null).get("/api/a", max = 50) } }
-        assertEquals(Problem.Server, e.problem); assertEquals(413, e.status); assertEquals("too_large", e.code)
+        val e = runBlocking { fails { Caller(base, null).get("/api/a", max = 50) } }
+        assertEquals(Issue.HostFault, e.issue); assertEquals(413, e.httpCode); assertEquals("too_large", e.causeWord)
     }
 
     @Test fun tooLargeByBytesRead() = server { s, base ->
         s.enqueue(MockResponse().setChunkedBody("{\"a\":\"" + "x".repeat(100) + "\"}", 7))
         s.enqueue(MockResponse().setChunkedBody("{\"a\":1}", 3))
         runBlocking {
-            val e = fails { Api(base, null).get("/api/a", max = 50) }
-            assertEquals(Problem.Server, e.problem); assertEquals(413, e.status); assertEquals("too_large", e.code)
-            assertEquals(1, Api(base, null).get("/api/b", max = 7).getInt("a"))
+            val e = fails { Caller(base, null).get("/api/a", max = 50) }
+            assertEquals(Issue.HostFault, e.issue); assertEquals(413, e.httpCode); assertEquals("too_large", e.causeWord)
+            assertEquals(1, Caller(base, null).get("/api/b", max = 7).getInt("a"))
         }
     }
 
@@ -210,14 +210,14 @@ class DataApiClientTest {
         s.enqueue(MockResponse().setResponseCode(409).setBody("""{"refusal":{"cause":"occupied","sentence":"It's busy","nowIn":"s2"}}"""))
         s.enqueue(MockResponse().setResponseCode(500).setBody("<html>oops</html>"))
         runBlocking {
-            val api = Api(base, null)
-            val e = fails { api.post("/api/x") }
-            assertEquals(Problem.Server, e.problem); assertEquals(409, e.status); assertEquals("occupied", e.code)
-            assertEquals("It's busy", e.serverMessage); assertEquals("It's busy", e.message)
-            assertEquals("s2", e.error!!.getString("nowIn"))
+            val api = Caller(base, null)
+            val e = fails { api.send("/api/x") }
+            assertEquals(Issue.HostFault, e.issue); assertEquals(409, e.httpCode); assertEquals("occupied", e.causeWord)
+            assertEquals("It's busy", e.sentence); assertEquals("It's busy", e.message)
+            assertEquals("s2", e.trouble!!.getString("nowIn"))
             val f = fails { api.get("/api/y") }
-            assertEquals(Problem.Server, f.problem); assertEquals(500, f.status)
-            assertNull(f.code); assertNull(f.serverMessage); assertNull(f.error); assertEquals("Server", f.message)
+            assertEquals(Issue.HostFault, f.issue); assertEquals(500, f.httpCode)
+            assertNull(f.causeWord); assertNull(f.sentence); assertNull(f.trouble); assertEquals("Server", f.message)
         }
     }
 
@@ -227,20 +227,20 @@ class DataApiClientTest {
             s.enqueue(MockResponse().setResponseCode(status).setBody("""{"refusal":{"cause":"still_launching","sentence":"Wait"}}"""))
         }
         runBlocking {
-            val api = Api(base, null)
+            val api = Caller(base, null)
             for (status in listOf(502, 503, 504)) {
                 val bare = fails { api.get("/api/x") }
-                assertEquals(Problem.NotRunning, bare.problem); assertEquals(status, bare.status)
+                assertEquals(Issue.Stopped, bare.issue); assertEquals(status, bare.httpCode)
                 val withError = fails { api.get("/api/x") }
-                assertEquals(Problem.Server, withError.problem); assertEquals("still_launching", withError.code)
+                assertEquals(Issue.HostFault, withError.issue); assertEquals("still_launching", withError.causeWord)
             }
         }
     }
 
     @Test fun unauthorized() = server { s, base ->
         s.enqueue(MockResponse().setResponseCode(401).setBody("""{"refusal":{"cause":"unpaired","sentence":"Pair again"}}"""))
-        val e = runBlocking { fails { Api(base, "tok123456").get("/api/x") } }
-        assertEquals(Problem.Unauthorized, e.problem); assertEquals(401, e.status); assertEquals("unpaired", e.code)
+        val e = runBlocking { fails { Caller(base, "tok123456").get("/api/x") } }
+        assertEquals(Issue.Unenrolled, e.issue); assertEquals(401, e.httpCode); assertEquals("unpaired", e.causeWord)
     }
 
     @Test fun emptyGetFailsAndEmptyPostIsAnEmptyObject() = server { s, base ->
@@ -250,13 +250,13 @@ class DataApiClientTest {
         s.enqueue(MockResponse().setBody(" \n"))
         s.enqueue(MockResponse().setBody(""))
         runBlocking {
-            val api = Api(base, null)
+            val api = Caller(base, null)
             val e = fails { api.get("/api/a") }
-            assertEquals(Problem.Server, e.problem); assertEquals(200, e.status); assertEquals("empty_body", e.code)
-            assertEquals("empty_body", fails { api.getSlow("/api/b") }.code)
-            assertEquals(0, api.post("/api/c").length())
-            assertEquals(0, api.put("/api/d", JSONObject()).length())
-            assertEquals(0, api.delete("/api/e").length())
+            assertEquals(Issue.HostFault, e.issue); assertEquals(200, e.httpCode); assertEquals("empty_body", e.causeWord)
+            assertEquals("empty_body", fails { api.getSlow("/api/b") }.causeWord)
+            assertEquals(0, api.send("/api/c").length())
+            assertEquals(0, api.replace("/api/d", JSONObject()).length())
+            assertEquals(0, api.erase("/api/e").length())
         }
     }
 
@@ -264,19 +264,19 @@ class DataApiClientTest {
         s.enqueue(MockResponse().setBody("not json"))
         s.enqueue(MockResponse().setBody("[1,2]"))
         runBlocking {
-            val api = Api(base, null)
+            val api = Caller(base, null)
             val e = fails { api.get("/api/a") }
-            assertEquals(Problem.Server, e.problem); assertEquals(200, e.status); assertEquals("bad_json", e.code)
-            assertEquals("bad_json", fails { api.post("/api/b") }.code)
+            assertEquals(Issue.HostFault, e.issue); assertEquals(200, e.httpCode); assertEquals("bad_json", e.causeWord)
+            assertEquals("bad_json", fails { api.send("/api/b") }.causeWord)
         }
     }
 
     @Test fun aFailedConnectionIsClassified() {
         // A port nothing listens on: bind one, note it, close it.
         val port = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
-        val e = runBlocking { fails { Api("http://127.0.0.1:$port", null).get("/api/a") } }
+        val e = runBlocking { fails { Caller("http://127.0.0.1:$port", null).get("/api/a") } }
         assertTrue(e.cause is java.net.ConnectException)
-        assertEquals(Problem.NotRunning, e.problem)
+        assertEquals(Issue.Stopped, e.issue)
     }
 
     @Test fun cancellingTheCoroutineCancelsTheCall() = server { s, base ->
@@ -288,7 +288,7 @@ class DataApiClientTest {
             override fun callFailed(call: Call, ioe: IOException) { failed.countDown() }
         }).build()
         runBlocking {
-            val job = async(Dispatchers.Default, start = CoroutineStart.DEFAULT) { Api(base, null, local(base, client)).get("/api/hang") }
+            val job = async(Dispatchers.Default, start = CoroutineStart.DEFAULT) { Caller(base, null, local(base, client)).get("/api/hang") }
             assertTrue(s.takeRequest(10, TimeUnit.SECONDS) != null)
             job.cancel()
             assertTrue("the HTTP call ended", failed.await(10, TimeUnit.SECONDS))
@@ -297,13 +297,13 @@ class DataApiClientTest {
         }
     }
 
-    // ── socket ──
+    // ── openLive ──
 
     @Test fun socketOpensWsWithTheBearerHeader() = server { s, base ->
         val serverSide = object : WebSocketListener() {}
         s.enqueue(MockResponse().withWebSocketUpgrade(serverSide))
         val opened = CountDownLatch(1)
-        val ws = Api(base + "/", "tok123456").socket("/api/live", object : WebSocketListener() {
+        val ws = Caller(base + "/", "tok123456").openLive("/api/live", object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.countDown() }
         })
         try {
@@ -321,70 +321,70 @@ class DataApiClientTest {
 
     @Test fun httpsOnlyRefusesPlainHttpAndAllowsItOnceOff() = server { s, base ->
         s.enqueue(MockResponse().setBody("""{"success":true}"""))
-        val api = Api(base, "tok123456")
+        val api = Caller(base, "tok123456")
         try {
-            Net.httpsOnly = true
+            Http.httpsOnly = true
             val e = runBlocking { fails { api.get("/api/a") } }
-            assertEquals(Problem.Cleartext, e.problem)
+            assertEquals(Issue.Unencrypted, e.issue)
             assertTrue(e.cause is UnknownServiceException)
             val failure = CountDownLatch(1)
             var why: Throwable? = null
-            api.socket("/api/live", object : WebSocketListener() {
+            api.openLive("/api/live", object : WebSocketListener() {
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { why = t; failure.countDown() }
             })
             assertTrue(failure.await(10, TimeUnit.SECONDS))
-            assertEquals(Problem.Cleartext, Net.classify(why!!).problem)
+            assertEquals(Issue.Unencrypted, Http.problemOf(why!!).issue)
             assertEquals(0, s.requestCount)
         } finally {
-            Net.httpsOnly = false
+            Http.httpsOnly = false
         }
         assertTrue(runBlocking { api.get("/api/a") }.getBoolean("success"))
         assertEquals(1, s.requestCount)
     }
 
-    // ── errorOf, q, DebugScrub ──
+    // ── refusalOf, escape, DebugScrub ──
 
     @Test fun errorOfReadsTheServersError() {
-        val e = Api.errorOf(400, """{"refusal":{"cause":"address_wrong","sentence":"Not a URL","field":"endpoint"}}""")
-        assertEquals(Problem.Server, e.problem); assertEquals(400, e.status); assertEquals("address_wrong", e.code)
-        assertEquals("Not a URL", e.serverMessage); assertEquals("endpoint", e.error!!.getString("field"))
-        val numbers = Api.errorOf(400, """{"refusal":{"cause":5,"sentence":null}}""")
-        assertEquals("5", numbers.code); assertNull(numbers.serverMessage)
-        val noError = Api.errorOf(400, """{"sentence":"x"}""")
-        assertNull(noError.code); assertNull(noError.error); assertEquals("Server", noError.message)
-        val notObject = Api.errorOf(400, """{"refusal":"text"}""")
-        assertNull(notObject.error); assertNull(notObject.code)
-        assertEquals(Problem.Unauthorized, Api.errorOf(401, "").problem)
-        assertEquals(Problem.Unauthorized, Api.errorOf(401, """{"refusal":{"cause":"x"}}""").problem)
+        val e = Caller.refusalOf(400, """{"refusal":{"cause":"address_wrong","sentence":"Not a URL","field":"endpoint"}}""")
+        assertEquals(Issue.HostFault, e.issue); assertEquals(400, e.httpCode); assertEquals("address_wrong", e.causeWord)
+        assertEquals("Not a URL", e.sentence); assertEquals("endpoint", e.trouble!!.getString("field"))
+        val numbers = Caller.refusalOf(400, """{"refusal":{"cause":5,"sentence":null}}""")
+        assertEquals("5", numbers.causeWord); assertNull(numbers.sentence)
+        val noError = Caller.refusalOf(400, """{"sentence":"x"}""")
+        assertNull(noError.causeWord); assertNull(noError.trouble); assertEquals("Server", noError.message)
+        val notObject = Caller.refusalOf(400, """{"refusal":"text"}""")
+        assertNull(notObject.trouble); assertNull(notObject.causeWord)
+        assertEquals(Issue.Unenrolled, Caller.refusalOf(401, "").issue)
+        assertEquals(Issue.Unenrolled, Caller.refusalOf(401, """{"refusal":{"cause":"x"}}""").issue)
         for (st in listOf(502, 503, 504)) {
-            assertEquals(Problem.NotRunning, Api.errorOf(st, "gateway").problem)
-            assertEquals(Problem.NotRunning, Api.errorOf(st, """{"refusal":"text"}""").problem)
-            assertEquals(Problem.Server, Api.errorOf(st, """{"refusal":{}}""").problem)
+            assertEquals(Issue.Stopped, Caller.refusalOf(st, "gateway").issue)
+            assertEquals(Issue.Stopped, Caller.refusalOf(st, """{"refusal":"text"}""").issue)
+            assertEquals(Issue.HostFault, Caller.refusalOf(st, """{"refusal":{}}""").issue)
         }
-        assertEquals(Problem.Server, Api.errorOf(500, "").problem)
-        assertEquals(Problem.Server, Api.errorOf(501, "").problem)
+        assertEquals(Issue.HostFault, Caller.refusalOf(500, "").issue)
+        assertEquals(Issue.HostFault, Caller.refusalOf(501, "").issue)
     }
 
     @Test fun apiExceptionMessageAndCause() {
         val cause = IOException("x")
-        val e = ApiException(Problem.Tls, cause = cause)
-        assertEquals("Tls", e.message); assertNull(e.serverMessage); assertSame(cause, e.cause)
-        assertEquals(0, e.status); assertNull(e.code); assertNull(e.error)
-        val m = ApiException(Problem.Server, 418, "teapot", "Short and stout")
-        assertEquals("Short and stout", m.message); assertEquals("Short and stout", m.serverMessage)
-        assertEquals(listOf("NoNetwork", "NoName", "Unreachable", "NotRunning", "Tls", "Cleartext", "Unauthorized", "CodeExpired", "Server", "AppOutdated", "ServerOutdated"), Problem.values().map { it.name })
+        val e = CallerException(Issue.BadTls, cause = cause)
+        assertEquals("Tls", e.message); assertNull(e.sentence); assertSame(cause, e.cause)
+        assertEquals(0, e.httpCode); assertNull(e.causeWord); assertNull(e.trouble)
+        val m = CallerException(Issue.HostFault, 418, "teapot", "Short and stout")
+        assertEquals("Short and stout", m.message); assertEquals("Short and stout", m.sentence)
+        assertEquals(listOf("Offline", "NoName", "NoRoute", "Stopped", "BadTls", "Unencrypted", "Unenrolled", "CodeSpent", "HostFault", "AppOutdated", "ServerOutdated"), Issue.values().map { it.name })
     }
 
     @Test fun qEncodesForAQuery() {
-        assertEquals("%2Fa+b", Api.q("/a b"))
-        assertEquals("%2FUsers%2Fme%2Fd%C3%A9j%C3%A0%26x%3D1", Api.q("/Users/me/déjà&x=1"))
-        assertEquals("", Api.q(""))
+        assertEquals("%2Fa+b", Caller.escape("/a b"))
+        assertEquals("%2FUsers%2Fme%2Fd%C3%A9j%C3%A0%26x%3D1", Caller.escape("/Users/me/déjà&x=1"))
+        assertEquals("", Caller.escape(""))
     }
 
     @Test fun theTokenIsHandedToDebugScrub() {
         val token = "zebracarpetlampshade"
         assertTrue(DebugScrub.line("sent zebracarpetlampshade now").contains(token))
-        Api("http://127.0.0.1:1", token)
+        Caller("http://127.0.0.1:1", token)
         val line = DebugScrub.line("sent zebracarpetlampshade now")
         assertFalse(line.contains(token))
         assertEquals("sent … now", line)

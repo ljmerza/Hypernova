@@ -1,9 +1,9 @@
 package com.prudnikweb.hypernova.data.selfupdate
 
-import com.prudnikweb.hypernova.data.ActiveRoutes
-import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.NetRoute
-import com.prudnikweb.hypernova.data.Pairing
+import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.HttpLane
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.OpenLanes
 import com.prudnikweb.hypernova.data.Server
 import java.io.File
 import java.io.OutputStream
@@ -44,10 +44,10 @@ interface PairedServers {
     fun servers(): List<Server>
 
     /** The pairing of the server on screen, or null when nothing is paired. */
-    fun onScreen(): Pairing?
+    fun onScreen(): Enrolment?
 
-    /** The route to the server paired at [baseUrl] (its [Pairing.baseUrl]). */
-    fun route(baseUrl: String): NetRoute
+    /** The route to the server paired at [baseUrl] (its [Enrolment.address]). */
+    fun route(baseUrl: String): HttpLane
 }
 
 /** Whether Android lets this app install packages. */
@@ -137,11 +137,11 @@ interface UpdatedNotice {
     fun post()
 }
 
-/** The host's paired servers ([Core]) and routes ([ActiveRoutes]). */
+/** The host's paired servers ([Kernel]) and routes ([OpenLanes]). */
 object HostPairedServers : PairedServers {
-    override fun servers(): List<Server> = Core.servers
+    override fun servers(): List<Server> = Kernel.servers
 
-    override fun onScreen(): Pairing? = Core.pairing
+    override fun onScreen(): Enrolment? = Kernel.enrolment
 
-    override fun route(baseUrl: String): NetRoute = ActiveRoutes.route(baseUrl)
+    override fun route(baseUrl: String): HttpLane = OpenLanes.lane(baseUrl)
 }

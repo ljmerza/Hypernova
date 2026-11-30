@@ -68,11 +68,11 @@ class WordsForServerTest {
 
     @After
     fun backToMac() {
-        ComputerWords.clear(WordsForServerStorage())
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        HostWords.reset(WordsForServerStorage())
+        assertEquals(Computer.DARWIN, HostWords.os)
     }
 
-    private fun r(text: String, word: String = ComputerWords.WORD) = ComputerWords.reword(text, word)
+    private fun r(text: String, word: String = HostWords.DEFAULT) = HostWords.swap(text, word)
 
     // ── reword: the table ──
 
@@ -223,13 +223,13 @@ class WordsForServerTest {
                 Str.problem_unpaired to Str.problem_unpaired_linux,
                 Str.problem_code_expired to Str.problem_code_expired_linux,
             ),
-            ComputerWords.INSTEAD,
+            HostWords.SWAPS,
         )
     }
 
     @Test fun linuxTakesInsteadWholeNotReworded() {
-        val s = ComputerWords.wordedFor(base, Mac.LINUX)
-        for ((k, v) in ComputerWords.INSTEAD) {
+        val s = HostWords.wordedFor(base, Computer.LINUX)
+        for ((k, v) in HostWords.SWAPS) {
             assertEquals(base.text(v), s.text(k))
             assertEquals(base.text(v), s.getString(k))
         }
@@ -238,7 +238,7 @@ class WordsForServerTest {
     }
 
     @Test fun linuxRewordsOthers() {
-        val s = ComputerWords.wordedFor(base, Mac.LINUX)
+        val s = HostWords.wordedFor(base, Computer.LINUX)
         assertEquals("Your server is offline (%1\$s)", s.text(Str.link_offline))
         assertEquals("Signed out", s.text(Str.activity_signed_out))
         assertEquals("one server for %1\$s", s.quantityText(Plural.lines, 1))
@@ -246,13 +246,13 @@ class WordsForServerTest {
     }
 
     @Test fun placeholderValueNotReworded() {
-        val s = ComputerWords.wordedFor(base, Mac.LINUX)
+        val s = HostWords.wordedFor(base, Computer.LINUX)
         assertEquals("Your server is offline (Mac mini)", s.getString(Str.link_offline, "Mac mini"))
         assertEquals("one server for Mac", s.getQuantityString(Plural.lines, 1, "Mac"))
     }
 
     @Test fun linuxPassesThroughPlainLocaleTimePattern() {
-        val s = ComputerWords.wordedFor(base, Mac.LINUX)
+        val s = HostWords.wordedFor(base, Computer.LINUX)
         assertSame(base, s.plain)
         assertEquals(Locale.GERMANY, s.locale)
         assertEquals("EEE H:mm", s.timePattern(true))
@@ -260,16 +260,16 @@ class WordsForServerTest {
     }
 
     @Test fun notLinuxIsPlainItself() {
-        assertSame(base, ComputerWords.wordedFor(base, Mac.DARWIN))
-        assertSame(base, ComputerWords.wordedFor(base, "freebsd"))
-        assertSame(base, ComputerWords.wordedFor(base, ""))
-        val reworded = ComputerWords.wordedFor(base, Mac.LINUX)
-        assertSame(base, ComputerWords.wordedFor(reworded, Mac.DARWIN))
+        assertSame(base, HostWords.wordedFor(base, Computer.DARWIN))
+        assertSame(base, HostWords.wordedFor(base, "freebsd"))
+        assertSame(base, HostWords.wordedFor(base, ""))
+        val reworded = HostWords.wordedFor(base, Computer.LINUX)
+        assertSame(base, HostWords.wordedFor(reworded, Computer.DARWIN))
     }
 
     @Test fun rewordedBaseUsesItsPlain() {
-        val once = ComputerWords.wordedFor(base, Mac.LINUX)
-        val twice = ComputerWords.wordedFor(once, Mac.LINUX)
+        val once = HostWords.wordedFor(base, Computer.LINUX)
+        val twice = HostWords.wordedFor(once, Computer.LINUX)
         assertSame(base, twice.plain)
         assertEquals("Your server is offline (%1\$s)", twice.text(Str.link_offline))
         assertEquals(base.text(Str.unpaired_body_linux), twice.text(Str.unpaired_body))
@@ -278,94 +278,94 @@ class WordsForServerTest {
     @Test fun baseWithSeparatePlainIsReadFromPlain() {
         val plain = WordsForServerStrings(mapOf(Str.link_offline to "A Mac"), Locale.FRANCE)
         val shown = WordsForServerStrings(mapOf(Str.link_offline to "Something else"), Locale.US, plain)
-        val s = ComputerWords.wordedFor(shown, Mac.LINUX)
+        val s = HostWords.wordedFor(shown, Computer.LINUX)
         assertEquals("A server", s.text(Str.link_offline))
         assertEquals(Locale.FRANCE, s.locale)
-        assertSame(plain, ComputerWords.wordedFor(shown, Mac.DARWIN))
+        assertSame(plain, HostWords.wordedFor(shown, Computer.DARWIN))
     }
 
     // ── load, set, clear ──
 
     @Test fun startsAndLoadsAsMacWhenNothingKept() {
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
-        ComputerWords.load(storage)
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        assertEquals(Computer.DARWIN, HostWords.os)
+        HostWords.recall(storage)
+        assertEquals(Computer.DARWIN, HostWords.os)
         assertEquals(0, storage.applies)
         assertTrue(storage.names.all { it == "hypernova" })
     }
 
     @Test fun loadsKeptValueAsItIs() {
-        storage.files.getOrPut("hypernova") { HashMap() }["computerPlatform"] = Mac.LINUX
-        ComputerWords.load(storage)
-        assertEquals(Mac.LINUX, ComputerWords.platform)
+        storage.files.getOrPut("hypernova") { HashMap() }["computerPlatform"] = Computer.LINUX
+        HostWords.recall(storage)
+        assertEquals(Computer.LINUX, HostWords.os)
         storage.files["hypernova"]!!["computerPlatform"] = "freebsd"
-        ComputerWords.load(storage)
-        assertEquals("freebsd", ComputerWords.platform)
+        HostWords.recall(storage)
+        assertEquals("freebsd", HostWords.os)
         storage.files["hypernova"]!!.remove("computerPlatform")
-        ComputerWords.load(storage)
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        HostWords.recall(storage)
+        assertEquals(Computer.DARWIN, HostWords.os)
         assertEquals(0, storage.applies)
     }
 
     @Test fun loadIgnoresOtherFiles() {
-        storage.files.getOrPut("other") { HashMap() }["computerPlatform"] = Mac.LINUX
-        ComputerWords.load(storage)
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        storage.files.getOrPut("other") { HashMap() }["computerPlatform"] = Computer.LINUX
+        HostWords.recall(storage)
+        assertEquals(Computer.DARWIN, HostWords.os)
     }
 
     @Test fun setToLinuxAndBack() {
-        assertTrue(ComputerWords.set(storage, Mac.LINUX))
-        assertEquals(Mac.LINUX, ComputerWords.platform)
+        assertTrue(HostWords.set(storage, Computer.LINUX))
+        assertEquals(Computer.LINUX, HostWords.os)
         assertEquals(1, storage.applies)
-        assertEquals(Mac.LINUX, storage.files["hypernova"]!!["computerPlatform"])
+        assertEquals(Computer.LINUX, storage.files["hypernova"]!!["computerPlatform"])
 
         val other = WordsForServerStorage()
-        ComputerWords.clear(other) // From another storage too: what's kept there follows.
-        ComputerWords.set(storage, Mac.LINUX)
+        HostWords.reset(other) // From another storage too: what's kept there follows.
+        HostWords.set(storage, Computer.LINUX)
 
-        assertTrue(ComputerWords.set(storage, Mac.DARWIN))
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
-        assertEquals(Mac.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
+        assertTrue(HostWords.set(storage, Computer.DARWIN))
+        assertEquals(Computer.DARWIN, HostWords.os)
+        assertEquals(Computer.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
         assertEquals(3, storage.applies)
         assertEquals(1, other.applies)
     }
 
     @Test fun setSameIsFalseAndWritesNothing() {
-        assertFalse(ComputerWords.set(storage, Mac.DARWIN))
+        assertFalse(HostWords.set(storage, Computer.DARWIN))
         assertEquals(0, storage.applies)
         assertNull(storage.files["hypernova"]?.get("computerPlatform"))
-        assertTrue(ComputerWords.set(storage, Mac.LINUX))
-        assertFalse(ComputerWords.set(storage, Mac.LINUX))
+        assertTrue(HostWords.set(storage, Computer.LINUX))
+        assertFalse(HostWords.set(storage, Computer.LINUX))
         assertEquals(1, storage.applies)
     }
 
     @Test fun unknownCountsAsMac() {
-        assertFalse(ComputerWords.set(storage, "freebsd"))
-        assertFalse(ComputerWords.set(storage, ""))
-        assertFalse(ComputerWords.set(storage, "LINUX"))
+        assertFalse(HostWords.set(storage, "freebsd"))
+        assertFalse(HostWords.set(storage, ""))
+        assertFalse(HostWords.set(storage, "LINUX"))
         assertEquals(0, storage.applies)
-        ComputerWords.set(storage, Mac.LINUX)
-        assertTrue(ComputerWords.set(storage, "windows"))
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
-        assertEquals(Mac.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
+        HostWords.set(storage, Computer.LINUX)
+        assertTrue(HostWords.set(storage, "windows"))
+        assertEquals(Computer.DARWIN, HostWords.os)
+        assertEquals(Computer.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
         assertEquals(2, storage.applies)
     }
 
     @Test fun setAfterLoadingUnknownValueNormalises() {
         storage.files.getOrPut("hypernova") { HashMap() }["computerPlatform"] = "freebsd"
-        ComputerWords.load(storage)
-        assertTrue(ComputerWords.set(storage, "freebsd"))
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        HostWords.recall(storage)
+        assertTrue(HostWords.set(storage, "freebsd"))
+        assertEquals(Computer.DARWIN, HostWords.os)
         assertEquals(1, storage.applies)
     }
 
     @Test fun clearAnswers() {
-        assertFalse(ComputerWords.clear(storage))
+        assertFalse(HostWords.reset(storage))
         assertEquals(0, storage.applies)
-        ComputerWords.set(storage, Mac.LINUX)
-        assertTrue(ComputerWords.clear(storage))
-        assertEquals(Mac.DARWIN, ComputerWords.platform)
+        HostWords.set(storage, Computer.LINUX)
+        assertTrue(HostWords.reset(storage))
+        assertEquals(Computer.DARWIN, HostWords.os)
         assertEquals(2, storage.applies)
-        assertEquals(Mac.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
+        assertEquals(Computer.DARWIN, storage.files["hypernova"]!!["computerPlatform"])
     }
 }

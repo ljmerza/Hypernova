@@ -57,8 +57,8 @@ private class MemoryPrefs : Prefs {
 }
 
 class NoticeWordsPutAwayTest {
-    private fun n(session: String?, kind: Notice.Kind = Notice.Kind.Approval) =
-        Notice(id = "x", kind = kind, sessionId = session, title = "t", text = "b")
+    private fun n(session: String?, kind: Alert.Sort = Alert.Sort.Permit) =
+        Alert(ref = "x", category = kind, chatId = session, heading = "t", content = "b")
 
     @Test fun quietWithin() {
         val p = PutAway()
@@ -74,12 +74,12 @@ class NoticeWordsPutAwayTest {
     @Test fun otherIdSameKindAndSessionIsQuiet() {
         val p = PutAway()
         p.put(n("s1"), 1_000)
-        assertTrue(p.quiet(n("s1").copy(id = "y", text = "other"), 2_000))
+        assertTrue(p.quiet(n("s1").copy(ref = "y", content = "other"), 2_000))
     }
     @Test fun anotherKind() {
         val p = PutAway()
-        p.put(n("s1", Notice.Kind.Approval), 1_000)
-        assertFalse(p.quiet(n("s1", Notice.Kind.Question), 2_000))
+        p.put(n("s1", Alert.Sort.Permit), 1_000)
+        assertFalse(p.quiet(n("s1", Alert.Sort.Inquiry), 2_000))
     }
     @Test fun anotherSession() {
         val p = PutAway()
@@ -115,54 +115,54 @@ class NoticeWordsOnceTest {
     private fun hyper() = s.files.getValue("hypernova")
 
     @Test fun updateFirstTime() {
-        assertTrue(updateNoticed(s, 10))
+        assertTrue(upgradeAlerted(s, 10))
         assertEquals(10, hyper().map["updateNoticed"])
         assertEquals(1, s.applies)
     }
     @Test fun updateSameAgain() {
-        updateNoticed(s, 10)
-        assertFalse(updateNoticed(s, 10))
+        upgradeAlerted(s, 10)
+        assertFalse(upgradeAlerted(s, 10))
         assertEquals(1, s.applies)
     }
     @Test fun updateHigher() {
-        updateNoticed(s, 10)
-        assertTrue(updateNoticed(s, 11))
+        upgradeAlerted(s, 10)
+        assertTrue(upgradeAlerted(s, 11))
         assertEquals(11, hyper().map["updateNoticed"])
         assertEquals(2, s.applies)
     }
     @Test fun updateLower() {
-        updateNoticed(s, 10)
-        assertFalse(updateNoticed(s, 9))
+        upgradeAlerted(s, 10)
+        assertFalse(upgradeAlerted(s, 9))
         assertEquals(10, hyper().map["updateNoticed"])
         assertEquals(1, s.applies)
     }
     @Test fun updateReadsStoredValue() {
         hyper0().map["updateNoticed"] = 50
-        assertFalse(updateNoticed(s, 50))
-        assertTrue(updateNoticed(s, 51))
+        assertFalse(upgradeAlerted(s, 50))
+        assertTrue(upgradeAlerted(s, 51))
     }
     @Test fun updateZeroWhenMissing() {
-        assertFalse(updateNoticed(s, 0))
+        assertFalse(upgradeAlerted(s, 0))
         assertEquals(0, s.applies)
     }
 
     private fun hyper0() = s.prefs("hypernova") as MemoryPrefs
 
     @Test fun accountFirstTime() {
-        assertTrue(accountNoticed(s, "limited:1"))
+        assertTrue(identityAlerted(s, "limited:1"))
         assertEquals("limited:1", hyper().map["accountNoticed"])
         assertEquals(1, s.applies)
     }
     @Test fun accountSameAgain() {
-        accountNoticed(s, "limited:1")
-        assertFalse(accountNoticed(s, "limited:1"))
+        identityAlerted(s, "limited:1")
+        assertFalse(identityAlerted(s, "limited:1"))
         assertEquals(1, s.applies)
     }
     @Test fun accountNew() {
-        accountNoticed(s, "limited:1")
-        assertTrue(accountNoticed(s, "logged_out:2"))
+        identityAlerted(s, "limited:1")
+        assertTrue(identityAlerted(s, "logged_out:2"))
         assertEquals("logged_out:2", hyper().map["accountNoticed"])
-        assertTrue(accountNoticed(s, "limited:1"))
+        assertTrue(identityAlerted(s, "limited:1"))
         assertEquals(3, s.applies)
     }
 
@@ -205,11 +205,11 @@ class NoticeWordsUpdateTest {
     private val res = OnceStrings()
 
     @Test fun appUpdate() = assertEquals(
-        Notice(id = "update:4321", kind = Notice.Kind.Update, sessionId = null, title = "update_title", text = "update_body(1.4.2)"),
-        updateNotice(res, AppUpdate("1.4.2", 4321, "https://x/app.apk", "srv")),
+        Alert(ref = "update:4321", category = Alert.Sort.Upgrade, chatId = null, heading = "update_title", content = "update_body(1.4.2)"),
+        upgradeAlert(res, AppOffer("1.4.2", 4321, "https://x/app.apk", "srv")),
     )
-    @Test fun noticeKindsAreTwelve() = assertEquals(12, Notice.Kind.values().size)
-    @Test fun defaultMenuIsNull() = assertNull(updateNotice(res, AppUpdate("1", 1, "u")).menu)
+    @Test fun noticeKindsAreTwelve() = assertEquals(12, Alert.Sort.values().size)
+    @Test fun defaultMenuIsNull() = assertNull(upgradeAlert(res, AppOffer("1", 1, "u")).menu)
 
     @Test fun failedWithWhyAgain() = assertEquals("su_failed_why(2.0.1|disk full) su_failed_again",
         serverUpdateFailedText(res, ServerUpdate.Failure("v2.0.1", "disk full", null, 9L)))
@@ -227,18 +227,18 @@ class NoticeWordsUpdateTest {
     @Test fun failedNotice() {
         val f = ServerUpdate.Failure("v2.0.1", "no space.", null, null)
         assertEquals(
-            Notice(id = "server-update-failed", kind = Notice.Kind.ServerUpdateFailed, sessionId = null, title = "Studio", text = serverUpdateFailedText(res, f)),
+            Alert(ref = "server-update-failed", category = Alert.Sort.ServerUpdateFailed, chatId = null, heading = "Studio", content = serverUpdateFailedText(res, f)),
             serverUpdateFailedNotice(res, "Studio", f),
         )
-        assertEquals("su_failed_why(2.0.1|no space) su_failed_final", serverUpdateFailedNotice(res, "Studio", f).text)
+        assertEquals("su_failed_why(2.0.1|no space) su_failed_final", serverUpdateFailedNotice(res, "Studio", f).content)
         assertEquals("server-update-failed", SERVER_UPDATE_NOTICE)
     }
     @Test fun accountConstants() {
-        assertEquals("account", AccountWords.NOTICE_ID)
-        assertEquals("https://claude.ai/settings/usage", AccountWords.USAGE_URL)
-        assertEquals("https://claude.ai/upgrade", AccountWords.RENEW_URL)
-        assertEquals("https://console.anthropic.com/settings/billing", AccountWords.API_BILLING_URL)
-        assertEquals("https://claude.ai/restricted", AccountWords.HOLD_URL)
+        assertEquals("account", IdentityText.ALERT_ID)
+        assertEquals("https://claude.ai/settings/usage", IdentityText.ALLOWANCE_URL)
+        assertEquals("https://claude.ai/upgrade", IdentityText.UPGRADE_URL)
+        assertEquals("https://console.anthropic.com/settings/billing", IdentityText.CONSOLE_BILLING_URL)
+        assertEquals("https://claude.ai/restricted", IdentityText.RESTRICTED_URL)
         assertEquals(30_000L, PutAway.QUIET_MS)
     }
 }

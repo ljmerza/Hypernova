@@ -151,7 +151,7 @@ private val noPreviewExtensions = setOf(
 fun hasPreview(name: String): Boolean = extensionOf(name) !in noPreviewExtensions
 
 /** Delete every file in [folder] and below last modified more than [maxAgeMs] ago, and remove folders left empty. */
-fun sweepDownloads(folder: File, nowMs: Long, maxAgeMs: Long = 24 * 3_600_000L) {
+fun tidyFetched(folder: File, nowMs: Long, maxAgeMs: Long = 24 * 3_600_000L) {
     if (!folder.isDirectory) return
     sweepInside(folder, nowMs, maxAgeMs)
 }

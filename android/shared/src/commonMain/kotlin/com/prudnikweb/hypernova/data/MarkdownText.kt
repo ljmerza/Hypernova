@@ -5,7 +5,7 @@ package com.prudnikweb.hypernova.data
  * nothing to read. A reply that is only a table (or was cut short inside one) reads as that
  * table's header, its cells joined with ", ".
  */
-fun readableLine(text: String): String? = ReadableLineReader.read(text)
+fun plainLine(text: String): String? = ReadableLineReader.read(text)
 
 private object ReadableLineReader {
 

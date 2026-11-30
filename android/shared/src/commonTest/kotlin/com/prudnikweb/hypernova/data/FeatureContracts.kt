@@ -15,55 +15,55 @@ object FeatureContracts {
     private const val T = 1_800_000_000_000L
     private const val MAIN = "c0ffee00-0000-4000-8000-00000000c0de"
 
-    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.str("topic")) }
+    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.text("topic")) }
 
     val checks: Map<String, (JSONObject) -> Unit> = mapOf(
         "ws-note" to { o ->
-            val n = ServerNote.of(ws(o, "notice.raised").obj("notice"))!!
+            val n = ServerNote.of(ws(o, "notice.raised").child("notice"))!!
             assertEquals(ServerNote("no_0000000001", "Waiting message", "A waiting message couldn’t be sent. Open it to see why.", "handset"), n)
         },
         // ── Codex (LiveHub.setCodexEnabled, codexModels, setCodexModel, switchPreview, switchAgent) ──
         "rest-codex" to { o ->
-            val c = CodexWire.state(o.obj("codex"))!!
-            assertTrue(c.available)
-            assertTrue(c.enabled)
-            assertTrue(c.canSwitchTo)
-            assertEquals("0.163.0", c.version)
-            assertEquals("0.163.0", c.min)
-            assertNull(c.problem)
+            val c = CodexDecode.facts(o.child("codex"))!!
+            assertTrue(c.present)
+            assertTrue(c.isOn)
+            assertTrue(c.canMoveTo)
+            assertEquals("0.163.0", c.release)
+            assertEquals("0.163.0", c.lower)
+            assertNull(c.issue)
         },
         "rest-codex-models" to { o ->
-            val m = CodexWire.models(o)
-            assertEquals(listOf(CodexModel("gpt-test", "GPT-Test", "The default", listOf("low", "high"), "low", true), CodexModel("gpt-other", "GPT-Other", null, listOf("medium"), "medium", false)), m)
-            assertEquals("gpt-test", m.pick(null)?.value)
+            val m = CodexDecode.llms(o)
+            assertEquals(listOf(CodexLlm("gpt-test", "GPT-Test", "The default", listOf("low", "high"), "low", true), CodexLlm("gpt-other", "GPT-Other", null, listOf("medium"), "medium", false)), m)
+            assertEquals("gpt-test", m.byValue(null)?.setTo)
         },
         "rest-codex-session-model" to { o ->
-            assertEquals("gpt-other", o.str("llm"))
-            assertEquals("immediately", o.str("takesEffect"))
-            val s = Wire.session(o.obj("chat")!!)
-            assertEquals(AgentKind.CODEX, s.agent)
-            assertEquals("gpt-other", s.model)
+            assertEquals("gpt-other", o.text("llm"))
+            assertEquals("immediately", o.text("takesEffect"))
+            val s = Decode.chat(o.child("chat")!!)
+            assertEquals(EngineKind.CODEX, s.engine)
+            assertEquals("gpt-other", s.llm)
         },
         "rest-switch-preview" to { o ->
-            assertEquals(SwitchPreview("User: [Hypernova test] make notes.txt\nCodex: Made notes.txt", 2, 59, 96 * 1024), CodexWire.preview(o))
+            assertEquals(MoveDryRun("User: [Hypernova test] make notes.txt\nCodex: Made notes.txt", 2, 59, 96 * 1024), CodexDecode.dryRun(o))
         },
         // switchAgent's SwitchRefused: the code, and the most it takes.
         "rest-switch-too-large" to { o ->
-            val e = o.obj("refusal")!!
-            assertEquals("window_overflow", e.str("cause"))
-            assertEquals(96 * 1024, e.int("byteCap"))
+            val e = o.child("refusal")!!
+            assertEquals("window_overflow", e.text("cause"))
+            assertEquals(96 * 1024, e.wholeNumber("byteCap"))
         },
         // …and where it went on.
         "rest-switch-switched" to { o ->
-            val e = o.obj("refusal")!!
-            assertEquals("moved_on", e.str("cause"))
-            assertEquals("00000000-0000-4000-8000-000000000001", e.str("nowIn"))
+            val e = o.child("refusal")!!
+            assertEquals("moved_on", e.text("cause"))
+            assertEquals("00000000-0000-4000-8000-000000000001", e.text("nowIn"))
         },
         "rest-switch" to { o ->
-            val s = Wire.session(o.obj("chat")!!)
-            assertEquals(AgentKind.CLAUDE, s.agent)
-            assertEquals("00000000-0000-4000-8000-000000000002", s.switchedFrom)
-            assertEquals("resting", s.state)
+            val s = Decode.chat(o.child("chat")!!)
+            assertEquals(EngineKind.CLAUDE, s.engine)
+            assertEquals("00000000-0000-4000-8000-000000000002", s.movedFrom)
+            assertEquals("resting", s.condition)
         },
         // ── Files (LiveHub.files) ──
         "rest-files" to { o ->

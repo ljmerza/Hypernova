@@ -27,23 +27,23 @@ class DataApiProtocolTest {
                         "allowance": {"shortWindow": {"percentUsed": 3}, "capped": false}}
             }""",
         )
-        val snap = Wire.snapshot(o)
-        val s1 = snap.sessions[0]
-        assertEquals(Resume("scheduled", 5000L, true, true, false, null), s1.blocked!!.resume)
-        assertNull(snap.sessions[1].blocked!!.resume)
-        val p = snap.providers[0]
-        assertEquals(ProviderStatus("credit_out", "No credit", 10L, null, true), p.status)
-        assertEquals(Balance(1.5, 0.25, null, null, 11L, null), p.balance)
-        assertNull(snap.providers[1].status)
-        assertNull(snap.providers[1].balance)
+        val snap = Decode.overview(o)
+        val s1 = snap.chats[0]
+        assertEquals(PickUp("scheduled", 5000L, true, true, false, null), s1.heldUp!!.pickUp)
+        assertNull(snap.chats[1].heldUp!!.pickUp)
+        val p = snap.backends[0]
+        assertEquals(BackendStatus("credit_out", "No credit", 10L, null, true), p.standing)
+        assertEquals(Credit(1.5, 0.25, null, null, 11L, null), p.credit)
+        assertNull(snap.backends[1].standing)
+        assertNull(snap.backends[1].credit)
         assertEquals(
-            CodexState(true, true, false, "0.50.0", account = CodexAccount(true, "chatgpt", "plus"), usage = CodexUsage(Window(3.0, 0), null, false, null)),
+            CodexFacts(true, true, false, "0.50.0", identity = CodexIdentity(true, "chatgpt", "plus"), allowance = CodexAllowance(Bucket(3.0, 0), null, false, null)),
             snap.codex,
         )
     }
 
     @Test fun snapshotWithoutCodex() {
-        assertNull(Wire.snapshot(JSONObject("""{"codex": null}""")).codex)
-        assertNull(Wire.snapshot(JSONObject()).codex)
+        assertNull(Decode.overview(JSONObject("""{"codex": null}""")).codex)
+        assertNull(Decode.overview(JSONObject()).codex)
     }
 }

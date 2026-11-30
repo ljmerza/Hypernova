@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ModelWordsChipTest {
-    private fun chip(model: String, expected: String) = assertEquals("chip(\"$model\")", expected, ModelNames.chip(model))
+    private fun chip(model: String, expected: String) = assertEquals("chip(\"$model\")", expected, LlmNames.short(model))
 
     @Test fun specTable() {
         chip("haiku", "haiku")

@@ -8,53 +8,53 @@ import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/** What a model costs: [input] is the US-dollar rate for prompt tokens, [output] for generated ones, each per 1M. */
-@Immutable data class ModelPrice(val input: Double, val output: Double)
+/** What a model costs: [promptRate] is the US-dollar rate for prompt tokens, [replyRate] for generated ones, each per 1M. */
+@Immutable data class LlmCost(val promptRate: Double, val replyRate: Double)
 
 /**
- * One choice in the picker: [value] is what a session starts with (null: the Default row), [name] what it's
- * called, [model] the id it runs, [context] its window in tokens, [price] per million tokens, [older] an
- * earlier version, [slot] which of a provider's own settings names it (null for a catalogue entry).
+ * One choice in the picker: [setTo] is what a session starts with (null: the Default row), [name] what it's
+ * called, [llm] the id it runs, [windowTokens] its window in tokens, [cost] per million tokens, [earlierVersions] an
+ * earlier version, [seat] which of a provider's own settings names it (null for a catalogue entry).
  */
 @Immutable
-data class ModelOption(
-    val value: String?,
+data class LlmChoice(
+    val setTo: String?,
     val name: String,
-    val model: String? = null,
-    val description: String? = null,
-    val context: Long? = null,
-    val price: ModelPrice? = null,
-    val older: Boolean = false,
-    val slot: String? = null,
+    val llm: String? = null,
+    val about: String? = null,
+    val windowTokens: Long? = null,
+    val cost: LlmCost? = null,
+    val earlierVersions: Boolean = false,
+    val seat: String? = null,
 )
 
 /** One provider's models as the server lists them (`GET /api/llms`). */
 @Immutable
-data class ModelList(
-    val providerId: String,
-    val source: String,
-    val models: List<ModelOption>,
-    val error: String? = null,
+data class LlmList(
+    val backendId: String,
+    val comesFrom: String,
+    val llms: List<LlmChoice>,
+    val trouble: String? = null,
     val setDefault: SetDefault? = null,
 )
 
 /** The default the owner set for a provider: the [value] new sessions start on. */
 @Immutable data class SetDefault(val value: String, val model: String?, val name: String)
 
-object ModelCatalog {
+object LlmCatalog {
     const val SUBSCRIPTION = "anthropic"
 
     // ── Reading the server ──
 
-    fun wire(o: JSONObject): List<ModelList> = try {
-        o.arr("backends").mapObjects { p ->
-            val id = p.str("backendRef")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
-            ModelList(
-                providerId = id,
-                source = p.str("comesFrom") ?: "",
-                models = p.arr("llms").mapObjects { option(it) },
-                error = p.str("trouble"),
-                setDefault = p.obj("setDefault")?.let { setDefault(it) },
+    fun decode(o: JSONObject): List<LlmList> = try {
+        o.list("backends").eachChild { p ->
+            val id = p.text("backendRef")?.takeIf { it.isNotBlank() } ?: return@eachChild null
+            LlmList(
+                backendId = id,
+                comesFrom = p.text("comesFrom") ?: "",
+                llms = p.list("llms").eachChild { choice(it) },
+                trouble = p.text("trouble"),
+                setDefault = p.child("setDefault")?.let { setDefault(it) },
             )
         }
     } catch (e: Exception) {
@@ -62,118 +62,118 @@ object ModelCatalog {
     }
 
     fun setDefault(o: JSONObject): SetDefault? {
-        val value = o.text("setTo") ?: return null
-        return SetDefault(value, o.text("llm"), o.text("handle") ?: value)
+        val value = o.filledText("setTo") ?: return null
+        return SetDefault(value, o.filledText("llm"), o.filledText("handle") ?: value)
     }
 
-    fun option(o: JSONObject): ModelOption? {
-        val name = o.text("handle") ?: return null
-        return ModelOption(
-            value = o.text("setTo"),
+    fun choice(o: JSONObject): LlmChoice? {
+        val name = o.filledText("handle") ?: return null
+        return LlmChoice(
+            setTo = o.filledText("setTo"),
             name = name,
-            model = o.text("llm"),
-            description = o.text("about"),
-            context = o.long("windowTokens")?.takeIf { it > 0 },
-            price = o.obj("cost")?.let { p ->
-                val input = p.dbl("promptRate")
-                val output = p.dbl("replyRate")
-                if (input != null && output != null && input >= 0 && output >= 0) ModelPrice(input, output) else null
+            llm = o.filledText("llm"),
+            about = o.filledText("about"),
+            windowTokens = o.bigNumber("windowTokens")?.takeIf { it > 0 },
+            cost = o.child("cost")?.let { p ->
+                val input = p.real("promptRate")
+                val output = p.real("replyRate")
+                if (input != null && output != null && input >= 0 && output >= 0) LlmCost(input, output) else null
             },
-            older = o.bool("earlierVersions"),
-            slot = o.str("seat"),
+            earlierVersions = o.flag("earlierVersions"),
+            seat = o.text("seat"),
         )
     }
 
-    private fun JSONObject.text(key: String): String? = str(key)?.takeIf { it.isNotBlank() }
+    private fun JSONObject.filledText(key: String): String? = text(key)?.takeIf { it.isNotBlank() }
 
     // ── The lists ──
 
-    val CLAUDE: List<ModelOption> = listOf(
-        ModelOption(null, "Default", "claude-opus-5-5", "Claude Code’s own choice", 1_000_000),
-        ModelOption("opus", "Opus 5.5", "claude-opus-5-5", "For complex work and everyday tasks", 1_000_000),
-        ModelOption("fable", "Fable 5.1", "claude-fable-5-1", "For your toughest challenges", 1_000_000),
-        ModelOption("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", "Most efficient for simpler tasks", 1_000_000),
-        ModelOption("haiku", "Haiku 5.5", "claude-haiku-5-5", "Fastest for quick answers", 1_000_000),
+    val STOCK: List<LlmChoice> = listOf(
+        LlmChoice(null, "Default", "claude-opus-5-5", "Claude Code’s own choice", 1_000_000),
+        LlmChoice("opus", "Opus 5.5", "claude-opus-5-5", "For complex work and everyday tasks", 1_000_000),
+        LlmChoice("fable", "Fable 5.1", "claude-fable-5-1", "For your toughest challenges", 1_000_000),
+        LlmChoice("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", "Most efficient for simpler tasks", 1_000_000),
+        LlmChoice("haiku", "Haiku 5.5", "claude-haiku-5-5", "Fastest for quick answers", 1_000_000),
     )
 
-    fun settings(p: Provider): List<ModelOption> {
-        val m = p.models
-        val out = ArrayList<ModelOption>(4)
-        out += ModelOption(null, m.default?.let { ModelNames.chip(it) } ?: "Default", model = m.default, slot = "default")
+    fun configured(p: BackendInfo): List<LlmChoice> {
+        val m = p.llms
+        val out = ArrayList<LlmChoice>(4)
+        out += LlmChoice(null, m.main?.let { LlmNames.short(it) } ?: "Default", llm = m.main, seat = "default")
         for ((role, id) in listOf("opus" to m.opus, "sonnet" to m.sonnet, "haiku" to m.haiku)) {
-            if (id != null) out += ModelOption(role, ModelNames.chip(id), model = id, slot = role)
+            if (id != null) out += LlmChoice(role, LlmNames.short(id), llm = id, seat = role)
         }
         return out
     }
 
-    fun of(p: Provider, lists: List<ModelList>?): List<ModelOption> {
-        lists?.firstOrNull { it.providerId == p.id }?.models?.takeIf { it.isNotEmpty() }?.let { return it }
-        return if (p.builtIn || p.kind == "anthropic") CLAUDE else settings(p)
+    fun forBackend(p: BackendInfo, lists: List<LlmList>?): List<LlmChoice> {
+        lists?.firstOrNull { it.backendId == p.ref }?.llms?.takeIf { it.isNotEmpty() }?.let { return it }
+        return if (p.shipped || p.category == "anthropic") STOCK else configured(p)
     }
 
-    fun startingOn(all: List<ModelOption>, set: SetDefault?): List<ModelOption> {
+    fun startingOn(all: List<LlmChoice>, set: SetDefault?): List<LlmChoice> {
         if (set == null) return all
-        val runs = all.firstOrNull { it.value == set.value }
-            ?: set.model?.let { m -> all.firstOrNull { it.value != null && it.model == m } }
+        val runs = all.firstOrNull { it.setTo == set.value }
+            ?: set.model?.let { m -> all.firstOrNull { it.setTo != null && it.llm == m } }
         return all.map { o ->
-            if (o.value != null) o
-            else o.copy(model = runs?.model ?: set.model ?: set.value, description = runs?.description, context = runs?.context)
+            if (o.setTo != null) o
+            else o.copy(llm = runs?.llm ?: set.model ?: set.value, about = runs?.about, windowTokens = runs?.windowTokens)
         }
     }
 
-    fun forNewSession(p: Provider, lists: List<ModelList>?): List<ModelOption> =
-        startingOn(of(p, lists), lists?.firstOrNull { it.providerId == p.id }?.setDefault)
+    fun forNewSession(p: BackendInfo, lists: List<LlmList>?): List<LlmChoice> =
+        startingOn(forBackend(p, lists), lists?.firstOrNull { it.backendId == p.ref }?.setDefault)
 
-    fun defaultName(lists: List<ModelList>?, codex: List<CodexModel>?, isCodex: Boolean): String? {
-        if (isCodex) return codex?.firstOrNull { it.isDefault }?.name?.takeIf { it.isNotBlank() }
-        val list = lists?.firstOrNull { it.providerId == SUBSCRIPTION } ?: return null
-        if (list.setDefault == null && list.source == "stock") return null
-        val row = startingOn(list.models, list.setDefault).firstOrNull { it.value == null }
-        row?.model?.let { return ModelNames.chip(it) }
+    fun defaultName(lists: List<LlmList>?, codex: List<CodexLlm>?, isCodex: Boolean): String? {
+        if (isCodex) return codex?.firstOrNull { it.isUsual }?.name?.takeIf { it.isNotBlank() }
+        val list = lists?.firstOrNull { it.backendId == SUBSCRIPTION } ?: return null
+        if (list.setDefault == null && list.comesFrom == "stock") return null
+        val row = startingOn(list.llms, list.setDefault).firstOrNull { it.setTo == null }
+        row?.llm?.let { return LlmNames.short(it) }
         return list.setDefault?.name
     }
 
-    fun find(all: List<ModelOption>, value: String?): ModelOption? = all.firstOrNull { it.value == value }
+    fun byValue(all: List<LlmChoice>, value: String?): LlmChoice? = all.firstOrNull { it.setTo == value }
 
-    fun current(all: List<ModelOption>, model: String?): ModelOption? {
+    fun inUse(all: List<LlmChoice>, model: String?): LlmChoice? {
         if (model.isNullOrBlank()) return null
-        all.firstOrNull { it.value == model }?.let { return it }
-        val key = ModelNames.key(model)
+        all.firstOrNull { it.setTo == model }?.let { return it }
+        val key = LlmNames.rank(model)
         val same = all.filter { o ->
-            (o.value != null && ModelNames.key(o.value) == key) || (o.model != null && ModelNames.key(o.model) == key)
+            (o.setTo != null && LlmNames.rank(o.setTo) == key) || (o.llm != null && LlmNames.rank(o.llm) == key)
         }
-        return same.firstOrNull { it.value != null } ?: same.firstOrNull()
+        return same.firstOrNull { it.setTo != null } ?: same.firstOrNull()
     }
 
     // ── Names, money and size ──
 
-    fun paid(p: Provider, o: ModelOption): Boolean = !p.builtIn && (o.price == null || !free(o.price))
+    fun costsMoney(p: BackendInfo, o: LlmChoice): Boolean = !p.shipped && (o.cost == null || !noCost(o.cost))
 
-    fun free(p: ModelPrice): Boolean = p.input == 0.0 && p.output == 0.0
+    fun noCost(p: LlmCost): Boolean = p.promptRate == 0.0 && p.replyRate == 0.0
 
-    fun shown(o: ModelOption, all: List<ModelOption>): String {
-        if (o.value != null) return o.name
-        val model = o.model ?: return o.name
-        all.firstOrNull { it.value != null && it.model == model }?.let { return it.name }
-        return if (o.name == "Default") ModelNames.chip(model) else o.name
+    fun caption(o: LlmChoice, all: List<LlmChoice>): String {
+        if (o.setTo != null) return o.name
+        val model = o.llm ?: return o.name
+        all.firstOrNull { it.setTo != null && it.llm == model }?.let { return it.name }
+        return if (o.name == "Default") LlmNames.short(model) else o.name
     }
 
-    fun family(o: ModelOption): String? {
-        if (o.value != null) {
+    fun line(o: LlmChoice): String? {
+        if (o.setTo != null) {
             val word = o.name.trim().substringBefore(' ').lowercase()
             if (word.isNotEmpty() && word != "default" && word.none { it.isDigit() }) return word
         }
-        val model = o.model ?: return null
-        val chip = ModelNames.chip(model).substringBefore('-').substringBefore(' ').lowercase()
+        val model = o.llm ?: return null
+        val chip = LlmNames.short(model).substringBefore('-').substringBefore(' ').lowercase()
         return chip.takeIf { it.isNotEmpty() }
     }
 
-    fun week(o: ModelOption, weeks: List<ModelWeek>): ModelWeek? {
-        val family = family(o) ?: return null
-        return weeks.firstOrNull { it.label.trim().substringBefore(' ').lowercase() == family }
+    fun sevenDayFor(o: LlmChoice, weeks: List<LlmWeek>): LlmWeek? {
+        val family = line(o) ?: return null
+        return weeks.firstOrNull { it.caption.trim().substringBefore(' ').lowercase() == family }
     }
 
-    fun contextText(tokens: Long): String = when {
+    fun windowText(tokens: Long): String = when {
         tokens >= 1_000_000 -> {
             val tenths = tokens / 100_000
             val whole = tenths / 10
@@ -184,7 +184,7 @@ object ModelCatalog {
         else -> tokens.toString()
     }
 
-    fun dollars(v: Double): String {
+    fun priceText(v: Double): String {
         if (v.isNaN() || v.isInfinite()) return "$0"
         if (v == Math.floor(v) && v < 10_000) return "$" + BigDecimal.valueOf(v).toBigInteger().toString()
         val d = BigDecimal.valueOf(v)
@@ -195,18 +195,18 @@ object ModelCatalog {
 
     // ── Search and sections ──
 
-    fun search(all: List<ModelOption>, query: String): List<ModelOption> {
-        val words = Fuzzy.words(query)
+    fun seek(all: List<LlmChoice>, query: String): List<LlmChoice> {
+        val words = Loose.split(query)
         if (words.isEmpty()) return all
-        class Scored(val option: ModelOption, val rank: Int, val weakest: Int)
+        class Scored(val option: LlmChoice, val rank: Int, val weakest: Int)
         val scored = ArrayList<Scored>()
         for (o in all) {
             var rank = 0
             var weakest = Int.MAX_VALUE
             var matched = true
             for (w in words) {
-                val byName = Fuzzy.word(w, o.name)
-                val byId = listOfNotNull(o.model?.let { Fuzzy.word(w, it) }, o.value?.let { Fuzzy.word(w, it) }).maxOrNull()
+                val byName = Loose.termHit(w, o.name)
+                val byId = listOfNotNull(o.llm?.let { Loose.termHit(w, it) }, o.setTo?.let { Loose.termHit(w, it) }).maxOrNull()
                 if (byName == null && byId == null) {
                     matched = false
                     break
@@ -219,18 +219,18 @@ object ModelCatalog {
             if (matched) scored += Scored(o, rank, weakest)
         }
         val ordered = scored.sortedByDescending { it.rank }
-        return Fuzzy.keepStrong(ordered.map { it.option to it.weakest })
+        return Loose.sureOnly(ordered.map { it.option to it.weakest })
     }
 
-    enum class Part { Current, Older, Own, Catalogue }
+    enum class Shelf { Latest, Earlier, Mine, Everyone }
 
-    fun parts(all: List<ModelOption>, builtIn: Boolean): List<Pair<Part, List<ModelOption>>> {
+    fun shelves(all: List<LlmChoice>, builtIn: Boolean): List<Pair<Shelf, List<LlmChoice>>> {
         if (builtIn) {
-            val (older, current) = all.partition { it.older }
-            return listOf(Part.Current to current, Part.Older to older).filter { it.second.isNotEmpty() }
+            val (older, current) = all.partition { it.earlierVersions }
+            return listOf(Shelf.Latest to current, Shelf.Earlier to older).filter { it.second.isNotEmpty() }
         }
-        val (own, rest) = all.partition { it.slot != null }
-        if (rest.isEmpty()) return listOf(Part.Current to own)
-        return listOf(Part.Own to own, Part.Catalogue to rest).filter { it.second.isNotEmpty() }
+        val (own, rest) = all.partition { it.seat != null }
+        if (rest.isEmpty()) return listOf(Shelf.Latest to own)
+        return listOf(Shelf.Mine to own, Shelf.Everyone to rest).filter { it.second.isNotEmpty() }
     }
 }

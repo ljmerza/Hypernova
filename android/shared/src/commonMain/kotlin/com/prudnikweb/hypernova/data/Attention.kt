@@ -4,38 +4,38 @@ package com.prudnikweb.hypernova.data
 /**
  * Rules for warning cards on the home screen that the person may swipe away: a short Undo window, then the
  * card stays hidden until its state (its message) changes. Pure functions over the screen's immutable map from
- * card id to [Gone]; none of them changes the map it is given.
+ * card id to [Hidden]; none of them changes the map it is given.
  */
-object Attention {
+object Callout {
     /** How long, in milliseconds, the Undo row is offered after a swipe. */
-    const val UNDO_MS: Long = 6_000L
+    const val REVERT_MS: Long = 6_000L
 
-    /** A swiped-away card: its [state] when swiped, the time [at] it was swiped, and whether Undo is over. */
-    data class Gone(val state: String, val at: Long, val settled: Boolean = false)
+    /** A swiped-away card: its [condition] when swiped, the time [moment] it was swiped, and whether Undo is over. */
+    data class Hidden(val condition: String, val moment: Long, val final: Boolean = false)
 
     /** What the screen shows in a card's place. */
-    enum class Show { Card, Undo, Nothing }
+    enum class Display { Panel, Revert, Blank }
 
-    fun show(gone: Map<String, Gone>, id: String, state: String, now: Long): Show {
-        val entry = gone[id] ?: return Show.Card
-        if (entry.state != state) return Show.Card
-        if (entry.settled) return Show.Nothing
-        // A clock set back (now before at) gives a negative difference, which counts as "less".
-        return if (now - entry.at < UNDO_MS) Show.Undo else Show.Nothing
+    fun display(gone: Map<String, Hidden>, id: String, state: String, now: Long): Display {
+        val entry = gone[id] ?: return Display.Panel
+        if (entry.condition != state) return Display.Panel
+        if (entry.final) return Display.Blank
+        // A clock set back (now before moment) gives a negative difference, which counts as "less".
+        return if (now - entry.moment < REVERT_MS) Display.Revert else Display.Blank
     }
 
-    fun dismiss(gone: Map<String, Gone>, id: String, state: String, now: Long): Map<String, Gone> =
-        gone + (id to Gone(state, now))
+    fun wave(gone: Map<String, Hidden>, id: String, state: String, now: Long): Map<String, Hidden> =
+        gone + (id to Hidden(state, now))
 
-    fun undo(gone: Map<String, Gone>, id: String): Map<String, Gone> = gone - id
+    fun revert(gone: Map<String, Hidden>, id: String): Map<String, Hidden> = gone - id
 
-    fun settle(gone: Map<String, Gone>, id: String): Map<String, Gone> {
+    fun fix(gone: Map<String, Hidden>, id: String): Map<String, Hidden> {
         val entry = gone[id] ?: return gone
-        return gone + (id to entry.copy(settled = true))
+        return gone + (id to entry.copy(final = true))
     }
 
-    fun forgetChanged(gone: Map<String, Gone>, id: String, state: String): Map<String, Gone> {
+    fun dropChanged(gone: Map<String, Hidden>, id: String, state: String): Map<String, Hidden> {
         val entry = gone[id] ?: return gone
-        return if (entry.state != state) gone - id else gone
+        return if (entry.condition != state) gone - id else gone
     }
 }

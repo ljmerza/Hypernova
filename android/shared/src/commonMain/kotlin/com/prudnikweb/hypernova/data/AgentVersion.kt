@@ -22,11 +22,11 @@ data class AgentUpdateJob(
         const val UNCHANGED = "as_before"
         const val FAILED = "broke"
         fun wire(o: JSONObject) = AgentUpdateJob(
-            state = o.str("condition") ?: FAILED,
-            from = o.str("oldRelease"),
-            to = o.str("toward"),
-            message = o.str("sentence"),
-            output = o.arr("printout")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
+            state = o.text("condition") ?: FAILED,
+            from = o.text("oldRelease"),
+            to = o.text("toward"),
+            message = o.text("sentence"),
+            output = o.list("printout")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
         )
     }
 }
@@ -66,22 +66,22 @@ data class AgentVersion(
     val updating get() = job?.running == true
     companion object {
         fun wire(o: JSONObject) = AgentVersion(
-            installed = o.bool("present"),
-            version = o.str("release"),
-            running = o.int("inFlight") ?: 0,
-            words = o.str("phrase"),
-            channel = o.str("track"),
-            autoUpdates = if (o.has("selfUpgrades") && !o.isNull("selfUpgrades")) o.bool("selfUpgrades") else null,
-            latest = o.str("latest"),
-            checkedAt = o.long("verifiedTime"),
-            problem = o.str("issue"),
-            newer = o.bool("newer"),
-            canUpdate = o.bool("canUpgrade"),
-            why = o.str("because"),
-            command = o.str("invocation"),
-            effect = o.str("effect"),
-            warning = o.str("caution"),
-            job = o.obj("chore")?.let(AgentUpdateJob::wire),
+            installed = o.flag("present"),
+            version = o.text("release"),
+            running = o.wholeNumber("inFlight") ?: 0,
+            words = o.text("phrase"),
+            channel = o.text("track"),
+            autoUpdates = if (o.has("selfUpgrades") && !o.isNull("selfUpgrades")) o.flag("selfUpgrades") else null,
+            latest = o.text("latest"),
+            checkedAt = o.bigNumber("verifiedTime"),
+            problem = o.text("issue"),
+            newer = o.flag("newer"),
+            canUpdate = o.flag("canUpgrade"),
+            why = o.text("because"),
+            command = o.text("invocation"),
+            effect = o.text("effect"),
+            warning = o.text("caution"),
+            job = o.child("chore")?.let(AgentUpdateJob::wire),
         )
     }
 }
@@ -96,29 +96,29 @@ data class AgentUpdateNotice(val latest: String, val canUpdate: Boolean, val com
     companion object {
         /** Null for none, and from an older server, which doesn't send it. */
         fun wire(o: JSONObject?): AgentUpdateNotice? {
-            val latest = o?.str("latest")?.takeIf { it.isNotBlank() } ?: return null
-            return AgentUpdateNotice(latest, o.bool("canUpgrade"), o.str("invocation")?.takeIf { it.isNotBlank() }, o.bool("updating"))
+            val latest = o?.text("latest")?.takeIf { it.isNotBlank() } ?: return null
+            return AgentUpdateNotice(latest, o.flag("canUpgrade"), o.text("invocation")?.takeIf { it.isNotBlank() }, o.flag("updating"))
         }
     }
 }
 
 /** Any agent on this server has a newer version waiting: the Settings tab's dot. Claude Code's counts only where it's installed. */
 object AgentUpdates {
-    fun waiting(claude: ClaudeState?, codex: CodexState?): Boolean =
-        (AgentLead.claudeAvailable(claude) && claude?.update != null) || codex?.update != null
+    fun waiting(claude: ClaudeFacts?, codex: CodexFacts?): Boolean =
+        (EngineLead.hasClaude(claude) && claude?.update != null) || codex?.update != null
 }
 
 /** This server has an agent with a newer version waiting. */
-val Hub.agentUpdateWaiting: Boolean get() = AgentUpdates.waiting(claude, codex)
+val Station.agentUpdateWaiting: Boolean get() = AgentUpdates.waiting(claude, codex)
 
 /** What's installed and the last check. Asks nobody outside the server. An older server: [AgentSettingsTooOld]. */
-suspend fun Hub.agentVersion(agent: String): Result<AgentVersion> =
+suspend fun Station.agentVersion(agent: String): Result<AgentVersion> =
     agentExt("GET", "/api/engines/release" + McpWire.query("engine" to agent)).map(AgentVersion::wire)
 
 /** Asks what's newest, now or from a look a few minutes old. Needs no confirm: it installs nothing. */
-suspend fun Hub.checkAgentVersion(agent: String): Result<AgentVersion> =
+suspend fun Station.checkAgentVersion(agent: String): Result<AgentVersion> =
     agentExt("POST", "/api/engines/release/look", JSONObject().put("engine", agent), slow = true).map(AgentVersion::wire)
 
 /** Starts the agent's own updater, and answers at once; [AgentVersion.job] follows. The caller has confirmed first. */
-suspend fun Hub.updateAgent(agent: String): Result<AgentVersion> =
+suspend fun Station.updateAgent(agent: String): Result<AgentVersion> =
     agentExt("POST", "/api/engines/release/upgrade", JSONObject().put("engine", agent).put("confirmRun", true), slow = true).map(AgentVersion::wire)

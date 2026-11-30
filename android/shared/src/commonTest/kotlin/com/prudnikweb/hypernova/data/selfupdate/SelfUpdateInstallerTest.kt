@@ -1,9 +1,5 @@
 package com.prudnikweb.hypernova.data.selfupdate
 
-import com.prudnikweb.hypernova.data.UpdateFailure
-import com.prudnikweb.hypernova.data.UpdateFlow
-import com.prudnikweb.hypernova.data.UpdatePolicy
-import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.data.selfupdate.SelfUpdateRigTest.Companion.apkBytes
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -13,6 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import com.prudnikweb.hypernova.data.UpgradeTrouble
+import com.prudnikweb.hypernova.data.UpgradeSteps
+import com.prudnikweb.hypernova.data.UpgradeRules
+import com.prudnikweb.hypernova.data.UpgradeState
 
 /** Rules 5 to 7, the hand-over's table and the installer's answers. */
 class SelfUpdateInstallerTest {
@@ -75,8 +75,8 @@ class SelfUpdateInstallerTest {
         rig.onMain { start(rig.offer()) } // Install again, nothing held: a fresh session from the file, which isn't there
         rig.settle()
 
-        val s = rig.state as UpdateState.Failed
-        assertEquals(UpdateFailure.Install, s.failure)
+        val s = rig.state as UpgradeState.Broke
+        assertEquals(UpgradeTrouble.SetupBroke, s.trouble)
         assertEquals(1, rig.installer.specs.size)
         assertTrue(rig.installer.open.isEmpty())
     }
@@ -85,7 +85,7 @@ class SelfUpdateInstallerTest {
     fun rule6_aFailureWhileWritingAbandonsThatSession() {
         rig.installer.writeThrows = IOException("pipe broke")
         rig.downloadToConfirming()
-        assertEquals(UpdateState.Failed(101, UpdateFailure.Install, "pipe broke"), rig.state)
+        assertEquals(UpgradeState.Broke(101, UpgradeTrouble.SetupBroke, "pipe broke"), rig.state)
         assertTrue(rig.log.contains("abandon 1"))
         assertTrue(rig.installer.open.isEmpty())
         assertFalse(rig.log.any { it.startsWith("commit") })
@@ -95,7 +95,7 @@ class SelfUpdateInstallerTest {
     fun rule6_aFailureWhileCommittingAbandonsThatSession() {
         rig.installer.commitThrows = SecurityException("not allowed")
         rig.downloadToConfirming()
-        assertEquals(UpdateState.Failed(101, UpdateFailure.Install, "not allowed"), rig.state)
+        assertEquals(UpgradeState.Broke(101, UpgradeTrouble.SetupBroke, "not allowed"), rig.state)
         assertTrue(rig.log.contains("abandon 1"))
         assertTrue(rig.installer.open.isEmpty())
     }
@@ -109,7 +109,7 @@ class SelfUpdateInstallerTest {
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
         assertNull(rig.target)
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
     }
 
     // ---- Rule 7 ----
@@ -118,9 +118,9 @@ class SelfUpdateInstallerTest {
     fun rule7_theConfirmationIsShownWhileOnScreen() {
         rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         assertEquals(1, c.starts)
-        assertEquals(UpdateState.Confirming(101, shown = true), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = true), rig.state)
     }
 
     @Test
@@ -128,28 +128,28 @@ class SelfUpdateInstallerTest {
         rig.downloadToConfirming()
         rig.visible = false
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
         assertEquals(0, c.starts)
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
 
         rig.visible = true
         rig.onMain { resumed() }
         assertEquals(1, c.starts)
-        assertEquals(UpdateState.Confirming(101, shown = true), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = true), rig.state)
     }
 
     @Test
     fun rule7_aStartThatThrowsGivesConfirmWaitingAndStaysHeld() {
         rig.downloadToConfirming()
         val c = rig.FakeConfirmation(throws = true)
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
-        assertEquals(UpdateFlow.Event.ConfirmWaiting, rig.events.last())
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
+        assertEquals(UpgradeSteps.Signal.AskPending, rig.events.last())
 
         c.throws = false
         rig.onMain { resumed() }
         assertEquals(1, c.starts)
-        assertEquals(UpdateState.Confirming(101, shown = true), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = true), rig.state)
     }
 
     // ---- The hand-over's table ----
@@ -169,7 +169,7 @@ class SelfUpdateInstallerTest {
         rig.installer.writeThrows = IOException("write failed: ENOSPC (No space left on device)")
         rig.downloadToConfirming()
         assertEquals(
-            UpdateState.Failed(101, UpdateFailure.Storage, "write failed: ENOSPC (No space left on device)"),
+            UpgradeState.Broke(101, UpgradeTrouble.NoRoom, "write failed: ENOSPC (No space left on device)"),
             rig.state,
         )
     }
@@ -178,7 +178,7 @@ class SelfUpdateInstallerTest {
     fun handOver_anythingElseIsInstallWithItsMessage() {
         rig.installer.createThrows = IllegalStateException("installer refused")
         rig.downloadToConfirming()
-        assertEquals(UpdateState.Failed(101, UpdateFailure.Install, "installer refused"), rig.state)
+        assertEquals(UpgradeState.Broke(101, UpgradeTrouble.SetupBroke, "installer refused"), rig.state)
         assertTrue(rig.installer.open.isEmpty())
     }
 
@@ -187,18 +187,18 @@ class SelfUpdateInstallerTest {
     @Test
     fun answer_pendingWithoutAConfirmationFailsAsInstall() {
         rig.downloadToConfirming()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, "no intent", null) }
-        assertEquals(UpdateState.Failed(101, UpdateFailure.Install, "no intent"), rig.state)
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, "no intent", null) }
+        assertEquals(UpgradeState.Broke(101, UpgradeTrouble.SetupBroke, "no intent"), rig.state)
     }
 
     @Test
     fun answer_successIsInstalledAndPutsEverythingAway() {
         rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
-        rig.onMain { answer(UpdatePolicy.STATUS_SUCCESS, null, null) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
+        rig.onMain { answer(UpgradeRules.INSTALL_OK, null, null) }
         rig.settle()
-        assertEquals(UpdateState.Idle, rig.state)
+        assertEquals(UpgradeState.Quiet, rig.state)
         assertNull(rig.target)
         assertFalse(rig.updateDir.exists())
         assertTrue(rig.installer.open.isEmpty())
@@ -211,9 +211,9 @@ class SelfUpdateInstallerTest {
     fun answer_abortedIsDeclined_theFileStays_andStartMakesAFreshSessionWithNoSecondDownload() {
         val server = rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
-        rig.onMain { answer(UpdatePolicy.STATUS_FAILURE_ABORTED, "user said no", null) }
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
+        rig.onMain { answer(UpgradeRules.INSTALL_ABANDONED, "user said no", null) }
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
         assertTrue(rig.apk.isFile)
 
         rig.onMain { start(rig.offer()) }
@@ -223,18 +223,18 @@ class SelfUpdateInstallerTest {
         assertEquals(2, rig.installer.specs.size)
         assertEquals(setOf(2), rig.installer.open)
         assertTrue(rig.log.indexOf("abandon 1") < rig.log.indexOf("create 2"))
-        assertEquals(UpdateState.Confirming(101, shown = false), rig.state)
+        assertEquals(UpgradeState.AskingOwner(101, onScreen = false), rig.state)
     }
 
     @Test
     fun answer_anyOtherStatusIsInstallFailedAndDeletesTheFile() {
         rig.downloadToConfirming()
         val c = rig.FakeConfirmation()
-        rig.onMain { answer(UpdatePolicy.STATUS_PENDING_USER_ACTION, null, c) }
-        rig.onMain { answer(UpdatePolicy.STATUS_FAILURE_CONFLICT, "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match", null) }
+        rig.onMain { answer(UpgradeRules.ASKS_OWNER, null, c) }
+        rig.onMain { answer(UpgradeRules.INSTALL_CLASH, "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match", null) }
         rig.settle()
-        val s = rig.state as UpdateState.Failed
-        assertEquals(UpdateFailure.OtherKey, s.failure)
+        val s = rig.state as UpgradeState.Broke
+        assertEquals(UpgradeTrouble.ForeignKey, s.trouble)
         assertFalse(rig.apk.exists())
         rig.onMain { resumed() }
         assertEquals("nothing held", 1, c.starts)
@@ -245,7 +245,7 @@ class SelfUpdateInstallerTest {
         rig.downloadToConfirming()
         rig.onMain { answer(1, null, null) }
         rig.settle()
-        assertEquals(UpdateState.Failed(101, UpdateFailure.Install, null), rig.state)
+        assertEquals(UpgradeState.Broke(101, UpgradeTrouble.SetupBroke, null), rig.state)
         assertFalse(rig.apk.exists())
     }
 }

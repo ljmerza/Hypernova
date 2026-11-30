@@ -55,7 +55,7 @@ class DebugNetTest {
             .header("Authorization", "Bearer PLANTEDTOKEN")
             .post("""{"text":"PLANTEDPROMPT"}""".toRequestBody("application/json".toMediaType()))
             .build()
-        Net.client.newCall(req).execute().use { it.body!!.string() }
+        Http.plain.newCall(req).execute().use { it.body!!.string() }
         // The line comes when the call is done, on OkHttp's side of closing the body.
         waitFor { text().contains("/v1/sessions/s1/prompt") }
         val text = text()
@@ -67,8 +67,8 @@ class DebugNetTest {
         turnOn()
         server.enqueue(MockResponse().setResponseCode(409).setBody("{}"))
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
-        Net.client.newCall(Request.Builder().url(server.url("/v1/a")).build()).execute().use { it.body!!.string() }
-        runCatching { Net.client.newCall(Request.Builder().url(server.url("/v1/b")).build()).execute().use { it.body!!.string() } }
+        Http.plain.newCall(Request.Builder().url(server.url("/v1/a")).build()).execute().use { it.body!!.string() }
+        runCatching { Http.plain.newCall(Request.Builder().url(server.url("/v1/b")).build()).execute().use { it.body!!.string() } }
         waitFor { text().contains("GET /v1/b") }
         val text = text()
         assertTrue(text, text.contains("GET /v1/a: 409 in "))
@@ -77,7 +77,7 @@ class DebugNetTest {
 
     @Test fun offACallHasNoListenerAtAll() {
         assertFalse(DebugLog.on)
-        val call = Net.client.newCall(Request.Builder().url(server.url("/v1/a")).build())
+        val call = Http.plain.newCall(Request.Builder().url(server.url("/v1/a")).build())
         assertSame(okhttp3.EventListener.NONE, DebugNet.events.create(call))
         server.enqueue(MockResponse().setBody("x"))
         call.execute().use { it.body!!.string() }
@@ -85,9 +85,9 @@ class DebugNetTest {
     }
 
     @Test fun thePinnedRoutesClientIsWatchedToo() {
-        val pinned = PinnedTls.client("ab".repeat(32), null)
+        val pinned = AnchoredTls.http("ab".repeat(32), null)
         assertSame(DebugNet.events, pinned.eventListenerFactory)
-        assertSame(DebugNet.events, Net.uploads.eventListenerFactory)
+        assertSame(DebugNet.events, Http.transfers.eventListenerFactory)
     }
 
     private fun waitFor(ms: Long = 5_000, cond: () -> Boolean) {
