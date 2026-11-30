@@ -73,7 +73,7 @@ object Kernel {
     }
 
     fun nameOf(server: String): String? =
-        hubs[server]?.mac?.name ?: servers.firstOrNull { it.id == server }?.pairing?.computerName
+        hubs[server]?.computer?.name ?: servers.firstOrNull { it.id == server }?.pairing?.computerName
 
     fun notifyLabel(server: String?): String? =
         if (server != null && servers.size > 1) nameOf(server) else null
@@ -83,12 +83,12 @@ object Kernel {
             val active = activeId
             return Servers.activeFirst(servers, active).map { s ->
                 val h = hubs[s.id]
-                val link = h?.link
+                val link = h?.reach
                 ServerStatus(
                     id = s.id,
-                    name = h?.mac?.name ?: s.pairing.computerName,
+                    name = h?.computer?.name ?: s.pairing.computerName,
                     state = link?.condition ?: ReachState.Opening,
-                    needsYou = h?.let { Servers.needsYou(it.sessions) } ?: 0,
+                    needsYou = h?.let { Servers.needsYou(it.chats) } ?: 0,
                     active = s.id == active,
                     problem = link?.issue,
                 )
@@ -100,12 +100,12 @@ object Kernel {
             val active = activeId
             return servers.mapNotNull { s ->
                 val h = hubs[s.id] ?: return@mapNotNull null
-                val link = h.link
+                val link = h.reach
                 ServerStatus(
                     id = s.id,
-                    name = h.mac.name.ifBlank { s.pairing.computerName },
+                    name = h.computer.name.ifBlank { s.pairing.computerName },
                     state = link.condition,
-                    needsYou = Servers.needsYou(h.sessions),
+                    needsYou = Servers.needsYou(h.chats),
                     active = s.id == active,
                     problem = link.issue,
                 ) to h
@@ -150,7 +150,7 @@ object Kernel {
     }
 
     private fun startHub(s: Server): NetStation {
-        hubs.remove(s.id)?.close()
+        hubs.remove(s.id)?.shut()
         val id = s.id
         val isActive = { activeId == id }
         val hub = NetStation(
@@ -175,8 +175,8 @@ object Kernel {
 
     private fun activated(id: String) {
         hubs[id]?.let { h ->
-            if (h.synced) HostWords.set(platform.storage, h.mac.platform)
-            h.foreground(onScreen)
+            if (h.synced) HostWords.set(platform.storage, h.computer.os)
+            h.inView(onScreen)
         }
         if (onScreen) alerts.cancelAllPermits(id)
         alignService()
@@ -212,7 +212,7 @@ object Kernel {
         val rank = { id: String -> order.indexOf(id).let { if (it < 0) Int.MAX_VALUE else it } }
         servers = (servers + fresh).sortedBy { rank(it.id) }
         val freshIds = fresh.map { it.id }.toSet()
-        for (s in servers) if (s.id in freshIds) startHub(s).foreground(onScreen)
+        for (s in servers) if (s.id in freshIds) startHub(s).inView(onScreen)
         val show = when {
             active != null && active in freshIds -> active
             known(picked) -> picked!!
@@ -263,7 +263,7 @@ object Kernel {
 
     fun forget(id: String) {
         if (!known(id)) return
-        hubs.remove(id)?.close()
+        hubs.remove(id)?.shut()
         val before = activeId
         val next = Servers.activeAfterRemoval(servers, id, picked ?: activeId)
         servers = servers.filter { it.id != id }
@@ -301,7 +301,7 @@ object Kernel {
             disconnected = false
             activeId?.let { alerts.cancelAllPermits(it) }
         }
-        for (h in allHubs) h.foreground(v)
+        for (h in allHubs) h.inView(v)
         alignService()
     }
 
@@ -313,7 +313,7 @@ object Kernel {
 
     fun needsService(): Boolean =
         hubs.isNotEmpty() && behind && !disconnected &&
-            hubs.values.any { it.link.condition != ReachState.Unenrolled }
+            hubs.values.any { it.reach.condition != ReachState.Unenrolled }
 
     fun alignService() {
         if (!ready) return
