@@ -26,12 +26,12 @@ class ShareHandOffTest {
     fun idsGrowFromOne() {
         val handOff = NewSessionHandOff()
         handOff.openNewSession("/p/app")
-        assertEquals(NewSessionLaunch("/p/app", 1), handOff.newSession)
+        assertEquals(ChatOpening("/p/app", 1), handOff.newSession)
         handOff.openNewSession("/p/app")
-        assertEquals(NewSessionLaunch("/p/app", 2), handOff.newSession)
+        assertEquals(ChatOpening("/p/app", 2), handOff.newSession)
         handOff.newSession = null
         handOff.openNewSession(null)
-        assertEquals(NewSessionLaunch(null, 3), handOff.newSession)
+        assertEquals(ChatOpening(null, 3), handOff.newSession)
     }
 
     @Test
@@ -40,8 +40,8 @@ class ShareHandOffTest {
         val b = NewSessionHandOff()
         a.openNewSession("x"); a.openNewSession("y")
         b.openNewSession("z")
-        assertEquals(1, b.newSession!!.id)
-        assertEquals(2, a.newSession!!.id)
+        assertEquals(1, b.newSession!!.ref)
+        assertEquals(2, a.newSession!!.ref)
     }
 
     @Test
@@ -76,8 +76,8 @@ class ShareHandOffTest {
     @Test
     fun newSessionIsSettable() {
         val handOff = NewSessionHandOff()
-        handOff.newSession = NewSessionLaunch("/x", 42)
-        assertEquals(NewSessionLaunch("/x", 42), handOff.newSession)
+        handOff.newSession = ChatOpening("/x", 42)
+        assertEquals(ChatOpening("/x", 42), handOff.newSession)
         handOff.newSession = null
         assertNull(handOff.newSession)
     }
@@ -86,15 +86,15 @@ class ShareHandOffTest {
     @Test
     fun newSessionIsObservableComposeState() = runTest(UnconfinedTestDispatcher()) {
         val handOff = NewSessionHandOff()
-        val seen = mutableListOf<NewSessionLaunch?>()
+        val seen = mutableListOf<ChatOpening?>()
         val job = launch { snapshotFlow { handOff.newSession }.take(3).toList(seen) }
-        assertEquals(listOf<NewSessionLaunch?>(null), seen)
+        assertEquals(listOf<ChatOpening?>(null), seen)
         handOff.openNewSession("/a")
         Snapshot.sendApplyNotifications()
         handOff.newSession = null
         Snapshot.sendApplyNotifications()
         job.join()
-        assertEquals(listOf(null, NewSessionLaunch("/a", 1), null), seen)
+        assertEquals(listOf(null, ChatOpening("/a", 1), null), seen)
     }
 
     @Test
@@ -111,6 +111,6 @@ class ShareHandOffTest {
     fun firstOfFlowIsCurrentValue() = runTest {
         val handOff = NewSessionHandOff()
         handOff.openNewSession("/b")
-        assertEquals(NewSessionLaunch("/b", 1), snapshotFlow { handOff.newSession }.first())
+        assertEquals(ChatOpening("/b", 1), snapshotFlow { handOff.newSession }.first())
     }
 }

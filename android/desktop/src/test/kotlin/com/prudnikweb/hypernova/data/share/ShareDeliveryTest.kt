@@ -94,7 +94,7 @@ class ShareDeliveryTest {
             listOf("attach(null,[a, b])", "openApp", "finish"),
             run(ShareTarget.NewSession("/p/app"), "look", copied, handOff),
         )
-        assertEquals(NewSessionLaunch("/p/app", 1), handOff.newSession)
+        assertEquals(ChatOpening("/p/app", 1), handOff.newSession)
         assertEquals("look", handOff.takeText())
     }
 
@@ -102,7 +102,7 @@ class ShareDeliveryTest {
     fun newSessionSheetChooses() = runTest {
         val handOff = NewSessionHandOff()
         assertEquals(listOf("openApp", "finish"), run(ShareTarget.NewSession(null), "x", null, handOff))
-        assertEquals(NewSessionLaunch(null, 1), handOff.newSession)
+        assertEquals(ChatOpening(null, 1), handOff.newSession)
         assertEquals("x", handOff.takeText())
     }
 
@@ -120,13 +120,13 @@ class ShareDeliveryTest {
         handOff.openNewSession(null, "stale")
         run(ShareTarget.NewSession("/q"), "  ", null, handOff)
         assertNull(handOff.takeText())
-        assertEquals(NewSessionLaunch("/q", 2), handOff.newSession)
+        assertEquals(ChatOpening("/q", 2), handOff.newSession)
     }
 
     @Test
     fun handOffReachedBeforeOpenApp() = runTest {
         val handOff = NewSessionHandOff()
-        var seenAtOpen: NewSessionLaunch? = null
+        var seenAtOpen: ChatOpening? = null
         val host = object : ShareDeliveryHost<String> {
             override fun attach(sessionId: String?, items: List<String>) {}
             override fun warn(tooBig: Boolean) {}
@@ -137,7 +137,7 @@ class ShareDeliveryTest {
         }
         ShareDelivery<String>(handOff).deliver(this, ShareTarget.NewSession("/z"), null, { null }, host)
         runCurrent()
-        assertEquals(NewSessionLaunch("/z", 1), seenAtOpen)
+        assertEquals(ChatOpening("/z", 1), seenAtOpen)
     }
 
     @Test
