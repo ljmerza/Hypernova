@@ -149,7 +149,7 @@ class NeedsYouBannerTest {
         assertTrue(saidText(BASH).endsWith("…"))
         button(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-long, Allow)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertEquals(listOf("answerApproval(ap-long, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull("the root put it away once the computer had it", notice)
         assertTrue("not opened", opened.isEmpty())
     }
@@ -166,7 +166,7 @@ class NeedsYouBannerTest {
 
         button(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-test, Allow)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertEquals(listOf("answerApproval(ap-test, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull("the root put it away once the computer had it", notice)
         assertTrue("not opened", opened.isEmpty())
     }
@@ -177,7 +177,7 @@ class NeedsYouBannerTest {
         show(h, approvalNotice(a))
         button(str(R.string.deny)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-test, Deny)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertEquals(listOf("answerApproval(ap-test, Refuse)"), h.calls.filter { it.startsWith("answerApproval") })
         assertEquals("still shown", "a:ap-test", notice?.ref)
         button(str(R.string.deny)).assertExists()
         button(str(R.string.allow)).assertExists()
@@ -197,7 +197,7 @@ class NeedsYouBannerTest {
         // Allow answers the ask itself by its id, not the masked words shown.
         button(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-secret, Allow)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertEquals(listOf("answerApproval(ap-secret, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull(notice)
     }
 

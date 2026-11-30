@@ -200,7 +200,7 @@ class SessionScreenTest {
         rule.onNodeWithText(str(R.string.always)).assertExists()
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Allow)"), hub.calls)
+        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Grant)"), hub.calls)
         rule.snap("chat_approval")
     }
 
@@ -209,7 +209,7 @@ class SessionScreenTest {
         chat(hub, Samples.BUILD)
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Deny)"), hub.calls)
+        assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Refuse)"), hub.calls)
     }
 
     @Test fun alwaysOpensTheAlwaysSheetWithTheSuggestedRule() {

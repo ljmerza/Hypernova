@@ -209,7 +209,7 @@ class HomeScreenTest {
         rule.onNodeWithText(str(R.string.deny)).assertExists()
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-test, Allow)"), hub.calls)
+        assertEquals(listOf("answerApproval(ap-test, Grant)"), hub.calls)
         rule.onNodeWithText(str(R.string.widget_allowing)).assertExists()
         rule.snap("home_card_allowing")
     }
@@ -219,7 +219,7 @@ class HomeScreenTest {
         home(hub)
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-test, Deny)"), hub.calls)
+        assertEquals(listOf("answerApproval(ap-test, Refuse)"), hub.calls)
     }
 
     @Test fun anAnswerThatDidNotGetThroughBringsThePillsBack() {

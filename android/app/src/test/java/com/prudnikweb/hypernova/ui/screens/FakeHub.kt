@@ -29,7 +29,7 @@ import com.prudnikweb.hypernova.data.PermitRecord
 
 /**
  * A [Station] for screen tests: fixed sample data ([Samples]), no network. Every call a screen makes
- * that matters lands in [calls] as one line ("answerApproval(ap-build, Allow)"), so a test can
+ * that matters lands in [calls] as one line ("answerApproval(ap-build, Grant)"), so a test can
  * say "this click asked the hub for that". State is snapshot state: a test that changes it sees
  * the screen follow, as with the live hub.
  */

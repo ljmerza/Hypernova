@@ -73,11 +73,11 @@ class CardsTest {
         val approvals = mutableListOf<Pair<String, Ruling>>()
         val menus = mutableListOf<Int?>()
         val hub: Station = Proxy.newProxyInstance(Station::class.java.classLoader, arrayOf(Station::class.java)) { _, m, args ->
-            // A value class in its signature mangles the name: answerMenu-yxL6bBk.
+            // A value class in its signature mangles the name: pickInDialog-yxL6bBk.
             when (m.name.substringBefore('-')) {
                 "answerApproval" -> { approvals += (args[0] as String) to (args[1] as Ruling); true }
                 // A suspend Result<Unit> comes back as its value.
-                "answerMenu" -> { menus += args[2] as Int?; Unit }
+                "pickInDialog" -> { menus += args[2] as Int?; Unit }
                 else -> error("unexpected ${m.name}")
             }
         } as Station
