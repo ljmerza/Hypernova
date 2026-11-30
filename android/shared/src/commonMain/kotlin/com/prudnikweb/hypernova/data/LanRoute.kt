@@ -928,36 +928,11 @@ class LocalNetLanes(
          */
         private fun classWord(e: Throwable): String = e.javaClass.simpleName.let { OLD_CLASS_NAMES[it] ?: it }
 
-        /** Each class the names table renames: its new simple name to its old one. */
+        /** Each app exception class the names table renames (CHANGE-8): its new simple name to its old one. */
         private val OLD_CLASS_NAMES: Map<String, String> = mapOf(
-            "Issue" to "Problem", "CallerException" to "ApiException", "Http" to "Net", "Caller" to "Api",
-            "DialKind" to "ConnKind", "DialResult" to "ConnResult", "DialEntry" to "ConnEntry",
-            "DialRing" to "ConnRing", "DialScrub" to "ConnScrub", "DialText" to "ConnText", "DialLog" to "ConnLog",
-            "Asn1" to "Der", "SigningRequest" to "Csr", "PhoneKeys" to "DeviceIdentity",
-            "PhoneCredentialStore" to "DeviceCertStore", "ReachState" to "LinkState", "Reach" to "Link",
-            "Ruling" to "Answer", "Replies" to "Answers", "ChatOrder" to "NewSessionRequest", "Station" to "Hub",
-            "StationException" to "HubException", "TtyBusy" to "TerminalBusy", "LlmChange" to "ModelSwitch",
-            "PaidLlm" to "PaidModel", "AnchorResult" to "PinResult", "Anchor" to "Pin", "AnchoredTls" to "PinnedTls",
-            "HttpLane" to "NetRoute", "OpenLanes" to "ActiveRoutes", "LocalNetLanes" to "LanRouter",
-            "ChatState" to "SessionState", "ChatStage" to "Phase", "Chat" to "Session", "HoldUp" to "Blocked",
-            "Identity" to "Account", "Cap" to "Limit", "Signin" to "Login", "AllowancePace" to "UsageRate",
-            "Allowance" to "Usage", "Computer" to "Mac", "Power" to "MacBattery", "PermitKind" to "ApprovalKind",
-            "Mood" to "Tone", "ShortcutKind" to "CommandKind", "Delivery" to "SendStatus", "Post" to "Item",
-            "Mine" to "User", "Reply" to "Assistant", "Call" to "Tool", "Shell" to "Terminal", "Patch" to "Diff",
-            "Permit" to "Approval", "Musing" to "Thinking", "RoundEnd" to "Result", "Alert" to "Notice",
-            "WorkerCard" to "AgentCard", "PipelineCard" to "WorkflowCard", "WorkerState" to "AgentState",
-            "WorkerView" to "AgentView", "StageState" to "PhaseState", "StageView" to "PhaseView",
-            "PipelineView" to "WorkflowView", "ShortcutPrintout" to "CommandOutput", "PatchLine" to "DiffLine",
-            "Inquiry" to "Question", "Choice" to "Option", "Settlement" to "Resolution", "Screen" to "Route",
-            "Documents" to "Files", "Document" to "FileView", "Page" to "Web", "Tty" to "Terminal",
-            "Worker" to "Agent", "BackendEdit" to "ProviderEdit", "Navigator" to "Nav", "EnrolSteps" to "PairFlow",
-            "Busy" to "Working", "Finished" to "Done", "Broke" to "Failed", "Flash" to "Toast",
-            "AreYouSure" to "Confirm", "Enrolment" to "Pairing", "EnrolUrl" to "PairLink",
-            "EnrolUrls" to "PairLinks", "Sort" to "Kind", "EnrolmentStore" to "PairingStore", "Enroller" to "Pairer",
-            "LocalNetFacts" to "LanInfo", "LaneKind" to "RouteKind", "Carrier" to "NetKind",
-            "LaneRules" to "RoutePolicy", "Site" to "Origin", "LaneChooser" to "RouteChooser",
-            "RetestEasing" to "RecheckBackoff", "LaneTry" to "RouteTry", "LaneReport" to "RouteReport",
-            "RoundReferee" to "RoundJudge", "LaneIssue" to "RouteProblem", "LaneText" to "RouteWords",
+            "CallerException" to "ApiException", "StationException" to "HubException", "TtyBusy" to "TerminalBusy",
+            "PaidLlm" to "PaidModel", "MoveRefused" to "SwitchRefused", "ChatMoved" to "SessionSwitched",
+            "BackendRejected" to "ProviderRefused",
         )
 
         /** The pin lowercased when it is exactly 64 hexadecimal digits; anything else is no pin. */

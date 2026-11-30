@@ -72,6 +72,18 @@ class LanTrustOldWordsTest {
         assertEquals("IllegalStateException: lantrust", LaneRules.sortOut(IllegalStateException("lantrust")).second)
     }
 
+    /** Stands for the host's `MoveRefused` (CHANGE-8: the old `SwitchRefused`): only its simple name counts. */
+    private class MoveRefused(message: String) : Exception(message)
+
+    /** Named like the table's `Issue` (the old `Problem`), which isn't an exception the table renames. */
+    private class Issue(message: String) : Exception(message)
+
+    @Test
+    fun onlyTheAppsRenamedExceptions_showTheirOldNames() {
+        assertEquals("SwitchRefused: lantrust no", LaneRules.sortOut(MoveRefused("lantrust no")).second)
+        assertEquals("Issue: lantrust odd", LaneRules.sortOut(Issue("lantrust odd")).second)
+    }
+
     @Test
     fun aRoundStoppedByARenamedClass_logsTodaysName() {
         DialLog.clear()
