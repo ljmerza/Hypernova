@@ -16,26 +16,26 @@ class ChatWireUsageTest {
         "weeklyWindow":{"percentUsed":62,"refillTime":1800000000000},
         "allowanceFrom":"from_anthropic","revisedTime":1800000000000}}"""
 
-    private fun usage(json: String) = ChatRepo.parseUsage(JSONObject(json))
+    private fun usage(json: String) = ChatCalls.readSpend(JSONObject(json))
 
-    private fun pct(context: String) = usage("""{"windowTokens": $context}""").contextPct
+    private fun pct(context: String) = usage("""{"windowTokens": $context}""").windowPercent
 
     @Test fun fixtureReadsEveryValue() {
-        val u = ChatRepo.parseUsage(JSONObject(fixtureJson).getJSONObject("spend"))
-        assertNull(u.model)
-        assertNull(u.modelName)
-        assertNull(u.contextUsed)
-        assertNull(u.contextWindow)
-        assertNull(u.contextPct)
-        assertFalse(u.contextExact)
-        assertEquals(12L, u.input)
-        assertEquals(88L, u.output)
-        assertEquals(20000L, u.cacheRead)
-        assertEquals(0L, u.cacheWrite)
-        assertEquals(20100L, u.agentTokens)
-        assertEquals(0.0029, u.costUsd!!, 0.0)
-        assertFalse(u.costExact)
-        assertEquals(20100L, u.tokens)
+        val u = ChatCalls.readSpend(JSONObject(fixtureJson).getJSONObject("spend"))
+        assertNull(u.llm)
+        assertNull(u.modelCaption)
+        assertNull(u.windowUsed)
+        assertNull(u.windowSize)
+        assertNull(u.windowPercent)
+        assertFalse(u.windowExact)
+        assertEquals(12L, u.promptUnits)
+        assertEquals(88L, u.replyUnits)
+        assertEquals(20000L, u.cacheHits)
+        assertEquals(0L, u.cacheFills)
+        assertEquals(20100L, u.workerUnits)
+        assertEquals(0.0029, u.dollars!!, 0.0)
+        assertFalse(u.preciseCost)
+        assertEquals(20100L, u.units)
     }
 
     @Test fun fullObject() {
@@ -46,10 +46,10 @@ class ChatWireUsageTest {
                "workerUnits":100,"dollars":1.25,"preciseCost":true}""",
         )
         assertEquals(
-            SessionUsage("claude-opus-5-5", "Opus 5.5", 50000L, 200000L, 25, true, 1L, 2L, 3L, 4L, 100L, 1.25, true),
+            ChatSpend("claude-opus-5-5", "Opus 5.5", 50000L, 200000L, 25, true, 1L, 2L, 3L, 4L, 100L, 1.25, true),
             u,
         )
-        assertEquals(10L, u.tokens)
+        assertEquals(10L, u.units)
     }
 
     @Test fun pctWhole() = assertEquals(42, pct("""{"percentUsed": 42}"""))
@@ -76,71 +76,71 @@ class ChatWireUsageTest {
 
     @Test fun pctIsTheHostIntHelper() {
         val ctx = JSONObject("""{"percentUsed": 4294967297}""")
-        assertEquals(ctx.int("percentUsed"), pct(ctx.toString()))
+        assertEquals(ctx.wholeNumber("percentUsed"), pct(ctx.toString()))
         assertEquals(1, pct(ctx.toString()))
     }
 
     @Test fun contextNotAnObjectCountsAsNone() {
         for (c in listOf("42", "\"x\"", "[1,2]", "true", "null")) {
             val u = usage("""{"windowTokens": $c}""")
-            assertNull(u.contextUsed)
-            assertNull(u.contextWindow)
-            assertNull(u.contextPct)
-            assertFalse(u.contextExact)
+            assertNull(u.windowUsed)
+            assertNull(u.windowSize)
+            assertNull(u.windowPercent)
+            assertFalse(u.windowExact)
         }
-        assertNull(usage("{}").contextUsed)
+        assertNull(usage("{}").windowUsed)
     }
 
     @Test fun contextExactWithoutKeyIsFalse() {
         val u = usage("""{"windowTokens": {"consumed": 5, "bucket": 10}}""")
-        assertEquals(5L, u.contextUsed)
-        assertEquals(10L, u.contextWindow)
-        assertFalse(u.contextExact)
+        assertEquals(5L, u.windowUsed)
+        assertEquals(10L, u.windowSize)
+        assertFalse(u.windowExact)
     }
 
     @Test fun missingTokens() {
         val u = usage("""{"workerUnits": 9}""")
-        assertEquals(listOf(0L, 0L, 0L, 0L), listOf(u.input, u.output, u.cacheRead, u.cacheWrite))
-        assertEquals(0L, u.tokens)
-        assertEquals(9L, u.agentTokens)
+        assertEquals(listOf(0L, 0L, 0L, 0L), listOf(u.promptUnits, u.replyUnits, u.cacheHits, u.cacheFills))
+        assertEquals(0L, u.units)
+        assertEquals(9L, u.workerUnits)
     }
 
     @Test fun emptyTokens() {
         val u = usage("""{"units": {}}""")
-        assertEquals(listOf(0L, 0L, 0L, 0L), listOf(u.input, u.output, u.cacheRead, u.cacheWrite))
+        assertEquals(listOf(0L, 0L, 0L, 0L), listOf(u.promptUnits, u.replyUnits, u.cacheHits, u.cacheFills))
     }
 
     @Test fun partlyFilledTokens() {
         val u = usage("""{"units": {"promptUnits": 7, "replyUnits": null, "storedUnits": "3"}}""")
-        assertEquals(listOf(7L, 0L, 0L, 3L), listOf(u.input, u.output, u.cacheRead, u.cacheWrite))
-        assertEquals(10L, u.tokens)
+        assertEquals(listOf(7L, 0L, 0L, 3L), listOf(u.promptUnits, u.replyUnits, u.cacheHits, u.cacheFills))
+        assertEquals(10L, u.units)
     }
 
     @Test fun tokensNotAnObject() {
-        assertEquals(0L, usage("""{"units": 55}""").tokens)
+        assertEquals(0L, usage("""{"units": 55}""").units)
     }
 
     @Test fun agentTokensMissingOrNull() {
-        assertEquals(0L, usage("{}").agentTokens)
-        assertEquals(0L, usage("""{"workerUnits": null}""").agentTokens)
+        assertEquals(0L, usage("{}").workerUnits)
+        assertEquals(0L, usage("""{"workerUnits": null}""").workerUnits)
     }
 
     @Test fun costNullAndFraction() {
-        assertNull(usage("""{"dollars": null}""").costUsd)
-        assertNull(usage("{}").costUsd)
-        assertEquals(0.125, usage("""{"dollars": 0.125}""").costUsd!!, 0.0)
-        assertEquals(2.5, usage("""{"dollars": "2.5"}""").costUsd!!, 0.0)
+        assertNull(usage("""{"dollars": null}""").dollars)
+        assertNull(usage("{}").dollars)
+        assertEquals(0.125, usage("""{"dollars": 0.125}""").dollars!!, 0.0)
+        assertEquals(2.5, usage("""{"dollars": "2.5"}""").dollars!!, 0.0)
     }
 
     @Test fun costExactAndModelReadings() {
-        assertTrue(usage("""{"preciseCost": "TRUE"}""").costExact)
-        assertFalse(usage("""{"preciseCost": 1}""").costExact)
-        assertEquals("5", usage("""{"llm": 5}""").model)
+        assertTrue(usage("""{"preciseCost": "TRUE"}""").preciseCost)
+        assertFalse(usage("""{"preciseCost": 1}""").preciseCost)
+        assertEquals("5", usage("""{"llm": 5}""").llm)
     }
 
     @Test fun tokensAddsFourCountsWithoutAgentTokens() {
         val u = usage("""{"units":{"promptUnits":1000,"replyUnits":200,"reusedUnits":30,"storedUnits":4},"workerUnits":99999}""")
-        assertEquals(1234L, u.tokens)
+        assertEquals(1234L, u.units)
     }
 
     @Test fun unknownKeysIgnored() {
@@ -159,13 +159,13 @@ class ChatWireUsageTest {
                "tokens":{"input":1,"output":2,"cacheRead":3,"cacheWrite":4},
                "agentTokens":100,"costUsd":1.25,"costExact":true}""",
         )
-        assertEquals(SessionUsage(null, null, null, null, null, false, 0L, 0L, 0L, 0L, 0L, null, false), u)
+        assertEquals(ChatSpend(null, null, null, null, null, false, 0L, 0L, 0L, 0L, 0L, null, false), u)
         // The inner keys alone, under the new object names, aren't read either.
         val inner = usage("""{"windowTokens":{"used":5,"window":10,"pct":50,"exact":true},"units":{"input":1,"output":2}}""")
-        assertNull(inner.contextUsed)
-        assertNull(inner.contextWindow)
-        assertNull(inner.contextPct)
-        assertFalse(inner.contextExact)
-        assertEquals(0L, inner.tokens)
+        assertNull(inner.windowUsed)
+        assertNull(inner.windowSize)
+        assertNull(inner.windowPercent)
+        assertFalse(inner.windowExact)
+        assertEquals(0L, inner.units)
     }
 }

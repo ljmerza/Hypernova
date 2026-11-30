@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
@@ -7,92 +6,92 @@ import org.json.JSONObject
 
 /** One session's usage: the strip under the chat (model, context, tokens, cost). */
 @Immutable
-data class SessionUsage(
-    val model: String?,
-    val modelName: String?,
-    val contextUsed: Long?,
-    val contextWindow: Long?,
-    val contextPct: Int?,
-    val contextExact: Boolean,
-    val input: Long,
-    val output: Long,
-    val cacheRead: Long,
-    val cacheWrite: Long,
-    val agentTokens: Long,
-    val costUsd: Double?,
-    val costExact: Boolean,
+data class ChatSpend(
+    val llm: String?,
+    val modelCaption: String?,
+    val windowUsed: Long?,
+    val windowSize: Long?,
+    val windowPercent: Int?,
+    val windowExact: Boolean,
+    val promptUnits: Long,
+    val replyUnits: Long,
+    val cacheHits: Long,
+    val cacheFills: Long,
+    val workerUnits: Long,
+    val dollars: Double?,
+    val preciseCost: Boolean,
 ) {
-    /** The session's own tokens: the four counts added up ([agentTokens] is not part of it). */
-    val tokens: Long get() = input + output + cacheRead + cacheWrite
+    /** The session's own tokens: the four counts added up ([workerUnits] is not part of it). */
+    val units: Long get() = promptUnits + replyUnits + cacheHits + cacheFills
 }
 
 /** Where one to-do stands. */
-enum class TodoStatus { Pending, Active, Done }
+enum class TaskStatus { Awaiting, Ongoing, Finished }
 
-/** One entry of the agent's to-do list; [active] is its wording while it is being worked on. */
+/** One entry of the agent's to-do list; [ongoing] is its wording while it is being worked on. */
 @Immutable
-data class Todo(val id: String, val text: String, val active: String?, val status: TodoStatus)
+data class Task(val ref: String, val content: String, val ongoing: String?, val standing: TaskStatus)
 
 /** The answer to "rewind to here": the new session, the message to put back in the box and its files. */
-data class Rewound(val sessionId: String, val text: String, val files: List<Attachment>, val originalStays: String? = null)
+data class WentBack(val chatId: String, val content: String, val documents: List<Enclosure>, val originalStays: String? = null)
 
 /** A session's chat screen's own calls to the server on screen, and the readers of their answers. */
-object ChatRepo {
+object ChatCalls {
 
     // ── The calls ─────────────────────────────────────────────────────────────────────────────────
 
-    suspend fun usage(sessionId: String): Result<SessionUsage> = call { api ->
+    suspend fun spend(sessionId: String): Result<ChatSpend> = call { api ->
         val o = api.get("/api/chats/$sessionId/spend")
-        parseUsage(o.obj("spend") ?: throw HubException(words(Str.chat_err_mac)))
+        readSpend(o.child("spend") ?: throw StationException(words(Str.chat_err_mac)))
     }
 
-    suspend fun todos(sessionId: String): Result<List<Todo>> = call { api ->
-        parseTodos(api.get("/api/chats/$sessionId/checklist"))
+    suspend fun tasks(sessionId: String): Result<List<Task>> = call { api ->
+        readTasks(api.get("/api/chats/$sessionId/checklist"))
     }
 
-    suspend fun rewind(sessionId: String, eventId: String): Result<Rewound> = call { api ->
-        parseRewound(api.post("/api/chats/$sessionId/go-back", JSONObject().put("postRef", eventId)))
+    suspend fun backtrack(sessionId: String, eventId: String): Result<WentBack> = call { api ->
+        parseRewound(api.send("/api/chats/$sessionId/go-back", JSONObject().put("postRef", eventId)))
     }
 
     // ── Reading the answers ───────────────────────────────────────────────────────────────────────
 
     /** Reads the `spend` object of `GET /api/chats/{chat}/spend`. */
-    fun parseUsage(o: JSONObject): SessionUsage {
-        val context = o.obj("windowTokens")
-        val tokens = o.obj("units")
-        return SessionUsage(
-            model = o.str("llm"),
-            modelName = o.str("modelCaption"),
-            contextUsed = context?.long("consumed"),
-            contextWindow = context?.long("bucket"),
-            contextPct = context?.int("percentUsed"),
-            contextExact = context?.bool("precise") ?: false,
-            input = tokens?.long("promptUnits") ?: 0L,
-            output = tokens?.long("replyUnits") ?: 0L,
-            cacheRead = tokens?.long("reusedUnits") ?: 0L,
-            cacheWrite = tokens?.long("storedUnits") ?: 0L,
-            agentTokens = o.long("workerUnits") ?: 0L,
-            costUsd = o.dbl("dollars"),
-            costExact = o.bool("preciseCost"),
+    fun readSpend(o: JSONObject): ChatSpend {
+        val context = o.child("windowTokens")
+        val tokens = o.child("units")
+        return ChatSpend(
+            llm = o.text("llm"),
+            modelCaption = o.text("modelCaption"),
+            windowUsed = context?.bigNumber("consumed"),
+            windowSize = context?.bigNumber("bucket"),
+            windowPercent = context?.wholeNumber("percentUsed"),
+            windowExact = context?.flag("precise") ?: false,
+            promptUnits = tokens?.bigNumber("promptUnits") ?: 0L,
+            replyUnits = tokens?.bigNumber("replyUnits") ?: 0L,
+            cacheHits = tokens?.bigNumber("reusedUnits") ?: 0L,
+            cacheFills = tokens?.bigNumber("storedUnits") ?: 0L,
+            workerUnits = o.bigNumber("workerUnits") ?: 0L,
+            dollars = o.real("dollars"),
+            preciseCost = o.flag("preciseCost"),
         )
     }
 
     /** Reads the whole answer of `GET /api/chats/{chat}/checklist`. */
-    fun parseTodos(o: JSONObject): List<Todo> {
-        val list = o.arr("checklist") ?: return emptyList()
-        val out = ArrayList<Todo>(list.length())
+    fun readTasks(o: JSONObject): List<Task> {
+        val list = o.list("checklist") ?: return emptyList()
+        val out = ArrayList<Task>(list.length())
         for (i in 0 until list.length()) {
             val e = list.opt(i) as? JSONObject ?: continue
-            val text = e.str("content")
+            val text = e.text("content")
             if (text.isNullOrBlank()) continue
-            out += Todo(
-                id = e.str("ref") ?: i.toString(),
-                text = text,
-                active = e.str("ongoing")?.takeIf { it.isNotBlank() },
-                status = when (e.str("standing")) {
-                    "completed" -> TodoStatus.Done
-                    "in_progress" -> TodoStatus.Active
-                    else -> TodoStatus.Pending
+            out += Task(
+                ref = e.text("ref") ?: i.toString(),
+                content = text,
+                ongoing = e.text("ongoing")?.takeIf { it.isNotBlank() },
+                standing = when (e.text("standing")) {
+                    "completed" -> TaskStatus.Finished
+                    "in_progress" -> TaskStatus.Ongoing
+                    else -> TaskStatus.Awaiting
                 },
             )
         }
@@ -101,26 +100,26 @@ object ChatRepo {
 
     // ── Inside ────────────────────────────────────────────────────────────────────────────────────
 
-    private fun parseRewound(o: JSONObject): Rewound {
-        val id = o.obj("chat")?.str("ref")
-        if (id.isNullOrBlank()) throw HubException(words(Str.chat_err_mac))
-        val list = o.arr("documents")
-        val files = ArrayList<Attachment>()
+    private fun parseRewound(o: JSONObject): WentBack {
+        val id = o.child("chat")?.text("ref")
+        if (id.isNullOrBlank()) throw StationException(words(Str.chat_err_mac))
+        val list = o.list("documents")
+        val files = ArrayList<Enclosure>()
         if (list != null) {
             for (i in 0 until list.length()) {
                 val f = list.opt(i) as? JSONObject ?: continue
-                Wire.attachment(f)?.let { files += it }
+                Decode.enclosure(f)?.let { files += it }
             }
         }
-        val stays = if (o.has("originalStays")) o.str("originalStays")?.takeIf { it.isNotBlank() } else words(Str.chat_rewound_older)
-        return Rewound(sessionId = id, text = o.str("content") ?: "", files = files, originalStays = stays)
+        val stays = if (o.has("originalStays")) o.text("originalStays")?.takeIf { it.isNotBlank() } else words(Str.chat_rewound_older)
+        return WentBack(chatId = id, content = o.text("content") ?: "", documents = files, originalStays = stays)
     }
 
-    /** Runs [block] against the server paired at this moment; every failure but cancellation becomes a [HubException]. */
-    private suspend fun <T> call(block: suspend (Api) -> T): Result<T> {
-        val pairing = Core.pairing ?: return Result.failure(HubException(words(Str.chat_err_mac)))
+    /** Runs [block] against the server paired at this moment; every failure but cancellation becomes a [StationException]. */
+    private suspend fun <T> call(block: suspend (Caller) -> T): Result<T> {
+        val pairing = Kernel.enrolment ?: return Result.failure(StationException(words(Str.chat_err_mac)))
         return try {
-            Result.success(block(Api(pairing.baseUrl, pairing.token)))
+            Result.success(block(Caller(pairing.address, pairing.secret)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -128,12 +127,12 @@ object ChatRepo {
         }
     }
 
-    private fun personal(e: Exception): HubException = when {
-        e is HubException -> e
-        e is ApiException && !e.serverMessage.isNullOrBlank() -> HubException(e.serverMessage.orEmpty()).also { it.initCause(e) }
-        e is ApiException && e.status == 404 -> HubException(words(Str.chat_err_old_mac)).also { it.initCause(e) }
-        else -> HubException(words(Str.chat_err_mac)).also { it.initCause(e) }
+    private fun personal(e: Exception): StationException = when {
+        e is StationException -> e
+        e is CallerException && !e.sentence.isNullOrBlank() -> StationException(e.sentence.orEmpty()).also { it.initCause(e) }
+        e is CallerException && e.httpCode == 404 -> StationException(words(Str.chat_err_old_mac)).also { it.initCause(e) }
+        else -> StationException(words(Str.chat_err_mac)).also { it.initCause(e) }
     }
 
-    private fun words(key: Str): String = Core.platform.strings.getString(key)
+    private fun words(key: Str): String = Kernel.platform.strings.getString(key)
 }
