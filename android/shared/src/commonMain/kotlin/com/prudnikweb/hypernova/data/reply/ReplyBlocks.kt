@@ -73,14 +73,14 @@ fun isDiffLanguage(lang: String?): Boolean = lang == "diff" || lang == "patch"
 enum class DiffKind { Header, Addition, Removal, Context }
 
 /** One line of a diff block: [start, end) in its text (without the line break), and its kind. */
-data class DiffLine(val start: Int, val end: Int, val kind: DiffKind)
+data class PatchLine(val start: Int, val end: Int, val category: DiffKind)
 
 /**
  * A diff block's lines, split at "\n", "\r\n" or "\r", each with its kind.
  * Header: any line starting `@@`; and, when the block has an `@@` line, a line starting `diff `, `index `, `--- ` or `+++ `
  * before the first one. Addition: any other line starting `+`. Removal: any other line starting `-`. Context: the rest.
  */
-fun diffLines(text: String): List<DiffLine> {
+fun diffLines(text: String): List<PatchLine> {
     val ranges = ArrayList<IntArray>()
     var start = 0
     var i = 0
@@ -104,18 +104,18 @@ fun diffLines(text: String): List<DiffLine> {
             line.startsWith("-") -> DiffKind.Removal
             else -> DiffKind.Context
         }
-        DiffLine(ranges[n][0], ranges[n][1], kind)
+        PatchLine(ranges[n][0], ranges[n][1], kind)
     }
 }
 
 /** Each line's kind in a diff block (see diffLines). */
-fun diffKinds(text: String): List<DiffKind> = diffLines(text).map { it.kind }
+fun diffKinds(text: String): List<DiffKind> = diffLines(text).map { it.category }
 
 private val headerStarts = listOf("diff ", "index ", "--- ", "+++ ")
 
 private val ruleLine = Regex("^([-*_])(?:[ \\t]*\\1){2,}[ \\t]*$")
 
-fun isRule(line: String): Boolean = ruleLine.matches(line.trim())
+fun isHorizontalBar(line: String): Boolean = ruleLine.matches(line.trim())
 
 private val numbered = Regex("^(\\d+)[.)] ")
 
@@ -160,14 +160,14 @@ fun parseBlocks(src: String, streaming: Boolean = false): List<ReplyBlock> {
             i = if (closed) j + 1 else j
             continue
         }
-        val found = tableAt(lines, i, streaming)
+        val found = gridAt(lines, i, streaming)
         if (found != null) {
             endPara()
             found.table?.let { out += ReplyBlock.Table(it) }
             i = maxOf(found.end, i + 1)
             continue
         }
-        if (isRule(line)) {
+        if (isHorizontalBar(line)) {
             endPara(); out += ReplyBlock.Rule; i++; continue
         }
         if (start.startsWith("#")) {

@@ -98,7 +98,7 @@ class DiffTest {
     fun `lines keep their places in the text`() {
         val text = "@@ a\r\n+b\r-c\n d"
         assertEquals(
-            listOf(DiffLine(0, 4, Header), DiffLine(6, 8, Addition), DiffLine(9, 11, Removal), DiffLine(12, 14, Context)),
+            listOf(PatchLine(0, 4, Header), PatchLine(6, 8, Addition), PatchLine(9, 11, Removal), PatchLine(12, 14, Context)),
             diffLines(text),
         )
     }
