@@ -41,14 +41,14 @@ import com.prudnikweb.hypernova.data.AvailableReply
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.data.Confirm
+import com.prudnikweb.hypernova.data.AreYouSure
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.LoadingLine
@@ -89,14 +89,14 @@ import androidx.compose.ui.res.stringResource
 // ─── The contract's shared pieces ───────────────────────────────────────────
 
 /** Asks before someone else's code goes on [server]; its yes calls [go]. ([what] and [toast] aren't used.) */
-internal fun codeCheck(context: Context, confirm: (Confirm) -> Unit, toast: (String) -> Unit, server: String, what: String, body: String, go: () -> Unit) {
+internal fun codeCheck(context: Context, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit, server: String, what: String, body: String, go: () -> Unit) {
     confirm(
-        Confirm(
-            title = context.getString(R.string.pl_run_title, server),
-            body = body,
-            action = context.getString(R.string.pl_run_action),
-            danger = true,
-            onConfirm = go,
+        AreYouSure(
+            heading = context.getString(R.string.pl_run_title, server),
+            mainText = body,
+            intent = context.getString(R.string.pl_run_action),
+            risky = true,
+            onYes = go,
         ),
     )
 }
@@ -153,13 +153,13 @@ internal fun FolderSheet(folders: List<McpFolder>, chosen: String, onDismiss: ()
 
 /** The installed plugins and the marketplaces they come from. */
 @Composable
-fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: String, scope: String, folder: String?, enabled: Boolean) -> Unit, onBrowse: (folder: String?) -> Unit) {
+fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: String, scope: String, folder: String?, enabled: Boolean) -> Unit, onBrowse: (folder: String?) -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
-    val server = hub.mac.name
+    val server = hub.computer.name
 
     var folder by remember { mutableStateOf(Mcp.HOME) }
     var picking by remember { mutableStateOf(false) }
@@ -208,11 +208,11 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
 
     fun removeMarket(name: String) {
         confirm(
-            Confirm(
+            AreYouSure(
                 context.getString(R.string.pl_market_remove_title, name),
                 context.getString(R.string.pl_market_remove_body),
                 context.getString(R.string.pl_market_remove),
-                danger = true,
+                risky = true,
             ) { work { hub.marketplaceRemove(agent, name, sent) } },
         )
     }
@@ -395,7 +395,7 @@ private fun PlgBuiltinLine(p: PluginRow, onClick: () -> Unit) {
  * with its options' values, read from [folder]. No buttons: the only tap is a failed read's retry.
  */
 @Composable
-private fun PlgBuiltinSheet(hub: Hub, agent: String, p: PluginRow, folder: String?, onClose: () -> Unit) {
+private fun PlgBuiltinSheet(hub: Station, agent: String, p: PluginRow, folder: String?, onClose: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<Result<PluginDetail>?>(null) }
     LaunchedEffect(hub, agent, p.id, folder, attempt) {
@@ -454,13 +454,13 @@ private fun PlgMarketLine(m: Marketplace, onUpdate: () -> Unit, onRemove: () -> 
 
 /** One installed plugin's page: turn it on or off, update, uninstall, what it brings and its options. */
 @Composable
-fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder: String?, enabled: Boolean, onBack: () -> Unit) {
+fun PluginScreen(hub: Station, agent: String, id: String, scopeWord: String, folder: String?, enabled: Boolean, onBack: () -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
-    val server = hub.mac.name
+    val server = hub.computer.name
 
     var on by remember { mutableStateOf(enabled) }
     var busy by remember { mutableStateOf(false) }
@@ -529,11 +529,11 @@ fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder:
                     stringResource(R.string.pl_uninstall),
                     {
                         confirm(
-                            Confirm(
+                            AreYouSure(
                                 context.getString(R.string.pl_uninstall_title, plgPlainName(id)),
                                 context.getString(R.string.pl_uninstall_body),
                                 context.getString(R.string.pl_uninstall),
-                                danger = true,
+                                risky = true,
                             ) { work({ hub.pluginUninstall(agent, id, scopeWord, folder) }) { onBack() } },
                         )
                     },
@@ -658,13 +658,13 @@ private class PlgAsked(var query: String? = null)
 
 /** Finding plugins to install, and installing one. */
 @Composable
-fun PluginBrowseScreen(hub: Hub, agent: String, folder: String?, onBack: () -> Unit) {
+fun PluginBrowseScreen(hub: Station, agent: String, folder: String?, onBack: () -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
-    val server = hub.mac.name
+    val server = hub.computer.name
 
     var query by remember { mutableStateOf("") }
     var target by remember { mutableStateOf(Mcp.USER) }
@@ -780,9 +780,9 @@ private fun PlgAvailableCard(p: AvailablePlugin, onClick: () -> Unit) {
 
 /** A screen frame: the kit's look, the app's bar with the server's name under the title, and a list of [items]; [after] draws over it (sheets). */
 @Composable
-private fun PlgFrame(hub: Hub, sourceKey: String, title: String, onBack: () -> Unit, after: @Composable () -> Unit = {}, items: LazyListScope.() -> Unit) {
+private fun PlgFrame(hub: Station, sourceKey: String, title: String, onBack: () -> Unit, after: @Composable () -> Unit = {}, items: LazyListScope.() -> Unit) {
     KitScreen {
-        ScreenScaffold(sourceKey = sourceKey, title = title, onBack = onBack, subtitle = hub.mac.name) { top, source ->
+        ScreenScaffold(sourceKey = sourceKey, title = title, onBack = onBack, subtitle = hub.computer.name) { top, source ->
             LazyColumn(
                 Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top, bottom = screenBottom() + 24.dp),
