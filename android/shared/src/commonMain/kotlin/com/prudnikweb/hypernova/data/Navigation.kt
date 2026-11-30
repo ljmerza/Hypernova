@@ -166,7 +166,7 @@ class Navigator {
         return true
     }
 
-    fun replaceTop(r: Screen) {
+    fun swapTop(r: Screen) {
         if (screens.size <= 1) open(r) else if (screens[screens.lastIndex] != r) screens[screens.lastIndex] = r
     }
 

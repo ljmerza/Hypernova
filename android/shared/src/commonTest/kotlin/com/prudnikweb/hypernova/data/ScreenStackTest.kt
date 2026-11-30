@@ -137,16 +137,16 @@ class ScreenStackNavTest {
 
     @Test fun replaceTopWithOneEntryPushes() {
         val n = Navigator()
-        n.replaceTop(Screen.Backends)
+        n.swapTop(Screen.Backends)
         assertEquals(listOf(Screen.Front, Screen.Backends), n.screens.toList())
         val m = Navigator()
-        m.replaceTop(Screen.Front)
+        m.swapTop(Screen.Front)
         assertEquals(listOf<Screen>(Screen.Front), m.screens.toList())
     }
 
     @Test fun replaceTopWithSeveral() {
         val n = nav(Screen.Backends, Screen.BackendEdit(null, "g"))
-        n.replaceTop(Screen.BackendEdit("p1", "g"))
+        n.swapTop(Screen.BackendEdit("p1", "g"))
         assertEquals(listOf(Screen.Front, Screen.Backends, Screen.BackendEdit("p1", "g")), n.screens.toList())
     }
 
