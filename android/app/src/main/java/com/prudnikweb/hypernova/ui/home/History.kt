@@ -28,15 +28,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.ZoneId
-import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Heading
-import com.prudnikweb.hypernova.data.HistorySearch
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.PastSearch
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
 import androidx.compose.ui.platform.LocalConfiguration
 import com.prudnikweb.hypernova.ui.components.LocalHaze
 import com.prudnikweb.hypernova.R
@@ -58,9 +58,9 @@ import androidx.compose.ui.res.stringResource
 
 /** One server's History: [hub]'s ended sessions under the days they ended on; a tap opens one through [onOpen]. */
 @Composable
-internal fun HistoryTab(hub: Hub, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
-    val sources = listOf(PastSource(id = "", name = "", state = hub.link.state, hub = hub))
-    PastList(sources, tagged = false, top = top, bottom = bottom, now = now) { item -> onOpen(item.session.id) }
+internal fun HistoryTab(hub: Station, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
+    val sources = listOf(PastSource(id = "", name = "", state = hub.reach.condition, hub = hub))
+    PastList(sources, tagged = false, top = top, bottom = bottom, now = now) { item -> onOpen(item.session.ref) }
 }
 
 /** "All servers": every paired server's ended sessions in one list by time, each row naming its server. */
@@ -68,7 +68,7 @@ internal fun HistoryTab(hub: Hub, top: Dp, bottom: Dp, now: Long, onOpen: (Strin
 internal fun AllHistoryTab(everywhere: Everywhere, top: Dp, bottom: Dp, now: Long) {
     val sources = everywhere.servers.map { (status, hub) -> PastSource(status.id, status.name, status.state, hub) }
     PastList(sources, tagged = true, top = top, bottom = bottom, now = now) { item ->
-        everywhere.onOpen(item.server ?: "", item.session.id)
+        everywhere.onOpen(item.server ?: "", item.session.ref)
     }
 }
 
@@ -83,17 +83,17 @@ internal fun HitSnippet(hit: TextHit, maxLines: Int = 3) {
 
 /** A server the list draws from: its id and name (both empty in a list of one), its link and its hub. */
 @Immutable
-private class PastSource(val id: String, val name: String, val state: LinkState, val hub: Hub)
+private class PastSource(val id: String, val name: String, val state: ReachState, val hub: Station)
 
 /** What goes under the search and projects: a day's heading, or a row. */
-private sealed class PastEntry {
+private sealed class PastLine {
     abstract val key: String
 
-    class Day(val day: LocalDate, val label: String) : PastEntry() {
+    class Day(val day: LocalDate, val label: String) : PastLine() {
         override val key: String get() = "day:$day"
     }
 
-    class Row(val item: HistoryItem<Hub>, val linked: Boolean) : PastEntry() {
+    class Row(val item: HistoryItem<Station>, val linked: Boolean) : PastLine() {
         override val key: String get() = "row:" + item.key
     }
 }
@@ -108,7 +108,7 @@ private val PastGap = 8.dp
 private val PastDayGap = 8.dp
 
 @Composable
-private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom: Dp, now: Long, open: (HistoryItem<Hub>) -> Unit) {
+private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom: Dp, now: Long, open: (HistoryItem<Station>) -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -118,32 +118,32 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
     val partial = found.any { it.hits?.partial == true }
 
     // The parts change only when a server, its link, its sessions or its hits do.
-    val inputs = sources.mapIndexed { i, s -> listOf(s.id, s.name, s.state, s.hub, s.hub.sessions, found[i].hits) }
+    val inputs = sources.mapIndexed { i, s -> listOf(s.id, s.name, s.state, s.hub, s.hub.chats, found[i].hits) }
     val parts = remember(inputs) {
-        sources.mapIndexed { i, s -> ServerPart(s.id, s.name, s.state, s.hub, s.hub.sessions, found[i].hits) }
+        sources.mapIndexed { i, s -> ServerPart(s.id, s.name, s.state, s.hub, s.hub.chats, found[i].hits) }
     }
     val ended = remember(parts) { AllHistory.endedCount(parts) }
     val projects = remember(parts) { AllHistory.projects(parts) }
     val project = chosen?.takeIf { it in projects }
     val rows = remember(parts, words, project, tagged) { AllHistory.rows(parts, words, project, tagged) }
     val offline = remember(parts, tagged) { if (tagged) AllHistory.offline(parts) else emptyList() }
-    val linked = remember(parts) { parts.associate { it.id to (it.state == LinkState.Connected) } }
+    val linked = remember(parts) { parts.associate { it.id to (it.state == ReachState.Open) } }
 
     val zone = remember { ZoneId.systemDefault() }
-    val today = HistorySearch.day(now, zone)
+    val today = PastSearch.dateOf(now, zone)
     val todayWords = stringResource(R.string.history_today)
     val yesterdayWords = stringResource(R.string.history_yesterday)
     val locale = LocalConfiguration.current.locales[0]
     val entries = remember(rows, linked, today, todayWords, yesterdayWords, locale) {
-        val out = ArrayList<PastEntry>(rows.size + 8)
+        val out = ArrayList<PastLine>(rows.size + 8)
         var last: LocalDate? = null
         for (item in rows) {
-            val day = HistorySearch.day(item.session.updatedAt, zone)
+            val day = PastSearch.dateOf(item.session.touchedTime, zone)
             if (day != last) {
-                out += PastEntry.Day(day, HistorySearch.label(day, today, todayWords, yesterdayWords, locale))
+                out += PastLine.Day(day, PastSearch.dayCaption(day, today, todayWords, yesterdayWords, locale))
                 last = day
             }
-            out += PastEntry.Row(item, linked[item.server ?: ""] == true)
+            out += PastLine.Row(item, linked[item.server ?: ""] == true)
         }
         out
     }
@@ -183,8 +183,8 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
         if (none != null) item(key = "none") { EmptyState(none.first, sides, glyph = none.second) }
         for (entry in entries) item(key = entry.key) {
             when (entry) {
-                is PastEntry.Day -> Heading(entry.label, sides.animateItem().padding(top = PastDayGap))
-                is PastEntry.Row -> PastRow(entry, now, sides.animateItem(), open)
+                is PastLine.Day -> Heading(entry.label, sides.animateItem().padding(top = PastDayGap))
+                is PastLine.Row -> PastRow(entry, now, sides.animateItem(), open)
             }
         }
     }
@@ -192,7 +192,7 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
 
 /** A row: Home's card for the session, faint when its server isn't linked, with History's menu when it may be offered. */
 @Composable
-private fun PastRow(entry: PastEntry.Row, now: Long, modifier: Modifier, open: (HistoryItem<Hub>) -> Unit) {
+private fun PastRow(entry: PastLine.Row, now: Long, modifier: Modifier, open: (HistoryItem<Station>) -> Unit) {
     val item = entry.item
     val s = item.session
     val menu: (@Composable (() -> Unit) -> Unit)? =
@@ -200,7 +200,7 @@ private fun PastRow(entry: PastEntry.Row, now: Long, modifier: Modifier, open: (
     SessionCard(
         s, now = now, scramble = false, onClick = { open(item) },
         modifier = if (item.offline) modifier.alpha(OFFLINE_ALPHA) else modifier,
-        codex = s.codex && AgentLead.both(item.hub.claude, item.hub.codex),
+        codex = s.codex && EngineLead.twoEngines(item.hub.claude, item.hub.codex),
         menu = menu, hit = item.hit, server = item.name, offline = item.offline,
     )
 }
