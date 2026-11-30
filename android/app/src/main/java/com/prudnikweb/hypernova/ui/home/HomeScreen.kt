@@ -290,8 +290,8 @@ fun HomeScreen(
     val gone = CalloutStore.gone
     val troubled = remember(hub.backends, hub.chats, gone) {
         troubledProviders(hub.backends, hub.chats).filter { t ->
-            val st = t.provider.status ?: return@filter true
-            CalloutStore.show("provider:" + t.provider.id, providerAttention(st)) != Callout.Display.Blank
+            val st = t.provider.standing ?: return@filter true
+            CalloutStore.show("provider:" + t.provider.ref, providerAttention(st)) != Callout.Display.Blank
         }
     }
     // Read afresh on every composition, whatever caused it; never kept from an earlier one.
@@ -307,7 +307,7 @@ fun HomeScreen(
     val tipsShown = tipsNoteShown()
     val orphaned = hub.strayPrompts()
     val browsePath = if (project == null) null else
-        hub.workspaces.firstOrNull { it.name == project }?.path ?: ofProjectOne.firstOrNull { it.workFolder != null }?.workFolder
+        hub.workspaces.firstOrNull { it.name == project }?.location ?: ofProjectOne.firstOrNull { it.workFolder != null }?.workFolder
 
     // ── Opening and New session ──
     val opening: (HomeCard<Station>) -> Unit = { c ->
@@ -431,7 +431,7 @@ fun HomeScreen(
                     if (!typed) for (w in orphaned) item(key = "gone:" + w.pendingId) {
                         GonePromptCard(hub, w, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
-                    if (!typed) for (t in troubled) item(key = "provider:" + t.provider.id) {
+                    if (!typed) for (t in troubled) item(key = "provider:" + t.provider.ref) {
                         ProviderCard(t, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (outdated.isNotEmpty() && !typed) item(key = OUTDATED_CARD) {
