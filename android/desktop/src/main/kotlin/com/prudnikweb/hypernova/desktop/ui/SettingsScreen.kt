@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.ui.settings.ClaudeCodeSection
-import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DebugLogger
 import com.prudnikweb.hypernova.data.DebugSendFlow
@@ -64,7 +64,7 @@ import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.KeyPlace
 import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
@@ -80,7 +80,7 @@ import java.util.Date
 /** The desktop's Settings screen. */
 @Composable
 fun SettingsScreen(shell: Shell) {
-    val hub = Core.live
+    val hub = Kernel.running
     var form by remember { mutableStateOf<String?>(null) }
     val open = form
     if (open != null && hub != null) {
@@ -95,7 +95,7 @@ fun SettingsScreen(shell: Shell) {
             SettingsHeader(shell)
             SettingsGap(16.dp)
             AlertsSection()
-            val platform = Core.platform
+            val platform = Kernel.platform
             if (platform is DesktopPlatform) {
                 SettingsGap(16.dp)
                 KeySection(platform)
@@ -165,7 +165,7 @@ private fun SettingsHeader(shell: Shell) {
 @Composable
 private fun AlertsSection() {
     SettingsSection(Ui.desk_alerts_title.text()) {
-        Small(if (Core.notifier.canPost()) Ui.desk_alerts_tray.text() else Ui.desk_alerts_no_tray.text())
+        Small(if (Kernel.alerts.mayAlert()) Ui.desk_alerts_tray.text() else Ui.desk_alerts_no_tray.text())
         SettingsGap(8.dp)
         Small(Ui.desk_alerts_only_open.text(), HN.inkMuted)
     }
@@ -297,7 +297,7 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (Core.servers.isNotEmpty()) {
+            if (Kernel.servers.isNotEmpty()) {
                 SmallPill(
                     Ui.debuglog_send.text(),
                     onClick = { flow.send() },
@@ -422,9 +422,9 @@ private fun EnterKeySection() {
 // ─── Permission rules ───────────────────────────────────────────────────────
 
 @Composable
-private fun RulesSection(shell: Shell, hub: Hub) {
+private fun RulesSection(shell: Shell, hub: Station) {
     SettingsSection(Ui.as_rules.text()) {
-        Small(Ui.desk_rules_row.format(hub.mac.name))
+        Small(Ui.desk_rules_row.format(hub.computer.name))
         SettingsGap(10.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallPill(Ui.desk_rules_for_claude.text(), kind = PillKind.Outline, onClick = { shell.rulesAgent = AgentSettingsReply.CLAUDE })
