@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // "Rewind to here" (docs/PROTOCOL.md, "Rewind"). The piece is in rewind/; this file hands it the
 // daemon's parts. `stops`, when given, stands in for the three ways of stopping a session (tests).
 import { agentJobOf, ensureParsed, getSession, isLiveTerminal, replaceSession, resolveSession, transcriptPathFor, upsertSession, view, type Session } from './hub.ts'

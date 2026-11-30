@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!-- The "Console" look, repeated here: a launcher can't read the app's own tokens. -->
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The page's darkest colour; the card is it at about 92% (0xEB), so a photo behind doesn't show through. -->

@@ -134,7 +134,7 @@ const val LIST_TAG = "session-list"
 
 /**
  * The sessions on one server, with its link's state at the top. The list on the left, the chosen session on the right,
- * or in a narrow window one of them at a time. docs/DECISIONS.md, "The desktop client's two panes".
+ * or in a narrow window one of them at a time.
  */
 @Composable
 fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {

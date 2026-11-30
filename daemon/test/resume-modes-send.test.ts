@@ -1,5 +1,5 @@
-// Every way the server brings a Claude Code session back names its mode, as Resume from History does
-// (docs/DECISIONS.md, "The turn clock and modes when a session comes back"): the mode the session had,
+// Every way the server brings a Claude Code session back names its mode, as Resume from History does:
+// the mode the session had,
 // else `default`. Bypass, no mode, an empty one or an unknown word come back as `default`. Claude Code
 // 2.1.326 starts a session named no mode in auto, so none is ever left to it. Here: the sending piece
 // (http/send.ts) through its stand-in host, for a message to an ended session, Restart, a move to another

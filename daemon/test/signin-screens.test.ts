@@ -1,8 +1,7 @@
 // The real `claude auth login` screens (Claude Code 2.1.322, in the daemon's 500-column holder; recorded by
 // signin-e2e.test.ts with HN_SIGNIN_DUMP, each sign-in's state and challenge replaced by made-up characters
 // of the same length), read as the account code reads them. Claude Code puts the terminal in raw mode at
-// its prompt, so a code typed there never shows and its answer lands on the prompt's own line
-// (docs/DECISIONS.md, "Signing in from the phone reads Claude Code's answer on its prompt line").
+// its prompt, so a code typed there never shows and its answer lands on the prompt's own line.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -51,8 +50,8 @@ test('"Invalid code" on the prompt line is no answer: the prompt waits for anoth
   assert.equal(afterCode(screen('auth-login-subscription.txt')), null)
 })
 
-// Claude Code 2.1.326's screens (docs/DECISIONS.md, "Claude Code 2.1.326: sign-in's wrong code and the
-// terminal's rewind"): its prompt echoes, a line it turns away gets a sentence and the prompt again, a code it
+// Claude Code 2.1.326's screens: its prompt echoes, a line it turns away gets a sentence and the prompt again,
+// a code it
 // takes gets "Signing in…", and a refused one "Couldn't log in: …" where 2.1.325 wrote "Login failed: …".
 // auth-login-326-incomplete.txt was recorded by signin-e2e.test.ts (HN_SIGNIN_DUMP); auth-login-326-refused.txt
 // through the phone's route with a made-up code, in a sandbox with no network where a local stand-in for the

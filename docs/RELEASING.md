@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Releasing
 
 This page explains how a Hypernova release is made. A release takes in the client (the Android APK
@@ -141,7 +140,7 @@ Then it's removed, and nothing may be left. The screenshots are in the run's art
 To try it on Linux here: in a throwaway `ubuntu:24.04` with `sudo`, `CI=true`, node on the path, `npm ci --ignore-scripts`
 in `daemon/`, and `xvfb xdotool imagemagick openssl`, plus `dbus gnome-keyring` (and `libsecret-tools` for `--tarball`) with `--keychain`. Build with `-PdesktopVersion=` the `--version` it's given. `--tarball` needs no `CI`, as it installs nothing, unless it's given `--keychain`.
 
-**The one line** (`scripts/get-client.sh`; docs/INSTALL.md, "The desktop client"; docs/DECISIONS.md, "The client in one line"). `pages.yml` serves it at `https://ljmerza.github.io/Hypernova/get-client.sh`, and `get.sh` a second time as `get-server.sh`, so it's live when it reaches `main`, whatever the release. It reads the release's list of files and its `SHA256SUMS`, so all it needs of this workflow is the files' names.
+**The one line** (`scripts/get-client.sh`; docs/INSTALL.md, "The desktop client"). `pages.yml` serves it at `https://ljmerza.github.io/Hypernova/get-client.sh`, and `get.sh` a second time as `get-server.sh`, so it's live when it reaches `main`, whatever the release. It reads the release's list of files and its `SHA256SUMS`, so all it needs of this workflow is the files' names.
 
 `client-packages.yml` proves it on the package just built, **after** that package is attached, so a fault in the script turns the run red and costs no file. `scripts/test-client-package.sh --get-client` has `get-client.sh` do the install, then runs the same checks as above (no `--keychain`, no pictures). It can't download a release that isn't out, so it uses `HYPERNOVA_CLIENT_DIR`, a test-only variable taking the files and a `SHA256SUMS` from a folder. A wrong checksum first, which must install nothing. On a Mac: refused while the app is open, and a file fetched with the runner's real `curl` has to have no quarantine flag. On Windows a step shows what it says on Git Bash, and that's all it does there. The job `get-client-script` runs `scripts/test-get-client.sh`, its decisions with stand-ins, under Ubuntu's bash, a Mac's own and bash 3.2 in Docker.
 
@@ -160,9 +159,9 @@ Anything after the numbers (a tag by hand, `v0.30.0-rc1`) stays in the file's na
 **Windows upgrades** come from one fixed `upgradeUuid`. Never change it, a rename included: every install would stay beside the new one.
 
 **Icons.** `android/desktop/icons/`: `.icns` and `.ico` are checked in, made by `make-icons.py` (Pillow) from the 512 px
-`hypernova-client.png`, a stopgap crop (LATER L120). Run it again when that picture changes.
+`hypernova-client.png`, a stopgap crop. Run it again when that picture changes.
 
-**The licences.** `:desktop:clientLegal` puts `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.md`, the fonts' licences and
+**The licences.** `:desktop:clientLegal` puts `THIRD-PARTY-NOTICES.md`, the Apache License 2.0 text, the fonts' licences and
 `packaging/legal/LICENSES-skia-bundled.txt` in every package's `resources/legal` folder, beside the app's jars
 (`/opt/hypernova-client/lib/app/resources/legal` on Linux, `Contents/app/resources/legal` on a Mac, `app\resources\legal` on Windows). The Java carries its own in `legal`
 under its runtime. The other libraries' are inside their jars. What Skiko's native library holds was read from the strings
@@ -174,10 +173,10 @@ Compose signs a Mac's native code ad hoc, with no identity, and not for Gatekeep
 - **Mac:** a paid Apple Developer Program membership and a **Developer ID Application** certificate (not Installer, as the `.pkg`'s);
   secrets for it as a base64 `.p12`, its password, and an Apple ID's app-specific password with the team's ID, or an App Store Connect API key; on the runner, a
   temporary keychain holding the certificate; and Compose's own `macOS { signing { sign.set(true); identity.set("…") } notarization { … } }`, then `:desktop:notarizeDmg`.
-  The app may then need entitlements of its own, for a Java runtime under the hardened runtime: not tried. LATER L119.
+  The app may then need entitlements of its own, for a Java runtime under the hardened runtime: not tried.
 - **Windows:** a code-signing certificate (from a certificate authority, or Azure's Trusted Signing), and `signtool sign` on the
   launcher before the `.msi` is made and on the `.msi` after. jpackage has no option for it, so that launcher means
-  building from `createDistributable` with a step between. SmartScreen's warning goes with reputation, which a new certificate has to earn. LATER L119.
+  building from `createDistributable` with a step between. SmartScreen's warning goes with reputation, which a new certificate has to earn.
 
 **What's proven, and how.** Nobody here has a Mac or a Windows PC, and on them it has run nowhere yet:
 
@@ -369,13 +368,12 @@ scripts/test-install-macos.sh --docker   # the Mac's scripts under bash 3.2, wit
 scripts/test-macos-smoke.sh --tarball …  # on a Mac runner only: the real LaunchAgent. Not on a Mac you use
 ```
 
-Every file carries the licence, `NOTICE` and `THIRD-PARTY-NOTICES.md` inside it. In each server
-package they sit in the top folder; in the APK, in `assets/legal/` (a copy there of the root files
-and of the licences in `third_party/`: update both together when a dependency changes); in each
-desktop package, in `resources/legal`. The server packages also carry `CHANGES.md`. Before a
-release, `scripts/license-notices.sh --check` tells you whether those copies match and whether every
-modified file of the original says so (CI's `license-notices` workflow runs it; docs/DECISIONS.md,
-"The Apache licence's notices").
+Every file carries `THIRD-PARTY-NOTICES.md` and the third-party licences inside it. In each server
+package they sit in the top folder; in the APK, in `assets/legal/` (a copy there of
+`THIRD-PARTY-NOTICES.md` and of the licences in `third_party/`: update both together when a
+dependency changes); in each desktop package, in `resources/legal`. Before a release,
+`scripts/third-party-licences.sh --check` tells you whether those copies match and whether every
+third-party file in the APK's assets has its licence (CI's `third-party-licences` workflow runs it).
 
 Rules that keep a release clean: never attach a debug APK; never use a tag twice; never commit
 `dist/` or a release key.

@@ -102,7 +102,6 @@ BREACHES = [
     ("allowlist: a kit count that's come down", "allowlist", {f"{SHAREDUI}/settings/JsonFoldRows.kt": None}),
     ("allowlist: a margin exception no longer needed", "allowlist", {f"{SHAREDUI}/session/StatusBar.kt": None}),
     ("allowlist: the breach is gone, and the entry isn't", "allowlist", {f"{DESK}/SessionsScreen.kt": None}),
-    ("allowlist: its row in LATER is gone", "allowlist", {"docs/LATER.md": None}),
 ]
 
 # What only looks like a breach. Each is added on its own and must pass.
@@ -148,7 +147,7 @@ def copy_of_the_tree(to: Path) -> None:
             target = to / f.relative_to(REPO)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, target)
-    for rel in ("android/app/classpath-debug.txt", "android/app/classpath-release.txt", ".gitignore", "docs/LATER.md"):
+    for rel in ("android/app/classpath-debug.txt", "android/app/classpath-release.txt", ".gitignore"):
         target = to / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, target)

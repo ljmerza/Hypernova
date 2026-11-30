@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Agents and workflows a session's main agent starts, its background commands, and one agent's transcript for a phone
 // (docs/PROTOCOL.md, "Agents and workflows" and "Background commands"), under the names the rest of the daemon uses. The
 // pieces in agents/ were written from descriptions and are kept as they came; this file only hands them what they need.

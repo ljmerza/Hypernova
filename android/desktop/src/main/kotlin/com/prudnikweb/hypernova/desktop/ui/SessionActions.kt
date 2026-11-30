@@ -69,7 +69,7 @@ const val ACTIONS_TAG = "session-actions"
 /**
  * The phone's session menu (ui/home/SessionMenu.kt) as buttons in the pane: Rename, Stop and Remove from list, as
  * [MenuOffer] has them, in its words. Remove asks first and says what it closes; Stop goes at once, as on the phone.
- * The server's words come back when it can't. docs/DECISIONS.md, "The desktop client's Remove from list and Rename".
+ * The server's words come back when it can't.
  * An ended session has Resume first: it starts again with nothing sent ("Resume from History, idle").
  */
 @OptIn(ExperimentalLayoutApi::class)

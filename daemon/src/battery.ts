@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The Mac's own battery, for the phone (docs/PROTOCOL.md, "Battery"), under the names its callers use.
 // Reading pmset and ioreg, steadying the estimate and telling clients is machine/battery.ts, written from
 // a description and kept as it came; this file gives it the daemon's broadcast and log.

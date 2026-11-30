@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Other model providers (OpenRouter, a gateway): reading their parts of the server's messages, and saying
 // their trouble and balance in words, with the notices they raise (SPEC.md, section 3).
 package com.prudnikweb.hypernova.data

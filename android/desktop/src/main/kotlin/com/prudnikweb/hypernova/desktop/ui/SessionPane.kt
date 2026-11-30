@@ -141,7 +141,7 @@ private fun BackPill(onBack: () -> Unit) {
 
 /**
  * What it is and what it asks, always in view, then the chat, then the box. The facts and what can be done to it are at the start of the chat, where
- * they don't take room from it: a short conversation has them on screen, and a long one is a scroll up. docs/DECISIONS.md, "The chat on the desktop".
+ * they don't take room from it: a short conversation has them on screen, and a long one is a scroll up.
  * What has ended is the same: opening it only reads it, and only writing in it resumes it, which the box and the note say.
  */
 @Composable

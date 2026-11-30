@@ -28,7 +28,7 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
-// Why it asked (IDEAS PA7; docs/DECISIONS.md, "Why it asked"): one line, the rule in mono, on the
+// Why it asked (IDEAS PA7): one line, the rule in mono, on the
 // Always sheet and in the session sheet's Permissions tab. Never on the chat's approval card nor
 // on Home (the owner: nothing more on the chat screen).
 

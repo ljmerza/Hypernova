@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Carrying on after a limit or a lost login (docs/PROTOCOL.md, "Auto-continue", "After signing in
 // again"), under the names the rest of the daemon uses. The tracker, Claude Code's switch and
 // delivery are in resume/, written from a description and kept as they came; this file only

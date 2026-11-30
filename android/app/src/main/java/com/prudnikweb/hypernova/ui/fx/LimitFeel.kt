@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 /**
  * When the phone thuds for a 5-hour limit: only for one hit as you watch. It came with the sky, which
- * drew the limit (docs/DECISIONS.md, "The sky is gone"); the owner's phone still felt it after the sky
+ * drew the limit; the owner's phone still felt it after the sky
  * was hidden, so it stayed when the sky went. Pure, unit-tested. Keep one per app, in the ViewModel.
  *
  * - A limit found later (a reading over [FRESH_MS] old) isn't felt. Nor under Reduce Motion.

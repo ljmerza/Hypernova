@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Pairing: a pairing and a pairing link, reading links, keeping the pairing on the device, and pairing itself
 // (`POST /api/link-phone`, SPEC.md's `POST /v1/pair`). SPEC.md, "Pairing.kt"; the security rules referred to below are SPEC.md's SECURITY section.
 package com.prudnikweb.hypernova.data

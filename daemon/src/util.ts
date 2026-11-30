@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The server's shared helpers: folders and ports, the everyday log, safe state files, small text and crypto
 // helpers, finding Claude Code and its version, and the time zone. Every export is contract (see SPEC.md).
 import { homedir, hostname } from 'node:os'

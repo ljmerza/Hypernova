@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The testing checklist: saved results and screenshots under <SUPPORT>/qa/, and the page the owner tests with.
 // The HTTP layer (not here) serves the page, checks the key and calls these functions.
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs'

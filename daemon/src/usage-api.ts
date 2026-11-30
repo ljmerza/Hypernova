@@ -1,5 +1,5 @@
 // The plan's usage through the Agent SDK's call for it: the first way the usage probe looks
-// (usage-probe.ts), with the /usage screen as its fallback. docs/DECISIONS.md, "The SDK's usage call".
+// (usage-probe.ts), with the /usage screen as its fallback.
 //
 // The call is marked as liable to change or go, so anything unexpected is a failed look, never a
 // partial reading: no method, a throw, a wrong shape, `rate_limits` null (a 429 with nothing saved).

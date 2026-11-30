@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings › Hidden gestures, the tips page, and Home's note about it (ui/tips; docs/DECISIONS.md, "Hidden gestures, a tips page"). -->
+<!-- Settings › Hidden gestures, the tips page, and Home's note about it (ui/tips). -->
 <resources>
     <string name="tips_title">Hidden gestures</string>
     <string name="tips_row_desc">Long presses, holds and swipes that aren\'t on show</string>

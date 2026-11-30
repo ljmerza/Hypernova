@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The session pop-up's Conversation section (docs/DECISIONS.md, "Rewind and Clear in the session pop-up"): Compact, Rewind… and Clear…, and their pop-ups. -->
+<!-- The session pop-up's Conversation section: Compact, Rewind… and Clear…, and their pop-ups. -->
 <resources>
     <string name="conv_seam">Conversation</string>
     <string name="conv_rewind">Rewind…</string>

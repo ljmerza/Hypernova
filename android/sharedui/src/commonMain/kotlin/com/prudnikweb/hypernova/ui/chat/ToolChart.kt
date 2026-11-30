@@ -58,7 +58,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /*
- * Claude Code's own charts, drawn under the call's tool row (docs/DECISIONS.md, "Claude Code's charts, drawn in the chat").
+ * Claude Code's own charts, drawn under the call's tool row.
  * The numbers are the server's (data/Charts.kt); this draws each of the five forms in Compose, in the Console look: a square
  * box, monospaced figures, the kit's state colours for the series, quiet axes (a faint rule at the top and the bottom, the
  * low and the high written at the side, the first and last labels under it). Labels wrap; none is cut. A screen reader hears

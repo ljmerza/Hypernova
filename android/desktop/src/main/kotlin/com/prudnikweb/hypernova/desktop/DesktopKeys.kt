@@ -37,8 +37,8 @@ sealed interface KeyPlace {
  * Either way this is weaker than a phone, and plainly so. Android's keystore does the signing itself, often in
  * hardware, and the app never holds the key's bytes. Here the bytes are in this process's memory, and any program
  * running as this user can ask a keychain for them while it's unlocked, as it can read the file. What a keychain adds is
- * that the key isn't lying readable on the disk or in a backup of the home folder. docs/DECISIONS.md, "The desktop
- * client's key in the keychain". The key is never sent anywhere, written to the log or put in a settings file.
+ * that the key isn't lying readable on the disk or in a backup of the home folder.
+ * The key is never sent anywhere, written to the log or put in a settings file.
  *
  * **The file wins.** It only exists because the keychain hadn't taken the key (a key from before there was one here, or
  * one made while it was locked), and it goes only once the keychain has given the same key back and that key has

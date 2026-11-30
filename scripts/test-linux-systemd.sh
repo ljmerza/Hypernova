@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # End-to-end test of the Linux install on a fresh Ubuntu 24.04 server with
 # systemd, in a Docker container: the install script, the per-user service
 # with lingering, then a crash, a restart, an update, a reboot and the

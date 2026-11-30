@@ -9,8 +9,8 @@ package com.prudnikweb.hypernova.data
 const val SESSION_NAME_MAX = 80
 
 /**
- * What the menu's Remove from list does to a [Chat], and so what its confirm says (DECISIONS,
- * "Delete takes a session off Home, History brings it back", 2026-11-02). A job and a Codex session on
+ * What the menu's Remove from list does to a [Chat], and so what its confirm says. A job and a Codex
+ * session on
  * Home have it always. Any other session has it once it's at rest (Home's Completed, one a restart cut
  * short too): at work or waiting on the owner it has none. A session already in History has none.
  */
@@ -50,7 +50,7 @@ enum class DeleteKind {
 }
 
 /**
- * What the menu's Restart session does to a [Chat] (DECISIONS, "Restart session", 2026-11-01): a
+ * What the menu's Restart session does to a [Chat]: a
  * new claude on the same conversation, so its MCP servers and settings load afresh. Where something
  * runs that Hypernova can restart; nothing running needs none, its next prompt loads them.
  */

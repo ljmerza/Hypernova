@@ -1,5 +1,5 @@
-// Claude Code's own working words (docs/PROTOCOL.md, "Working words"; docs/DECISIONS.md, "Claude Code's own
-// working words"): the word its spinner shows for the turn, read off a shared terminal's screen; the words seen
+// Claude Code's own working words (docs/PROTOCOL.md, "Working words"): the word its spinner shows for the turn,
+// read off a shared terminal's screen; the words seen
 // there, kept in a small file; and the owner's `spinnerVerbs`, read from Claude Code's settings files.
 //
 // No word list of Claude Code's own is written here: the fallback list is only what this server has seen on its

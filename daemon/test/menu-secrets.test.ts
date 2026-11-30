@@ -1,4 +1,4 @@
-// Terminal menus never carry a secret to the phone (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone"), through the
+// Terminal menus never carry a secret to the phone, through the
 // whole daemon in process: a shared terminal whose stand-in program draws a screen, the menu watch, the hub, the phone's REST and
 // websocket, the daemon's log and the debug log. No Claude Code: the screens are 2.1.327's own recordings (fixtures/mcp-screens) and
 // a permission dialog drawn as Claude Code draws one, so this runs on CI too. menu-secrets-e2e.test.ts does the same with the real one.

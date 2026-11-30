@@ -1,4 +1,3 @@
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # Hypernova in a container: the server, with Claude Code, on Ubuntu 24.04.
 #
 # Build it from the top of a checkout of the repository, then run it:

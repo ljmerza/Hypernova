@@ -31,7 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /*
- * Resume with nothing sent (owner, 2026-11-16; docs/DECISIONS.md, "Resume from History, idle"): the key on an ended
+ * Resume with nothing sent (owner, 2026-11-16): the key on an ended
  * session's screen, History's long-press menu (ui/home/HistoryMenu.kt) and the desktop's session pane all start it through
  * one [ReopenRun], so each shows it busy while the server starts it and says the server's own words when it refuses.
  */

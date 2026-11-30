@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Platforms
 
 How one codebase serves the phone and the desktop: the modules they share, the drawing they share,
@@ -9,7 +8,7 @@ original project's and was removed on 2026-11-15; git history has it.
 ## The shared module (step 1 of the desktop plan, done 2026-11-01)
 
 The owner chose a desktop app that connects, lists sessions and approves, on Android's Kotlin and for
-Android and the desktop JVM only (docs/DECISIONS.md, "A shared Android and desktop module"). Step 1 moved
+Android and the desktop JVM only. Step 1 moved
 the data layer into a Gradle module of its own, with the phone app's behaviour unchanged.
 
 **Layout**, all under `android/` (the Gradle root, so CI's `android/**` paths and the release need nothing new):
@@ -42,7 +41,7 @@ Step 2 is below, "The desktop app". `StationViewModel` is still Android's. The d
 
 ## The shared drawing (2026-11-03)
 
-`android/sharedui`: Atlas and the chat, drawn once for the phone and the desktop (docs/DECISIONS.md, "The chat on the desktop"). It has only `commonMain`, so nothing in it can name `android.*`, `R` or `java.awt`, and it depends on `:shared` for the data.
+`android/sharedui`: Atlas and the chat, drawn once for the phone and the desktop. It has only `commonMain`, so nothing in it can name `android.*`, `R` or `java.awt`, and it depends on `:shared` for the data.
 
 | Package | What |
 |---|---|
@@ -53,7 +52,7 @@ Step 2 is below, "The desktop app". `StationViewModel` is still Android's. The d
 | `ui.chat` | `Transcript.kt` (the rows that aren't messages, and the approval card), `ChatRender.kt` (the messages' look and calls), `QuestionSteps.kt`, `ToolRuns.kt`, `ToolRunRow.kt`, `AskStack.kt`, `ChatTimeLabel.kt`, `ChatFollow.kt` (following the tail, Earlier messages) |
 | `ui.settings` | `AgentRulesParts.kt` (an agent's permission rules, as items for a shell's own list, asking through `RulesHost`) |
 | `ui.activity`, `ui.later` | The activity report and the send-later controls, written from a description and kept as they came (only `package` and `import` lines changed), with the data parts in `data.activity` and `data.later`. Each app gives them a place: `ui/settings/StatisticsScreen.kt` (the phone), `desktop/.../ui/ActivityPane.kt`; the sheets and rows round them are `ui/later/LaterHost.kt`, shared. `data.later` and `data.activity`'s `State.kt` are in `sharedui`, as they use more of Compose's runtime than `:shared` allows |
-| `ui.nav` | `BottomNav.kt`: the bottom navigation, written from a description and kept as it came (only `package` and `import` lines changed). No longer used since the Console look's tabs (2026-11-10, LATER L152) |
+| `ui.nav` | `BottomNav.kt`: the bottom navigation, written from a description and kept as it came (only `package` and `import` lines changed). No longer used since the Console look's tabs (2026-11-10) |
 | `ui.console` | The Console look's pieces (`ConsoleLook.kt`, `ConsoleWords.kt`, `ConsoleBoxes.kt`, `ConsoleBars.kt`, `ConsoleRows.kt`): the tag, the state and title lines, keys and values, the card, the answers, the bar and its keys, the tabs, the status band, the message box's frame, a list's row, choices, a switch's and a tick's marks, a text box's frame, a note, an empty state, a fact and a section (`ConsoleParts.kt`, CHANGE-10), written from a description and kept as they came (only `package` lines changed; tests in `:desktop`). A kit like `ui.components`, knowing nothing of the app, so the kit below may draw with it (`sharedui-layers`). Everything they draw in comes through a `ConsoleLook`: `atlasConsoleLook()` in `ui/theme/ConsoleAtlas.kt` fills it from Atlas's tokens, and `popupConsoleLook()` beside it is a pop-up's, provided as `LocalConsole` by the pop-ups' window so the kit's parts inside draw in the Console look (`HText`, `Pill`, `Seam`, `GlassCard`, `Segmented`, the rows and fields). Home (`app/.../ui/home/HomeScreen.kt`, `TabBar.kt`), the chat's frame (`app/.../ui/session/SessionScreen.kt`, `sharedui`'s `ui/session/StatusBand.kt`) and every pop-up use them; the desktop's pop-ups are the shared ones, its panes don't yet (docs/DESIGN.md, "The Console look") |
 | `ui.usage` | `UsagePanel.kt`, `Model.kt`, `Logic.kt`: Home's usage pop-up, written from a description and kept as it came (only `package` and `import` lines changed; tests in `:desktop`). The phone feeds it in `home/UsageCards.kt` |
 | `ui.voice`, `data.voice` (`:shared`) | Voice typing, written from a description and kept as it came: the key, the panel and the notes in `ui.voice`, the gesture, the box and the stitching of the recognizer's sessions in `data.voice`, with the words in `TalkWords.kt` and only `:app`'s `data/voice/` touching `android.speech`. Tests in `:desktop` and, for the recognizer's side through a fake, `:app`. The phone gives it Atlas and the permission dialog in `ui/voice/VoiceHost.kt`; the desktop has no voice |
@@ -93,7 +92,7 @@ Step 2 is below, "The desktop app". `StationViewModel` is still Android's. The d
 
 **The session screen's size on the phone:** the release APK went from 10284273 to 10349813 bytes (65540 more): the words' `Str` entries and their ids, and the seams' classes.
 
-**How the sheet and the menu reach the desktop:** `SessionSheetBody` is the sheet's content, whatever it opens in. Floating cards are shared (`Popups.kt`) with each system's window behind `UiOverlays`. What's awkward: `Opener` is a class of lambdas rather than a small interface, kept because the phone's tests build it, and its words on the desktop come from `Ui`, so they can't be `Str`s. `UiOwner` holds the fingerprint on the phone. The owner has since said there'll be no fingerprints (CLAUDE.md, 2026-11-04), and another branch is taking them away: the seam should go with them. A few of the phone's words exist twice for the moment (LATER L132). A `TextFieldState` box stayed the phone's, for its keyboard's pictures: the desktop's is `Field`, so the two boxes share what's round them, and not the box.
+**How the sheet and the menu reach the desktop:** `SessionSheetBody` is the sheet's content, whatever it opens in. Floating cards are shared (`Popups.kt`) with each system's window behind `UiOverlays`. What's awkward: `Opener` is a class of lambdas rather than a small interface, kept because the phone's tests build it, and its words on the desktop come from `Ui`, so they can't be `Str`s. `UiOwner` holds the fingerprint on the phone. The owner has since said there'll be no fingerprints (CLAUDE.md, 2026-11-04), and another branch is taking them away: the seam should go with them. A few of the phone's words exist twice for the moment. A `TextFieldState` box stayed the phone's, for its keyboard's pictures: the desktop's is `Field`, so the two boxes share what's round them, and not the box.
 
 ## The rules' checks (2026-11-03)
 
@@ -118,13 +117,13 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 | `phone-desktop-same-name` | A top-level composable or class in both shells' `ui/`: a copy that never went through `sharedui`. A window's root and anything called `...Screen` don't count, as each system lays those out its own way |
 | `same-file-same-package` | The same file name and `package` in two of `app`, `shared`, `sharedui` and `desktop`, main code only: they clash at dex as the same `XKt`. Tests may: each target's `HubRig.kt` is on purpose |
 | `app-classpath` | `classpath-debug.txt` or `classpath-release.txt` missing from `android/app`, or JetBrains' `foundation` or `animation` in them (`animation-core` stays: Haze brings it). `:app:checkRuntimeClasspath` fails when either list differs from the build's graph, versions included |
-| `no-biometric` | `BiometricPrompt`, `BiometricManager`, `FingerprintManager`, `OwnerCheck`, `android.hardware.biometrics`, `androidx.biometric`, a key that needs the screen lock or a credential prompt, in any module's code or tests; `USE_BIOMETRIC`, `USE_FINGERPRINT` or `androidx.biometric` in the manifest, the build files or the classpath lists (CLAUDE.md, "No fingerprints or screen locks"). Comments and strings don't count. Notifications' `setAuthenticationRequired` isn't one of these: `docs/DECISIONS.md`, "No fingerprints or screen locks" |
+| `no-biometric` | `BiometricPrompt`, `BiometricManager`, `FingerprintManager`, `OwnerCheck`, `android.hardware.biometrics`, `androidx.biometric`, a key that needs the screen lock or a credential prompt, in any module's code or tests; `USE_BIOMETRIC`, `USE_FINGERPRINT` or `androidx.biometric` in the manifest, the build files or the classpath lists (CLAUDE.md, "No fingerprints or screen locks"). Comments and strings don't count. Notifications' `setAuthenticationRequired` isn't one of these |
 | `previews-ignored` | `.*-preview/` gone from `.gitignore` |
 | `screen-side-margin` | A number at the sides of a screen's edge in the phone's `ui/` or `sharedui`'s `ui/`: a list's `contentPadding`, or a `.padding` in a list item (`animateItem`), a scrolling column (`verticalScroll`), a screen's content (`fillMaxSize`, `hazeSource`, `then(source)`), a bar under the status bar (`top = top`, `status`), a section's `Seam` or a `...Card` call. A padding after the chain has drawn a surface (a fill, a clip, a ring, glass, a touch target) is that surface's own and passes. Take the margin from `components/ScreenEdges.kt` (docs/DESIGN.md, "Spacing"). `MARGIN_ALLOWED` names the exceptions, each with why, and an entry no longer needed fails. The desktop isn't checked: its window is its own layout |
 | `kit-only` | A screen in the phone's `ui/` or `sharedui`'s `ui/` building a button, an input or a container by hand where the kit has one (docs/DESIGN.md, "The kit"; owner, 2026-11-10): a call of `Pill`, `GlassCard`, `GlassSheet`, `GlassDialog`, `GlassWindow`, `Field` or `BasicTextField`, or a clickable, selectable or toggleable modifier chain that draws its own outline and fill (`.border` and `.background`, or `glassChoice`, `frostedGlass`, `popupGlass`). Not checked: the kit's own files (`sharedui`'s `components/`, `console/`, `theme/`, `fx/`, `platform/`, the phone's `components/`), the sealed parts with looks of their own (`activity`, `changes`, `files`, `later`, `message`, `nav`, `providers`, `reply`, `term`, `usage`, `voice`, `web`), and the desktop's panes. Today's uses are counted per file and kind in `KIT_ALLOWED`: one more fails, and one fewer fails until its count comes down, so the counts only shrink (`scripts/arch-check.py --kit-counts` prints today's, to paste in after a batch) |
-| `allowlist` | A line in `ALLOWED` that's no longer a breach, or whose row in `docs/LATER.md` doesn't name it; a line in `MARGIN_ALLOWED` that's no longer a breach; a count in `KIT_ALLOWED` higher than what's there |
+| `allowlist` | A line in `ALLOWED` that's no longer a breach; a line in `MARGIN_ALLOWED` that's no longer a breach; a count in `KIT_ALLOWED` higher than what's there |
 
-**The allowlist** is `ALLOWED` at the top of `scripts/arch-check.py`: each known breach by rule, file and name, with a line of why and its row in `docs/LATER.md` (L128, L129). A new breach fails until it has a line and a row. A breach taken away fails until its line goes too, so the list can only shrink on purpose. `KIT_ALLOWED` beside it holds the kit's counts: per file and kind, each batch of screens moved to the kit (LATER L152) lowers them, and they need no row of their own.
+**The allowlist** is `ALLOWED` at the top of `scripts/arch-check.py`: each known breach by rule, file and name, with a line of why. A new breach fails until it has a line. A breach taken away fails until its line goes too, so the list can only shrink on purpose. `KIT_ALLOWED` beside it holds the kit's counts: per file and kind, each batch of screens moved to the kit lowers them.
 
 **A new string** has no line here: `StringIds.kt`'s `when` has no `else`, so a key in `Str.kt` without its line doesn't compile in `:app`, and `WordsTest` and `StringsTableTest` hold the keys to the phone's text.
 
@@ -138,9 +137,9 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 
 ## The desktop app (step 2 of the desktop plan, built 2026-11-02)
 
-`android/desktop`: Compose for Desktop 1.12.1 over `:shared`, a JVM app, Linux first and written to be portable. It pairs by a pasted `hypernova pair` link, lists one server's sessions in the phone's four groups with the chosen session beside them (docs/DECISIONS.md, "The desktop client's two panes"), answers Allow or Deny there, and has History, Rename, Stop, Remove from list, New session, and the session's chat under them: it reads, replies and answers questions and plans (docs/DECISIONS.md, "The chat on the desktop"). What's left of the phone's is in "The parity list" below. A server switcher is there because `Kernel` already had the rest. The choices and why: docs/DECISIONS.md, "The desktop app". How to run it: docs/DEV-SETUP.md, "The desktop app". Its packages (a `.deb`, a folder, a `.dmg` for each Mac processor and a Windows `.msi`, each with its own Java): docs/RELEASING.md, "The desktop client's packages".
+`android/desktop`: Compose for Desktop 1.12.1 over `:shared`, a JVM app, Linux first and written to be portable. It pairs by a pasted `hypernova pair` link, lists one server's sessions in the phone's four groups with the chosen session beside them, answers Allow or Deny there, and has History, Rename, Stop, Remove from list, New session, and the session's chat under them: it reads, replies and answers questions and plans. What's left of the phone's is in "The parity list" below. A server switcher is there because `Kernel` already had the rest. How to run it: docs/DEV-SETUP.md, "The desktop app". Its packages (a `.deb`, a folder, a `.dmg` for each Mac processor and a Windows `.msi`, each with its own Java): docs/RELEASING.md, "The desktop client's packages".
 
-**Run on a display? A virtual one.** The tests have no window: Compose's test scene, on real TLS, real files and the real `Kernel`, the demo server included (`DemoServerTest`). The window itself (`Main.kt`) has run under Xvfb, and the owner has opened it on a real 4K monitor, which is how its size came up (docs/DECISIONS.md, "The desktop app's size on a big screen"). The scale hasn't been seen on a real monitor, GNOME or Wayland yet. On Linux only so far; nothing has run on a Mac or Windows, and the ACL path in `OwnerOnly`, `MacKeychain` and `WindowsDpapiKeychain` are the parts of that written blind. CI's packages job is the first thing that will run them there, on its runners: installed, opened, and paired with the demo server (`scripts/test-client-package.sh`).
+**Run on a display? A virtual one.** The tests have no window: Compose's test scene, on real TLS, real files and the real `Kernel`, the demo server included (`DemoServerTest`). The window itself (`Main.kt`) has run under Xvfb, and the owner has opened it on a real 4K monitor, which is how its size came up. The scale hasn't been seen on a real monitor, GNOME or Wayland yet. On Linux only so far; nothing has run on a Mac or Windows, and the ACL path in `OwnerOnly`, `MacKeychain` and `WindowsDpapiKeychain` are the parts of that written blind. CI's packages job is the first thing that will run them there, on its runners: installed, opened, and paired with the demo server (`scripts/test-client-package.sh`).
 
 | Where | What |
 |---|---|
@@ -155,19 +154,19 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 | Seam | Here | |
 |---|---|---|
 | `Strings` | Real | The phone's `res/values`, read at run time, every key tested; `locale` and the clock's pattern are the JVM's |
-| `Storage`, `Prefs` | Real | JSON files in the client's own folder, 0600 in 0700, atomic, written behind as SharedPreferences does. The servers' tokens are kept off the disk on the way (`DesktopTokens`): DECISIONS, "The desktop client's tokens in the keychain" |
-| `DeviceKeys` | Real, weaker than a phone's | The system's keychain where one answers, else an owner-only file; Settings says which. Unproven on a Mac and on Windows until CI: DECISIONS, "The desktop client's key in the keychain" |
+| `Storage`, `Prefs` | Real | JSON files in the client's own folder, 0600 in 0700, atomic, written behind as SharedPreferences does. The servers' tokens are kept off the disk on the way (`DesktopTokens`) |
+| `DeviceKeys` | Real, weaker than a phone's | The system's keychain where one answers, else an owner-only file; Settings says which. Unproven on a Mac and on Windows until CI |
 | `Ticks` | Real | `nanoTime` plus any sleep the wall clock shows |
 | `MainThread` | Real | Swing's event thread, which is also `Dispatchers.Main` (`kotlinx-coroutines-swing`) |
 | `RetryAlarm` | Real | Checked every second against `Ticks`, so it's due as the computer wakes; it doesn't wake it |
-| `Log` | Real | Standard error: warnings always, the rest with `HYPERNOVA_CLIENT_DEBUG`; and the debug log while it's on (DECISIONS, "A debug log") |
+| `Log` | Real | Standard error: warnings always, the rest with `HYPERNOVA_CLIENT_DEBUG`; and the debug log while it's on |
 | `AppInfo` | Real | The version as a local build of the phone app says it; `versionCode` at its top, so a server's APK is never an update |
 | `DeviceInfo` | Real | The host's name, `Desktop, Linux amd64` |
 | `NetworkWatcher` | Real, by polling | The JDK's interfaces, without virtual bridges, every 5 s. `kind` is `Wifi` with any and `None` with none: it can't see more. It says nothing about the internet. No hotspots |
 | `ScreenWatcher` | Nearest thing | The window getting the focus. The JVM isn't told about the screen |
 | `BackgroundLink` | Honest no-op | `running` is true: the process is the link, closing the window ends both |
-| `Alerter` | Real where there's a tray | `TrayNotifier` over AWT's tray: what needs input, while the window isn't in front. No tray: quiet, and the window's title counts it. `canPost` says which. DECISIONS, "Tray alerts on the desktop client" |
-| `NoteNotifier` | No-op that logs | Nothing to open for a waiting message's note here. Notes are still marked seen. LATER L123 |
+| `Alerter` | Real where there's a tray | `TrayNotifier` over AWT's tray: what needs input, while the window isn't in front. No tray: quiet, and the window's title counts it. `canPost` says which. |
+| `NoteNotifier` | No-op that logs | Nothing to open for a waiting message's note here. Notes are still marked seen. |
 | `thumbOf` | Null | Nothing attaches pictures here |
 | `started` | Nothing | No widgets follow it |
 
@@ -175,7 +174,7 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 
 ### The parity list: what the desktop has of the phone's
 
-The owner, 2026-11-03: "let's keep working on the desktop version to have parity with the Android app". This is what that work goes by, from `android/app/.../ui/` and docs/FEATURES.md, screen by screen. **There**: it does what the phone does. **Partly**: the row says what's missing. **Not yet**: wanted, not built. **Not meant to be**: with why. The chat and the terminal wait for the phone's chat code to move to a shared module.
+The owner, 2026-11-03: "let's keep working on the desktop version to have parity with the Android app". This is what that work goes by, from `android/app/.../ui/`, screen by screen. **There**: it does what the phone does. **Partly**: the row says what's missing. **Not yet**: wanted, not built. **Not meant to be**: with why. The chat and the terminal wait for the phone's chat code to move to a shared module.
 
 **Pairing and the link**
 
@@ -184,7 +183,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Pair from a pasted link | There | |
 | Scan the server's QR code | Not meant to be | The owner: "the QR code will always be for a phone"; a desktop pastes the link |
 | A link from outside the app, "Add this server?" | Not yet | Nothing hands the desktop a `hypernova://` link |
-| Device certificate, mutual TLS, the route's pin | There | The key and tokens in the system's keychain; weaker than a phone's keystore, and said so (DECISIONS) |
+| Device certificate, mutual TLS, the route's pin | There | The key and tokens in the system's keychain; weaker than a phone's keystore, and said so |
 | Reconnect, offline card, Retry now, a 401 unpairs | There | No hotspot sweep: a `.1` on a desktop is a Docker bridge |
 | Stay connected in the background | Not meant to be | Closing the window ends the process, and Settings says so |
 | Several servers, the switcher | There | |
@@ -195,7 +194,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 | Phone | Desktop | |
 |---|---|---|
-| Three groups, what a card says, state chips | There | Two panes instead of cards (DECISIONS, "The desktop client's two panes") |
+| Three groups, what a card says, state chips | There | Two panes instead of cards |
 | Allow and Deny on the card | Partly | In the pane, with Allow only beside the whole command (rule 3 of "The desktop app"), on purpose and stricter than the phone. A question or a plan is answered on the phone |
 | The logo goes to the list at its top | There | From a session, History, New session and Settings: the same `HomeMark` |
 | Search, filter, sort | Not yet | The list is A to Z in each group |
@@ -223,7 +222,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Chat (transcript, prompt box, queue, offline queue, held prompts, rewind, message menu, attachments, quick prompts) | Partly | The transcript, the box, the queue and the offline queue are there, the phone's own drawing (`:sharedui`). No quick prompts: "The shared drawing" lists what isn't |
 | A message's menu: Copy, Quote, Rewind, its exact time, a waiting prompt's Edit and Remove | There | The phone's own (`MessageMenu.kt`, `WaitingMenu.kt`), on the other mouse button. No Select page: a mouse selects the words where they are |
 | The "/" list in the box, its hint | There | The phone's own (`Commands.kt`), and Tab puts the best match in |
-| Attaching files to a prompt: uploaded at once, shown, retried, waited for; a picture from the clipboard | There | `EncloseState` is shared, with the phone's rules (`DeskAttach.kt` scales a photo as `Picked.kt` does). The system's file dialog for the paperclip, Ctrl+V for a picture. No camera. No files picked on the server (the phone's Attach, Files, On the server): the desktop has no folder browser yet, though a box's server files go as mentions there too, since `sendPrompt` and `ServerFiles` are shared. Whether Skia keeps a photo's location and turns it upright isn't checked: LATER L136 |
+| Attaching files to a prompt: uploaded at once, shown, retried, waited for; a picture from the clipboard | There | `EncloseState` is shared, with the phone's rules (`DeskAttach.kt` scales a photo as `Picked.kt` does). The system's file dialog for the paperclip, Ctrl+V for a picture. No camera. No files picked on the server (the phone's Attach, Files, On the server): the desktop has no folder browser yet, though a box's server files go as mentions there too, since `sendPrompt` and `ServerFiles` are shared. Whether Skia keeps a photo's location and turns it upright isn't checked |
 | A prompt's sent pictures and files | There | Their pictures come from the server (`SentFiles`). Opening a file says it's on the phone |
 | The top bar (usage strip): the context ring, mode, effort, the plan's windows and any of the items Settings chooses, Compact past 85%, the blocked mark | There | The phone's own (`ui.session.UsageStrip.kt`, `TopBar.kt`), between the card and the chat. Settings has the phone's row for what it shows (`ui.settings.TopBarSection.kt`), kept on this computer |
 | The status bar and its details: what it's doing, to-dos, the agents, the whole command, the turn's time and tokens, Stop | There | The phone's own (`ui.session.StatusBar.kt`), over the box. An agent's row says its screen is on the phone. Opened, it keeps to 45% of the pane |
@@ -263,9 +262,9 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Agents boards, an agent's own screen | Not yet | Only a count in the pane |
 | Settings: debug logging | There | The desktop's only part of the phone's Settings |
 | Settings: where the key and tokens are, alerts | Desktop only | |
-| Settings: an agent's permission rules | Partly | The phone's own parts (`sharedui`'s `ui/settings/AgentRulesParts.kt`), from Settings on the server on screen, and written to do all the phone does (docs/DECISIONS.md, "Permission rules, edited"). Not settled: `RulesScreenTest` sometimes stays on Loading after the server has been asked, not yet explained, and it hasn't run against a real server |
+| Settings: an agent's permission rules | Partly | The phone's own parts (`sharedui`'s `ui/settings/AgentRulesParts.kt`), from Settings on the server on screen, and written to do all the phone does. Not settled: `RulesScreenTest` sometimes stays on Loading after the server has been asked, not yet explained, and it hasn't run against a real server |
 | Settings: providers, account and sign-in, agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
-| Settings: every one of an agent's settings, the form (`ui.settings` in `sharedui`, `AgentFormPane.kt`) | There | Same rows and same one-tap confirm as the phone, what runs code included: there's no fingerprint to wait for (DECISIONS, "Every setting, from the agents' own schemas"). A row with a screen of its own only says which, until those screens come |
+| Settings: every one of an agent's settings, the form (`ui.settings` in `sharedui`, `AgentFormPane.kt`) | There | Same rows and same one-tap confirm as the phone, what runs code included: there's no fingerprint to wait for. A row with a screen of its own only says which, until those screens come |
 | Settings: providers, account and sign-in, the short list of agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
 | Settings: notifications per group, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects), checklist, connection log | Not yet | |
 
@@ -282,8 +281,8 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 ## The server on a Mac (2026-11-01)
 
 The server installs on a Mac again, without an app: `scripts/install-macos.sh`, the
-LaunchAgent in `daemon/src/cli/launchd.ts` ([INSTALL.md, "On a Mac"](INSTALL.md#on-a-mac);
-DECISIONS, "The server's packages"). The Mac facts, checked against the code that day: state in
+LaunchAgent in `daemon/src/cli/launchd.ts` ([INSTALL.md, "On a Mac"](INSTALL.md#on-a-mac)).
+The Mac facts, checked against the code that day: state in
 `~/Library/Application Support/Hypernova`, logs in `~/Library/Logs/Hypernova`, `HYPERNOVA_SUPPORT` and
 `HYPERNOVA_LOGS` winning there as on Linux (`XDG_*` is Linux's only), the shell block in `~/.zshrc` (zsh only;
 it now also adds `~/.local/bin` to PATH), and macOS's folder prompts naming `node`. One edge, for test copies:

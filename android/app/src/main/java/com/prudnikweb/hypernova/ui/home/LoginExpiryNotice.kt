@@ -50,7 +50,7 @@ internal fun loginExpiryTitle(context: Context, server: String, ends: LoginExpir
 internal fun loginExpiryCard(hub: Station): String = "login-expiry:${ReadState.server(hub) ?: hub.computer.name}"
 
 /**
- * Home's quiet notice that a server's Claude sign-in ends soon (docs/DECISIONS.md, "When the Claude sign-in ends"):
+ * Home's quiet notice that a server's Claude sign-in ends soon:
  * within 10 days of the end, as Claude Code's own warning; amber in the last 2. Sign in again opens the sign-in
  * ([onSignIn]); a swipe puts it away until the next day. Past the end, the signed-out card speaks instead.
  */

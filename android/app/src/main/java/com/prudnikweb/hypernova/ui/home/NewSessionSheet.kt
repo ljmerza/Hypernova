@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.prudnikweb.hypernova.ui.home

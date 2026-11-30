@@ -45,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Files in Attach: on this phone or on the server (owner, 2026-11-16; docs/DECISIONS.md). The session's top bar has no Files key;
+ * Files in Attach: on this phone or on the server (owner, 2026-11-16). The session's top bar has no Files key;
  * Attach, then Files, asks where; On the server opens the server's folders at the session's folder to tick files, and the ticked
  * ones go in the box as chips and reach the session as `@"path"` mentions before the words. At the owner's width (about 378dp)
  * and small text size (0.85).

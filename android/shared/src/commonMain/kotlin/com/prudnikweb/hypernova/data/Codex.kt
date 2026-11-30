@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The second agent, OpenAI's Codex: its state on the server, its models, switching a conversation between
 // agents, and reading those messages (SPEC.md, section 4).
 package com.prudnikweb.hypernova.data

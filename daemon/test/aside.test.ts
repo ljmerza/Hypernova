@@ -120,8 +120,7 @@ test('reflow: lines the terminal broke are joined; lists, blank lines and short 
   )
 })
 
-// A /btw panel left open in the terminal (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the
-// question"): any panel's question and how it stands, whatever was asked.
+// A /btw panel left open in the terminal: any panel's question and how it stands, whatever was asked.
 test('panelOf: any panel, its question as drawn and how it stands', () => {
   const live = readFileSync(join(import.meta.dirname, 'fixtures', 'btw-screens', 'answered-indented-84.txt'), 'utf8')
   const p = panelOf(live)
@@ -156,8 +155,7 @@ test("menuWords: a dialog’s title with the line that asks, and its choices", (
   assert.equal(model.options.length, 5)
 })
 
-// A refusal names the menu to the phone, so its words pass the secret masking rule (docs/DECISIONS.md, "Terminal menus never carry a
-// secret to the phone"). The token is made up.
+// A refusal names the menu to the phone, so its words pass the secret masking rule. The token is made up.
 test('menuWords: a secret in a menu’s title, the line that asks or a choice never reaches the phone', () => {
   const TOKEN = 'Qe7Lz2Wx9RtY4uIo1PaS6dFg3HjK8lMn'
   const words = menuWords({

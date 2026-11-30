@@ -2,8 +2,7 @@ package com.prudnikweb.hypernova.data
 
 /**
  * The answers a "needs you" notification carries besides a tool's Deny and Allow (owner,
- * 2026-11-09: "make all of them have them"; docs/DECISIONS.md, "Answers on every needs-you
- * notification"). Pure, so the rule is tested without a phone:
+ * 2026-11-09: "make all of them have them"). Pure, so the rule is tested without a phone:
  *
  * - a plan: Keep planning and Approve plan, the plan card's meanings;
  * - a question (AskUserQuestion through the hook) or a terminal's menu with one pick of three

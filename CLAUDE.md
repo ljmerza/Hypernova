@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Hypernova
 
 A control room for Claude Code and Codex: a native Android app, a desktop client for Linux, Mac and
@@ -11,11 +10,8 @@ are coming, and a feature should only be built once.
 
 | File | What it is |
 |---|---|
-| `docs/DECISIONS.md` | Agreed product decisions. Follow them, and add one for each new decision, quoting the owner. |
-| `docs/LATER.md` | What's parked. **Whenever the owner says "for now", "later" or "not yet", add a row.** Read it at the start of each milestone. |
 | `docs/PROTOCOL.md` | The contract between the clients and the daemon. |
 | `docs/PLATFORMS.md` | The modules, the shared drawing, and the desktop's parity list: what it has of the phone's. |
-| `docs/FEATURES.md` | Every user-facing feature and the tests guarding it (covered, partial or gap). Update it whenever a feature or its tests change. |
 | `docs/SECURITY-MODEL.md` | What's protected, how, and the risks accepted. |
 | `docs/DESIGN.md` | Design tokens, marks and effects. |
 | `docs/INSTALL.md` | The one install guide, for strangers. When setup's steps or requirements change, change it and README's short version. |
@@ -73,7 +69,7 @@ Tests are how a change is known to work. **Say what ran, what it proved, and wha
 | Screenshots | `android/app/src/test/snapshots` | `:app:verifyRoborazziDebug` | Nothing moved by accident. Only on the phone's screens |
 | Desktop | `android/desktop/src/test` | `:desktop:test` | The real screens through `FakeDaemon` over mutual TLS. `RendersTest` draws pictures to `build/renders`; `DemoServerTest` needs a running demo server |
 | Packages | `scripts/test-client-package.sh`, `test-server-deb.sh`, `test-install-macos.sh`, `test-macos-smoke.sh`, `test-get-client.sh`, `test-linux-docker.sh`, `test-linux-systemd.sh` | In a container, or on CI's runners | A package installs, opens, pairs and uninstalls as a person would. Mac and Windows only run on CI |
-| Release scripts | `scripts/test-next-version.sh`, `test-license-notices.sh` | By hand | Versions, release notes and licence notices |
+| Release scripts | `scripts/test-next-version.sh`, `test-third-party-licences.sh` | By hand; CI runs the second | Versions, release notes and the third-party licences' copies |
 | Architecture | `scripts/arch-check.py`, `scripts/test-arch-check.py`, `:app:checkRuntimeClasspath` | `scripts/arch-check.py` (2 seconds, no compile); `scripts/test-arch-check.py`, with `--gradle` for the classpath's half; CI runs all of them | The modules' rules hold, new breaches fail, and `:app`'s runtime classpath is the checked-in list. Not logic copied under another name |
 | By eye | The emulator (AVDs `hn-demo`, `hn-art`), a real window under Xvfb in a container, `demo/server.ts`, `scripts/demo-shots.sh` | By hand | It really draws. Look at the screenshots yourself |
 | Real device | The owner's phone; the checklist at `http://127.0.0.1:47322/qa`, results in `<support>/qa/` | The owner | The only proof of feel, a real camera, real sign-ins and real updates. Read the results first when the owner says they've tested |
@@ -92,7 +88,7 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 - **Measure, don't assume.** Run the real program in a throwaway `HOME` and record what it does, instead of reasoning from memory or from what it prints. Updaters say "success" when nothing changed. Read state back after an action.
 - **Before a release, compile from clean.** An incremental build can pass on stale classes after a file is deleted. It has happened here.
 - **Screenshots:** view `app/build/outputs/roborazzi/*_compare.png` before re-recording, and explain every change. Don't insert a test between `@Config(...)` and its test.
-- **Known flakes under load:** `usage-probe`, `ws-ping`, `normalize` "masking time grows", `NotifyActionsTest.allow…`, `ChatMoreTest`, `SettingsTabTest` (`BindException` if something holds port 47391, once an assertion), `NotificationControlsTest`, `TokenGateTest`, `KeychainPairingTest`, `PairingTest`, `monitors-e2e`, `mcp-session-e2e`, `start-mode-e2e` (LATER L144), `MutualTlsTest`, `HistoryTabTest`, `WidgetSyncTest`. Rerun one alone before believing it, and say you did. A failure that isn't on this list is a finding, not a flake, until shown otherwise.
+- **Known flakes under load:** `usage-probe`, `ws-ping`, `normalize` "masking time grows", `NotifyActionsTest.allow…`, `ChatMoreTest`, `SettingsTabTest` (`BindException` if something holds port 47391, once an assertion), `NotificationControlsTest`, `TokenGateTest`, `KeychainPairingTest`, `PairingTest`, `monitors-e2e`, `mcp-session-e2e`, `start-mode-e2e`, `MutualTlsTest`, `HistoryTabTest`, `WidgetSyncTest`. Rerun one alone before believing it, and say you did. A failure that isn't on this list is a finding, not a flake, until shown otherwise.
 - **Green doesn't prove** a real phone, a real login, a real Mac or Windows desktop, a real GPU, or a real model. Say which of those a change depends on.
 
 ## Testing while the owner's install is live
@@ -111,7 +107,7 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 - **Bypass, `danger-full-access` and approval `never` are never a default.** Bypass is chosen each time, with its think-twice confirm. The server refuses them where a default is set.
 - **No fingerprints or screen locks.** The owner chose this on 2026-11-04: "no fingerprint stuff". What loosens permissions or runs code gets a one-tap confirm saying what it does, required by the server. Don't add a biometric check.
 - **Secrets never reach a client or a log:** credentials, `~/.claude.json`, the key places in `secretfiles.ts`. Mask commands as tool rows do. Attachments and client logs are untrusted text.
-- **The session's chat screen stays clean.** Nothing new there unless the owner asks for it, and then a decision records the exception.
+- **The session's chat screen stays clean.** Nothing new there unless the owner asks for it.
 - **Don't overstate.** Plain wording, unique names, no hype, no clutter. The README promises only what's there.
 - **This is the owner's public repo:** keep work details, machine names and home-lab details out of it.
 
@@ -129,10 +125,10 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 ## Working here
 
-**Parallel work:** one git worktree per piece of work, under `.claude/worktrees/<name>`, with `android/local.properties` copied in and a real copy of `daemon/node_modules`. Never run `npm ci` through a link: it has emptied the original. Agents commit on their branch; they don't push or merge. The integration branch is `agents-home`: merge there, test the merge (a clean Git merge can still fail to compile), and publish only when the owner says so. `docs/DECISIONS.md` conflicts almost every time because everyone appends: keep both sides.
+**Parallel work:** one git worktree per piece of work, under `.claude/worktrees/<name>`, with `android/local.properties` copied in and a real copy of `daemon/node_modules`. Never run `npm ci` through a link: it has emptied the original. Agents commit on their branch; they don't push or merge. The integration branch is `agents-home`: merge there, test the merge (a clean Git merge can still fail to compile), and publish only when the owner says so.
 
 **Releases:** `git push origin agents-home:main`, over SSH for workflow files, builds them: `android-release.yml` publishes the signed APK and the Linux server package, then `server-packages.yml` adds the `.deb`s and Mac packages, `client-packages.yml` the desktop client's, and a checksums job `SHA256SUMS` (`docs/RELEASING.md`). Big changes to packaging or shared code go through a pull request first, since that's the only place Mac and Windows run. A file that fails costs only itself: the notes say "Not built", and re-running the job fills it in. Apple silicon Mac jobs often find no runner and need re-running.
 
 **Commits:** conventional, because the version and release notes are counted from them (`scripts/next-version.sh`). `type(scope): subject`, in plain words with no period: `feat(android): Home cards say what a Working session is doing`. `feat:` is a minor release; `fix:`, `perf:`, `refactor:`, `docs:`, `test:` and `chore:` are patches. `feat!:`, `fix!:` or a `BREAKING CHANGE: …` line is a major, for when clients and the daemon no longer fit each other's older version. Merge commits don't count; the commits they bring in do.
 
-**Licence notices:** this is a fork of an Apache 2.0 project, so a changed file of the original needs a one-line notice. After changing or moving files, run `scripts/license-notices.sh --fix`; CI runs `--check`. New files get none. Never remove a copyright or attribution notice, and keep `NOTICE`, `CHANGES.md` and `THIRD-PARTY-NOTICES.md` true, including the copy in `android/app/src/main/assets/legal`.
+**Third-party licences:** keep `THIRD-PARTY-NOTICES.md` and the licences in `third_party/` true, and never remove a third-party copyright or attribution notice. After changing them or the APK's assets, run `scripts/third-party-licences.sh --fix`, which copies them into `android/app/src/main/assets/legal`; CI runs `--check`.

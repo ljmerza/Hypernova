@@ -4,8 +4,8 @@
 //
 // What it proves: the real binary lists the server's prompt as "<server name>:<prompt> (MCP)", the name as
 // written (a space stays), and the daemon gives that prompt no connector. Claude Code 2.1.332 turns skills from
-// MCP servers on only behind a remote switch and an account check a throwaway home can't pass (docs/DECISIONS.md,
-// "Skills from MCP servers in the / list"), so here it doesn't ask for them; if a later version lists them, the
+// MCP servers on only behind a remote switch and an account check a throwaway home can't pass, so here it doesn't
+// ask for them; if a later version lists them, the
 // test checks that each one names its server.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'

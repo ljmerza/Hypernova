@@ -77,7 +77,7 @@ fun problemLines(p: StatusProblem): Pair<String, String?> = when {
 }
 
 /**
- * A server's page › Claude Code (docs/DECISIONS.md, "Claude Code's status on each server's page"): what Claude Code's own
+ * A server's page › Claude Code: what Claude Code's own
  * `/status` says on [hub]'s server, read there when this opens (the server keeps a read 5 minutes) and again on Read again.
  * The problems come first, amber, each with its file (a long press copies it) and Claude Code's words; then the facts.
  */

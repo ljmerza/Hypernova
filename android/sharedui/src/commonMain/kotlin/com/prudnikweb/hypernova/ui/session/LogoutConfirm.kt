@@ -9,8 +9,8 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.theme.HN
 
 /**
- * A /logout from the box, the Commands tab or a pinned command asks first (docs/DECISIONS.md, "When the
- * Claude sign-in ends"): since Claude Code 2.1.323 it signs out every session on the computer, not just
+ * A /logout from the box, the Commands tab or a pinned command asks first: since Claude Code 2.1.323 it
+ * signs out every session on the computer, not just
  * this one. The phone's box and Commands tab and the desktop's box use it. Only Claude Code's: Codex's
  * sessions are left alone. /login has its own sign-in ([isSignInCommand]).
  */

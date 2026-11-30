@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // A stand-in for Codex's app-server, used only by tests: a WebSocket server on
 // a unix socket speaking Codex's JSON-RPC-style messages (no `jsonrpc` field).
 import { createServer } from 'node:http'

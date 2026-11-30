@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Sessions the daemon runs itself through Claude Code's Agent SDK (runner/core.ts) connected to the
 // rest of the daemon, under the names its callers use. The piece was written from a description and
 // is kept as it came; this file only hands it what it needs.

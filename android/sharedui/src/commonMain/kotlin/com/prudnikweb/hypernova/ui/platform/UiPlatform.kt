@@ -95,7 +95,7 @@ fun interface Browser {
     fun open(url: String, onFail: () -> Unit)
 }
 
-/** Real cases where an agent with too much freedom did damage: docs/DECISIONS.md. */
+/** Real cases where an agent with too much freedom did damage. */
 interface IncidentSource {
     /** A random one, never the one shown last unless it's the only one. Null with no list to show: the choice goes on rather than being blocked. */
     fun next(): Fault?

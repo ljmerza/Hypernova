@@ -63,7 +63,7 @@ import kotlinx.coroutines.flow.first
 /** How long the time stays after a scroll stops, before it fades. */
 internal const val TIME_HOLD_MS = 1_000L
 
-/** A session whose last message is older than this says so on opening (docs/DECISIONS.md, "The time over the chat"). */
+/** A session whose last message is older than this says so on opening. */
 internal const val QUIET_AFTER_MS = 3 * 3_600_000L
 
 /** How long it says so. */
@@ -165,8 +165,8 @@ internal fun topTime(info: LazyListLayoutInfo, times: ChatTimes): Long? {
 }
 
 /**
- * A small floating label over the chat, in no one's way (owner, 2026-11-03; docs/DECISIONS.md, "The
- * time over the chat"). While the owner scrolls it says when what's at the top was said, and fades
+ * A small floating label over the chat, in no one's way (owner, 2026-11-03). While the owner
+ * scrolls it says when what's at the top was said, and fades
  * a second after the scroll stops; on opening a session quiet for [QUIET_AFTER_MS] it says how long
  * for, for a few seconds. It's a sibling of the list, so nothing in the chat moves for it, and has
  * no pointer input, so touches go to the chat under it. It reads the list's layout only while

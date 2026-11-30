@@ -1,5 +1,5 @@
-// A model switch from the phone keeps the default model (docs/DECISIONS.md, "A switch from Hypernova keeps the default
-// model"), with the real Claude Code in a throwaway home against the fake provider: a shared terminal and a `claude
+// A model switch from the phone keeps the default model, with the real Claude Code in a throwaway home against the
+// fake provider: a shared terminal and a `claude
 // agents` job. Claude Code's `/model` saves the pick as the user settings' `model`; the daemon puts the owner's back, the
 // session stays on its pick, a new session starts on the owner's, and a change made in Settings in between is his.
 // Nothing reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).

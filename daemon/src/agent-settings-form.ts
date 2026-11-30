@@ -1,5 +1,5 @@
-// Every one of the agents' settings as a form, generated from their own schemas (docs/DECISIONS.md, "Every setting, from the
-// agents' own schemas"; docs/PROTOCOL.md, "The settings form"; the risk: docs/SECURITY-MODEL.md, 25). The server decides: a row
+// Every one of the agents' settings as a form, generated from their own schemas (docs/PROTOCOL.md, "The settings form"; the
+// risk: docs/SECURITY-MODEL.md, 25). The server decides: a row
 // says what control it takes and what it asks, and a change is judged here whatever a client sends. What stands:
 //
 // - Only agent-settings-edit.ts writes, by position, with its hash, backup, Undo and refused links. Nothing here touches a file.
@@ -9,7 +9,7 @@
 // - Nothing a value holds reaches a log: only the key's name.
 //
 // Claude Code: every key, in `settings.json`. Codex's `config.toml`: only plain values at its top level, as far as the TOML
-// reader can see inside to mask (DECISIONS, "JSON mode", 10); its tables and lists are shown as there, and changed on the server.
+// reader can see inside to mask; its tables and lists are shown as there, and changed on the server.
 
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

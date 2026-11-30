@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The hub's fake server and another program on the computer knocking on its port
- * (docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"): the knock is not the hub's.
+ * The hub's fake server and another program on the computer knocking on its port:
+ * the knock is not the hub's.
  * Each test plays the knock at the moment the failures showed it and counts once it's over, with no wait.
  */
 class StrangerLiveHubTest {

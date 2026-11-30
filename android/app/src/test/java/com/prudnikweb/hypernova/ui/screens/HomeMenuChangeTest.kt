@@ -40,8 +40,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Mode, Model and Effort in a Home card's long-press menu (owner, 2026-11-13, option 1; docs/DECISIONS.md, "Mode, model and
- * effort from a Home card's menu"): each with the session's value, each opening the session sheet's own picker and calling
+ * Mode, Model and Effort in a Home card's long-press menu (owner, 2026-11-13, option 1): each with the session's value,
+ * each opening the session sheet's own picker and calling
  * the same hub method, Claude Code's "Switch?" asked as in the sheet, dimmed with the sheet's reason where it can't change,
  * and acting on the card's own server with All servers. At the owner's width (about 378dp) and small text size (0.85).
  */

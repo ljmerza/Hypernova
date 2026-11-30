@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Sessions a restart of the Mac cut short (docs/PROTOCOL.md, "After a restart of the Mac"), under the
 // names their callers use. The file of open sessions, the boot time and the marks are machine/reboot.ts,
 // written from a description and kept as it came; this file gives it the daemon's file, writer and clock.

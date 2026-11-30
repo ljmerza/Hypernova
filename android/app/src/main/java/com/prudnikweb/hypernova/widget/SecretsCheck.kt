@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.widget
 
 /** What the check runs against: the host's masker, or a test's fake. */

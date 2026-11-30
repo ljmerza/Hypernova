@@ -41,7 +41,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 
 /**
- * Share into Hypernova and the launcher's shortcuts (FEATURES N7; ui/share): what a share sheet's
+ * Share into Hypernova and the launcher's shortcuts (ui/share): what a share sheet's
  * intent hands over, the screen's choice of where it goes (drawn), the files copied while the
  * sender lends them, the hand-over to the new-session sheet, and the long-press menu's New session
  * and recent projects.
@@ -106,7 +106,7 @@ class ShareTest {
     /**
      * A share is opened as this app, so a sender could name what only this app can read: the prefs
      * file with every server's token went up as an attachment on one tap (seen on an emulator from an
-     * ordinary app, docs/DECISIONS.md, "Commands only from the app itself").
+     * ordinary app).
      */
     @Test fun aShareCantHandOverThisAppsOwnFiles() {
         val own = listOf(

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   The launcher's long-press shortcut. New session is the one fixed entry; while it
   runs, the app adds the three latest projects as shortcuts of its own

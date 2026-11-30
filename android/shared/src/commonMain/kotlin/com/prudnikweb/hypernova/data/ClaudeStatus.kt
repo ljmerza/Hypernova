@@ -24,8 +24,8 @@ data class StatusSignIn(val kind: String, val label: String?, val value: String?
 }
 
 /**
- * Claude Code's own `/status` on one server, read there on a client's ask (docs/DECISIONS.md, "Claude Code's status on
- * each server's page"). [at] null: never read, and the facts are empty. [error]: the last try failed, in the server's
+ * Claude Code's own `/status` on one server, read there on a client's ask. [at] null: never read, and the facts are
+ * empty. [error]: the last try failed, in the server's
  * words; the facts are then the last good read's. [problemsShown] false: this version of Claude Code doesn't list
  * problems, so an empty list says nothing.
  */

@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Restart session ([RestartKind]; docs/PROTOCOL.md, "Session menu"; DECISIONS, 2026-11-01): wherever
+ * Restart session ([RestartKind]; docs/PROTOCOL.md, "Session menu"; 2026-11-01): wherever
  * something runs that Hypernova can restart, a job on an older Claude Code included.
  */
 class RestartOfferTest {

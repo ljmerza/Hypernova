@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // A stand-in model provider for tests. It speaks Anthropic's Messages API (and an
 // OpenRouter-dressed copy of it under /or/), streams scripted or fixed replies, and
 // answers with providers' errors when a fault tells it to. It never forwards anything

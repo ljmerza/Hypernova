@@ -9,8 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Another program on the computer knocking on a fake server's port is not the link asking
- * (docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"). The knock comes at a moment
+ * Another program on the computer knocking on a fake server's port is not the link asking.
+ * The knock comes at a moment
  * the test chooses and is over before the test counts, so each of these fails every time if it's counted.
  */
 class StrangerLinkTest : LinkHarness() {

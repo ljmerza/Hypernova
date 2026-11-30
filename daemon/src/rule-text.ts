@@ -1,5 +1,5 @@
 // A permission rule's text: what Claude Code makes of it, what may leave the server, and how much it lets through
-// (docs/PROTOCOL.md, "Permission rules"; docs/DECISIONS.md, "Permission rules, edited"). Pure: no file is opened here.
+// (docs/PROTOCOL.md, "Permission rules"). Pure: no file is opened here.
 //
 // judgeRule is Claude Code 2.1.317's own check (`Tke` in its binary), written out again because it has no command that
 // answers for one rule. test/rules-e2e.test.ts holds the two together: what this calls a problem, `claude doctor` says it skips.

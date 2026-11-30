@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The server's own hidden working folders: marks the folders the server runs
 // Claude Code in for itself, recognises them, and removes the one transcript
 // such a run leaves behind. This module never runs any program.

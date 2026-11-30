@@ -1,0 +1,23 @@
+name: third-party-licences
+# The APK's assets/legal/ holds the same THIRD-PARTY-NOTICES.md and third_party/ licences as the repository,
+# and every third-party file in its assets has its licence there (scripts/third-party-licences.sh). A workflow
+# of its own with no paths filter, because a change to the notices, third_party/ or the assets can each need it,
+# and the other workflows' filters would either miss them or run a 40-minute Android build for a change to the docs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: third-party-licences-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test-third-party-licences.sh
+      - run: scripts/third-party-licences.sh --check

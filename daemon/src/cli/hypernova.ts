@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // `hypernova`: Hypernova's command on a server or PC, Linux or a Mac (docs/LINUX.md). The installed command
 // (~/.local/bin/hypernova), the install scripts and the packages run this file with Hypernova's own Node.js; the
 // commands themselves are in core/, and what they need from the rest of the daemon is in host.ts.

@@ -49,7 +49,7 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
- * The Permissions tab's rules in effect (IDEAS SS5; docs/DECISIONS.md, "Rules in effect"):
+ * The Permissions tab's rules in effect (IDEAS SS5):
  * Claude Code's allow, ask and deny lists for the session, read-only, so the owner can see why a
  * call asked or didn't. One seam with the counts, folded; open, a line on how they weigh, then
  * each source in Claude Code's precedence order (managed, this session, project local, project,

@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Install Hypernova
 
 Hypernova is a control room for Claude Code and Codex. It comes in two parts: **the server**, a
@@ -313,7 +312,7 @@ Open the `.dmg` and drag **Hypernova Client** to Applications. Then open it from
 
 **macOS blocks it the first time, because it isn't signed.** That's what a browser's download mark does; a file fetched with `curl` or `gh` hasn't got one.
 
-**With the one line above, we don't expect that warning**, as it fetches the `.dmg` with `curl`, and Gatekeeper's warning goes by that mark. The script doesn't remove any mark or change any security setting: there's none to remove. That comes from Apple's documents and a writer who tests these things, not from seeing it on a person's Mac (docs/DECISIONS.md, "The client in one line"). macOS still scans it for known malware the first time, and the question about local networks below still comes. If macOS blocks it anyway, do what's below.
+**With the one line above, we don't expect that warning**, as it fetches the `.dmg` with `curl`, and Gatekeeper's warning goes by that mark. The script doesn't remove any mark or change any security setting: there's none to remove. That comes from Apple's documents and a writer who tests these things, not from seeing it on a person's Mac. macOS still scans it for known malware the first time, and the question about local networks below still comes. If macOS blocks it anyway, do what's below.
 
 - **macOS 15 and later:** the warning reads *Apple could not verify "Hypernova Client" is free of malware that may harm your Mac or compromise your privacy*. First click **Done**. Next, go to **System Settings → Privacy & Security** and scroll down as far as **Security**, where **Open Anyway** sits beside the message; click it. Confirm with your password or Touch ID, and click **Open Anyway** once more.
 - **macOS 14:** macOS says it can't be opened because it's from an unidentified developer. Click **OK**,
@@ -333,7 +332,7 @@ Open the `.msi`. It installs in `C:\Program Files\Hypernova Client`, with an ent
 
 1. Your browser may say the file **isn't commonly downloaded**. In Edge: **…** beside the download, then **Keep**, then **Show more**, **Keep anyway**.
 2. **Windows protected your PC** (Microsoft Defender SmartScreen), when you open it. Click **More info**, then **Run anyway**.
-3. The installer's own window, with the licence. Then **User Account Control** asks whether to allow an app from an **unknown publisher** to make changes: **Yes**. It needs that because it installs for everyone on the PC.
+3. The installer's own window. Then **User Account Control** asks whether to allow an app from an **unknown publisher** to make changes: **Yes**. It needs that because it installs for everyone on the PC.
 
 **Smart App Control**, on Windows 11 when it's on, blocks unsigned files with no exception for one file. The only way past is to turn it off in **Windows Security → App & browser control**, and whether it can then be turned back on depends on your build of Windows: [Microsoft's questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions). If that isn't worth it, stay with the phone.
 

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!-- The Nebula as a status bar icon: redrawn for 24dp, with heavier arms and a shorter sweep than a scaled copy. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The connection log a person reads (Settings → the server → Connection log) and sends when asking for help:
 // kept in memory and on disk, with nothing secret in it. SPEC.md, "ConnLog.kt"; rule 14 of its SECURITY section.
 package com.prudnikweb.hypernova.data

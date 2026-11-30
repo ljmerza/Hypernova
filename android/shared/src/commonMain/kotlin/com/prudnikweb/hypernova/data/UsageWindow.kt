@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.data
 
 /**
  * A usage window as its meter shows it: how much is used and when it resets, both facts. No guess
- * at when it runs out (owner, 2026-11-01: that estimate wasn't accurate; docs/DECISIONS.md). Pure,
+ * at when it runs out (owner, 2026-11-01: that estimate wasn't accurate). Pure,
  * unit-tested; drawn by ui/components/UsageMeter.kt.
  *
  * - [used]: 0..1 of the window spent.

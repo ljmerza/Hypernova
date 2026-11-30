@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # Builds the Linux server package: dist/linux/hypernova-<version>.tar.gz in
 # the repository this script sits in (the parent of its scripts/ folder).
 #
@@ -50,10 +49,8 @@ files=(
 	"daemon/package-lock.json=daemon/package-lock.json"
 	"Fonts/JetBrainsMono.ttf=android/app/src/main/res/font/jetbrains_mono.ttf"
 	"Fonts/OFL-JetBrainsMono.txt=third_party/fonts/OFL-JetBrainsMono.txt"
-	"LICENSE=LICENSE"
-	"NOTICE=NOTICE"
 	"THIRD-PARTY-NOTICES.md=THIRD-PARTY-NOTICES.md"
-	"CHANGES.md=CHANGES.md"
+	"LICENSE-Apache-2.0.txt=third_party/LICENSE-Apache-2.0.txt"
 	"scripts/install-linux.sh=scripts/install-linux.sh"
 )
 

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The testing checklist's content: sections and items in data/checklist.md's order. Imports nothing.
 // Items marked "given" there are copied word for word; the others are written from what each one checks.
 

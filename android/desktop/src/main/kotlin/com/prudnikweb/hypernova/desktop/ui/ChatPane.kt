@@ -116,7 +116,7 @@ import kotlinx.coroutines.launch
 
 /*
  * The chat in the pane beside the list. What it draws is the phone's own (sharedui: Transcript.kt and the rest); what's here is
- * the part that's this window's: the list around them and the box. What the list does is shared too (ChatList.kt). docs/DECISIONS.md, "The chat on the desktop".
+ * the part that's this window's: the list around them and the box. What the list does is shared too (ChatList.kt).
  */
 
 /** The tag of the conversation, for the tests. */
@@ -257,7 +257,7 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
 
 /**
  * [content] a mouse can select and Ctrl+C can copy, without a selection's silent stop for the Tab key: it can have the focus only once a
- * press has landed in it, so Tab still goes straight from the top bar to Deny and Allow (docs/DECISIONS.md, "The desktop client's two panes").
+ * press has landed in it, so Tab still goes straight from the top bar to Deny and Allow.
  */
 @Composable
 internal fun MouseSelectable(content: @Composable () -> Unit) {
@@ -311,7 +311,7 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
         if (text.isBlank() && files.isEmpty()) return
         ChatDrafts.set(sessionId, "")
         busy = null
-        // The chat stays where it is, scrolled back or not: docs/DECISIONS.md, "Sending never moves the chat".
+        // The chat stays where it is, scrolled back or not.
         // Core's scope: leaving the session doesn't cancel the send.
         Kernel.jobs.launch {
             sendPrompt(hub, sessionId, text, files, replace, onSwitch = { shell.choose(Kernel.activeId.orEmpty(), it) }, onBusy = { busy = it }, onFail = shell::say)

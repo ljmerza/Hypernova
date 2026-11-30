@@ -1,11 +1,11 @@
-// Seeing, checking and updating Claude Code and Codex from a paired phone (docs/PROTOCOL.md, "Updating an agent";
-// docs/DECISIONS.md, "Updating Claude Code and Codex"). Only the program's own updater runs: `claude update` or
+// Seeing, checking and updating Claude Code and Codex from a paired phone (docs/PROTOCOL.md, "Updating an agent").
+// Only the program's own updater runs: `claude update` or
 // `codex update`, a fixed command with nothing from the phone in it. Everything the phone sends is which agent, and the claim.
 //
 // Reading the version costs one `--version`. A check asks the program how it was installed (`claude doctor`, `codex doctor
 // --json`), of which only named lines are kept, and where the newest is: Codex's doctor says, and Claude Code has no way to
 // ask without installing, so it's the file `claude update` itself reads. A check runs when someone taps it, and once a day
-// by itself: the same check, which never installs anything (docs/DECISIONS.md, "A daily look for a newer agent").
+// by itself: the same check, which never installs anything.
 //
 // The update's output goes to a file, not a pipe: the daemon can restart while it runs (the service's KillMode=process leaves
 // it alone), and a closed pipe could end the updater halfway. What's on that file only reaches the phone scrubbed, and it's
@@ -240,7 +240,7 @@ async function checkCodex(bin: string): Promise<Omit<Check, 'at'>> {
 
 // ── What the phone sees ──────────────────────────────────────────────────
 
-/** What an update does to what's running, in words for the confirm. Each was measured: docs/DECISIONS.md, "Updating Claude Code and Codex". */
+/** What an update does to what's running, in words for the confirm. Each was measured. */
 export function effectOf(agent: Agent, how: string): string {
   if (agent === 'codex') return 'Codex sessions already running keep the version they started with, and so does Codex’s app server, which moves to the new one when it next restarts. Hypernova doesn’t restart it.'
   if (how === 'native') return 'Sessions already running stay on the version they started with, and new ones start on the new one. Claude Code’s background service restarts itself and keeps its jobs; Home marks a job on an older version.'

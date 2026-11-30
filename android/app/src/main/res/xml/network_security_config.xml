@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   Network rules for release builds: plain HTTP is never allowed. The phone reaches
   its server's own listener over HTTPS and checks the server's certificate against

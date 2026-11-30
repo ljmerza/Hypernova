@@ -42,7 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Resume with nothing sent (owner, 2026-11-16; docs/DECISIONS.md, "Resume from History, idle"): Resume in a History card's
+ * Resume with nothing sent (owner, 2026-11-16): Resume in a History card's
  * long-press menu and on an ended session's screen, each busy while the server starts it and saying the server's own words
  * when it refuses; once started the session is idle and on Home, out of History by its state. At the owner's width (about
  * 378dp) and small text size (0.85).

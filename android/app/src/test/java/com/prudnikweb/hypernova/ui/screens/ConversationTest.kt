@@ -26,7 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * The session pop-up's Conversation section (owner, 2026-11-10; FEATURES S13): Compact, Rewind… with its
+ * The session pop-up's Conversation section (owner, 2026-11-10): Compact, Rewind… with its
  * list of the owner's messages and its confirm, and Clear… with its confirm, each refusal shown in place.
  */
 @RunWith(RobolectricTestRunner::class)

@@ -86,7 +86,7 @@ internal fun SettingsModeSwitch(json: Boolean, onSettings: () -> Unit, onJson: (
 }
 
 /**
- * Agents & providers › Claude Code's Settings › JSON: one settings file as text (docs/DECISIONS.md, "JSON mode"). The server
+ * Agents & providers › Claude Code's Settings › JSON: one settings file as text. The server
  * keeps the secrets, and refuses or asks for what it must. Here the text is [rows], whatever's folded: what's saved is [JsonRows.join].
  */
 @Composable

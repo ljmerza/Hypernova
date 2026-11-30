@@ -1,7 +1,7 @@
 // What reaches the agent's terminal when a prompt ends in a file mention, quoted or not. The phone sends files already on
 // the server as `@"<path>"` mentions before the words, and with no words just the mentions; the hub and the daemon trim the
 // text, so the holder has to put back the space that keeps Claude Code's file suggestions from taking the Enter. A path
-// with a space in it is quoted, and gets the same space (docs/DECISIONS.md, "Files in Attach…").
+// with a space in it is quoted, and gets the same space.
 import { scratch } from './env.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

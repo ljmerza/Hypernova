@@ -59,7 +59,7 @@ internal fun filterAgentWord(a: FilterAgent): String = stringResource(
 )
 
 /**
- * Home's filter sheet (owner, 2026-11-01; docs/DECISIONS.md, "Home filters"), opened by the filter
+ * Home's filter sheet (owner, 2026-11-01), opened by the filter
  * button in Home's top bar, in the switcher's glass (ServerSwitcher.kt). "Active: Needs you +
  * Working" in one tap, then STATE (each of Home's four groups on or off; never all off), AGENT
  * ([agents]: only while both agents are in use, or one is chosen), PROJECT ([projects]: only with two

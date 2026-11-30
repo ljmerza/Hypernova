@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The model picker without the screen: the models each provider offers, the names shown, search, the
 // picker's sections, prices and context sizes in a few characters (SPEC.md, section 2).
 package com.prudnikweb.hypernova.data

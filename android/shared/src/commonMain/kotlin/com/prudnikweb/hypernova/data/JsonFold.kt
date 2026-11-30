@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.data
 import androidx.compose.runtime.Immutable
 
 /**
- * Folding JSON text on a phone (docs/DECISIONS.md, "JSON mode"). Folding only decides what's drawn: [JsonRows.join] of any
+ * Folding JSON text on a phone. Folding only decides what's drawn: [JsonRows.join] of any
  * rows is the text they were built from, byte for byte, with what's folded kept whole in [FoldRow.hidden].
  */
 object JsonFold {

@@ -1,5 +1,5 @@
-// Claude Code's permission rules, to see and change (docs/PROTOCOL.md, "Permission rules"; docs/DECISIONS.md, "Permission rules,
-// edited"; the risk: docs/SECURITY-MODEL.md). `permissions.allow`, `ask` and `deny` of the user-level settings.json, and nothing else.
+// Claude Code's permission rules, to see and change (docs/PROTOCOL.md, "Permission rules";
+// the risk: docs/SECURITY-MODEL.md). `permissions.allow`, `ask` and `deny` of the user-level settings.json, and nothing else.
 //
 // - A rule's text leaves only through maskedRule, each secret a numbered placeholder. An edit that keeps one keeps the secret.
 // - The server decides what loosens. Without `confirmed` that's a 403 whose words say what the change does: a one-tap confirm, by

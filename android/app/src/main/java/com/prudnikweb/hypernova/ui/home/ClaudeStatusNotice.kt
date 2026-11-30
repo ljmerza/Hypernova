@@ -21,8 +21,8 @@ import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.theme.HN
 
 /*
- * Home's notice that a server's Claude Code reports problems in its own /status (docs/DECISIONS.md, "Claude Code's status on
- * each server's page"), which HomeScreen places among its notices (home-screen CHANGE-5). What's read is the shared
+ * Home's notice that a server's Claude Code reports problems in its own /status, which HomeScreen places among its notices
+ * (home-screen CHANGE-5). What's read is the shared
  * ClaudeStatusBook's, so a read on the server's page shows here too.
  */
 

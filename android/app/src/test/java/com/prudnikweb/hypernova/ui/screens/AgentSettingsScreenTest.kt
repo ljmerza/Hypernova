@@ -269,7 +269,7 @@ class AgentSettingsScreenTest {
         rule.onNodeWithText(com.prudnikweb.hypernova.data.providers.BackendWords.claudeAccountWords(com.prudnikweb.hypernova.data.providers.ClaudeAccountState.Fine, "max", "").text).assertExists()
     }
 
-    // ─── One starting mode: the agent's own (docs/DECISIONS.md, "One starting mode, the agent's own") ───
+    // ─── One starting mode: the agent's own ───
 
     /** There's no second row: the file's says what it does everywhere, and what New session makes of a value it won't open on. */
     @Config(qualifiers = "+h1800dp")
@@ -413,7 +413,7 @@ class AgentSettingsScreenTest {
         assertNull(valueWord("model", "gpt-6.1-sol"))
     }
 
-    // ─── Changing them (docs/DECISIONS.md, "The agents' settings, edited") ───
+    // ─── Changing them ───
 
     private fun claudeOpen() {
         hub.answer = Result.success(AgentSettingsReply(claude, file(AgentSettingsFile.MISSING)))
@@ -651,7 +651,7 @@ class AgentSettingsScreenTest {
         for (k in listOf("effortLevel", "includeCoAuthoredBy", "autoDreamEnabled", "inputNeededNotifEnabled", "agentPushNotifEnabled", "personality")) assertNull(k, whenWords(k))
     }
 
-    // ─── A default model for each agent (docs/DECISIONS.md, "A default model for each agent") ───
+    // ─── A default model for each agent ───
 
     private val claudeModels = EditableSetting(
         "model",
@@ -774,7 +774,7 @@ class AgentSettingsScreenTest {
 
     private fun choiceText(text: String) = rule.onNode(hasText(text) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
 
-    // ─── Effort per model (docs/DECISIONS.md, "Effort per model") ───
+    // ─── Effort per model ───
 
     private val effortKey = "modelSettings.claude-opus-5-5.effortLevel"
     private fun withEffort(undo: SettingUndo? = null) = claude.copy(
@@ -840,7 +840,7 @@ class AgentSettingsScreenTest {
         assertEquals(R.string.as_when_effort, whenWords(effortKey))
     }
 
-    // ─── The switch to JSON (docs/DECISIONS.md, "JSON mode") ───
+    // ─── The switch to JSON ───
 
     @Test fun claudeCodeHasTheSwitchToJsonAndCodexDoesnt() {
         hub.answer = Result.success(AgentSettingsReply(claude, file(AgentSettingsFile.MISSING)))

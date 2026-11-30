@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The Claude account, other providers' status and signing in again (account/core.ts) connected to
 // this daemon, under the names its callers use. docs/PROTOCOL.md, "Account".
 import { join } from 'node:path'

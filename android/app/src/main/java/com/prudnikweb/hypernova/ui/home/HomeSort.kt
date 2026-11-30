@@ -10,8 +10,8 @@ import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.Chat
 
 /**
- * How Home's sessions are ordered within each of its groups (owner, 2026-11-01; docs/DECISIONS.md,
- * "Sorting Home's sessions"), chosen from the sort button beside the filter (HomeSortSheet.kt) and kept
+ * How Home's sessions are ordered within each of its groups (owner, 2026-11-01), chosen from the sort
+ * button beside the filter (HomeSortSheet.kt) and kept
  * on this phone ([HomeSortPref]). The groups keep their order (Needs input, Working, Completed); this
  * is the order inside each. Every order ends with the name, any case, then the id, so equal keys
  * never swap.

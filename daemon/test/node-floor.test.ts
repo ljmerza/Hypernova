@@ -1,4 +1,4 @@
-// Node's security floor: docs/DECISIONS.md, "Node's floor". The daemon's own check, the two install
+// Node's security floor. The daemon's own check, the two install
 // scripts' and package.json's engines say the same thing.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'

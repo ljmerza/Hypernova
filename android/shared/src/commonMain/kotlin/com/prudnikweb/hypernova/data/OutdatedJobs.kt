@@ -9,8 +9,8 @@ data class JobRestart(val sessionId: String, val ok: Boolean, val said: String)
 
 /**
  * The `claude agents` jobs on an older Claude Code than the one installed ([Chat.agentOutdated]),
- * for Home's quiet notice and its Restart all (docs/DECISIONS.md, "Restarting jobs on an old Claude
- * Code"): each one restarted with `claude respawn <job>`, never `--all`, which restarts current ones too.
+ * for Home's quiet notice and its Restart all: each one restarted with `claude respawn <job>`, never
+ * `--all`, which restarts current ones too.
  */
 object OutdatedJobs {
     /**

@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.data
 
 /**
  * When the things in a chat happened, by [Post.rowId], for the time over the chat and on a message's
- * menu (docs/DECISIONS.md, "The time over the chat"). Only real times are here: an event with a [PostRecord.stamp]
+ * menu. Only real times are here: an event with a [PostRecord.stamp]
  * of 0, or none from the Mac ([PostRecord.tsGuessed]), isn't; nor is what has no event yet (a prompt on
  * its way or queued). A side question's line has the time it was asked.
  */

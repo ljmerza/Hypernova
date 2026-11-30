@@ -1,5 +1,5 @@
-// What a settings value must look like, by the schemas shipped in src/schemas (docs/DECISIONS.md, "Every setting, from
-// the agents' own schemas"). Draft-07's keywords those two files use, and nothing else: test/agent-settings-form.test.ts fails
+// What a settings value must look like, by the schemas shipped in src/schemas. Draft-07's keywords those two files use, and
+// nothing else: test/agent-settings-form.test.ts fails
 // when a refreshed schema brings a keyword that isn't [UNDERSTOOD] or [IGNORED], so it can't quietly check less.
 //
 // Not a dependency: this is a small walk, the daemon runs with no build step, and it never sees a schema from outside the repo.

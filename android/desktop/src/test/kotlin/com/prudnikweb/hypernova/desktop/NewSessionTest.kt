@@ -51,7 +51,7 @@ import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
 
-/** New session in the pane, through the real screen and hub. docs/DECISIONS.md, "The desktop client's New session". */
+/** New session in the pane, through the real screen and hub. */
 @OptIn(ExperimentalTestApi::class)
 class NewSessionTest {
     private lateinit var d: FakeDaemon
@@ -150,7 +150,7 @@ class NewSessionTest {
         assertEquals("", ChatDefaults.typed)
     }
 
-    /** It goes as typed, the lines after a skill too, and the server makes them the skill's arguments (docs/FEATURES.md, N8). */
+    /** It goes as typed, the lines after a skill too, and the server makes them the skill's arguments. */
     @Test fun aSkillAndEveryLineAfterItGoTogether() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()

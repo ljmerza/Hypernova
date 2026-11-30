@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!-- Android 12 and up: the card's corners are the launcher's own, so it sits flush with other widgets. -->
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
     <dimen name="widget_corner">@android:dimen/system_app_widget_background_radius</dimen>

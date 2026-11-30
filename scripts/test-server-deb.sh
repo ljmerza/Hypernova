@@ -45,7 +45,7 @@ tl_has "its control fields" "$(dpkg-deb -f "$NEW")" '^Package: hypernova-server$
 listing="$(dpkg-deb -c "$NEW")"
 tl_has "its files: the release in /usr/lib, the setup command, all root's" "$listing" \
   'root/root .* \./usr/lib/hypernova-server/daemon/src/main\.ts$' 'root/root .* \./usr/lib/hypernova-server/scripts/install-linux\.sh$' \
-  '^-rwxr-xr-x root/root .* \./usr/bin/hypernova-server-setup$' '\./usr/lib/hypernova-server/LICENSE$' '\./usr/lib/hypernova-server/NOTICE$' '\./usr/share/doc/hypernova-server/copyright$'
+  '^-rwxr-xr-x root/root .* \./usr/bin/hypernova-server-setup$' '\./usr/lib/hypernova-server/THIRD-PARTY-NOTICES\.md$' '\./usr/lib/hypernova-server/LICENSE-Apache-2\.0\.txt$' '\./usr/share/doc/hypernova-server/copyright$'
 tl_lacks "nothing outside those folders, no node_modules" "$listing" '\./(etc|home|root|var|lib/systemd|usr/lib/systemd)/|node_modules'
 tl_lacks "no file owned by the packer" "$listing" "$(id -un)/"
 

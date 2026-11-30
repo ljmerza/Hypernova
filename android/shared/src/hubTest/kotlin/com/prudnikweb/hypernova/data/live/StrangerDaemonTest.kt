@@ -12,8 +12,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * [FakeDaemon] and another program on the computer knocking on its port
- * (docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"): the knock is not the phone's.
+ * [FakeDaemon] and another program on the computer knocking on its port:
+ * the knock is not the phone's.
  */
 @RunWith(RigRunner::class)
 class StrangerDaemonTest {

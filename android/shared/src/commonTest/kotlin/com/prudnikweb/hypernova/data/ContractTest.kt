@@ -818,7 +818,7 @@ class ContractTest {
             assertEquals(listOf("auto"), mode.choices.filter { it.loosens }.map { it.text })
             assertEquals(listOf(true, false), r.claude.editable.single { it.key == "showThinkingSummaries" }.choices.map { it.on })
             assertEquals(listOf("latest", "stable"), r.claude.editable.single { it.key == "autoUpdatesChannel" }.choices.map { it.text })
-            // Its default model: Claude Code's own list by its names, and first, null to take it out (docs/DECISIONS.md, "A default model for each agent").
+            // Its default model: Claude Code's own list by its names, and first, null to take it out.
             val model = r.claude.editable.single { it.key == "model" }
             assertTrue(model.choices.first().clears)
             assertEquals(listOf(null, "sonnet", "sonnet[1m]"), model.choices.map { it.text })

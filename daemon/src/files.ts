@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The phone's files (docs/PROTOCOL.md, "Files") connected to this daemon, under the names its callers
 // use. What may be browsed, listings, a file to view or download and its refusals are in files/, written
 // from a description and kept as they came; this file only gives them the settings, the sessions, the

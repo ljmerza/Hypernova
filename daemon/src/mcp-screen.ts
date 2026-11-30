@@ -217,8 +217,8 @@ export const showsMcpDialog = (text: string) => !!readMcpList(text) || !!readMcp
 
 /**
  * Whether [menu], read off [lines] (term-link.ts, menuOf), is `/mcp`'s own list, page or tools, which a person opened at that
- * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones
- * (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone"). A permission dialog or a checklist is never one,
+ * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones.
+ * A permission dialog or a checklist is never one,
  * whatever `/mcp` left on the screen above it.
  */
 export const mcpOwnMenu = (menu: { permission: unknown; submit: number | null } | null, lines: string[]): boolean =>

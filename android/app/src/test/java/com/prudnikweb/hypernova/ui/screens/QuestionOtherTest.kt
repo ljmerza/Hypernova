@@ -58,8 +58,8 @@ import org.robolectric.annotation.Config
 /**
  * The owner, 2026-11-15: "when there's a series of questions if I select other and try to type in my own custom response
  * then it won't let me". A question card of several steps in a session's chat, Other picked on one, and words typed there:
- * through semantics, hardware keys, and the input connection a soft keyboard uses, with the keyboard's insets. The cause
- * (docs/DECISIONS.md, "Other's box shows when it's ticked"): at the owner's size, long options fill the step's scrolling
+ * through semantics, hardware keys, and the input connection a soft keyboard uses, with the keyboard's insets. The cause:
+ * at the owner's size, long options fill the step's scrolling
  * column and ticking Other put its box below what the column shows, under the buttons.
  */
 @RunWith(RobolectricTestRunner::class)

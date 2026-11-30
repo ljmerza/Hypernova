@@ -214,7 +214,7 @@ test('2.1.327’s list of one server: no “to navigate” in its keys, still th
   assert.ok(showsMcpDialog(screen('v327-list-one')))
 })
 
-// A person's own /mcp is never offered to the phones as a question (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
+// A person's own /mcp is never offered to the phones as a question.
 test('mcpOwnMenu: /mcp’s own list, page and tools, never a permission dialog, a checklist or another menu', async () => {
   const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
   const { menuOf } = await import('../src/term-link.ts')

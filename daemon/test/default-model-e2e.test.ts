@@ -1,5 +1,5 @@
-// What the real Claude Code does with the default model the settings route writes (docs/DECISIONS.md, "A default model for
-// each agent"): `claude -p` in a throwaway home, against a scripted API, with no account and no model. Each value the built-in
+// What the real Claude Code does with the default model the settings route writes: `claude -p` in a throwaway home, against a
+// scripted API, with no account and no model. Each value the built-in
 // list offers goes in through the real writer, and the model of the request that reaches the API is read back. Skipped where
 // Claude Code isn't installed (CI).
 import { test, after } from 'node:test'

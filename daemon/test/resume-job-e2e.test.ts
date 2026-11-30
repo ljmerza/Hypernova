@@ -147,7 +147,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   })
   assert.ok(await endTermAndWait(termOf(plain)!))
   await until('it to end', () => hub.getSession(plain)?.condition === 'over')
-  // It had been in Bypass: writing in it brings it back in Ask, named (DECISIONS, "The turn clock and modes when a session comes back").
+  // It had been in Bypass: writing in it brings it back in Ask, named.
   hub.upsertSession(plain, { askMode: 'bypassPermissions' })
   const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Hypernova test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))

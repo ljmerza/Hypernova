@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * The short "Needs you" summary of Claude Code's own permission dialog in a terminal, and [NeedsYouSummary.wholeCommand],
  * the one test for Allow beside a command away from its chat (owner, 2026-11-18: "just do all the follow-ups you
- * recommend"; docs/DECISIONS.md, "Allow beside the whole command, everywhere away from the chat").
+ * recommend").
  */
 class NeedsYouTerminalSummaryTest {
     private val yesNo = listOf("Yes", "Yes, and don't ask again for git commands in this folder", "No")

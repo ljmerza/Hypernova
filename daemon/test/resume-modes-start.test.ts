@@ -1,7 +1,7 @@
 // Where Claude Code is started for a session that comes back (terms/sessions/sessions.ts), it's always
 // told a mode, whoever asked for the start: the session's own, else `default`; Bypass, no mode, an empty
-// one or an unknown word come back as `default` (docs/DECISIONS.md, "The turn clock and modes when a
-// session comes back"). Covered through the starts themselves, and through the automatic carrying-on
+// one or an unknown word come back as `default`. Covered through the starts themselves, and through
+// the automatic carrying-on
 // after a limit (resume/delivery.ts), which asks for a start with no mode. A stand-in records the
 // arguments; nothing real runs.
 import { test, after } from 'node:test'

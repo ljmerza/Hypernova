@@ -63,7 +63,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A camera frame's brightness to the QR code in it (docs/DECISIONS.md, "Scan in the app": ZXing's
+ * A camera frame's brightness to the QR code in it (ZXing's
  * decoder, all on this phone). Inverted as well, for a code in a terminal's light-on-dark colours,
  * and with the rows closed up, for a terminal whose line spacing leaves stripes through its half
  * blocks, where a code doesn't read as it is. Plain Java underneath, so a test reads the daemon's

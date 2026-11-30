@@ -78,8 +78,8 @@ import kotlinx.coroutines.launch
 private val SECRET_NAME = Regex("(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|PASS|KEY|APIKEY|AUTH|CREDENTIALS?)(_|$)", RegexOption.IGNORE_CASE)
 
 /**
- * Agents & providers › an agent's Settings › Environment variables: a list to tick and add to (docs/DECISIONS.md,
- * "Environment variables from the phone"). The server keeps the list of what needs a confirm: when it asks, its message
+ * Agents & providers › an agent's Settings › Environment variables: a list to tick and add to. The server keeps the
+ * list of what needs a confirm: when it asks, its message
  * is the exact change, shown on a confirm, then the same request says so.
  */
 @Composable

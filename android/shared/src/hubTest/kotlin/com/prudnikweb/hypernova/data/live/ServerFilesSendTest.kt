@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Files picked on the server, on the wire (docs/DECISIONS.md, "Files in Attach"): the prompt the daemon gets carries them as
+ * Files picked on the server, on the wire: the prompt the daemon gets carries them as
  * `@"path"` mentions before the words, the form it gives uploads, and never as `attachments`, which it only takes from its own
  * attachments folder. No wire change, so an older daemon reads it the same way.
  */

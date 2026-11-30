@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The daemon's picture of every session and what clients hear of it (docs/PROTOCOL.md). The work is done by five
 // pieces written from descriptions and kept as they came: hub/records/ (the records, the clients and the view sent
 // to them, the turn's clock, model, effort and blocks), hub/transcripts/ (reading transcripts, events, the queue,

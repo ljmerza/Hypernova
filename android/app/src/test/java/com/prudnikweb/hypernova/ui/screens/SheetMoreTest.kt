@@ -35,7 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The session sheet's pickers and the owner's check (FEATURES S2, S4, A2): the model picker driven
+ * The session sheet's pickers and the owner's check: the model picker driven
  * from the sheet, Auto and Bypass asked about twice, and an Always rule saved from its sheet.
  */
 @RunWith(RobolectricTestRunner::class)

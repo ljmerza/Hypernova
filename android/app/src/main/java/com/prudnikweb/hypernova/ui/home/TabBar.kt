@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
@@ -24,8 +23,7 @@ import com.prudnikweb.hypernova.ui.theme.Motion
 /**
  * The tabs with their words, where they stand at the bottom of the screen: Home's and Settings' pages' the same. The
  * Console look's (owner, 2026-11-10; ConsoleTabs): three equal boxes 48dp tall, 8dp apart, on the side margin, the chosen
- * one in reversed type. With [settingsDot], the tabs' own mark after Settings' word: an agent has a newer version
- * (docs/DECISIONS.md, "A daily look for a newer agent").
+ * one in reversed type. With [settingsDot], the tabs' own mark after Settings' word: an agent has a newer version.
  */
 @Composable
 internal fun BottomTabs(selected: Tab, settingsDot: Boolean = false, onSelect: (Tab) -> Unit) {

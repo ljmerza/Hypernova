@@ -66,7 +66,7 @@ import java.io.File
 import java.io.PrintStream
 import java.nio.file.Files
 
-/** The chat in the pane, through the real screen, over [FakeDaemon] on real mutual TLS: docs/DECISIONS.md, "The chat on the desktop". */
+/** The chat in the pane, through the real screen, over [FakeDaemon] on real mutual TLS. */
 @OptIn(ExperimentalTestApi::class)
 class ConversationTest {
     private val shell get() = DesktopRig.shell
@@ -601,7 +601,7 @@ class ConversationTest {
         return words to node.getUnclippedBoundsInRoot().top
     }
 
-    /** The owner: "allow me to be able to send messages but it'll stay where I'm at". docs/DECISIONS.md, "Sending never moves the chat". */
+    /** The owner: "allow me to be able to send messages but it'll stay where I'm at". */
     @Test fun sendingWhileScrolledBackLeavesTheChatWhereItIs() = runDesktopComposeUiTest(1200, 800) {
         history(long(120))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))

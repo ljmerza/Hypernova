@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Home's cards follow the alerts' rule (owner, 2026-11-18: "no for the all the alerts always show the allow don't do the
- * open thing"; docs/DECISIONS.md, "Alerts always offer Allow"): Deny and Allow for every tool's ask, whether its command
+ * open thing"): Deny and Allow for every tool's ask, whether its command
  * shows whole, cut to two lines or masked; Allow answers the ask itself. The card's look and height are the same either
  * way. At the owner's width (about 378dp) and small text size (0.85), through the real card and the real [CardAsk.of].
  */

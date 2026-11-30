@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The server's own certificate, its device certificate authority, and the device certificates it signs for phones.
 // Certificates are built here as DER with node:crypto (no external program runs), and every result is checked
 // with Node's own X509Certificate before it is used or handed out.

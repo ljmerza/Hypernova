@@ -1,4 +1,4 @@
-// Claude Code's `settings*.json` as raw JSON for a paired phone (docs/PROTOCOL.md, "JSON mode"; docs/DECISIONS.md, "JSON mode";
+// Claude Code's `settings*.json` as raw JSON for a paired phone (docs/PROTOCOL.md, "JSON mode";
 // the classification and the risk: docs/SECURITY-MODEL.md, 21). The three files only, named by scope: `~/.claude.json` can't
 // be asked for. The rules hold here because the server keeps them, whatever text comes back:
 //

@@ -49,7 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** The list and the chosen session beside it, through the real screen and hub, over real mutual TLS on loopback. docs/DECISIONS.md, "The desktop client's two panes". */
+/** The list and the chosen session beside it, through the real screen and hub, over real mutual TLS on loopback. */
 @OptIn(ExperimentalTestApi::class)
 class PanesTest {
     private lateinit var d: FakeDaemon

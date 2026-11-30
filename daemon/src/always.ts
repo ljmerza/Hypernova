@@ -6,7 +6,7 @@
 // settings file. It edits one in a single place, by the owner's decision of 2026-11-01:
 // agent-settings-edit.ts, for a paired phone, one key at a time, and only the keys and values on its
 // fixed list. Rules, hooks, env and everything else in those files stay out of its reach, and no
-// bypass value can be set (docs/DECISIONS.md, "The agents' settings, edited").
+// bypass value can be set.
 //
 // Checked against Claude Code 2.1.314 (`grep -a` on the binary): a PermissionRequest hook's allow
 // may hold `updatedPermissions`, each `{type: "addRules", rules: [{toolName, ruleContent?}],

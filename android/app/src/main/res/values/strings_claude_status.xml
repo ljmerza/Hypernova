@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A server's page › Claude Code: what Claude Code's own /status says on that server (docs/DECISIONS.md, "Claude Code's status on each server's page"). -->
+<!-- A server's page › Claude Code: what Claude Code's own /status says on that server. -->
 <resources>
     <string name="ccs_title">Claude Code</string>
     <string name="ccs_too_old">Update this server to see Claude Code\'s status here.</string>

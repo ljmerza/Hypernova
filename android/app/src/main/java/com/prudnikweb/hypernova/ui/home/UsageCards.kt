@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
 import android.content.res.Resources
@@ -72,8 +71,8 @@ internal class UsageSlot<H>(
 }
 
 /**
- * Which sections Home's usage pop-up holds, in which order (docs/DECISIONS.md, "All
- * servers on Home"). Pure, generic in the hub ([H]: a Hub in the app, anything in tests).
+ * Which sections Home's usage pop-up holds, in which order. Pure, generic in the hub
+ * ([H]: a Hub in the app, anything in tests).
  */
 internal object AllUsage {
     /** One computer's: Claude's before Codex's, as [AllowanceCards.of] has them (Codex's only with its state). */

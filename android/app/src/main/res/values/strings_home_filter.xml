@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Home's filter (ui/home/HomeFilterSheet.kt; docs/DECISIONS.md, "Home filters"): the button beside the search, its sheet and the chip over the list. -->
+    <!-- Home's filter (ui/home/HomeFilterSheet.kt): the button beside the search, its sheet and the chip over the list. -->
     <string name="filter_title">Filter sessions</string>
     <!-- TalkBack on the top bar's filter button while a filter is on. -->
     <string name="filter_button_on">Filter sessions, on</string>
@@ -28,7 +28,7 @@
     <!-- Nothing left once the filter is on. -->
     <string name="filter_none">No sessions match this filter</string>
 
-    <!-- Home's sort (ui/home/HomeSortSheet.kt; docs/DECISIONS.md, "Sorting Home's sessions"): the button beside the filter and its sheet. -->
+    <!-- Home's sort (ui/home/HomeSortSheet.kt): the button beside the filter and its sheet. -->
     <string name="sort_title">Sort sessions</string>
     <!-- TalkBack on the sort button while it isn't by name: "Sort sessions, Recent activity, newest first". -->
     <string name="sort_button_on">Sort sessions, %1$s</string>

@@ -33,9 +33,9 @@ import org.junit.runner.RunWith
 /**
  * The hub's session routes against the daemon's own answers: each route answered with its contract
  * fixture (protocol/fixtures, what daemon/test/contract.test.ts gets from the real daemon), and its
- * refusals in the daemon's words. New session and its refusals (FEATURES N1, N3), the folder browser
- * (N2), Codex's models (N6), attachments (Q7), load earlier (C4), blocked calls (S5), the "/" list
- * (S10), going on with a session (Y4), carrying on after a limit (C13), another provider (S12), the
+ * refusals in the daemon's words. New session and its refusals, the folder browser,
+ * Codex's models, attachments, load earlier, blocked calls, the "/" list,
+ * going on with a session, carrying on after a limit, another provider, the
  * live terminal (C11), Stop (Q8), a waiting prompt as a new session (Q4), a Codex approval (A9).
  */
 @RunWith(RigRunner::class)

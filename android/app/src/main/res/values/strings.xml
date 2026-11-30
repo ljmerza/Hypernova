@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <string name="app_name">Hypernova</string>
 
@@ -913,7 +912,7 @@
         <item quantity="other">%1$d sessions are open on this server.</item>
     </plurals>
     <string name="as_too_old">This server needs updating before it can show these settings.</string>
-    <!-- Changing them (docs/DECISIONS.md, "The agents' settings, edited"). -->
+    <!-- Changing them. -->
     <string name="as_intro_claude_view">From %1$s\'s user-level settings.json. They can\'t be changed from here, and a project\'s own settings can override them.</string>
     <string name="as_intro_codex_view">From %1$s\'s user-level config.toml. They can\'t be changed from here, and a project\'s own settings can override them.</string>
     <string name="as_edit_too_old">This server needs updating before these can be changed from here.</string>
@@ -933,7 +932,7 @@
     <string name="as_undo_to">%1$s back to %2$s</string>
     <string name="as_undo_to_unset">%1$s back to not set</string>
     <string name="as_undone">Put back on %1$s.</string>
-    <!-- When each applies: checked, or said to be unsure (docs/DECISIONS.md, "The agents' settings, edited", 7). -->
+    <!-- When each applies: checked, or said to be unsure. -->
     <string name="as_when_new_sessions">Applies to new sessions.</string>
     <string name="as_when_maybe_new_session">May need a new session.</string>
     <string name="as_when_next_update">Applies at the next update.</string>
@@ -1302,7 +1301,7 @@
         <item quantity="one">%1$d more name isn\'t shown.</item>
         <item quantity="other">%1$d more names aren\'t shown.</item>
     </plurals>
-    <!-- Claude Code's keys: what each does (docs/DECISIONS.md, "The agents' settings, viewed"). -->
+    <!-- Claude Code's keys: what each does. -->
     <string name="as_k_effort">Effort for older models</string>
     <string name="as_k_effort_body">Only Opus 5, Sonnet 5, Fable 5.1 and earlier read this one. Newer models use Effort by model, below.</string>
     <string name="as_effort">Effort by model</string>
@@ -1324,7 +1323,7 @@
     <string name="as_k_input_body">Anthropic\'s push to its Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
     <string name="as_k_agent_push">Claude app: push when Claude decides</string>
     <string name="as_k_agent_push_body">Lets Claude push to Anthropic\'s Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
-    <!-- Each agent's default model, near the top of its Settings page (docs/DECISIONS.md, "A default model for each agent"). -->
+    <!-- Each agent's default model, near the top of its Settings page. -->
     <string name="as_dm_title">Default model</string>
     <string name="as_dm_claude_default">Claude Code\'s default</string>
     <string name="as_dm_codex_default">Codex\'s default</string>

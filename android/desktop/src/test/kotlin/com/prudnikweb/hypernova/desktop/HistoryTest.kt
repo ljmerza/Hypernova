@@ -43,7 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** History in the desktop's two panes, through the real screen and hub, over real mutual TLS on loopback. docs/DECISIONS.md, "The desktop client's History". */
+/** History in the desktop's two panes, through the real screen and hub, over real mutual TLS on loopback. */
 @OptIn(ExperimentalTestApi::class)
 class HistoryTest {
     private lateinit var d: FakeDaemon

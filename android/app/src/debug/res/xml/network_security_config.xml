@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   Network rules for debug builds only; this replaces the release rules there.
   Every address is HTTPS only, as in release, except the two below.

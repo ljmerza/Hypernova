@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Every one of an agent's settings as a form: docs/DECISIONS.md, "Every setting, from the agents' own schemas" -->
+    <!-- Every one of an agent's settings as a form -->
     <string name="sf_title_claude">All of Claude Code\'s settings</string>
     <string name="sf_title_codex">All of Codex\'s settings</string>
     <string name="sf_row">All settings</string>

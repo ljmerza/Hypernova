@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Run as `node src/cli/integration.ts install|uninstall` by `hypernova setup` and `uninstall` (core/agents.ts)
 // when no daemon answers: the hooks, the status line tap and the shell block, put in or taken out by the
 // daemon's own code, from a daemon folder whose packages are installed. Its last line of output is the

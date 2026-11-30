@@ -3,7 +3,7 @@
 // term-ghostty/ with ghostty-web; the gesture is term/zoom.js) in a headless Chromium at the phone's
 // size and pixel ratio, with real two-finger touches and a stand-in for the app's bridge (window.HN)
 // in place of TerminalScreen.kt: no phone, no daemon, nothing on the network. By hand, in no suite
-// (it needs a Chromium, which CI doesn't install). docs/DECISIONS.md, "Pinch to zoom the terminal".
+// (it needs a Chromium, which CI doesn't install).
 //
 //   node scripts/term-zoom-check.mjs [--chrome <path>] [--shots <dir>] [--assets <dir>]
 //

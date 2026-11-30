@@ -1,4 +1,4 @@
-// What each of the agents' settings takes in the form (docs/DECISIONS.md, "Every setting, from the agents' own schemas"; the
+// What each of the agents' settings takes in the form (the
 // risk: docs/SECURITY-MODEL.md, 25). One reviewed table per agent, every key of the shipped schema in it:
 // test/agent-settings-form.test.ts fails on a key that isn't, so a refreshed schema can't bring one in unlooked at. A key this
 // has never heard of, in a file from a later agent, asks ([UNKNOWN]): it never slips through as plain.
@@ -16,7 +16,7 @@
 // - screen: has its own screen, so the form points there and the server refuses it here.
 // - refuse: a value that switches a check off for good. Can only be taken out.
 // - mask: a command's text that stays on the server as a whole, whatever it looks like.
-// - notRead: Claude Code 2.1.318's own settings check has no such key. See docs/DECISIONS.md for how that was measured.
+// - notRead: Claude Code 2.1.318's own settings check has no such key.
 
 export type Take = 'plain' | 'runs' | 'loosens' | 'reach' | 'unknown'
 export type Screen = 'rules' | 'mcp' | 'plugins' | 'env' | 'effort'

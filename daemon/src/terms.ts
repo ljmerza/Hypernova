@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Shared terminals, daemon side (docs/PROTOCOL.md, "Shared terminals"). The work is done by three pieces written
 // from descriptions and kept as they came: terms/holders/ (finding the holders, their control connections, which
 // session each runs, typing and keys, starting them, a phone's view), terms/window/ (the `hn` file, Claude Code's
@@ -126,7 +125,7 @@ const sessions = openSessions({
   typedCommand: (text) => typedCommand(text, () => null),
   promptTitle: (prompt) => promptTitle(prompt),
   // A person's own /mcp (its list, a server's page, its tools) isn't a menu for the phones: it's not a question Claude asks, and a
-  // page prints a server's whole command line (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
+  // page prints a server's whole command line.
   readMenu: (lines) => {
     const m = menuOf(lines)
     return mcpOwnMenu(m, lines) ? null : (m as any)

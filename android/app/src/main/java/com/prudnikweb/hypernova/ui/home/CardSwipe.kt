@@ -36,7 +36,7 @@ import kotlin.math.abs
 
 /**
  * What a swipe on a Home card does. Each way is the owner's pick in Settings → Card swipes
- * ([SwipeChoice], CardSwipePref.kt; DECISIONS, "Card swipes in Settings", 2026-10-31); a pick that
+ * ([SwipeChoice], CardSwipePref.kt); a pick that
  * doesn't fit the card leaves that way without a swipe. Stop, Delete, Rename and Restart only where
  * the long-press menu offers them ([MenuOffer]), so a swipe never does what the menu wouldn't.
  */

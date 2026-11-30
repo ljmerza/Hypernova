@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   Hypernova's manifest: the permissions, components and links of a phone app that
   controls coding agents on the owner's own servers, reached directly over mutual TLS.
@@ -121,8 +120,7 @@
           The only way the app's own notifications, widget and shortcuts pass a command
           to MainActivity (open a session, switch server, start an update, add two
           hours and so on). It is not exported, so no other app can reach it, and
-          MainActivity ignores commands that come in any other way (MainActivity.isCommand;
-          see "Commands only from the app itself" in docs/DECISIONS.md).
+          MainActivity ignores commands that come in any other way (MainActivity.isCommand).
           Never give it an intent filter: one would only matter if it were exported.
         -->
         <activity-alias

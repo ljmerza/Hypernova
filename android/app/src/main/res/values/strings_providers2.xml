@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <!-- A provider's key check that didn't reach the Mac (docs/PROTOCOL.md, "Providers"). -->
     <string name="err_provider_check">Couldn\'t test the key.</string>

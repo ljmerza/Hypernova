@@ -1,4 +1,4 @@
-// Resume with nothing sent (docs/DECISIONS.md, "Resume from History, idle"): a session ended and taken to History comes
+// Resume with nothing sent: a session ended and taken to History comes
 // back through `POST /v1/sessions/{id}/resume`, as the phone's History menu and an ended session's key call it, with the
 // real Claude Code in a throwaway home against the fake provider. Hooks are installed for the test daemon (the route
 // needs them to use shared terminals) and turned off in that home's settings, so nothing reaches the owner's own Claude

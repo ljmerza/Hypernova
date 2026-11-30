@@ -1,4 +1,4 @@
-// A switch from Hypernova keeps the default model (docs/DECISIONS.md, "A switch from Hypernova keeps the default model").
+// A switch from Hypernova keeps the default model.
 // Claude Code's interactive `/model <name>` always saves the pick as the user settings' `model` ("Set model to … and saved
 // as your default for new sessions"), and the daemon switches a terminal session's model by typing just that. So around
 // each `/model` the daemon types (model-confirm.ts's typeAsking, from the session's model route), this notes the `model`

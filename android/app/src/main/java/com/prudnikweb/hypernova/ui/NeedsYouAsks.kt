@@ -15,8 +15,8 @@ private const val ASK_NOTICE = "a:"
 /**
  * The short banner for [notice] when it's an ask (a tool's, a question, a plan) on [hub]: "Needs you · <session> ·
  * <tool>" and one line of what it asks, with Deny and Allow for a tool's ask whether the whole command shows or not,
- * Open alone for a question or a plan (owner, 2026-11-17 and 2026-11-18; docs/DECISIONS.md, "Short Needs-you alerts"
- * and "Alerts always offer Allow"). Allow answers the ask by its id, so a cut or masked line still sends the real Allow.
+ * Open alone for a question or a plan (owner, 2026-11-17 and
+ * 2026-11-18). Allow answers the ask by its id, so a cut or masked line still sends the real Allow.
  * Null for every other notice, which the banner draws as before. [onAnswered] is called once the computer took an
  * answer given here, to put the banner away.
  *

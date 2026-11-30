@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fetches the two settings schemas the daemon ships (daemon/src/schemas, docs/DECISIONS.md, "Every setting, from the agents' own
-# schemas"). By hand only: the daemon and the clients never make this call. Nothing goes in unless it's a JSON Schema with
+# Fetches the two settings schemas the daemon ships (daemon/src/schemas). By hand only: the daemon and the clients never make
+# this call. Nothing goes in unless it's a JSON Schema with
 # properties. It then says which keys came and went: daemon/test/agent-settings-form.test.ts fails on any key that isn't in
 # daemon/src/agent-settings-classes.ts, so a new one gets read and classified before it can ship.
 #

@@ -10,8 +10,8 @@
 //      SHA-256 checked against the note's `serverSha256` (a note without one: nothing installed),
 //      then unpacked into a new folder and its daemon's version checked against the tag;
 //   3. and, at once, whatever sessions are doing (owner, 2026-11-01: the sessions live in Claude
-//      Code, a restart only stops this back end for a moment; docs/DECISIONS.md, "Servers update
-//      without waiting"), hands the install to a transient systemd unit of its own (`systemd-run
+//      Code, a restart only stops this back end for a moment), hands the install to a transient
+//      systemd unit of its own (`systemd-run
 //      --user`, server-update.sh), outside the daemon's service, so the restart can't cut it off:
 //      the package's own `scripts/install-linux.sh --from <it>`, which swaps the new daemon in only
 //      once its terminal module works and restarts the service; a new daemon that doesn't answer
@@ -137,7 +137,7 @@ export function installKind(f: InstallFacts): Managed {
   const real = f.real ?? ((p: string) => { try { return realpathSync(p) } catch { return resolve(p) } })
   const which = f.which ?? ((n: string) => ['/usr/bin', '/bin', '/usr/local/bin'].some((d) => existsSync(join(d, n))))
   // A Mac doesn't, on purpose (owner, 2026-11-01): the update has never run on one, and a broken
-  // update on a machine nobody can reach is worse than none. docs/DECISIONS.md, "The server's packages".
+  // update on a machine nobody can reach is worse than none.
   if (f.platform !== 'linux') return { ok: false, reason: `A Mac doesn’t update itself yet: that has never been tried on a Mac. Update it by hand: ${GET_SH}` }
   if (inContainer(f.env, exists)) return { ok: false, reason: 'This server runs in a container: build its image again to update it (docs/LINUX.md, "Updating the container").' }
   const installed = join(f.appDir, 'daemon')

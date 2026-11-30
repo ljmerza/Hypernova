@@ -25,7 +25,7 @@ kotlin {
             api(libs.compose.multiplatform.ui)
             api(libs.compose.multiplatform.runtime.saveable)
             // compileOnly, with each target's own below: on Android JetBrains' foundation and animation are only pointers to
-            // AndroidX's, and this way they don't appear on :app's classpath at all (docs/DECISIONS.md, "The chat on the desktop").
+            // AndroidX's, and this way they don't appear on :app's classpath at all.
             compileOnly(libs.compose.multiplatform.foundation)
             compileOnly(libs.compose.multiplatform.animation)
         }

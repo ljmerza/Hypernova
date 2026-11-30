@@ -1,10 +1,9 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Hypernova protocol (v2)
 
 The contract between the daemon and its clients: the Android app, and the `hypernova` command on the
 server (docs/LINUX.md). It is written so a developer can build another client, such as the desktop
 app in docs/PLATFORMS.md. Where this file and `protocol/fixtures/` disagree, the fixtures are right
-(see Contract fixtures). Reasons for decisions live in docs/DECISIONS.md.
+(see Contract fixtures).
 
 **The server's names.** This repository has no Mac app, but the server runs both on Linux and on a
 Mac (docs/INSTALL.md, "On a Mac"). On the wire, on either system, the server is the computer:
@@ -269,7 +268,7 @@ pass. Never edit a fixture by hand to make one side pass: the daemon's suite wou
 
 ### Pairing
 
-Pairing is local only (docs/DECISIONS.md, "Pairing is local only"): every link points at the server
+Pairing is local only: every link points at the server
 on its own network, nothing public.
 
 1. **Show a code.** `hypernova pair` calls `POST /local/pair/start` and displays its `link` as a QR
@@ -300,8 +299,8 @@ on its own network, nothing public.
 6. **Forget.** `DELETE /api/phones/self` forgets this device on the server.
 
 One phone can pair with several servers, each its own device there with its own token and device
-certificate (the app keeps them per computer and shows one at a time, with a switcher:
-docs/DECISIONS.md); nothing in the daemon changes for that.
+certificate (the app keeps them per computer and shows one at a time, with a
+switcher); nothing in the daemon changes for that.
 
 **The links.** A code works once and for 10 minutes, unless `POST /local/pair/cancel` ends it
 sooner.
@@ -501,8 +500,8 @@ How a client picks between the two ways to reach a server. This is the shared da
   Memory holds the last 600 entries and disk the newest 250 (`files/connlog.jsonl`); debug builds
   also write them to logcat (`HypernovaConn`). Copy puts the log on the clipboard as text. The log
   never contains a token, key or code: at most a host and port.
-- **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
-  "The route and its pinned TLS, written anew"); in the daemon `test/lan/` and `test/cli/pair.test.ts`.
+- **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test`; in the daemon
+  `test/lan/` and `test/cli/pair.test.ts`.
 
 
 ## Types
@@ -735,8 +734,7 @@ Session = {
                                 // server page or tools, which the person opened there: no menu in that
                                 // case. Every string inside has been through the secret masking
                                 // (`maskSecrets`, `•••`) except `permission.invocation`, which is whole,
-                                // as an approval's input is (docs/DECISIONS.md,
-                                // "Terminal menus never carry a secret to the phone"); its `ref` is the
+                                // as an approval's input is; its `ref` is the
                                 // screen's own, unmasked.
     ref,                       // a hash of the title and the option labels; answers refer to it
     heading: string | null,
@@ -966,8 +964,7 @@ Rate = {
 ```
 
 A reading of now, with no time to the limit: an older daemon also sends `fiveHourEtaMs`,
-`sevenDayEtaMs`, `fiveHourLimitAt` and `sevenDayLimitAt`, which a client ignores (docs/DECISIONS.md,
-"No estimate of when usage runs out").
+`sevenDayEtaMs`, `fiveHourLimitAt` and `sevenDayLimitAt`, which a client ignores.
 
 ### ModelWindow
 
@@ -1450,7 +1447,7 @@ Todo = { ref, content, ongoing: string | null,         // active is the "-ing" f
 
 The body of `{topic:"notice.raised"}` (see Messages: waiting messages). Notes come from the waiting-message store
 only, so `routineRef`, `executionRef` and `checkFirst` are always null; a client ignores them, and they stay
-until `deferred-link.ts` stops sending them (it's read-only here: see docs/DECISIONS.md).
+until `deferred-link.ts` stops sending them (it's read-only here).
 
 ```ts
 Note = {
@@ -2396,7 +2393,7 @@ daemon doesn't know.
   session can say (`backend_missing`); Codex's own errors when it isn't reachable (`codex_disabled`, …). An older
   daemon answers 404 `nothing_there`.
 - **Rules:** as /resume: no prompt, so no turn, and nothing is typed or sent, so it costs nothing until
-  the next message. Resume in the apps (owner, 2026-11-16; DECISIONS, "Resume from History, idle"): History's
+  the next message. Resume in the apps (owner, 2026-11-16): History's
   long-press menu, an ended session's screen and the desktop's session pane call it; a tap in History still
   only opens a session to read.
   - **Where it runs:** one that ran as a `claude agents` job (with settings.claudeAgents on, on the
@@ -2811,8 +2808,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
   | Codex | Anything else: `read-only`, `danger-full-access`, approval `never`, `untrusted`, `on-failure` or a table, not set; the file missing, malformed or unreadable | `read-only` |
 
   A client checks again as it reads (`ChatDefaults.startsIn`). With no `startMode`, an older daemon: Ask, and for Codex
-  that device's last mode. v0.27.0's daemon still sends what it kept, and a client opens on that. Decided in
-  docs/DECISIONS.md, "One starting mode, the agent's own".
+  that device's last mode. v0.27.0's daemon still sends what it kept, and a client opens on that.
 - **An app from v0.27.0** still sends two fields, and neither writes anything. `startMode` alone, here or on
   `POST /api/codex-engine`, is refused with `start_mode_moved`, whose words its row shows. `moveStartMode` alone answers
   `200 {claude}` with nothing changed, so it stops trying and forgets its old value. Beside a real field, each is
@@ -4024,12 +4020,12 @@ now. Clients reach it only through the daemon: see Terminal socket.
   draw the job for the size the holder will have (the phone's, or a terminal window's when one is on it): a viewer of its
   own takes one row fewer and back, and the view connects once Claude Code has gone quiet, at most about a second. Claude
   Code draws a job for the last of its `claude attach` clients to attach or resize, so without it a window elsewhere at
-  another size scrambles the phone's screen (docs/DECISIONS.md, "The terminal view kept in step"). A window there that
+  another size scrambles the phone's screen. A window there that
   resizes while the phone watches takes the drawing back until the phone's size next changes or it reopens the view.
 - **In order:** the page takes output, the server's size (`tty.opened`, `tty.status`) and a snapshot in the order they came: a size
   or a snapshot's reset waits for the output before it, and output after it waits behind it.
 - **A tap on a web address** stays on the phone: it opens as one in the chat does (http and https
-  only; docs/DECISIONS.md, "xterm.js add-ons"), and claude sees no click.
+  only), and claude sees no click.
 - **Tickets belong to the device that asked.** Forgetting it closes its sockets at once with 4001,
   terminals included.
 
@@ -4134,8 +4130,7 @@ The PTY's size follows whoever used it most recently, as in tmux. For a terminal
 means attaching, resizing or typing; for a phone, it means typing or resizing, or attaching at a
 time when no terminal window is open. A phone that only watches shows the whole window's screen,
 shrunk to fit. Every resize makes Claude Code redraw. A pinch on the phone sends the resulting
-size once, as a `tty.sized` message, 300 ms after the fingers lift, not at each step of the gesture
-(docs/DECISIONS.md, "Pinch to zoom the terminal").
+size once, as a `tty.sized` message, 300 ms after the fingers lift, not at each step of the gesture.
 
 #### Widths
 
@@ -4280,7 +4275,7 @@ another session (`cleared.ts`).
   whole. The new card keeps the old one's title until its first message names it: a title read only from
   `/clear`, `/reset` or `/new` names nothing (`namingTitle`), and Claude Code's own name for an empty session
   (the folder and two letters, `proj-a0`, from its registry) doesn't replace it.
-- **The session pop-up's Clear** (docs/DECISIONS.md, "Rewind and Clear in the session pop-up") is this route
+- **The session pop-up's Clear** is this route
   with `/clear`, offered only for a Claude Code session with a terminal Hypernova holds or a `claude agents`
   job. A session the server runs through the SDK, one with no terminal open, and one in a terminal Hypernova
   doesn't hold say why instead; what `/clear` does through the SDK wasn't measured.
@@ -4336,7 +4331,7 @@ Answers (`ApprovalAnswer.verdict`, `POST /api/permits/{permit}`):
 
 #### Nobody answers for 10 minutes
 
-The daemon never says no for Claude Code (docs/DECISIONS.md, "Never auto-deny"). What happens
+The daemon never says no for Claude Code. What happens
 depends on who runs the session:
 
 - **Claude Code in a terminal:** the hook answers with no decision, so Claude Code asks in its own
@@ -4598,7 +4593,7 @@ The last three are always listed. `<cwd>` is the session's own folder, as the da
 
 Claude Code's spinner says a word of its own for each turn ("✻ Pondering… (5s · ↓ 1.5k tokens)"), from its own
 list or the owner's `spinnerVerbs`. `Session.verb` carries it, so the clients say it where they said "Thinking"
-(`spinner-words.ts`, `spinner-link.ts`; docs/DECISIONS.md, "Claude Code's own working words").
+(`spinner-words.ts`, `spinner-link.ts`).
 
 - **Read off the screen.** Every screen the menu watcher reads (`watchMenus`, every 800 ms) of a session that's
   `busy` gives its word: the line just above the input box that starts with one of the spinner's six glyphs
@@ -4661,7 +4656,7 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
   A job with no name of its own (its name is its first prompt) has its `claude attach` titled
   "Claude Code" once the panel opens, which the daemon takes for another job's view (`attachDrifted`),
   so its answer comes back `unseen`; a named job's is read.
-- **Never left open** (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the question"): while
+- **Never left open**: while
   reading, a panel out of sight for 3 s gets the terminal drawn for its own size (a `claude attach` another client
   drew last can't show it); every way out puts it away with Space while it shows and checks it went. A question that
   finds no input box draws the terminal for its own size, then: a panel that's done (left by an older server or typed
@@ -5043,8 +5038,8 @@ leading agent; the other agent, while it is in use, gets its own usage card on H
 ("Claude usage", "Codex usage"). A new session without `engine` goes to Claude Code, or to Codex if
 Claude Code isn't installed.
 
-A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`; docs/DECISIONS.md,
-"Only an agent that's set up can be picked"), read from what the snapshot already has: Claude Code installed,
+A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`), read from what
+the snapshot already has: Claude Code installed,
 its `identity` not `signed_out` or `plan_absent` unless another provider can run it; Codex non-null,
 `present`, no `issue`, and `identity.loggedIn` not `false` (off, with no account read, counts). The other
 is dimmed with a line saying why; with neither, Start stays off.
@@ -5253,8 +5248,8 @@ up to the client. Types: `ModelList`, `ModelOption`.
 ### Agent settings
 
 What a paired phone may see and change of Claude Code's and Codex's user-level settings
-(`daemon/src/agent-settings.ts`, `agent-settings-edit.ts`; docs/DECISIONS.md, "The agents' settings,
-viewed" and "The agents' settings, edited"; the risks: docs/SECURITY-MODEL.md). Routes: see Routes:
+(`daemon/src/agent-settings.ts`, `agent-settings-edit.ts`;
+the risks: docs/SECURITY-MODEL.md). Routes: see Routes:
 agents' settings. Types: `AgentSettingsReply`, `SettingChange`.
 
 **A strict allow-list on the server.** The keys, in this order, and nothing else:
@@ -5333,7 +5328,7 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 `loosened` says this allows more than before (`loosens()`; each choice's `loosens` is the same answer in
 advance). The server flags it and logs it; confirming with the owner is the client's part.
 
-**Each agent's default model** (docs/DECISIONS.md, "A default model for each agent"): `model` in `editable` has a
+**Each agent's default model**: `model` in `editable` has a
 choice with `setTo: null` first, then the agent's list, each with its `caption`. Null takes `model` out of the file, so
 the agent chooses, as `/model`'s Default does. A `/model` typed in a Claude Code session writes the same key, with no
 `{topic:"preferences.changed"}`, so a client reads again before showing the choice; a switch through `…/llm` has it put back
@@ -5356,8 +5351,8 @@ Words a client shows, and never a quote of the file or of what it sent.
 
 #### Effort per model
 
-`claude.depthPerModel`, beside the fixed list so an older app sees nothing new (docs/DECISIONS.md, "Effort per
-model"). A row for each model of Claude Code's own list and for any other the file already has a level
+`claude.depthPerModel`, beside the fixed list so an older app sees nothing new. A row for each model of Claude
+Code's own list and for any other the file already has a level
 for, each with the key `modelSettings.<model>.effortLevel`. `condition` is as in `readings`: anything but the four
 words is `unrecognised`, its value kept on the server. The whole of it is left out when the file is a link,
 read-only, malformed, not UTF-8 or unreadable, or its folder isn't there.
@@ -5399,7 +5394,7 @@ older app ignores `mcp` and reads that list as before.
 
 ### A session's MCP servers
 
-`GET /api/chats/{chat}/tool-servers` (`daemon/src/agent-settings.ts`; docs/DECISIONS.md, "A session's MCP servers"). The
+`GET /api/chats/{chat}/tool-servers` (`daemon/src/agent-settings.ts`). The
 Home card's menu, MCP servers. Read-only. Type: `SessionMcpReply`.
 
 **Which servers**, as Claude Code 2.1.316's binary finds them for a folder:
@@ -5428,7 +5423,7 @@ it says the server needs updating. A Codex session has no such item: its binary 
 
 ### A session's MCP connections
 
-`daemon/src/mcp-session.ts`, `mcp-screen.ts`; docs/DECISIONS.md, "The session sheet's MCP tab", with what was measured. The session sheet's MCP tab. "An agent's MCP servers" below asks a process of its own and doesn't reach a running session; this is that session's own.
+`daemon/src/mcp-session.ts`, `mcp-screen.ts`. The session sheet's MCP tab. "An agent's MCP servers" below asks a process of its own and doesn't reach a running session; this is that session's own.
 
 | `category` | What it is | How it's asked | Actions |
 |---|---|---|---|
@@ -5455,8 +5450,8 @@ The Android app: `ui/session/McpTab.kt`, `SheetTab.Mcp`, the sheet's tab after A
 ### An agent's MCP servers
 
 What a paired phone may see and change of an agent's MCP servers (`daemon/src/mcp-routes.ts`, `mcp-view.ts`,
-`mcp-edit.ts`, `mcp-probe.ts`, `mcp-client.ts`, `mcp-codex.ts`; docs/DECISIONS.md, "Managing MCP servers from
-the phone" and "Codex's MCP servers"; the risks: docs/SECURITY-MODEL.md). Routes: see Routes: agents' MCP
+`mcp-edit.ts`, `mcp-probe.ts`, `mcp-client.ts`, `mcp-codex.ts`;
+the risks: docs/SECURITY-MODEL.md). Routes: see Routes: agents' MCP
 servers. Types: `McpList`, `McpStatus`, `McpServerPage`, `McpTools`, `McpForm`.
 
 #### Folders
@@ -5562,7 +5557,7 @@ asked for. Calls go through `Station.agentExt`, so a refusal's words are the ser
 
 ### An agent's plugins
 
-(`daemon/src/agent-extras.ts`; docs/DECISIONS.md, "Plugins from the phone"; the risks: docs/SECURITY-MODEL.md.) Routes: see
+(`daemon/src/agent-extras.ts`; the risks: docs/SECURITY-MODEL.md.) Routes: see
 Routes: agents' plugins. Types: `PluginList`, `PluginCatalogue`, `PluginDetail`. Each action is the agent's own command
 (`claude plugin …`, `codex plugin …`) or Codex's app-server, one write at a time, and what leaves is named fields:
 `claude plugin list --json` carries a plugin's whole MCP setup, env included, so only its server names are kept.
@@ -5596,7 +5591,7 @@ Claude Code 2.1.332 and newer lists plugins of its own, from its `builtin` marke
 Each has `shipped: true`; no other plugin has the key. (2.1.332 lists them after the owner's; the daemon keeps its order.) Their details read as any
 plugin's. Every change that names one (install, uninstall, enable or disable, update, options) is refused with 400
 `built_in_stays` and a sentence, before Claude Code is asked. Claude Code itself does turn one on and off; the apps show them
-read-only by the owner's choice (docs/DECISIONS.md, "Claude Code 2.1.332: built-in plugins shown read-only").
+read-only by the owner's choice.
 
 #### For Codex
 
@@ -5611,7 +5606,7 @@ marketplace isn't listed.
 
 ### An agent's skills
 
-(`daemon/src/agent-extras.ts`; docs/DECISIONS.md, "Skills from the phone".) Routes: see Routes: agents' skills. Type: `SkillList`.
+(`daemon/src/agent-extras.ts`.) Routes: see Routes: agents' skills. Type: `SkillList`.
 
 **Claude Code: four states, per folder.** `enabled`; `name-only`, listed without its description, so it costs almost no context;
 `user-invocable-only`, hidden from Claude while `/name` still works; `inactive`, hidden from both. The list is Claude Code's own
@@ -5627,7 +5622,7 @@ The Android app: `ui/settings/SkillScreens.kt`, `Screen.Skills`: Agents & provid
 
 ### An agent's environment variables
 
-(`daemon/src/agent-env.ts`; docs/DECISIONS.md, "Environment variables from the phone"; the risk: docs/SECURITY-MODEL.md, 20.) Routes: see Routes: agents' environment variables. Type: `EnvList`.
+(`daemon/src/agent-env.ts`; the risk: docs/SECURITY-MODEL.md, 20.) Routes: see Routes: agents' environment variables. Type: `EnvList`.
 
 **Claude Code: the `env` table of `settings.json`, in each scope:** user, project (`.claude/settings.json` in the folder), local (`.claude/settings.local.json`). Local beats project beats user, and any of them beats the shell (measured on 2.1.316). A row says where it's from, and `overriddenBy` when another scope wins that name, compared in capitals as Claude Code does. The home folder's project file is the user's own, so it isn't listed twice. Managed settings aren't read, so an organization's value wouldn't show.
 
@@ -5645,7 +5640,7 @@ The Android app: `ui/settings/EnvScreens.kt`, `Screen.AgentEnv`: Agents & provid
 
 ### JSON mode
 
-(`daemon/src/agent-raw.ts`; docs/DECISIONS.md, "JSON mode"; the risk and every key's class: docs/SECURITY-MODEL.md, 21.) Routes: see Routes: JSON mode. Type: `RawFile`.
+(`daemon/src/agent-raw.ts`; the risk and every key's class: docs/SECURITY-MODEL.md, 21.) Routes: see Routes: JSON mode. Type: `RawFile`.
 
 Claude Code's three `settings*.json` files, named by scope (user, project, local). No other file can be asked for, and `~/.claude.json` stays closed. **Not Codex** (409 `not_for_codex`): its `config.toml` has inline tables the TOML reader doesn't look inside, so a secret in one couldn't be masked, and its writer changes one key at a time.
 
@@ -5659,7 +5654,7 @@ The Android app: `ui/settings/RawScreens.kt`, `Screen.AgentRaw`, from the List a
 
 ### Permission rules
 
-(`daemon/src/agent-rules.ts`, `daemon/src/rule-text.ts`; docs/DECISIONS.md, "Permission rules, edited"; the risk: docs/SECURITY-MODEL.md, 25.) Routes: `GET /api/engines/rule-lists`, and `PUT /api/engines/preferences` with `policy`. Type: `AgentRules`.
+(`daemon/src/agent-rules.ts`, `daemon/src/rule-text.ts`; the risk: docs/SECURITY-MODEL.md, 25.) Routes: `GET /api/engines/rule-lists`, and `PUT /api/engines/preferences` with `policy`. Type: `AgentRules`.
 
 Claude Code's `permissions.allow`, `ask` and `deny` in the user-level `settings.json`, and nothing else of any file. For the rules in effect in one session, project ones included, read-only: "Rules in effect". Codex has no such lists: `canEdit: false`, and how many `*.rules` files are in its rules folder, never what's in them.
 
@@ -5691,12 +5686,12 @@ Claude Code's `permissions.allow`, `ask` and `deny` in the user-level `settings.
 | 409 | `file_malformed`, `file_is_link`, `file_read_only`, `file_unreadable`, `folder_missing` | As for any key |
 | 500 | `write_failed` | The write failed; the file is as it was |
 
-**What's judged** (`judgeRule`): Claude Code's own check, `Tke` in 2.1.317, held to `claude doctor` by `test/rules-e2e.test.ts`. A bad rule in the file is skipped by Claude Code on its own and the rest of the file holds, but a list that isn't a list makes it skip the whole file. Measured results: docs/DECISIONS.md, "Permission rules, edited", 5.
+**What's judged** (`judgeRule`): Claude Code's own check, `Tke` in 2.1.317, held to `claude doctor` by `test/rules-e2e.test.ts`. A bad rule in the file is skipped by Claude Code on its own and the rest of the file holds, but a list that isn't a list makes it skip the whole file.
 
 The apps: `sharedui`'s `ui/settings/AgentRulesParts.kt`, framed by `ui/settings/AgentRulesScreen.kt` (`Screen.AgentRules`) on the phone and `desktop/ui/RulesScreen.kt` on the desktop. On a 404 to the GET they say the server needs updating.
 ### The settings form
 
-(`daemon/src/agent-settings-form.ts`, `agent-settings-classes.ts`; docs/DECISIONS.md, "Every setting, from the agents' own schemas"; the risk: docs/SECURITY-MODEL.md, 25.) Every one of an agent's user-level settings as rows, generated from the schema shipped in `daemon/src/schemas/`. A new setting needs no client code. Fixtures: `rest-settings-form*`. All three want a paired device. **An older daemon answers 404** to each, and the screen says it's older.
+(`daemon/src/agent-settings-form.ts`, `agent-settings-classes.ts`; the risk: docs/SECURITY-MODEL.md, 25.) Every one of an agent's user-level settings as rows, generated from the schema shipped in `daemon/src/schemas/`. A new setting needs no client code. Fixtures: `rest-settings-form*`. All three want a paired device. **An older daemon answers 404** to each, and the screen says it's older.
 
 **`GET /api/engines/preferences/all-fields?engine=claude|codex`**
 
@@ -5752,7 +5747,7 @@ Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsF
 
 ### Updating an agent
 
-Agents & providers › an agent's Settings › Version, one server at a time. Why it's this way, and what was measured: docs/DECISIONS.md, "Updating Claude Code and Codex". The code: `daemon/src/agent-update.ts`.
+Agents & providers › an agent's Settings › Version, one server at a time. The code: `daemon/src/agent-update.ts`.
 
 **Looking** runs the program's `--version`. **Checking** is on a tap, kept 5 minutes, and once a day by itself (below). It never installs anything. It asks the program how it was installed, keeping only named fields, and what's newest:
 
@@ -5761,7 +5756,7 @@ Agents & providers › an agent's Settings › Version, one server at a time. Wh
 | Claude Code | `claude doctor`'s `Running:`, `Package manager:`, `Auto-updates:` and `Auto-update channel:` lines, in the home folder. If they aren't there, where its file is. | The file `claude update` itself reads, `downloads.claude.ai/claude-code-releases/<channel>`: the daemon fetches it, with no account and no token. It has no way to ask without installing. |
 | Codex | `codex doctor --json`: `checks["updates.status"].details["update action"]`. | The same report's `"latest version"`: Codex looks, at npm's registry, Homebrew's API or GitHub by how it was installed. |
 
-**The daily look** is that same check, run by the daemon, so Claude Code's channel is `claude doctor`'s line read each time (a Homebrew install follows its cask). Decision: docs/DECISIONS.md, "A daily look for a newer agent".
+**The daily look** is that same check, run by the daemon, so Claude Code's channel is `claude doctor`'s line read each time (a Homebrew install follows its cask).
 
 - **When.** The first is 15 minutes after the daemon starts, never at once. Then every 30 minutes the daemon asks whether one is due: a day since the agent's last daily look began, and since its last check from a tap. Each agent's last daily look is `dailyAt` in `<support>/agent-updates.json`, written before the look starts, so a restart, a restart loop or a crash mid-look doesn't bring one sooner. A clock moved back by more than an hour makes one due rather than waiting out the gap.
 - **Which.** Claude Code wherever it's installed. Codex only while it's on for Hypernova (`settings.codex`). Neither while its update is running.
@@ -5801,8 +5796,8 @@ Output goes through `scrubText` (`daemon/src/debug-scrub.ts`), as the debug log 
 
 ### Claude Code's status
 
-A server's page in Settings, on the phone and the desktop, shows what Claude Code's own `/status` says on that server. Why
-it's this way, and what was measured: docs/DECISIONS.md, "Claude Code's status on each server's page". The code:
+A server's page in Settings, on the phone and the desktop, shows what Claude Code's own `/status` says on that server.
+The code:
 `daemon/src/claude-status.ts` and `daemon/src/claude-status/`.
 
 **How it's read.** As the usage probe reads `/usage`: Claude Code in a hidden shared terminal in its own folder,
@@ -5975,8 +5970,8 @@ is broadcast. What happens next depends on the kind of session:
 Off the subscription a session costs money, so switching requires `okToPay: true` (without it, 409
 `paid_needs_ok`). A free model (price 0) is the exception.
 
-**The default model stays** (`daemon/src/keep-default.ts`; docs/DECISIONS.md, "A switch from
-Hypernova keeps the default model"). Claude Code's interactive `/model` saves its pick as `model` in
+**The default model stays** (`daemon/src/keep-default.ts`). Claude Code's interactive `/model` saves
+its pick as `model` in
 the user `settings.json`. Around each `/model` this route types (a shared terminal, a job's attach),
 the daemon notes that `model`, present or absent, and once Claude Code has saved the pick (up to 20 s
 after), writes the noted value back, absent as absent. The running session keeps its pick (Claude
@@ -6455,8 +6450,7 @@ there's a `due` to show.
   Error: …"` in its state file until its next prompt (Claude Code 2.1.317). Once the account isn't
   signed out it's idle here, not `your_turn`.
 - **Sub agents.** A sub agent the login stopped ends as failed; nothing in Claude Code resumes it by
-  itself. Only its session can, which is why the words above ask. What Claude Code does, as measured:
-  docs/DECISIONS.md, "Carrying on after signing in again".
+  itself. Only its session can, which is why the words above ask.
 
 ### Session usage, the to-do list and Rewind
 
@@ -6481,7 +6475,7 @@ the to-do list whenever a to-do tool starts or finishes. Types: `SessionUsage`, 
 #### Rewind
 
 Copies, for every kind of session alike, and the copy replaces the original (`rewind.ts`,
-`rewound.ts`; docs/DECISIONS.md, "A rewind replaces the session"). Claude Code's own `/rewind` typed
+`rewound.ts`). Claude Code's own `/rewind` typed
 in a terminal is another thing: Reading transcripts, "A rewind in the terminal". A client asks for it from a
 message's menu or from the session pop-up's Rewind…, which lists the owner's messages to pick from: the same
 route and the same `postRef` either way.
@@ -6581,7 +6575,7 @@ The probe's looks fill that gap.
   window's reset as long as that window is still running; otherwise the row isn't offered.
   `Usage.comesFrom` is `"from_anthropic"`, and `seenTime` moves forward with them just as it does
   with a status line.
-- **No 5-hour window** (docs/DECISIONS.md, "The 5-hour window only when reported"): a look whose
+- **No 5-hour window**: a look whose
   screen has the all-models week and no "Current session" row, or a status line whose `rate_limits`
   has `seven_day` and no `five_hour`, says there is none: `Usage.shortWindow` becomes `null`, unless
   the account is stopped at a 5-hour limit now. A 5-hour reading no newer than that one (an idle
@@ -6682,7 +6676,7 @@ text, and an image with words of its own keeps both. The server sees only an ord
 
 ### Client logs
 
-A client's debug log (Settings → Debug logging; docs/DECISIONS.md, "A debug log"), sent to a server only
+A client's debug log (Settings → Debug logging), sent to a server only
 when its owner taps Send logs and picks that server. Lets him say "check the logs" to an agent there.
 
 - **What's sent:** one text file: a heading, the crash file if there is one, then the log, oldest first
@@ -6818,8 +6812,8 @@ project, where a project's rules apply). Codex 0.164.0's binary names no plans f
 
 #### A session's pictures
 
-The second way into a key place, for viewing alone (2026-11-09; docs/DECISIONS.md, "Image paths in the
-chat open the viewer"): a picture in a session's own temporary folder, `<CLAUDE_DIR>/jobs/<id>/tmp/`, at
+The second way into a key place, for viewing alone (2026-11-09): a picture in a session's own temporary
+folder, `<CLAUDE_DIR>/jobs/<id>/tmp/`, at
 any depth below `tmp`, by `GET /api/document` without `download=1`. The rule is `findFile` in
 `daemon/src/files/core.ts` (`sessionPicture`), tried after an attachment and a plan and before the
 ordinary rule. All of these must hold, on the real path (links followed, `..` folded):
@@ -6883,7 +6877,7 @@ when the check hasn't come back within 3 s, which means macOS is asking on the s
 Names only: never a file, a size or a date.
 
 - Inside the projects folder always; anywhere else, `/` included, while Browse outside projects is
-  on (docs/DECISIONS.md, "Choosing a session's folder anywhere").
+  on.
 - Never a key place or a folder of keys (`.ssh` and the like), asked for (403 `folder_shut`) or as
   a row (left out).
 - A link is a row when it leads to a folder, judged by where it leads.
@@ -7021,7 +7015,7 @@ anything of the server's as the download address.
 
 ### The server's debug log
 
-Off by default, and off by itself within 24 hours (docs/DECISIONS.md, "The server's debug log"; what it
+Off by default, and off by itself within 24 hours (what it
 writes: docs/LINUX.md, "The debug log"; docs/SECURITY-MODEL.md). State: `ServerDebug`, as
 `Snapshot.computer.tracing` and the `tracing.changed` message; absent from an older daemon, where a client offers no switch.
 Changed by `POST /api/computer/tracing {engaged}`, `hypernova debug on|off`, or `POST /local/settings {debugLog,
@@ -7030,7 +7024,7 @@ in that request changes). `settings.debugUntil` keeps it through a restart. The 
 
 ### The server's own update
 
-On unless the owner turns it off (`selfUpgrade`; docs/DECISIONS.md, "Servers update themselves"):
+On unless the owner turns it off (`selfUpgrade`):
 `POST /api/computer/upgrade {selfUpgrade}`, `hypernova auto-update on|off`, or
 `POST /local/settings {selfUpgrade}`. The release check above hands each release it reads to
 `daemon/src/server-update.ts` after the APK's part (it looks while `releaseCheck` is off too, for
@@ -7053,7 +7047,7 @@ this alone), so clients are offered the release's app before the server restarts
    (128 MB at most, its listed size) into `<support>/updates/`, its SHA-256 counted on the way,
    unpacked with `tar` into a new folder there, which must hold one `hypernova-<version>/` with
    `scripts/install-linux.sh` and a daemon whose version is the tag's.
-4. **No waiting** (docs/DECISIONS.md, "Servers update without waiting"): what sessions are doing
+4. **No waiting**: what sessions are doing
    holds nothing up. Turned off during the download: nothing.
 5. **The install,** in a transient systemd unit of the user's
    (`systemd-run --user --unit=hypernova-update`, `daemon/src/server-update.sh`, its output in
@@ -7590,7 +7584,7 @@ session, with nothing marking it. Its conditions are `once`, `weekly` and `limit
 wait for (`bad_when`). Its failure code for a folder that's gone is `folder_gone`.
 
 - **With nobody watching.** This is an agent starting on its own, so it takes only what's already
-  approved (docs/DECISIONS.md, "What an automation may start"; `approvedMcp` in `mcp-view.ts`): a server
+  approved (`approvedMcp` in `mcp-view.ts`): a server
   in a `.mcp.json` not yet approved or turned down is off for this session and nothing stops to ask; a
   `.mcp.json` that can't be read means no MCP servers at all (`--strict-mcp-config`). What was held back
   is said in the session's chat every time, and in a `{topic:"notice.raised"}` when the words change. Codex reads MCP
@@ -7607,8 +7601,8 @@ wait for (`bad_when`). Its failure code for a folder that's gone is `folder_gone
 
 The Android app's own, and nothing on the wire: a phone chooses what reaches it, the server doesn't
 know, and it works while a server can't be reached (`data/NotificationPrefs.kt`,
-`ui/settings/NotificationControls.kt`; docs/DECISIONS.md, "Which notifications" and "Notifications for
-all servers only"). What the feed sends doesn't change.
+`ui/settings/NotificationControls.kt`).
+What the feed sends doesn't change.
 
 - **Which ones.** A master switch, and a switch per group, one set for all servers, all on until the
   owner says otherwise. The master off is nothing from any server; otherwise each group's switch
@@ -7653,7 +7647,7 @@ doesn't know the field still works, because every route gives a plain answer whe
 The sentences in `missingFeatures` are in English, as all the daemon's messages are. For a key it
 recognises, a client is free to word the sentence its own way.
 
-Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: no field, route or
+Stay awake (2026-11-09) is no longer here: no field, route or
 message is left of it.
 
 ### Battery
@@ -7712,8 +7706,8 @@ too). The wire value `closedBy: "computer_restart"` applies to Linux as well.
 - What is left over from before the boot doesn't count as running: a holder's meta (`createdAt`) or
   a Claude Code registry entry (`startedAt`) dated before the boot is stale even if its pid is
   alive, since that pid belongs to another process now.
-- **History** is what /resume would offer, across every project on the server (DECISIONS, "Delete
-  takes a session off Home, History brings it back"). At start the daemon reads the 300 transcripts
+- **History** is what /resume would offer, across every project on the server. At start the daemon
+  reads the 300 transcripts
   written most recently within the last 30 days, plus a client session's own however old, located by
   its id in any project folder. Right after that, a few at a time so the daemon stays responsive, it
   reads every remaining transcript /resume would offer and every line of `deleted-sessions.json`,
@@ -7759,8 +7753,8 @@ Code in three cases: sessions the daemon runs itself (where shared terminals are
 Claude Code's hooks aren't installed); the "/" list (`GET /api/shortcuts`, which also brings Claude
 Code's model list); and Rewind (`forkSession`). The SDK belongs to Anthropic ("All rights
 reserved"), so it isn't shipped. Installing fetches the version the daemon's lockfile pins, together
-with everything else `npm ci` installs (docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has
-followed since before the fork"). It is loaded the first time one of those three needs it
+with everything else `npm ci` installs (docs/INSTALL.md). It is loaded the first time one of
+those three needs it
 (`daemon/src/sdk.ts`). The daemon starts and serves without it, and Codex, shared terminals,
 approvals, usage and all the rest keep working.
 

@@ -37,7 +37,7 @@ import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
  * Every one of an agent's settings on the desktop: the phone's form, in this window's frame. What runs code or loosens something asks
- * the same plain one-tap question as on the phone, since neither has a fingerprint here (docs/DECISIONS.md). A setting with a screen
+ * the same plain one-tap question as on the phone, since neither has a fingerprint here. A setting with a screen
  * of its own says which, and those screens aren't on the desktop yet (docs/PLATFORMS.md).
  */
 @Composable

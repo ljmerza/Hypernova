@@ -43,8 +43,8 @@ internal fun canSendCommand(c: Shortcut, args: String): Boolean = argNeed(c.args
 internal fun sendsOnTap(c: Shortcut): Boolean = argNeed(c.argsHint) == ArgNeed.None
 
 /**
- * What a tap on a command opens instead of a bare field (IDEAS SC3, SC8; docs/DECISIONS.md,
- * "Argument helpers in the Commands tab"): [Effort] the five levels as chips under it, [Model] the
+ * What a tap on a command opens instead of a bare field (IDEAS SC3, SC8): [Effort] the five levels
+ * as chips under it, [Model] the
  * session's model picker, [Rename] the rename sheet with the name filled, [Compact] the Compact
  * sheet with its optional "Keep…" line. [Field]: as before, the field from its argument hint (or
  * nothing, for one that takes nothing).

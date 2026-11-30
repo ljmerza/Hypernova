@@ -318,7 +318,7 @@ class SessionScreenTest {
         settle()
     }
 
-    /** The owner: "allow me to be able to send messages but it'll stay where I'm at". docs/DECISIONS.md, "Sending never moves the chat". */
+    /** The owner: "allow me to be able to send messages but it'll stay where I'm at". */
     @Test fun sendingWhileScrolledBackLeavesTheChatWhereItIs() {
         val items = longChat()
         val hub = DemoStation(transcripts = mapOf(Samples.ZETA to items))

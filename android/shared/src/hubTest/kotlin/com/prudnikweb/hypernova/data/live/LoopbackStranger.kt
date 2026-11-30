@@ -5,7 +5,7 @@ import java.net.Socket
 
 /**
  * Another program on this computer trying a port that has just started listening on 127.0.0.1, as one on the
- * test machine really does (docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"): two
+ * test machine really does: two
  * `GET /` from Go's HTTP client, each on a connection of its own, one naming the address and one the name
  * `localhost`. Written on a plain socket, so nothing of the app's own client is in it.
  *

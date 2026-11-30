@@ -35,8 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A session waiting on a reply in words (owner, 2026-11-11, option 1; docs/DECISIONS.md, "Waiting for you
- * with nothing to answer"): the chat's working panel says "Waiting for your reply" with Claude's question,
+ * A session waiting on a reply in words (owner, 2026-11-11, option 1): the chat's working panel says
+ * "Waiting for your reply" with Claude's question,
  * two lines folded and whole opened, and Home's card shows the question under its ASK tag. An approval keeps
  * "Waiting for you". At the owner's width (about 378dp) and small text size (0.85).
  */

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
 /** What the New session sheet starts with next time. [llms]: provider id → model last used there (null: its default). */

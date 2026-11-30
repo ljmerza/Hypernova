@@ -27,8 +27,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * The chat's own calls (ChatRepo; docs/PROTOCOL.md, "Session usage, the to-do list and Rewind") to
- * the computer [Kernel] has paired, answered with the daemon's contract fixtures: the usage strip
- * (FEATURES C7), the to-do list (C8) and Rewind to here (C9), and what each says when it can't.
+ * the computer [Kernel] has paired, answered with the daemon's contract fixtures: the usage strip,
+ * the to-do list and Rewind to here, and what each says when it can't.
  */
 @RunWith(RobolectricTestRunner::class)
 class ChatRepoTest {

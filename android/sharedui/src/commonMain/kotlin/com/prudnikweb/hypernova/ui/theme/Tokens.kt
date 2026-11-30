@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
@@ -16,7 +15,7 @@ import com.prudnikweb.hypernova.ui.platform.UiFonts
 
 /**
  * The colours a theme chooses, as few as they can be: everything else derives from them ([HN]). Only
- * Atlas's own set exists today; a theme selector (docs/LATER.md, L109) would swap this one value.
+ * Atlas's own set exists today; a theme selector would swap this one value.
  */
 @Immutable
 class Palette(

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The stand-in provider's command line: start it, or drive a running one by hand.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -11,7 +11,7 @@ import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.onHome
 
 /*
- * Home's "All servers" (docs/DECISIONS.md, "All servers on Home"): every paired computer's sessions
+ * Home's "All servers": every paired computer's sessions
  * in Home's four groups and sorts, each card with the computer it's on, and everything a card does
  * (Allow and Deny, its menu, its swipes, opening it) going to that computer's hub. Pure, generic in
  * the hub ([H]: a Hub in the app, anything in tests); ui/home/HomeScreen.kt draws it.

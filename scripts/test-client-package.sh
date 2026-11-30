@@ -274,7 +274,7 @@ install_dmg() {
     get_client env
     [ -d "$ROOT" ] || die "get-client.sh didn't put it in /Applications, which this runner can write to"
     # What a file really has after curl, on this Mac: that's what INSTALL.md tells people, and the package above isn't curl's.
-    if curl -fsSL https://raw.githubusercontent.com/ljmerza/Hypernova/main/LICENSE -o "$tmp/by-curl"; then
+    if curl -fsSL https://raw.githubusercontent.com/ljmerza/Hypernova/main/THIRD-PARTY-NOTICES.md -o "$tmp/by-curl"; then
       if xattr -p com.apple.quarantine "$tmp/by-curl" >/dev/null 2>&1; then die "a file fetched with curl has the quarantine flag on this Mac: docs/INSTALL.md is wrong"; fi
       ok "a file fetched with curl has no quarantine flag on this macOS"
     else
@@ -461,7 +461,7 @@ stop_app() { :; }
 under_keychain() { "$@"; }
 "install_$kind"
 
-for f in LICENSE NOTICE THIRD-PARTY-NOTICES.md OFL-PlusJakartaSans.txt OFL-JetBrainsMono.txt OFL-NotoSans.txt LICENSES-skia-bundled.txt; do
+for f in THIRD-PARTY-NOTICES.md LICENSE-Apache-2.0.txt OFL-PlusJakartaSans.txt OFL-JetBrainsMono.txt OFL-NotoSans.txt LICENSES-skia-bundled.txt; do
   [ -s "$APPDIR/resources/legal/$f" ] || die "no $f in the install's legal folder, $APPDIR/resources/legal"
 done
 [ -n "$(find "$ROOT" -path '*legal/java.base/LICENSE' | head -n 1)" ] || die "no licence of the Java it carries"
@@ -579,7 +579,7 @@ key_journey() {
   no_token_in "$first_token" "$paired"
   ok "a restart reads the same key and token from the keychain"
 
-  # With DPAPI the same login can undo what's copied along: that's all it is on Windows (DECISIONS).
+  # With DPAPI the same login can undo what's copied along: that's all it is on Windows.
   if [ "$kind" != msi ]; then
     cp -R "$paired" "$tmp/copied"
     probe_home="$tmp/copied" HYPERNOVA_PROBE_EXPECT=waiting probe_run copied '' with_keychain

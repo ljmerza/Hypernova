@@ -41,7 +41,7 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
- * The Home card's menu › MCP servers (owner, 2026-11-01; docs/DECISIONS.md, "A session's MCP servers"):
+ * The Home card's menu › MCP servers (owner, 2026-11-01):
  * what's set up for this session's folder, not the ones for all projects (a count of those, as a line).
  * Each with what the server lets leave. Whether one is connected isn't known here, and the note says so.
  */

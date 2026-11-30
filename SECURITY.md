@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Security
 
 Hypernova is alpha software, as the [README.md](README.md) says. This page covers what Hypernova

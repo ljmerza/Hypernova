@@ -35,8 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Claude Code's charts drawn under the call's tool row (ui/chat/ToolChart.kt; docs/DECISIONS.md, "Claude Code's charts, drawn
- * in the chat"): each of the five forms at the owner's size (378 dp, text at 0.85), what a screen reader hears, the tap that
+ * Claude Code's charts drawn under the call's tool row (ui/chat/ToolChart.kt): each of the five forms at the owner's size
+ * (378 dp, text at 0.85), what a screen reader hears, the tap that
  * shows the numbers, and the plain row when there's no chart or one this app can't read. Made-up numbers.
  */
 @RunWith(RobolectricTestRunner::class)

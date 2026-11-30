@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Four small services: the usage meter from Claude Code's status-line files, project folders,
 // serving a file as an HTTP answer, and previews (short-lived links to a folder's page or a dev server).
 import type { ClientRequest, IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http'

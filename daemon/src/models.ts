@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The models each provider offers, for the new-session sheet (docs/PROTOCOL.md, "Models"), under the
 // names its callers use. Claude Code's list, OpenRouter's catalogue and the providers' own settings are
 // providers/models.ts, written from a description and kept as it came; this file gives it the daemon's parts.

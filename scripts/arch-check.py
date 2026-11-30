@@ -8,7 +8,7 @@ only: every machine with this repo has it, and a shell script can't tell a comme
 Checked by scripts/test-arch-check.py. `--root` is for that test.
 
 ALLOWED, below, is every known breach. An entry that's no longer needed fails, so the list shrinks; a new
-breach fails, so it can't grow without a line here and a row in docs/LATER.md.
+breach fails, so it can't grow without a line here.
 """
 import argparse
 import re
@@ -29,14 +29,13 @@ class Allowed(NamedTuple):
     rule: str
     file: str
     names: Tuple[str, ...]
-    later: str  # its row in docs/LATER.md, which has to name each of `names`
     why: str
 
 
 ALLOWED = [
-    Allowed("phone-desktop-same-name", DESK_UI + "AtlasPlate.kt", ("AtlasChart", "AtlasBackground"), "L128",
+    Allowed("phone-desktop-same-name", DESK_UI + "AtlasPlate.kt", ("AtlasChart", "AtlasBackground"),
             "The chart, the one part of Atlas still copied: the phone's fx/Atlas.kt draws on android.graphics."),
-    Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("OfflineCard",), "L129",
+    Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("OfflineCard",),
             "Written after HomeScreen's private ones, which still take the phone's HomeGroup and strings."),
 ]
 
@@ -519,7 +518,7 @@ HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 
 # Each file's hand-built parts today, by kind: a count that may only shrink. A file using one more fails; a file using fewer
 # fails until its count here comes down (scripts/arch-check.py --kit-counts prints today's). Each batch of screens moved to the
-# kit (LATER L152) lowers these; a file that reaches none leaves the list.
+# kit lowers these; a file that reaches none leaves the list.
 KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     # The window under PopupSheet and PopupDialog themselves: the kit's pop-ups stand on it, so it can't be one of them.
     PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
@@ -606,23 +605,17 @@ def sources_in(root: Path, *folders: str) -> List[Source]:
 
 
 def apply_allowlist(root: Path, found: List[Breach]) -> Tuple[List[Breach], int]:
-    later = root / "docs/LATER.md"
-    rows = later.read_text(encoding="utf-8").splitlines() if later.is_file() else []
     left = list(found)
     used = 0
     for entry in ALLOWED:
-        row = next((r for r in rows if re.match(rf"\|\s*{entry.later}\s*\|", r)), None)
         for name in entry.names:
             hits = [b for b in left if (b.rule, b.file, b.name) == (entry.rule, entry.file, name)]
             if hits:
                 used += len(hits)
                 left = [b for b in left if b not in hits]
-                if row is None or name not in row:
-                    left.append(Breach(entry.file, 0, "allowlist", name, f"its allowlist entry points at {entry.later} in docs/LATER.md, and that row doesn't name it",
-                                       f"Fix the row or the entry in scripts/arch-check.py. Why it's allowed: {entry.why}"))
             else:
                 left.append(Breach(entry.file, 0, "allowlist", name, f"the allowlist has {name} here, and it's no longer a breach",
-                                   f"Good: take it out of ALLOWED in scripts/arch-check.py, and out of {entry.later} in docs/LATER.md."))
+                                   "Good: take it out of ALLOWED in scripts/arch-check.py."))
     return left, used
 
 

@@ -1223,4 +1223,4 @@ Copyright notice:
 Wuffs and PIEX
 ================================================================================
 
-Wuffs (Google): the MIT and Apache-2.0 licences. PIEX (Google): Apache-2.0. The Apache text is the LICENSE next to this file.
+Wuffs (Google): the MIT and Apache-2.0 licences. PIEX (Google): Apache-2.0. The Apache text is the LICENSE-Apache-2.0.txt next to this file.

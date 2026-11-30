@@ -26,8 +26,7 @@ import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
 
 /**
- * Which notifications this phone posts (docs/DECISIONS.md, "Which notifications" and "Notifications
- * for all servers only"; data/NotificationPrefs.kt): one set of switches for all servers, in
+ * Which notifications this phone posts (data/NotificationPrefs.kt): one set of switches for all servers, in
  * Settings' Notifications section. Anything that would leave a paired server silent about approvals
  * asks first, whichever switch does it ([NotificationPrefs.silencesAnswers]).
  */

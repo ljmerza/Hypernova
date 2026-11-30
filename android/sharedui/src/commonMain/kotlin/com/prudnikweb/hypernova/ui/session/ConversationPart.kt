@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 /*
  * The session pop-up's Conversation section (owner, 2026-11-10: "you can clear the conversation you can already
- * compact anytime and you can rewind"; docs/DECISIONS.md, "Rewind and Clear in the session pop-up"): Compact,
+ * compact anytime and you can rewind"): Compact,
  * Rewind… and Clear…, for a Claude Code session. Rewind… lists the owner's messages, newest first, and asks before
  * going back to one through the existing rewind (docs/PROTOCOL.md, "Rewind"); Clear… asks, then types /clear into
  * the session's terminal as the box's commands are (docs/PROTOCOL.md, "After /clear"). Nothing here is on the chat

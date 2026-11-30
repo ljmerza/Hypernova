@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Claude's to-do list, worked out from a session's events. Pure: no host, no files, no clock.
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed'

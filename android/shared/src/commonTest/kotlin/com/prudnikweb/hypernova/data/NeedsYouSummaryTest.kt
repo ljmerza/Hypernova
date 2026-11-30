@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The short "Needs you" alert (owner, 2026-11-17; docs/DECISIONS.md, "Short Needs-you alerts"): the head's parts, the
+ * The short "Needs you" alert (owner, 2026-11-17): the head's parts, the
  * line held to two lines, and Allow's command only when it shows whole there.
  */
 class NeedsYouSummaryTest {

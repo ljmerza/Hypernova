@@ -1,5 +1,5 @@
-// The terminal view kept in step, and side questions that never leave a /btw panel open (docs/DECISIONS.md, "The terminal
-// view kept in step, and BTW naming the question"), with the real Claude Code. The owner, 2026-11-17, on a `claude agents`
+// The terminal view kept in step, and side questions that never leave a /btw panel open, with the real Claude Code. The
+// owner, 2026-11-17, on a `claude agents`
 // job: its terminal on the phone was scrambled (frames drawn over each other, lines wrapped at the right edge), and a side
 // question was refused as "a question in the terminal" with none to see. Measured here: Claude Code draws a job for the
 // last of its `claude attach` clients to attach or resize, so a second client at another size (his own window) scrambles

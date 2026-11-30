@@ -537,7 +537,7 @@ class ActionsTest {
         assertEquals(false, rig.hub.claude?.loginContinue)
     }
 
-    // What a form opens on: the agent's own setting, as the server says it (docs/DECISIONS.md, "One starting mode, the agent's own").
+    // What a form opens on: the agent's own setting, as the server says it.
     private fun serverSays(claude: String?, codex: String? = null) {
         daemon.snapshot = snapshot("z2") {
             put("claude", JSONObject().put("present", true).apply { if (claude != null) put("startMode", claude) })

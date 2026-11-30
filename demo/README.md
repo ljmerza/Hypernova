@@ -2,7 +2,7 @@
 
 A small separate program that answers a phone like a real Hypernova server, from made-up replies, so
 the README's screenshots show the app at its best with nothing real in them. The app has no demo mode
-and knows nothing of this (`docs/DECISIONS.md`, "Screenshots come from a demo server").
+and knows nothing of this.
 
 It runs nothing and changes nothing: no Claude Code, no sessions. Tapping Allow gets a refusal.
 
@@ -84,7 +84,7 @@ but adb stays `offline` for good. Three settings, all made by the script:
 - **Wi-Fi off, mobile data on.** An emulator with both keeps swapping networks and the app reconnects
   at each swap; its Wi-Fi also drops out on its own.
 - **Animations off while walking** (`animator_duration_scale 0`, the app's Reduce Motion). In software a
-  moving screen draws slowly (Home, 45 frames in 30 s: docs/DECISIONS.md, "Atlas"), so taps and swipes arrive long after they're sent and
+  moving screen draws slowly (Home, 45 frames in 30 s), so taps and swipes arrive long after they're sent and
   uiautomator never sees a quiet screen. They're back on for a few seconds before each capture, so the
   shot is the app as it normally draws.
 - **No heads-up notifications**, as the demo's approvals would drop down over the shots.
@@ -93,7 +93,7 @@ but adb stays `offline` for good. Three settings, all made by the script:
 
 `demo/data/<server>/` holds one JSON file per reply, in **exactly the shapes a real server sends**
 (`docs/PROTOCOL.md`), with no server logic in them, so another client's demo mode can load the same files.
-An iPhone version would probably need one for App Store review (`docs/LATER.md`, L105).
+An iPhone version would probably need one for App Store review.
 
 | File | The reply to |
 |---|---|

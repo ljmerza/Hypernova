@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Claude Code's own working words (docs/DECISIONS.md, "Claude Code's own working words"): where a Working card and the
+ * Claude Code's own working words: where a Working card and the
  * chat's working panel said "Thinking", they say the word the server sends for the turn, with Claude Code's "…", whole,
  * and TalkBack reads it. At the owner's width (about 378dp) and small text size (0.85).
  */

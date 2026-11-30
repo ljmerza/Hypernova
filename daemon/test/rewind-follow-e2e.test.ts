@@ -1,6 +1,6 @@
 // A session's card follows the conversation its own terminal is in after Claude Code's own /rewind, /clear
-// and /resume, typed there (docs/PROTOCOL.md, "A rewind in the terminal"; docs/DECISIONS.md, "A rewind
-// typed in the terminal"). The real Claude Code in a throwaway home against the fake provider, two
+// and /resume, typed there (docs/PROTOCOL.md, "A rewind in the terminal"). The real Claude Code in a
+// throwaway home against the fake provider, two
 // sessions in one folder, the other one written last. Nothing reaches a model or the owner's own Claude
 // Code. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'

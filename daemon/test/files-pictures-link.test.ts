@@ -1,5 +1,5 @@
-// A session's own pictures (docs/PROTOCOL.md, "A session's pictures"; docs/DECISIONS.md, "Image paths in
-// the chat open the viewer"): a real picture in `~/.claude/jobs/<id>/tmp/` opens for viewing through the
+// A session's own pictures (docs/PROTOCOL.md, "A session's pictures"): a real picture in
+// `~/.claude/jobs/<id>/tmp/` opens for viewing through the
 // real route, and nothing else under `~/.claude` does. Real files and links in a throwaway home; the rule
 // itself is proven in test/files/, this proves it reaches the wire.
 import { test, before, after } from 'node:test'

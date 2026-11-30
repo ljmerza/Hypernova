@@ -6,8 +6,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 /*
- * Several paired computers (docs/DECISIONS.md, "Before the fork (summary)", "One phone,
- * several servers"). Each keeps its own pairing (token, device id, pin), its own
+ * Several paired computers.
+ * Each keeps its own pairing (token, device id, pin), its own
  * device certificate and its own offline queue, under [Server.id]. One is active: the screens,
  * the widgets and the glasses show it, as they showed the one pairing before. The others are
  * watched in the background by a LiveHub of their own, only for their notifications and their
@@ -118,8 +118,8 @@ object Servers {
 
     /**
      * Whether pairing [new] may take [old]'s place. The id and the name are only what the answer
-     * says, and a link can point anywhere, so they alone never put a server's token aside
-     * (docs/DECISIONS.md, "Scan in the app"): it must also have answered with [old]'s certificate,
+     * says, and a link can point anywhere, so they alone never put a server's token aside:
+     * it must also have answered with [old]'s certificate,
      * pinned, or at [old]'s very address, which is where [old]'s requests go anyway.
      */
     fun takesPlaceOf(old: Enrolment, new: Enrolment): Boolean {

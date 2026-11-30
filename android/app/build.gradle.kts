@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 import com.android.apksig.ApkVerifier
 import java.io.StringReader
 import java.nio.file.Files

@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Dev setup notes (this Mac)
 
 On some networks, `dl.google.com` delivers small files but stalls on big ones. Google's Maven
@@ -100,8 +99,7 @@ is missing from the list still runs.
   test copy, because a folder holds only one pairing and one key. `HYPERNOVA_CLIENT_DEBUG=1` sends
   the log to standard error (warnings always go there anyway).
 - **Its key and tokens:** these are kept in the system keychain, in items that belong to that
-  folder (`docs/DECISIONS.md`, "The desktop client's key in the keychain" and
-  "The desktop client's tokens in the keychain"). A test copy therefore leaves items in your
+  folder. A test copy therefore leaves items in your
   keychain.
   `HYPERNOVA_CLIENT_KEYCHAIN=off` keeps them in the folder's files instead, and `:desktop:test`
   always runs that way. If the keychain is switched back on later, they move into it. If it is
@@ -119,8 +117,7 @@ is missing from the list still runs.
   demo server; the top of the test says how.
 - **The pictures:** `:desktop:test` leaves its screens as `android/desktop/build/renders/*.png`. A
   test can't tell when a screen looks wrong, so look at them after a change.
-- **The size on screen:** the window works out its own scale (`Scale.kt`; the rule is in
-  `docs/DECISIONS.md`, "The desktop app's size on a big screen"). `Ctrl` `+`, `Ctrl` `-` and
+- **The size on screen:** the window works out its own scale (`Scale.kt`). `Ctrl` `+`, `Ctrl` `-` and
   `Ctrl` `0` zoom in, zoom out and go back to automatic. The zoom is kept in `prefs/window.json` as
   `zoomPercent`. To see what the rule chooses, delete that file or use a fresh
   `HYPERNOVA_CLIENT_HOME`. `GDK_SCALE` or `J2D_UISCALE` still beat the rule, but not a saved

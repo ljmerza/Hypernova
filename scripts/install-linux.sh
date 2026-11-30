@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # Installs Hypernova's server on Ubuntu or Debian: system packages, a recent
 # enough Node.js, then hands over to Hypernova's own setup command.
 set -euo pipefail

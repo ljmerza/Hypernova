@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!-- Settings → Voice. The words of voice typing itself are in ui/voice/TalkWords.kt. -->
 <resources>
     <string name="voice_settings">Voice</string>

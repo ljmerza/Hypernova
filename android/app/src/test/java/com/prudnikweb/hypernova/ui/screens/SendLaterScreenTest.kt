@@ -109,7 +109,7 @@ class SendLaterScreenTest {
         rule.onNodeWithText("notes.pdf").assertDoesNotExist()
     }
 
-    /** A file picked on the server (docs/DECISIONS.md, "Files in Attach"): a mention before the words, never an attachment's path. */
+    /** A file picked on the server: a mention before the words, never an attachment's path. */
     @Test fun aServerFileGoesAsAMentionAndAnUploadAsItsPath() {
         inBox("notes.pdf")
         com.prudnikweb.hypernova.data.ServerFiles.add(id, listOf("/home/owner/projects/hypernova/plan b.md" to 40L))

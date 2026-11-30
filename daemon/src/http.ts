@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The daemon's HTTP side, connected: the listeners and their gates (http/server.ts), pairing and the
 // app's download (http/pairing.ts), sending to a session (http/send.ts), a session's other routes
 // (http/sessions.ts), and the snapshot, settings and the rest (http/settings.ts). Those pieces were

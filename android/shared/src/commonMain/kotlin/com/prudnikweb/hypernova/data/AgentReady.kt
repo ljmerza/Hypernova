@@ -3,8 +3,8 @@ package com.prudnikweb.hypernova.data
 import androidx.compose.runtime.Immutable
 
 /**
- * Why an agent can't start a new session on a server (docs/DECISIONS.md, "Only an agent that's set up can be
- * picked", 2026-11-10). The words are the app's own, or the server's for Codex's problems ([AgentReady.words]).
+ * Why an agent can't start a new session on a server. The words are the app's own, or the server's for Codex's
+ * problems ([AgentReady.words]).
  */
 enum class NotReady {
     /** Claude Code isn't installed there. */

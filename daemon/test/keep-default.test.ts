@@ -1,5 +1,5 @@
-// The default model stays where the owner set it when Hypernova switches a session's model (keep-default.ts;
-// docs/DECISIONS.md, "A switch from Hypernova keeps the default model"). Claude Code's interactive `/model` saves the
+// The default model stays where the owner set it when Hypernova switches a session's model (keep-default.ts).
+// Claude Code's interactive `/model` saves the
 // pick as the user settings' `model`; the daemon puts back what was there, only for its own switches, and never over a
 // change made in between. The rules first, on a stand-in file; then the real writer on scratch files.
 import { test } from 'node:test'

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** When the Claude sign-in ends (docs/DECISIONS.md, "When the Claude sign-in ends"): the wire field and the rules. */
+/** When the Claude sign-in ends: the wire field and the rules. */
 class LoginExpiryTest {
     private val hour = 3_600_000L
     private val day = 24 * hour

@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import javax.imageio.ImageIO
 
 /**
- * The tips page's pictures stay the real screens (docs/DECISIONS.md, "Hidden gestures, a tips page"). Each is cut from a
+ * The tips page's pictures stay the real screens. Each is cut from a
  * screenshot test's baseline (src/test/tips-pictures.json, scripts/tips-pictures.py): when a screen changes, its baseline
  * is recorded again, and the part under a picture no longer hashes as it did when it was cut, so this fails until the
  * pictures are cut again. It also holds the list, the bundled files and the tips' outlines to each other.

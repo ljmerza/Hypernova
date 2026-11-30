@@ -1,4 +1,4 @@
-// What a New session form opens on (start-modes.ts; docs/DECISIONS.md, "One starting mode, the agent's own"): the
+// What a New session form opens on (start-modes.ts): the
 // agent's own setting, from its own file, and anything in that file that isn't one of the form's modes falls back
 // rather than widens. Every file here is this test's own, under a throwaway home.
 import { test, after, beforeEach } from 'node:test'

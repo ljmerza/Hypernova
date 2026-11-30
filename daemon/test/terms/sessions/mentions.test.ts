@@ -1,6 +1,5 @@
 // An older holder (one started before holders put the space back themselves) gets the space after a prompt that ends in a
-// file mention from the daemon instead. A quoted mention, a path with a space in it included, gets it too (docs/DECISIONS.md,
-// "Files in Attach…").
+// file mention from the daemon instead. A quoted mention, a path with a space in it included, gets it too.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

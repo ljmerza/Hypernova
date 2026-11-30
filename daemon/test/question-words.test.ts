@@ -1,5 +1,5 @@
-// A session waiting on a reply in words says Claude's question (owner, 2026-11-11, option 1;
-// docs/DECISIONS.md, "Waiting for you with nothing to answer"): the question part of Claude's last
+// A session waiting on a reply in words says Claude's question (owner, 2026-11-11, option 1):
+// the question part of Claude's last
 // words, and the session's `inquiryWords` only while it waits on that and nothing else.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'

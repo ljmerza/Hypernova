@@ -118,7 +118,7 @@ internal fun ChatStatusBand(
                 }
             }
             TopBarItem.TURN -> { { Plain(ConsolePair(stringResource(Str.console_turn), turnShort(strip.turnMs)), look) } }
-            // Always this neutral colour, never red or amber: a meter shows facts (docs/DECISIONS.md).
+            // Always this neutral colour, never red or amber: a meter shows facts.
             TopBarItem.WEEK_PACE -> strip.facts.weekPace?.let { p -> { Plain(ConsolePair(stringResource(Str.console_pace), stringResource(Str.top_bar_week_pace, p.day, p.figure)), look) } }
             TopBarItem.GIT -> git?.let { g ->
                 {

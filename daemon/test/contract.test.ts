@@ -1129,7 +1129,7 @@ test('GET /v1/qa: the testing checklist’s page', async () => {
   contract('rest-qa', { url: r.url.replace(/:\d+\//, ':47321/').replace(/k=[0-9a-f]{32}/, 'k=qa-key') })
 })
 
-// ── Sessions: starting one, its chat, its terminal (docs/FEATURES.md, sections 4 to 9) ──
+// ── Sessions: starting one, its chat, its terminal ──
 /** A refusal as the phone reads it: the status with the daemon's `{refusal}`. */
 async function refused(p: Promise<{ status: number; json: any }>, status: number): Promise<any> {
   const r = await p
@@ -1876,7 +1876,7 @@ test('a Mac’s {t:"battery"}, from its battery reading', async () => {
   noteBattery(null)
 })
 
-// ── Codex, files (docs/FEATURES.md, sections 10, 11, 14) ───────────
+// ── Codex, files ───────────
 test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a switch’s preview, two refusals and the switch', async () => {
   const { FakeCodex } = await import('./fake-codex/server.ts')
   const fake = new FakeCodex()

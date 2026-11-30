@@ -1,5 +1,5 @@
 // What the phone may see of Claude Code's and Codex's user-level settings (docs/PROTOCOL.md, "Agent
-// settings"; docs/DECISIONS.md, "The agents' settings, viewed"). This file only reads; the one way a
+// settings"). This file only reads; the one way a
 // value changes is agent-settings-edit.ts, from its own shorter list.
 //
 // A strict allow-list. CLAUDE_SHOWN and CODEX_SHOWN are the only values that leave, each checked
@@ -81,7 +81,7 @@ export const CLAUDE_SHOWN: readonly Shown[] = [
   { key: 'autoUpdatesChannel', kind: 'word', of: ['latest', 'stable', 'rc'] },
   { key: 'inputNeededNotifEnabled', kind: 'boolean' },
   { key: 'agentPushNotifEnabled', kind: 'boolean' },
-  // Its default model, what `/model` saves: an alias or a full id (docs/DECISIONS.md, "A default model for each agent").
+  // Its default model, what `/model` saves: an alias or a full id.
   { key: 'model', kind: 'id' },
 ]
 

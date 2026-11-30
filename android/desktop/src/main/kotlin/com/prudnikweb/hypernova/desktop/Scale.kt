@@ -14,7 +14,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /*
- * How big everything is drawn: docs/DECISIONS.md, "The desktop app's size on a big screen". A scale is
+ * How big everything is drawn. A scale is
  * pixels per dp, so 2 is everything twice as wide and as tall. The rule and the steps are plain functions.
  */
 

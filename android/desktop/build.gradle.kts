@@ -45,7 +45,7 @@ val hostFormat = when {
 val clientResources = "generated/clientResources"
 
 /**
- * A package's version, each system's own way (docs/DECISIONS.md, "The desktop client's packages"). They count from the
+ * A package's version, each system's own way. They count from the
  * numbers of the tag, as anything after them (`v0.23.0-rc1`, or `git describe`'s) is more than a Mac or Windows takes.
  *
  * - Linux: as it is.
@@ -60,7 +60,7 @@ val debVersion = desktopParts.joinToString(".")
 val macVersion = "${desktopParts[0] + 1}.${desktopParts[1]}.${desktopParts[2]}"
 fun msiVersion(): String {
     val (major, minor, patch) = desktopParts
-    fun tooBig(): Nothing = throw GradleException("$desktopVersion doesn't fit an .msi's version: docs/DECISIONS.md, \"The desktop client's packages\"")
+    fun tooBig(): Nothing = throw GradleException("$desktopVersion doesn't fit an .msi's version")
     if (major > 255) tooBig()
     if (minor < 255) return if (patch > 65535) tooBig() else "$major.$minor.$patch"
     val folded = (minor - 255) * 64 + patch
@@ -144,7 +144,6 @@ compose.desktop {
             packageVersion = debVersion
             description = "A desktop client for Hypernova servers"
             vendor = "Leonardo Merza"
-            licenseFile.set(rootProject.file("../LICENSE"))
             appResourcesRootDir.set(layout.buildDirectory.dir(clientResources))
             // The whole runtime, not a guessed list of modules: pairing needs TLS and its EC keys.
             includeAllModules = true
@@ -174,11 +173,12 @@ compose.desktop {
     }
 }
 
-/** LICENSE, NOTICE and the rest, in every package: `resources/legal` beside the app's jars (docs/RELEASING.md). */
+/** The third-party licences, in every package: `resources/legal` beside the app's jars (docs/RELEASING.md). */
 val clientLegal = tasks.register<Sync>("clientLegal") {
     val repo = rootProject.layout.projectDirectory.dir("..")
     into(layout.buildDirectory.dir("$clientResources/common/legal"))
-    from(repo) { include("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md") }
+    from(repo) { include("THIRD-PARTY-NOTICES.md") }
+    from(repo.dir("third_party")) { include("LICENSE-Apache-2.0.txt") }
     from(repo.dir("third_party/fonts")) { include("OFL-*.txt") }
     from(layout.projectDirectory.dir("packaging/legal"))
 }
@@ -220,7 +220,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("java.awt.headless", "true")
     // Core is one object per process, as it is on a phone: a new process per test class.
     forkEvery = 1
-    // Three side by side. CI's runner has 4 CPUs, and a fourth was no faster (docs/DECISIONS.md, "CI's Android job, split in two").
+    // Three side by side. CI's runner has 4 CPUs, and a fourth was no faster.
     maxParallelForks = 3
     // Where the screen tests leave their pictures for someone to look at.
     systemProperty("hypernova.renders", layout.buildDirectory.dir("renders").get().asFile.path)

@@ -36,8 +36,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The short "Needs you" banner for another session's ask (owner, 2026-11-17; docs/DECISIONS.md, "Short Needs-you
- * alerts"): "Needs you · <session> · <tool>" and one line of what it asks, held to two lines; Deny and Allow for every
+ * The short "Needs you" banner for another session's ask (owner, 2026-11-17): "Needs you · <session> · <tool>" and one
+ * line of what it asks, held to two lines; Deny and Allow for every
  * tool's ask, whole, cut or masked (owner, 2026-11-18, "Alerts always offer Allow"); Open alone for a question or a plan. At the owner's width (about 378dp) and
  * small text size (0.85), through the real banner and the real summary, wired as App.kt wires them. The banner's words
  * are one sentence to TalkBack (its `said`), so what it says is read there; the pictures show what it draws.

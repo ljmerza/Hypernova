@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The Agent SDK loader: finds `@anthropic-ai/claude-agent-sdk` in a daemon folder, loads it once when
 // first needed, says whether it is there, and holds the one refusal everything uses while it isn't.
 //

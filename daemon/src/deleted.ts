@@ -1,5 +1,5 @@
-// Sessions the owner took off Home (docs/PROTOCOL.md, "Session menu"; DECISIONS, "Delete takes a session
-// off Home, History brings it back"): the menu's Remove from list. The conversation stays, in History and
+// Sessions the owner took off Home (docs/PROTOCOL.md, "Session menu"): the menu's Remove from list. The
+// conversation stays, in History and
 // search, and nothing about it is lost. Only this list (<support>/deleted-sessions.json, named for what
 // it meant before) keeps a late word from its stopped claude, or a restart's look at its transcript,
 // from putting it back on Home as if it ran. No imports from the hub, which asks this file about every
@@ -13,8 +13,8 @@ import { SUPPORT, readJson, writeJson } from './util.ts'
 
 /**
  * [at]: when it was taken off Home. [pid]: its claude then, if it had one, on its way out. [open]: that
- * claude was left running in a terminal Hypernova doesn't hold (DECISIONS, "Remove from list leaves a
- * terminal it doesn't hold open", 2026-11-10): at work again, it comes back to Home ([wakeOpen]).
+ * claude was left running in a terminal Hypernova doesn't hold: at work again, it comes back to Home
+ * ([wakeOpen]).
  */
 export type Deleted = { at: number; pid: number | null; open?: true }
 

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // What's left to spend on an OpenRouter key (docs/PROTOCOL.md, "Providers", Balance), under the names its
 // callers use. Reading it, when, and what it says about the provider's status is providers/balance.ts,
 // written from a description and kept as it came; this file gives it the daemon's parts and starts it.

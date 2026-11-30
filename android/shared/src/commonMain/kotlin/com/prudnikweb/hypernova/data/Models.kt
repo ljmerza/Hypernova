@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The app's plain data types: sessions, the account, usage, the computer, a chat's rows, agent and workflow cards.
 // Almost all declarations; the few rules below are pure functions of the object and never throw.
 package com.prudnikweb.hypernova.data

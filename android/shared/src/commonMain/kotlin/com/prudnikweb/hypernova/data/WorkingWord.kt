@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * Claude Code's own working word on a Working line (docs/DECISIONS.md, "Claude Code's own working words"): the word
+ * Claude Code's own working word on a Working line: the word
  * the server sends for the turn ([Chat.verb], read off the terminal's spinner, else picked from its list) with
  * "…" after it, as Claude Code draws it, in place of the generic words. A line that says something more (a tool, a
  * command, writing the reply) keeps its own words, and with no word nothing changes. The word changes only when the

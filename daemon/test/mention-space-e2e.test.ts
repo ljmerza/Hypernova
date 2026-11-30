@@ -1,4 +1,4 @@
-// Files already on the server, sent from the phone as `@"<path>"` mentions (docs/DECISIONS.md, "Files in Attach…"), typed
+// Files already on the server, sent from the phone as `@"<path>"` mentions, typed
 // into a shared terminal running the real Claude Code, in a throwaway home against the fake provider and with no hooks
 // (`disableAllHooks`): nothing reaches a model, the owner's own Claude Code or his daemon. Each prompt goes as the phone
 // sends it, through the prompt route, into a session of its own. It's sent when Claude Code asks the provider with the last

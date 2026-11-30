@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   What a device-to-device transfer may copy: nothing. Backups are already off
   (allowBackup is false in the manifest), and no file is picked out for a move to a

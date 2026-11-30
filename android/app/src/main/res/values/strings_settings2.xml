@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <string name="st_checklist_unlocked">Test checklist unlocked</string>
     <string name="st_battery_line">Android may drop the app\'s background connection to save battery; approvals then hold until the app is next opened.</string>

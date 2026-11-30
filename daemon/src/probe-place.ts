@@ -1,6 +1,5 @@
 // Where the daemon's hidden probes run Claude Code (`/status` in claude-status.ts, `/usage` in usage-probe.ts):
 // a folder of their own under the system's temporary folder, outside the home and outside any git work tree.
-// docs/DECISIONS.md, "The probes run Claude Code outside the home".
 //
 // Claude Code takes the top of the git work tree it starts in as its project, and loads that folder's
 // `.claude/settings.json` and `settings.local.json` as the project's (measured on 2.1.327; not when that top

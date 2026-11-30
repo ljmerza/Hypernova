@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renames the fork's v0.2.0-ljm.N releases to semantic versions, v0.2.N (docs/RELEASING.md,
-# "Versions"; docs/DECISIONS.md, "Semantic versions"). For each one: a new tag v0.2.N at the same
+# "Versions"). For each one: a new tag v0.2.N at the same
 # commit, the release moved onto it and retitled v0.2.N, the tag names in its notes rewritten, its
 # assets renamed (hypernova-v0.2.0-ljm.N.apk -> hypernova-v0.2.N.apk, the server package likewise;
 # a plain hypernova.apk keeps its name), and then the old tag deleted. The newest stays the

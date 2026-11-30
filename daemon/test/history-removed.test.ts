@@ -1,5 +1,5 @@
-// History after an upgrade (docs/DECISIONS.md, "Delete takes a session off Home, History brings it
-// back"): what <support>/deleted-sessions.json holds from when Delete hid a session everywhere shows in
+// History after an upgrade: what <support>/deleted-sessions.json holds from when Delete hid a session
+// everywhere shows in
 // History now, however old, with nothing lost, and resuming takes its line out. And what Claude Code's
 // own /resume would offer of a transcript (resume-offer.ts).
 import { test } from 'node:test'

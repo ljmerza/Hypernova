@@ -1,6 +1,6 @@
 // The terminal pages' text size (term/index.html with xterm.js, term-ghostty/index.html with
 // Ghostty): a two-finger pinch makes it bigger or smaller, a two-finger double tap puts it back,
-// and it's kept on this phone for every session. docs/DECISIONS.md, "Pinch to zoom the terminal".
+// and it's kept on this phone for every session.
 //
 // While a pinch is under way the page draws each size at once, but its new columns and rows wait:
 // the page holds its resizes (holding) and hands them over once (settle) when the fingers have been

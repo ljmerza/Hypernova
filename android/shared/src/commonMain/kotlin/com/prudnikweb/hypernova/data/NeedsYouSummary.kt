@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.data
 
 /**
  * The short "Needs you" alert for an ask, the same on the in-app banner and on the system notification (owner,
- * 2026-11-17; docs/DECISIONS.md, "Short Needs-you alerts"). Two parts, as a Home card reads: a head, "Needs you ·
+ * 2026-11-17). Two parts, as a Home card reads: a head, "Needs you ·
  * <session> · <tool>" ([session], [tool] or the [kind]'s word), and [line], what it asks, held to [LINES] lines.
  *
  * [exact] is the whole command, exactly as it will run, short enough to show whole in those lines ([LINE_MAX]

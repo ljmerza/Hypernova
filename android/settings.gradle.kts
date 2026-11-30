@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Gradle settings for the whole Hypernova build.
 //
 // Google mirror: on a network where dl.google.com is slow or blocked, add a line such as

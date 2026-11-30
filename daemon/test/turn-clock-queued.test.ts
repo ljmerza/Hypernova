@@ -1,7 +1,7 @@
 // A prompt left queued when a turn ends starts a turn of its own, and that turn's clock starts with it.
 //
-// What Claude Code 2.1.326 does, measured against the fake provider (docs/DECISIONS.md, "The turn clock
-// and modes when a session comes back"): a prompt typed while the last reply is written gets its
+// What Claude Code 2.1.326 does, measured against the fake provider: a prompt typed while the last
+// reply is written gets its
 // UserPromptSubmit then, inside the first turn. The first turn's Stop follows; the queued turn then
 // starts with no hook of its own (the next is its first PreToolUse), and Claude Code's registry stays
 // `busy` throughout, rewriting `statusUpdatedAt` for the new turn some tens of milliseconds after the

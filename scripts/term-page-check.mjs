@@ -10,7 +10,7 @@
 // Checks widths (a snapshot from the daemon's own headless terminal lines up here), links (a tap
 // reaches the bridge, the right address, http and https only) and search. --measure instead
 // compares the page's drawing with @xterm/addon-webgl added to it: `npm pack @xterm/addon-webgl@0.19.0`
-// for the file, since the page doesn't ship it (docs/DECISIONS.md, "xterm.js add-ons"). Exits 1 when
+// for the file, since the page doesn't ship it. Exits 1 when
 // a check fails. Chromium: --chrome, $CHROME, Playwright's, or chromium on the PATH. The daemon's
 // node_modules are used for the snapshot check.
 import { createServer } from 'node:http'
@@ -492,7 +492,7 @@ async function measure(browserUrl, base) {
 }
 
 /**
- * Bytes, size changes and snapshots kept in the order they came (docs/DECISIONS.md, "The terminal view kept in step"): the
+ * Bytes, size changes and snapshots kept in the order they came: the
  * page's copy matches the holder's own, which takes each in turn. A batch from the app can hold output drawn for one size,
  * then a state with another: the output is laid out at the size it was drawn for, then the size changes. A snapshot clears
  * only what came before it, never what follows.

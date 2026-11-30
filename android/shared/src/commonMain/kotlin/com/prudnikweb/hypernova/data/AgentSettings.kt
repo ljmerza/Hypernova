@@ -124,7 +124,7 @@ data class AgentSettingsFile(
     val whyNot: String? = null,
     /** Claude Code's MCP servers: beside the file, which needn't be there for them. Null from an older server. */
     val mcp: ClaudeMcp? = null,
-    /** Claude Code's effort for each model (docs/DECISIONS.md, "Effort per model"). Null: a server older than this, or a file it can't change. */
+    /** Claude Code's effort for each model. Null: a server older than this, or a file it can't change. */
     val effort: EffortTable? = null,
 ) {
     companion object {

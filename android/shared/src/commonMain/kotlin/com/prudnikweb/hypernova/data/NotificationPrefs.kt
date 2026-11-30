@@ -6,7 +6,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 
 /**
- * What the owner can turn off, a switch each (docs/DECISIONS.md, "Which notifications"). Every
+ * What the owner can turn off, a switch each. Every
  * [Alert.Sort] belongs to one; a new kind doesn't compile until it says which.
  */
 enum class NotifyGroup(val key: String) {

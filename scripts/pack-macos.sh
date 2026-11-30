@@ -11,8 +11,8 @@
 #
 # The .pkg puts the same files in /usr/local/lib/hypernova-server and adds
 # /usr/local/bin/hypernova-server-setup, which a user runs for the normal per-user install from there,
-# as the .deb does: installing it touches no service and no home folder (docs/DECISIONS.md, "The
-# server's packages"). It's unsigned: docs/RELEASING.md, "The Mac packages", says what signing it needs.
+# as the .deb does: installing it touches no service and no home folder. It's unsigned:
+# docs/RELEASING.md, "The Mac packages", says what signing it needs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ARCH="${1:-}"

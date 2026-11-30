@@ -64,8 +64,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /*
- * Agents & providers › an agent's settings › Permission rules, drawn once for the phone and the desktop (docs/DECISIONS.md,
- * "Permission rules, edited"). Each shell puts [agentRulesItems] in its own scrolling list and says how to ask and how to tell
+ * Agents & providers › an agent's settings › Permission rules, drawn once for the phone and the desktop. Each shell puts
+ * [agentRulesItems] in its own scrolling list and says how to ask and how to tell
  * ([RulesHost]). The server decides what's valid, what's hidden and what loosens; here is only what it said.
  */
 

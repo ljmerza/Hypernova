@@ -16,7 +16,7 @@ import org.junit.Test
 
 /**
  * The old phone-wide "New sessions start in", through the real [Kernel.boot], which only this test's own JVM runs first
- * (the desktop's tests fork per class): docs/DECISIONS.md, "One starting mode, the agent's own". It's dropped at the
+ * (the desktop's tests fork per class). It's dropped at the
  * first start, nothing's sent anywhere, and the form opens on what the server says from the agent's own file.
  */
 class StartModeFirstStartTest {

@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * Files picked in the server's own folders for a message (docs/DECISIONS.md, "Files in Attach: on this phone or on the
- * server"). Nothing is uploaded or fetched: each one goes in the text as an `@"path"` mention ahead of the words, the form the
+ * Files picked in the server's own folders for a message. Nothing is uploaded or fetched: each one goes in the text as an
+ * `@"path"` mention ahead of the words, the form the
  * server already gives the files it keeps (docs/PROTOCOL.md, "Attachments"), so no daemon has to know about them.
  */
 object ServerFiles {

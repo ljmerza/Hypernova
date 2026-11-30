@@ -31,7 +31,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # v6's default cache is a proprietary component; basic keeps it MIT (docs/DECISIONS.md, "The workflows' actions").
+      # v6's default cache is a proprietary component; basic keeps it MIT.
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic

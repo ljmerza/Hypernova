@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The session sheet's MCP tab (owner, 2026-11-03: "a new tab for MCPs for us to manage the MCPs, like reload them or disconnect, whatever you can do in the
- * terminal"; docs/DECISIONS.md, "The session sheet's MCP tab"). Its servers as this session has them, and what its kind can do to them. The server says
+ * terminal"). Its servers as this session has them, and what its kind can do to them. The server says
  * which actions a row has and, after one, what the state read back shows: this says that, and never that something happened to the session unless it did.
  * Adding and removing are Settings', and it's linked. It asks once as it opens, and when asked to, since in a terminal each ask opens /mcp there for a moment.
  */

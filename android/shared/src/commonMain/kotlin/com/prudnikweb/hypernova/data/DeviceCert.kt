@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The device certificate: a PKCS#10 request built by hand, the identity presented in TLS, and the store that keeps
 // the server's answer. SPEC.md, "DeviceCert.kt"; rules 11 to 13 of its SECURITY section.
 package com.prudnikweb.hypernova.data

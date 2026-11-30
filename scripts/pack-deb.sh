@@ -13,7 +13,7 @@
 # has no native code of its own (node-pty is built, and Node.js fetched, by each user's install); the
 # architecture says which machines it's for and which runner tested it. Its scripts only say what to
 # do next: no service, no user, no home folder is touched by installing, upgrading, removing or
-# purging it (docs/DECISIONS.md, "The server's packages").
+# purging it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ARCH="${1:-}"
@@ -46,16 +46,14 @@ mkdir -p "$PKG/DEBIAN" "$PKG/usr/lib" "$PKG/usr/bin" "$PKG/usr/share/doc/hyperno
 mv "$SRC" "$PKG/usr/lib/hypernova-server"
 install -m 0755 "$ROOT/scripts/server-setup.sh" "$PKG/usr/bin/hypernova-server-setup"
 chmod 0755 "$PKG/usr/lib/hypernova-server/scripts/install-linux.sh"
-# Debian's own place for the licence; the full texts travel in /usr/lib/hypernova-server too.
+# Debian's own place for the licences; the full texts travel in /usr/lib/hypernova-server too.
 cat > "$PKG/usr/share/doc/hypernova-server/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Hypernova
 Source: https://github.com/ljmerza/Hypernova
-
-Files: *
-License: Apache-2.0
- See /usr/lib/hypernova-server/LICENSE, NOTICE and THIRD-PARTY-NOTICES.md,
- and on Debian systems /usr/share/common-licenses/Apache-2.0.
+Comment: The third-party software it uses, and each one's licence, are listed in
+ /usr/lib/hypernova-server/THIRD-PARTY-NOTICES.md. The Apache License 2.0 text that
+ several of them use is /usr/lib/hypernova-server/LICENSE-Apache-2.0.txt.
 EOF
 
 # What install-linux.sh would otherwise ask sudo for: its own list, command by command.

@@ -50,7 +50,7 @@ import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
 
-/** The phone's session menu in the pane, through the real screen and hub. docs/DECISIONS.md, "The desktop client's Remove from list and Rename". */
+/** The phone's session menu in the pane, through the real screen and hub. */
 @OptIn(ExperimentalTestApi::class)
 class SessionActionsTest {
     private lateinit var d: FakeDaemon
@@ -132,7 +132,7 @@ class SessionActionsTest {
         inActions(Ui.session_stop.text()).assertDoesNotExist()
     }
 
-    // ─── Resume with nothing sent (docs/DECISIONS.md, "Resume from History, idle") ───
+    // ─── Resume with nothing sent ───
 
     private val resume get() = DesktopStrings.text(Str.reopen)
 

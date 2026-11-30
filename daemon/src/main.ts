@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The server's entry point (`node main.ts`): starts every module, in order, and keeps them ticking.
 import { startAccount } from './account.ts'
 import { startActivity } from './activity-link.ts'

@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The "/" list and the command words (docs/PROTOCOL.md, GET /v1/commands). The piece is in
 // commands/; this file hands it the daemon's parts and keeps the names other modules import.
 import { findClaude, log } from './util.ts'

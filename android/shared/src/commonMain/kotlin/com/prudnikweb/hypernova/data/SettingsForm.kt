@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Every one of an agent's settings as a form (docs/PROTOCOL.md, "The settings form"; docs/DECISIONS.md, "Every setting, from the
- * agents' own schemas"). The server holds the catalog and decides: each row says its control and rules, so a new setting needs
+ * Every one of an agent's settings as a form (docs/PROTOCOL.md, "The settings form"). The server holds the catalog and decides:
+ * each row says its control and rules, so a new setting needs
  * nothing here. What's below is what a client does with them, and none of it is the check that counts.
  */
 

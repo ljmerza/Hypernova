@@ -1,5 +1,5 @@
-// Where the probes run Claude Code (probe-place.ts; docs/DECISIONS.md, "The probes run Claude Code outside the
-// home"), with the real Claude Code in a throwaway home. Measured on 2.1.327: Claude Code takes the top of the
+// Where the probes run Claude Code (probe-place.ts), with the real Claude Code in a throwaway home. Measured
+// on 2.1.327: Claude Code takes the top of the
 // git work tree it starts in as its project and loads that folder's `.claude/settings.local.json` (not when
 // that top is the home itself). So the server's support folder here is inside a git work tree with a fixture
 // settings.local.json at its top, above the folders the probes used to run in. The test reads /status there

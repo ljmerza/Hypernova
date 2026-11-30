@@ -1,4 +1,3 @@
-# Modified by Leonardo Merza, 2026. See NOTICE.
 [versions]
 agp = "9.5.0"
 kotlin = "2.4.21"
@@ -17,7 +16,7 @@ coroutines = "1.11.0"
 composeMultiplatform = "1.12.1"
 robolectric = "4.17"
 roborazzi = "1.77.0"
-# Scan, the QR code in the app (docs/DECISIONS.md, "Scan in the app"): nothing here talks to anyone.
+# Scan, the QR code in the app: nothing here talks to anyone.
 camerax = "1.6.2"
 zxing = "3.5.4"
 
@@ -36,7 +35,7 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
 compose-multiplatform-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
-# For :sharedui, the drawing both apps share (docs/DECISIONS.md, "The chat on the desktop"). The first two are on the app's classpath already, through Haze.
+# For :sharedui, the drawing both apps share. The first two are on the app's classpath already, through Haze.
 compose-multiplatform-runtime-saveable = { group = "org.jetbrains.compose.runtime", name = "runtime-saveable", version.ref = "composeMultiplatform" }
 compose-multiplatform-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 compose-multiplatform-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }

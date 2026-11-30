@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <string name="status_starting">Starting</string>
     <string name="status_sending">Sending</string>

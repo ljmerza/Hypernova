@@ -37,8 +37,7 @@ import com.prudnikweb.hypernova.desktop.WaitingServer
 
 /**
  * The window. A server whose token is in a keychain that hasn't given it is said above everything else, and with nothing
- * else to show it's the whole screen: never the pairing field, which would read as being unpaired. docs/DECISIONS.md,
- * "The desktop client's tokens in the keychain".
+ * else to show it's the whole screen: never the pairing field, which would read as being unpaired.
  */
 @Composable
 fun Root(shell: Shell, tokens: DesktopTokens, reduced: Boolean = false) {

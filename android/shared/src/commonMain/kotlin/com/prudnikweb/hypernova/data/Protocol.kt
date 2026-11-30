@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Reads what the server sends (REST answers and live WebSocket messages, as org.json values) into the
 // app's own data types. Section layout: 1. the types, 2. the JSON helpers, 3. `object Decode`, the readers.
 // Reading is lenient throughout: unknown fields are ignored, missing or wrongly typed values read as

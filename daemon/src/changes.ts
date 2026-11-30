@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // "What changed" (docs/PROTOCOL.md, "What changed"), under the names its callers use. Reading a folder's
 // changes and one file's diff through git is changes/, written from a description and kept as it came;
 // this file gives it the credentials check and the word for this computer.

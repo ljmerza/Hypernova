@@ -1,5 +1,5 @@
 // What a client's New session form opens on, per agent: that agent's own setting in its own file on this
-// server (docs/DECISIONS.md, "One starting mode, the agent's own"; docs/PROTOCOL.md, "Snapshot"). Only that:
+// server (docs/PROTOCOL.md, "Snapshot"). Only that:
 // a session still names its own mode, and POST /v1/sessions checks it as it always has. This only reads, and
 // only through agent-settings.ts's fixed list, whose care it shares; a change goes through agent-settings-edit.ts.
 //

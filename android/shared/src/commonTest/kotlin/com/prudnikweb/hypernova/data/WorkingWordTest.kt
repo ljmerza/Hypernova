@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Claude Code's own working word on a Working line (WorkingWord; docs/DECISIONS.md, "Claude Code's own working words"). */
+/** Claude Code's own working word on a Working line (WorkingWord). */
 class WorkingWordTest {
     @Test
     fun theWordIsShownWithClaudeCodesEllipsis() {

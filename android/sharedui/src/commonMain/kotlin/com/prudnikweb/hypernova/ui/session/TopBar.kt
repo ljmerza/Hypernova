@@ -168,8 +168,7 @@ fun TopBarChoice.visible(f: TopBarFacts, now: Long): List<TopBarItem> = items.fi
 /**
  * Where a week stands, as the bar's "Day 2/7 +10%" says it: the [day] it's on, counted from the
  * reset, and [points], its use less the share of the week gone. A subtraction of two measured
- * numbers, drawn in a neutral colour: no rate, no forecast and no time to the limit
- * (docs/DECISIONS.md, "The week's pace in the top bar").
+ * numbers, drawn in a neutral colour: no rate, no forecast and no time to the limit.
  */
 data class WeekPace(val day: Int, val points: Int) {
     /** "+10%", "-8%", "+0%": always with a sign. */

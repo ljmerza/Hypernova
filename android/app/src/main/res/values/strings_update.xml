@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_checking">Checking the update…</string>

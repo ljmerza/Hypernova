@@ -6,8 +6,8 @@
 # found", so the package can't be installed or removed. xdg-utils is there either way: jpackage already depends on it.
 # With this, such a system gets the app without a menu entry and a line saying so. Anywhere else nothing changes.
 #
-# It also recommends libsecret-tools, whose secret-tool is how the app reaches a keychain on Linux (docs/DECISIONS.md,
-# "The desktop client's key in the keychain"). Only recommends: with no keychain the app keeps its key in a private file.
+# It also recommends libsecret-tools, whose secret-tool is how the app reaches a keychain on Linux. Only recommends: with
+# no keychain the app keeps its key in a private file.
 set -euo pipefail
 
 deb="$1"

@@ -57,7 +57,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * MainActivity is exported, for the launcher and pairing links, so any app on the phone can send it
  * any intent. A command (open a session, switch server, start an update, "+2 h", ...) counts only
- * through the non-exported alias AppCommands (docs/DECISIONS.md, "Commands only from the app itself").
+ * through the non-exported alias AppCommands.
  * Through the real activity, [Kernel], hubs and scripted daemons. The same outside path is what a
  * notification posted before the update takes: it opens the app and does nothing else.
  *
@@ -136,7 +136,7 @@ class IntentGuardTest {
     /** What any app can address: the exported activity itself. Also what an older build's PendingIntents name. */
     private fun outside() = Intent(app, MainActivity::class.java)
 
-    /** The app's own way in: the alias, as Android keeps it on the intent it delivers (seen on an emulator, docs/DECISIONS.md). */
+    /** The app's own way in: the alias, as Android keeps it on the intent it delivers (seen on an emulator). */
     private fun own() = MainActivity.command(app).also { assertEquals(ALIAS, it.component?.className) }
 
     /** Each command, on [Intent] of either kind, with the extras a hostile app would choose. */

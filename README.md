@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Hypernova
 
 **Your Claude Code and Codex fleet, in your pocket.**
@@ -47,8 +46,8 @@ with diffs and settings on screens you tap and the live terminal there when you 
 - **No cloud in between.** Today's Android app talks straight to your server over your Wi-Fi or your
   own VPN, with mutual TLS. There's no Hypernova account or server and no push service in the way.
 
-That's only the highlights. Over 160 capabilities are already built, each listed with its tests in
-[`docs/FEATURES.md`](docs/FEATURES.md). Setup is a `curl` line, a sign-in and a QR code. In the
+That's only the highlights: over 160 capabilities are already built. Setup is a `curl` line, a sign-in
+and a QR code. In the
 app, Settings → Hidden gestures shows the holds, swipes and pinches that nothing on the screen points out.
 
 ## Install
@@ -118,11 +117,11 @@ cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest   # the app; n
 
 ## License
 
-Apache License 2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Fonts and code in `third_party/`
-keep their own licenses. Modified from the original, see [`CHANGES.md`](CHANGES.md).
+Fonts and code in `third_party/` keep their own licenses, listed in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 Claude and Claude Code are Anthropic's products, and Codex is OpenAI's. Hypernova is an independent
 project with no affiliation to Anthropic or OpenAI.
 
 Hypernova began as a fork of [prudnik-web/Hypernova](https://github.com/prudnik-web/Hypernova) by
-Nikita Prudnikov, under the Apache License 2.0.
+Nikita Prudnikov.

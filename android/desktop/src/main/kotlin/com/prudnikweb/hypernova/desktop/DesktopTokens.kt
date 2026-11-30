@@ -43,7 +43,7 @@ class WaitingServer(val id: String, val name: String, val why: WaitWhy)
 
 /**
  * Each paired server's bearer token, one keychain item per server, and never in the settings file while a keychain holds
- * it. docs/DECISIONS.md, "The desktop client's tokens in the keychain".
+ * it.
  *
  * The data layer doesn't know. [com.prudnikweb.hypernova.data.ServerBook] keeps its list in the settings as it does on a
  * phone, and this stands between that file's memory and its disk: [prepare] puts the tokens into what the app reads, and

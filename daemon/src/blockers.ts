@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // What stops Claude from replying, read into one shape (docs/PROTOCOL.md, "Account"), under the
 // names the rest of the daemon uses. The reading itself is in blockers/, written from a description
 // and kept as it came; this file only gives it those names.
@@ -23,7 +22,7 @@ export { readClockText as parseWhen } from './blockers/times.ts'
 export { readApiError as classifyApiError, readProviderReset as providerReset } from './blockers/api-error.ts'
 export { stripTerminalTail as limitNoticeText, readLimitLine as classifyNotice } from './blockers/limit-lines.ts'
 
-/** The prompts that carry a session on (docs/DECISIONS.md, "Carrying on after signing in again"). */
+/** The prompts that carry a session on. */
 export const CONTINUE_TEXT = {
   claude: CONTINUE_PROMPTS.limitReset,
   provider: CONTINUE_PROMPTS.rateLimitReset,

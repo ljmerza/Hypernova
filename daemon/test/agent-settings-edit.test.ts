@@ -906,7 +906,7 @@ test('the log: one line per change with the agent, key and old and new values; n
   assert.ok(!readFileSync(logFile, 'utf8').includes('PLANTED'))
 })
 
-// ── Effort per model (docs/DECISIONS.md, "Effort per model") ──────────────
+// ── Effort per model ──────────────
 
 const EFFORT = 'modelSettings.claude-opus-5-5.effortLevel'
 const OPUS = [{ model: 'claude-opus-5-5', name: 'Opus 5.5' }, { model: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }]

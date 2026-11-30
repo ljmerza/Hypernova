@@ -1,4 +1,3 @@
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Contributing
 
 Thank you for taking an interest in Hypernova. The project is alpha, and it changes quickly.
@@ -7,8 +6,7 @@ Planning more than a small fix? Then start with an issue that describes the chan
 mind. Security problems never go into public issues: see [SECURITY.md](SECURITY.md) for how to
 report them.
 
-The licences are listed in the [README.md](README.md). A contribution goes under the licence of the
-folder it changes, and by contributing you agree to that.
+Fonts and code in `third_party/` keep their own licences, listed in the [README.md](README.md).
 
 ## Layout
 
@@ -17,12 +15,11 @@ folder it changes, and by contributing you agree to that.
 | `daemon/` | The server part: sessions, hooks, shared terminals and the API the phone talks to. TypeScript run directly with no build step, on Node 22.23.4 or 24.22.1 or newer. | Node 24.22.1 or newer, npm |
 | `android/` | The Android app, in Kotlin with Jetpack Compose. | JDK 21 (the one inside Android Studio is fine), the Gradle wrapper |
 | `scripts/` | The Linux installer, the server package (`pack-linux.sh`), the entrypoint of the Docker image, and end-to-end checks. | bash |
-| `docs/` | [docs/PROTOCOL.md](docs/PROTOCOL.md): the contract between the layers. [docs/DECISIONS.md](docs/DECISIONS.md): what has been agreed. [docs/LATER.md](docs/LATER.md): what has been parked. [docs/INSTALL.md](docs/INSTALL.md): the install guide. [docs/RELEASING.md](docs/RELEASING.md): how a release is made. | |
+| `docs/` | [docs/PROTOCOL.md](docs/PROTOCOL.md): the contract between the layers. [docs/INSTALL.md](docs/INSTALL.md): the install guide. [docs/RELEASING.md](docs/RELEASING.md): how a release is made. | |
 | `third_party/` | Fonts, xterm.js and Mermaid. | |
 
 Read [docs/PROTOCOL.md](docs/PROTOCOL.md) before you change anything that passes between the
-layers. Read [docs/DECISIONS.md](docs/DECISIONS.md) before you change behaviour: either keep to what
-it records, or raise the point in the issue.
+layers.
 
 A protocol change changes three things together: the daemon, every client that uses the changed
 part, and the protocol document.
@@ -93,5 +90,4 @@ node src/main.ts
   already long. Secrets, tokens and what a person says aloud are never written to a log.
 - **Changes are small and focused.** If yours brings in a new setting, route or screen, the
   protocol document and the tests get updated in that same change.
-- **Ideas for later go into [docs/LATER.md](docs/LATER.md).** They don't go into the code as a
-  half-finished feature.
+- **Ideas for later don't go into the code** as a half-finished feature.

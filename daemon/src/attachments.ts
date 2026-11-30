@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Files attached on the phone (docs/PROTOCOL.md, "Attachments"), under the names their callers use.
 // Saving uploads, the @"path" mentions, reading attached PDFs and removing old ones is attachments/,
 // written from a description and kept as it came; this file gives it the folder, the types and the log.

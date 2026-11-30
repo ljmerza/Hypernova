@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!-- The widget at every size: a header, then the list, which scrolls and takes whatever height there is.
      The root is android:id/background so the launcher can clip and animate it; it clips to the card's outline. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"

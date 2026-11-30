@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.ui.tips.TipsSeen
 import com.prudnikweb.hypernova.ui.tips.tipsNoteState
 
 /*
- * Home's note about Settings › Hidden gestures (docs/DECISIONS.md, "Hidden gestures, a tips page"), which HomeScreen places
+ * Home's note about Settings › Hidden gestures, which HomeScreen places
  * among its notices (home-screen CHANGE-4). What's seen is ui/tips/TipsSeen.kt's.
  */
 

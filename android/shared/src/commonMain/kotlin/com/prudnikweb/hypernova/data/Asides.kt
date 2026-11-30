@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 
 /**
  * Side questions asked from this phone (owner, 2026-10-30: "/btw" from the prompt box, as the
- * session sheet's Commands tab asks it; docs/DECISIONS.md, "/btw from the prompt box"). Claude
+ * session sheet's Commands tab asks it). Claude
  * Code keeps them out of the transcript, so the chat has them from here: each one's "/btw …" line
  * in its place in time among the chat's items ([into]), and its answer in a card over the prompt
  * box until it's swiped away. In the app's memory per session: leaving and reopening the session

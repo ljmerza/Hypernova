@@ -1,5 +1,5 @@
 // A Monitor running keeps its session in Working; a plain background shell doesn't (docs/PROTOCOL.md,
-// "Background commands"; docs/DECISIONS.md, "A Monitor is Working, a shell is a mark"). The lines are
+// "Background commands"). The lines are
 // the shapes Claude Code 2.1.317 wrote, in test/fixtures/background-shells; monitors-e2e.test.ts has the
 // real program. A Monitor must never leave a session Working for good.
 import { test, after } from 'node:test'

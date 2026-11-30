@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * When a server's stored claude.ai sign-in ends (`Account.loginExpiresAt`, docs/PROTOCOL.md, "Account";
- * docs/DECISIONS.md, "When the Claude sign-in ends"): Settings' line and Home's notice. Pure, so the
+ * When a server's stored claude.ai sign-in ends (`Account.loginExpiresAt`, docs/PROTOCOL.md, "Account"):
+ * Settings' line and Home's notice. Pure, so the
  * rules are tested on both targets; the words and the date's format are each screen's.
  */
 object LoginExpiry {

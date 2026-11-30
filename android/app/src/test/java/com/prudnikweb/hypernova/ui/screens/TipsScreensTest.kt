@@ -39,8 +39,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Settings › Hidden gestures and Home's note about it (owner, 2026-11-16; docs/DECISIONS.md, "Hidden gestures, a tips
- * page"), at the owner's width (378dp) and small text size (0.85). The pictures' freshness is TipPicturesTest's.
+ * Settings › Hidden gestures and Home's note about it (owner, 2026-11-16), at the owner's width (378dp) and small
+ * text size (0.85). The pictures' freshness is TipPicturesTest's.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w378dp-h840dp")

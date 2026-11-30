@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The usage probe (docs/PROTOCOL.md, "Per-model weeks (the usage probe)"), under the names its callers use. Looking at
 // Claude Code's /usage (the SDK's usage call first, a hidden terminal after), and when, is
 // usage/probe/, written from a description and kept as it came; this file gives it the daemon's parts.

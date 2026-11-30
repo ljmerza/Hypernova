@@ -1,7 +1,7 @@
 // Where the real Claude Code puts a session's subagent transcripts and large tool results, and that the daemon finds them, with a
 // session resumed from another folder of the same repository (a git worktree). Claude Code 2.1.322 kept that session's transcript
 // and its agents in the first folder's project folder but saved a large tool result under the second's; 2.1.323 keeps them all
-// together (docs/DECISIONS.md, "Claude Code 2.1.323"). `claude -p` in a throwaway home against the fake provider; nothing reaches
+// together. `claude -p` in a throwaway home against the fake provider; nothing reaches
 // a model. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'

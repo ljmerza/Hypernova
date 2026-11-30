@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.ui.settings
 import com.prudnikweb.hypernova.data.ReachState
 
 /**
- * What Settings shows and where (docs/DECISIONS.md, "Settings in sub pages"). The tab is the same
+ * What Settings shows and where. The tab is the same
  * with one server and with "All servers": a row for each server listed, opening that server's own
  * page, then what this phone keeps, the longer parts behind rows of their own. A server's page holds
  * everything of that server, bound to it alone, whichever way it was opened. Pure, so it's tested

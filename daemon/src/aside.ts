@@ -122,8 +122,8 @@ async function ask(id: string, question: string, o: { answerMs?: number; pollMs?
   // Still another session's view (`claude attach` that opened on the agent list): typing there would ask another job.
   if (attachDrifted(tid, id)) throw new AsideError(409, 'tty_occupied', 'The terminal shows another session. Try again in a moment.')
   let r = await typeInto(tid, `/btw ${q}`)
-  // No input box: find out what's there instead (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the
-  // question"), put away a /btw panel that's done, and type once more; else say what it is.
+  // No input box: find out what's there instead, put away a /btw panel that's done, and type once more; else say what
+  // it is.
   if (!r.ok && r.reason === 'no_input') r = await clearTheWay(id, tid, q)
   if (!r.ok) {
     const why: Record<string, [string, string]> = {
@@ -253,7 +253,7 @@ export function panelOf(screen: string): { question: string; read: AsideScreen }
 /**
  * A menu's question and its choices, as read off the screen, in a few words each: its title, with the line that asks
  * after it when there is one ("Bash command: Do you want to proceed?"); else its first line. Each masked for secrets before
- * it's cut, as it goes to the phone (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
+ * it's cut, as it goes to the phone.
  */
 export function menuWords(m: Pick<Menu, 'heading' | 'mainText' | 'alternatives'>): { title: string; options: string[] } {
   const one = (s: string) => maskSecrets(s.replace(/\s+/g, ' ').trim())

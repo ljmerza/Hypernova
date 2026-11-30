@@ -1,5 +1,5 @@
 // One session's MCP servers as that session has them, for the session sheet's MCP tab (docs/PROTOCOL.md, "A session's MCP
-// connections"; docs/DECISIONS.md, "The session sheet's MCP tab"). mcp-probe.ts asks a process of its own, whose connections
+// connections"). mcp-probe.ts asks a process of its own, whose connections
 // aren't the session's (measured on 2.1.317), so each kind is asked through what reaches it:
 //
 //   terminal, job  /mcp in its shared terminal (a job through `claude attach`): typed, read off the screen, closed.

@@ -19,7 +19,7 @@ import java.awt.event.MouseEvent
 import javax.swing.SwingUtilities
 
 /*
- * The tray alert (docs/DECISIONS.md, "Tray alerts on the desktop client"): when something needs input and the
+ * The tray alert: when something needs input and the
  * window isn't what the owner is looking at. What's worth an alert is decided where it is on a phone, in LiveHub and
  * NotificationPrefs. This only says it, and never what the request would run.
  */
@@ -95,7 +95,7 @@ class AwtTray(private val log: Log, private val image: () -> Image) : AlertSurfa
  *
  * It says who asks, never what. A system's alert can sit in a history or show over a locked screen, as a phone's can,
  * and here nothing can tell the two apart, so this keeps a phone's lock-screen rule. There's no Allow on it at all:
- * Allow stays beside the whole command, on the card (docs/DECISIONS.md, "The desktop app", 3).
+ * Allow stays beside the whole command, on the card.
  *
  * An alert can't be taken back on these systems, so what's answered elsewhere just fades. A click finds the list as it is.
  */

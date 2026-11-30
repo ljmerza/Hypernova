@@ -1,5 +1,5 @@
 // An agent's environment variables from a paired phone (docs/PROTOCOL.md, "An agent's environment variables";
-// docs/DECISIONS.md, "Environment variables from the phone"; the threat: docs/SECURITY-MODEL.md).
+// the threat: docs/SECURITY-MODEL.md).
 //
 // Claude Code: the `env` table of `settings.json`, in each scope. Codex: `shell_environment_policy.set`, the only
 // environment its config sets, which reaches the commands it runs and not Codex itself or its MCP servers.

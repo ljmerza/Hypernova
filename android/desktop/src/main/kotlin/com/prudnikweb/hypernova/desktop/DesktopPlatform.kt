@@ -279,8 +279,8 @@ object ProcessLink : BackgroundLink {
 }
 
 /**
- * Nothing is shown: an alert about a waiting message would lead nowhere from here (docs/DECISIONS.md, "Tray alerts on
- * the desktop client"). A note is still marked seen, so what this window has passed over stays passed over.
+ * Nothing is shown: an alert about a waiting message would lead nowhere from here. A note is still marked seen, so
+ * what this window has passed over stays passed over.
  */
 class QuietNotes(private val log: Log, storage: Storage, server: String?) : NoteNotifier {
     private val prefs = storage.prefs("hypernova")

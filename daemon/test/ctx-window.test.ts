@@ -1,5 +1,5 @@
-// The context figure (CTX) from the window Claude Code reports (docs/DECISIONS.md, "CTX from the window Claude Code
-// reports"): the session strip (/usage) and Home's card (the record's contextPct) show the same steady number for a
+// The context figure (CTX) from the window Claude Code reports: the session strip (/usage) and Home's card (the
+// record's contextPct) show the same steady number for a
 // session, whatever the age of its status line and however long its transcript. Fixtures are written by hand.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'

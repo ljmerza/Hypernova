@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Settings → Card swipes (DECISIONS, "Card swipes in Settings", 2026-10-31): what each way's pick
+ * Settings → Card swipes: what each way's pick
  * does on a card, never more than its long-press menu offers ([MenuOffer]), and the pick kept.
  */
 class CardSwipeChoiceTest {

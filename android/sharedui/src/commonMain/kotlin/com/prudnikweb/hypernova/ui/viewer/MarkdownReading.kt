@@ -34,8 +34,8 @@ private val ColumnMost = 320.dp
 /**
  * A Markdown file's Reading view as a lazy list's rows, one block to a row: the chat's own drawing (ui.reply), with the
  * screen's [side] margins. A table or a code block wider than the screen keeps its natural width and scrolls sideways in
- * its own row, starting on the margin, instead of being squeezed to the screen (owner, 2026-11-12; docs/DECISIONS.md,
- * "Reading code in the viewer"): a code block's lines stay whole, and a table's columns are as wide as their words up to
+ * its own row, starting on the margin, instead of being squeezed to the screen (owner, 2026-11-12): a code block's lines
+ * stay whole, and a table's columns are as wide as their words up to
  * [ColumnMost] each. What fits is drawn exactly as the chat draws it.
  */
 fun LazyListScope.readingRows(doc: ReplyDoc, look: ChatLook, calls: ChatCalls, side: Dp, tone: Color) {

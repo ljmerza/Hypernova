@@ -48,7 +48,7 @@ internal fun sortWord(sort: HomeSort): String = stringResource(
 )
 
 /**
- * Home's sort sheet (owner, 2026-11-01; docs/DECISIONS.md, "Sorting Home's sessions"), from the sort
+ * Home's sort sheet (owner, 2026-11-01), from the sort
  * button beside the filter, in the switcher's glass and rows (ServerSwitcher.kt): one row per sort
  * [offered], the one in use ticked; a tap sorts and closes. A line under them says the groups stay.
  */

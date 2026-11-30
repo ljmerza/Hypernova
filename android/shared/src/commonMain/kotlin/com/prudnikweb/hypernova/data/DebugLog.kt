@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /*
- * The debug log (docs/PROTOCOL.md, "Client logs"; docs/DECISIONS.md, "A debug log"): off by default, turned
+ * The debug log (docs/PROTOCOL.md, "Client logs"): off by default, turned
  * on in Settings, off again by itself after 24 hours. While it's on, what the app does goes in a rotating
  * file, each line through the one scrubber (DebugScrub). Send and Share take it out, and nothing else does.
  *

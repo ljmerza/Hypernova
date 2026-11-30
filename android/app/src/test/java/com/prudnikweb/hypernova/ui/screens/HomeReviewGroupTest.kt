@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Claude Code's fourth group on Home, Ready for review (owner, 2026-11-27: "claude agents view has 4 sections while we
- * only have 3"; DECISIONS, "Claude Code 2.1.332: Ready for review on Home"). A `claude agents` job whose pull requests
+ * only have 3"). A `claude agents` job whose pull requests
  * want the owner carries `reviewPrCount`; Home shows it first, in Claude Code's order, with the count as Claude Code
  * says it ("6 PRs"). At the owner's width (378dp) and his small text size (0.85).
  */

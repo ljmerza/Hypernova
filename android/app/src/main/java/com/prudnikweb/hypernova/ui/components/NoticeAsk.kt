@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.ui.components
 
 /**
- * What the in-app banner shows and offers for an ask in place of the notice's own words (owner, 2026-11-17;
- * docs/DECISIONS.md, "Short Needs-you alerts"): the "Needs you" tag with [head] beside it, [line] under them, and Deny
+ * What the in-app banner shows and offers for an ask in place of the notice's own words (owner, 2026-11-17):
+ * the "Needs you" tag with [head] beside it, [line] under them, and Deny
  * with Allow for a tool's ask, or Open alone (owner, 2026-11-18, "Alerts always offer Allow"). The app's root builds it ([com.prudnikweb.hypernova.ui.needsYouAsk]);
  * [NoticeHost] draws it with the notice whose id is [noticeId].
  */

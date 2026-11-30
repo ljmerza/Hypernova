@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Everything that depends on which machine this is. Almost all of it is a pure function of its arguments,
 // so both systems can be tested from either one. Importing this works out the constants below and nothing else.
 import type { NetworkInterfaceInfo } from 'node:os'

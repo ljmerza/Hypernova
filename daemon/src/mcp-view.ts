@@ -334,7 +334,7 @@ export async function heldBack(folder: string): Promise<{ waiting: string[]; rej
   return { waiting, rejected, unread: notRead > 0 }
 }
 
-/** What a session nobody is watching gets of a folder's MCP servers (docs/DECISIONS.md, "What an automation may start"). [held]: approved by nobody yet, for it to say so. */
+/** What a session nobody is watching gets of a folder's MCP servers. [held]: approved by nobody yet, for it to say so. */
 export type ApprovedMcp = { settings: string; strict: boolean; held: string[] }
 
 /**

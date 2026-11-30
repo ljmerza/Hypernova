@@ -52,9 +52,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Home's Sessions tab beyond its cards (FEATURES section 3): the unread dot as the read marks keep it
- * (H4), the long-press menu with its rename sheet and confirms (H5), the notice for jobs on an older
- * Claude Code (H9) and the cards above the sessions (H10).
+ * Home's Sessions tab beyond its cards: the unread dot as the read marks keep it,
+ * the long-press menu with its rename sheet and confirms, the notice for jobs on an older
+ * Claude Code and the cards above the sessions.
  */
 @RunWith(RobolectricTestRunner::class)
 class HomeMoreTest {

@@ -65,7 +65,7 @@ internal const val ASIDE_POLL_MS = 1200L
 internal const val ASIDE_FOLD_LINES = 4
 
 /**
- * The session sheet's BTW tab (owner, 2026-11-12, option 1; docs/DECISIONS.md, "The BTW tab"): Claude Code's side question,
+ * The session sheet's BTW tab (owner, 2026-11-12, option 1): Claude Code's side question,
  * moved out of the Commands tab. Every side question this phone has for the session ([Asides.of], from here or the prompt
  * box), oldest first and the newest at the foot just over the box, each with its answer or how it stands. The newest shows
  * whole; an older one's answer is folded to its first lines, opened whole and folded again with a tap. Then the box: what's

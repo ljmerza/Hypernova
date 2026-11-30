@@ -1,5 +1,5 @@
-// Claude Code's "Ready for review" section of `claude agents`, for Home (docs/DECISIONS.md, "Claude Code 2.1.332:
-// Ready for review on Home"). Claude Code 2.1.332 sorts its agents view into four sections: Ready for review, Needs
+// Claude Code's "Ready for review" section of `claude agents`, for Home. Claude Code 2.1.332 sorts its agents view
+// into four sections: Ready for review, Needs
 // input, Working and Completed. The rule below is the one its agents view applies, read from that version, and the
 // pull requests' statuses are the ones Claude Code itself keeps in `<claude dir>/gh-pr-status-cache.json`.
 //

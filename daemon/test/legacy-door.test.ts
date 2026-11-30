@@ -1,5 +1,5 @@
-// The legacy door on its own: what an app of protocol 1 is answered (docs/DECISIONS.md, "The wire's new names,
-// the daemon's side"). The routes reaching it through the listeners are in http/server-legacy.test.ts.
+// The legacy door on its own: what an app of protocol 1 is answered. The routes reaching it through the
+// listeners are in http/server-legacy.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openDoor, PLACEHOLDER_ID, type DoorHost } from '../src/legacy-door.ts'

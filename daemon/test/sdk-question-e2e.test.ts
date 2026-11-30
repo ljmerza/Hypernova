@@ -1,7 +1,7 @@
 // A question Claude asks in a session the daemon runs through the Agent SDK, answered from the phone, with the real Claude Code in a
 // throwaway home against the fake provider. Claude Code 2.1.321 and later check a host's answer to AskUserQuestion before taking it
 // (a field it doesn't know, a shown field changed, or `afkTimeoutMs` set is refused), so this proves the phone's answer still reaches
-// Claude as an answer and not a refusal (docs/DECISIONS.md, "Claude Code 2.1.323"). Nothing reaches a model. Skipped where Claude Code
+// Claude as an answer and not a refusal. Nothing reaches a model. Skipped where Claude Code
 // isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -8,8 +8,8 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.WorkingWord
 
 /*
- * What a Working card says it's doing now, and for how long (docs/IDEAS.md, HM1 and HM7;
- * docs/DECISIONS.md, "Home cards: what it's doing, for how long, and swipes"). The choices are
+ * What a Working card says it's doing now, and for how long (docs/IDEAS.md, HM1 and HM7).
+ * The choices are
  * plain Kotlin, for the unit tests; the composables only draw them.
  */
 

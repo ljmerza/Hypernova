@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <!--
   The cache folders the app's FileProvider may lend, one file grant at a time.
   Nothing outside these four folders can be handed to another app.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The daemon's tests with limits, so a hang costs a test and not the whole result (macos-unit, in
-// server-packages.yml; docs/DECISIONS.md, "A time limit on each of macos-unit's tests"). From daemon/:
+// server-packages.yml). From daemon/:
 //
 //   node ../scripts/test-with-limits.mjs <seconds a test> <seconds a file> <seconds the run> [glob]
 //

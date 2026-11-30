@@ -8,7 +8,7 @@ import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.inHistory
 
 /*
- * History with "All servers" (docs/DECISIONS.md, "All servers on Home"): every paired computer's
+ * History with "All servers": every paired computer's
  * ended sessions in one list, most recent first under the days they ended on, each row naming its
  * computer, and opening one going to that computer. Merged by time rather
  * than grouped by computer: History's own structure is the days, and a computer's group would split

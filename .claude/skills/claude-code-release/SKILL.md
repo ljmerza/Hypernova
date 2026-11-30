@@ -63,5 +63,5 @@ Then add a row to the top of `checked.md` (version, date, the outcome in a few w
 - Run `claude` only inside a throwaway HOME, as `daemon/test/helpers/e2e.ts` sets one up: never in the owner's home, never `claude --version` against his config.
 - Never read `~/.claude/settings*.json`, `~/.claude.json` or `settings.local.json`. Never print the box token or any key.
 - Never put backticks inside a double-quoted shell string: one ran a real `claude` once. Write files with the Write or Edit tools.
-- Sealed files (from `/media/cubxi/docker/projects/nebrio-clean` jobs) change only through a CHANGE run. Tests and hand-written glue can be fixed directly. Record each fix in `docs/DECISIONS.md` under "Claude Code 2.1.NNN: …".
+- Sealed files (from `/media/cubxi/docker/projects/nebrio-clean` jobs) change only through a CHANGE run. Tests and hand-written glue can be fixed directly.
 - The daemon never calls out to Anthropic itself: no fix may have it follow links or fetch from claude.ai.

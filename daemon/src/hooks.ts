@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Claude Code's hooks for sessions started in a terminal, and the reversible integration installer
 // (docs/PROTOCOL.md, "Hooks" and "Approvals"), under the names the rest of the daemon uses. The
 // events, the approvals and the installer are in hooks/, written from a description and kept as

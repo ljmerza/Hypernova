@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The local-network listener: who may connect, which paired device a connection belongs to, the server's
 // private addresses, and how often pairing may be tried. One TCP port, TLS only, default-deny.
 import { createServer as createHttpServer } from 'node:http'

@@ -27,8 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * History (FEATURES Y1): ended sessions under their day,
- * each opening what it is, a session's tap starting nothing; and the session sheet's TIME part (S11), checked by its words, never
+ * History: ended sessions under their day,
+ * each opening what it is, a session's tap starting nothing; and the session sheet's TIME part, checked by its words, never
  * pictured (its Started is a wall-clock time).
  */
 @RunWith(RobolectricTestRunner::class)

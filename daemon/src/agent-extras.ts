@@ -1,5 +1,5 @@
-// An agent's plugins and skills from a paired phone (docs/PROTOCOL.md, "An agent's plugins" and "An agent's skills"; docs/DECISIONS.md, "Plugins from
-// the phone" and "Skills from the phone"). Thin on purpose: each action is the agent's own command or its app-server's call,
+// An agent's plugins and skills from a paired phone (docs/PROTOCOL.md, "An agent's plugins" and "An agent's skills").
+// Thin on purpose: each action is the agent's own command or its app-server's call,
 // and what comes back is filtered to named fields, because `claude plugin list --json` carries a plugin's whole MCP setup.
 //
 // Installing or updating a plugin, or adding a marketplace, is someone else's code on the server, so the phone shows what's
@@ -105,7 +105,7 @@ async function foldersOf(deps: McpDeps) {
 
 /**
  * Claude Code's own plugins (2.1.332 on) come from its `builtin` marketplace, a name no other marketplace may take.
- * They're listed, marked `shipped`, and never changed from a client (docs/DECISIONS.md, "Claude Code 2.1.332: built-in plugins shown read-only").
+ * They're listed, marked `shipped`, and never changed from a client.
  */
 const BUILT_IN_MARKET = 'builtin'
 const isBuiltIn = (id: string) => id.split('@')[1] === BUILT_IN_MARKET

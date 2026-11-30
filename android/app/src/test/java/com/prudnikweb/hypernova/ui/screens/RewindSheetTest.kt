@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 /**
- * Rewind to here (FEATURES C9; docs/PROTOCOL.md, "Rewind"), beyond ChatMoreTest's own: what the
+ * Rewind to here (docs/PROTOCOL.md, "Rewind"), beyond ChatMoreTest's own: what the
  * confirm sheet says of what a session is at, and a screen on a session a rewind replaced.
  */
 @RunWith(RobolectricTestRunner::class)

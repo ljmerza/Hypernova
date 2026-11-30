@@ -43,7 +43,7 @@ data class JsonDraft(val rows: List<FoldRow>, val folded: Set<String>, val plain
 /**
  * What the form holds between its rows: the server's answer, the search, which row is open, what's typed and not saved. Here and
  * not in a row, since a lazy list drops a row that scrolls away. The server decides: when it wants the confirm, [send] asks the
- * words it gave and sends again saying so. There's no fingerprint here, by the owner's choice (docs/DECISIONS.md).
+ * words it gave and sends again saying so. There's no fingerprint here, by the owner's choice.
  */
 @Stable
 class SettingsFormState internal constructor(

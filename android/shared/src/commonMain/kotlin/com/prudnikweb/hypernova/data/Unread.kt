@@ -8,8 +8,8 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /*
- * Unread replies on Home's Completed cards (docs/IDEAS.md, HM6; docs/DECISIONS.md, "Unread and
- * finished on Completed cards"). Kept on the phone, per server: opening a session marks it read up
+ * Unread replies on Home's Completed cards (docs/IDEAS.md, HM6). Kept on the phone, per server:
+ * opening a session marks it read up
  * to its last activity ([Chat.touchedTime], the Mac's lastActivityAt), and a later activity is a
  * reply the owner hasn't seen. No daemon change: two phones each keep their own.
  *

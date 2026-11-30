@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.Chat
 internal enum class FilterAgent { Claude, Codex }
 
 /**
- * Home's filter (owner, 2026-11-01; docs/DECISIONS.md, "Home filters"): which of Home's sessions the
+ * Home's filter (owner, 2026-11-01): which of Home's sessions the
  * Sessions tab lists, chosen in the filter sheet (HomeFilterSheet.kt) and kept on this phone
  * ([HomeFilterPref]), not per server. Pure: HomeScreen.kt applies it after a shortcut's project
  * and before the search, so a search looks only among what the filter shows.

@@ -50,9 +50,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * A session's chat beyond its rows (FEATURES sections 4, 6 and 7): the message menu (C10) and
- * Rewind to here (C9), Show earlier (C4), Compact (C7), the to-do list (C8), carrying on after a
- * limit (C13) and after the away stop (Y4), Markdown (C2), the plan and question cards (A3, A4),
+ * A session's chat beyond its rows : the message menu and
+ * Rewind to here, Show earlier, Compact, the to-do list, carrying on after a
+ * limit and after the away stop, Markdown, the plan and question cards,
  * quick prompts (Q9), a waiting prompt's menu (Q4) and prompts in Claude Code's queue (Q5).
  */
 @RunWith(RobolectricTestRunner::class)

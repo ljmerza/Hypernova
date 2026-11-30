@@ -1,8 +1,7 @@
 // The legacy door: what this server says to the apps of protocol 1 (the old /v1 and /v2 names), so an app
 // that hasn't been updated yet learns why nothing works and how to update, instead of failing to read
 // everything. It speaks the old names on purpose and nothing else in the daemon does. It goes in the next
-// release, except GET /v1/health, which stays while any server might update from an older version
-// (docs/DECISIONS.md, "The wire's new names, the daemon's side").
+// release, except GET /v1/health, which stays while any server might update from an older version.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 /** What the door needs from the server. */

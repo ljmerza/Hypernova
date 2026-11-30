@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # End-to-end test of the product's own container image: builds it, starts it
 # the documented way and checks from inside what an owner would use (status,
 # doctor, the local route, pairing a stand-in phone, a shared terminal from

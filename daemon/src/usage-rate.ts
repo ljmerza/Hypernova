@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Spend pace of the usage windows (5-hour and 7-day), in percent per minute.
 // Pure: no I/O, no timers. The only state is the readings held below.
 

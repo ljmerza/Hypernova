@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The session sheet's BTW tab (ui/session/BtwTab.kt; owner, 2026-11-12, option 1; docs/DECISIONS.md, "The BTW tab"): the
+ * The session sheet's BTW tab (ui/session/BtwTab.kt; owner, 2026-11-12, option 1): the
  * side questions asked, oldest first over the box, older answers folded, and what's typed kept while the sheet closes and
  * opens again. At the owner's width (about 378dp) and small text size (0.85). Side questions are kept app-wide (Asides), so
  * each test has a session of its own.

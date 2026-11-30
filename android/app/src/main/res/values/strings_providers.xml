@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <string name="provider_state_no_credit">Out of credit</string>
     <string name="provider_state_budget">Over budget</string>

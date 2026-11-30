@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // The server's REST API and WebSocket: one request and its errors, file downloads, the app's shared HTTP
 // clients, and why a request failed in terms a person can be told (SPEC.md, section 1).
 package com.prudnikweb.hypernova.data

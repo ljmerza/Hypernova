@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // One session's usage for the chat's strip (docs/PROTOCOL.md, "Session usage, the to-do list and Rewind"),
 // under the names its callers use. Reading the transcripts, the status line and the model table is
 // usage/session/, written from a description and kept as it came; this file gives it the daemon's parts.
@@ -13,7 +12,7 @@ export type { SessionTokens, SessionUsage } from './usage/session/contract.ts'
 
 const reader = openSessionUsage({
   statusLineFolder: join(SUPPORT, 'statusline'),
-  // The windows Claude Code's status lines reported, per model (docs/DECISIONS.md, "CTX from the window Claude Code reports").
+  // The windows Claude Code's status lines reported, per model.
   windowsFile: join(SUPPORT, 'context-windows.json'),
   usage: () => {
     const u = getUsage()

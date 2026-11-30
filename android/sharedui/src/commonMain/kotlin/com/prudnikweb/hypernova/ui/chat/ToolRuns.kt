@@ -7,8 +7,7 @@ import com.prudnikweb.hypernova.data.Post
  * thinking between them) with at least [ToolRuns.MIN] tool calls folds into one line ("8 tools ·
  * Read ×3 · Bash ×2"), so the chat reads as messages and replies with the detail a tap away. A
  * run of MCP calls, alone or with lookups, folds from one call, named by server ("home-assistant
- * ×3"). Diffs, failed calls and charts are never folded away: the run folds around them
- * (docs/DECISIONS.md, "MCP and tool runs fold like Claude Code").
+ * ×3"). Diffs, failed calls and charts are never folded away: the run folds around them.
  */
 internal sealed interface ChatRow {
     val key: String

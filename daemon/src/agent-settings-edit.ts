@@ -1,5 +1,5 @@
 // The one place the daemon edits a settings file: one key at a time, from a fixed list, for a paired
-// phone (docs/PROTOCOL.md, "Agent settings"; docs/DECISIONS.md, "The agents' settings, edited"; the
+// phone (docs/PROTOCOL.md, "Agent settings"; the
 // threat and the limits: docs/SECURITY-MODEL.md). Everything else about these files stays read-only:
 // always.ts still leaves the rules to Claude Code.
 //
@@ -31,7 +31,7 @@ export type Value = string | boolean
 type Rule = { agent: Agent; key: string; of: readonly Value[] | 'models'; clears?: true }
 
 export const EDITABLE: readonly Rule[] = [
-  // Its default model: one of its own picker's values, or none, so Claude Code chooses (docs/DECISIONS.md, "A default model for each agent").
+  // Its default model: one of its own picker's values, or none, so Claude Code chooses.
   { agent: 'claude', key: 'model', of: 'models', clears: true },
   // `manual` is `default` under another name; `bypassPermissions` never.
   { agent: 'claude', key: 'permissions.defaultMode', of: ['plan', 'default', 'dontAsk', 'acceptEdits', 'auto'] },
@@ -752,7 +752,7 @@ export type WhyNot = 'jump' | 'read_only' | 'directory_absent' | 'cannot_read' |
 export type EditFields = { digest: string | null; editable: Editable[]; undo: UndoOffer | null; whyNot: WhyNot }
 
 /**
- * Claude Code's per-model effort (docs/DECISIONS.md, "Effort per model"): a row for each model of its own
+ * Claude Code's per-model effort: a row for each model of its own
  * list, and for any other the file already has a level for. Each can be set to a word or taken out.
  */
 function effortRows(text: string | null, models: readonly EffortModel[]): EffortRows {

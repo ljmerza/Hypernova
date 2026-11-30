@@ -39,8 +39,8 @@ private const val DONE = """{"success":true,"engine":"claude","field":"permissio
  * Permission rules on the desktop: the phone's own parts, through the real Settings screen over real mutual TLS, against
  * [FakeDaemon]. A loosening is the same plain confirm here too, never "use your phone".
  */
-// Off for now (LATER L145): under the test window the screen stays on Loading after one request, though the same call answers in 49 ms from the test itself.
-@org.junit.Ignore("LATER L145")
+// Off for now: under the test window the screen stays on Loading after one request, though the same call answers in 49 ms from the test itself.
+@org.junit.Ignore("stays on Loading under the test window")
 @OptIn(ExperimentalTestApi::class)
 class RulesScreenTest {
     private val daemons = mutableListOf<FakeDaemon>()

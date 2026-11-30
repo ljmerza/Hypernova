@@ -1,6 +1,6 @@
 // What the sheet opening on Ask is worth, with the real Claude Code in a throwaway home against the fake provider: a
 // settings.json holding Bypass must not reach a session started from a client on Ask, and a project's own settings must
-// not change the mode a client names (start-modes.ts; docs/DECISIONS.md, "One starting mode, the agent's own"). Nothing
+// not change the mode a client names (start-modes.ts). Nothing
 // reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'

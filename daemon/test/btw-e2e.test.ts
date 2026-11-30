@@ -1,7 +1,7 @@
 // A side question from the phone with the real Claude Code (docs/PROTOCOL.md, "Side questions"): the daemon types `/btw …` into a
 // session's shared terminal, or a `claude agents` job's through `claude attach`, and reads the answer off Claude Code's own panel
-// (aside.ts). Claude Code 2.1.323 changed what reaches /btw in some sessions; this proves its panel is still read (docs/DECISIONS.md,
-// "Claude Code 2.1.323"). A throwaway home against the fake provider; nothing reaches a model. HN_BTW_DUMP=<folder> records the
+// (aside.ts). Claude Code 2.1.323 changed what reaches /btw in some sessions; this proves its panel is still read. A throwaway home
+// against the fake provider; nothing reaches a model. HN_BTW_DUMP=<folder> records the
 // panels, to refresh test/fixtures/btw-screens. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -115,7 +115,7 @@ test('a `claude agents` job: the /btw panel’s answer is read through `claude a
   settings.claudeAgents = true
   try {
     // Named, as the owner's jobs are: an unnamed job's `claude attach` is titled "Claude Code", which the daemon takes for
-    // another job's view (docs/DECISIONS.md, "Waiting for you with nothing to answer", 7).
+    // another job's view.
     const id = await createAgentsSession({ cwd: proj, prompt: `${T} a job`, extraArgs: ['--name', 'hn-btw-test'] })
     await until('its first reply', () => replied(id))
     await until('the daemon to know the job', () => hub.agentJobOf(id) != null)

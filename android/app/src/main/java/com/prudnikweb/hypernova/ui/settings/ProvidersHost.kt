@@ -195,7 +195,7 @@ fun ProvidersScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
     val names = mapOf(AgentId.Claude to stringResource(R.string.cx_agent_claude), AgentId.Codex to stringResource(R.string.cx_agent_codex))
-    // The same confirm and update as the agent's Settings › Version (docs/DECISIONS.md, "A daily look for a newer agent"): its
+    // The same confirm and update as the agent's Settings › Version: its
     // view is read fresh first, which runs only `--version` on the server, so the confirm says what that section would.
     val updateAgent: (AgentId) -> Unit = { id ->
         val agent = if (id == AgentId.Claude) AgentSettingsReply.CLAUDE else AgentSettingsReply.CODEX

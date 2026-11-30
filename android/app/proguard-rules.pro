@@ -1,4 +1,3 @@
-# Modified by Leonardo Merza, 2026. See NOTICE.
 # R8 rules for the release build of the app.
 #
 # app/build.gradle.kts applies this file to release builds, on top of Android's

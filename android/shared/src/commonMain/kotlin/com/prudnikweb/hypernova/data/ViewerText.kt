@@ -6,8 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import com.prudnikweb.hypernova.data.files.clampTextZoom
 
 /**
- * How the file viewer shows a file's text, kept for the next file (owner, 2026-11-12; docs/DECISIONS.md, "Reading code in
- * the viewer"): the text's zoom, from the viewer's pinch, and whether long source lines wrap. One choice for every file.
+ * How the file viewer shows a file's text, kept for the next file (owner, 2026-11-12): the text's zoom, from the viewer's
+ * pinch, and whether long source lines wrap. One choice for every file.
  */
 data class ViewerText(val zoom: Float = 1f, val wrap: Boolean = true) {
     fun save(kv: KeyValue) {

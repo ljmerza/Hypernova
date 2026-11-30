@@ -37,7 +37,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * The tray alert, from the daemon's message to what's said, through the real hub over real mutual TLS on loopback
  * ([FakeDaemon]). The tray itself is [StandTray]: a test has no desktop. AWT's own, under Xvfb with a tray and
- * without one, was run by hand in a container (docs/DECISIONS.md, "Tray alerts on the desktop client").
+ * without one, was run by hand in a container.
  */
 @OptIn(ExperimentalTestApi::class)
 class TrayAlertsTest {

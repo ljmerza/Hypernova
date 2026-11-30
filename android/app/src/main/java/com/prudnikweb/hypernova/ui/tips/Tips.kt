@@ -5,7 +5,7 @@ import androidx.annotation.StringRes
 import com.prudnikweb.hypernova.R
 
 /*
- * Settings › Hidden gestures (owner, 2026-11-16; docs/DECISIONS.md, "Hidden gestures, a tips page"): every hold, swipe,
+ * Settings › Hidden gestures (owner, 2026-11-16): every hold, swipe,
  * pinch and tap that nothing on the screen shows, each with a picture of the real screen and the place outlined.
  *
  * The pictures are cut from the phone's own screenshot tests (app/src/test/snapshots) by scripts/tips-pictures.py, as

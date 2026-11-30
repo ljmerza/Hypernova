@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 /**
- * The contract fixtures of Codex and Files (docs/FEATURES.md, sections 11 and 14;
- * daemon/test/contract.test.ts, "Codex, files"), each run
+ * The contract fixtures of Codex and Files (daemon/test/contract.test.ts,
+ * "Codex, files"), each run
  * through the parser the app's own code calls for it. [ContractTest] adds these to its own checks.
  */
 object FeatureContracts {

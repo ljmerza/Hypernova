@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
 import java.util.TimeZone
 
 /**
- * When the Claude sign-in ends (docs/DECISIONS.md, "When the Claude sign-in ends"): Settings' line, Home's notice
+ * When the Claude sign-in ends: Settings' line, Home's notice
  * within 10 days (amber in the last 2, swiped away until the next day, each server's own with All servers), and
  * /logout asking first because it signs out every session on the computer. At the owner's width (about 378dp) and
  * small text size (0.85), on a fixed clock in UTC.
@@ -262,7 +262,7 @@ class LoginExpiryScreensTest {
     }
 
     /**
-     * The Commands tab still doesn't list /logout, pinned or not (DECISIONS, "Commands in the session sheet", 6), so it
+     * The Commands tab still doesn't list /logout, pinned or not, so it
      * has no one-tap way to it; its send asks first all the same, should it ever be listed.
      */
     @Test fun theCommandsTabStillDoesntListLogoutEvenPinned() {

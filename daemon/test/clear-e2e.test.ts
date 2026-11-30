@@ -1,5 +1,5 @@
-// The session pop-up's Clear (docs/PROTOCOL.md, "After /clear"; docs/DECISIONS.md, "Rewind and Clear in
-// the session pop-up"): a client sends `/clear` as the prompt route's own command, and the card follows the
+// The session pop-up's Clear (docs/PROTOCOL.md, "After /clear"): a client sends `/clear` as the prompt
+// route's own command, and the card follows the
 // session the terminal goes on in, empty, while the old conversation goes to History. The real Claude Code
 // in a throwaway home against the fake provider, in a shared terminal and as a `claude agents` job, with no
 // hooks (`disableAllHooks`): nothing reaches a model, the owner's own Claude Code or his daemon. Skipped

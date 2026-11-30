@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 // Attaching files from a phone: the system's photo picker, the camera app, the system's document picker, the server's
 // own folders, and pictures pasted or inserted by a keyboard. The shared EncloseState does the uploading; this file is
 // the phone's side of it.

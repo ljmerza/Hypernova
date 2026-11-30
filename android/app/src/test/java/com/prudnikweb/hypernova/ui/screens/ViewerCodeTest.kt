@@ -40,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Reading code in the viewer (owner, 2026-11-12, option 2; docs/DECISIONS.md, "Reading code in the viewer"), through the phone's
+ * Reading code in the viewer (owner, 2026-11-12, option 2), through the phone's
  * host (ui/files/FilesHost.kt): code in the Changes screen's colours, the Wrap switch, the pinch's zoom, both kept for the next
  * file, and Markdown's Reading view with a wide table scrolling sideways. At the owner's width (about 378dp) and small text size
  * (0.85). What the view does by itself is tested in :desktop (ui/files).

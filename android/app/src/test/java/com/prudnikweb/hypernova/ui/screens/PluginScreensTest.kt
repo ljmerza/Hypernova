@@ -305,7 +305,7 @@ class PluginScreensTest {
     }
 
     /**
-     * Claude Code's own plugins (docs/DECISIONS.md, "Claude Code 2.1.332: built-in plugins shown read-only"): under Built in,
+     * Claude Code's own plugins: under Built in,
      * after the owner's, each with its name and on or off; one opens its details with no buttons. At the owner's width
      * (about 378dp) and small text size (0.85).
      */

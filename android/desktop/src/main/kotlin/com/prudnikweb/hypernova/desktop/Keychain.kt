@@ -13,8 +13,7 @@ import kotlin.concurrent.thread
 
 /*
  * The system's own place for a secret, reached through the program each system ships for it, with nothing added to
- * the package. Why that, and what each one does and doesn't protect from: docs/DECISIONS.md, "The desktop client's
- * key in the keychain" and "The desktop client's tokens in the keychain". What's kept is the same text as the owner-only
+ * the package. What's kept is the same text as the owner-only
  * file, and a secret only ever goes to a program on its standard input, never on its command line, where any user on the
  * computer could read it.
  */

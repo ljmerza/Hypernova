@@ -90,7 +90,7 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     /**
      * Requests from other programs on this computer, answered 404 and kept apart from [requests]: anything may
      * try a port that starts listening on 127.0.0.1 (one on the test machine sends two `GET /` from Go's HTTP
-     * client; docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"). A request is the
+     * client). A request is the
      * app's when its `User-Agent` is OkHttp's, the only HTTP client the app has.
      */
     val strangers = CopyOnWriteArrayList<Req>()
