@@ -6372,3 +6372,69 @@ three.
 7. **Not proven:** a real Claude Code writing the cache. An e2e would need `gh` signed in and a real pull request, so
    there is none; the shapes come from this computer's cache and job files (shapes and counts only) and the rule from
    the binary.
+
+## Kotlin names from the original renamed (K1–K2, 2026-11-30)
+
+The owner's choice of 2026-11-25 ("do the types and share data first") and the eight decisions of 2026-11-26: every
+name the original declared in `android/shared`, and the data and app types declared elsewhere, gets the fork's own
+name. The UI kit (`HN`, `Type`, `Glyph` and 19 more) waits for K3. These are internal names: nothing on screen, on the
+wire or on disk changes, and no picture changed.
+
+1. **The table.** `kt-names.tsv` (built by `ktmap.py` from the chosen words, the vocabulary and the wire's
+   `mapping.tsv`; its lint passes) renames 1,621 declarations. The main words follow the wire: Session → `Chat`, Mac
+   → `Computer`, Approval → `Permit`, Project → `Workspace`, Account → `Identity`, Usage → `Allowance`, Item → `Post`,
+   every `W…` wire shape → `…Record`, Snapshot → `Overview`, Hub → `Station`, Link → `Reach`, navigation's Route →
+   `Screen`, a network route → `Lane`, Conn… → `Dial…`, Update… → `Upgrade…`. Kept: the 12 classes the manifest names
+   (the placed widget, pinned shortcuts and posted alarms survive), `@JavascriptInterface` methods, Kotlin's and
+   Android's own names, and fork names that hold an old word (`HubLink`, `sessionId`, `SessionSheet`).
+2. **How (K1, four lanes at once, 2026-11-26 to 11-29).** Lanes A1 and A2 (`:shared`), B (`:sharedui`, `:desktop`) and
+   C (`:app`), each on its own branch off agents-home at 9a44c24f. Sealed files changed only through a CHANGE run of
+   their job ("names only", the job's rows of the table attached), audited and copied in with only package, import and
+   notice lines different; fork files were renamed by where each name is declared. `UpdatePolicy.kt` was written anew by
+   a fresh sealed job, `upgrade-steps` (its rules no longer the original's), and update-policy-v2 retired with its three
+   `InAppUpdate*Test` files; `UpgradeSteps*Test` replaces them.
+3. **Stored words stay** (decision 5). `ConnKind`, `ConnResult` and `RouteKind` (now `DialKind`, `DialResult`,
+   `LaneKind`) still write and read the stored connection log under the old entry words, and `Notice.Kind` (now
+   `Alert.Sort`) a posted notification's extras; the pinned certificate's refusal still says `Wrong`, `Expired` or
+   `Missing` (`LanRoute`'s `wordOf`, read back by `LaneRules`); a caller's failure still reads `NoNetwork`,
+   `Unauthorized` and the rest (`Issue.word`, also in the debug log since K2). Tests check each word both ways.
+   Debug-log lines that print a class name now print the new one (SelfUpdater's `Fetching -> Verifying`), except the
+   route's two log lines, which keep the old name for the seven app exceptions the table renames.
+4. **The merge (K2, branch `kt-merge`, off agents-home at b77359b4).** A1, A2, B and C merged in that order without a
+   conflict (agents-home's later commits touched the daemon and one terminal file). The compiler then found what no
+   lane could see alone, fixed module by module:
+   - fork files in no lane that use only plain-word names (`Aside`, `PermissionRules`, `ServerDebug`, `ServerUpdate`,
+     `SettingsFormList`, `LaterContractTest`, `WorkingWord`, `WaitingEditBody`, agents-home's `PageSocket`), renamed at
+     the compiler's own errors, by the receiver type it reports;
+   - names a lane's tool had renamed by their word, not their place: named arguments of fork types (`Aside.state`,
+     `ClaudeStatusBook.Entry.failure`, `ClaudeStatus`'s fields), `AlwaysScope.Session`, `SheetTab.Session`,
+     `ConfirmDialog`'s `onConfirm`, and lane C's import of `data.strings` (it names `Context.strings` too);
+   - `data.CodexFacts` (was `CodexState`) beside the fork's own `data.providers.CodexFacts`: `ProvidersHost` names the
+     first in full;
+   - test fakes that record an enum's name or find a method by its name: the screen tests expect `Grant`/`Refuse` where
+     they expected `Allow`/`Deny`, and `CardsTest`'s proxy answers `pickInDialog`;
+   - four copied-in files had lost their Apache notice line (`license-notices.sh --fix` put it back).
+5. **Sealed CHANGE runs in K2,** one each, all audited (paths under `/job` only, no `claude`, `/opt`, network tools or
+   real homes: 0 breaches), their own tests green, copied in with only the body changed: app-core 3 (`NetStation`'s
+   overrides of `Station` take `Station`'s names; its stand-ins' `Mac`, `Session`, `Notice`, `Problem`), update-installer
+   3 (`Kernel.alerts` is an `Alerter`: `mayAlert`), home-screen 11 and e4-settingstab 6 (host types their stand-ins
+   kept under old names, because the earlier tables were cut from the app's files and not from the stand-ins), and
+   lan-trust 8 (its map of kept class names cut from 100 classes, all the table renames, to the seven exceptions).
+6. **Checks, from clean:** CLAUDE.md's Gradle command with pictures ran once: `:shared` 3,114 tests on each target,
+   `:app` 2,283, `:desktop` 2,253 (1 skipped); its 18 failures were the 9 expectations of item 4's test fakes, fixed and
+   rerun with `verifyRoborazziDebug` (94 and 22 tests, green), and `WidgetSyncTest`'s 9 under load (the known flake;
+   9 of 9 alone). No phone picture changed and none was recorded again; the desktop's renders differ from an earlier
+   run only in dates, "days ago", ports and the think-twice card's story of the day. `npm test` is untouched by the
+   merge. `arch-check.py` and `license-notices.sh --check` pass; `kt-oldnames.py` exits 0 (1,621
+   declarations and 162 comment references before, 0 after; 39 same-word identifiers listed for reading, each another
+   symbol); `innergate.py` (a member that kept its old name inside a renamed owner) reports 0; `ktmap.py build` exits 0;
+   every copied-in sealed file is its job's copy but for package, import and notice lines, except `PageSocket.kt`,
+   which agents-home's protocol fix changed by hand after its copy-in; `kt-strings.py` finds only the differences the
+   lanes reported (stored words added as data, test names inside backticks, tests that assert an entry's name), plus
+   K2's test expectations above. Matching the original, verbatim (`measure.py`'s method): `android/` 3.7% → 2.7%,
+   shared's commonMain 7.1% → 2.2%, Models.kt 40.5% → 1.4%, Hub.kt 33.5% → 0%, UpdatePolicy.kt 44.6% → 0.8%.
+   Rename-blind (`blindmeasure.py`), as expected for names alone: `android/` 3.7% → 3.7%; Models.kt 41.3% → 36.7% and
+   Hub.kt 34.1% → 31.0% (their field lists and signatures, contract under decision 2), UpdatePolicy.kt 44.6% → 28.2%.
+7. **Left for K3:** the UI kit's names, the 557 sharedui, app and desktop member names the table leaves for later, and
+   file names (a file keeps its old name where its type changed, `FakeHub.kt` holding `DemoStation`). The sealed docs
+   items name a few Kotlin types the old way in DECISIONS' earlier sections, which are history and stay.
