@@ -1,65 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The picker's preview (Android 12 and up): the widget as it looks, static. No clock time.
-     Every text and box here repeats the attributes of the same part of the real widget (widget_sessions for the
-     header, widget_session_row for the row), face (monospace), size, weight and colour included. To show whole at the
-     default 4 by 3 cells (about 340 by 270dp), it leaves out the computer's line and the header's 48dp minimum (the
-     preview is not a tap target): the header, then one row with its tag, title, what it waits on, the command box,
-     Deny and Allow. -->
+     Every text and box here takes the same style as the same part of the real widget (widget_sessions for the
+     header, widget_session_row for the row; the styles are in values/widget_styles.xml), face (monospace), size,
+     weight and colour included. To show whole at the default 4 by 3 cells (about 340 by 270dp), it leaves out the
+     computer's line and the header's 48dp minimum (the preview is not a tap target): the header, then one row with
+     its tag, title, what it waits on, the command box, Deny and Allow. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_card"
-    android:clipToOutline="true"
-    android:padding="1dp">
+    style="@style/widget_card_root"
+    android:background="@drawable/widget_card">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+    <LinearLayout style="@style/widget_column">
 
         <!-- The header: label, count, the rule. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp">
+        <LinearLayout style="@style/widget_header">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:importantForAccessibility="no"
+                style="@style/widget_label_quiet"
                 android:lineSpacingExtra="3sp"
-                android:maxLines="1"
                 android:text="@string/state_needs_you"
-                android:textAllCaps="true"
-                android:textColor="@color/widget_quiet"
-                android:textSize="12sp" />
+                android:textAllCaps="true" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/widget_label_amber"
                 android:layout_marginStart="8dp"
-                android:fontFamily="monospace"
-                android:importantForAccessibility="no"
-                android:maxLines="1"
-                android:text="@string/widget_preview_count"
-                android:textColor="@color/widget_amber"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:text="@string/widget_preview_count" />
 
             <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@color/widget_line"
-                android:importantForAccessibility="no" />
+                style="@style/widget_rule"
+                android:background="@color/widget_line" />
         </LinearLayout>
 
         <!-- The list's side room (8dp), then one session's row. -->
@@ -72,135 +41,50 @@
             android:paddingEnd="8dp">
 
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_row_box"
-                android:orientation="vertical"
-                android:paddingStart="12dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="2dp">
+                style="@style/widget_row_inside"
+                android:background="@drawable/widget_row_box">
 
                 <!-- First line: the tag on the title's first baseline, then the title. -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:baselineAligned="true"
-                    android:gravity="top"
-                    android:orientation="horizontal">
+                <LinearLayout style="@style/widget_row_first_line">
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        style="@style/widget_row_tag"
                         android:background="@drawable/widget_tag_ask"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:importantForAccessibility="no"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:minWidth="40dp"
-                        android:paddingStart="4dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="4dp"
-                        android:paddingBottom="2dp"
-                        android:text="@string/console_tag_ask"
-                        android:textColor="@color/widget_dark"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:text="@string/console_tag_ask" />
 
                     <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:breakStrategy="simple"
-                        android:ellipsize="end"
-                        android:fontFamily="monospace"
-                        android:importantForAccessibility="no"
-                        android:maxLines="2"
-                        android:text="@string/widget_preview_title"
-                        android:textColor="@color/widget_ink"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        style="@style/widget_row_title"
+                        android:text="@string/widget_preview_title" />
                 </LinearLayout>
 
                 <!-- Second line: what it waits on. -->
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    style="@style/widget_row_kind"
                     android:layout_marginTop="4dp"
-                    android:ellipsize="end"
-                    android:fontFamily="monospace"
-                    android:importantForAccessibility="no"
-                    android:maxLines="1"
-                    android:text="@string/widget_preview_tool"
-                    android:textColor="@color/widget_amber"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:text="@string/widget_preview_tool" />
 
                 <!-- The command box. -->
                 <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    style="@style/widget_row_command"
                     android:background="@drawable/widget_command_box"
-                    android:breakStrategy="simple"
-                    android:ellipsize="end"
-                    android:fontFamily="monospace"
-                    android:hyphenationFrequency="none"
-                    android:importantForAccessibility="no"
-                    android:lineSpacingExtra="3sp"
-                    android:maxLines="2"
-                    android:padding="8dp"
-                    android:text="@string/widget_preview_command"
-                    android:textColor="@color/widget_ink"
-                    android:textSize="12sp" />
+                    android:text="@string/widget_preview_command" />
 
                 <!-- The buttons' line: Deny and Allow at its end, 48dp tall like the real one. -->
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:minHeight="48dp"
-                    android:gravity="center_vertical|end"
-                    android:orientation="horizontal">
+                    style="@style/widget_button_line"
+                    android:gravity="center_vertical|end">
 
                     <Button
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        style="@style/widget_button_deny_words"
                         android:background="@drawable/widget_button_deny"
-                        android:fontFamily="monospace"
                         android:importantForAccessibility="no"
-                        android:maxLines="1"
-                        android:minWidth="72dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/deny"
-                        android:textAllCaps="false"
-                        android:textColor="@color/widget_danger"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:text="@string/deny" />
 
                     <Button
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        style="@style/widget_button_allow_words"
                         android:background="@drawable/widget_button_allow"
-                        android:fontFamily="monospace"
                         android:importantForAccessibility="no"
-                        android:maxLines="1"
-                        android:minWidth="108dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/allow"
-                        android:textAllCaps="false"
-                        android:textColor="@color/widget_dark"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:text="@string/allow" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

@@ -1,75 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The widget at every size: a header, then the list, which scrolls and takes whatever height there is.
-     The root is android:id/background so the launcher can clip and animate it; it clips to the card's outline. -->
+     The root is android:id/background so the launcher can clip and animate it; it clips to the card's outline.
+     The repeated attribute sets are styles in values/widget_styles.xml. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_card"
-    android:clipToOutline="true"
-    android:padding="1dp">
+    style="@style/widget_card_root"
+    android:background="@drawable/widget_card">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+    <LinearLayout style="@style/widget_column">
 
         <!-- The header: label, count, a rule filling the line, the "Last updated" note. TalkBack hears it as one. -->
         <LinearLayout
             android:id="@+id/w_header"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp">
+            style="@style/widget_header"
+            android:minHeight="48dp">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:importantForAccessibility="no"
+                style="@style/widget_label_quiet"
                 android:lineSpacingExtra="3sp"
-                android:maxLines="1"
                 android:text="@string/state_needs_you"
-                android:textAllCaps="true"
-                android:textColor="@color/widget_quiet"
-                android:textSize="12sp" />
+                android:textAllCaps="true" />
 
             <TextView
                 android:id="@+id/w_count"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/widget_label_amber"
                 android:layout_marginStart="8dp"
-                android:fontFamily="monospace"
-                android:importantForAccessibility="no"
-                android:maxLines="1"
-                android:textColor="@color/widget_amber"
-                android:textSize="12sp"
-                android:textStyle="bold"
                 android:visibility="gone" />
 
             <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_marginStart="8dp"
+                style="@style/widget_rule"
                 android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:background="@color/widget_line"
-                android:importantForAccessibility="no" />
+                android:background="@color/widget_line" />
 
             <TextView
                 android:id="@+id/w_note"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:importantForAccessibility="no"
-                android:maxLines="1"
-                android:textColor="@color/widget_quiet"
-                android:textSize="12sp"
+                style="@style/widget_label_quiet"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -102,25 +67,15 @@
 
                 <TextView
                     android:id="@+id/w_empty_first"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:lineSpacingExtra="3sp"
+                    style="@style/widget_empty_text"
                     android:textColor="@color/widget_ink"
-                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/w_empty_second"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    style="@style/widget_empty_text"
                     android:layout_marginTop="4dp"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:lineSpacingExtra="3sp"
                     android:textColor="@color/widget_muted"
-                    android:textSize="12sp"
                     android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>

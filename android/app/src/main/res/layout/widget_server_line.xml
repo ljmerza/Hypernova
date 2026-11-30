@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A computer's line: its name (strong, ink), its count in amber, "Offline" quiet; on the side margin with room
-     above it. A full 48dp tap target that opens the app on that computer. -->
+     above it. A full 48dp tap target that opens the app on that computer.
+     The repeated attribute sets are styles in values/widget_styles.xml. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/s_root"
     android:layout_width="match_parent"
@@ -15,38 +16,20 @@
 
     <TextView
         android:id="@+id/s_name"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        style="@style/widget_label"
         android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:importantForAccessibility="no"
-        android:maxLines="1"
         android:textColor="@color/widget_ink"
-        android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/s_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:fontFamily="monospace"
-        android:importantForAccessibility="no"
-        android:maxLines="1"
-        android:textColor="@color/widget_amber"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        style="@style/widget_label_amber"
+        android:layout_marginStart="8dp" />
 
     <TextView
         android:id="@+id/s_state"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        style="@style/widget_label_quiet"
         android:layout_marginStart="8dp"
-        android:fontFamily="monospace"
-        android:importantForAccessibility="no"
-        android:maxLines="1"
         android:text="@string/widget_offline"
-        android:textColor="@color/widget_quiet"
-        android:textSize="12sp"
         android:visibility="gone" />
 </LinearLayout>

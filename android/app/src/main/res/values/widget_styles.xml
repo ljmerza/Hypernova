@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's layouts' repeated attribute sets, each said once (Change 8). A view keeps on itself only what is its
+     own: its id, its words, its background, a margin or a visibility only it has. A view's own attribute wins over its
+     style's. Every style here is the app's own; a parent is only another of these. -->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ===== Boxes and lines ===== -->
+
+    <!-- The root card (widget and preview): fills the cell, clips to the card's outline, the 1dp outline's room. -->
+    <style name="widget_card_root">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:padding">1dp</item>
+    </style>
+
+    <!-- The card's one column: header above, list (or preview row) below. -->
+    <style name="widget_column">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <!-- The header's line: label, count, rule (and the note in the widget). -->
+    <style name="widget_header">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <!-- The header's 1dp rule filling the rest of the line (its colour is the view's own background). -->
+    <style name="widget_rule">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <!-- A session's box outline, filling the row behind its contents. -->
+    <style name="widget_row_outline">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <!-- A session's contents: 12dp in at the sides, 10dp at the top. -->
+    <style name="widget_row_inside">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <!-- A session's first line: the tag on the title's first baseline. -->
+    <style name="widget_row_first_line">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:baselineAligned">true</item>
+        <item name="android:gravity">top</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <!-- A session's buttons' line: 48dp tall whether or not the buttons show. -->
+    <style name="widget_button_line">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <!-- ===== Words ===== -->
+
+    <!-- The widget's face: monospace, the words' 12sp. -->
+    <style name="widget_text">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- The empty list's lines: centred words. -->
+    <style name="widget_empty_text" parent="@style/widget_text">
+        <item name="android:gravity">center</item>
+        <item name="android:lineSpacingExtra">3sp</item>
+    </style>
+
+    <!-- A small one-line monospace label, hidden from TalkBack (the line or row speaks for it). -->
+    <style name="widget_label" parent="@style/widget_text">
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- A quiet label: the header's label and note, "Offline", "+N more", the project. -->
+    <style name="widget_label_quiet" parent="@style/widget_label">
+        <item name="android:textColor">@color/widget_quiet</item>
+    </style>
+
+    <!-- A strong amber label: a count. -->
+    <style name="widget_label_amber" parent="@style/widget_label">
+        <item name="android:textColor">@color/widget_amber</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- What a row waits on: strong amber, cut at its end. -->
+    <style name="widget_row_kind" parent="@style/widget_label_amber">
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- The reversed tag (ASK, WAIT): its word centred, 2dp above and below, at least 40dp wide. -->
+    <style name="widget_row_tag" parent="@style/widget_label">
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingBottom">2dp</item>
+        <item name="android:textColor">@color/widget_dark</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- A row's title: the title size, strong ink, up to two lines, taking the line's room. -->
+    <style name="widget_row_title" parent="@style/widget_label">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- The command in its box: ink words, 8dp inside, two lines unless the code says otherwise. -->
+    <style name="widget_row_command" parent="@style/widget_text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:hyphenationFrequency">none</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:lineSpacingExtra">3sp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:textColor">@color/widget_ink</item>
+    </style>
+
+    <!-- ===== Buttons ===== -->
+
+    <!-- A square button: a full 48dp target, its words strong and never in capitals. -->
+    <style name="widget_button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:minWidth">72dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Deny: red words (its outline is its background). -->
+    <style name="widget_button_deny_words" parent="@style/widget_button">
+        <item name="android:textColor">@color/widget_danger</item>
+    </style>
+
+    <!-- Allow: about 1.5 times as wide as Deny, the page's darkest colour for its words, right of Deny. -->
+    <style name="widget_button_allow_words" parent="@style/widget_button">
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:minWidth">108dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:textColor">@color/widget_dark</item>
+    </style>
+</resources>
