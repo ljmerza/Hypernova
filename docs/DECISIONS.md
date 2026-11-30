@@ -6424,8 +6424,9 @@ wire or on disk changes, and no picture changed.
    `:app` 2,283, `:desktop` 2,253 (1 skipped); its 18 failures were the 9 expectations of item 4's test fakes, fixed and
    rerun with `verifyRoborazziDebug` (94 and 22 tests, green), and `WidgetSyncTest`'s 9 under load (the known flake;
    9 of 9 alone). No phone picture changed and none was recorded again; the desktop's renders differ from an earlier
-   run only in dates, "days ago", ports and the think-twice card's story of the day. `npm test` is untouched by the
-   merge. `arch-check.py` and `license-notices.sh --check` pass; `kt-oldnames.py` exits 0 (1,621
+   run only in dates, "days ago", ports and the think-twice card's story of the day. The daemon and the fixtures are
+   byte for byte agents-home's; `npm test` passed 5,762 of 5,767 (2 skipped), its 3 failures all in
+   `contract.test.ts`, which hung under the machine's load until stopped, and which passes alone (66 of 66). `arch-check.py` and `license-notices.sh --check` pass; `kt-oldnames.py` exits 0 (1,621
    declarations and 162 comment references before, 0 after; 39 same-word identifiers listed for reading, each another
    symbol); `innergate.py` (a member that kept its old name inside a renamed owner) reports 0; `ktmap.py build` exits 0;
    every copied-in sealed file is its job's copy but for package, import and notice lines, except `PageSocket.kt`,
