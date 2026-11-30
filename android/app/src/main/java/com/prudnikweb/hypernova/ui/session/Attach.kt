@@ -1,6 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 // Attaching files from a phone: the system's photo picker, the camera app, the system's document picker, the server's
-// own folders, and pictures pasted or inserted by a keyboard. The shared AttachState does the uploading; this file is
+// own folders, and pictures pasted or inserted by a keyboard. The shared EncloseState does the uploading; this file is
 // the phone's side of it.
 //
 // Layout: the contract's functions first, in the order of the specification; then the private rules that take plain
@@ -51,12 +51,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.ui.platform.AttachSource
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
@@ -64,9 +64,9 @@ import com.prudnikweb.hypernova.data.PasteKind
 import com.prudnikweb.hypernova.data.PasteTo
 import com.prudnikweb.hypernova.data.Pasted
 import com.prudnikweb.hypernova.data.PastedImage
-import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.data.Chosen
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.isImage as isImageFile
+import com.prudnikweb.hypernova.data.seemsPicture as isImageFile
 import com.prudnikweb.hypernova.data.strings
 import java.io.File
 import java.text.SimpleDateFormat
@@ -75,20 +75,20 @@ import java.util.Locale
 
 // ─── 1. The phone's files for the shared state ───────────────────────────────
 
-fun AttachState(key: String, hub: Hub, context: Context, scope: CoroutineScope, toast: (String) -> Unit): AttachState =
-    AttachState(key, hub, PhoneFiles(context), context.resources.strings, scope, toast)
+fun EncloseState(key: String, hub: Station, context: Context, scope: CoroutineScope, toast: (String) -> Unit): EncloseState =
+    EncloseState(key, hub, PhoneFiles(context), context.resources.strings, scope, toast)
 
 /** The shared state's view of this phone's files: every source is a content address (`Uri`). */
 private class PhoneFiles(private val context: Context) : AttachSource {
-    override fun nameAndSize(source: Any): Pair<String, Long> = Picked.info(context, source as Uri)
+    override fun nameAndSize(source: Any): Pair<String, Long> = Chosen.info(context, source as Uri)
 
-    override fun isImage(source: Any, name: String): Boolean = isImageFile(Picked.mime(context, source as Uri), name)
+    override fun isImage(source: Any, name: String): Boolean = isImageFile(Chosen.mime(context, source as Uri), name)
 
     override fun fits(image: Boolean, size: Long): Boolean = AttachRules.fits(image, size)
 
-    override suspend fun thumbnail(source: Any) = Picked.thumbnail(context, source as Uri)
+    override suspend fun thumbnail(source: Any) = Chosen.thumbnail(context, source as Uri)
 
-    override suspend fun read(source: Any) = Picked.read(context, source as Uri)
+    override suspend fun read(source: Any) = Chosen.read(context, source as Uri)
 
     override suspend fun discard(source: Any) {
         val uri = source as? Uri ?: return
@@ -183,7 +183,7 @@ private class PasteTally<A : Any> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun rememberPasteReceiver(attach: AttachState, field: TextFieldState): ReceiveContentListener {
+internal fun rememberPasteReceiver(attach: EncloseState, field: TextFieldState): ReceiveContentListener {
     val context = LocalContext.current
     val failed by rememberUpdatedState(stringResource(R.string.paste_failed))
     return remember(attach, field) {
@@ -212,19 +212,19 @@ internal fun rememberPasteReceiver(attach: AttachState, field: TextFieldState): 
 
 // ─── 4. The pickers ──────────────────────────────────────────────────────────
 
-class AttachPickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit, val serverFiles: (() -> Unit)? = null)
+class EnclosePickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit, val serverFiles: (() -> Unit)? = null)
 
 @Composable
-fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
+fun rememberAttach(key: String, hub: Station): Pair<EncloseState, EnclosePickers> {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = LocalAppScope.current
     val toastNow by rememberUpdatedState(LocalToast.current)
-    val state = remember(key, hub) { AttachState(key, hub, app, scope) { toastNow(it) } }
+    val state = remember(key, hub) { EncloseState(key, hub, app, scope) { toastNow(it) } }
     val noCamera by rememberUpdatedState(stringResource(R.string.attach_no_camera))
     val cameraRefused by rememberUpdatedState(stringResource(R.string.attach_camera_refused))
 
-    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(AttachDrafts.MAX)) { state.add(it) }
+    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(EncloseDrafts.LIMIT)) { state.add(it) }
     val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { state.add(it) }
 
     // The photo's address outlives the activity, which may be made again while the camera app is in front.
@@ -241,12 +241,12 @@ fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
         if (granted) camera.take() else toastNow(cameraRefused)
     }
 
-    val session = hub.session(key)
-    val cwd = session?.takeIf { it.browsable }?.cwd
-    val project = session?.project.orEmpty()
+    val session = hub.chat(key)
+    val cwd = session?.takeIf { it.canOpenFolder }?.workFolder
+    val project = session?.workspace.orEmpty()
     val opener = LocalOpener.current
     val pickers = remember(state, cwd, project, opener) {
-        AttachPickers(
+        EnclosePickers(
             photos = { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
             camera = {
                 if (camera.allowed()) camera.take() else permission.launch(Manifest.permission.CAMERA)
@@ -295,14 +295,14 @@ private class PhoneCamera(
 // ─── 5. The tray ─────────────────────────────────────────────────────────────
 
 @Composable
-fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
+fun AttachTray(pickers: EnclosePickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
     // Hidden each time the tray appears: not saveable, so it starts again with the tray.
     val where = remember { mutableStateOf(false) }
     TrayLook.Body(TrayTaps(pickers, onPicked, where), modifier)
 }
 
 /** What each of the tray's buttons does; [where] is whether the second row ("on this phone / on the server") shows. */
-private class TrayTaps(val pickers: AttachPickers, val onPicked: () -> Unit, val where: MutableState<Boolean>) {
+private class TrayTaps(val pickers: EnclosePickers, val onPicked: () -> Unit, val where: MutableState<Boolean>) {
     val showsWhere: Boolean get() = where.value && pickers.serverFiles != null
 
     fun photos() {
@@ -368,8 +368,8 @@ private enum class KeptReply { Failed, Refused, Fine }
 private object AttachRules {
     private const val DAY_MS = 24L * 60 * 60 * 1000
 
-    /** A picture always fits (it's made smaller on the way); anything else up to [Picked.MAX_BYTES]. */
-    fun fits(image: Boolean, size: Long): Boolean = image || size <= Picked.MAX_BYTES
+    /** A picture always fits (it's made smaller on the way); anything else up to [Chosen.MAX_BYTES]. */
+    fun fits(image: Boolean, size: Long): Boolean = image || size <= Chosen.MAX_BYTES
 
     /**
      * The camera's next file in [dir] at [now]: the folder is made if missing, every file there last changed more than
