@@ -11,16 +11,16 @@ class AllowRuleDetailTest {
         tool: String = "Bash",
         input: Map<String, String> = emptyMap(),
         summary: String = "",
-        questions: List<Question> = emptyList(),
+        questions: List<Inquiry> = emptyList(),
         plan: String? = null,
-    ) = WApproval(
-        id = "a1", sessionId = "s1", createdAt = 0L, expiresAt = null,
-        kind = kind, toolName = tool, summary = summary, input = input, reason = null,
-        canAlways = false, questions = questions, plan = plan,
+    ) = PermitRecord(
+        ref = "a1", chatRef = "s1", madeTime = 0L, lapseTime = null,
+        category = kind, function = tool, gist = summary, toolArgs = input, cause = null,
+        canRemember = false, inquiries = questions, proposal = plan,
     )
 
     private fun bash(command: String) = ask(input = mapOf("command" to command), summary = "Bash: $command")
-    private fun question(text: String) = Question(text, "h", false, listOf(Question.Option("Yes", null)))
+    private fun question(text: String) = Inquiry(text, "h", false, listOf(Inquiry.Choice("Yes", null)))
 
     // ---- detail's rows ----
 

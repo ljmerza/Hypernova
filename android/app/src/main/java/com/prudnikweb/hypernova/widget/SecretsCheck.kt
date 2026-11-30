@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.widget
 
 /** What the check runs against: the host's masker, or a test's fake. */
@@ -12,16 +11,16 @@ internal interface SecretsCheckMasker {
 /**
  * A self-check of the credential masker. Five parts, run in order (see [SecretsCheckPlan]):
  * the table, the table through `shown`, exact long cases, leaks at the cut, and slow shapes.
- * Every check counts once in [Outcome.cases]; a failed check adds exactly one line.
+ * Every check counts once in [Finding.cases]; a failed check adds exactly one line.
  */
-internal object SecretsCheck {
+internal object SecretScan {
     /** [cases]: how many checks ran. [failures]: one line per check that failed. [slowestMs]: the slowest shape's time. */
-    class Outcome(val cases: Int, val failures: List<String>, val slowestMs: Long)
+    class Finding(val cases: Int, val failures: List<String>, val slowestMs: Long)
 
     /** Against the host's `Secrets`, with a 200 ms budget per shape. */
-    fun run(): Outcome = run(SecretsCheckHostMasker)
+    fun run(): Finding = run(SecretsCheckHostMasker)
 
-    fun run(masker: SecretsCheckMasker, budgetMs: Long = 200): Outcome {
+    fun run(masker: SecretsCheckMasker, budgetMs: Long = 200): Finding {
         val failures = ArrayList<String>()
         var cases = 0
         var slowest = 0L
@@ -29,10 +28,10 @@ internal object SecretsCheck {
             val window = try {
                 masker.window
             } catch (t: Throwable) {
-                return Outcome(1, listOf(SecretsCheckReport.threw("window", "", null, t)), 0)
+                return Finding(1, listOf(SecretsCheckReport.threw("window", "", null, t)), 0)
             }
             if (window < 1 || window > SecretsCheckPlan.MAX_WINDOW) {
-                return Outcome(
+                return Finding(
                     1,
                     listOf(SecretsCheckReport.cap("window: $window is outside 1..${SecretsCheckPlan.MAX_WINDOW}, nothing else checked")),
                     0,
@@ -122,7 +121,7 @@ internal object SecretsCheck {
             cases++
             failures.add(SecretsCheckReport.threw("self-check", "aborted", null, t))
         }
-        return Outcome(cases, failures, slowest)
+        return Finding(cases, failures, slowest)
     }
 
     private fun mode(command: Boolean) = if (command) "command" else "prose"
