@@ -1,7 +1,7 @@
 <resources>
     <string name="chat_err_mac">Can’t reach the server for usage. Is it online?</string>
     <string name="chat_err_old_mac">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
-    <string name="chat_close">Dismiss</string>
+    <string name="chat_close">Hide this</string>
 
     <string name="chat_compact">Compact</string>
     <string name="chat_context_said">Context %1$d%% full</string>

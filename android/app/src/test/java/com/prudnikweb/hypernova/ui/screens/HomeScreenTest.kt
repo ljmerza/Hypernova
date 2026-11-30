@@ -367,7 +367,7 @@ class HomeScreenTest {
 
     @Test fun aCardOnTheDefaultModelSaysDefaultWhenTheServerHasntSaid() {
         val word = context.getString(R.string.model_default)
-        val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
+        val s = Samples.session("s-def", "Runs its default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         home(DemoStation(sessions = listOf(s)))
         // The model and the effort, both Claude Code's own: `default / default`.
         // The model and its effort are one piece now, `Sonnet 5.5 / default` (owner, 2026-11-11: no gap before the slash).

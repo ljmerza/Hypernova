@@ -57,7 +57,7 @@
     <string name="model">Model</string>
     <string name="mode">Permission mode</string>
     <string name="start">Start session</string>
-    <string name="close">Dismiss</string>
+    <string name="close">Hide this</string>
 
     <string name="state_working">Busy</string>
     <string name="state_needs_you">Needs you</string>

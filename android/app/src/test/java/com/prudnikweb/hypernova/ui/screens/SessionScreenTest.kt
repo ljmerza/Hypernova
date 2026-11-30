@@ -558,14 +558,14 @@ class SessionScreenTest {
         val said = threeSaid()
         assertTrue(said, said.contains("Day 4 of 7, 39 points under an even week."))
         assertTrue(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
-        assertTrue(said, said.contains("Fable week 41% used, resets in"))
+        assertTrue(said, said.contains(str(R.string.usage_name_model, "Fable") + " 41% used, resets in"))
         rule.snap("chat_top_bar_three_items")
     }
 
     @Test fun topBarModelWeekSaysItsResetsDayWhenItsFarOff() {
         chat(threeItems(3 * 24 * 3_600_000L), Samples.ZETA)
         val said = threeSaid()
-        assertTrue(said, said.contains("Fable week 41% used, resets on "))
+        assertTrue(said, said.contains(str(R.string.usage_name_model, "Fable") + " 41% used, resets on "))
     }
 
     @Test fun topBarModelWeekHidesForAModelWithoutOne() {
