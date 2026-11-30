@@ -163,9 +163,9 @@ internal object WidgetPush {
             WidgetState.Source(
                 id = h.serverId,
                 name = Kernel.nameOf(h.serverId) ?: "",
-                link = h.link.condition,
+                link = h.reach.condition,
                 synced = h.synced,
-                sessions = h.sessions,
+                sessions = h.chats,
                 approvals = h.pendingApprovals.toList(),
             )
         }
@@ -274,7 +274,7 @@ internal object WidgetPush {
         val asked = HashSet<String>()
         for (h in hubs) {
             for (p in h.pendingApprovals) asked += p.ref
-            for (s in h.sessions) s.dialog?.ref?.let { asked += it }
+            for (s in h.chats) s.dialog?.ref?.let { asked += it }
         }
         val left = AnswerMemory.keep(done.value, allSynced, asked)
         if (left != done.value) done.value = left
@@ -357,7 +357,7 @@ internal object WidgetPush {
                     null
                 }
                 val send: (suspend () -> Boolean)? = hub?.let { h ->
-                    { h.answerMenu(sessionId, menuId, choice).isSuccess }
+                    { h.pickInDialog(sessionId, menuId, choice).isSuccess }
                 }
                 desk.menu(menuId, allow, choice, send, f)
             }

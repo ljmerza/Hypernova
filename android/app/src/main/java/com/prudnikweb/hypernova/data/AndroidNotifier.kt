@@ -158,7 +158,7 @@ private class AndroidEnv(private val context: Context) : Env {
     override fun canPost(): Boolean = canPostOn(context)
     override fun allows(kind: Alert.Sort): Boolean = allowsOn(context, kind)
     override fun label(server: String?): String? = Kernel.notifyLabel(server)
-    override fun session(server: String?, id: String): Chat? = Kernel.hub(server)?.session(id)
+    override fun session(server: String?, id: String): Chat? = Kernel.hub(server)?.chat(id)
     override fun untitled(): String = context.getString(R.string.untitled_session)
 }
 

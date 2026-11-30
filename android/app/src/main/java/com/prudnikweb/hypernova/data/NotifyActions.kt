@@ -112,9 +112,9 @@ private object CoreHubs : HubFinder {
 private class LiveLink(private val hub: NetStation) : HubLink {
     override val serverId: String get() = hub.serverId
     override fun pending(id: String): PermitRecord? = hub.pendingApprovals.firstOrNull { it.ref == id }
-    override fun session(id: String): Chat? = hub.session(id)
+    override fun session(id: String): Chat? = hub.chat(id)
     override suspend fun answer(id: String, answer: Ruling): NotifySent = hub.answerSent(id, answer).await()
     override suspend fun pressMenu(sessionId: String, menuId: String, choice: Int, shownAt: Long?): NotifySent =
         hub.answerMenuFrom(sessionId, menuId, choice, shownAt)
-    override suspend fun send(sessionId: String, text: String): Result<String> = hub.send(sessionId, text)
+    override suspend fun send(sessionId: String, text: String): Result<String> = hub.deliver(sessionId, text)
 }
