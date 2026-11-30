@@ -230,7 +230,7 @@ the title "[Hypernova test]", and once the test is done, archive it (`thread/arc
 - For a Mac with Codex but no Claude Code: run the daemon with a scratch `HOME`, with
   `PATH=/usr/bin:/bin` and without `CLAUDE_BIN`, so that `claude` is found neither in its usual
   places nor by the login shell (`daemon/test/routes-link/codex-only.test.ts` does exactly this).
-  The overview's `claude.present` is then false.
+  Then `claude.present` on the overview is false.
 - Codex's part of Activity is counted as each turn ends, and kept in `<support>/activity.json`.
   If a test daemon's `projectsRoot` is in the scratch area, its test folder stays out of the
   owner's projects.
