@@ -48,7 +48,7 @@ fun App(shell: Shell, reduced: Boolean = false) {
         asking?.let { c ->
             com.prudnikweb.hypernova.ui.components.ConfirmDialog(
                 visible = true, title = c.heading, body = c.mainText, confirm = c.intent, danger = c.risky,
-                onYes = { asking = null; c.onYes() }, onDismiss = { asking = null },
+                onConfirm = { asking = null; c.onYes() }, onDismiss = { asking = null },
             )
         }
         Box(Modifier.fillMaxSize().background(HN.bg)) {

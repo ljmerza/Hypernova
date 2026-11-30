@@ -340,7 +340,7 @@ fun alwaysWords(offer: CardOffer.Whole, always: AlwaysOffer): String {
     val saying = if (always.rules.isEmpty()) Ui.always_means.text() else {
         val rules = always.rules.joinToString(", ")
         when (always.scope) {
-            AlwaysScope.Chat -> Ui.desk_always_session.format(rules) + "\n\n" + Ui.always_scope_session_body.text()
+            AlwaysScope.Session -> Ui.desk_always_session.format(rules) + "\n\n" + Ui.always_scope_session_body.text()
             AlwaysScope.Project -> Ui.desk_always_project.format(rules) + "\n\n" + Ui.always_scope_project_body.text()
             AlwaysScope.Everywhere -> Ui.desk_always_everywhere.format(rules) + "\n\n" + Ui.always_scope_everywhere_body.text()
         }

@@ -68,7 +68,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
     val strings = wordsNow()
     val r = form.reply
     val data = r?.getOrNull()
-    val server = form.hub.mac.name
+    val server = form.hub.computer.name
     val groups = form.groups(strings)
     LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "search") {

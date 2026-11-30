@@ -48,8 +48,8 @@ class LaterContractTest {
         assertEquals("Read these.", items.single().text, "the words, no mention")
         val files = parseLaterFiles(JSONArray().put(fixture("rest-deferred-files").getJSONObject("planned")).toString())[items.single().id]
         assertEquals(listOf("shot.png", "notes.txt"), files?.map { it.name })
-        assertEquals(true, files!![0].isImage, "a picture is known as one")
-        assertEquals(true, files[1].size > 0)
+        assertEquals(true, files!![0].picture, "a picture is known as one")
+        assertEquals(true, files[1].byteCount > 0)
     }
 
     @Test fun aMessageOfFilesAloneHasBlankWordsAndItsFile() {
