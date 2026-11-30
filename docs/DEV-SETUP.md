@@ -47,7 +47,7 @@ a mirror only on a machine that opts in.**
 
 The tests in `android/app/src/test/java/com/prudnikweb/hypernova/ui/screens/` draw Home, the chat,
 the session sheet, the New session sheet, parts of Settings, and Statistics on the JVM, using
-Robolectric with Compose's test rule. They run against a fake hub (`FakeHub`, `Samples`), with no
+Robolectric with Compose's test rule. They run against a fake hub (`DemoStation`, `Samples`), with no
 phone and no network. Each test clicks, checks what the fake hub was asked to do, and takes a
 picture of the screen with Roborazzi. The pictures live in `android/app/src/test/snapshots/`, all
 at one phone size, which is set by `robolectric.properties` next to the tests.

@@ -253,7 +253,7 @@ the snapshot (`snapshot.json`), the live feed's messages (`ws-*.json`) and the r
   listener's port and key are normalised first (every time is `1800000000000`, a UUID the test
   didn't pick is `00000000-0000-4000-8000-00000000000N` in the order it first appears).
 - **The app** (`android/shared/src/commonTest/.../data/ContractTest.kt`, on Android's and the
-  desktop's JVM) runs every file through its own parsers (`Wire`, `LiveHub`'s helpers, `data.changes`' readers,
+  desktop's JVM) runs every file through its own parsers (`Decode`, `NetStation`'s helpers, `data.changes`' readers,
   `PermissionRulesWire`…) and checks the fields it reads. Gradle puts the folder on the unit tests'
   classpath, so a changed fixture runs them again. A fixture without a check there, or a check
   without its fixture, fails.
@@ -282,7 +282,7 @@ on its own network, nothing public.
      app with the app link. A browser warns once about the server's own certificate, and may ask for a
      client certificate, which the listener asks every connection for: decline it. The app link comes
      from outside the app, so the app shows **"Add this server?"** first, with the link's name and every
-     address the code would go to (`PairLink.places`), and sends nothing until the tap. Cancel leaves
+     address the code would go to (`EnrolUrl.places`), and sends nothing until the tap. Cancel leaves
      nothing behind and spends nothing. Anything on the phone can open such a link, and its `n`, `u`
      and `lan` are only its claims, so the screen says so.
 3. **Pair.** The client calls `POST /api/link-phone`: first to each `lan` address on `lp`, in parallel with
@@ -326,7 +326,7 @@ sooner.
   (`autoVerify`) for any https domain. Phone cameras and Google Lens open https links from a QR
   code, never a custom scheme (seen 2026-10-18, not tried since). The app's scanner and its "Paste
   pairing link" field take the page's link, the app link and the intent hand-over in the same way
-  (`data/Pairing.kt`, `PairLinks`). A name is cut to a single line of 60 characters, with control
+  (`data/Pairing.kt`, `EnrolUrls`). A name is cut to a single line of 60 characters, with control
   and format characters removed.
 - `hypernova pair` draws `link` as the QR code and prints it under the code, for pasting. The code
   also travels inside the link; it isn't printed on a line of its own, as nothing asks for it typed.
@@ -456,7 +456,7 @@ URL `u` (the checklist's key and preview tokens aren't tied to a host).
 How a client picks between the two ways to reach a server. This is the shared data layer's behaviour
 (`data/LanRoute.kt`); a client not built on it needs the same idea, if not the same numbers.
 
-- **Two routes:** `RouteKind.Local` (the server's LAN listener) and `RouteKind.Remote` (the paired
+- **Two routes:** `LaneKind.Near` (the server's LAN listener) and `LaneKind.Far` (the paired
   base URL as it is: a public address, or the emulator's `http://10.0.2.2:47321`). Local first,
   always. A base URL that is the listener itself (`https://<one of the local addresses>:<lp>`) is
   not a route of its own: the round tries it as Local, with the pin, and logs the base URL as not
@@ -490,8 +490,8 @@ How a client picks between the two ways to reach a server. This is the shared da
   there is put after the other route for one minute. A 401 `certificate_needed` received after the
   certificate was requested on this connection is never read as an unpairing.
 - **What the user sees:** the Link chip says "Local" or "Remote", Settings draws the route as a
-  chip, `Mac.via` is `"local"` or `"remote"`, and everything built from the base URL follows the
-  route through `ActiveRoutes`.
+  chip, `Computer.over` is `"local"` or `"remote"`, and everything built from the base URL follows the
+  route through `OpenLanes`.
 - **The offline card**: when no route answered, the card says what the last round tried ("Your Mac
   doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), labels each
   route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/ConnLog.kt`;
@@ -2810,7 +2810,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
   | Codex | `sandbox_mode = "workspace-write"`, with `approval_policy` `on-request` or not set | `workspace-write` |
   | Codex | Anything else: `read-only`, `danger-full-access`, approval `never`, `untrusted`, `on-failure` or a table, not set; the file missing, malformed or unreadable | `read-only` |
 
-  A client checks again as it reads (`NewSessionMemory.startsIn`). With no `startMode`, an older daemon: Ask, and for Codex
+  A client checks again as it reads (`ChatDefaults.startsIn`). With no `startMode`, an older daemon: Ask, and for Codex
   that device's last mode. v0.27.0's daemon still sends what it kept, and a client opens on that. Decided in
   docs/DECISIONS.md, "One starting mode, the agent's own".
 - **An app from v0.27.0** still sends two fields, and neither writes anything. `startMode` alone, here or on
@@ -4252,7 +4252,7 @@ own turn, in order.
   its @-mentions come first.
 - **What makes one:** the "/" list in a client's box puts `/clear ` there without sending it, and a
   send that comes back goes in the box ahead of what's typed. A client now puts words already typed
-  first when what comes back starts with a command (`AttachDrafts.joined`).
+  first when what comes back starts with a command (`EncloseDrafts.joined`).
 - **`/clear`'s `[name]`:** Claude Code's list offers `/clear [name]`, a title for the next session. It can't
   be told from a message here, and a lost message costs more than a title: `/rename` is there for that.
 - **Other commands' words are theirs:** `/compact keep the file names`, a skill's task. Typed on the same
@@ -5556,9 +5556,9 @@ no prompts. `authStatus` is passed on as Codex says it.
 
 #### The Android app
 
-`ui/settings/McpScreens.kt`, `Route.McpServers`: Agents & providers › an agent's Settings › MCP servers, then a server's
+`ui/settings/McpScreens.kt`, `Screen.McpServers`: Agents & providers › an agent's Settings › MCP servers, then a server's
 page, then the form. A 404 `nothing_there` is an older server, which it says needs updating; any other 404 is about the thing
-asked for. Calls go through `Hub.agentExt`, so a refusal's words are the server's.
+asked for. Calls go through `Station.agentExt`, so a refusal's words are the server's.
 
 ### An agent's plugins
 
@@ -5607,7 +5607,7 @@ marketplace isn't listed.
 
 #### The Android app
 
-`ui/settings/PluginScreens.kt`, `Route.Plugins`: Agents & providers › an agent's Settings › Plugins.
+`ui/settings/PluginScreens.kt`, `Screen.Plugins`: Agents & providers › an agent's Settings › Plugins.
 
 ### An agent's skills
 
@@ -5623,7 +5623,7 @@ change it; a state it doesn't name reads `enabled`). A change goes through `clau
 
 A skill's own file isn't shown or changed here.
 
-The Android app: `ui/settings/SkillScreens.kt`, `Route.Skills`: Agents & providers › an agent's Settings › Skills.
+The Android app: `ui/settings/SkillScreens.kt`, `Screen.Skills`: Agents & providers › an agent's Settings › Skills.
 
 ### An agent's environment variables
 
@@ -5641,7 +5641,7 @@ The Android app: `ui/settings/SkillScreens.kt`, `Route.Skills`: Agents & provide
 
 **Guarded names** (`guardOf`): setting or removing one needs `confirmRun`, else 403 `confirm_run`, whose message is the exact change (`PATH: /a → /b`) with secrets masked. **Refused names** can't be set at all, 403 `env_refused`, confirmed or not; they can be removed, and Undo won't put one back. The lists: docs/SECURITY-MODEL.md, 20.
 
-The Android app: `ui/settings/EnvScreens.kt`, `Route.AgentEnv`: Agents & providers › an agent's Settings › Environment variables.
+The Android app: `ui/settings/EnvScreens.kt`, `Screen.AgentEnv`: Agents & providers › an agent's Settings › Environment variables.
 
 ### JSON mode
 
@@ -5655,7 +5655,7 @@ Claude Code's three `settings*.json` files, named by scope (user, project, local
 
 **What's allowed.** The old and new documents are compared key by key. A change that would turn on bypass is refused, 403 `raw_refused`, with the key named, confirmed or not; the same key unchanged isn't a change, and moving off one is fine. A change that runs code or widens a permission needs `confirmRun`, else 403 `confirm_run`, whose message lists each path with its new value, secrets kept back. Any key not on the plain list counts, so a key this daemon has never heard of asks.
 
-The Android app: `ui/settings/RawScreens.kt`, `Route.AgentRaw`, from the List and JSON switch on Claude Code's settings screen. Folding is the app's alone (`data/JsonFold.kt`): what's saved is always the whole text.
+The Android app: `ui/settings/RawScreens.kt`, `Screen.AgentRaw`, from the List and JSON switch on Claude Code's settings screen. Folding is the app's alone (`data/JsonFold.kt`): what's saved is always the whole text.
 
 ### Permission rules
 
@@ -5693,7 +5693,7 @@ Claude Code's `permissions.allow`, `ask` and `deny` in the user-level `settings.
 
 **What's judged** (`judgeRule`): Claude Code's own check, `Tke` in 2.1.317, held to `claude doctor` by `test/rules-e2e.test.ts`. A bad rule in the file is skipped by Claude Code on its own and the rest of the file holds, but a list that isn't a list makes it skip the whole file. Measured results: docs/DECISIONS.md, "Permission rules, edited", 5.
 
-The apps: `sharedui`'s `ui/settings/AgentRulesParts.kt`, framed by `ui/settings/AgentRulesScreen.kt` (`Route.AgentRules`) on the phone and `desktop/ui/RulesScreen.kt` on the desktop. On a 404 to the GET they say the server needs updating.
+The apps: `sharedui`'s `ui/settings/AgentRulesParts.kt`, framed by `ui/settings/AgentRulesScreen.kt` (`Screen.AgentRules`) on the phone and `desktop/ui/RulesScreen.kt` on the desktop. On a 404 to the GET they say the server needs updating.
 ### The settings form
 
 (`daemon/src/agent-settings-form.ts`, `agent-settings-classes.ts`; docs/DECISIONS.md, "Every setting, from the agents' own schemas"; the risk: docs/SECURITY-MODEL.md, 25.) Every one of an agent's user-level settings as rows, generated from the schema shipped in `daemon/src/schemas/`. A new setting needs no client code. Fixtures: `rest-settings-form*`. All three want a paired device. **An older daemon answers 404** to each, and the screen says it's older.
@@ -5748,7 +5748,7 @@ A value left as its `maskText` is `altered: false`, and nothing is written.
 
 **`POST /api/engines/preferences/all-fields/revert`** `{ engine, expected, sure? }`. The form's last change, the file back byte for byte, if it's still what that wrote. Judged as a change: `confirm_needed` if putting it back would be; `undo_refused` (409) if it would restore a permissive value, with the backup staying on the server; `nothing_to_undo` for a change the list made. The list's own Undo refuses a form change of a key it has no rule for.
 
-Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsForm*.kt` in `sharedui` (the rows), `ui/settings/SettingsFormScreen.kt` on the phone (`Route.AgentForm`), `ui/AgentFormPane.kt` on the desktop.
+Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsForm*.kt` in `sharedui` (the rows), `ui/settings/SettingsFormScreen.kt` on the phone (`Screen.AgentForm`), `ui/AgentFormPane.kt` on the desktop.
 
 ### Updating an agent
 
