@@ -16,8 +16,8 @@ object AllowRule {
      * The exact text to show beside an Allow button for [a], or null when Allow must not be offered
      * (Deny and Open instead). Only a tool's ask whose [detail] is whole, trimmed, and passing [exactText].
      */
-    fun answerable(a: WApproval, max: Int = DETAIL_MAX): String? {
-        if (a.kind != "call") return null
+    fun answerable(a: PermitRecord, max: Int = DETAIL_MAX): String? {
+        if (a.category != "call") return null
         val (text, whole) = detail(a)
         if (!whole) return null
         return exactText(text.trim(), max)
@@ -32,13 +32,13 @@ object AllowRule {
     }
 
     /** What [a] is about, and whether that text is exactly what the tool will act on. */
-    fun detail(a: WApproval): Pair<String, Boolean> {
-        if (a.kind == "inquiry" && a.questions.isNotEmpty()) return a.questions[0].question to false
-        if (a.kind == "proposal") planHeadline(a.plan)?.let { return it to false }
-        if (a.kind == "call") toolDetail(a)?.let { return it }
-        a.input["command"]?.let { return it to false }
-        val prefix = a.toolName + ": "
-        val summary = if (a.summary.startsWith(prefix)) a.summary.substring(prefix.length) else a.summary
+    fun detail(a: PermitRecord): Pair<String, Boolean> {
+        if (a.category == "inquiry" && a.inquiries.isNotEmpty()) return a.inquiries[0].inquiry to false
+        if (a.category == "proposal") planHeadline(a.proposal)?.let { return it to false }
+        if (a.category == "call") toolDetail(a)?.let { return it }
+        a.toolArgs["command"]?.let { return it to false }
+        val prefix = a.function + ": "
+        val summary = if (a.gist.startsWith(prefix)) a.gist.substring(prefix.length) else a.gist
         return summary to false
     }
 
@@ -71,10 +71,10 @@ object AllowRule {
     }
 
     /** The rows for the tools whose input is one exact thing; null when none applies. */
-    private fun toolDetail(a: WApproval): Pair<String, Boolean>? {
-        val input = a.input
+    private fun toolDetail(a: PermitRecord): Pair<String, Boolean>? {
+        val input = a.toolArgs
         fun nonBlank(key: String): String? = input[key]?.takeIf { it.isNotBlank() }
-        when (a.toolName) {
+        when (a.function) {
             "Bash" -> nonBlank("command")?.let { return it to true }
             "Read" -> nonBlank("file_path")?.let { return it to true }
             "Glob" -> input["pattern"]?.let { pattern ->

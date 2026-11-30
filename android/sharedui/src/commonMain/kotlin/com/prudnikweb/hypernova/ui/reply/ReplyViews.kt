@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.reply.DiffKind
-import com.prudnikweb.hypernova.data.reply.DiffLine
+import com.prudnikweb.hypernova.data.reply.PatchLine
 import com.prudnikweb.hypernova.data.reply.ReplyBlock
 import com.prudnikweb.hypernova.data.reply.diffLines
 import com.prudnikweb.hypernova.data.reply.ReplyDoc
@@ -262,10 +262,10 @@ fun CodeBox(
 }
 
 /** A diff's line colours: addition accent, removal danger at 90%, header muted, context ink (the text's own colour). */
-private fun diffText(text: String, lines: List<DiffLine>, look: ChatLook): AnnotatedString {
+private fun diffText(text: String, lines: List<PatchLine>, look: ChatLook): AnnotatedString {
     val b = AnnotatedString.Builder(text)
     for (line in lines) {
-        val color = when (line.kind) {
+        val color = when (line.category) {
             DiffKind.Addition -> look.accent
             DiffKind.Removal -> look.danger.copy(alpha = look.danger.alpha * 0.9f)
             DiffKind.Header -> look.muted
@@ -281,7 +281,7 @@ private fun diffText(text: String, lines: List<DiffLine>, look: ChatLook): Annot
  * its first wrapped line to the top of the next line (or its last's bottom), so two lines next to each other leave no gap.
  * The words sit 8 dp down.
  */
-private fun DrawScope.drawBands(layout: TextLayoutResult, lines: List<DiffLine>, look: ChatLook) {
+private fun DrawScope.drawBands(layout: TextLayoutResult, lines: List<PatchLine>, look: ChatLook) {
     val bar = 3.dp.toPx()
     val border = 1.dp.toPx()
     val top = 8.dp.toPx()
@@ -291,7 +291,7 @@ private fun DrawScope.drawBands(layout: TextLayoutResult, lines: List<DiffLine>,
     if (right <= left) return
     val textLength = layout.layoutInput.text.length
     for (line in lines) {
-        val band = when (line.kind) {
+        val band = when (line.category) {
             DiffKind.Addition -> look.accent
             DiffKind.Removal -> look.danger
             else -> null

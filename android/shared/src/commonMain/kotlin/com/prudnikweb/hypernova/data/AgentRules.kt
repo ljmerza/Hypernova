@@ -44,22 +44,22 @@ data class AgentRulesReply(val supported: Boolean, val where: String, val state:
         const val BAD_RULE = "rule_unreadable"
 
         fun wire(o: JSONObject): AgentRulesReply {
-            val lists = o.obj("lists")?.let { l -> LISTS.associateWith { n -> l.obj(LIST_KEYS.getValue(n))?.let(::listOf) ?: RuleListView(emptyList(), 0) } }
+            val lists = o.child("lists")?.let { l -> LISTS.associateWith { n -> l.child(LIST_KEYS.getValue(n))?.let(::listOf) ?: RuleListView(emptyList(), 0) } }
             return AgentRulesReply(
-                supported = o.bool("canEdit"),
-                where = o.str("place").orEmpty(),
-                state = o.str("condition") ?: "fine",
-                whyNot = o.str("whyNot"),
-                hash = o.str("digest"),
+                supported = o.flag("canEdit"),
+                where = o.text("place").orEmpty(),
+                state = o.text("condition") ?: "fine",
+                whyNot = o.text("whyNot"),
+                hash = o.text("digest"),
                 lists = lists,
-                undo = o.obj("undo")?.let { u -> RulesUndo(u.bool("needsConfirm"), u.str("edit").orEmpty()) },
-                rulesFiles = o.int("rulesFiles"),
+                undo = o.child("undo")?.let { u -> RulesUndo(u.flag("needsConfirm"), u.text("edit").orEmpty()) },
+                rulesFiles = o.wholeNumber("rulesFiles"),
             )
         }
 
         private fun listOf(o: JSONObject) = RuleListView(
-            rules = o.arr("policies")?.mapObjects { r -> RuleRow(r.int("position") ?: 0, r.str("content").orEmpty(), r.bool("isHidden"), r.str("issue"), r.str("caution"), r.str("broad"), r.str("overriddenBy"), r.str("overrides")) },
-            others = o.int("elsewhereCount") ?: 0,
+            rules = o.list("policies")?.eachChild { r -> RuleRow(r.wholeNumber("position") ?: 0, r.text("content").orEmpty(), r.flag("isHidden"), r.text("issue"), r.text("caution"), r.text("broad"), r.text("overriddenBy"), r.text("overrides")) },
+            others = o.wholeNumber("elsewhereCount") ?: 0,
         )
     }
 }
@@ -85,21 +85,21 @@ sealed interface RuleChange {
 @Immutable
 data class RuleChanged(val changed: Boolean, val hash: String?, val loosened: Boolean) {
     companion object {
-        fun wire(o: JSONObject) = RuleChanged(o.bool("altered"), o.str("digest"), o.bool("loosened"))
+        fun wire(o: JSONObject) = RuleChanged(o.flag("altered"), o.text("digest"), o.flag("loosened"))
     }
 }
 
-suspend fun Hub.agentRules(agent: String): Result<AgentRulesReply> =
+suspend fun Station.agentRules(agent: String): Result<AgentRulesReply> =
     agentExt("GET", "/api/engines/rule-lists" + McpWire.query("engine" to agent)).map(AgentRulesReply::wire)
 
 /** [confirmed]: the owner has read what the server said it does. [asTyped]: keep a rule the server says Claude Code would skip. */
-suspend fun Hub.changeRule(agent: String, change: RuleChange, expected: String?, confirmed: Boolean = false, asTyped: Boolean = false): Result<RuleChanged> =
+suspend fun Station.changeRule(agent: String, change: RuleChange, expected: String?, confirmed: Boolean = false, asTyped: Boolean = false): Result<RuleChanged> =
     agentExt("PUT", "/api/engines/preferences", JSONObject().put("engine", agent).put("policy", change.wire()).put("expected", expected ?: JSONObject.NULL).also { o ->
         if (confirmed) o.put("userSure", true)
         if (asTyped) o.put("asTyped", true)
     }).map(RuleChanged::wire)
 
-suspend fun Hub.undoRule(agent: String, expected: String, confirmed: Boolean = false): Result<JSONObject> =
+suspend fun Station.undoRule(agent: String, expected: String, confirmed: Boolean = false): Result<JSONObject> =
     agentExt("POST", "/api/engines/preferences/revert", JSONObject().put("engine", agent).put("expected", expected).also { if (confirmed) it.put("userSure", true) })
 
 /** The rows of [rows] that hold [query], as the server shows them: a hidden secret can't be searched for. */

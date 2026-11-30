@@ -51,35 +51,35 @@ object NotifyButtons {
     private val OPEN = listOf(Button(Press.Open, Word.Open))
 
     /** A question's or a plan's buttons; null for a tool's ask, which has its own. */
-    fun forApproval(a: WApproval): List<Button>? = when (a.kind) {
+    fun forApproval(a: PermitRecord): List<Button>? = when (a.category) {
         "proposal" -> listOf(Button(Press.Plan(approve = false), Word.KeepPlanning), Button(Press.Plan(approve = true), Word.ApprovePlan))
-        "inquiry" -> picks(a.questions) ?: OPEN
+        "inquiry" -> picks(a.inquiries) ?: OPEN
         else -> null
     }
 
-    private fun picks(qs: List<Question>): List<Button>? {
-        val q = qs.singleOrNull()?.takeIf { !it.multiSelect } ?: return null
-        val labels = q.options.map { it.label }
+    private fun picks(qs: List<Inquiry>): List<Button>? {
+        val q = qs.singleOrNull()?.takeIf { !it.pickMany } ?: return null
+        val labels = q.alternatives.map { it.caption }
         if (!choosable(labels)) return null
-        return labels.map { Button(Press.Pick(q.question, it), label = it) }
+        return labels.map { Button(Press.Pick(q.inquiry, it), label = it) }
     }
 
     /**
      * The buttons for [m], a terminal's menu or dialog: [max] and [lines] are how much of a
      * permission dialog's command the notification can show whole (its Yes needs all of it).
      */
-    fun forMenu(m: TermMenu, max: Int, lines: Int): List<Button> {
+    fun forMenu(m: Dialog, max: Int, lines: Int): List<Button> {
         if (m.permission != null) {
             val ask = TerminalAsk.of(m) ?: return OPEN
             val cmd = ask.command?.trim()
             val whole = cmd != null && AllowRule.exactText(cmd, max) != null && cmd.lines().size <= lines
-            val no = Button(Press.Menu(m.id, ask.deny, m.shownAt), Word.No)
-            return if (whole) listOf(no, Button(Press.Menu(m.id, ask.allow, m.shownAt), Word.Yes)) else listOf(no)
+            val no = Button(Press.Menu(m.ref, ask.deny, m.shownAt), Word.No)
+            return if (whole) listOf(no, Button(Press.Menu(m.ref, ask.allow, m.shownAt), Word.Yes)) else listOf(no)
         }
-        if (m.checklist || m.steps != null || m.submit != null || m.more) return OPEN
-        val picks = m.options.withIndex().filterNot { aside(it.value.label) }
-        if (!choosable(picks.map { it.value.label })) return OPEN
-        return picks.map { Button(Press.Menu(m.id, it.index, m.shownAt), label = it.value.label) }
+        if (m.checklist || m.steps != null || m.submit != null || m.beyondShown) return OPEN
+        val picks = m.alternatives.withIndex().filterNot { aside(it.value.caption) }
+        if (!choosable(picks.map { it.value.caption })) return OPEN
+        return picks.map { Button(Press.Menu(m.ref, it.index, m.shownAt), label = it.value.caption) }
     }
 
     /**

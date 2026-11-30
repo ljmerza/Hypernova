@@ -19,7 +19,7 @@ class UnreadTest {
     }
 
     private fun s(id: String, at: Long) =
-        Session(hex = id, id = id, name = id, project = "p", state = SessionState.Idle, model = "opus", mode = "default", activity = "", updatedAt = at)
+        Chat(tag = id, ref = id, name = id, workspace = "p", condition = ChatState.Resting, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = at)
 
     @Test fun aReplyAfterTheLastOpeningIsUnread() {
         assertTrue(Unread.unread(updatedAt = 200, readUpTo = 100, since = 0))

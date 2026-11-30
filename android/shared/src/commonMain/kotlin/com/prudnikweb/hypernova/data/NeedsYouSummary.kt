@@ -36,11 +36,11 @@ data class NeedsYouSummary(
         private const val ELLIPSIS = "…"
 
         /** The summary of [a], asked in [s] (null: not known here); [untitled] is the untitled session's words. */
-        fun of(a: WApproval, s: Session?, untitled: String): NeedsYouSummary {
-            val kind = kindOf(a.kind)
+        fun of(a: PermitRecord, s: Chat?, untitled: String): NeedsYouSummary {
+            val kind = kindOf(a.category)
             val exact = if (kind == Kind.Tool) AllowRule.answerable(a, LINE_MAX)?.let { wholeCommand(it) } else null
             val line = exact ?: AllowRule.oneLine(Secrets.shown(AllowRule.detail(a).first, command = kind == Kind.Tool))
-            val tool = if (kind == Kind.Tool) shortTool(a.toolName).takeIf { it.isNotBlank() } else null
+            val tool = if (kind == Kind.Tool) shortTool(a.function).takeIf { it.isNotBlank() } else null
             return NeedsYouSummary(sessionName(s, untitled), kind, tool, line, exact)
         }
 
@@ -51,7 +51,7 @@ data class NeedsYouSummary(
          * when the dialog has the Yes and No that [TerminalAsk] answers; else [line] is the command, or with none the
          * dialog's question, masked on one line.
          */
-        fun of(menu: TermMenu, session: String?): NeedsYouSummary? {
+        fun of(menu: Dialog, session: String?): NeedsYouSummary? {
             val p = menu.permission ?: return null
             val command = p.command?.trim()?.takeIf { it.isNotEmpty() }
             val exact = if (TerminalAsk.of(menu) != null) wholeCommand(command) else null
@@ -72,13 +72,13 @@ data class NeedsYouSummary(
          * The summary of a banner's [n] when its ask isn't at hand (answered or gone meanwhile): its words masked on one
          * line, no tool, never an [exact] command.
          */
-        fun of(n: Notice, s: Session?, untitled: String): NeedsYouSummary {
-            val kind = when (n.kind) {
-                Notice.Kind.Question -> Kind.Question
-                Notice.Kind.Plan -> Kind.Plan
+        fun of(n: Alert, s: Chat?, untitled: String): NeedsYouSummary {
+            val kind = when (n.category) {
+                Alert.Sort.Inquiry -> Kind.Question
+                Alert.Sort.Proposal -> Kind.Plan
                 else -> Kind.Tool
             }
-            val line = AllowRule.oneLine(Secrets.shown(n.text, command = false))
+            val line = AllowRule.oneLine(Secrets.shown(n.content, command = false))
             return NeedsYouSummary(sessionName(s, untitled), kind, null, line, null)
         }
 
@@ -90,8 +90,8 @@ data class NeedsYouSummary(
         }
 
         /** [s]'s name unless blank or the untitled words, else its project unless blank, else null. */
-        fun sessionName(s: Session?, untitled: String): String? =
-            s?.name?.trim()?.takeIf { it.isNotEmpty() && it != untitled.trim() } ?: s?.project?.trim()?.takeIf { it.isNotEmpty() }
+        fun sessionName(s: Chat?, untitled: String): String? =
+            s?.name?.trim()?.takeIf { it.isNotEmpty() && it != untitled.trim() } ?: s?.workspace?.trim()?.takeIf { it.isNotEmpty() }
 
         /** [name] as the alert says it: an MCP tool (`mcp__<server>__<tool>`) by its own part, any other as it is. */
         fun shortTool(name: String): String {

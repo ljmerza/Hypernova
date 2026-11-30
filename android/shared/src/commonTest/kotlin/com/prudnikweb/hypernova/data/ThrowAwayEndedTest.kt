@@ -7,10 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class MemoryStore : QueueStore {
+private class MemoryStore : OutboxStore {
     private var kept: String? = null
-    override fun read(): String? = kept
-    override fun write(json: String) { kept = json }
+    override fun load(): String? = kept
+    override fun store(json: String) { kept = json }
 }
 
 private class StepClock {
@@ -22,62 +22,62 @@ private class StepClock {
 class ThrowAwayEndedTest {
     private val store = MemoryStore()
     private val clock = StepClock()
-    private val queue = OfflineQueue(store, clock::tick)
+    private val queue = Outbox(store, clock::tick)
 
-    private val sketch = Attachment("/tmp/kestrel/sketch.png", "sketch.png", "image/png", 4_096)
+    private val sketch = Enclosure("/tmp/kestrel/sketch.png", "sketch.png", "image/png", 4_096)
 
     // "harbour" holds the prompt to throw away among others, ended and not; "lantern" is another session.
-    private fun fill(): Waiting {
-        queue.add("harbour", "map the tide tables", emptyList(), id = "h-first")
-        queue.add("lantern", "polish the brass notes", listOf(sketch), cwd = "/srv/lantern", id = "l-first")
-        val doomed = queue.add("harbour", "count the gulls twice", emptyList(), mode = "plan", id = "h-doomed")
-        queue.add("harbour", "draft the ferry rota", emptyList(), id = "h-ended-too")
-        queue.add("harbour", "sweep the jetty", emptyList(), id = "h-last")
-        queue.add("lantern", "trim the wicks", emptyList(), id = "l-ended")
-        queue.markEnded("h-doomed")
-        queue.markEnded("h-ended-too")
-        queue.markEnded("l-ended")
+    private fun fill(): Pending {
+        queue.put("harbour", "map the tide tables", emptyList(), id = "h-first")
+        queue.put("lantern", "polish the brass notes", listOf(sketch), cwd = "/srv/lantern", id = "l-first")
+        val doomed = queue.put("harbour", "count the gulls twice", emptyList(), mode = "plan", id = "h-doomed")
+        queue.put("harbour", "draft the ferry rota", emptyList(), id = "h-ended-too")
+        queue.put("harbour", "sweep the jetty", emptyList(), id = "h-last")
+        queue.put("lantern", "trim the wicks", emptyList(), id = "l-ended")
+        queue.markOver("h-doomed")
+        queue.markOver("h-ended-too")
+        queue.markOver("l-ended")
         return doomed
     }
 
-    private fun gist(list: List<Waiting>) = list.map { Triple(it.id, it.text, it.ended) }
+    private fun gist(list: List<Pending>) = list.map { Triple(it.ref, it.content, it.over) }
 
     @Test
     fun endedPromptCanBeRemoved() {
         fill()
-        assertTrue(queue.get("h-doomed")!!.ended)
-        assertTrue(queue.remove("h-doomed"))
+        assertTrue(queue.get("h-doomed")!!.over)
+        assertTrue(queue.drop("h-doomed"))
     }
 
     @Test
     fun removedPromptIsGoneEverywhere() {
         val doomed = fill()
-        queue.remove(doomed.id)
+        queue.drop(doomed.ref)
 
-        assertNull(queue.get(doomed.id))
-        assertTrue(queue.all.none { it.id == doomed.id })
-        assertTrue(queue.of(doomed.sessionId).none { it.id == doomed.id })
-        assertTrue(queue.orphans().none { it.id == doomed.id })
+        assertNull(queue.get(doomed.ref))
+        assertTrue(queue.everything.none { it.ref == doomed.ref })
+        assertTrue(queue.forChat(doomed.chatId).none { it.ref == doomed.ref })
+        assertTrue(queue.strays().none { it.ref == doomed.ref })
     }
 
     @Test
     fun removingLeavesEveryOtherPromptAsItWas() {
         fill()
-        val allBefore = queue.all.filter { it.id != "h-doomed" }
-        val harbourBefore = queue.of("harbour").filter { it.id != "h-doomed" }
-        val lanternBefore = queue.of("lantern")
-        val orphansBefore = queue.orphans().filter { it.id != "h-doomed" }
-        val harbourCount = queue.count("harbour")
-        val lanternCount = queue.count("lantern")
+        val allBefore = queue.everything.filter { it.ref != "h-doomed" }
+        val harbourBefore = queue.forChat("harbour").filter { it.ref != "h-doomed" }
+        val lanternBefore = queue.forChat("lantern")
+        val orphansBefore = queue.strays().filter { it.ref != "h-doomed" }
+        val harbourCount = queue.sizeFor("harbour")
+        val lanternCount = queue.sizeFor("lantern")
 
-        queue.remove("h-doomed")
+        queue.drop("h-doomed")
 
-        assertEquals(allBefore, queue.all)
-        assertEquals(harbourBefore, queue.of("harbour"))
-        assertEquals(lanternBefore, queue.of("lantern"))
-        assertEquals(orphansBefore, queue.orphans())
-        assertEquals(harbourCount, queue.count("harbour"))
-        assertEquals(lanternCount, queue.count("lantern"))
+        assertEquals(allBefore, queue.everything)
+        assertEquals(harbourBefore, queue.forChat("harbour"))
+        assertEquals(lanternBefore, queue.forChat("lantern"))
+        assertEquals(orphansBefore, queue.strays())
+        assertEquals(harbourCount, queue.sizeFor("harbour"))
+        assertEquals(lanternCount, queue.sizeFor("lantern"))
         assertEquals(
             listOf(
                 Triple("h-first", "map the tide tables", false),
@@ -86,58 +86,58 @@ class ThrowAwayEndedTest {
                 Triple("h-last", "sweep the jetty", false),
                 Triple("l-ended", "trim the wicks", true),
             ),
-            gist(queue.all),
+            gist(queue.everything),
         )
     }
 
     @Test
     fun removalIsKeptForTheNextQueue() {
         fill()
-        queue.remove("h-doomed")
-        val expected = queue.all
+        queue.drop("h-doomed")
+        val expected = queue.everything
 
-        val reopened = OfflineQueue(store, clock::tick)
+        val reopened = Outbox(store, clock::tick)
 
         assertNull(reopened.get("h-doomed"))
-        assertTrue(reopened.orphans().none { it.id == "h-doomed" })
-        assertEquals(expected, reopened.all)
-        assertEquals(listOf("h-ended-too", "l-ended"), reopened.orphans().map { it.id })
-        assertEquals(2, reopened.count("harbour"))
+        assertTrue(reopened.strays().none { it.ref == "h-doomed" })
+        assertEquals(expected, reopened.everything)
+        assertEquals(listOf("h-ended-too", "l-ended"), reopened.strays().map { it.ref })
+        assertEquals(2, reopened.sizeFor("harbour"))
     }
 
     @Test
     fun removingTwiceFailsAndChangesNothing() {
         fill()
-        assertTrue(queue.remove("h-doomed"))
-        val after = queue.all
+        assertTrue(queue.drop("h-doomed"))
+        val after = queue.everything
 
-        assertFalse(queue.remove("h-doomed"))
-        assertEquals(after, queue.all)
-        assertEquals(after, OfflineQueue(store, clock::tick).all)
+        assertFalse(queue.drop("h-doomed"))
+        assertEquals(after, queue.everything)
+        assertEquals(after, Outbox(store, clock::tick).everything)
     }
 
     @Test
     fun endedPromptBeingSentCannotBeRemoved() {
         fill()
-        val before = queue.all
-        assertTrue(queue.sending("h-doomed"))
+        val before = queue.everything
+        assertTrue(queue.delivering("h-doomed"))
 
-        assertFalse(queue.remove("h-doomed"))
+        assertFalse(queue.drop("h-doomed"))
         assertNotNull(queue.get("h-doomed"))
-        assertEquals(before, queue.all)
-        assertNotNull(OfflineQueue(store, clock::tick).get("h-doomed"))
+        assertEquals(before, queue.everything)
+        assertNotNull(Outbox(store, clock::tick).get("h-doomed"))
     }
 
     @Test
     fun endedPromptCanBeRemovedAfterItsSendFails() {
         fill()
-        assertTrue(queue.sending("h-doomed"))
-        assertFalse(queue.remove("h-doomed"))
-        queue.failed("h-doomed")
+        assertTrue(queue.delivering("h-doomed"))
+        assertFalse(queue.drop("h-doomed"))
+        queue.broke("h-doomed")
 
-        assertTrue(queue.orphans().any { it.id == "h-doomed" })
-        assertTrue(queue.remove("h-doomed"))
+        assertTrue(queue.strays().any { it.ref == "h-doomed" })
+        assertTrue(queue.drop("h-doomed"))
         assertNull(queue.get("h-doomed"))
-        assertNull(OfflineQueue(store, clock::tick).get("h-doomed"))
+        assertNull(Outbox(store, clock::tick).get("h-doomed"))
     }
 }

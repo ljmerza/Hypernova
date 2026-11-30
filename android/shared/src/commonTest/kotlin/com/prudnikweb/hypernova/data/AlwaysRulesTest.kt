@@ -87,13 +87,13 @@ class AlwaysRulesTest {
     }
 
     @Test fun theApprovalCarriesTheRulesFromTheMac() {
-        val a = Wire.approval(
+        val a = Decode.permit(
             JSONObject("""{"ref":"a1","chatRef":"s","category":"call","function":"Bash","gist":"Bash: npm test","toolArgs":{"command":"npm test"},"canRemember":true,"alwaysRules":["Bash(npm test *)","",7],"alwaysScope":"project"}"""),
         )
         assertEquals(listOf("Bash(npm test *)"), a.alwaysRules)
         assertEquals("project", a.alwaysScope)
         // An older Mac: none.
-        val old = Wire.approval(JSONObject("""{"ref":"a2","chatRef":"s","category":"call","function":"Bash","gist":"Bash: ls","canRemember":true}"""))
+        val old = Decode.permit(JSONObject("""{"ref":"a2","chatRef":"s","category":"call","function":"Bash","gist":"Bash: ls","canRemember":true}"""))
         assertTrue(old.alwaysRules.isEmpty())
         assertNull(old.alwaysScope)
     }

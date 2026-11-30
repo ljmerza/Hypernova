@@ -75,7 +75,7 @@ class ChatPlatform : Platform {
     }
     override val network: NetworkWatcher = object : NetworkWatcher {
         override fun hasNetwork(): Boolean = true
-        override fun kind(): NetKind = NetKind.values().first()
+        override fun kind(): Carrier = Carrier.values().first()
         override fun words(): String = "test network"
         override fun subnets(): List<Pair<String, Int>> = emptyList()
         override fun hotspotGateways(): List<String> = emptyList()
@@ -102,18 +102,18 @@ class ChatPlatform : Platform {
         override fun firstTime(ids: List<String>): Boolean = false
         override fun post(key: String, title: String, text: String) {}
     }
-    override fun notifier(): Notifier = object : Notifier {
-        override fun canPost(): Boolean = false
-        override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {}
-        override fun answered(id: String) {}
-        override fun notice(n: Notice, server: String?) {}
-        override fun replied(sessionId: String, server: String?) {}
+    override fun notifier(): Alerter = object : Alerter {
+        override fun mayAlert(): Boolean = false
+        override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {}
+        override fun permitSettled(id: String) {}
+        override fun alert(n: Alert, server: String?) {}
+        override fun gotReply(sessionId: String, server: String?) {}
         override fun cancelSilenced() {}
-        override fun replyFailed(sessionId: String, title: String, why: String, server: String?) {}
-        override fun cancelAccount(server: String?) {}
+        override fun replyBroke(sessionId: String, title: String, why: String, server: String?) {}
+        override fun cancelIdentity(server: String?) {}
         override fun cancelServerUpdate(server: String?) {}
-        override fun cancelApproval(id: String) {}
-        override fun cancelAllApprovals(server: String?) {}
+        override fun cancelPermit(id: String) {}
+        override fun cancelAllPermits(server: String?) {}
     }
     override fun thumbOf(path: String): Any? {
         thumbsAsked += path
@@ -122,10 +122,10 @@ class ChatPlatform : Platform {
     override fun started() {}
 }
 
-class ChatStore : QueueStore {
+class ChatStore : OutboxStore {
     var json: String? = null
-    override fun read(): String? = json
-    override fun write(json: String) { this.json = json }
+    override fun load(): String? = json
+    override fun store(json: String) { this.json = json }
 }
 
 /** One canned answer for requests of [method] to exactly [path] (the query left out). */
@@ -164,32 +164,32 @@ class ChatRig : AutoCloseable {
     val base = "http://127.0.0.1:${server.port}"
     val scope = TestScope(StandardTestDispatcher())
     var now = ChatT0
-    var link = LinkState.Connected
+    var link = ReachState.Open
     val toasts = ArrayList<String>()
     var unpaired = 0
-    val starts = ArrayList<NewSessionRequest>()
+    val starts = ArrayList<ChatOrder>()
     var startResult: Result<String> = Result.success("new-session")
     val platform = ChatPlatform()
     val store = ChatStore()
-    val offline = OfflineQueue(store) { now }
+    val offline = Outbox(store) { now }
     lateinit var chat: HubChat
     val state = HubState(
-        platform, scope, Pairing(base, "tok", "Mac", null, null), "0", offline, { now }, { true }, { false },
+        platform, scope, Enrolment(base, "tok", "Mac", null, null), "0", offline, { now }, { true }, { false },
         object : StateEvents {
-            override fun approval(a: WApproval, s: Session?) {}
+            override fun approval(a: PermitRecord, s: Chat?) {}
             override fun approvalGone(id: String) {}
-            override fun notice(n: Notice) {}
+            override fun notice(n: Alert) {}
             override fun sessionReplaced(old: String) {}
             override fun accountFine() {}
             override fun serverUpdateFine() {}
             override fun published() = chat.published()
-            override fun sessionUpdated(old: WSession, new: WSession) = chat.sessionUpdated(old, new)
+            override fun sessionUpdated(old: ChatRecord, new: ChatRecord) = chat.sessionUpdated(old, new)
         },
     )
     val failures = HubFailures(platform, { state.words }, { unpaired++ })
 
     init {
-        chat = HubChat(platform, scope, Api(base, "tok"), state, failures, offline, { now }, { toasts += it }, { link }, { r ->
+        chat = HubChat(platform, scope, Caller(base, "tok"), state, failures, offline, { now }, { toasts += it }, { link }, { r ->
             starts += r
             startResult
         })
@@ -279,13 +279,13 @@ class ChatRig : AutoCloseable {
     // ── The state ──
 
     fun snapshot(vararg sessions: JSONObject) {
-        state.snapshot(Snapshot(MacInfo("mac", "Mac", null, null, null), null, sessions.map { Wire.session(it) }, emptyList(), emptyList(), emptyList()))
+        state.snapshot(Overview(ComputerFacts("mac", "Mac", null, null, null), null, sessions.map { Decode.chat(it) }, emptyList(), emptyList(), emptyList()))
         chat.snapshotApplied()
     }
 
-    fun session(s: JSONObject) = state.message(HubMessage.SessionChanged(Wire.session(s)))
+    fun session(s: JSONObject) = state.message(HubMessage.SessionChanged(Decode.chat(s)))
 
-    fun live(sessionId: String, e: JSONObject) = chat.event(sessionId, Wire.event(e))
+    fun live(sessionId: String, e: JSONObject) = chat.event(sessionId, Decode.post(e))
 
     /** Opens [id] with [events] as its history, and waits for the load. */
     fun openWith(id: String, events: List<JSONObject>) {
@@ -347,4 +347,4 @@ fun ChatUnsent(id: String, ts: Long, returned: Boolean, vararg prompts: Pair<Str
 
 fun ChatEvents(vararg ids: String): List<JSONObject> = ids.mapIndexed { i, id -> ChatSaid(id, ChatT0 + i * 1000L) }
 
-fun ChatIds(list: List<WEvent>): List<String> = list.map { it.id }
+fun ChatIds(list: List<PostRecord>): List<String> = list.map { it.ref }

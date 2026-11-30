@@ -27,7 +27,7 @@ import com.prudnikweb.hypernova.data.pluginUninstall
 import com.prudnikweb.hypernova.data.mcpLive
 import com.prudnikweb.hypernova.data.mcpServer
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Account
+import com.prudnikweb.hypernova.data.Identity
 import com.prudnikweb.hypernova.data.DeferredTooOld
 import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.activity.Period
@@ -40,12 +40,12 @@ import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.checkAgentVersion
 import com.prudnikweb.hypernova.data.updateAgent
 import com.prudnikweb.hypernova.data.ShownSetting
-import com.prudnikweb.hypernova.data.ApiException
-import com.prudnikweb.hypernova.data.Balance
-import com.prudnikweb.hypernova.data.ProviderCheck
-import com.prudnikweb.hypernova.data.ProviderInput
-import com.prudnikweb.hypernova.data.ProviderModels
-import com.prudnikweb.hypernova.data.ProviderRefused
+import com.prudnikweb.hypernova.data.CallerException
+import com.prudnikweb.hypernova.data.Credit
+import com.prudnikweb.hypernova.data.BackendTrial
+import com.prudnikweb.hypernova.data.BackendForm
+import com.prudnikweb.hypernova.data.BackendLlms
+import com.prudnikweb.hypernova.data.BackendRejected
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -421,9 +421,9 @@ class SettingsCallsTest {
         rig.push(fixture("ws-agent-settings")) { rig.hub.agentSettingsVersion == before + 1 }
     }
 
-    private val gateway = ProviderInput(
-        name = " Gateway ", kind = "self_hosted", baseUrl = " https://gateway.example.com/v1 ", apiKey = " gw-key-0123 ",
-        models = ProviderModels(default = "gateway-large", haiku = "gateway-small"),
+    private val gateway = BackendForm(
+        name = " Gateway ", category = "self_hosted", endpoint = " https://gateway.example.com/v1 ", secretKey = " gw-key-0123 ",
+        llms = BackendLlms(main = "gateway-large", haiku = "gateway-small"),
     )
 
     // ─── Providers ───
@@ -431,7 +431,7 @@ class SettingsCallsTest {
     @Test fun aNewProviderIsPostedAndKeptWithTheCheckItsKeyGot() {
         connect()
         answer("POST", "/api/backends", "rest-provider-save")
-        val saved = rig.call { rig.hub.saveProvider(null, gateway) }.getOrThrow()
+        val saved = rig.call { rig.hub.saveBackend(null, gateway) }.getOrThrow()
         // What went: trimmed, the models by slot; never an id.
         val b = last("POST", "/api/backends").json
         assertEquals("Gateway", b.getString("handle"))
@@ -441,154 +441,154 @@ class SettingsCallsTest {
         assertEquals(JSONObject().put("main", "gateway-large").put("haiku", "gateway-small").toString(), b.getJSONObject("llms").toString())
         assertFalse(b.has("ref"))
         // What came back: the provider (in the hub's list at once), its check, the key kept.
-        assertEquals("prov-gateway", saved.provider.id)
-        assertEquals(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1_800_000_000_000L), saved.check)
-        assertFalse(saved.keyDropped)
-        assertEquals(listOf("prov-gateway"), rig.hub.providers.filter { !it.builtIn }.map { it.id })
+        assertEquals("prov-gateway", saved.backend.ref)
+        assertEquals(BackendTrial("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1_800_000_000_000L), saved.trial)
+        assertFalse(saved.secretCleared)
+        assertEquals(listOf("prov-gateway"), rig.hub.backends.filter { !it.shipped }.map { it.ref })
     }
 
     @Test fun anEditIsAPutToItsIdAndSaysWhenTheKeyStayedBehind() {
         connect()
         answer("PUT", "/api/backends/prov-gateway", "rest-provider-edit")
-        val saved = rig.call { rig.hub.saveProvider("prov-gateway", gateway.copy(baseUrl = "https://other.example.com", apiKey = null)) }.getOrThrow()
+        val saved = rig.call { rig.hub.saveBackend("prov-gateway", gateway.copy(endpoint = "https://other.example.com", secretKey = null)) }.getOrThrow()
         val b = last("PUT", "/api/backends/prov-gateway").json
         // No new key typed: none sent (the saved one stays, or is dropped by the server on a new host).
         assertFalse(b.has("secretKey"))
         assertEquals("https://other.example.com", b.getString("endpoint"))
-        assertTrue(saved.keyDropped)
-        assertFalse(saved.provider.hasKey)
+        assertTrue(saved.secretCleared)
+        assertFalse(saved.backend.secretStored)
         assertEquals(0, daemon.count("POST", "/api/backends"))
     }
 
     @Test fun aRefusedProviderKeepsTheServersCodeForItsField() {
         connect()
         answer("POST", "/api/backends", "rest-provider-refused", status = 400)
-        val e = rig.call { rig.hub.saveProvider(null, gateway.copy(baseUrl = "http://gateway.example.com")) }.exceptionOrNull()
-        assertTrue("a ProviderRefused, not $e", e is ProviderRefused)
-        assertEquals("address_not_safe", (e as ProviderRefused).code)
+        val e = rig.call { rig.hub.saveBackend(null, gateway.copy(endpoint = "http://gateway.example.com")) }.exceptionOrNull()
+        assertTrue("a ProviderRefused, not $e", e is BackendRejected)
+        assertEquals("address_not_safe", (e as BackendRejected).causeWord)
         assertEquals("The key would travel unencrypted. Use the https:// address.", e.message)
-        assertTrue(rig.hub.providers.none { it.id == "prov-gateway" })
+        assertTrue(rig.hub.backends.none { it.ref == "prov-gateway" })
     }
 
     @Test fun checkWithoutSavingSendsWhatWasTypedAndReadsTheVerdict() {
         connect()
         answer("POST", "/api/backends/try", "rest-provider-check")
-        val c = rig.call { rig.hub.checkNewProvider("self_hosted", " https://gateway.example.com ", "  ", "prov-gateway") }.getOrThrow()
+        val c = rig.call { rig.hub.checkNewBackend("self_hosted", " https://gateway.example.com ", "  ", "prov-gateway") }.getOrThrow()
         val b = last("POST", "/api/backends/try").json
         assertEquals("self_hosted", b.getString("category"))
         assertEquals("https://gateway.example.com", b.getString("endpoint"))
         // A blank key isn't sent: the server uses the saved one, at its own host only.
         assertFalse(b.has("secretKey"))
         assertEquals("prov-gateway", b.getString("ref"))
-        assertTrue(c.ok)
-        assertEquals(listOf("gateway-large", "gateway-small"), c.models)
+        assertTrue(c.success)
+        assertEquals(listOf("gateway-large", "gateway-small"), c.llms)
         // Refused: its code goes under the field.
         daemon.on("POST", "/api/backends/try") { refusal(400, "missing_url", "A custom provider needs a base URL.") }
-        val e = rig.call { rig.hub.checkNewProvider("self_hosted", null, "k", null) }.exceptionOrNull() as ProviderRefused
-        assertEquals("missing_url", e.code)
+        val e = rig.call { rig.hub.checkNewBackend("self_hosted", null, "k", null) }.exceptionOrNull() as BackendRejected
+        assertEquals("missing_url", e.causeWord)
         assertFalse(last("POST", "/api/backends/try").json.has("endpoint"))
     }
 
     @Test fun aBalanceReadNowReplacesTheProviderInTheList() {
         daemon.snapshot = snapshot { put("backends", org.json.JSONArray().put(fixture("rest-providers").getJSONArray("backends").getJSONObject(1).put("credit", JSONObject.NULL))) }
         rig.connect()
-        assertNull(rig.hub.providers.single { it.id == "prov-openrouter" }.balance)
+        assertNull(rig.hub.backends.single { it.ref == "prov-openrouter" }.credit)
         answer("POST", "/api/backends/prov-openrouter/try", "rest-provider-balance")
-        val p = rig.call { rig.hub.checkProvider("prov-openrouter") }.getOrThrow()
-        assertEquals(Balance(4.2, 0.31, 37, 50, 1_800_000_000_000L, null), p.balance)
-        assertEquals(p.balance, rig.hub.providers.single { it.id == "prov-openrouter" }.balance)
-        assertEquals(1, rig.hub.providers.count { it.id == "prov-openrouter" })
+        val p = rig.call { rig.hub.checkBackend("prov-openrouter") }.getOrThrow()
+        assertEquals(Credit(4.2, 0.31, 37, 50, 1_800_000_000_000L, null), p.credit)
+        assertEquals(p.credit, rig.hub.backends.single { it.ref == "prov-openrouter" }.credit)
+        assertEquals(1, rig.hub.backends.count { it.ref == "prov-openrouter" })
     }
 
     @Test fun deleteTakesItOffTheListAndAFailureSaysTheServersWords() {
         daemon.snapshot = snapshot { put("backends", fixture("rest-providers").getJSONArray("backends")) }
         rig.connect()
-        assertTrue(rig.hub.providers.any { it.id == "prov-gateway" })
+        assertTrue(rig.hub.backends.any { it.ref == "prov-gateway" })
         daemon.on("DELETE", "/api/backends/prov-openrouter") { refusal(404, "backend_missing", "That provider isn’t set up on this server.") }
-        val e = rig.call { rig.hub.deleteProvider("prov-openrouter") }.exceptionOrNull()!!
+        val e = rig.call { rig.hub.deleteBackend("prov-openrouter") }.exceptionOrNull()!!
         assertEquals("That provider isn’t set up on this server.", e.message)
-        assertTrue(rig.hub.providers.any { it.id == "prov-openrouter" })
+        assertTrue(rig.hub.backends.any { it.ref == "prov-openrouter" })
         answer("DELETE", "/api/backends/prov-gateway", "rest-provider-delete")
-        assertTrue(rig.call { rig.hub.deleteProvider("prov-gateway") }.isSuccess)
+        assertTrue(rig.call { rig.hub.deleteBackend("prov-gateway") }.isSuccess)
         assertEquals(1, daemon.count("DELETE", "/api/backends/prov-gateway"))
-        assertTrue(rig.hub.providers.none { it.id == "prov-gateway" })
+        assertTrue(rig.hub.backends.none { it.ref == "prov-gateway" })
     }
 
     // ─── The account ───
 
     @Test fun aCheckAppliesTheAccountItAnswersWith() {
         connect()
-        assertTrue(rig.hub.account.ok)
+        assertTrue(rig.hub.identity.success)
         answer("POST", "/api/identity/verify", "rest-account-check")
-        assertTrue(rig.call { rig.hub.checkAccount() }.isSuccess)
+        assertTrue(rig.call { rig.hub.checkIdentity() }.isSuccess)
         assertEquals(1, daemon.count("POST", "/api/identity/verify"))
-        assertEquals(Account.LOGGED_OUT, rig.hub.account.state)
-        assertEquals("signed_out", rig.hub.account.reason)
+        assertEquals(Identity.SIGNED_OUT, rig.hub.identity.condition)
+        assertEquals("signed_out", rig.hub.identity.cause)
     }
 
     @Test fun signingInOnThePhoneThenItsPageThenTheCodeThenCancel() {
         connect()
         answer("POST", "/api/identity/signin", "rest-account-login")
-        assertTrue(rig.call { rig.hub.signIn(onMac = false) }.isSuccess)
+        assertTrue(rig.call { rig.hub.logIn(onMac = false) }.isSuccess)
         assertEquals("handset", last("POST", "/api/identity/signin").json.getString("place"))
         // Applied from the answer, before the socket's copy.
-        assertEquals(Account.Login("launching", null, false, null), rig.hub.account.login)
+        assertEquals(Identity.Signin("launching", null, false, null), rig.hub.identity.signinFlow)
         // The page to open, from the socket.
         val page = fixture("ws-account-sign-in")
-        rig.push(page) { rig.hub.account.login?.state == "code_awaited" }
-        assertEquals(page.getJSONObject("identity").getJSONObject("signinFlow").getString("link"), rig.hub.account.login?.url)
+        rig.push(page) { rig.hub.identity.signinFlow?.condition == "code_awaited" }
+        assertEquals(page.getJSONObject("identity").getJSONObject("signinFlow").getString("link"), rig.hub.identity.signinFlow?.link)
         // The code as copied, trimmed.
         answer("POST", "/api/identity/signin/passcode", "rest-account-login-code")
-        assertTrue(rig.call { rig.hub.sendSignInCode("  AuthCode0123#FakeState1x  ") }.isSuccess)
+        assertTrue(rig.call { rig.hub.sendLogInCode("  AuthCode0123#FakeState1x  ") }.isSuccess)
         assertEquals("AuthCode0123#FakeState1x", last("POST", "/api/identity/signin/passcode").json.getString("passcode"))
         // Cancel: the sign-in is off the phone at once, before the server's account arrives.
         answer("DELETE", "/api/identity/signin", "rest-account-login-cancel")
-        assertTrue(rig.call { rig.hub.cancelSignIn() }.isSuccess)
+        assertTrue(rig.call { rig.hub.abandonLogIn() }.isSuccess)
         assertEquals(1, daemon.count("DELETE", "/api/identity/signin"))
-        assertNull(rig.hub.account.login)
-        assertEquals(Account.LOGGED_OUT, rig.hub.account.state)
+        assertNull(rig.hub.identity.signinFlow)
+        assertEquals(Identity.SIGNED_OUT, rig.hub.identity.condition)
     }
 
     @Test fun signingInSaysWhichAccountAndWhetherItsAgain() {
         connect()
         answer("POST", "/api/identity/signin", "rest-account-login")
-        assertTrue(rig.call { rig.hub.signIn(onMac = false) }.isSuccess)
+        assertTrue(rig.call { rig.hub.logIn(onMac = false) }.isSuccess)
         last("POST", "/api/identity/signin").json.let {
             assertEquals("plan_signin", it.getString("signinWay"))
             assertFalse(it.has("anew"))
         }
-        assertEquals(false, rig.hub.account.login?.console)
+        assertEquals(false, rig.hub.identity.signinFlow?.console)
         daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("signinFlow").put("signinWay", "console") }))
-        assertTrue(rig.call { rig.hub.signIn(onMac = false, console = true, again = true) }.isSuccess)
+        assertTrue(rig.call { rig.hub.logIn(onMac = false, console = true, again = true) }.isSuccess)
         last("POST", "/api/identity/signin").json.let {
             assertEquals("console", it.getString("signinWay"))
             assertTrue(it.getBoolean("anew"))
         }
-        assertEquals(true, rig.hub.account.login?.console)
+        assertEquals(true, rig.hub.identity.signinFlow?.console)
     }
 
     @Test fun signingInOnTheServerSaysMac() {
         connect()
         daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("signinFlow").put("place", "computer") }))
-        assertTrue(rig.call { rig.hub.signIn(onMac = true) }.isSuccess)
+        assertTrue(rig.call { rig.hub.logIn(onMac = true) }.isSuccess)
         assertEquals("computer", last("POST", "/api/identity/signin").json.getString("place"))
-        assertEquals(true, rig.hub.account.login?.onMac)
+        assertEquals(true, rig.hub.identity.signinFlow?.onComputer)
     }
 
     @Test fun signedInMeanwhileLooksAgainRatherThanFail() {
         connect()
         daemon.on("POST", "/api/identity/signin") { refusal(409, "needless", "Claude Code is already signed in on this server.") }
         daemon.ok("POST", "/api/identity/verify", JSONObject().put("identity", JSONObject().put("condition", "fine").put("tier", "max")))
-        assertTrue(rig.call { rig.hub.signIn(onMac = false) }.isSuccess)
+        assertTrue(rig.call { rig.hub.logIn(onMac = false) }.isSuccess)
         assertEquals(1, daemon.count("POST", "/api/identity/verify"))
-        assertEquals("max", rig.hub.account.plan)
-        assertTrue(rig.hub.account.ok)
+        assertEquals("max", rig.hub.identity.tier)
+        assertTrue(rig.hub.identity.success)
     }
 
     @Test fun aCodeWithNoSignInRunningSaysTheServersWords() {
         connect()
         answer("POST", "/api/identity/signin/passcode", "rest-account-login-code-refused", status = 409)
-        val e = rig.call { rig.hub.sendSignInCode("AuthCode#state") }.exceptionOrNull()!!
+        val e = rig.call { rig.hub.sendLogInCode("AuthCode#state") }.exceptionOrNull()!!
         assertEquals("No sign-in is running. Start it again.", e.message)
     }
 
@@ -598,9 +598,9 @@ class SettingsCallsTest {
         connect()
         answer("GET", "/v1/qa", "rest-qa")
         // The server names its own loopback address; the phone opens it where it reaches the server.
-        assertEquals("${daemon.base}/qa?k=qa-key", rig.call { rig.hub.checklist() }.getOrThrow())
+        assertEquals("${daemon.base}/qa?k=qa-key", rig.call { rig.hub.qaList() }.getOrThrow())
         daemon.on("GET", "/v1/qa") { json(200, JSONObject()) }
-        assertTrue(rig.call { rig.hub.checklist() }.isFailure)
+        assertTrue(rig.call { rig.hub.qaList() }.isFailure)
     }
 
     @Test fun forgetAsksTheServerToForgetThisPhone() {

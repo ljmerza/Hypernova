@@ -6,10 +6,10 @@ package com.prudnikweb.hypernova.data
  * conversation went on in, even if another session is on screen by now.
  */
 suspend fun sendPrompt(
-    hub: Hub,
+    hub: Station,
     sessionId: String,
     text: String,
-    files: List<DraftFile>,
+    files: List<DraftDocument>,
     replace: Boolean,
     onSwitch: (String) -> Unit,
     onBusy: (String) -> Unit,
@@ -21,22 +21,22 @@ suspend fun sendPrompt(
     try {
         // Files picked on the server go as mentions in the words; only uploads go as attachments (data/ServerFiles.kt).
         val (words, uploads) = ServerFiles.forSend(text, files)
-        hub.send(sessionId, words, uploads, replace)
+        hub.deliver(sessionId, words, uploads, replace)
             .onSuccess { id ->
                 sent = true
                 if (id != sessionId) onSwitch(id)
             }
             .onFailure { e ->
                 when (e) {
-                    is TerminalBusy -> onBusy(e.pending)
-                    is SessionSwitched -> movedTo = e.to
+                    is TtyBusy -> onBusy(e.unsentText)
+                    is ChatMoved -> movedTo = e.toward
                     else -> onFail(e.message.orEmpty())
                 }
             }
     } finally {
         if (!sent) {
-            AttachDrafts.giveBack(movedTo ?: sessionId, text)
-            AttachDrafts.restore(movedTo ?: sessionId, files)
+            EncloseDrafts.handBack(movedTo ?: sessionId, text)
+            EncloseDrafts.putBack(movedTo ?: sessionId, files)
         }
         movedTo?.let(onSwitch)
     }

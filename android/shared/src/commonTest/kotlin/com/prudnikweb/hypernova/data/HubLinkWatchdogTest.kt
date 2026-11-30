@@ -19,10 +19,10 @@ class HubLinkWatchdogTest : LinkHarness() {
         assertFalse(logTexts().contains(dead))
         advance(10_000)
         pump("the watchdog") { logTexts().contains(dead) }
-        val line = log().single { it.text == dead }
-        assertEquals(ConnKind.Socket, line.kind)
-        assertEquals(ConnResult.Timeout, line.result)
-        assertEquals(RouteKind.Remote, line.route)
+        val line = log().single { it.content == dead }
+        assertEquals(DialKind.Live, line.category)
+        assertEquals(DialResult.TooSlow, line.outcome)
+        assertEquals(LaneKind.Far, line.lane)
         assertTrue(logTexts().contains("failed: Unreachable"))
         pump("a new socket") { s.sockets.size == 2 && l.connected }
         pump("the dead socket closed on the server") { s.socketsClosed.get() >= 1 }

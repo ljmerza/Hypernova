@@ -76,7 +76,7 @@ class StatePlatform(override val storage: StateStorage = StateStorage(), version
     }
     override val network: NetworkWatcher = object : NetworkWatcher {
         override fun hasNetwork(): Boolean = false
-        override fun kind(): NetKind = NetKind.None
+        override fun kind(): Carrier = Carrier.Offline
         override fun words(): String = "none"
         override fun subnets(): List<Pair<String, Int>> = emptyList()
         override fun hotspotGateways(): List<String> = emptyList()
@@ -102,7 +102,7 @@ class StatePlatform(override val storage: StateStorage = StateStorage(), version
     /** The servers whose notifier was asked for, in order. */
     val notesAskedFor = ArrayList<String?>()
     override fun notes(server: String?): NoteNotifier = noteNotifier.also { notesAskedFor += server }
-    override fun notifier(): Notifier = throw UnsupportedOperationException("the hub's state doesn't notify directly")
+    override fun notifier(): Alerter = throw UnsupportedOperationException("the hub's state doesn't notify directly")
     override fun thumbOf(path: String): Any? = null
     override fun started() {}
 }
@@ -110,29 +110,29 @@ class StatePlatform(override val storage: StateStorage = StateStorage(), version
 /** Records everything [StateEvents] hears, in order. */
 class StateRecorder : StateEvents {
     val log = ArrayList<String>()
-    val approvals = ArrayList<Pair<WApproval, Session?>>()
-    val notices = ArrayList<Notice>()
+    val approvals = ArrayList<Pair<PermitRecord, Chat?>>()
+    val notices = ArrayList<Alert>()
     val gone = ArrayList<String>()
     val replaced = ArrayList<String>()
-    val updated = ArrayList<Pair<WSession, WSession>>()
+    val updated = ArrayList<Pair<ChatRecord, ChatRecord>>()
     var published = 0
     var accountFine = 0
     var serverUpdateFine = 0
 
-    override fun approval(a: WApproval, s: Session?) { approvals += a to s; log += "approval:${a.id}" }
+    override fun approval(a: PermitRecord, s: Chat?) { approvals += a to s; log += "approval:${a.ref}" }
     override fun approvalGone(id: String) { gone += id; log += "gone:$id" }
-    override fun notice(n: Notice) { notices += n; log += "notice:${n.id}" }
+    override fun notice(n: Alert) { notices += n; log += "notice:${n.ref}" }
     override fun sessionReplaced(old: String) { replaced += old; log += "replaced:$old" }
     override fun accountFine() { accountFine++; log += "accountFine" }
     override fun serverUpdateFine() { serverUpdateFine++; log += "serverUpdateFine" }
     override fun published() { published++; log += "published" }
-    override fun sessionUpdated(old: WSession, new: WSession) { updated += old to new; log += "updated:${new.id}" }
+    override fun sessionUpdated(old: ChatRecord, new: ChatRecord) { updated += old to new; log += "updated:${new.ref}" }
 }
 
-class StateQueueStore : QueueStore {
+class StateQueueStore : OutboxStore {
     var json: String? = null
-    override fun read(): String? = json
-    override fun write(json: String) { this.json = json }
+    override fun load(): String? = json
+    override fun store(json: String) { this.json = json }
 }
 
 /** One [HubState] under test, on a test scheduler whose time is the state's clock. */
@@ -146,19 +146,19 @@ class StateHarness(
     val scheduler = TestCoroutineScheduler()
     val scope = CoroutineScope(StandardTestDispatcher(scheduler))
     val events = StateRecorder()
-    val offline = OfflineQueue(StateQueueStore()) { now() }
-    private val heard = ArrayList<Notice>()
+    val offline = Outbox(StateQueueStore()) { now() }
+    private val heard = ArrayList<Alert>()
 
     init {
         if (resetGlobals) {
-            ComputerWords.set(platform.storage, Mac.DARWIN)
+            HostWords.set(platform.storage, Computer.DARWIN)
             NotificationPrefsStore.set(platform.storage, NotificationPrefs())
-            ConnLog.clear()
+            DialLog.clear()
         }
     }
 
     val state = HubState(
-        platform, scope, Pairing("https://pair.example//", "tok", "Paired Mac", "mid", "did"), serverId, offline,
+        platform, scope, Enrolment("https://pair.example//", "tok", "Paired Mac", "mid", "did"), serverId, offline,
         clock = { now() }, isVisible = { visible }, isActive = { active }, events = events,
     )
 
@@ -172,14 +172,14 @@ class StateHarness(
 
     fun now(): Long = StateKit.BASE + scheduler.currentTime + slept
 
-    /** The app's words for a computer of [computer]'s kind, as the host's [ComputerWords.wordedFor] gives them. */
-    fun words(computer: String = Mac.DARWIN): Strings = ComputerWords.wordedFor(platform.strings, computer)
+    /** The app's words for a computer of [computer]'s kind, as the host's [HostWords.wordedFor] gives them. */
+    fun words(computer: String = Computer.DARWIN): Strings = HostWords.wordedFor(platform.strings, computer)
     fun word(key: Str): String = words().getString(key)
     fun word(key: Str, vararg args: Any?): String = words().getString(key, *args)
     fun plural(key: Plural, n: Int, vararg args: Any?): String = words().getQuantityString(key, n, *args)
 
     /** The banners so far (running what is due first). */
-    fun banners(): List<Notice> {
+    fun banners(): List<Alert> {
         scheduler.runCurrent()
         return heard.toList()
     }
@@ -196,7 +196,7 @@ class StateHarness(
     }
 
     fun snap(o: JSONObject) {
-        state.snapshot(Wire.snapshot(o))
+        state.snapshot(Decode.overview(o))
         scheduler.runCurrent()
     }
 }
@@ -215,7 +215,7 @@ object StateKit {
         "openPermitRefs" to arr(), "pausedAway" to false, "waitingCount" to 0, "busyWorkerCount" to 0, "heldUp" to null,
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
-    fun wsession(id: String, state: String = "resting", vararg extra: Pair<String, Any?>): WSession = Wire.session(session(id, state, *extra))
+    fun wsession(id: String, state: String = "resting", vararg extra: Pair<String, Any?>): ChatRecord = Decode.chat(session(id, state, *extra))
 
     fun approval(id: String, sessionId: String, vararg extra: Pair<String, Any?>): JSONObject = obj(
         "ref" to id, "chatRef" to sessionId, "category" to "call", "function" to "Bash", "gist" to "Bash: npm test $id",
@@ -246,8 +246,8 @@ object StateKit {
         "identity" to obj("condition" to "fine", "backendRef" to "anthropic"),
     ).also { o -> extra.forEach { (k, v) -> o.put(k, v ?: JSONObject.NULL) } }
 
-    fun snapshotOf(o: JSONObject): Snapshot = Wire.snapshot(o)
+    fun snapshotOf(o: JSONObject): Overview = Decode.overview(o)
 
-    /** A text made one plain line by the host's [readableLine], empty when none: what a card or notice shows. */
-    fun line(text: String): String = readableLine(text) ?: ""
+    /** A text made one plain line by the host's [plainLine], empty when none: what a card or notice shows. */
+    fun line(text: String): String = plainLine(text) ?: ""
 }

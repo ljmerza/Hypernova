@@ -22,7 +22,7 @@ class StateMessageEffectsTest {
     @Test fun resyncIsASnapshot() {
         val h = ready()
         h.msg("""{"topic":"overview.full","overview":${snapshot(listOf(session("x")))}}""")
-        assertEquals(listOf("x"), h.state.sessions.map { it.id })
+        assertEquals(listOf("x"), h.state.sessions.map { it.ref })
     }
 
     @Test fun sessionChangedStoresAndTellsTheUpdate() {
@@ -33,9 +33,9 @@ class StateMessageEffectsTest {
         assertTrue(h.events.updated.isEmpty())
         assertEquals(before + 1, h.events.published)
         h.msg("""{"topic":"chat.changed","chat":${session("n", "busy")}}""")
-        assertEquals("resting", h.events.updated.single().first.state)
-        assertEquals("busy", h.events.updated.single().second.state)
-        assertEquals("busy", h.state.wire("n")!!.state)
+        assertEquals("resting", h.events.updated.single().first.condition)
+        assertEquals("busy", h.events.updated.single().second.condition)
+        assertEquals("busy", h.state.wire("n")!!.condition)
     }
 
     @Test fun sessionRemovedWithReplacementMovesFirst() {
@@ -63,7 +63,7 @@ class StateMessageEffectsTest {
         val unknown = """{"topic":"job.died","chatRef":"unknown","moment":6}"""
         h.msg(unknown)
         val second = JobDied.parse(JSONObject(unknown))!!.notice(h.word(Str.untitled_session), h.word(Str.notice_job_died))
-        assertEquals(listOfNotNull(first, second.takeIf { it.id != first.id }), h.events.notices)
+        assertEquals(listOfNotNull(first, second.takeIf { it.ref != first.ref }), h.events.notices)
     }
 
     @Test fun jobEndedOnScreenIsABannerNamedByTheCardElseTheTitle() {
@@ -79,13 +79,13 @@ class StateMessageEffectsTest {
         val h = ready()
         h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
         assertEquals(setOf("1"), h.state.approvals.keys)
-        assertEquals(SessionState.NeedsYou, h.state.session("s")!!.state)
-        assertEquals("1", h.events.approvals.single().first.id)
+        assertEquals(ChatState.YourTurn, h.state.session("s")!!.condition)
+        assertEquals("1", h.events.approvals.single().first.ref)
         h.msg("""{"topic":"permit.settled","ref":"1","chatRef":"s","verdict":"grant","actor":"handset"}""")
         assertTrue(h.state.approvals.isEmpty())
-        assertEquals(Resolved("grant", "handset"), h.state.resolved["1"])
+        assertEquals(Decided("grant", "handset"), h.state.resolved["1"])
         assertEquals(listOf("1"), h.events.gone)
-        assertEquals(SessionState.Idle, h.state.session("s")!!.state)
+        assertEquals(ChatState.Resting, h.state.session("s")!!.condition)
     }
 
     @Test fun projectsChangedSorted() {
@@ -107,18 +107,18 @@ class StateMessageEffectsTest {
         assertEquals(1, h.state.modelsEpoch)
         send(StateKit.anthropic(), provider("x", "Ex", default = "m2"))
         assertEquals(2, h.state.modelsEpoch)
-        assertEquals(listOf("anthropic", "x"), h.state.providers.map { it.id })
+        assertEquals(listOf("anthropic", "x"), h.state.providers.map { it.ref })
     }
 
     @Test fun codexEpochMovesOnlyOnEnabledOrAvailable() {
         val h = ready()
         assertEquals(0, h.state.codexEpoch)
-        // Each message's Codex is what the host's CodexWire reads; the epoch moves when enabled or available differs.
+        // Each message's Codex is what the host's CodexDecode reads; the epoch moves when isOn or present differs.
         var expected = 0
-        var current: CodexState? = null
-        fun differs(a: CodexState?, b: CodexState?) = (a?.enabled == true) != (b?.enabled == true) || (a?.available == true) != (b?.available == true)
+        var current: CodexFacts? = null
+        fun differs(a: CodexFacts?, b: CodexFacts?) = (a?.isOn == true) != (b?.isOn == true) || (a?.present == true) != (b?.present == true)
         fun send(json: String) {
-            val c = JSONObject(json).optJSONObject("codex")?.let { CodexWire.state(it) }
+            val c = JSONObject(json).optJSONObject("codex")?.let { CodexDecode.facts(it) }
             if (differs(current, c)) expected++
             current = c
             h.msg(json)
@@ -132,23 +132,23 @@ class StateMessageEffectsTest {
         send("""{"topic":"codex.changed"}""")
         assertNull(h.state.codex)
         // Locally: false and null are the same, so nothing moves.
-        h.state.codexChanged(CodexState(available = false, enabled = false, connected = false))
+        h.state.codexChanged(CodexFacts(present = false, isOn = false, linked = false))
         assertEquals(expected, h.state.codexEpoch)
-        h.state.codexChanged(CodexState(available = true, enabled = false, connected = false))
+        h.state.codexChanged(CodexFacts(present = true, isOn = false, linked = false))
         assertEquals(expected + 1, h.state.codexEpoch)
-        h.state.codexChanged(CodexState(available = true, enabled = false, connected = true))
+        h.state.codexChanged(CodexFacts(present = true, isOn = false, linked = true))
         assertEquals("connected alone doesn't count", expected + 1, h.state.codexEpoch)
     }
 
     @Test fun claudeBatteryBrowseUpdateDebugAgentSettings() {
         val h = ready()
         h.msg("""{"topic":"claude.changed","claude":{"present":false,"release":"2"}}""")
-        assertEquals(ClaudeState.parse(obj("present" to false, "release" to "2")), h.state.claude)
+        assertEquals(ClaudeFacts.read(obj("present" to false, "release" to "2")), h.state.claude)
         h.msg("""{"topic":"power.changed","power":{"charge":84,"plugged":false,"onMains":false}}""")
-        assertEquals(MacBattery(84, false, false), h.state.mac(true, "local", null).battery)
+        assertEquals(Power(84, false, false), h.state.mac(true, "local", null).power)
         h.msg("""{"topic":"browsing.changed","browsing":{"openBeyondWorkspaces":true}}""")
         assertEquals(true, h.state.browseOutsideProjects)
-        assertEquals(true, h.state.mac(true, "local", null).browseOutsideProjects)
+        assertEquals(true, h.state.mac(true, "local", null).browseOutsideWorkspaces)
         val update = """{"automatic":false,"present":true,"condition":"setting_up"}"""
         h.msg("""{"topic":"upgrade.changed","upgrade":$update}""")
         val expectedUpdate = ServerUpdate.parse(JSONObject(update))
@@ -171,9 +171,9 @@ class StateMessageEffectsTest {
         h.snap(snapshot(mac = mac("latestApk" to obj("build" to 50))))
         assertNull("not newer than this app", h.state.appUpdate)
         h.msg("""{"topic":"latest_apk.changed","latestApk":{"build":4300,"release":"0.43.0"}}""")
-        val update = AppUpdate("0.43.0", 4300, "https://pair.example/download/android", server = "srv")
+        val update = AppOffer("0.43.0", 4300, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
-        assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)
+        assertEquals(listOf(upgradeAlert(h.platform.strings, update)), h.events.notices)
         h.msg("""{"topic":"latest_apk.changed"}""")
         assertNull(h.state.appUpdate)
     }
@@ -201,7 +201,7 @@ class StateMessageEffectsTest {
         // What the host's ServerNotes does with the same notes, on its own notifier, seen the same way.
         var visible = true
         val theirs = StateNotes()
-        val theirBanners = ArrayList<Notice>()
+        val theirBanners = ArrayList<Alert>()
         val reference = ServerNotes(theirs, { visible }) { theirBanners += it }
         fun note(json: String) {
             reference.arrived(ServerNote.of(JSONObject(json))!!)

@@ -1,15 +1,15 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.DraftFile
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.DraftDocument
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.ReadState
-import com.prudnikweb.hypernova.data.Resolution
-import com.prudnikweb.hypernova.data.SendStatus
+import com.prudnikweb.hypernova.data.Settlement
+import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.SessionCarry
-import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -47,26 +47,26 @@ class SocketEventsTest {
     private fun open(id: String, vararg events: JSONObject) {
         daemon.ok("GET", "/api/chats/$id/posts", JSONObject().put("posts", JSONArray(events.toList())))
         daemon.ok("GET", "/api/chats/$id/workers", JSONObject().put("agents", JSONArray()).put("workflows", JSONArray()))
-        rig.hub.opened(id)
-        rig.until("$id's history") { !rig.hub.loadingTranscript(id) && daemon.count("GET", "/api/chats/$id/posts") > 0 }
+        rig.hub.viewed(id)
+        rig.until("$id's history") { !rig.hub.fetchingPosts(id) && daemon.count("GET", "/api/chats/$id/posts") > 0 }
     }
 
     @Test fun aSessionMessageAddsAndUpdatesASession() {
         connectWith(session("s1", state = "resting"))
-        rig.push(msg("chat.changed") { put("chat", session("s2", state = "busy", lastActivityAt = 9_000)) }) { rig.hub.session("s2") != null }
-        assertEquals(listOf("s2", "s1"), rig.hub.sessions.map { it.id })
-        assertEquals(SessionState.Working, rig.hub.session("s2")!!.state)
-        assertTrue("one the snapshot didn't have is new", rig.hub.session("s2")!!.isNew)
-        assertFalse(rig.hub.session("s1")!!.isNew)
+        rig.push(msg("chat.changed") { put("chat", session("s2", state = "busy", lastActivityAt = 9_000)) }) { rig.hub.chat("s2") != null }
+        assertEquals(listOf("s2", "s1"), rig.hub.chats.map { it.ref })
+        assertEquals(ChatState.Busy, rig.hub.chat("s2")!!.condition)
+        assertTrue("one the snapshot didn't have is new", rig.hub.chat("s2")!!.fresh)
+        assertFalse(rig.hub.chat("s1")!!.fresh)
 
-        rig.push(msg("chat.changed") { put("chat", session("s2", title = "Fix the parser", lastActivityAt = 9_500)) }) { rig.hub.session("s2")!!.name == "Fix the parser" }
-        assertEquals(SessionState.Idle, rig.hub.session("s2")!!.state)
+        rig.push(msg("chat.changed") { put("chat", session("s2", title = "Fix the parser", lastActivityAt = 9_500)) }) { rig.hub.chat("s2")!!.name == "Fix the parser" }
+        assertEquals(ChatState.Resting, rig.hub.chat("s2")!!.condition)
     }
 
     @Test fun sessionRemovedTakesItOff() {
         connectWith(session("s1"), session("s2"))
-        rig.push(msg("chat.gone") { put("ref", "s1") }) { rig.hub.session("s1") == null }
-        assertEquals(listOf("s2"), rig.hub.sessions.map { it.id })
+        rig.push(msg("chat.gone") { put("ref", "s1") }) { rig.hub.chat("s1") == null }
+        assertEquals(listOf("s2"), rig.hub.chats.map { it.ref })
     }
 
     @Test fun aRewindsCopyReplacesTheSessionAndWhatThePhoneKeptGoesOnThere() {
@@ -74,23 +74,23 @@ class SocketEventsTest {
         val marks = ReadState.of(rig.storage, rig.serverId)
         marks.mark("s1", 1_000)
         SessionCarry.typing("s1", "half a thought")
-        AttachDrafts.add("s1", DraftFile(AttachDrafts.nextId(), "a.png", true))
-        rig.push(msg("chat.gone") { put("ref", "s1"); put("replacedBy", "s2") }) { rig.hub.session("s1") == null }
+        EncloseDrafts.put("s1", DraftDocument(EncloseDrafts.freshId(), "a.png", true))
+        rig.push(msg("chat.gone") { put("ref", "s1"); put("replacedBy", "s2") }) { rig.hub.chat("s1") == null }
         assertEquals("s2", rig.hub.replacedBy("s1"))
         // Its notification goes (Core: Notifier), and an old id's read mark doesn't linger.
         assertEquals(listOf("s1"), rig.replaced)
         assertEquals(null, marks.readUpTo("s1"))
         assertEquals(7_000L, marks.readUpTo("s2"))
-        assertFalse(rig.hub.session("s2")!!.isNew)
+        assertFalse(rig.hub.chat("s2")!!.fresh)
         // The box: its words and files, under the new id.
-        assertEquals("half a thought", AttachDrafts.takeBack("s2"))
-        assertEquals(1, AttachDrafts.take("s2").size)
-        assertTrue(AttachDrafts.of("s1").isEmpty())
+        assertEquals("half a thought", EncloseDrafts.reclaim("s2"))
+        assertEquals(1, EncloseDrafts.claim("s2").size)
+        assertTrue(EncloseDrafts.forKey("s1").isEmpty())
     }
 
     @Test fun anOlderServersPlainRemovalReplacesNothing() {
         connectWith(session("s1"), session("s2"))
-        rig.push(msg("chat.gone") { put("ref", "s1") }) { rig.hub.session("s1") == null }
+        rig.push(msg("chat.gone") { put("ref", "s1") }) { rig.hub.chat("s1") == null }
         assertEquals(null, rig.hub.replacedBy("s1"))
         assertTrue(rig.replaced.isEmpty())
     }
@@ -111,22 +111,22 @@ class SocketEventsTest {
     @Test fun aNewApprovalIsPendingAndAnnouncedThenResolvedTakesItAway() {
         connectWith(session("s1", state = "busy"))
         rig.push(msg("permit.opened") { put("permit", approval("a1", "s1", summary = "Bash: make")) }) { rig.hub.pendingApprovals.isNotEmpty() }
-        assertEquals(SessionState.NeedsYou, rig.hub.session("s1")!!.state)
-        assertEquals("Bash: make", rig.hub.session("s1")!!.activity)
-        rig.until("its banner") { rig.banners.any { it.id == "a:a1" && it.kind == Notice.Kind.Approval } }
-        assertEquals(listOf("a1"), rig.hub.waitingAsks("s1").map { it.id })
+        assertEquals(ChatState.YourTurn, rig.hub.chat("s1")!!.condition)
+        assertEquals("Bash: make", rig.hub.chat("s1")!!.busyWith)
+        rig.until("its banner") { rig.banners.any { it.ref == "a:a1" && it.category == Alert.Sort.Permit } }
+        assertEquals(listOf("a1"), rig.hub.waitingAsks("s1").map { it.ref })
 
         rig.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "computer") }) { rig.hub.pendingApprovals.isEmpty() }
         assertEquals(listOf("a1"), rig.gone)
         assertNull(rig.hub.approval("s1"))
-        assertEquals(SessionState.Working, rig.hub.session("s1")!!.state)
+        assertEquals(ChatState.Busy, rig.hub.chat("s1")!!.condition)
     }
 
     @Test fun anApprovalOffScreenIsANotification() {
         connectWith(session("s1", state = "busy"))
         rig.visible = false
         rig.push(msg("permit.opened") { put("permit", approval("a1", "s1")) }) { rig.notified.isNotEmpty() }
-        assertEquals("a1", rig.notified.single().first.id)
+        assertEquals("a1", rig.notified.single().first.ref)
     }
 
     @Test fun anAgentsApprovalWaitsTenSecondsBeforeItNotifiesAndSaysNothingIfSettledMeanwhile() {
@@ -136,40 +136,40 @@ class SocketEventsTest {
         rig.advance(9_000)
         assertTrue(rig.notified.isEmpty())
         rig.advance(1_100)
-        assertEquals(listOf("a1"), rig.notified.map { it.first.id })
+        assertEquals(listOf("a1"), rig.notified.map { it.first.ref })
 
         rig.push(msg("permit.opened") { put("permit", approval("a2", "s1") { put("workerRef", "ag1") }) }) { rig.hub.pendingApprovals.size == 2 }
         rig.push(msg("permit.settled") { put("ref", "a2").put("verdict", "grant").put("actor", "computer") }) { rig.hub.pendingApprovals.size == 1 }
         rig.advance(11_000)
-        assertEquals(listOf("a1"), rig.notified.map { it.first.id })
+        assertEquals(listOf("a1"), rig.notified.map { it.first.ref })
     }
 
     @Test fun eventsGrowTheOpenTranscriptAndEventRemovedTakesOneBack() {
         connectWith(session("s1", state = "busy"))
         open("s1", user("e1", "hello"))
-        assertEquals(listOf("e1"), rig.hub.transcript("s1").map { it.key })
+        assertEquals(listOf("e1"), rig.hub.posts("s1").map { it.rowId })
 
-        rig.push(event("s1", assistant("e2", "Hi", streaming = true))) { rig.hub.transcript("s1").size == 2 }
+        rig.push(event("s1", assistant("e2", "Hi", streaming = true))) { rig.hub.posts("s1").size == 2 }
         // The same id replaces the previous version (streaming text grows).
-        rig.push(event("s1", assistant("e2", "Hi there"))) { (rig.hub.transcript("s1").last() as? Item.Assistant)?.text == "Hi there" }
-        assertEquals(2, rig.hub.transcript("s1").size)
+        rig.push(event("s1", assistant("e2", "Hi there"))) { (rig.hub.posts("s1").last() as? Post.Reply)?.content == "Hi there" }
+        assertEquals(2, rig.hub.posts("s1").size)
         rig.push(event("s1", JSONObject().put("ref", "n1").put("category", "heads_up").put("stamp", 6_000L).put("content", "Waiting in the terminal"))) {
-            rig.hub.transcript("s1").any { it.key == "n1" }
+            rig.hub.posts("s1").any { it.rowId == "n1" }
         }
-        rig.push(msg("post.gone") { put("chatRef", "s1").put("ref", "n1") }) { rig.hub.transcript("s1").none { it.key == "n1" } }
-        assertEquals(listOf("e1", "e2"), rig.hub.transcript("s1").map { it.key })
+        rig.push(msg("post.gone") { put("chatRef", "s1").put("ref", "n1") }) { rig.hub.posts("s1").none { it.rowId == "n1" } }
+        assertEquals(listOf("e1", "e2"), rig.hub.posts("s1").map { it.rowId })
     }
 
     @Test fun aHistoryFailureIsSaidAndCanBeRetried() {
         connectWith(session("s1"))
         daemon.on("GET", "/api/chats/s1/posts") { FakeDaemon.refusal(500, "boom", "The transcript is unreadable") }
-        rig.hub.opened("s1")
-        rig.until("the error") { rig.hub.transcriptError("s1") != null }
-        assertEquals("The transcript is unreadable", rig.hub.transcriptError("s1"))
+        rig.hub.viewed("s1")
+        rig.until("the error") { rig.hub.postsTrouble("s1") != null }
+        assertEquals("The transcript is unreadable", rig.hub.postsTrouble("s1"))
         daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray(listOf(user("e1", "hi")))))
-        rig.hub.reloadTranscript("s1")
-        rig.until("the history") { rig.hub.transcript("s1").isNotEmpty() }
-        assertNull(rig.hub.transcriptError("s1"))
+        rig.hub.refetchPosts("s1")
+        rig.until("the history") { rig.hub.posts("s1").isNotEmpty() }
+        assertNull(rig.hub.postsTrouble("s1"))
     }
 
     @Test fun aResyncSnapshotReloadsTheOpenSession() {
@@ -181,14 +181,14 @@ class SocketEventsTest {
 
     @Test fun aNewerAppOnTheServerIsOfferedAndWithdrawnWithoutReconnecting() {
         connectWith(session("s1"))
-        assertNull(rig.hub.appUpdate)
-        rig.push(msg("latest_apk.changed") { put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9")) }) { rig.hub.appUpdate != null }
-        val u = rig.hub.appUpdate!!
-        assertEquals("9.9.9", u.versionName)
-        assertEquals(daemon.base + "/download/android", u.url)
+        assertNull(rig.hub.appUpgrade)
+        rig.push(msg("latest_apk.changed") { put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9")) }) { rig.hub.appUpgrade != null }
+        val u = rig.hub.appUpgrade!!
+        assertEquals("9.9.9", u.release)
+        assertEquals(daemon.base + "/download/android", u.link)
         // On screen the banner comes from appUpdate itself: no notification.
-        assertTrue(rig.notices.none { it.kind == Notice.Kind.Update })
-        rig.push(msg("latest_apk.changed") { put("latestApk", JSONObject.NULL) }) { rig.hub.appUpdate == null }
+        assertTrue(rig.notices.none { it.category == Alert.Sort.Upgrade })
+        rig.push(msg("latest_apk.changed") { put("latestApk", JSONObject.NULL) }) { rig.hub.appUpgrade == null }
         assertEquals(1, daemon.opened.get())
     }
 
@@ -196,62 +196,62 @@ class SocketEventsTest {
         connectWith(session("s1"))
         rig.visible = false
         val app = JSONObject().put("build", 2_000_000_001).put("release", "9.9.10")
-        rig.push(msg("latest_apk.changed") { put("latestApk", app) }) { rig.notices.any { it.kind == Notice.Kind.Update } }
+        rig.push(msg("latest_apk.changed") { put("latestApk", app) }) { rig.notices.any { it.category == Alert.Sort.Upgrade } }
         daemon.push(msg("latest_apk.changed") { put("latestApk", app) })
         rig.sync()
-        assertEquals(1, rig.notices.count { it.kind == Notice.Kind.Update })
+        assertEquals(1, rig.notices.count { it.category == Alert.Sort.Upgrade })
     }
 
     @Test fun anOlderOrSameAppIsNoOffer() {
         connectWith(session("s1"))
         daemon.push(msg("latest_apk.changed") { put("latestApk", JSONObject().put("build", 1).put("release", "0.0.1")) })
         rig.sync()
-        assertNull(rig.hub.appUpdate)
+        assertNull(rig.hub.appUpgrade)
     }
 
     @Test fun aDeadJobIsSaidOnce() {
         connectWith(session("s1", title = "Nightly build"))
         val died = msg("job.died") { put("chatRef", "s1").put("chore", "j1").put("cause", "API error 529").put("moment", 7_000L) }
-        rig.push(died) { rig.banners.any { it.id == "died:s1:7000" } }
-        val n = rig.banners.single { it.id == "died:s1:7000" }
-        assertEquals(Notice.Kind.Error, n.kind)
-        assertEquals("Nightly build", n.title)
-        assertEquals("API error 529", n.text)
+        rig.push(died) { rig.banners.any { it.ref == "died:s1:7000" } }
+        val n = rig.banners.single { it.ref == "died:s1:7000" }
+        assertEquals(Alert.Sort.Broke, n.category)
+        assertEquals("Nightly build", n.heading)
+        assertEquals("API error 529", n.content)
         daemon.push(died)
         rig.sync()
-        assertEquals(1, rig.banners.count { it.id == "died:s1:7000" })
+        assertEquals(1, rig.banners.count { it.ref == "died:s1:7000" })
     }
 
     @Test fun theClaudeSettingFollowsItsMessage() {
         connectWith(session("s1"))
         rig.push(msg("claude.changed") { put("claude", JSONObject().put("present", true).put("release", "2.1.400").put("asJobs", true)) }) { rig.hub.claude?.agents == true }
-        assertEquals("2.1.400", rig.hub.claude!!.version)
+        assertEquals("2.1.400", rig.hub.claude!!.release)
         rig.push(msg("claude.changed") { put("claude", JSONObject().put("present", true).put("asJobs", false)) }) { rig.hub.claude?.agents == false }
     }
 
     @Test fun aLowBatteryIsSaidOnceUntilItHasBeenCharged() {
         connectWith(session("s1"))
         fun battery(pct: Int, charging: Boolean = false) = msg("power.changed") { put("power", JSONObject().put("charge", pct).put("plugged", charging).put("onMains", charging)) }
-        rig.push(battery(19)) { rig.banners.any { it.id == "battery" } }
+        rig.push(battery(19)) { rig.banners.any { it.ref == "battery" } }
         daemon.push(battery(15))
         rig.sync()
-        assertEquals(1, rig.banners.count { it.id == "battery" })
-        assertEquals(15, rig.hub.mac.battery?.percent)
+        assertEquals(1, rig.banners.count { it.ref == "battery" })
+        assertEquals(15, rig.hub.computer.power?.charge)
         // On the charger: said again the next time it runs low.
         daemon.push(battery(16, charging = true))
         daemon.push(battery(18))
         rig.sync()
-        assertEquals(2, rig.banners.count { it.id == "battery" })
+        assertEquals(2, rig.banners.count { it.ref == "battery" })
     }
 
     @Test fun usageMessagesMoveTheSun() {
         connectWith(session("s1"))
         val reset = rig.now + 3_600_000L
-        rig.push(msg("allowance.changed") { put("allowance", usage(55.0, 20.0, reset, rig.now + 86_400_000L)) }) { rig.hub.usage.fiveHour > 0.5f }
-        assertEquals(0.55f, rig.hub.usage.fiveHour, 0.001f)
+        rig.push(msg("allowance.changed") { put("allowance", usage(55.0, 20.0, reset, rig.now + 86_400_000L)) }) { rig.hub.allowance.shortWindow > 0.5f }
+        assertEquals(0.55f, rig.hub.allowance.shortWindow, 0.001f)
         // The window resets on time, before the Mac says so.
         rig.advance(3_600_000L + 1_000)
-        assertEquals(0f, rig.hub.usage.fiveHour, 0.001f)
+        assertEquals(0f, rig.hub.allowance.shortWindow, 0.001f)
     }
 
     @Test fun heldPromptsShowAsHeldAndBecomeSentCopiesWhenTheServerTypesThemIn() {
@@ -259,18 +259,18 @@ class SocketEventsTest {
         connectWith(session("s1", state = "your_turn") { put("parked", held) })
         open("s1", user("e1", "fix it"))
         assertEquals(1, rig.hub.heldCount("s1"))
-        val shown = rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.key == "held:h1" }
-        assertEquals(SendStatus.Held, shown.status)
+        val shown = rig.hub.posts("s1").filterIsInstance<Post.Mine>().single { it.rowId == "held:h1" }
+        assertEquals(Delivery.Held, shown.delivery)
         assertEquals("h1", shown.heldId)
 
         // The Mac typed it in: no longer held, this phone's copy stands in until the Mac's own arrives.
         rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy")) }) { rig.hub.heldCount("s1") == 0 }
-        val copy = rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.text == "and run the tests" }
-        assertEquals(SendStatus.Sending, copy.status)
-        rig.push(event("s1", user("e2", "and run the tests", clientId = "c1"))) { rig.hub.transcript("s1").any { it.key == "e2" } }
-        val users = rig.hub.transcript("s1").filterIsInstance<Item.User>()
-        assertEquals(listOf("e1", "e2"), users.map { it.key })
-        assertTrue(users.all { it.status == null })
+        val copy = rig.hub.posts("s1").filterIsInstance<Post.Mine>().single { it.content == "and run the tests" }
+        assertEquals(Delivery.Delivering, copy.delivery)
+        rig.push(event("s1", user("e2", "and run the tests", clientId = "c1"))) { rig.hub.posts("s1").any { it.rowId == "e2" } }
+        val users = rig.hub.posts("s1").filterIsInstance<Post.Mine>()
+        assertEquals(listOf("e1", "e2"), users.map { it.rowId })
+        assertTrue(users.all { it.delivery == null })
     }
 
     @Test fun aHeldCopyNobodyClaimsGoesAfterFifteenSeconds() {
@@ -278,54 +278,54 @@ class SocketEventsTest {
         connectWith(session("s1", state = "your_turn") { put("parked", held) })
         open("s1")
         rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy")) }) { rig.hub.heldCount("s1") == 0 }
-        assertTrue(rig.hub.transcript("s1").any { (it as? Item.User)?.text == "later" })
+        assertTrue(rig.hub.posts("s1").any { (it as? Post.Mine)?.content == "later" })
         rig.advance(15_100)
-        assertTrue(rig.hub.transcript("s1").none { (it as? Item.User)?.text == "later" })
+        assertTrue(rig.hub.posts("s1").none { (it as? Post.Mine)?.content == "later" })
     }
 
     @Test fun aTurnThatEndsIsAFinishedNoticeAMomentLater() {
         connectWith(session("s1", state = "busy", title = "Docs"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", title = "Docs", lastActivityAt = 8_000) { put("latestWords", "All done.") }) }) { rig.hub.session("s1")!!.state == SessionState.Idle }
-        assertTrue(rig.banners.none { it.kind == Notice.Kind.Finished })
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", title = "Docs", lastActivityAt = 8_000) { put("latestWords", "All done.") }) }) { rig.hub.chat("s1")!!.condition == ChatState.Resting }
+        assertTrue(rig.banners.none { it.category == Alert.Sort.Done })
         rig.advance(1_600)
-        val n = rig.banners.single { it.kind == Notice.Kind.Finished }
-        assertEquals("s1", n.sessionId)
-        assertEquals("Docs", n.title)
-        assertEquals("All done.", n.text)
+        val n = rig.banners.single { it.category == Alert.Sort.Done }
+        assertEquals("s1", n.chatId)
+        assertEquals("Docs", n.heading)
+        assertEquals("All done.", n.content)
     }
 
     @Test fun aTurnThatLeavesAMonitorRunningHasNotFinishedAndItsCardSaysWhatItWaitsOn() {
         connectWith(session("s1", state = "busy"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000) { put("latestWords", "Started the watch."); put("shellsRunning", 1); put("monitorsRunning", 1) }) }) { rig.hub.session("s1")!!.state == SessionState.Idle }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000) { put("latestWords", "Started the watch."); put("shellsRunning", 1); put("monitorsRunning", 1) }) }) { rig.hub.chat("s1")!!.condition == ChatState.Resting }
         rig.advance(1_600)
-        assertTrue(rig.banners.none { it.kind == Notice.Kind.Finished })
-        val s = rig.hub.session("s1")!!
-        assertTrue(s.busy)
-        assertEquals(XmlStrings.quantityText(Plural.status_waiting_monitors, 1), s.activity)
+        assertTrue(rig.banners.none { it.category == Alert.Sort.Done })
+        val s = rig.hub.chat("s1")!!
+        assertTrue(s.occupied)
+        assertEquals(XmlStrings.quantityText(Plural.status_waiting_monitors, 1), s.busyWith)
         // Its stream ended: a turn on what it said, and that turn's end is the finish.
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy", lastActivityAt = 9_000)) }) { rig.hub.session("s1")!!.state == SessionState.Working }
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 10_000) { put("latestWords", "It passed.") }) }) { rig.hub.session("s1")!!.state == SessionState.Idle }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy", lastActivityAt = 9_000)) }) { rig.hub.chat("s1")!!.condition == ChatState.Busy }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 10_000) { put("latestWords", "It passed.") }) }) { rig.hub.chat("s1")!!.condition == ChatState.Resting }
         rig.advance(1_600)
-        assertEquals("It passed.", rig.banners.single { it.kind == Notice.Kind.Finished }.text)
-        assertEquals("It passed.", rig.hub.session("s1")!!.activity)
+        assertEquals("It passed.", rig.banners.single { it.category == Alert.Sort.Done }.content)
+        assertEquals("It passed.", rig.hub.chat("s1")!!.busyWith)
     }
 
     @Test fun aPlainShellLeftRunningDoesNotHoldBackFinishedOrChangeItsLastWords() {
         connectWith(session("s1", state = "busy"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000) { put("latestWords", "Dev server is up."); put("shellsRunning", 1) }) }) { rig.hub.session("s1")!!.state == SessionState.Idle }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000) { put("latestWords", "Dev server is up."); put("shellsRunning", 1) }) }) { rig.hub.chat("s1")!!.condition == ChatState.Resting }
         rig.advance(1_600)
-        assertEquals("Dev server is up.", rig.banners.single { it.kind == Notice.Kind.Finished }.text)
-        val s = rig.hub.session("s1")!!
-        assertEquals("Dev server is up.", s.activity)
+        assertEquals("Dev server is up.", rig.banners.single { it.category == Alert.Sort.Done }.content)
+        val s = rig.hub.chat("s1")!!
+        assertEquals("Dev server is up.", s.busyWith)
         assertEquals(1, s.plainShells)
     }
 
     @Test fun aTurnThatCarriesOnWithinTheMomentSaysNothing() {
         connectWith(session("s1", state = "busy"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000)) }) { rig.hub.session("s1")!!.state == SessionState.Idle }
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy", lastActivityAt = 8_100)) }) { rig.hub.session("s1")!!.state == SessionState.Working }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "resting", lastActivityAt = 8_000)) }) { rig.hub.chat("s1")!!.condition == ChatState.Resting }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "busy", lastActivityAt = 8_100)) }) { rig.hub.chat("s1")!!.condition == ChatState.Busy }
         rig.advance(2_000)
-        assertTrue(rig.banners.none { it.kind == Notice.Kind.Finished })
+        assertTrue(rig.banners.none { it.category == Alert.Sort.Done })
     }
 
     @Test fun anErrorIsSaidAtOnceAndOffScreenAsANotification() {
@@ -333,49 +333,49 @@ class SocketEventsTest {
         rig.visible = false
         rig.push(msg("chat.changed") { put("chat", session("s1", state = "broke") { put("latestWords", "Claude Code crashed") }) }) { rig.notices.isNotEmpty() }
         val n = rig.notices.single()
-        assertEquals(Notice.Kind.Error, n.kind)
-        assertEquals("Claude Code crashed", n.text)
+        assertEquals(Alert.Sort.Broke, n.category)
+        assertEquals("Claude Code crashed", n.content)
     }
 
     @Test fun waitingInTheTerminalIsSaidWithItsQuestion() {
         connectWith(session("s1", state = "busy"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn") { put("inquiry", "Which branch?") }) }) { rig.hub.session("s1")!!.state == SessionState.NeedsYou }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn") { put("inquiry", "Which branch?") }) }) { rig.hub.chat("s1")!!.condition == ChatState.YourTurn }
         rig.advance(1_600)
-        val n = rig.banners.single { it.kind == Notice.Kind.Waiting }
-        assertEquals("Which branch?", n.text)
+        val n = rig.banners.single { it.category == Alert.Sort.Pending }
+        assertEquals("Which branch?", n.content)
     }
 
     /** Owner, 2026-11-11 (option 1): a question in words is Claude's own on Home's card; an approval or a dialog keep their words, an older server its own. */
     @Test fun aQuestionInWordsIsClaudesOwnOnTheCardAndAnAskKeepsItsWords() {
         val q = "Do you want it installed now, or held for later?"
         connectWith(session("s1", state = "busy"), session("s2", state = "busy"), session("s3", state = "busy"))
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn") { put("inquiry", "install it now?").put("busyWith", "install it now?").put("inquiryWords", q) }) }) { rig.hub.session("s1")!!.state == SessionState.NeedsYou }
-        val s1 = rig.hub.session("s1")!!
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn") { put("inquiry", "install it now?").put("busyWith", "install it now?").put("inquiryWords", q) }) }) { rig.hub.chat("s1")!!.condition == ChatState.YourTurn }
+        val s1 = rig.hub.chat("s1")!!
         assertEquals(q, s1.questionText)
-        assertEquals(q, s1.activity)
+        assertEquals(q, s1.busyWith)
         // An older server: no questionText, its own words as before.
-        rig.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn") { put("inquiry", "install it now?").put("busyWith", "install it now?") }) }) { rig.hub.session("s2")!!.state == SessionState.NeedsYou }
-        assertNull(rig.hub.session("s2")!!.questionText)
-        assertEquals("install it now?", rig.hub.session("s2")!!.activity)
+        rig.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn") { put("inquiry", "install it now?").put("busyWith", "install it now?") }) }) { rig.hub.chat("s2")!!.condition == ChatState.YourTurn }
+        assertNull(rig.hub.chat("s2")!!.questionText)
+        assertEquals("install it now?", rig.hub.chat("s2")!!.busyWith)
         // Claude Code's own dialog on its terminal wins over the words.
         val menu = JSONObject().put("ref", "m1").put("heading", "Bash command").put("alternatives", org.json.JSONArray().put(JSONObject().put("caption", "Yes")).put(JSONObject().put("caption", "No"))).put("caret", 0)
             .put("permission", JSONObject().put("function", "Bash command").put("invocation", "ls").put("inquiry", "Do you want to proceed?"))
-        rig.push(msg("chat.changed") { put("chat", session("s3", state = "your_turn") { put("inquiry", "install it now?").put("inquiryWords", q).put("busyWith", "Bash: ls").put("dialog", menu) }) }) { rig.hub.session("s3")!!.menu != null }
-        assertNull(rig.hub.session("s3")!!.questionText)
-        assertEquals("Bash: ls", rig.hub.session("s3")!!.activity)
+        rig.push(msg("chat.changed") { put("chat", session("s3", state = "your_turn") { put("inquiry", "install it now?").put("inquiryWords", q).put("busyWith", "Bash: ls").put("dialog", menu) }) }) { rig.hub.chat("s3")!!.dialog != null }
+        assertNull(rig.hub.chat("s3")!!.questionText)
+        assertEquals("Bash: ls", rig.hub.chat("s3")!!.busyWith)
     }
 
     @Test fun theAnswerShownAtOnceIsReplacedByTheServersResolution() {
         connectWith(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
         daemon.ok("POST", "/api/permits/a1")
         open("s1", JSONObject().put("ref", "ev-a1").put("category", "permit").put("stamp", 5_000L).put("permitRef", "a1").put("gist", "Bash: ls"))
-        val ok = rig.call { rig.hub.answerApproval("a1", com.prudnikweb.hypernova.data.Answer.Deny) }
+        val ok = rig.call { rig.hub.answerApproval("a1", com.prudnikweb.hypernova.data.Ruling.Refuse) }
         assertTrue(ok)
-        val card = rig.hub.transcript("s1").filterIsInstance<Item.Approval>().single()
-        assertEquals(Resolution.Denied, card.resolved)
+        val card = rig.hub.posts("s1").filterIsInstance<Post.Permit>().single()
+        assertEquals(Settlement.Refused, card.settled)
         rig.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "refuse").put("actor", "handset") }) {
-            rig.hub.transcript("s1").filterIsInstance<Item.Approval>().single().by == "handset"
+            rig.hub.posts("s1").filterIsInstance<Post.Permit>().single().actor == "handset"
         }
-        assertNotNull(rig.hub.transcript("s1").filterIsInstance<Item.Approval>().single().resolved)
+        assertNotNull(rig.hub.posts("s1").filterIsInstance<Post.Permit>().single().settled)
     }
 }

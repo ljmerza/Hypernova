@@ -92,22 +92,22 @@ class CallsFilesTest {
     fun sendClientLogReadsWhatWasSaved() = callsTest { rig ->
         val log = JSONObject("""{"location":"/logs/a.txt","handle":"a.txt","byteCount":3,"moment":5}""")
         rig.answer(JSONObject().put("journal", log).toString())
-        assertEquals(ClientLogSaved.wire(log), rig.calls.sendClientLog(Upload("x", "text/plain", 3) { it.write("abc".toByteArray()) }).getOrThrow())
+        assertEquals(ClientLogSaved.wire(log), rig.calls.sendClientLog(Transfer("x", "text/plain", 3) { it.write("abc".toByteArray()) }).getOrThrow())
         assertEquals(3L, rig.take().bodySize)
     }
 
     @Test
     fun sendClientLogWithoutALogFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("debuglog_send_failed", callsFailure(rig.calls.sendClientLog(Upload("x", "text/plain", 0) {})).message)
+        assertEquals("debuglog_send_failed", callsFailure(rig.calls.sendClientLog(Transfer("x", "text/plain", 0) {})).message)
     }
 
     @Test
     fun sendClientLogToAnOlderServerIsTooOld() = callsTest { rig ->
         rig.refuse(404, null, null)
-        assertTrue(callsFailure(rig.calls.sendClientLog(Upload("x", "text/plain", 0) {})) is ClientLogTooOld)
+        assertTrue(callsFailure(rig.calls.sendClientLog(Transfer("x", "text/plain", 0) {})) is ClientLogTooOld)
         rig.refuse(429, "over_count", "Too many logs")
-        assertEquals("Too many logs", callsFailure(rig.calls.sendClientLog(Upload("x", "text/plain", 0) {})).message)
+        assertEquals("Too many logs", callsFailure(rig.calls.sendClientLog(Transfer("x", "text/plain", 0) {})).message)
     }
 
     // ── history ──
@@ -116,7 +116,7 @@ class CallsFilesTest {
     fun searchHistoryReadsTheHits() = callsTest { rig ->
         val answer = """{"hits":[{"ref":"s1","snippet":"hello"}],"incomplete":true}"""
         rig.answer(answer)
-        assertEquals(HistorySearch.wire(JSONObject(answer)), rig.calls.searchHistory("hello").getOrThrow())
+        assertEquals(PastSearch.wire(JSONObject(answer)), rig.calls.searchHistory("hello").getOrThrow())
     }
 
     @Test
@@ -129,10 +129,10 @@ class CallsFilesTest {
     fun searchHistoryFailsQuietlyWithTheThrowableItself() = callsTest { rig ->
         rig.refuse(500, "boom", "Broke")
         val e = callsFailure(rig.calls.searchHistory("x"))
-        assertTrue(e is ApiException)
-        assertEquals(500, (e as ApiException).status)
+        assertTrue(e is CallerException)
+        assertEquals(500, (e as CallerException).httpCode)
         rig.refuse(401, null, null)
-        assertTrue(callsFailure(rig.calls.searchHistory("x")) is ApiException)
+        assertTrue(callsFailure(rig.calls.searchHistory("x")) is CallerException)
         assertEquals(0, rig.unpaired)
     }
 
@@ -272,7 +272,7 @@ class CallsFilesTest {
     @Test
     fun aMalformedWhenFailsWithoutARequest() = callsTest { rig ->
         val e = callsFailure(rig.calls.addDeferred("s1", "t", "not json"))
-        assertTrue(e is HubException)
+        assertTrue(e is StationException)
         assertEquals("err_generic", e.message)
         assertEquals(0, rig.server.requestCount)
     }

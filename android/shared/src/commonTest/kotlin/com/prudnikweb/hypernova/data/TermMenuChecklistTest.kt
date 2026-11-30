@@ -13,13 +13,13 @@ import org.junit.Test
  * (owner, 2026-11-09). An older daemon sends neither, and the menu is a single pick as before.
  */
 class TermMenuChecklistTest {
-    private fun menu(options: String, extra: String = "") = Wire.session(
+    private fun menu(options: String, extra: String = "") = Decode.chat(
         JSONObject(
             """{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1},
             "dialog":{"ref":"m1","heading":"3 new MCP servers found in this project","mainText":["Select any you wish to enable."],
             "alternatives":$options,"caret":0,"beyondShown":false,"backOut":false,"alternate":null,"permission":null,"pages":null$extra}}""",
         ),
-    ).menu!!
+    ).dialog!!
 
     @Test fun readsTheTicksAndTheSubmitItem() {
         val m = menu(
@@ -28,7 +28,7 @@ class TermMenuChecklistTest {
             ""","submit":2""",
         )
         assertTrue(m.checklist)
-        assertEquals(listOf(true, false, null), m.options.map { it.checked })
+        assertEquals(listOf(true, false, null), m.alternatives.map { it.checked })
         assertEquals(2, m.submit)
         assertNull(TerminalAsk.of(m))
     }
@@ -37,7 +37,7 @@ class TermMenuChecklistTest {
         val m = menu("""[{"caption":"[✔] alpha","subline":null,"selected":false},{"caption":"[✔] bravo","subline":"Enable selected","selected":false}]""")
         assertFalse(m.checklist)
         assertNull(m.submit)
-        assertEquals(listOf(null, null), m.options.map { it.checked })
+        assertEquals(listOf(null, null), m.alternatives.map { it.checked })
     }
 
     @Test fun aSubmitPastTheOptionsIsNone() {

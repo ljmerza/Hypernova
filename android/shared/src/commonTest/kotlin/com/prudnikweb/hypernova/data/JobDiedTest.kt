@@ -19,32 +19,32 @@ class JobDiedTest {
     /** Said as a session stopping on an error: its kind, the session it opens, why; one id per death. */
     @Test fun theNoticeIsAnErrorThatOpensTheSession() {
         val n = JobDied("s1", "SIGKILL (137)", 5L).notice("Crashy", "fallback")
-        assertEquals(Notice.Kind.Error, n.kind)
-        assertEquals("s1", n.sessionId)
-        assertEquals("Crashy", n.title)
-        assertEquals("SIGKILL (137)", n.text)
-        assertEquals("fallback", JobDied("s1", null, 5L).notice("Crashy", "fallback").text)
-        assertEquals(n.id, JobDied("s1", "other words", 5L).notice("Crashy", "x").id)
-        assertTrue(n.id != JobDied("s1", "SIGKILL (137)", 6L).notice("Crashy", "x").id)
+        assertEquals(Alert.Sort.Broke, n.category)
+        assertEquals("s1", n.chatId)
+        assertEquals("Crashy", n.heading)
+        assertEquals("SIGKILL (137)", n.content)
+        assertEquals("fallback", JobDied("s1", null, 5L).notice("Crashy", "fallback").content)
+        assertEquals(n.ref, JobDied("s1", "other words", 5L).notice("Crashy", "x").ref)
+        assertTrue(n.ref != JobDied("s1", "SIGKILL (137)", 6L).notice("Crashy", "x").ref)
     }
 
     @Test fun theSessionSaysItDied() {
         val base = """"ref":"s1","heading":"t","workFolder":"/w","workspaceName":"w","startedIn":"tty","condition":"resting","backendRef":"anthropic""""
-        assertTrue(Wire.session(JSONObject("""{$base,"died":{"cause":"exit 1"}}""")).died)
-        assertTrue(Wire.session(JSONObject("""{$base,"died":{"cause":null}}""")).died)
-        assertFalse(Wire.session(JSONObject("""{$base}""")).died)
+        assertTrue(Decode.chat(JSONObject("""{$base,"died":{"cause":"exit 1"}}""")).died)
+        assertTrue(Decode.chat(JSONObject("""{$base,"died":{"cause":null}}""")).died)
+        assertFalse(Decode.chat(JSONObject("""{$base}""")).died)
     }
 
-    private fun job(died: Boolean, state: SessionState = SessionState.Idle, phase: Phase = Phase.of(state), agents: Int = 0) =
-        Session("s1", "s1", "t", "p", state, "opus", "default", "", 0L, phase = phase, agentJob = "j1", died = died, agentsRunning = agents)
+    private fun job(died: Boolean, state: ChatState = ChatState.Resting, phase: ChatStage = ChatStage.from(state), agents: Int = 0) =
+        Chat("s1", "s1", "t", "p", state, "opus", "default", "", 0L, stage = phase, agentJob = "j1", died = died, busyWorkerCount = agents)
 
     /** Only a Completed card says it: not one at work again, waiting on the owner, or gone to History. */
     @Test fun theCardLineIsForACompletedJobThatDied() {
         assertTrue(job(true).diedLine)
         assertFalse(job(false).diedLine)
-        assertFalse(job(true, SessionState.Working).diedLine)
-        assertFalse(job(true, SessionState.NeedsYou).diedLine)
+        assertFalse(job(true, ChatState.Busy).diedLine)
+        assertFalse(job(true, ChatState.YourTurn).diedLine)
         assertFalse(job(true, agents = 2).diedLine)
-        assertFalse(job(true, phase = Phase.Ended).diedLine)
+        assertFalse(job(true, phase = ChatStage.Over).diedLine)
     }
 }

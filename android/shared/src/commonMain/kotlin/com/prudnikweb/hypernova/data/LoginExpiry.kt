@@ -22,7 +22,7 @@ object LoginExpiry {
     const val EARLY_MS = 3 * DAY
 
     /** The earliest the sign-in may end: the reported end less [EARLY_MS]; null when unknown. */
-    fun earliest(a: Account): Long? = a.loginExpiresAt?.minus(EARLY_MS)
+    fun earliest(a: Identity): Long? = a.loginExpiresAt?.minus(EARLY_MS)
 
     /** Within this, the words count hours instead of giving a date. */
     const val HOURS_MS = 48 * HOUR
@@ -44,7 +44,7 @@ object LoginExpiry {
     }
 
     /** Settings' line, from the earliest end: nothing when the end isn't known. */
-    fun line(a: Account, now: Long): Ends? = earliest(a)?.let { ends(it, now) }
+    fun line(a: Identity, now: Long): Ends? = earliest(a)?.let { ends(it, now) }
 
     /** Home's notice: calm, or amber in the last 2 days. */
     enum class Tone { Calm, Amber }
@@ -53,9 +53,9 @@ object LoginExpiry {
      * Whether Home shows the notice, and in which tone: only within [NOTICE_MS] of the earliest end, while it
      * hasn't come. Signed out, no plan or on hold, the account's own card speaks instead (also past the end).
      */
-    fun notice(a: Account, now: Long): Tone? {
+    fun notice(a: Identity, now: Long): Tone? {
         val at = earliest(a) ?: return null
-        if (a.state == Account.LOGGED_OUT || a.state == Account.NO_SUBSCRIPTION || a.state == Account.ON_HOLD) return null
+        if (a.condition == Identity.SIGNED_OUT || a.condition == Identity.PLAN_ABSENT || a.condition == Identity.PAUSED_NOW) return null
         val left = at - now
         if (left <= 0 || left > NOTICE_MS) return null
         return if (left <= AMBER_MS) Tone.Amber else Tone.Calm

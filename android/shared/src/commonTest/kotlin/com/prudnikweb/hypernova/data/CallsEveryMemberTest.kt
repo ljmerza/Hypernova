@@ -34,10 +34,10 @@ class CallsEveryMemberTest {
 
     private val cases: List<CallsCase> = listOf(
         CallsCase("upload", "POST", "/api/uploads?handle=a+b.txt", null, words(Str.err_upload), ok = """{"upload":{"location":"/up/a b.txt"}}""") {
-            it.calls.upload(Upload("a b.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
+            it.calls.upload(Transfer("a b.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
         },
         CallsCase("sendClientLog", "POST", "/api/phone-logs", null, words(Str.debuglog_send_failed), ok = """{"journal":{"location":"/logs/x"}}""") {
-            it.calls.sendClientLog(Upload("log.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
+            it.calls.sendClientLog(Transfer("log.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
         },
         CallsCase("resume", "POST", "/api/chats/s1/proceed", "{}", words(Str.err_continue), applied = "s1") { it.calls.resume("s1") },
         CallsCase("reopen", "POST", "/api/chats/s1/pick-up", "{}", words(Str.err_reopen), applied = "s1") { it.calls.reopen("s1") },
@@ -68,7 +68,7 @@ class CallsEveryMemberTest {
         CallsCase("setEffort", "POST", "/api/chats/s1/depth", """{"depth":"high","okToSwitch":true}""", words(Str.err_effort), applied = "s1") {
             it.calls.setEffort("s1", "high", confirmSwitch = true)
         },
-        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"grant"}""", null) { it.calls.answerApproval("a1", Answer.Allow) },
+        CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"grant"}""", null) { it.calls.answerApproval("a1", Ruling.Grant) },
         CallsCase("allowSeveral", "POST", "/api/chats/s1/grant-all", """{"refs":["a1","a2"]}""", words(Str.err_answer)) { it.calls.allowSeveral("s1", listOf("a1", "a2")) },
         CallsCase("renameSession", "POST", "/api/chats/s1/retitle", """{"handle":"New name"}""", words(Str.err_rename), applied = "s1") {
             it.calls.renameSession("s1", "  New name ")
@@ -82,7 +82,7 @@ class CallsEveryMemberTest {
             "start", "POST", "/api/chats",
             """{"prompt":"go","askMode":"default","workspacePath":"/p/app","backendRef":"p1","llm":"m1"}""",
             words(Str.err_start), applied = "s9",
-        ) { it.calls.start(NewSessionRequest("/p/app", null, " go ", "p1", "m1", "default")) },
+        ) { it.calls.start(ChatOrder("/p/app", null, " go ", "p1", "m1", "default")) },
         CallsCase("terminal", "POST", "/api/chats/s1/tty", "{}", words(Str.err_terminal), ok = """{"link":"ws://127.0.0.1:1/t"}""") { it.calls.terminal("s1") },
         CallsCase("openOnMac", "POST", "/api/chats/s1/show-window", "{}", words(Str.err_open_on_mac)) { it.calls.openOnMac("s1") },
         CallsCase("setClaudeAgents", "POST", "/api/claude-engine", """{"asJobs":true}""", words(Str.ag_claude_agents_err)) { it.calls.setClaudeAgents(true) },
@@ -149,7 +149,7 @@ class CallsEveryMemberTest {
             "saveProvider", "POST", "/api/backends",
             """{"handle":"Proxy","category":"self_hosted","endpoint":"https://proxy.test","secretKey":"k","llms":{"main":"m"}}""",
             words(Str.err_provider_save), ok = """{"backend":{"ref":"p3"}}""",
-        ) { it.calls.saveProvider(null, ProviderInput(" Proxy ", "self_hosted", "https://proxy.test", "k", ProviderModels(default = "m"))) },
+        ) { it.calls.saveProvider(null, BackendForm(" Proxy ", "self_hosted", "https://proxy.test", "k", BackendLlms(main = "m"))) },
         CallsCase(
             "checkNewProvider", "POST", "/api/backends/try", """{"category":"self_hosted","endpoint":"https://proxy.test","secretKey":"k"}""",
             words(Str.err_provider_check), ok = """{"trial":{"condition":"fine"}}""",
@@ -242,7 +242,7 @@ class CallsEveryMemberTest {
             assertEquals("path", c.path, req.path)
             if (c.body != null) callsAssertBody(c.body, req)
             else if (c.method == "GET" || c.method == "DELETE") assertEquals("no body", 0L, req.bodySize)
-            if (c.applied != null) assertEquals("the session applied", "Applied", rig.state.wire(c.applied)?.title)
+            if (c.applied != null) assertEquals("the session applied", "Applied", rig.state.wire(c.applied)?.heading)
             assertEquals("nothing unpaired", 0, rig.unpaired)
         }
     }

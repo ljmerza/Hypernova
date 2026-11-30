@@ -20,7 +20,7 @@ class HubLinkTriggersTest : LinkHarness() {
         connect(l, s)
         onScreen = false
         s.ws().close(1000, "")
-        pump("offline") { l.link.state == LinkState.Offline }
+        pump("offline") { l.link.condition == ReachState.Cut }
         onScreen = true
     }
 
@@ -30,7 +30,7 @@ class HubLinkTriggersTest : LinkHarness() {
         s.snapshot = { gate.await(); LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
         s.ws().close(1000, "")
         pump("the attempt to ask for the snapshot") { s.count("/api/overview") == 2 }
-        assertEquals(LinkState.Reconnecting, l.link.state)
+        assertEquals(ReachState.Reopening, l.link.condition)
         s.snapshot = { LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
     }
 
@@ -151,20 +151,20 @@ class HubLinkTriggersTest : LinkHarness() {
         net.phoneSubnets = listOf("127.0.0.9" to 8)
         val l = link(pairing(s.base))
         connect(l, s)
-        assertEquals(RouteKind.Remote, l.routeKind)
+        assertEquals(LaneKind.Far, l.routeKind)
 
         // The server tells of its listener: the router finds Local and says so.
         l.listener(tls.info(deviceCert = true))
         pump("connected over Local") { l.connected && tls.server.sockets.isNotEmpty() }
-        assertEquals(RouteKind.Local, l.routeKind)
+        assertEquals(LaneKind.Near, l.routeKind)
         assertEquals("https://127.0.0.1:${tls.server.port}", l.routeBase)
-        val changed = log().single { it.text == "the route changed: reconnecting over it" }
-        assertEquals(ConnKind.Link, changed.kind)
-        assertEquals(ConnResult.Info, changed.result)
-        assertEquals(RouteKind.Local, changed.route)
-        assertEquals("127.0.0.1:${tls.server.port}", changed.target)
-        val asking = log().single { it.text == "connecting: asking for the snapshot" }
-        assertEquals(RouteKind.Local, asking.route)
+        val changed = log().single { it.content == "the route changed: reconnecting over it" }
+        assertEquals(DialKind.Reach, changed.category)
+        assertEquals(DialResult.Note, changed.outcome)
+        assertEquals(LaneKind.Near, changed.lane)
+        assertEquals("127.0.0.1:${tls.server.port}", changed.aim)
+        val asking = log().single { it.content == "connecting: asking for the snapshot" }
+        assertEquals(LaneKind.Near, asking.lane)
         assertEquals(1, tls.server.count("/api/overview"))
     }
 
@@ -176,7 +176,7 @@ class HubLinkTriggersTest : LinkHarness() {
         val l = link(pairing(s.base, fingerprint = tls.pin, lanAddresses = listOf("127.0.0.1"), lanPort = tls.server.port))
         l.start()
         pump("connected over Local") { l.connected }
-        assertEquals(RouteKind.Local, l.routeKind)
+        assertEquals(LaneKind.Near, l.routeKind)
         assertFalse(logTexts().contains("the route changed: reconnecting over it"))
         assertEquals(1, logTexts().count { it.endsWith(": asking for the snapshot") })
         assertEquals(0, s.count("/api/overview"))

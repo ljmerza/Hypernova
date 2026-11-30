@@ -29,7 +29,7 @@ class LinkOldNamesTest : LinkHarness() {
         s.snapshot = { s.refuse(401, "device_cert_required") }
         val l = link(pairing(s.base))
         l.start()
-        pump("unpaired") { l.link.state == LinkState.Unpaired }
+        pump("unpaired") { l.link.condition == ReachState.Unenrolled }
         assertEquals(0, s.certCount())
     }
 
@@ -45,8 +45,8 @@ class LinkOldNamesTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         val snap = events.snapshots.single()
-        assertTrue(snap.mac.name != "Old name")
-        assertTrue(snap.sessions.isEmpty())
+        assertTrue(snap.computer.name != "Old name")
+        assertTrue(snap.chats.isEmpty())
     }
 
     @Test
@@ -57,14 +57,14 @@ class LinkOldNamesTest : LinkHarness() {
                 .put("warning", JSONArray().put("loses context")),
         ).toString()
         // The old refusal shape carries no cause the app can see: not a switch question at all.
-        assertNull(SwitchAsked.of(Api.errorOf(409, old)))
+        assertNull(SwitchAsked.of(Caller.refusalOf(409, old)))
         // Old field names inside the new refusal: the question is asked, without the old title or warning.
         val mixed = JSONObject().put(
             "refusal",
             JSONObject().put("cause", "confirm_switch").put("sentence", "Switch now?").put("title", "Switch agent")
                 .put("warning", JSONArray().put("loses context")),
         ).toString()
-        val asked = SwitchAsked.of(Api.errorOf(409, mixed))
+        val asked = SwitchAsked.of(Caller.refusalOf(409, mixed))
         assertNotNull(asked)
         assertEquals("Switch now?", asked!!.message)
         assertNull(asked.title)
@@ -75,9 +75,9 @@ class LinkOldNamesTest : LinkHarness() {
             JSONObject().put("cause", "confirm_switch").put("sentence", "Switch now?").put("heading", "Switch agent")
                 .put("caution", JSONArray().put("loses context")),
         ).toString()
-        val read = SwitchAsked.of(Api.errorOf(409, fresh))!!
+        val read = SwitchAsked.of(Caller.refusalOf(409, fresh))!!
         assertEquals("Switch agent", read.title)
         assertEquals(listOf("loses context"), read.warning)
-        assertEquals(Problem.Server, Api.errorOf(409, fresh).problem)
+        assertEquals(Issue.HostFault, Caller.refusalOf(409, fresh).issue)
     }
 }

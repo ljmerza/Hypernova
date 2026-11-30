@@ -19,7 +19,7 @@ class ChatCopyStagesTest {
 
     @After fun close() = rig.close()
 
-    private fun copy(id: String = "s1"): Item.User? = chat.transcript(id).filterIsInstance<Item.User>().firstOrNull { it.key.startsWith("local-") }
+    private fun copy(id: String = "s1"): Post.Mine? = chat.transcript(id).filterIsInstance<Post.Mine>().firstOrNull { it.rowId.startsWith("local-") }
 
     private fun sendWith(answer: JSONObject, text: String = "hello"): Result<String> {
         rig.answerPrompt("s1", answer)
@@ -30,14 +30,14 @@ class ChatCopyStagesTest {
         rig.snapshot(ChatSession("s1"))
         rig.openWith("s1", ChatEvents("a1"))
         sendWith(JSONObject().put("addedToUpcoming", false))
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
         assertTrue(chat.sending("s1"))
         rig.advance(7_999)
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
         rig.advance(1)
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
         assertFalse(chat.sending("s1"))
-        assertEquals(listOf("a1", "local-1"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("a1", "local-1"), chat.transcript("s1").map { it.rowId })
     }
 
     @Test fun queuedToARunIsQueuedReplyDrawnLast() {
@@ -45,35 +45,35 @@ class ChatCopyStagesTest {
         rig.openWith("s1", ChatEvents("a1"))
         sendWith(JSONObject().put("addedToUpcoming", true))
         rig.live("s1", ChatSaid("a2", ChatT0 + 9000))
-        assertEquals(SendStatus.QueuedReply, copy()?.status)
-        assertEquals(listOf("a1", "a2", "local-1"), chat.transcript("s1").map { it.key })
+        assertEquals(Delivery.UpcomingReply, copy()?.delivery)
+        assertEquals(listOf("a1", "a2", "local-1"), chat.transcript("s1").map { it.rowId })
         assertFalse(chat.sending("s1"))
     }
 
     @Test fun queuedInATerminalIsQueuedStep() {
         rig.snapshot(ChatTerm(ChatSession("s1", state = "busy")))
         sendWith(JSONObject().put("addedToUpcoming", true))
-        assertEquals(SendStatus.QueuedStep, copy()?.status)
+        assertEquals(Delivery.UpcomingStep, copy()?.delivery)
     }
 
     @Test fun withoutTheQueuedFieldARunWithAQueueCountsAsQueued() {
         rig.snapshot(ChatSession("s1", state = "busy").put("waitingCount", 1))
         sendWith(JSONObject())
-        assertEquals(SendStatus.QueuedReply, copy()?.status)
+        assertEquals(Delivery.UpcomingReply, copy()?.delivery)
     }
 
     @Test fun withoutTheQueuedFieldATypedPromptIsPosted() {
         rig.snapshot(ChatTerm(ChatSession("s1", state = "busy").put("waitingCount", 1)))
         sendWith(JSONObject())
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
         rig.advance(8_000)
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
     }
 
     @Test fun withoutTheQueuedFieldAnIdleRunIsPosted() {
         rig.snapshot(ChatSession("s1"))
         sendWith(JSONObject())
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
     }
 
     @Test fun aHeldAnswerTakesTheCopyAway() {
@@ -81,7 +81,7 @@ class ChatCopyStagesTest {
         val held = ChatSession("s1", state = "your_turn").put("parked", JSONArray(listOf(ChatQueued("h1", "hello", clientId = "c1"))))
         assertEquals("s1", sendWith(JSONObject().put("wasParked", true).put("addedToUpcoming", true).put("chat", held)).getOrThrow())
         assertNull(copy())
-        assertEquals(listOf("held:h1"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("held:h1"), chat.transcript("s1").map { it.rowId })
         assertEquals(1, chat.heldCount("s1"))
         assertFalse(chat.sending("s1"))
     }
@@ -89,19 +89,19 @@ class ChatCopyStagesTest {
     @Test fun aMenuShownNowSettlesATypedCopyAtOnce() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
         sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatTerm(ChatSession("s1")))), "/model")
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
     }
 
     @Test fun aMenuShownNowLeavesAPromptToARunPosted() {
         rig.snapshot(ChatSession("s1"))
         sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatSession("s1"))))
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
     }
 
     @Test fun aTerminalOnlyNowStillMakesItTyped() {
         rig.snapshot(ChatSession("s1"))
         sendWith(JSONObject().put("addedToUpcoming", false).put("chat", ChatMenu(ChatTerm(ChatSession("s1")))))
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
     }
 
     private fun duringTheRequest(meanwhile: () -> Unit) {
@@ -120,7 +120,7 @@ class ChatCopyStagesTest {
             rig.now += 10
             chat.menuAnswered("s1")
         }
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
     }
 
     @Test fun aMenuAnsweredBeforeItWentDoesNot() {
@@ -128,14 +128,14 @@ class ChatCopyStagesTest {
         chat.menuAnswered("s1")
         rig.now += 10
         duringTheRequest {}
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
     }
 
     @Test fun aWarningLoggedAfterItWentSettlesItAtOnce() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
         rig.openWith("s1", ChatEvents("a1"))
         duringTheRequest { rig.live("s1", ChatNotice("w1", ChatT0 + 5000, "Unknown command: /config", tone = "alert")) }
-        assertNull(copy()!!.status)
+        assertNull(copy()!!.delivery)
     }
 
     @Test fun anInfoNoticeOrACommandsOutputIsNoWarning() {
@@ -145,14 +145,14 @@ class ChatCopyStagesTest {
             rig.live("s1", ChatNotice("n1", ChatT0 + 5000, "fyi"))
             rig.live("s1", ChatNotice("n2", ChatT0 + 5001, "output", tone = "broke") { put("slashCall", "u0") })
         }
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
     }
 
     @Test fun aWarningBeforeItWentDoesNotSettleIt() {
         rig.snapshot(ChatTerm(ChatSession("s1")))
         rig.openWith("s1", listOf(ChatNotice("w0", ChatT0, "old warning", tone = "alert")))
         duringTheRequest {}
-        assertEquals(SendStatus.Sending, copy()?.status)
+        assertEquals(Delivery.Delivering, copy()?.delivery)
     }
 
     @Test fun theRequestComingBackAfterTheServersCopyChangesNothing() {
@@ -160,6 +160,6 @@ class ChatCopyStagesTest {
         rig.openWith("s1", ChatEvents("a1"))
         duringTheRequest { rig.live("s1", ChatUser("u1", ChatT0 + 5000, "/config")) }
         assertNull(copy())
-        assertEquals(listOf("a1", "u1"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("a1", "u1"), chat.transcript("s1").map { it.rowId })
     }
 }

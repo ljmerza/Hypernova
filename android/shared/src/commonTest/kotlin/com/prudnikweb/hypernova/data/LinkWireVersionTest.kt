@@ -11,7 +11,7 @@ import org.junit.Test
 class LinkWireVersionTest : LinkHarness() {
 
     private fun nextTries(): List<String> = logTexts().filter { it.startsWith("next try in ") }
-    private fun failedLines(p: Problem): List<String> = logTexts().filter { it.startsWith("failed: ${p.name}") }
+    private fun failedLines(p: Issue): List<String> = logTexts().filter { it.startsWith("failed: ${p.name}") }
 
     /** A server that only has the legacy door: `/api/health` is 404, `/v1/health` answers. */
     private fun olderServer(s: LinkFakeServer) {
@@ -25,9 +25,9 @@ class LinkWireVersionTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         assertEquals(listOf("GET /api/health", "GET /api/health", "GET /api/overview", "GET /api/live"), s.paths.toList())
-        assertEquals(Link(LinkState.Connected), l.link)
+        assertEquals(Reach(ReachState.Open), l.link)
         // A certificate request goes out with it too.
-        l.listener(LanInfo(s.port, listOf("127.0.0.1"), "a".repeat(64), deviceCert = false))
+        l.listener(LocalNetFacts(s.port, listOf("127.0.0.1"), "a".repeat(64), phoneCredential = false))
         pump("the certificate asked for") { s.certCount() == 1 }
         assertTrue(s.protocols.size >= 5)
         assertEquals("every request: ${s.protocols}", emptyList<Any>(), s.protocols.filter { it.second != "2" })
@@ -41,25 +41,25 @@ class LinkWireVersionTest : LinkHarness() {
         l.start()
         pump("two failures") { nextTries().size == 2 }
         val now = l.link
-        assertEquals(LinkState.Offline, now.state)
-        assertEquals(Problem.ServerOutdated, now.problem)
+        assertEquals(ReachState.Cut, now.condition)
+        assertEquals(Issue.ServerOutdated, now.issue)
         assertNull(now.offer)
-        assertNull(now.failedOver)
-        assertNull(now.tried)
-        assertTrue((now.retryAt!! - clock()) in 27_000L until 30_000L)
+        assertNull(now.fellBackTo)
+        assertNull(now.attempts)
+        assertTrue((now.nextTryTime!! - clock()) in 27_000L until 30_000L)
         assertEquals(0, s.count("/api/overview"))
         assertEquals(0, s.count("/api/live"))
         assertEquals(0, events.snapshots.size)
-        assertEquals(LinkState.Offline, l.link.state)
-        assertTrue(failedLines(Problem.ServerOutdated).all { it.endsWith("so the server must be updated") })
-        assertEquals(ConnKind.Link, log().first { it.text.orEmpty().startsWith("failed: ServerOutdated") }.kind)
-        assertEquals(Str.problem_server_outdated.name, linkProblemText(platform.strings, l.link))
+        assertEquals(ReachState.Cut, l.link.condition)
+        assertTrue(failedLines(Issue.ServerOutdated).all { it.endsWith("so the server must be updated") })
+        assertEquals(DialKind.Reach, log().first { it.content.orEmpty().startsWith("failed: ServerOutdated") }.category)
+        assertEquals(Str.problem_server_outdated.name, reachIssueText(platform.strings, l.link))
 
         // The server is updated: the scheduled attempt finds it, with nothing done by the test.
         s.health = { LinkFakeServer.json(LinkFakeServer.healthJson()) }
         advance(30_000)
         pump("connected by itself") { l.connected }
-        assertEquals(Link(LinkState.Connected), l.link)
+        assertEquals(Reach(ReachState.Open), l.link)
         assertEquals(1, s.count("/api/overview"))
         assertEquals(1, events.connected.get())
     }
@@ -71,14 +71,14 @@ class LinkWireVersionTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        assertEquals(Problem.AppOutdated, l.link.problem)
-        assertEquals(AppUpdate("0.43.0", 4300, s.base + "/download/android", null), l.link.offer)
-        assertNull(l.link.failedOver)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        assertEquals(Issue.AppOutdated, l.link.issue)
+        assertEquals(AppOffer("0.43.0", 4300, s.base + "/download/android", null), l.link.offer)
+        assertNull(l.link.fellBackTo)
         assertEquals(0, s.count("/api/overview"))
         assertEquals(0, s.count("/api/live"))
-        assertEquals("failed: AppOutdated, app_too_old: the server speaks a newer protocol, so this app must be updated", failedLines(Problem.AppOutdated).single())
-        assertEquals(Str.problem_app_outdated.name, linkProblemText(platform.strings, l.link))
+        assertEquals("failed: AppOutdated, app_too_old: the server speaks a newer protocol, so this app must be updated", failedLines(Issue.AppOutdated).single())
+        assertEquals(Str.problem_app_outdated.name, reachIssueText(platform.strings, l.link))
     }
 
     @Test
@@ -88,11 +88,11 @@ class LinkWireVersionTest : LinkHarness() {
         connect(l, s)
         s.health = { LinkFakeServer.json(LinkFakeServer.healthJson(version = 3)) }
         s.ws().close(1000, "updating")
-        pump("the app found outdated") { l.link.problem == Problem.AppOutdated && nextTries().size == 2 }
-        assertEquals(LinkState.Offline, l.link.state)
+        pump("the app found outdated") { l.link.issue == Issue.AppOutdated && nextTries().size == 2 }
+        assertEquals(ReachState.Cut, l.link.condition)
         assertNull(l.link.offer)
-        assertTrue(l.link.retryAt != null)
-        assertEquals(l.link.retryAt!! - clock(), alarm.armedFor)
+        assertTrue(l.link.nextTryTime != null)
+        assertEquals(l.link.nextTryTime!! - clock(), alarm.armedFor)
     }
 
     @Test
@@ -103,14 +103,14 @@ class LinkWireVersionTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        assertEquals(Problem.AppOutdated, l.link.problem)
-        assertEquals(AppUpdate("0.43.0", 4300, s.base + "/download/android", null), l.link.offer)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        assertEquals(Issue.AppOutdated, l.link.issue)
+        assertEquals(AppOffer("0.43.0", 4300, s.base + "/download/android", null), l.link.offer)
         assertEquals(0, s.count("/api/live"))
         assertEquals(0, s.certCount())
         assertEquals(
             "failed: AppOutdated, HTTP 426, app_too_old: the server speaks a newer protocol, so this app must be updated",
-            failedLines(Problem.AppOutdated).single(),
+            failedLines(Issue.AppOutdated).single(),
         )
         // It keeps checking: retry() still asks.
         val before = s.count("/api/overview")
@@ -125,8 +125,8 @@ class LinkWireVersionTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        assertEquals(Problem.ServerOutdated, l.link.problem)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        assertEquals(Issue.ServerOutdated, l.link.issue)
         assertNull(l.link.offer)
     }
 
@@ -137,12 +137,12 @@ class LinkWireVersionTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        assertEquals(Problem.AppOutdated, l.link.problem)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        assertEquals(Issue.AppOutdated, l.link.issue)
         assertEquals(0, events.connected.get())
         assertEquals(0, s.certCount())
         assertTrue(logTexts().any { it.startsWith("the socket failed: HTTP 426") })
-        assertTrue(failedLines(Problem.AppOutdated).single().startsWith("failed: AppOutdated, HTTP 426, app_too_old"))
+        assertTrue(failedLines(Issue.AppOutdated).single().startsWith("failed: AppOutdated, HTTP 426, app_too_old"))
     }
 
     @Test
@@ -154,9 +154,9 @@ class LinkWireVersionTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        assertFalse(l.link.state == LinkState.Unpaired)
-        assertEquals(Problem.Server, l.link.problem)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        assertFalse(l.link.condition == ReachState.Unenrolled)
+        assertEquals(Issue.HostFault, l.link.issue)
         assertEquals(1, s.count("/v1/health"))
         assertEquals(0, s.count("/api/overview"))
         // Still not unpaired: it tries again.

@@ -14,14 +14,14 @@ import org.junit.Test
 class NeedsYouSummaryTest {
     private val untitled = "Untitled session"
 
-    private fun bash(command: String, summary: String = "Bash: $command") = WApproval(
-        id = "a1", sessionId = "s1", createdAt = 0L, expiresAt = null, kind = "call", toolName = "Bash", summary = summary,
-        input = mapOf("command" to command), reason = "Runs the tests", canAlways = false, questions = emptyList(), plan = null,
+    private fun bash(command: String, summary: String = "Bash: $command") = PermitRecord(
+        ref = "a1", chatRef = "s1", madeTime = 0L, lapseTime = null, category = "call", function = "Bash", gist = summary,
+        toolArgs = mapOf("command" to command), cause = "Runs the tests", canRemember = false, inquiries = emptyList(), proposal = null,
     )
 
-    private fun session(name: String, project: String = "hypernova") = Session(
-        hex = "#fff", id = "s1", name = name, project = project, state = SessionState.NeedsYou, model = "opus", mode = "default",
-        activity = "", updatedAt = 0L,
+    private fun session(name: String, project: String = "hypernova") = Chat(
+        tag = "#fff", ref = "s1", name = name, workspace = project, condition = ChatState.YourTurn, llm = "opus", permissionLevel = "default",
+        busyWith = "", touchedTime = 0L,
     )
 
     @Test fun aShortCommandIsExactAndItsToolIsNamed() {
@@ -72,8 +72,8 @@ class NeedsYouSummaryTest {
 
     @Test fun aQuestionSaysItsFirstQuestionAndHasNoTool() {
         val a = bash("x").copy(
-            kind = "inquiry", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme?",
-            questions = listOf(Question("Which version scheme?", "Version", false, listOf(Question.Option("Semver", null)))),
+            category = "inquiry", function = "AskUserQuestion", gist = "AskUserQuestion: Which version scheme?",
+            inquiries = listOf(Inquiry("Which version scheme?", "Version", false, listOf(Inquiry.Choice("Semver", null)))),
         )
         val s = NeedsYouSummary.of(a, session("Nebrio"), untitled)
         assertEquals(Kind.Question, s.kind)
@@ -83,7 +83,7 @@ class NeedsYouSummaryTest {
     }
 
     @Test fun aPlanSaysItsFirstLineAndHasNoTool() {
-        val a = bash("x").copy(kind = "proposal", toolName = "ExitPlanMode", summary = "ExitPlanMode", plan = "## Move the banner\n\nThen the rest.")
+        val a = bash("x").copy(category = "proposal", function = "ExitPlanMode", gist = "ExitPlanMode", proposal = "## Move the banner\n\nThen the rest.")
         val s = NeedsYouSummary.of(a, session("Nebrio"), untitled)
         assertEquals(Kind.Plan, s.kind)
         assertNull(s.tool)
@@ -107,15 +107,15 @@ class NeedsYouSummaryTest {
     }
 
     @Test fun aNoticeWithoutItsAskIsMaskedOnOneLineAndNeverExact() {
-        val n = Notice("a:a1", Notice.Kind.Approval, "s1", "Nebrio", "Bash: curl -u a:b https://example.test\n&& echo done")
+        val n = Alert("a:a1", Alert.Sort.Permit, "s1", "Nebrio", "Bash: curl -u a:b https://example.test\n&& echo done")
         val s = NeedsYouSummary.of(n, session("Nebrio"), untitled)
         assertEquals(Kind.Tool, s.kind)
         assertNull(s.tool)
         assertNull(s.exact)
         assertFalse(s.line.contains("a:b"))
         assertFalse(s.line.contains("\n"))
-        assertEquals(Kind.Question, NeedsYouSummary.of(n.copy(kind = Notice.Kind.Question), null, untitled).kind)
-        assertEquals(Kind.Plan, NeedsYouSummary.of(n.copy(kind = Notice.Kind.Plan), null, untitled).kind)
+        assertEquals(Kind.Question, NeedsYouSummary.of(n.copy(category = Alert.Sort.Inquiry), null, untitled).kind)
+        assertEquals(Kind.Plan, NeedsYouSummary.of(n.copy(category = Alert.Sort.Proposal), null, untitled).kind)
     }
 
     @Test fun cutKeepsShortTextAndFallsBackInsideALongWord() {

@@ -28,18 +28,18 @@ data class BlockedCall(
 
 object BlockedWire {
     /** `{blocked: BlockedCall[]}`, newest first; an older Mac sends none. */
-    fun list(o: JSONObject): List<BlockedCall> = o.arr("stoppedCalls").mapObjects(::call).sortedByDescending { it.at }
+    fun list(o: JSONObject): List<BlockedCall> = o.list("stoppedCalls").eachChild(::call).sortedByDescending { it.at }
 
     fun call(o: JSONObject): BlockedCall? {
-        val id = o.str("ref")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.text("ref")?.takeIf { it.isNotBlank() } ?: return null
         return BlockedCall(
             id = id,
-            sessionId = o.str("chatRef").orEmpty(),
-            tool = o.str("function")?.takeIf { it.isNotBlank() } ?: "Tool",
-            target = o.str("aim").orEmpty(),
-            reason = o.str("cause") ?: BlockedCall.AUTO_MODE,
-            why = o.str("because")?.takeIf { it.isNotBlank() },
-            at = o.long("moment") ?: 0L,
+            sessionId = o.text("chatRef").orEmpty(),
+            tool = o.text("function")?.takeIf { it.isNotBlank() } ?: "Tool",
+            target = o.text("aim").orEmpty(),
+            reason = o.text("cause") ?: BlockedCall.AUTO_MODE,
+            why = o.text("because")?.takeIf { it.isNotBlank() },
+            at = o.bigNumber("moment") ?: 0L,
         )
     }
 }

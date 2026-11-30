@@ -1,17 +1,17 @@
 package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.ClientLogTooOld
-import com.prudnikweb.hypernova.data.ConnLog
+import com.prudnikweb.hypernova.data.DialLog
 import com.prudnikweb.hypernova.data.DebugHead
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DebugLogger
 import com.prudnikweb.hypernova.data.DebugSendFlow
 import com.prudnikweb.hypernova.data.DebugSendState
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Upload
+import com.prudnikweb.hypernova.data.Transfer
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
@@ -74,15 +74,15 @@ class DebugLogHubTest {
         // The live feed: a reply, a tool's arguments, a new session, an approval, a broken message.
         rig.push(msg("post.added") { put("chatRef", "s1").put("post", JSONObject().put("ref", "e1").put("category", "assistant").put("content", "PLANTEDREPLY")) }) { true }
         rig.push(msg("post.added") { put("chatRef", "s1").put("post", JSONObject().put("ref", "e2").put("category", "call").put("function", "Bash").put("toolArgs", JSONObject().put("command", "PLANTEDARGS")).put("printout", "PLANTEDOUTPUT")) }) { true }
-        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.session("s2") != null }
+        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.chat("s2") != null }
         daemon.socket!!.send("{\"t\":\"event\" PLANTEDBROKEN")
         // Requests with content going out and a refusal with the server's words coming back.
         daemon.on("POST", "/api/chats/s1/say") { refusal(409, "occupied", "PLANTEDSERVERWORDS") }
-        rig.call { rig.hub.send("s1", "PLANTEDPROMPT") }
+        rig.call { rig.hub.deliver("s1", "PLANTEDPROMPT") }
         daemon.on("POST", "/api/chats/s1/retitle") { refusal(400, "handle_wrong", "PLANTEDSERVERWORDS") }
         rig.call { rig.hub.renameSession("s1", "PLANTEDNEWNAME") }
         daemon.on("POST", "/api/uploads") { FakeDaemon.json(200, JSONObject().put("upload", JSONObject().put("location", "/x/PLANTEDATTACHED").put("handle", "PLANTEDATTACHED").put("byteCount", 1))) }
-        rig.call { rig.hub.upload(Upload("PLANTEDFILE.txt", "text/plain", 1) { it.write(65) }) }
+        rig.call { rig.hub.transfer(Transfer("PLANTEDFILE.txt", "text/plain", 1) { it.write(65) }) }
         daemon.closeSocket(1001, "going away PLANTEDREASON")
         waitFor("the requests' lines") { text().contains("/api/chats/s1/retitle") }
 
@@ -100,14 +100,14 @@ class DebugLogHubTest {
         assertTrue(text, text.contains("starting the link") || text.contains("the live socket is open"))
         // And nothing of the content, or the token.
         assertFalse(text.lines().firstOrNull { "PLANTED" in it }.orEmpty(), text.contains("PLANTED"))
-        assertFalse(text, text.contains(rig.pairing.token))
+        assertFalse(text, text.contains(rig.pairing.secret))
     }
 
     @Test fun offNothingIsWrittenHoweverBusyItIs() {
         daemon.snapshot = snapshot(sessions = listOf(planted("s1")))
         rig.connect()
-        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.session("s2") != null }
-        ConnLog.clear()
+        rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.chat("s2") != null }
+        DialLog.clear()
         assertTrue(logger.flush())
         assertFalse(logger.folder.exists())
     }
@@ -115,8 +115,8 @@ class DebugLogHubTest {
     // ── Send logs ──
 
     /** The flow as Settings has it, with the rig's scope and the hubs given. */
-    private fun flow(vararg hubs: Pair<String, Hub>) = DebugSendFlow(rig.scope, { logger }, {
-        hubs.map { (name, h) -> ServerStatus(name, name, LinkState.Connected, 0, false) to h }
+    private fun flow(vararg hubs: Pair<String, Station>) = DebugSendFlow(rig.scope, { logger }, {
+        hubs.map { (name, h) -> ServerStatus(name, name, ReachState.Open, 0, false) to h }
     })
 
     private fun untilSettled(f: DebugSendFlow) = rig.until("the send to settle") {
@@ -142,7 +142,7 @@ class DebugLogHubTest {
         // The client chooses nothing about where it goes.
         assertEquals("/api/phone-logs", req.path)
         assertTrue(req.headers["content-type"].orEmpty(), req.headers["content-type"].orEmpty().startsWith("text/plain"))
-        assertEquals("Bearer ${rig.pairing.token}", req.auth)
+        assertEquals("Bearer ${rig.pairing.secret}", req.auth)
         assertTrue(req.body, req.body.contains("a line to send"))
         assertTrue("the crash goes along", req.body.contains("=== Crash"))
         // Nothing's left behind to send twice.
@@ -184,7 +184,7 @@ class DebugLogHubTest {
         f.send()
         untilSettled(f)
         assertEquals(DebugSendState.TooOld("z2"), f.state)
-        assertTrue(rig.call { rig.hub.sendClientLog(Upload("x", "text/plain", 1) { it.write(65) }) }.exceptionOrNull() is ClientLogTooOld)
+        assertTrue(rig.call { rig.hub.sendClientLog(Transfer("x", "text/plain", 1) { it.write(65) }) }.exceptionOrNull() is ClientLogTooOld)
     }
 
     @Test fun aRefusalSaysTheServersWordsAndAnUnreachableServerSaysThat() {

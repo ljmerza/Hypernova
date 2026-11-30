@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.data
 import androidx.compose.runtime.Immutable
 
 /**
- * Fork: Claude Code's own permission dialog on a session's shared terminal ([TermMenu.permission]:
+ * Fork: Claude Code's own permission dialog on a session's shared terminal ([Dialog.permission]:
  * an ask rule over auto mode, an ask its hook handed back), as an approval. Allow is its first
  * option (Yes), Deny its last No, and the others ("Yes, and don't ask again for …") stay as they
  * are. Answered through the menu route (arrow keys and Enter in that terminal), never a hook.
@@ -31,15 +31,15 @@ data class TerminalAsk(
 
     companion object {
         /** [s]'s terminal shows one: only a shared terminal Claude Code runs in (Codex's TUI has none). */
-        fun of(s: Session): TerminalAsk? = if (s.term == null || s.codex) null else of(s.menu)
+        fun of(s: Chat): TerminalAsk? = if (s.tty == null || s.codex) null else of(s.dialog)
 
-        fun of(menu: TermMenu?): TerminalAsk? {
+        fun of(menu: Dialog?): TerminalAsk? {
             val p = menu?.permission ?: return null
-            val allow = menu.options.indexOfFirst { it.label.startsWith("Yes", ignoreCase = true) }
-            val deny = menu.options.indexOfLast { it.label.startsWith("No", ignoreCase = true) }
+            val allow = menu.alternatives.indexOfFirst { it.caption.startsWith("Yes", ignoreCase = true) }
+            val deny = menu.alternatives.indexOfLast { it.caption.startsWith("No", ignoreCase = true) }
             if (allow != 0 || deny < 0) return null
-            val extras = menu.options.mapIndexedNotNull { i, o -> if (i == allow || i == deny) null else Extra(i, o.label, o.detail) }
-            return TerminalAsk(menu.id, p.tool, p.command, menu.body, allow, deny, extras)
+            val extras = menu.alternatives.mapIndexedNotNull { i, o -> if (i == allow || i == deny) null else Extra(i, o.caption, o.subline) }
+            return TerminalAsk(menu.ref, p.tool, p.command, menu.mainText, allow, deny, extras)
         }
     }
 }

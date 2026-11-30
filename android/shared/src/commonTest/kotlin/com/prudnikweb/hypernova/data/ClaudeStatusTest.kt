@@ -35,7 +35,7 @@ class ClaudeStatusTest {
 
     @Before fun setUp() {
         ClaudeStatusBook.forget()
-        ClaudeStatusBook.keyOf = { (it as? StatusHub)?.name ?: it.mac.name }
+        ClaudeStatusBook.keyOf = { (it as? StatusHub)?.name ?: it.computer.name }
     }
 
     @After fun tearDown() = ClaudeStatusBook.forget()
@@ -63,7 +63,7 @@ class ClaudeStatusTest {
 
     @Test fun aDismissalIsKeptAgainstTheProblemsNotTheTime() {
         val a = ClaudeStatus.wire(status(problem("/a/x.md", null, "bad")))
-        assertEquals(a.problemsKey, a.copy(at = 1L, version = "2.1.400", model = "other").problemsKey)
+        assertEquals(a.problemsKey, a.copy(moment = 1L, release = "2.1.400", llm = "other").problemsKey)
         assertNotEquals(a.problemsKey, a.copy(problems = a.problems + StatusProblem(null, null, "another")).problemsKey)
         assertNotEquals(a.problemsKey, a.copy(problems = listOf(StatusProblem("/a/x.md", null, "worse"))).problemsKey)
         assertNotEquals(a.problemsKey, a.copy(moreProblems = 1).problemsKey)
@@ -87,7 +87,7 @@ class ClaudeStatusTest {
     @Test fun aFailureKeepsTheLastAnswerAndAnOlderServerIsSaidToBe() = runBlocking {
         val z2 = StatusHub("z2")
         ClaudeStatusBook.look(z2, fresh = false, now = 1L) { "x" }
-        z2.answer = Result.failure(HubException("Couldn’t reach z2."))
+        z2.answer = Result.failure(StationException("Couldn’t reach z2."))
         ClaudeStatusBook.look(z2, fresh = true, now = 2L) { it.message!! }
         val e = ClaudeStatusBook.of(z2)!!
         assertEquals("Couldn’t reach z2.", e.failure)

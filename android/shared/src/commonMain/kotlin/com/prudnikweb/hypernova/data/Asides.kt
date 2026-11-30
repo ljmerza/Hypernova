@@ -66,7 +66,7 @@ object Asides {
     fun heard(sessionId: String, a: Aside?) {
         if (a != null) note(sessionId, a)
         val last = last(sessionId) ?: return
-        if (last.asking && !last.id.startsWith("local:") && last.id != a?.id) note(sessionId, last.copy(state = Aside.UNSEEN))
+        if (last.asking && !last.id.startsWith("local:") && last.id != a?.id) note(sessionId, last.copy(condition = Aside.UNSEEN))
     }
 
     /** A rewind replaced session [old] with [to]: its side questions and its typed one go on there. */
@@ -107,20 +107,20 @@ object Asides {
     }
 
     /** The "/btw …" line [e] puts in the chat: Claude Code's own command, as it was typed. */
-    fun event(e: Entry): WEvent.User =
-        WEvent.User("$KEY${e.aside.id}", e.aside.askedAt, "/btw ${e.aside.question}", command = CommandRun("/btw", e.aside.question, "local"))
+    fun event(e: Entry): PostRecord.Mine =
+        PostRecord.Mine("$KEY${e.aside.id}", e.aside.askedAt, "/btw ${e.aside.question}", slashCall = ShortcutCall("/btw", e.aside.question, "local"))
 
     /**
      * [events] with each side question's line where it falls in time: before the first event after
      * it was asked. The Mac's clock stamps both, so they agree.
      */
-    fun into(events: List<WEvent>, asides: List<Entry>): List<WEvent> {
+    fun into(events: List<PostRecord>, asides: List<Entry>): List<PostRecord> {
         if (asides.isEmpty()) return events
-        val lines = asides.map(::event).sortedBy { it.ts }
-        val out = ArrayList<WEvent>(events.size + lines.size)
+        val lines = asides.map(::event).sortedBy { it.stamp }
+        val out = ArrayList<PostRecord>(events.size + lines.size)
         var k = 0
         for (e in events) {
-            while (k < lines.size && lines[k].ts < e.ts) out += lines[k++]
+            while (k < lines.size && lines[k].stamp < e.stamp) out += lines[k++]
             out += e
         }
         while (k < lines.size) out += lines[k++]

@@ -14,11 +14,11 @@ class LiveHubUnpairTest {
 
     private val refused = LiveJson.refusal("not_signed", "this device was removed")
 
-    private fun assertNothingMoreAfterUnpairing(hub: LiveHub) {
+    private fun assertNothingMoreAfterUnpairing(hub: NetStation) {
         val before = rig.server.requests.size
         val sockets = rig.server.opened.get()
-        hub.retry()
-        hub.foreground(true)
+        hub.tryAgain()
+        hub.inView(true)
         hub.start()
         rig.platform.net.linkChanged?.invoke()
         rig.platform.screenWatch.onScreenOn?.invoke()
@@ -26,7 +26,7 @@ class LiveHubUnpairTest {
         rig.idle(400)
         assertEquals("nothing is requested after unpairing", before, rig.server.requests.size)
         assertEquals(sockets, rig.server.opened.get())
-        assertEquals(LinkState.Unpaired, hub.link.state)
+        assertEquals(ReachState.Unenrolled, hub.reach.condition)
     }
 
     @Test
@@ -35,11 +35,11 @@ class LiveHubUnpairTest {
         val hub = rig.make()
         rig.connect(hub)
 
-        val r = rig.call { hub.setMode("s1", "plan") }
+        val r = rig.call { hub.changeMode("s1", "plan") }
         assertTrue(r.isFailure)
-        assertEquals(LinkState.Unpaired, hub.link.state)
-        assertEquals(Problem.Unauthorized, hub.link.problem)
-        assertTrue(!hub.mac.online)
+        assertEquals(ReachState.Unenrolled, hub.reach.condition)
+        assertEquals(Issue.Unenrolled, hub.reach.issue)
+        assertTrue(!hub.computer.reachable)
         rig.pump("the socket to go") { rig.server.gone.get() >= 1 }
         assertNothingMoreAfterUnpairing(hub)
     }
@@ -49,10 +49,10 @@ class LiveHubUnpairTest {
         rig.server.reply("POST", "/api/chats/s1/say", 401, refused)
         val hub = rig.make()
         rig.connect(hub)
-        val r = rig.call { hub.send("s1", "hello") }
+        val r = rig.call { hub.deliver("s1", "hello") }
         assertTrue(r.isFailure)
-        assertEquals(LinkState.Unpaired, hub.link.state)
-        assertEquals("the prompt doesn't wait to go later", 0, hub.waitingCount("s1"))
+        assertEquals(ReachState.Unenrolled, hub.reach.condition)
+        assertEquals("the prompt doesn't wait to go later", 0, hub.pendingCount("s1"))
         assertNothingMoreAfterUnpairing(hub)
     }
 
@@ -61,7 +61,7 @@ class LiveHubUnpairTest {
         rig.server.reply("GET", "/api/overview", 401, refused)
         val hub = rig.make()
         hub.start()
-        rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }
+        rig.pump("unpaired") { hub.reach.condition == ReachState.Unenrolled }
         assertEquals(0, rig.server.opened.get())
         assertNothingMoreAfterUnpairing(hub)
     }

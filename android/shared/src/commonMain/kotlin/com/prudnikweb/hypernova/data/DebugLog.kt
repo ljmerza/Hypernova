@@ -334,7 +334,7 @@ object DebugLog {
         logger?.put(level, tag, message, t)
     }
 
-    /** From [Core.init], as soon as there's a platform: crashes are kept from here on, the switch or not. */
+    /** From [Kernel.boot], as soon as there's a platform: crashes are kept from here on, the switch or not. */
     fun init(p: Platform) {
         if (logger != null) return
         // A desktop has no number of its own: it says as high as it goes (DesktopAppInfo).
@@ -388,7 +388,7 @@ object DebugLog {
     }
 
     /** A screen came up, by its kind and ids alone: what's in a title or a path stays out. */
-    fun screen(r: Route) {
+    fun screen(r: Screen) {
         i("screen") { r.debugWords }
     }
 
@@ -412,37 +412,37 @@ object DebugLog {
 }
 
 /** A route as the log says it: what kind of screen, and ids. Every new screen has to choose here: a title or a path isn't one of the choices. */
-val Route.debugWords: String
+val Screen.debugWords: String
     get() = when (this) {
-        Route.Home -> "Home"
-        is Route.Session -> "session $id"
-        is Route.Files -> "files"
-        is Route.FileView -> "a file"
-        is Route.Web -> if (preview) "a preview" else "a web page"
-        is Route.Terminal -> "terminal of session $sessionId"
-        is Route.Agent -> "agent $agentId of session $sessionId"
-        Route.Statistics -> "statistics"
-        Route.Scheduled -> "scheduled"
-        Route.Providers -> "providers"
-        is Route.AgentSettings -> "agent settings"
-        is Route.McpServers -> "MCP servers"
-        is Route.McpServerPage -> "an MCP server"
-        is Route.McpEdit -> "editing an MCP server"
-        is Route.Plugins -> "plugins"
-        is Route.PluginPage -> "a plugin"
-        is Route.PluginBrowse -> "browsing plugins"
-        is Route.Skills -> "skills"
-        is Route.AgentEnv -> "agent environment"
-        is Route.AgentRaw -> "agent raw settings"
-        is Route.AgentRules -> "agent permission rules"
-        is Route.AgentForm -> "agent settings form"
-        Route.ConnectionLog -> "connection log"
-        is Route.ServerSettings -> "a server's settings"
-        Route.NotificationSettings -> "notification settings"
-        Route.TopBarSettings -> "session top bar settings"
-        Route.CardSwipeSettings -> "card swipe settings"
-        Route.TypingVoiceSettings -> "typing and voice settings"
-        Route.LogSettings -> "log settings"
-        Route.Tips -> "hidden gestures"
-        is Route.ProviderEdit -> "editing a provider"
+        Screen.Front -> "Home"
+        is Screen.Chat -> "session $ref"
+        is Screen.Documents -> "files"
+        is Screen.Document -> "a file"
+        is Screen.Page -> if (preview) "a preview" else "a web page"
+        is Screen.Tty -> "terminal of session $chatId"
+        is Screen.Worker -> "agent $workerId of session $chatId"
+        Screen.Statistics -> "statistics"
+        Screen.Scheduled -> "scheduled"
+        Screen.Backends -> "providers"
+        is Screen.AgentSettings -> "agent settings"
+        is Screen.McpServers -> "MCP servers"
+        is Screen.McpServerPage -> "an MCP server"
+        is Screen.McpEdit -> "editing an MCP server"
+        is Screen.Plugins -> "plugins"
+        is Screen.PluginPage -> "a plugin"
+        is Screen.PluginBrowse -> "browsing plugins"
+        is Screen.Skills -> "skills"
+        is Screen.AgentEnv -> "agent environment"
+        is Screen.AgentRaw -> "agent raw settings"
+        is Screen.AgentRules -> "agent permission rules"
+        is Screen.AgentForm -> "agent settings form"
+        Screen.DialLog -> "connection log"
+        is Screen.ServerSettings -> "a server's settings"
+        Screen.NotificationSettings -> "notification settings"
+        Screen.TopBarSettings -> "session top bar settings"
+        Screen.CardSwipeSettings -> "card swipe settings"
+        Screen.TypingVoiceSettings -> "typing and voice settings"
+        Screen.LogSettings -> "log settings"
+        Screen.Tips -> "hidden gestures"
+        is Screen.BackendEdit -> "editing a provider"
     }

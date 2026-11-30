@@ -8,11 +8,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TablesTest {
-    private fun table(src: String, streaming: Boolean = false): ReplyTable? = tableAt(splitLines(src), 0, streaming)?.table
+    private fun table(src: String, streaming: Boolean = false): ReplyTable? = gridAt(splitLines(src), 0, streaming)?.table
 
     @Test
     fun `a header, separator and rows`() {
-        val f = assertNotNull(tableAt(splitLines("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |"), 0))
+        val f = assertNotNull(gridAt(splitLines("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |"), 0))
         val t = assertNotNull(f.table)
         assertEquals(listOf("a", "b"), t.header)
         assertEquals(listOf(listOf("1", "2"), listOf("3", "4")), t.rows)
@@ -36,19 +36,19 @@ class TablesTest {
 
     @Test
     fun `a separator with a different number of cells is no table`() {
-        assertNull(tableAt(splitLines("| a | b |\n|---|\n| 1 | 2 |"), 0))
+        assertNull(gridAt(splitLines("| a | b |\n|---|\n| 1 | 2 |"), 0))
     }
 
     @Test
     fun `a lone cell over dashes is a sentence and a rule`() {
-        assertNull(tableAt(splitLines("| text\n---"), 0))
+        assertNull(gridAt(splitLines("| text\n---"), 0))
         val b = parseBlocks("| text\n---")
         assertEquals(listOf(ReplyBlock.Para("| text"), ReplyBlock.Rule), b)
     }
 
     @Test
     fun `a sentence right under a table ends it`() {
-        val f = tableAt(splitLines("| a | b |\n|---|---|\n| 1 | 2 |\nThat is all.\n"), 0)!!
+        val f = gridAt(splitLines("| a | b |\n|---|---|\n| 1 | 2 |\nThat is all.\n"), 0)!!
         assertEquals(3, f.end)
         assertEquals(1, f.table!!.rows.size)
         val b = parseBlocks("| a | b |\n|---|---|\n| 1 | 2 |\nThat is all.")
@@ -90,7 +90,7 @@ class TablesTest {
     fun `quantities read as numbers`() {
         for (q in listOf("3.2k", "1.6%", "$0.42", "~11 px", "1 234", "12:30", "647.8k tokens (64.8%)", "68.7k / 200k", "**2**",
             "41 (3 skipped)", "-5", "2,040", "1 234", "1 234")) {
-            assertTrue(isQuantity(q), q)
+            assertTrue(isAmount(q), q)
         }
     }
 
@@ -98,7 +98,7 @@ class TablesTest {
     fun `words do not read as numbers`() {
         for (q in listOf("2h ago", "0–4.8 s", "41 (3 skipped because they need a device)", "parser.ts", "`99472fe`",
             "v2 beta release candidate", "", "abc")) {
-            assertFalse(isQuantity(q), q)
+            assertFalse(isAmount(q), q)
         }
     }
 
@@ -115,9 +115,9 @@ class TablesTest {
     @Test
     fun `blank cells and placeholders`() {
         for (c in listOf("", "  ", "-", "–", "—", "---", "?", "…", "·", "n/a", "N/A", "na", "NA", "**", "``")) {
-            assertTrue(isBlankCell(c), c)
+            assertTrue(isEmptyCell(c), c)
         }
-        for (c in listOf("0", "x", "`-`", "nab")) assertFalse(isBlankCell(c), c)
+        for (c in listOf("0", "x", "`-`", "nab")) assertFalse(isEmptyCell(c), c)
     }
 
     @Test
@@ -141,23 +141,23 @@ class TablesTest {
 
     @Test
     fun `cell markdown turns br into a line break except in code`() {
-        assertEquals("a\nb\nc\nd", cellMarkdown("a<br>b<br/>c<BR />d"))
-        assertEquals("`a<br>b`\nc", cellMarkdown("`a<br>b`<br>c"))
-        assertEquals("**bold", cellMarkdown("**bold"))
+        assertEquals("a\nb\nc\nd", cellText("a<br>b<br/>c<BR />d"))
+        assertEquals("`a<br>b`\nc", cellText("`a<br>b`<br>c"))
+        assertEquals("**bold", cellText("**bold"))
     }
 
     @Test
     fun `cell markdown while typing drops an unpaired mark`() {
-        assertEquals("bold", cellMarkdown("**bold", typing = true))
-        assertEquals("**a** b", cellMarkdown("**a** b", typing = true))
-        assertEquals("**a** b", cellMarkdown("**a** **b", typing = true))
-        assertEquals("cod", cellMarkdown("`cod", typing = true))
-        assertEquals("`a` b", cellMarkdown("`a` b", typing = true))
+        assertEquals("bold", cellText("**bold", typing = true))
+        assertEquals("**a** b", cellText("**a** b", typing = true))
+        assertEquals("**a** b", cellText("**a** **b", typing = true))
+        assertEquals("cod", cellText("`cod", typing = true))
+        assertEquals("`a` b", cellText("`a` b", typing = true))
     }
 
     @Test
     fun `while streaming a header alone is a table with its header open`() {
-        val f = tableAt(splitLines("| Name | Size"), 0, streaming = true)!!
+        val f = gridAt(splitLines("| Name | Size"), 0, streaming = true)!!
         val t = f.table!!
         assertTrue(t.live)
         assertTrue(t.headerOpen)
@@ -165,16 +165,16 @@ class TablesTest {
         assertEquals(emptyList(), t.rows)
         assertEquals(listOf(null, null), t.marks)
         assertEquals(1, f.end)
-        assertNull(tableAt(splitLines("| Name | Size"), 0, streaming = false))
+        assertNull(gridAt(splitLines("| Name | Size"), 0, streaming = false))
         assertEquals("| Name | Size", t.source)
-        val trailing = tableAt(splitLines("| Name | Size\n  "), 0, streaming = true)!!
+        val trailing = gridAt(splitLines("| Name | Size\n  "), 0, streaming = true)!!
         assertEquals(2, trailing.end)
         assertEquals("| Name | Size\n", trailing.table!!.source)
     }
 
     @Test
     fun `while streaming a header with a separator half typed is a table`() {
-        val f = tableAt(splitLines("| Name | Size |\n|---|-"), 0, streaming = true)!!
+        val f = gridAt(splitLines("| Name | Size |\n|---|-"), 0, streaming = true)!!
         val t = f.table!!
         assertTrue(t.live)
         assertFalse(t.headerOpen)
@@ -185,9 +185,9 @@ class TablesTest {
 
     @Test
     fun `while streaming an all blank header is not drawn yet`() {
-        val f = tableAt(splitLines("|"), 0, streaming = true)!!
+        val f = gridAt(splitLines("|"), 0, streaming = true)!!
         assertNull(f.table)
-        assertNull(tableAt(splitLines("|  |"), 0, streaming = true)!!.table)
+        assertNull(gridAt(splitLines("|  |"), 0, streaming = true)!!.table)
     }
 
     @Test
@@ -198,7 +198,7 @@ class TablesTest {
         val t2 = table("| a | when |\n|---|---|\n| x | 5 |\n| y | 2h a", streaming = true)!!
         assertEquals(listOf(false, true), t2.numeric)
         // Finished, "2h a" is a quantity (a unit and a one-letter word), so it is the typing rule that kept it out above.
-        assertTrue(isQuantity("2h a"))
+        assertTrue(isAmount("2h a"))
         val done = table("| a | when |\n|---|---|\n| x | 5 |\n| y | 2h ago |", streaming = false)!!
         assertEquals(listOf(false, false), done.numeric)
     }

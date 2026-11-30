@@ -12,48 +12,48 @@ import org.junit.Test
  */
 class AgentReadyTest {
     private val now = 1_000_000_000L
-    private val claude = ClaudeState(true, "2.1.330")
-    private val subscription = Provider("anthropic", "Claude subscription", "anthropic", null, hasKey = false, models = ProviderModels(), builtIn = true)
-    private val openRouter = Provider("or", "OpenRouter", "openrouter", null, hasKey = true, models = ProviderModels(), builtIn = false)
+    private val claude = ClaudeFacts(true, "2.1.330")
+    private val subscription = BackendInfo("anthropic", "Claude subscription", "anthropic", null, secretStored = false, llms = BackendLlms(), shipped = true)
+    private val openRouter = BackendInfo("or", "OpenRouter", "openrouter", null, secretStored = true, llms = BackendLlms(), shipped = false)
     private fun codex(available: Boolean = true, enabled: Boolean = true, signedIn: Boolean? = true, problem: String? = null) =
-        CodexState(available = available, enabled = enabled, connected = true, problem = problem, account = signedIn?.let { CodexAccount(it, "chatgpt", "plus") })
-    private fun of(claude: ClaudeState? = this.claude, codex: CodexState? = codex(), account: Account = Account.Ok, providers: List<Provider> = listOf(subscription)) =
+        CodexFacts(present = available, isOn = enabled, linked = true, issue = problem, identity = signedIn?.let { CodexIdentity(it, "chatgpt", "plus") })
+    private fun of(claude: ClaudeFacts? = this.claude, codex: CodexFacts? = codex(), account: Identity = Identity.Fine, providers: List<BackendInfo> = listOf(subscription)) =
         AgentReady.of(claude, codex, account, providers, now)
 
     @Test fun bothSetUp() {
         val r = of()
         assertTrue(r.claudeReady && r.codexReady && r.any && r.choice)
-        assertEquals(AgentKind.CODEX, r.on(AgentKind.CODEX))
-        assertEquals(AgentKind.CLAUDE, r.on(AgentKind.CLAUDE))
+        assertEquals(EngineKind.CODEX, r.on(EngineKind.CODEX))
+        assertEquals(EngineKind.CLAUDE, r.on(EngineKind.CLAUDE))
         assertTrue(r.reasons(subscriptionSays = false).isEmpty())
     }
 
     @Test fun claudeCodeSignedOutOrWithoutAPlanIsntSetUpUnlessAnotherProviderCanRunIt() {
-        val out = of(account = Account(state = Account.LOGGED_OUT))
+        val out = of(account = Identity(condition = Identity.SIGNED_OUT))
         assertEquals(NotReady.ClaudeSignedOut, out.claude)
         assertTrue(out.codexReady)
         // A remembered Claude Code falls back to Codex, which is ready.
-        assertEquals(AgentKind.CODEX, out.on(AgentKind.CLAUDE))
+        assertEquals(EngineKind.CODEX, out.on(EngineKind.CLAUDE))
         assertEquals(listOf(NotReady.ClaudeSignedOut), out.reasons(subscriptionSays = false))
-        assertEquals(NotReady.ClaudeNoPlan, of(account = Account(state = Account.NO_SUBSCRIPTION)).claude)
+        assertEquals(NotReady.ClaudeNoPlan, of(account = Identity(condition = Identity.PLAN_ABSENT)).claude)
         // OpenRouter with its key can run it: set up.
-        assertNull(of(account = Account(state = Account.LOGGED_OUT), providers = listOf(subscription, openRouter)).claude)
+        assertNull(of(account = Identity(condition = Identity.SIGNED_OUT), providers = listOf(subscription, openRouter)).claude)
         // One in trouble itself can't.
-        val broke = openRouter.copy(status = ProviderStatus("bad_key", "Key rejected", null))
-        assertEquals(NotReady.ClaudeSignedOut, of(account = Account(state = Account.LOGGED_OUT), providers = listOf(subscription, broke)).claude)
+        val broke = openRouter.copy(standing = BackendStatus("bad_key", "Key rejected", null))
+        assertEquals(NotReady.ClaudeSignedOut, of(account = Identity(condition = Identity.SIGNED_OUT), providers = listOf(subscription, broke)).claude)
     }
 
     @Test fun aLimitOrAHoldIsntNotSetUp() {
-        assertNull(of(account = Account(state = Account.ON_HOLD)).claude)
-        assertNull(of(account = Account(state = Account.NO_CREDIT)).claude)
-        assertNull(of(account = Account(state = Account.LIMITED)).claude)
+        assertNull(of(account = Identity(condition = Identity.PAUSED_NOW)).claude)
+        assertNull(of(account = Identity(condition = Identity.CREDIT_OUT)).claude)
+        assertNull(of(account = Identity(condition = Identity.CAPPED)).claude)
     }
 
     @Test fun codexSignedOutTooOldOrWithAProblemIsntSetUp() {
         val out = of(codex = codex(signedIn = false))
         assertEquals(NotReady.CodexSignedOut, out.codex)
         // A remembered Codex falls back to Claude Code.
-        assertEquals(AgentKind.CLAUDE, out.on(AgentKind.CODEX))
+        assertEquals(EngineKind.CLAUDE, out.on(EngineKind.CODEX))
         assertEquals(listOf(NotReady.CodexSignedOut), out.reasons(subscriptionSays = false))
         val old = of(codex = codex(available = false, enabled = false, signedIn = null, problem = "Hypernova needs Codex 0.163.0 or later (this one is 0.150.0)."))
         assertEquals(NotReady.CodexTooOld, old.codex)
@@ -72,10 +72,10 @@ class AgentReadyTest {
     }
 
     @Test fun neitherReady() {
-        val r = of(account = Account(state = Account.LOGGED_OUT), codex = codex(signedIn = false))
+        val r = of(account = Identity(condition = Identity.SIGNED_OUT), codex = codex(signedIn = false))
         assertFalse(r.any)
-        assertEquals(AgentKind.CLAUDE, r.on(AgentKind.CLAUDE))
-        assertEquals(AgentKind.CODEX, r.on(AgentKind.CODEX))
+        assertEquals(EngineKind.CLAUDE, r.on(EngineKind.CLAUDE))
+        assertEquals(EngineKind.CODEX, r.on(EngineKind.CODEX))
         // The subscription's own line says Claude Code's part while the sheet is on it.
         assertEquals(listOf(NotReady.CodexSignedOut), r.reasons(subscriptionSays = true))
         assertEquals(listOf(NotReady.ClaudeSignedOut, NotReady.CodexSignedOut), r.reasons(subscriptionSays = false))
@@ -87,15 +87,15 @@ class AgentReadyTest {
         assertFalse(alone.choice)
         assertTrue(alone.any)
         assertTrue(alone.reasons(subscriptionSays = false).isEmpty())
-        assertEquals(AgentKind.CLAUDE, alone.on(AgentKind.CODEX))
+        assertEquals(EngineKind.CLAUDE, alone.on(EngineKind.CODEX))
         // Codex alone: on Codex; signed out, it says so and nothing can start.
-        val codexAlone = of(claude = ClaudeState(false, null), codex = codex(signedIn = false))
+        val codexAlone = of(claude = ClaudeFacts(false, null), codex = codex(signedIn = false))
         assertFalse(codexAlone.choice)
         assertFalse(codexAlone.any)
-        assertEquals(AgentKind.CODEX, codexAlone.on(AgentKind.CLAUDE))
+        assertEquals(EngineKind.CODEX, codexAlone.on(EngineKind.CLAUDE))
         assertEquals(listOf(NotReady.CodexSignedOut), codexAlone.reasons(subscriptionSays = false))
         // Neither installed: that Claude Code isn't.
-        val none = of(claude = ClaudeState(false, null), codex = null)
+        val none = of(claude = ClaudeFacts(false, null), codex = null)
         assertFalse(none.any)
         assertEquals(listOf(NotReady.ClaudeMissing), none.reasons(subscriptionSays = false))
     }
@@ -112,7 +112,7 @@ class AgentReadyTest {
             override val locale: java.util.Locale = java.util.Locale.ROOT
             override fun timePattern(withDay: Boolean) = "HH:mm"
         }
-        val r = of(account = Account(state = Account.LOGGED_OUT), codex = codex(signedIn = false))
+        val r = of(account = Identity(condition = Identity.SIGNED_OUT), codex = codex(signedIn = false))
         assertEquals("Claude Code is signed out on k1", r.words(words, NotReady.ClaudeSignedOut, "k1"))
         assertEquals("Codex is signed out on k1", r.words(words, NotReady.CodexSignedOut, "k1"))
         assertEquals("Codex can't be used on k1 yet", AgentReady(null, NotReady.CodexProblem).words(words, NotReady.CodexProblem, "k1"))

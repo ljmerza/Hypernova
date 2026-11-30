@@ -14,20 +14,20 @@ class ServersTest {
         override fun put(key: String, value: String?) { if (value == null) map.remove(key) else map[key] = value }
     }
 
-    private class Old(var p: Pairing?) : LegacyPairing {
+    private class Old(var p: Enrolment?) : LegacyPairing {
         override fun load() = p
-        override fun save(p: Pairing) { this.p = p }
+        override fun save(p: Enrolment) { this.p = p }
         override fun clear() { p = null }
     }
 
-    private val z2 = Pairing(
-        baseUrl = "http://10.0.2.2:47321", token = "tok-z2", macName = "z2", macId = "m-z2", deviceId = "d1",
-        fingerprint = "a".repeat(64), lanAddresses = listOf("192.168.1.20", "10.0.0.5"), lanPort = 47323,
+    private val z2 = Enrolment(
+        address = "http://10.0.2.2:47321", secret = "tok-z2", computerName = "z2", computerId = "m-z2", phoneId = "d1",
+        certHash = "a".repeat(64), localnetAddresses = listOf("192.168.1.20", "10.0.0.5"), localnetPort = 47323,
     )
-    private val mini = Pairing(baseUrl = "https://mini.example.com:47321", token = "tok-mini", macName = "mini", macId = "m-mini", deviceId = "d2")
+    private val mini = Enrolment(address = "https://mini.example.com:47321", secret = "tok-mini", computerName = "mini", computerId = "m-mini", phoneId = "d2")
 
-    private fun session(id: String, state: SessionState, phase: Phase = Phase.of(state)) =
-        Session(hex = id.take(2), id = id, name = id, project = "p", state = state, model = "opus", mode = "default", activity = "", updatedAt = 0L, phase = phase)
+    private fun session(id: String, state: ChatState, phase: ChatStage = ChatStage.from(state)) =
+        Chat(tag = id.take(2), ref = id, name = id, workspace = "p", condition = state, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = 0L, stage = phase)
 
     // ─── Migration and persistence ─────────────────────────────────────────
 
@@ -84,7 +84,7 @@ class ServersTest {
         val raw = """[{"id":"a","baseUrl":"https://a","token":"t"},{"id":"","baseUrl":"https://b","token":"t"},{"id":"c","baseUrl":"https://c"},{"id":"a","baseUrl":"https://dup","token":"t"}]"""
         val list = Servers.decode(raw)
         assertEquals(listOf("a"), list.map { it.id })
-        assertEquals("Mac", list[0].pairing.macName)
+        assertEquals("Mac", list[0].pairing.computerName)
     }
 
     @Test fun aListKeptByABuildWithTailscaleStillReadsWithItsTailnetFieldsLeftOut() {
@@ -109,57 +109,57 @@ class ServersTest {
 
     @Test fun pairingTheSameComputerAgainTakesItsPlace() {
         val start = listOf(Server(Servers.LEGACY_ID, z2), Server("m", mini))
-        val again = z2.copy(token = "tok-new", deviceId = "d9")
+        val again = z2.copy(secret = "tok-new", phoneId = "d9")
         val (list, id) = Servers.withPairing(start, again) { error("no new id") }
         assertEquals(Servers.LEGACY_ID, id)
-        assertEquals("tok-new", list[0].pairing.token)
+        assertEquals("tok-new", list[0].pairing.secret)
         assertEquals(2, list.size)
     }
 
     /** The same id and name, but it never showed this certificate: a link can point anywhere, and an answer can say anything. */
-    private val impostor = z2.copy(baseUrl = "https://192.168.1.66:47323", token = "tok-evil", fingerprint = "f".repeat(64), pinnedAt = "https://192.168.1.66:47323")
+    private val impostor = z2.copy(address = "https://192.168.1.66:47323", secret = "tok-evil", certHash = "f".repeat(64), pinnedAt = "https://192.168.1.66:47323")
 
     @Test fun anAnswerClaimingToBeAPairedServerIsAddedBesideIt() {
         val start = listOf(Server(Servers.LEGACY_ID, z2), Server("m", mini))
         val (list, id) = Servers.withPairing(start, impostor) { "new1" }
         assertEquals("new1", id)
         assertEquals(start, list.take(2))
-        assertEquals("tok-evil", list[2].pairing.token)
+        assertEquals("tok-evil", list[2].pairing.secret)
         // By name alone, too (an answer with no id).
-        val named = impostor.copy(macId = null, macName = "Z2")
+        val named = impostor.copy(computerId = null, computerName = "Z2")
         assertEquals(start, Servers.withPairing(start, named) { "new1" }.first.take(2))
         // No fingerprint at all, on a link that left it out.
-        val bare = impostor.copy(fingerprint = null, pinnedAt = null)
+        val bare = impostor.copy(certHash = null, pinnedAt = null)
         assertEquals(start, Servers.withPairing(start, bare) { "new1" }.first.take(2))
     }
 
     @Test fun theRealCertificatePinnedOrTheVeryAddressTakesThePlace() {
         val start = listOf(Server(Servers.LEGACY_ID, z2))
         // At a new address, its own certificate pinned: the DHCP lease moved.
-        val moved = z2.copy(baseUrl = "https://192.168.1.77:47323", token = "tok-new", pinnedAt = "https://192.168.1.77:47323")
+        val moved = z2.copy(address = "https://192.168.1.77:47323", secret = "tok-new", pinnedAt = "https://192.168.1.77:47323")
         val (list, id) = Servers.withPairing(start, moved) { error("no new id") }
         assertEquals(Servers.LEGACY_ID, id)
-        assertEquals("https://192.168.1.77:47323", list.single().pairing.baseUrl)
+        assertEquals("https://192.168.1.77:47323", list.single().pairing.address)
         assertEquals("never kept", null, list.single().pairing.pinnedAt)
         // The fingerprint alone proves nothing: a link can carry z2's, and be answered elsewhere, unpinned.
-        val copied = z2.copy(baseUrl = "https://evil.example:47323", token = "tok-evil", pinnedAt = null)
+        val copied = z2.copy(address = "https://evil.example:47323", secret = "tok-evil", pinnedAt = null)
         assertEquals(2, Servers.withPairing(start, copied) { "new1" }.first.size)
         // A server paired before it had a certificate to check: nothing to prove it by.
         val old = listOf(Server("o", mini))
-        val claim = mini.copy(baseUrl = "https://192.168.1.66:47323", token = "tok-evil", fingerprint = "f".repeat(64), pinnedAt = "https://192.168.1.66:47323")
+        val claim = mini.copy(address = "https://192.168.1.66:47323", secret = "tok-evil", certHash = "f".repeat(64), pinnedAt = "https://192.168.1.66:47323")
         assertEquals(2, Servers.withPairing(old, claim) { "new1" }.first.size)
     }
 
     @Test fun anAddedServerNeverTakesAnothersBaseUrl() {
         val start = listOf(Server("m", mini))
         // `u` says mini's address, and another listener answered: mini's requests must not go by this one's route.
-        val p = impostor.copy(macId = "m-other", macName = "other", baseUrl = mini.baseUrl)
+        val p = impostor.copy(computerId = "m-other", computerName = "other", address = mini.address)
         val (list, _) = Servers.withPairing(start, p) { "new1" }
-        assertEquals("https://192.168.1.66:47323", list[1].pairing.baseUrl)
-        assertEquals(mini.baseUrl, list[0].pairing.baseUrl)
+        assertEquals("https://192.168.1.66:47323", list[1].pairing.address)
+        assertEquals(mini.address, list[0].pairing.address)
         // Its own `u`, free: kept.
-        val own = impostor.copy(macId = "m-other", macName = "other", baseUrl = "https://192.168.1.48:47323")
-        assertEquals("https://192.168.1.48:47323", Servers.withPairing(start, own) { "new1" }.first[1].pairing.baseUrl)
+        val own = impostor.copy(computerId = "m-other", computerName = "other", address = "https://192.168.1.48:47323")
+        assertEquals("https://192.168.1.48:47323", Servers.withPairing(start, own) { "new1" }.first[1].pairing.address)
     }
 
     @Test fun aNewIdNeverClashes() {
@@ -171,12 +171,12 @@ class ServersTest {
     }
 
     @Test fun theSameComputerByIdOrByName() {
-        assertTrue(Servers.sameComputer(z2, z2.copy(macName = "renamed")))
-        assertFalse("another Mac id", Servers.sameComputer(z2, z2.copy(macId = "m-other")))
+        assertTrue(Servers.sameComputer(z2, z2.copy(computerName = "renamed")))
+        assertFalse("another Mac id", Servers.sameComputer(z2, z2.copy(computerId = "m-other")))
         // Without ids (an older daemon): the name.
-        val a = mini.copy(macId = null)
-        assertTrue(Servers.sameComputer(a, a.copy(macName = "MINI")))
-        assertFalse(Servers.sameComputer(a, a.copy(macName = "studio")))
+        val a = mini.copy(computerId = null)
+        assertTrue(Servers.sameComputer(a, a.copy(computerName = "MINI")))
+        assertFalse(Servers.sameComputer(a, a.copy(computerName = "studio")))
     }
 
     @Test fun forgettingTheActiveOneShowsTheNext() {
@@ -187,13 +187,13 @@ class ServersTest {
     }
 
     @Test fun theActiveOneComesFirst() {
-        val list = listOf(Server("a", z2), Server("b", mini), Server("c", mini.copy(macId = "c")))
+        val list = listOf(Server("a", z2), Server("b", mini), Server("c", mini.copy(computerId = "c")))
         assertEquals(listOf("b", "a", "c"), Servers.activeFirst(list, "b").map { it.id })
         assertEquals(listOf("a", "b", "c"), Servers.activeFirst(list, null).map { it.id })
     }
 
     @Test fun holdingTheKeyStepsDownThePairedOrderAndWrapsToTheFirst() {
-        val list = listOf(Server("a", z2), Server("b", mini), Server("c", mini.copy(macId = "c")))
+        val list = listOf(Server("a", z2), Server("b", mini), Server("c", mini.copy(computerId = "c")))
         assertEquals("b", Servers.nextAfter(list, "a", all = false))
         assertEquals("c", Servers.nextAfter(list, "b", all = false))
         assertEquals("a", Servers.nextAfter(list, "c", all = false))
@@ -233,20 +233,20 @@ class ServersTest {
 
     @Test fun needsYouCountsLiveSessionsWaitingOnTheOwner() {
         val list = listOf(
-            session("s1", SessionState.NeedsYou),
-            session("s2", SessionState.NeedsYou),
-            session("s3", SessionState.Working),
-            session("s4", SessionState.NeedsYou, Phase.Ended),
+            session("s1", ChatState.YourTurn),
+            session("s2", ChatState.YourTurn),
+            session("s3", ChatState.Busy),
+            session("s4", ChatState.YourTurn, ChatStage.Over),
         )
         assertEquals(2, Servers.needsYou(list))
     }
 
     @Test fun theChipCountsOnlyTheOtherServersThatAreLinked() {
         val statuses = listOf(
-            ServerStatus("a", "z2", LinkState.Connected, needsYou = 3, active = true),
-            ServerStatus("b", "mini", LinkState.Connected, needsYou = 1, active = false),
-            ServerStatus("c", "studio", LinkState.Reconnecting, needsYou = 2, active = false),
-            ServerStatus("d", "old", LinkState.Offline, needsYou = 5, active = false),
+            ServerStatus("a", "z2", ReachState.Open, needsYou = 3, active = true),
+            ServerStatus("b", "mini", ReachState.Open, needsYou = 1, active = false),
+            ServerStatus("c", "studio", ReachState.Reopening, needsYou = 2, active = false),
+            ServerStatus("d", "old", ReachState.Cut, needsYou = 5, active = false),
         )
         assertEquals(3, Servers.elsewhere(statuses))
     }

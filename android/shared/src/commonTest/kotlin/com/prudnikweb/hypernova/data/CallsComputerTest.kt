@@ -66,7 +66,7 @@ class CallsComputerTest {
         val claude = JSONObject("""{"present":true,"release":"2.1","asJobs":true}""")
         rig.answer(JSONObject().put("claude", claude).toString())
         val got = rig.calls.setClaudeAgents(true).getOrThrow()
-        assertEquals(ClaudeState.parse(claude), got)
+        assertEquals(ClaudeFacts.read(claude), got)
         assertEquals(got, rig.state.claude)
         rig.answer("{}")
         assertNull(rig.calls.setLoginContinue(true).getOrThrow())
@@ -80,7 +80,7 @@ class CallsComputerTest {
         val codex = JSONObject("""{"present":true,"isOn":true,"linked":true}""")
         rig.answer(JSONObject().put("codex", codex).toString())
         val got = rig.calls.setCodexEnabled(true).getOrThrow()
-        assertEquals(CodexWire.state(codex), got)
+        assertEquals(CodexDecode.facts(codex), got)
         assertEquals(got, rig.state.codex)
         rig.answer("{}")
         assertNull(rig.calls.setCodexEnabled(false).getOrThrow())
@@ -99,7 +99,7 @@ class CallsComputerTest {
     fun switchPreviewReadsThePreview() = callsTest { rig ->
         val answer = """{"content":"ctx","turnCount":3,"length":120,"byteCap":98304}"""
         rig.answer(answer)
-        assertEquals(CodexWire.preview(JSONObject(answer)), rig.calls.switchPreview("s1", "codex", "recent").getOrThrow())
+        assertEquals(CodexDecode.dryRun(JSONObject(answer)), rig.calls.switchPreview("s1", "codex", "recent").getOrThrow())
     }
 
     @Test
@@ -127,14 +127,14 @@ class CallsComputerTest {
         rig.answer("""{"chat":${CallsData.session("s7", "Codex now", ""","engine":"codex"""")}}""")
         assertEquals("s7", rig.calls.switchAgent("s1", "codex", "go", null, "high", null).getOrThrow())
         callsAssertRequest(rig.take(), "POST", "/api/chats/s1/move-engine", """{"toward":"codex","content":"go","depth":"high"}""")
-        assertEquals("codex", rig.state.wire("s7")!!.agent)
+        assertEquals("codex", rig.state.wire("s7")!!.engine)
     }
 
     @Test
     fun switchAgentWithoutASessionFails() = callsTest { rig ->
         rig.answer("{}")
         val e = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null))
-        assertFalse(e is SwitchRefused)
+        assertFalse(e is MoveRefused)
         assertEquals("cx_err_switch", e.message)
     }
 
@@ -142,27 +142,27 @@ class CallsComputerTest {
     fun switchAgentRefusedWithACodeSaysWhereItPoints() = callsTest { rig ->
         rig.refuse(413, "window_overflow", "More than 96 KB") { put("byteCap", 98304); put("nowIn", "s3") }
         val e = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null))
-        assertTrue(e is SwitchRefused)
-        e as SwitchRefused
+        assertTrue(e is MoveRefused)
+        e as MoveRefused
         assertEquals("More than 96 KB", e.message)
-        assertEquals("window_overflow", e.code)
-        assertEquals("s3", e.to)
-        assertEquals(98304, e.maxBytes)
+        assertEquals("window_overflow", e.causeWord)
+        assertEquals("s3", e.toward)
+        assertEquals(98304, e.byteCap)
         rig.refuse(409, "moved_on", null)
-        val e2 = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null)) as SwitchRefused
+        val e2 = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null)) as MoveRefused
         assertEquals("cx_err_switch", e2.message)
-        assertNull(e2.to)
-        assertNull(e2.maxBytes)
+        assertNull(e2.toward)
+        assertNull(e2.byteCap)
     }
 
     @Test
     fun switchAgentRefusedWithoutACodeIsTheUsualFailure() = callsTest { rig ->
         rig.refuse(500, null, "Broke")
         val e = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null))
-        assertFalse(e is SwitchRefused)
+        assertFalse(e is MoveRefused)
         assertEquals("Broke", e.message)
         rig.refuse(401, "not_signed", null)
-        assertFalse(callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null)) is SwitchRefused)
+        assertFalse(callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null)) is MoveRefused)
         assertEquals(1, rig.unpaired)
     }
 
@@ -172,7 +172,7 @@ class CallsComputerTest {
     fun checkAccountAppliesTheAccount() = callsTest { rig ->
         rig.answer("""{"identity":{"condition":"capped","cap":{"bucket":"short_window"}}}""")
         rig.calls.checkAccount().getOrThrow()
-        assertEquals("capped", rig.state.account.state)
+        assertEquals("capped", rig.state.account.condition)
     }
 
     @Test
@@ -180,7 +180,7 @@ class CallsComputerTest {
         rig.answer("""{"identity":{"condition":"signed_out","signinFlow":{"condition":"queued_up","place":"handset","link":"https://login.test/x"}}}""")
         rig.calls.signIn(onMac = false, console = true, again = true).getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/identity/signin", """{"place":"handset","signinWay":"console","anew":true}""")
-        assertEquals("queued_up", rig.state.account.login?.state)
+        assertEquals("queued_up", rig.state.account.signinFlow?.condition)
     }
 
     @Test
@@ -190,7 +190,7 @@ class CallsComputerTest {
         rig.calls.signIn(onMac = true).getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/identity/signin")
         callsAssertRequest(rig.take(), "POST", "/api/identity/verify", "{}")
-        assertEquals("max", rig.state.account.plan)
+        assertEquals("max", rig.state.account.tier)
     }
 
     @Test
@@ -204,10 +204,10 @@ class CallsComputerTest {
     @Test
     fun cancelSignInClearsTheLoginHere() = callsTest { rig ->
         rig.state.accountFrom(JSONObject("""{"identity":{"condition":"signed_out","signinFlow":{"condition":"queued_up"}}}"""))
-        assertTrue(rig.state.account.login != null)
+        assertTrue(rig.state.account.signinFlow != null)
         rig.answer("{}")
         rig.calls.cancelSignIn().getOrThrow()
-        assertNull(rig.state.account.login)
+        assertNull(rig.state.account.signinFlow)
     }
 
     // ── agents' settings: the setting rule ──
@@ -304,7 +304,7 @@ class CallsComputerTest {
         rig.goAway()
         val e = callsFailure(rig.calls.undoAgentSetting("claude", "h"))
         assertFalse(e is AgentSettingRefused)
-        assertTrue(e is HubException)
+        assertTrue(e is StationException)
         assertTrue(e.message, e.message in setOf("problem_not_running", "problem_unreachable"))
     }
 
@@ -351,11 +351,11 @@ class CallsComputerTest {
     fun forgetFailsWithTheClassifiedFailureAndNeverUnpairs() = callsTest { rig ->
         rig.refuse(401, "not_signed", "Who?")
         val e = callsFailure(rig.calls.forget())
-        assertTrue(e is ApiException)
-        assertEquals(401, (e as ApiException).status)
+        assertTrue(e is CallerException)
+        assertEquals(401, (e as CallerException).httpCode)
         assertEquals(0, rig.unpaired)
         rig.goAway()
         val e2 = callsFailure(rig.calls.forget())
-        assertTrue((e2 as ApiException).problem in setOf(Problem.NotRunning, Problem.Unreachable))
+        assertTrue((e2 as CallerException).issue in setOf(Issue.Stopped, Issue.NoRoute))
     }
 }

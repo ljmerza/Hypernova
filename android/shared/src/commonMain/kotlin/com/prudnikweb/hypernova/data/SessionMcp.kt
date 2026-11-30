@@ -19,20 +19,20 @@ data class SessionMcpReply(val state: String, val servers: List<SessionMcpServer
         const val LOCAL = "local"
 
         fun wire(o: JSONObject) = SessionMcpReply(
-            state = o.str("condition") ?: AgentSettingsFile.UNREADABLE,
-            servers = o.arr("connectors").mapObjects { s ->
-                val name = s.str("handle") ?: return@mapObjects null
-                SessionMcpServer(name, s.str("reach") ?: "project", s.str("connectVia"), s.str("launcher"), s.str("hostname"), s.str("startPoint"))
+            state = o.text("condition") ?: AgentSettingsFile.UNREADABLE,
+            servers = o.list("connectors").eachChild { s ->
+                val name = s.text("handle") ?: return@eachChild null
+                SessionMcpServer(name, s.text("reach") ?: "project", s.text("connectVia"), s.text("launcher"), s.text("hostname"), s.text("startPoint"))
             },
-            forAllProjects = o.int("everyWorkspace") ?: 0,
-            hidden = o.int("notShown") ?: 0,
-            foldersNotRead = o.int("foldersNotRead") ?: 0,
+            forAllProjects = o.wholeNumber("everyWorkspace") ?: 0,
+            hidden = o.wholeNumber("notShown") ?: 0,
+            foldersNotRead = o.wholeNumber("foldersNotRead") ?: 0,
         )
     }
 }
 
 /** The server has no `GET /api/chats/{id}/tool-servers`: it's older than this app. */
-class SessionMcpTooOld(message: String) : HubException(message)
+class SessionMcpTooOld(message: String) : StationException(message)
 
 /**
  * One server as this session has it (docs/PROTOCOL.md, "A session's MCP connections"). [actions] are the [SessionMcp] words the server offers
@@ -59,22 +59,22 @@ data class SessionMcpRow(
 ) {
     companion object {
         fun wire(o: JSONObject): SessionMcpRow? {
-            val name = o.str("handle") ?: return null
+            val name = o.text("handle") ?: return null
             return SessionMcpRow(
                 name = name,
-                status = o.str("standing") ?: Mcp.FAILED,
-                source = o.str("comesFrom") ?: "unknown",
-                toolCount = o.int("toolCount"),
-                tools = o.arr("functions").mapObjects(SessionMcp::tool),
-                error = o.str("trouble"),
-                serverMessage = o.str("serverMessage"),
-                cut = o.bool("trimmed"),
-                offForNew = o.bool("offForNew"),
-                transport = o.str("connectVia"),
-                command = o.str("launcher"),
-                host = o.str("hostname"),
-                actions = McpWire.strings(o.arr("actions")),
-                signIn = o.bool("signIn"),
+                status = o.text("standing") ?: Mcp.FAILED,
+                source = o.text("comesFrom") ?: "unknown",
+                toolCount = o.wholeNumber("toolCount"),
+                tools = o.list("functions").eachChild(SessionMcp::tool),
+                error = o.text("trouble"),
+                serverMessage = o.text("serverMessage"),
+                cut = o.flag("trimmed"),
+                offForNew = o.flag("offForNew"),
+                transport = o.text("connectVia"),
+                command = o.text("launcher"),
+                host = o.text("hostname"),
+                actions = McpWire.strings(o.list("actions")),
+                signIn = o.flag("signIn"),
             )
         }
     }
@@ -88,13 +88,13 @@ data class SessionMcpRow(
 data class SessionMcpLive(val agent: String, val kind: String, val live: Boolean, val folder: String, val servers: List<SessionMcpRow>, val unreadCode: String?, val unreadWords: String?) {
     companion object {
         fun wire(o: JSONObject) = SessionMcpLive(
-            agent = o.str("engine") ?: AgentSettingsReply.CLAUDE,
-            kind = o.str("category") ?: SessionMcp.WATCHED,
-            live = o.bool("fromRunning"),
-            folder = o.str("directory") ?: Mcp.HOME,
-            servers = o.arr("connections").mapObjects(SessionMcpRow::wire),
-            unreadCode = o.obj("missedNote")?.str("cause"),
-            unreadWords = o.obj("missedNote")?.str("phrase"),
+            agent = o.text("engine") ?: AgentSettingsReply.CLAUDE,
+            kind = o.text("category") ?: SessionMcp.WATCHED,
+            live = o.flag("fromRunning"),
+            folder = o.text("directory") ?: Mcp.HOME,
+            servers = o.list("connections").eachChild(SessionMcpRow::wire),
+            unreadCode = o.child("missedNote")?.text("cause"),
+            unreadWords = o.child("missedNote")?.text("phrase"),
         )
     }
 }
@@ -104,8 +104,8 @@ data class SessionMcpLive(val agent: String, val kind: String, val live: Boolean
 data class SessionMcpActed(val action: String, val name: String, val outcome: String, val said: String?, val server: SessionMcpRow?, val reply: SessionMcpLive) {
     companion object {
         fun wire(o: JSONObject): SessionMcpActed {
-            val reply = o.obj("response")?.let(SessionMcpLive::wire) ?: SessionMcpLive.wire(JSONObject())
-            return SessionMcpActed(o.str("intent").orEmpty(), o.str("handle").orEmpty(), o.str("ending") ?: SessionMcp.FAILED, o.str("spokenText"), o.obj("connector")?.let(SessionMcpRow::wire), reply)
+            val reply = o.child("response")?.let(SessionMcpLive::wire) ?: SessionMcpLive.wire(JSONObject())
+            return SessionMcpActed(o.text("intent").orEmpty(), o.text("handle").orEmpty(), o.text("ending") ?: SessionMcp.FAILED, o.text("spokenText"), o.child("connector")?.let(SessionMcpRow::wire), reply)
         }
     }
 }
@@ -129,16 +129,16 @@ object SessionMcp {
     const val NEW_SESSIONS = "new_chats"
 
     internal fun tool(t: JSONObject): McpLiveTool? {
-        val n = t.str("handle") ?: return null
-        return McpLiveTool(n, t.bool("sideEffectFree"), t.bool("destructive"), t.bool("openWorld"))
+        val n = t.text("handle") ?: return null
+        return McpLiveTool(n, t.flag("sideEffectFree"), t.flag("destructive"), t.flag("openWorld"))
     }
 }
 
-suspend fun Hub.sessionMcpLive(id: String, fresh: Boolean = false): Result<SessionMcpLive> =
+suspend fun Station.sessionMcpLive(id: String, fresh: Boolean = false): Result<SessionMcpLive> =
     agentExt("GET", "/api/chats/$id/tool-servers/connected" + McpWire.query("recheck" to if (fresh) "1" else null).takeIf { fresh }.orEmpty(), slow = true).map(SessionMcpLive::wire)
 
-suspend fun Hub.sessionMcpTools(id: String, name: String): Result<List<McpLiveTool>> =
-    agentExt("GET", "/api/chats/$id/tool-servers/connected/tool-list" + McpWire.query("handle" to name), slow = true).map { o -> o.arr("functions").mapObjects(SessionMcp::tool) }
+suspend fun Station.sessionMcpTools(id: String, name: String): Result<List<McpLiveTool>> =
+    agentExt("GET", "/api/chats/$id/tool-servers/connected/tool-list" + McpWire.query("handle" to name), slow = true).map { o -> o.list("functions").eachChild(SessionMcp::tool) }
 
-suspend fun Hub.sessionMcpAct(id: String, action: String, name: String): Result<SessionMcpActed> =
+suspend fun Station.sessionMcpAct(id: String, action: String, name: String): Result<SessionMcpActed> =
     agentExt("POST", "/api/chats/$id/tool-servers/connected", JSONObject().put("intent", action).put("handle", name), slow = true).map(SessionMcpActed::wire)

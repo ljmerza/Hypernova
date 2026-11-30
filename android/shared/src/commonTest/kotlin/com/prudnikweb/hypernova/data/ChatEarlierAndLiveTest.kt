@@ -15,7 +15,7 @@ class ChatEarlierAndLiveTest {
 
     @After fun close() = rig.close()
 
-    private fun keys(id: String = "s1") = chat.transcript(id).map { it.key }
+    private fun keys(id: String = "s1") = chat.transcript(id).map { it.rowId }
 
     private fun earlier(events: List<org.json.JSONObject>, id: String = "s1") {
         rig.history(id, events)
@@ -117,8 +117,8 @@ class ChatEarlierAndLiveTest {
         rig.live("s1", ChatSaid("b", 50, "new b"))
         rig.live("s1", ChatSaid("d", 60))
         val rows = chat.transcript("s1")
-        assertEquals(listOf("a", "b", "c", "d"), rows.map { it.key })
-        assertEquals("new b", (rows[1] as Item.Assistant).text)
+        assertEquals(listOf("a", "b", "c", "d"), rows.map { it.rowId })
+        assertEquals("new b", (rows[1] as Post.Reply).content)
     }
 
     @Test fun liveEventsKeepTheNewest400() {
@@ -141,7 +141,7 @@ class ChatEarlierAndLiveTest {
     }
 
     @Test fun withoutEventsIsTheSameListWhenNothingGoes() {
-        val list: List<WEvent> = listOf(WEvent.Assistant("a", 1, "x", false), WEvent.Assistant("b", 2, "y", false))
+        val list: List<PostRecord> = listOf(PostRecord.Reply("a", 1, "x", false), PostRecord.Reply("b", 2, "y", false))
         assertSame(list, withoutEvents(list, emptyList()))
         assertSame(list, withoutEvents(list, setOf("zz", "yy")))
         val out = withoutEvents(list, listOf("a"))

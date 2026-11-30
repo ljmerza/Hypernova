@@ -13,101 +13,101 @@ import com.prudnikweb.hypernova.data.files.ResumePoint
 import org.json.JSONArray
 import org.json.JSONObject
 
-class DeferredTooOld(message: String) : HubException(message)
+class DeferredTooOld(message: String) : StationException(message)
 
-enum class LinkState { Connecting, Connected, Reconnecting, Offline, Unpaired }
+enum class ReachState { Opening, Open, Reopening, Cut, Unenrolled }
 
 @Immutable
-data class Link(
-    val state: LinkState,
-    val problem: Problem? = null,
-    val retryAt: Long? = null,
-    val retrying: Boolean = false,
-    val tried: RouteReport? = null,
-    val failedOver: RouteKind? = null,
-    val offer: AppUpdate? = null,
+data class Reach(
+    val condition: ReachState,
+    val issue: Issue? = null,
+    val nextTryTime: Long? = null,
+    val tryingAgain: Boolean = false,
+    val attempts: LaneReport? = null,
+    val fellBackTo: LaneKind? = null,
+    val offer: AppOffer? = null,
 )
 
-sealed interface Answer {
-    data object Allow : Answer
-    data object Always : Answer
-    data class AlwaysAs(val scope: AlwaysScope, val rules: List<String>) : Answer
-    data object Session : Answer
-    data object Deny : Answer
-    data class Answers(val answers: Map<String, String>) : Answer
-    data object ApprovePlan : Answer
-    data object KeepPlanning : Answer
+sealed interface Ruling {
+    data object Grant : Ruling
+    data object Remember : Ruling
+    data class AlwaysAs(val scope: AlwaysScope, val rules: List<String>) : Ruling
+    data object ForChat : Ruling
+    data object Refuse : Ruling
+    data class Replies(val picks: Map<String, String>) : Ruling
+    data object GoAhead : Ruling
+    data object KeepDrafting : Ruling
 }
 
-data class NewSessionRequest(
-    val projectPath: String?,
-    val newProject: String?,
-    val prompt: String,
-    val providerId: String?,
-    val model: String?,
-    val permissionMode: String,
-    val files: List<Attachment> = emptyList(),
-    val agent: String = AgentKind.CLAUDE,
-    val effort: String? = null,
+data class ChatOrder(
+    val workspacePath: String?,
+    val createWorkspace: String?,
+    val firstWords: String,
+    val backendRef: String?,
+    val llm: String?,
+    val askMode: String,
+    val documents: List<Enclosure> = emptyList(),
+    val engine: String = EngineKind.CLAUDE,
+    val depth: String? = null,
 )
 
-interface Hub {
-    val mac: Mac
-    val link: Link
-    val usage: Usage
-    val sessions: List<Session>
-    val projects: List<Project>
-    val projectsRoot: String?
-    val providers: List<Provider>
+interface Station {
+    val computer: Computer
+    val reach: Reach
+    val allowance: Allowance
+    val chats: List<Chat>
+    val workspaces: List<Workspace>
+    val workspacesRoot: String?
+    val backends: List<BackendInfo>
 
-    fun session(id: String): Session?
+    fun chat(id: String): Chat?
     fun replacedBy(id: String): String? = null
-    fun transcript(id: String): List<Item>
+    fun posts(id: String): List<Post>
     fun chatTimes(id: String): ChatTimes = ChatTimes.Empty
-    fun loadingTranscript(id: String): Boolean = false
-    fun transcriptError(id: String): String? = null
-    fun reloadTranscript(id: String) {}
-    fun hasEarlier(id: String): Boolean = false
-    fun loadingEarlier(id: String): Boolean = false
-    fun loadEarlier(id: String) {}
-    fun sending(id: String): Boolean = false
-    fun consumeReveal(s: Session): Boolean
-    fun opened(id: String) {}
-    fun agents(sessionId: String): AgentBoard = AgentBoard.Empty
-    suspend fun agentEvents(sessionId: String, agentId: String): Result<List<WEvent>> = unsupported()
-    fun agentTranscript(sessionId: String, agentId: String, events: List<WEvent>): List<Item> {
-        val board = agents(sessionId)
-        return Items.build(
+    fun fetchingPosts(id: String): Boolean = false
+    fun postsTrouble(id: String): String? = null
+    fun refetchPosts(id: String) {}
+    fun hasOlder(id: String): Boolean = false
+    fun fetchingOlder(id: String): Boolean = false
+    fun fetchOlder(id: String) {}
+    fun delivering(id: String): Boolean = false
+    fun takeReveal(s: Chat): Boolean
+    fun viewed(id: String) {}
+    fun workers(sessionId: String): WorkerBoard = WorkerBoard.Nothing
+    suspend fun workerPosts(sessionId: String, agentId: String): Result<List<PostRecord>> = unsupported()
+    fun workerTranscript(sessionId: String, agentId: String, events: List<PostRecord>): List<Post> {
+        val board = workers(sessionId)
+        return Posts.assemble(
             events = events,
             approvals = emptyMap(),
             resolved = emptyMap(),
             answered = emptyMap(),
             sessionId = sessionId,
-            cwd = session(sessionId)?.cwd,
+            cwd = chat(sessionId)?.workFolder,
             now = System.currentTimeMillis(),
-            active = board.agents[agentId]?.running == true,
+            active = board.workers[agentId]?.inFlight == true,
             board = board,
             orphans = false,
         )
     }
-    suspend fun send(sessionId: String, text: String, files: List<Attachment> = emptyList(), replace: Boolean = false): Result<String>
-    fun waiting(sessionId: String): List<Item.User> = emptyList()
-    fun waitingCount(sessionId: String): Int = 0
-    fun orphanedPrompts(): List<Item.User> = emptyList()
-    fun editWaiting(waitingId: String, text: String): Boolean = false
-    fun removeWaiting(waitingId: String) {}
-    suspend fun startFromWaiting(waitingId: String): Result<String> = unsupported()
+    suspend fun deliver(sessionId: String, text: String, files: List<Enclosure> = emptyList(), replace: Boolean = false): Result<String>
+    fun pending(sessionId: String): List<Post.Mine> = emptyList()
+    fun pendingCount(sessionId: String): Int = 0
+    fun strayPrompts(): List<Post.Mine> = emptyList()
+    fun editPending(waitingId: String, text: String): Boolean = false
+    fun removePending(waitingId: String) {}
+    suspend fun startFromPending(waitingId: String): Result<String> = unsupported()
     suspend fun editHeld(sessionId: String, heldId: String, text: String): Result<Unit> = unsupported()
     fun heldCount(sessionId: String): Int = 0
     suspend fun removeHeld(sessionId: String, heldId: String): Result<Unit> = unsupported()
-    suspend fun openWaitingEdit(sessionId: String, item: Item.User): Result<WaitingEdit> =
+    suspend fun openWaitingEdit(sessionId: String, item: Post.Mine): Result<WaitingEdit> =
         Result.success(
             WaitingEdit(
                 sessionId,
-                item.text,
-                waitingId = item.waitingId,
+                item.content,
+                waitingId = item.pendingId,
                 heldId = item.heldId,
-                emptyOk = item.waiting && item.files.isNotEmpty(),
+                emptyOk = item.pending && item.documents.isNotEmpty(),
             ),
         )
     suspend fun saveWaitingEdit(edit: WaitingEdit, text: String): Result<Unit> {
@@ -115,44 +115,44 @@ interface Hub {
         val heldId = edit.heldId
         return when {
             waitingId != null ->
-                if (editWaiting(waitingId, text)) Result.success(Unit) else Result.failure(HubException(""))
+                if (editPending(waitingId, text)) Result.success(Unit) else Result.failure(StationException(""))
             heldId != null -> editHeld(edit.sessionId, heldId, text.trim())
             else -> unsupported()
         }
     }
     fun cancelWaitingEdit(edit: WaitingEdit) {}
-    suspend fun removeWaitingMessage(sessionId: String, item: Item.User): Result<Unit> {
-        val waitingId = item.waitingId
+    suspend fun removeWaitingMessage(sessionId: String, item: Post.Mine): Result<Unit> {
+        val waitingId = item.pendingId
         val heldId = item.heldId
         return when {
             waitingId != null -> {
-                removeWaiting(waitingId)
+                removePending(waitingId)
                 Result.success(Unit)
             }
             heldId != null -> removeHeld(sessionId, heldId)
             else -> unsupported()
         }
     }
-    suspend fun upload(file: Upload): Result<Attachment>
-    suspend fun sendClientLog(file: Upload): Result<ClientLogSaved> = Result.failure(ClientLogTooOld())
-    suspend fun commands(cwd: String?): Result<List<SlashCommand>> = Result.success(emptyList())
+    suspend fun transfer(file: Transfer): Result<Enclosure>
+    suspend fun sendClientLog(file: Transfer): Result<ClientLogSaved> = Result.failure(ClientLogTooOld())
+    suspend fun shortcuts(cwd: String?): Result<List<Shortcut>> = Result.success(emptyList())
     suspend fun askAside(sessionId: String, question: String): Result<Aside> = unsupported()
     suspend fun aside(sessionId: String): Result<Aside?> = Result.success(null)
     suspend fun permissionRules(sessionId: String): Result<PermissionRules> = unsupported()
-    suspend fun answerMenu(sessionId: String, menuId: String, choice: Int?, alt: Boolean = false): Result<Unit> = unsupported()
+    suspend fun pickInDialog(sessionId: String, menuId: String, choice: Int?, alt: Boolean = false): Result<Unit> = unsupported()
     suspend fun menuStep(sessionId: String, menuId: String, move: Int? = null, step: Int? = null): Result<Unit> = unsupported()
-    suspend fun setMode(sessionId: String, mode: String): Result<Boolean>
-    suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean = false, confirmSwitch: Boolean = false): Result<ModelSwitch> = unsupported()
+    suspend fun changeMode(sessionId: String, mode: String): Result<Boolean>
+    suspend fun changeLlm(sessionId: String, model: String?, confirmPaid: Boolean = false, confirmSwitch: Boolean = false): Result<LlmChange> = unsupported()
     suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean = false): Result<Boolean> = unsupported()
-    val notices: Flow<Notice> get() = emptyFlow()
-    val appUpdate: AppUpdate? get() = null
-    fun interrupt(sessionId: String)
-    suspend fun resume(sessionId: String): Result<String>
+    val alerts: Flow<Alert> get() = emptyFlow()
+    val appUpgrade: AppOffer? get() = null
+    fun halt(sessionId: String)
+    suspend fun carryOn(sessionId: String): Result<String>
     suspend fun reopen(sessionId: String): Result<String> = unsupported()
-    fun answer(sessionId: String, item: Item.Approval, answer: Answer)
-    fun approval(sessionId: String): WApproval? = null
-    suspend fun answerApproval(id: String, answer: Answer): Boolean = false
-    fun waitingAsks(sessionId: String): List<WApproval> = emptyList()
+    fun settle(sessionId: String, item: Post.Permit, answer: Ruling)
+    fun approval(sessionId: String): PermitRecord? = null
+    suspend fun answerApproval(id: String, answer: Ruling): Boolean = false
+    fun waitingAsks(sessionId: String): List<PermitRecord> = emptyList()
     suspend fun allowSeveral(sessionId: String, ids: List<String>): Result<Int> = unsupported()
     suspend fun renameSession(sessionId: String, name: String): Result<Unit> = unsupported()
     suspend fun stopSession(sessionId: String): Result<Unit> = unsupported()
@@ -160,26 +160,26 @@ interface Hub {
     suspend fun respawnSession(sessionId: String): Result<Unit> = unsupported()
     suspend fun restartSession(sessionId: String): Result<Unit> = unsupported()
     suspend fun respawnOutdated(sessionIds: List<String>): Result<List<JobRestart>> = unsupported()
-    suspend fun start(req: NewSessionRequest): Result<String>
-    suspend fun models(fresh: Boolean = false): Result<List<ModelList>> = Result.success(emptyList())
-    suspend fun files(path: String): Result<FolderPage>
+    suspend fun begin(req: ChatOrder): Result<String>
+    suspend fun llms(fresh: Boolean = false): Result<List<LlmList>> = Result.success(emptyList())
+    suspend fun documents(path: String): Result<FolderPage>
     suspend fun folders(path: String?, hidden: Boolean = false): Result<Folders> = unsupported()
-    suspend fun file(path: String): Result<OpenedFile>
-    suspend fun download(source: String, target: java.io.File, resume: ResumePoint?, onStart: (etag: String?) -> Unit, onProgress: (done: Long, total: Long) -> Unit): Result<FetchResult> = unsupported()
-    suspend fun preview(path: String? = null, port: Int? = null): Result<String>
-    suspend fun saveProvider(id: String?, input: ProviderInput): Result<ProviderSaved>
-    suspend fun deleteProvider(id: String): Result<Unit>
-    suspend fun checklist(): Result<String>
-    suspend fun terminal(sessionId: String): Result<TermTicket> = unsupported()
-    suspend fun openOnMac(sessionId: String): Result<Pair<String, Boolean>> = unsupported()
-    val account: Account get() = Account.Ok
-    suspend fun checkAccount(): Result<Unit> = Result.success(Unit)
-    suspend fun signIn(onMac: Boolean, console: Boolean = false, again: Boolean = false): Result<Unit> = unsupported()
-    suspend fun sendSignInCode(code: String): Result<Unit> = unsupported()
-    suspend fun cancelSignIn(): Result<Unit> = Result.success(Unit)
-    suspend fun switchProvider(sessionId: String, providerId: String): Result<String> = unsupported()
-    suspend fun autoContinue(sessionId: String, on: Boolean): Result<Unit> = unsupported()
-    suspend fun continueAfterLimit(sessionId: String): Result<String> = unsupported()
+    suspend fun document(path: String): Result<OpenedFile>
+    suspend fun fetch(source: String, target: java.io.File, resume: ResumePoint?, onStart: (etag: String?) -> Unit, onProgress: (done: Long, total: Long) -> Unit): Result<FetchResult> = unsupported()
+    suspend fun openPage(path: String? = null, port: Int? = null): Result<String>
+    suspend fun saveBackend(id: String?, input: BackendForm): Result<BackendStored>
+    suspend fun deleteBackend(id: String): Result<Unit>
+    suspend fun qaList(): Result<String>
+    suspend fun tty(sessionId: String): Result<TtyPass> = unsupported()
+    suspend fun openOnComputer(sessionId: String): Result<Pair<String, Boolean>> = unsupported()
+    val identity: Identity get() = Identity.Fine
+    suspend fun checkIdentity(): Result<Unit> = Result.success(Unit)
+    suspend fun logIn(onMac: Boolean, console: Boolean = false, again: Boolean = false): Result<Unit> = unsupported()
+    suspend fun sendLogInCode(code: String): Result<Unit> = unsupported()
+    suspend fun abandonLogIn(): Result<Unit> = Result.success(Unit)
+    suspend fun moveBackend(sessionId: String, providerId: String): Result<String> = unsupported()
+    suspend fun keepGoing(sessionId: String, on: Boolean): Result<Unit> = unsupported()
+    suspend fun goOnAfterCap(sessionId: String): Result<String> = unsupported()
     suspend fun activityReport(period: Period): Fetched = Fetched.TooOld
     fun deferredJson(sessionId: String): String = "[]"
     suspend fun loadDeferred(sessionId: String): Result<Unit> = unsupported()
@@ -198,52 +198,52 @@ interface Hub {
     suspend fun undoAgentSetting(agent: String, expected: String): Result<Unit> = unsupported()
     suspend fun agentExt(method: String, path: String, body: JSONObject? = null, slow: Boolean = false): Result<JSONObject> = unsupported()
     suspend fun sessionMcp(id: String): Result<SessionMcpReply> = unsupported()
-    suspend fun checkProvider(id: String): Result<Provider> = unsupported()
-    suspend fun checkNewProvider(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<ProviderCheck> = unsupported()
-    suspend fun setBrowseOutsideProjects(on: Boolean): Result<Unit> = unsupported()
+    suspend fun checkBackend(id: String): Result<BackendInfo> = unsupported()
+    suspend fun checkNewBackend(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<BackendTrial> = unsupported()
+    suspend fun allowBeyondWorkspaces(on: Boolean): Result<Unit> = unsupported()
     suspend fun setAutoUpdate(on: Boolean): Result<Unit> = unsupported()
     suspend fun setServerDebug(on: Boolean): Result<Unit> = unsupported()
-    val codex: CodexState? get() = null
-    val claude: ClaudeState? get() = null
-    suspend fun setClaudeAgents(on: Boolean): Result<ClaudeState?> = unsupported()
-    suspend fun setLoginContinue(on: Boolean): Result<ClaudeState?> = unsupported()
-    suspend fun setCodexEnabled(on: Boolean): Result<CodexState?> = unsupported()
-    suspend fun codexModels(fresh: Boolean = false): Result<List<CodexModel>> = Result.success(emptyList())
-    suspend fun setCodexModel(sessionId: String, model: String?, effort: String?): Result<ModelSwitch> = unsupported()
-    suspend fun switchPreview(sessionId: String, to: String, context: String): Result<SwitchPreview> = unsupported()
-    suspend fun switchAgent(sessionId: String, to: String, text: String, model: String?, effort: String?, mode: String?): Result<String> = unsupported()
+    val codex: CodexFacts? get() = null
+    val claude: ClaudeFacts? get() = null
+    suspend fun setClaudeAgents(on: Boolean): Result<ClaudeFacts?> = unsupported()
+    suspend fun setLoginContinue(on: Boolean): Result<ClaudeFacts?> = unsupported()
+    suspend fun switchCodex(on: Boolean): Result<CodexFacts?> = unsupported()
+    suspend fun codexLlms(fresh: Boolean = false): Result<List<CodexLlm>> = Result.success(emptyList())
+    suspend fun changeCodexLlm(sessionId: String, model: String?, effort: String?): Result<LlmChange> = unsupported()
+    suspend fun moveDryRun(sessionId: String, to: String, context: String): Result<MoveDryRun> = unsupported()
+    suspend fun moveEngine(sessionId: String, to: String, text: String, model: String?, effort: String?, mode: String?): Result<String> = unsupported()
     suspend fun blocked(sessionId: String): Result<List<BlockedCall>> = Result.success(emptyList())
     suspend fun retryBlocked(sessionId: String, id: String): Result<List<BlockedCall>> = unsupported()
     suspend fun dismissBlocked(sessionId: String, id: String): Result<List<BlockedCall>> = unsupported()
     suspend fun searchHistory(query: String): Result<TextHits?> = Result.success(null)
-    fun retry() {}
-    fun foreground(visible: Boolean) {}
-    fun close() {}
+    fun tryAgain() {}
+    fun inView(visible: Boolean) {}
+    fun shut() {}
 
     /** The interface's own answer for a call this hub doesn't offer: a failure with a new [UnsupportedOperationException]. */
     private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException())
 }
 
-open class HubException(message: String) : Exception(message)
+open class StationException(message: String) : Exception(message)
 
 data class WaitingEdit(val sessionId: String, val text: String, val waitingId: String? = null, val heldId: String? = null, val emptyOk: Boolean = false)
 
-class WaitingTooLate(message: String) : HubException(message)
+class WaitingTooLate(message: String) : StationException(message)
 
-class TerminalBusy(message: String, val pending: String) : HubException(message)
+class TtyBusy(message: String, val unsentText: String) : StationException(message)
 
-class AgentStarting : HubException("starting")
+class AgentStarting : StationException("starting")
 
-data class ModelSwitch(val model: String?, val nextTurn: Boolean)
+data class LlmChange(val llm: String?, val fromNextRound: Boolean)
 
-class PaidModel(message: String) : HubException(message)
+class PaidLlm(message: String) : StationException(message)
 
-class SwitchAsked(message: String, val title: String?, val warning: List<String>) : HubException(message) {
+class SwitchAsked(message: String, val title: String?, val warning: List<String>) : StationException(message) {
     companion object {
         /** A 409 `confirm_switch` as the question it asks; null for any other refusal. */
-        fun of(e: ApiException): SwitchAsked? {
-            if (e.status != 409 || e.code != CONFIRM_SWITCH) return null
-            val err = e.error
+        fun of(e: CallerException): SwitchAsked? {
+            if (e.httpCode != 409 || e.causeWord != CONFIRM_SWITCH) return null
+            val err = e.trouble
             val title = (err?.opt(KEY_TITLE) as? String)?.takeIf { it.isNotBlank() }
             val list = err?.opt(KEY_WARNING) as? JSONArray
             val warning = ArrayList<String>()
@@ -255,7 +255,7 @@ class SwitchAsked(message: String, val title: String?, val warning: List<String>
                     if (s.isNotEmpty()) warning.add(s)
                 }
             }
-            return SwitchAsked(e.serverMessage.orEmpty(), title, warning)
+            return SwitchAsked(e.sentence.orEmpty(), title, warning)
         }
 
         /** The refusal's cause, and its fields (wire context `Error`, protocol 2). */

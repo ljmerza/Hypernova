@@ -34,17 +34,17 @@ class StateUsageTest {
     )
 
     /** [u] as the screens get it: when the host's [UsageWindow.fiveHourReported] says the 5-hour window isn't reported, its [UsageWindow.weekAsDisk]. */
-    private fun shown(u: Usage, w: WUsage?, fiveHourHit: Boolean = false): Usage =
-        if (UsageWindow.fiveHourReported(w?.fiveHour, w?.sevenDay, fiveHourHit)) u else UsageWindow.weekAsDisk(u)
+    private fun shown(u: Allowance, w: AllowanceRecord?, fiveHourHit: Boolean = false): Allowance =
+        if (UsageWindow.fiveHourReported(w?.shortWindow, w?.weeklyWindow, fiveHourHit)) u else UsageWindow.weekAsDisk(u)
 
     /** Equal, the meters within float rounding. */
-    private fun assertUsage(expected: Usage, actual: Usage) {
-        assertEquals(expected.fiveHour, actual.fiveHour, 1e-6f)
-        assertEquals(expected.sevenDay, actual.sevenDay, 1e-6f)
-        assertEquals(expected, actual.copy(fiveHour = expected.fiveHour, sevenDay = expected.sevenDay))
+    private fun assertUsage(expected: Allowance, actual: Allowance) {
+        assertEquals(expected.shortWindow, actual.shortWindow, 1e-6f)
+        assertEquals(expected.weeklyWindow, actual.weeklyWindow, 1e-6f)
+        assertEquals(expected, actual.copy(shortWindow = expected.shortWindow, weeklyWindow = expected.weeklyWindow))
     }
 
-    private val okAccount = Wire.account(obj("condition" to "fine"))
+    private val okAccount = Decode.identity(obj("condition" to "fine"))
 
     @Test fun officialWindowsFillTheMeters() {
         val h = ready()
@@ -52,12 +52,12 @@ class StateUsageTest {
             "pace" to obj("shortWindow" to 1.5, "weeklyWindow" to 0.5),
             "perLlm" to org.json.JSONArray().put(obj("caption" to "Sonnet", "percentUsed" to 12, "refillTime" to BASE + 3 * hour)))
         h.usage(json)
-        val w = Wire.usage(json)!!
+        val w = Decode.allowance(json)!!
         val now = h.now()
-        val expected = Usage(
-            0.4f, 0.625f, BASE + hour, BASE + 2 * hour, limitedAt = null, weekLimitedAt = null, known = true, stale = false,
-            models = ModelWeeks.of(w.models, okAccount, now), rate = UsageRate(1.5f, 0.5f),
-            weekReported = UsageWindow.weekReported(w.sevenDay, now, false),
+        val expected = Allowance(
+            0.4f, 0.625f, BASE + hour, BASE + 2 * hour, cappedAt = null, weekCappedAt = null, heard = true, old = false,
+            perLlm = LlmWeeks.build(w.perLlm, okAccount, now), pace = AllowancePace(1.5f, 0.5f),
+            weekReported = UsageWindow.weekReported(w.weeklyWindow, now, false),
         )
         assertUsage(shown(expected, w), h.state.usage)
     }
@@ -65,19 +65,19 @@ class StateUsageTest {
     @Test fun metersAreKeptWithinZeroToOne() {
         val h = ready()
         h.usage(usage(win(150, BASE + hour), win(-3, BASE + hour)))
-        assertEquals(1f, h.state.usage.fiveHour, 0f)
-        assertEquals(0f, h.state.usage.sevenDay, 0f)
+        assertEquals(1f, h.state.usage.shortWindow, 0f)
+        assertEquals(0f, h.state.usage.weeklyWindow, 0f)
     }
 
     @Test fun onlyOfficialWindowsCount() {
         val h = ready()
         val json = usage(win(40, BASE + hour), win(50, BASE + hour), "outdated", "pace" to obj("shortWindow" to 1))
         h.usage(json)
-        val w = Wire.usage(json)!!
+        val w = Decode.allowance(json)!!
         val now = h.now()
-        val expected = Usage(
-            0f, 0f, now + fiveHours, now + week, known = false, stale = true,
-            models = ModelWeeks.of(w.models, okAccount, now), rate = null,
+        val expected = Allowance(
+            0f, 0f, now + fiveHours, now + week, heard = false, old = true,
+            perLlm = LlmWeeks.build(w.perLlm, okAccount, now), pace = null,
             // No official weekly window: the host is asked about none.
             weekReported = UsageWindow.weekReported(null, now, false),
         )
@@ -89,45 +89,45 @@ class StateUsageTest {
         val h = ready()
         h.usage(usage(win(80, BASE - 1), win(70, BASE)))
         val u = h.state.usage
-        assertEquals(0f, u.fiveHour, 0f)
-        assertEquals(0f, u.sevenDay, 0f)
-        assertEquals(h.now() + fiveHours, u.fiveHourResetAt)
-        assertEquals(h.now() + week, u.sevenDayResetAt)
-        assertFalse(u.known)
+        assertEquals(0f, u.shortWindow, 0f)
+        assertEquals(0f, u.weeklyWindow, 0f)
+        assertEquals(h.now() + fiveHours, u.shortRefillTime)
+        assertEquals(h.now() + week, u.weeklyRefillTime)
+        assertFalse(u.heard)
         // A reset of 0 is unknown, not passed.
         h.usage(usage(win(30, 0), null))
-        assertEquals(0.3f, h.state.usage.fiveHour, 1e-6f)
-        assertEquals(h.now() + fiveHours, h.state.usage.fiveHourResetAt)
-        assertTrue(h.state.usage.known)
+        assertEquals(0.3f, h.state.usage.shortWindow, 1e-6f)
+        assertEquals(h.now() + fiveHours, h.state.usage.shortRefillTime)
+        assertTrue(h.state.usage.heard)
     }
 
     @Test fun aFullWindowIsLimitedFromWhenTheServerSawIt() {
         val h = ready()
         h.usage(usage(win(100, BASE + hour), win(100, BASE + 2 * hour)))
-        assertEquals(BASE - 5, h.state.usage.limitedAt)
-        assertEquals(BASE - 5, h.state.usage.weekLimitedAt)
+        assertEquals(BASE - 5, h.state.usage.cappedAt)
+        assertEquals(BASE - 5, h.state.usage.weekCappedAt)
         // Kept while it stays full.
         h.advance(1000)
         h.usage(usage(win(99.95, BASE + hour), win(100, BASE + 2 * hour), "from_anthropic", "seenTime" to BASE + 999))
-        assertEquals(BASE - 5, h.state.usage.limitedAt)
-        assertEquals(BASE - 5, h.state.usage.weekLimitedAt)
+        assertEquals(BASE - 5, h.state.usage.cappedAt)
+        assertEquals(BASE - 5, h.state.usage.weekCappedAt)
         h.usage(usage(win(50, BASE + hour), win(50, BASE + 2 * hour)))
-        assertNull(h.state.usage.limitedAt)
-        assertNull(h.state.usage.weekLimitedAt)
+        assertNull(h.state.usage.cappedAt)
+        assertNull(h.state.usage.weekCappedAt)
         // No observedAt: now.
         h.usage(obj("shortWindow" to win(100, BASE + hour), "comesFrom" to "from_anthropic"))
-        assertEquals(h.now(), h.state.usage.limitedAt)
+        assertEquals(h.now(), h.state.usage.cappedAt)
     }
 
     @Test fun aFiveHourLimitHitFillsItsMeter() {
         val h = ready(limited("short_window", BASE + hour))
         h.usage(usage(win(20, BASE + 2 * hour), win(30, BASE + 3 * hour)))
         val u = h.state.usage
-        assertEquals(1f, u.fiveHour, 0f)
-        assertEquals(BASE + hour, u.fiveHourResetAt)
-        assertEquals("the account's since, with a hit", BASE - 100, u.limitedAt)
-        assertEquals(0.3f, u.sevenDay, 1e-6f)
-        assertTrue(u.known)
+        assertEquals(1f, u.shortWindow, 0f)
+        assertEquals(BASE + hour, u.shortRefillTime)
+        assertEquals("the account's since, with a hit", BASE - 100, u.cappedAt)
+        assertEquals(0.3f, u.weeklyWindow, 1e-6f)
+        assertTrue(u.heard)
     }
 
     @Test fun aWeeklyLimitHitFillsItsMeter() {
@@ -137,9 +137,9 @@ class StateUsageTest {
         val now = h.now()
         val reported = UsageWindow.fiveHourReported(null, null, false)
         // Known: no 5-hour window nor hit when reported; else by the week, which has its hit.
-        val worked = Usage(
-            0f, 1f, now + fiveHours, BASE + hour, limitedAt = null, weekLimitedAt = BASE - 100, known = !reported, stale = false,
-            models = ModelWeeks.of(emptyList(), Wire.account(account), now), rate = null, weekReported = UsageWindow.weekReported(null, now, true),
+        val worked = Allowance(
+            0f, 1f, now + fiveHours, BASE + hour, cappedAt = null, weekCappedAt = BASE - 100, heard = !reported, old = false,
+            perLlm = LlmWeeks.build(emptyList(), Decode.identity(account), now), pace = null, weekReported = UsageWindow.weekReported(null, now, true),
         )
         assertUsage(shown(worked, null), h.state.usage)
     }
@@ -147,7 +147,7 @@ class StateUsageTest {
     @Test fun aLimitOnCreditsIsNoHit() {
         val h = ready(limited("short_window", BASE + hour, usingCredits = true))
         h.usage(usage(win(20, BASE + 2 * hour), null))
-        assertEquals(0.2f, h.state.usage.fiveHour, 1e-6f)
+        assertEquals(0.2f, h.state.usage.shortWindow, 1e-6f)
     }
 
     @Test fun anExpiredLimitBecomesOk() {
@@ -156,18 +156,18 @@ class StateUsageTest {
             listOf(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE + 1000))),
             extra = arrayOf("identity" to limited("short_window", BASE + 1000)),
         ))
-        assertEquals(Account.LIMITED, h.state.account.state)
-        val blocked = Wire.session(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE + 1000))).blocked!!
-        val anthropic = Wire.provider(StateKit.anthropic())
+        assertEquals(Identity.CAPPED, h.state.account.condition)
+        val blocked = Decode.chat(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE + 1000))).heldUp!!
+        val anthropic = Decode.backend(StateKit.anthropic())
         assertEquals(
-            AccountWords.activity(h.platform.strings, blocked, Wire.account(limited("short_window", BASE + 1000)), anthropic.name, h.now(), p = anthropic),
-            h.state.session("s")!!.activity,
+            IdentityText.busyWith(h.platform.strings, blocked, Decode.identity(limited("short_window", BASE + 1000)), anthropic.name, h.now(), p = anthropic),
+            h.state.session("s")!!.busyWith,
         )
         val published = h.events.published
         h.advance(1_500)
-        assertEquals(Account(plan = "max", checkedAt = 11, loginExpiresAt = 22), h.state.account)
+        assertEquals(Identity(tier = "max", verifiedTime = 11, loginExpiresAt = 22), h.state.account)
         assertEquals("the list is rebuilt", published + 1, h.events.published)
-        assertEquals(line(h.word(Str.activity_waiting)), h.state.session("s")!!.activity)
+        assertEquals(line(h.word(Str.activity_waiting)), h.state.session("s")!!.busyWith)
     }
 
     @Test fun withoutAFiveHourWindowTheWeekStandsIn() {
@@ -175,19 +175,19 @@ class StateUsageTest {
         val now = h.now()
         val json = usage(null, win(62, BASE + 2 * hour))
         h.usage(json)
-        val w = Wire.usage(json)!!
-        val reported = UsageWindow.fiveHourReported(w.fiveHour, w.sevenDay, false)
+        val w = Decode.allowance(json)!!
+        val reported = UsageWindow.fiveHourReported(w.shortWindow, w.weeklyWindow, false)
         // Known: by the 5-hour window when reported (there is none), else by the week (an official one, not passed).
-        val worked = Usage(
-            0f, 0.62f, now + fiveHours, BASE + 2 * hour, limitedAt = null, weekLimitedAt = null, known = !reported, stale = false,
-            models = ModelWeeks.of(w.models, okAccount, now), rate = null, weekReported = UsageWindow.weekReported(w.sevenDay, now, false),
+        val worked = Allowance(
+            0f, 0.62f, now + fiveHours, BASE + 2 * hour, cappedAt = null, weekCappedAt = null, heard = !reported, old = false,
+            perLlm = LlmWeeks.build(w.perLlm, okAccount, now), pace = null, weekReported = UsageWindow.weekReported(w.weeklyWindow, now, false),
         )
         assertUsage(shown(worked, w), h.state.usage)
         // A full week: limited from when the server saw it.
         val fullJson = usage(null, win(100, BASE + 2 * hour))
         h.usage(fullJson)
-        val full = Wire.usage(fullJson)!!
-        val fullWorked = worked.copy(sevenDay = 1f, weekLimitedAt = BASE - 5, weekReported = UsageWindow.weekReported(full.sevenDay, now, false))
+        val full = Decode.allowance(fullJson)!!
+        val fullWorked = worked.copy(weeklyWindow = 1f, weekCappedAt = BASE - 5, weekReported = UsageWindow.weekReported(full.weeklyWindow, now, false))
         assertUsage(shown(fullWorked, full), h.state.usage)
     }
 
@@ -195,11 +195,11 @@ class StateUsageTest {
         val h = ready()
         h.usage(usage(win(50, BASE + 25_000), win(40, BASE + hour)))
         h.advance(25_499)
-        assertEquals(0.5f, h.state.usage.fiveHour, 1e-6f)
+        assertEquals(0.5f, h.state.usage.shortWindow, 1e-6f)
         h.advance(1)
-        assertEquals(0f, h.state.usage.fiveHour, 0f)
-        assertEquals(0.4f, h.state.usage.sevenDay, 1e-6f)
-        assertEquals(h.now() + fiveHours, h.state.usage.fiveHourResetAt)
+        assertEquals(0f, h.state.usage.shortWindow, 0f)
+        assertEquals(0.4f, h.state.usage.weeklyWindow, 1e-6f)
+        assertEquals(h.now() + fiveHours, h.state.usage.shortRefillTime)
     }
 
     @Test fun theTimerFollowsTheClockInStepsWhileTheDeviceSleeps() {
@@ -208,9 +208,9 @@ class StateUsageTest {
         // The device sleeps an hour: the clock moves on, the scheduler doesn't.
         h.slept = hour
         h.advance(9_999)
-        assertEquals(0.5f, h.state.usage.fiveHour, 1e-6f)
+        assertEquals(0.5f, h.state.usage.shortWindow, 1e-6f)
         h.advance(1)
-        assertEquals("caught up within one 10-second step", 0f, h.state.usage.fiveHour, 0f)
+        assertEquals("caught up within one 10-second step", 0f, h.state.usage.shortWindow, 0f)
     }
 
     @Test fun theTimerAlsoWatchesModelMetersAndTheLimit() {
@@ -219,7 +219,7 @@ class StateUsageTest {
         val before = h.state.usage
         h.advance(4_500)
         // Worked out again (a new now: the default resets moved).
-        assertTrue(h.state.usage.fiveHourResetAt > before.fiveHourResetAt)
+        assertTrue(h.state.usage.shortRefillTime > before.shortRefillTime)
     }
 
     @Test fun foregroundAndCloseAndTheTimer() {
@@ -227,8 +227,8 @@ class StateUsageTest {
         h.usage(usage(win(50, BASE + 25_000), null))
         h.state.close()
         h.advance(60_000)
-        assertEquals("closed: the timer stopped", 0.5f, h.state.usage.fiveHour, 1e-6f)
+        assertEquals("closed: the timer stopped", 0.5f, h.state.usage.shortWindow, 1e-6f)
         h.state.foreground()
-        assertEquals("foreground works it out at once", 0f, h.state.usage.fiveHour, 0f)
+        assertEquals("foreground works it out at once", 0f, h.state.usage.shortWindow, 0f)
     }
 }

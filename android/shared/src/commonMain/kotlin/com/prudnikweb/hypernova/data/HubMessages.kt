@@ -5,30 +5,30 @@ import org.json.JSONObject
 
 /** One live message from the server's WebSocket, read into a typed value (see SPEC.md, section 1). */
 sealed interface HubMessage {
-    data class Resync(val snapshot: Snapshot) : HubMessage
-    data class SessionChanged(val session: WSession) : HubMessage
+    data class Resync(val snapshot: Overview) : HubMessage
+    data class SessionChanged(val session: ChatRecord) : HubMessage
     data class SessionRemoved(val id: String, val replacedBy: String?) : HubMessage
     data class JobEnded(val died: JobDied) : HubMessage
-    data class EventArrived(val sessionId: String, val event: WEvent) : HubMessage
+    data class EventArrived(val sessionId: String, val event: PostRecord) : HubMessage
     data class EventWithdrawn(val sessionId: String, val id: String) : HubMessage
-    data class ApprovalAsked(val approval: WApproval) : HubMessage
+    data class ApprovalAsked(val approval: PermitRecord) : HubMessage
     data class ApprovalResolved(val id: String, val sessionId: String?, val decision: String, val by: String?) : HubMessage
-    data class UsageChanged(val usage: WUsage?) : HubMessage
-    data class AgentChanged(val agent: WAgent, val superseded: Boolean) : HubMessage
-    data class WorkflowChanged(val workflow: WWorkflow) : HubMessage
+    data class UsageChanged(val usage: AllowanceRecord?) : HubMessage
+    data class AgentChanged(val agent: WorkerRecord, val superseded: Boolean) : HubMessage
+    data class WorkflowChanged(val workflow: PipelineRecord) : HubMessage
     data class ShellChanged(val shell: WShell) : HubMessage
-    data class ProjectsChanged(val projects: List<Project>) : HubMessage
-    data class ProvidersChanged(val providers: List<Provider>) : HubMessage
-    data class AccountChanged(val account: Account) : HubMessage
-    data class BatteryChanged(val battery: MacBattery?) : HubMessage
+    data class ProjectsChanged(val projects: List<Workspace>) : HubMessage
+    data class ProvidersChanged(val providers: List<BackendInfo>) : HubMessage
+    data class AccountChanged(val account: Identity) : HubMessage
+    data class BatteryChanged(val battery: Power?) : HubMessage
     data class BrowseChanged(val on: Boolean) : HubMessage
     data class UpdateChanged(val update: ServerUpdate) : HubMessage
     data class DebugChanged(val debug: ServerDebug) : HubMessage
     data object AgentSettingsChanged : HubMessage
     data class NoteArrived(val note: ServerNote) : HubMessage
-    data class LanChanged(val lan: LanInfo?) : HubMessage
-    data class CodexChanged(val codex: CodexState?) : HubMessage
-    data class ClaudeChanged(val claude: ClaudeState) : HubMessage
+    data class LanChanged(val lan: LocalNetFacts?) : HubMessage
+    data class CodexChanged(val codex: CodexFacts?) : HubMessage
+    data class ClaudeChanged(val claude: ClaudeFacts) : HubMessage
     data class AppChanged(val app: JSONObject?) : HubMessage
     data class DeferredChanged(val items: JSONArray) : HubMessage
 
@@ -48,49 +48,49 @@ sealed interface HubMessage {
         /** The per-kind readers. */
         private object Reader {
             /** Text that is a JSON string and not blank. */
-            fun JSONObject.text(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotBlank() }
+            fun JSONObject.stringText(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotBlank() }
 
             /** The decision when the server names none (the wire's word for "deny"). */
             const val DENY = "refuse"
 
             fun read(o: JSONObject): HubMessage? = when (o.opt("topic") as? String) {
-                "overview.full" -> o.obj("overview")?.let { Resync(Wire.snapshot(it)) }
-                "chat.changed" -> o.obj("chat")?.let { SessionChanged(Wire.session(it)) }
-                "chat.gone" -> o.text("ref")?.let { SessionRemoved(it, o.text("replacedBy")) }
+                "overview.full" -> o.child("overview")?.let { Resync(Decode.overview(it)) }
+                "chat.changed" -> o.child("chat")?.let { SessionChanged(Decode.chat(it)) }
+                "chat.gone" -> o.stringText("ref")?.let { SessionRemoved(it, o.stringText("replacedBy")) }
                 "job.died" -> JobDied.parse(o)?.let { JobEnded(it) }
                 "post.added" -> {
-                    val sessionId = o.text("chatRef")
-                    val event = o.obj("post")
-                    if (sessionId == null || event == null) null else EventArrived(sessionId, Wire.event(event))
+                    val sessionId = o.stringText("chatRef")
+                    val event = o.child("post")
+                    if (sessionId == null || event == null) null else EventArrived(sessionId, Decode.post(event))
                 }
                 "post.gone" -> removedEvent(o)?.let { (sessionId, id) -> EventWithdrawn(sessionId, id) }
-                "permit.opened" -> o.obj("permit")?.let { ApprovalAsked(Wire.approval(it)) }
-                "permit.settled" -> o.text("ref")?.let { id ->
+                "permit.opened" -> o.child("permit")?.let { ApprovalAsked(Decode.permit(it)) }
+                "permit.settled" -> o.stringText("ref")?.let { id ->
                     ApprovalResolved(
                         id = id,
-                        sessionId = o.str("chatRef")?.takeIf { it.isNotBlank() },
-                        decision = o.str("verdict")?.takeIf { it.isNotBlank() } ?: DENY,
-                        by = o.str("actor")?.takeIf { it.isNotBlank() },
+                        sessionId = o.text("chatRef")?.takeIf { it.isNotBlank() },
+                        decision = o.text("verdict")?.takeIf { it.isNotBlank() } ?: DENY,
+                        by = o.text("actor")?.takeIf { it.isNotBlank() },
                     )
                 }
-                "allowance.changed" -> UsageChanged(Wire.usage(o.obj("allowance")))
-                "worker.changed" -> o.obj("worker")?.let { a -> Wire.agent(a)?.let { AgentChanged(it, a.bool("outdated")) } }
-                "pipeline.changed" -> o.obj("pipeline")?.let { Wire.workflow(it) }?.let { WorkflowChanged(it) }
-                "process.changed" -> o.obj("process")?.let { Wire.shell(it) }?.let { ShellChanged(it) }
-                "workspaces.changed" -> ProjectsChanged(o.arr("workspaces").mapObjects { Wire.project(it) })
-                "backends.changed" -> ProvidersChanged(o.arr("backends").mapObjects { Wire.provider(it) })
-                "identity.changed" -> o.obj("identity")?.let { AccountChanged(Wire.account(it)) }
-                "codex.changed" -> CodexChanged(try { CodexWire.state(o.obj("codex")) } catch (e: Exception) { null })
-                "claude.changed" -> ClaudeState.parse(o.obj("claude"))?.let { ClaudeChanged(it) }
-                "power.changed" -> BatteryChanged(Wire.battery(o.obj("power")))
-                "browsing.changed" -> BrowseChanged(o.obj("browsing")?.bool("openBeyondWorkspaces") ?: false)
-                "upgrade.changed" -> ServerUpdate.parse(o.obj("upgrade"))?.let { UpdateChanged(it) }
-                "tracing.changed" -> ServerDebug.parse(o.obj("tracing"))?.let { DebugChanged(it) }
+                "allowance.changed" -> UsageChanged(Decode.allowance(o.child("allowance")))
+                "worker.changed" -> o.child("worker")?.let { a -> Decode.worker(a)?.let { AgentChanged(it, a.flag("outdated")) } }
+                "pipeline.changed" -> o.child("pipeline")?.let { Decode.pipeline(it) }?.let { WorkflowChanged(it) }
+                "process.changed" -> o.child("process")?.let { Decode.shell(it) }?.let { ShellChanged(it) }
+                "workspaces.changed" -> ProjectsChanged(o.list("workspaces").eachChild { Decode.workspace(it) })
+                "backends.changed" -> ProvidersChanged(o.list("backends").eachChild { Decode.backend(it) })
+                "identity.changed" -> o.child("identity")?.let { AccountChanged(Decode.identity(it)) }
+                "codex.changed" -> CodexChanged(try { CodexDecode.facts(o.child("codex")) } catch (e: Exception) { null })
+                "claude.changed" -> ClaudeFacts.read(o.child("claude"))?.let { ClaudeChanged(it) }
+                "power.changed" -> BatteryChanged(Decode.power(o.child("power")))
+                "browsing.changed" -> BrowseChanged(o.child("browsing")?.flag("openBeyondWorkspaces") ?: false)
+                "upgrade.changed" -> ServerUpdate.parse(o.child("upgrade"))?.let { UpdateChanged(it) }
+                "tracing.changed" -> ServerDebug.parse(o.child("tracing"))?.let { DebugChanged(it) }
                 "preferences.changed" -> AgentSettingsChanged
-                "notice.raised" -> ServerNote.of(o.obj("notice"))?.let { NoteArrived(it) }
-                "local_net.changed" -> LanChanged(LanInfo.parse(o.obj("localNet")))
-                "latest_apk.changed" -> AppChanged(o.obj("latestApk"))
-                "later.changed" -> o.arr("scheduled")?.let { DeferredChanged(it) }
+                "notice.raised" -> ServerNote.of(o.child("notice"))?.let { NoteArrived(it) }
+                "local_net.changed" -> LanChanged(LocalNetFacts.read(o.child("localNet")))
+                "latest_apk.changed" -> AppChanged(o.child("latestApk"))
+                "later.changed" -> o.list("scheduled")?.let { DeferredChanged(it) }
                 else -> null
             }
         }

@@ -27,22 +27,22 @@ class ChatTranscriptTest {
         rig.openWith("s1", listOf(ChatUser("u1", ChatT0, "hello"), ChatSaid("a1", ChatT0 + 1000)))
         rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", false))
         assertTrue(rig.call { chat.send("s1", "mine") }.isSuccess)
-        rig.offline.add("s1", "typed while away", emptyList(), id = "w1")
+        rig.offline.put("s1", "typed while away", emptyList(), id = "w1")
         rig.live("s1", ChatSaid("a2", ChatT0 + 2000))
         val rows = chat.transcript("s1")
-        assertEquals(listOf("u1", "a1", "local-1", "a2", "queued:q1", "held:h1", "waiting:w1"), rows.map { it.key })
-        val q = rows[4] as Item.User
-        assertEquals(SendStatus.QueuedStep, q.status)
+        assertEquals(listOf("u1", "a1", "local-1", "a2", "queued:q1", "held:h1", "waiting:w1"), rows.map { it.rowId })
+        val q = rows[4] as Post.Mine
+        assertEquals(Delivery.UpcomingStep, q.delivery)
         assertEquals("q1", q.queueId)
-        assertEquals(SendStatus.Held, (rows[5] as Item.User).status)
-        assertEquals(SendStatus.WaitingMac, (rows[6] as Item.User).status)
+        assertEquals(Delivery.Held, (rows[5] as Post.Mine).delivery)
+        assertEquals(Delivery.AwaitingComputer, (rows[6] as Post.Mine).delivery)
     }
 
     @Test fun sideQuestionsArePlacedInTime() {
         rig.snapshot(ChatSession("aside-s"))
         rig.openWith("aside-s", listOf(ChatSaid("a1", 100), ChatSaid("a2", 300)))
         Asides.note("aside-s", Aside("x", "why?", "finished", null, null, false, 200))
-        assertEquals(listOf("a1", "aside:x", "a2"), chat.transcript("aside-s").map { it.key })
+        assertEquals(listOf("a1", "aside:x", "a2"), chat.transcript("aside-s").map { it.rowId })
     }
 
     @Test fun theSameListWhileNothingChangedAndANewOneAfterEachKindOfChange() {
@@ -73,7 +73,7 @@ class ChatTranscriptTest {
 
         rig.state.message(
             HubMessage.ApprovalAsked(
-                Wire.approval(JSONObject().put("ref", "ap1").put("chatRef", "same1").put("function", "Bash").put("gist", "ls")),
+                Decode.permit(JSONObject().put("ref", "ap1").put("chatRef", "same1").put("function", "Bash").put("gist", "ls")),
             ),
         )
         changed("an approval")
@@ -81,7 +81,7 @@ class ChatTranscriptTest {
         rig.state.message(HubMessage.ApprovalResolved("ap1", "same1", "allow", null))
         changed("resolved")
 
-        rig.state.markAnswered(listOf("ap2"), Resolution.Allowed)
+        rig.state.markAnswered(listOf("ap2"), Settlement.Granted)
         changed("answered")
 
         rig.session(ChatSession("same1", state = "resting", at = ChatT0 + 6))
@@ -102,12 +102,12 @@ class ChatTranscriptTest {
         changed("held")
 
         chat.agentChanged(
-            Wire.agent(JSONObject().put("ref", "ag1").put("chatRef", "same1").put("progress", "in_flight"))!!,
+            Decode.worker(JSONObject().put("ref", "ag1").put("chatRef", "same1").put("progress", "in_flight"))!!,
             superseded = false,
         )
         changed("the board")
 
-        rig.offline.add("other", "elsewhere", emptyList())
+        rig.offline.put("other", "elsewhere", emptyList())
         changed("the offline queue")
 
         Asides.note("same1", Aside("as1", "q", "thinking_it_over", null, null, false, ChatT0 + 3))
@@ -127,9 +127,9 @@ class ChatTranscriptTest {
         rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", false))
         rig.call { chat.send("s1", "hi") }
         rig.state.message(
-            HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "ap1").put("chatRef", "s1").put("function", "Bash"))),
+            HubMessage.ApprovalAsked(Decode.permit(JSONObject().put("ref", "ap1").put("chatRef", "s1").put("function", "Bash"))),
         )
-        assertEquals(listOf("a1", "local-1", "approval-ap1"), chat.transcript("s1").map { it.key })
+        assertEquals(listOf("a1", "local-1", "approval-ap1"), chat.transcript("s1").map { it.rowId })
     }
 
     @Test fun chatTimesIsTheSameObjectUntilTheEventsChange() {

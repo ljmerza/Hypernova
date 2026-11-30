@@ -22,7 +22,7 @@ import kotlin.random.Random
 /** What the link hands to the rest of the hub. See SPEC.md, section 4. */
 interface LinkEvents<M : Any> {
     /** A snapshot loaded by REST, on the main thread, before the socket opens; a throw fails the attempt. */
-    fun snapshot(s: Snapshot)
+    fun snapshot(s: Overview)
 
     /** One socket message (not a ping) as a value, on the socket's thread; null or a throw drops it. */
     fun read(message: JSONObject): M?
@@ -35,16 +35,16 @@ interface LinkEvents<M : Any> {
 }
 
 /**
- * The live link to one paired server: the route (through its own [LanRouter]), the snapshot, the WebSocket,
+ * The live link to one paired server: the route (through its own [LocalNetLanes]), the snapshot, the WebSocket,
  * reconnecting, and the device certificate. Everything but [LinkEvents.read] and the socket's own bookkeeping
  * runs on [scope] (the main thread in the app).
  */
 class HubLink<M : Any>(
     private val platform: Platform,
     private val scope: CoroutineScope,
-    private val pairing: Pairing,
-    private val api: Api,
-    private val certs: DeviceCertStore,
+    private val pairing: Enrolment,
+    private val api: Caller,
+    private val certs: PhoneCredentialStore,
     private val clock: () -> Long,
     private val heldOpen: () -> Boolean,
     private val onScreen: () -> Boolean,
@@ -53,7 +53,7 @@ class HubLink<M : Any>(
     // ═══ The public state ═════════════════════════════════════════════════════════════════════════
 
     /** How the link stands, as observable state. */
-    var link: Link by mutableStateOf(Link(LinkState.Connecting))
+    var link: Reach by mutableStateOf(Reach(ReachState.Opening))
         private set
 
     /** When the server was last heard from on the socket (by [clock]; 0 if never). */
@@ -61,18 +61,18 @@ class HubLink<M : Any>(
     var lastHeardAt: Long = 0L
         private set
 
-    val routeKind: RouteKind get() = router.route.kind
-    val routeBase: String get() = router.route.base
-    val connected: Boolean get() = link.state == LinkState.Connected
+    val routeKind: LaneKind get() = router.lane.category
+    val routeBase: String get() = router.lane.root
+    val connected: Boolean get() = link.condition == ReachState.Open
     val away: Boolean
-        get() = when (link.state) {
-            LinkState.Connecting, LinkState.Reconnecting, LinkState.Offline -> true
-            LinkState.Connected, LinkState.Unpaired -> false
+        get() = when (link.condition) {
+            ReachState.Opening, ReachState.Reopening, ReachState.Cut -> true
+            ReachState.Open, ReachState.Unenrolled -> false
         }
 
     // ═══ What it holds ════════════════════════════════════════════════════════════════════════════
 
-    private val router = LanRouter(platform.network, platform.ticks, scope, pairing, certs) { r -> routeChanged(r) }
+    private val router = LocalNetLanes(platform.network, platform.ticks, scope, pairing, certs) { r -> routeChanged(r) }
 
     private var started = false
     private var closed = false
@@ -117,8 +117,8 @@ class HubLink<M : Any>(
         started = true
         netWatch = platform.network.watchLink { networkChanged() }
         screenWatch = platform.screen.watch { scope.launch { screenOn() } }
-        ConnLog.add(ConnKind.Link, ConnResult.Info, null, null, "starting the link to ${pairing.macName}")
-        router.start()
+        DialLog.put(DialKind.Reach, DialResult.Note, null, null, "starting the link to ${pairing.computerName}")
+        router.begin()
         begin(REASON_START)
     }
 
@@ -130,14 +130,14 @@ class HubLink<M : Any>(
 
     fun pause() {
         if (closed || unpaired || paused) return
-        ConnLog.add(ConnKind.Link, ConnResult.Info, null, null, "disconnected from the notification until the app opens")
+        DialLog.put(DialKind.Reach, DialResult.Note, null, null, "disconnected from the notification until the app opens")
         paused = true
         stopAll()
-        link = Link(LinkState.Offline, link.problem, offer = link.offer)
+        link = Reach(ReachState.Cut, link.issue, offer = link.offer)
     }
 
     fun retry() {
-        if (closed || paused || unpaired || link.state == LinkState.Connected) return
+        if (closed || paused || unpaired || link.condition == ReachState.Open) return
         begin(REASON_RETRY)
     }
 
@@ -149,16 +149,16 @@ class HubLink<M : Any>(
             begin(REASON_BACK)
             return
         }
-        when (link.state) {
-            LinkState.Offline, LinkState.Reconnecting -> {
+        when (link.condition) {
+            ReachState.Cut, ReachState.Reopening -> {
                 failures = 0
                 if (!freshAttempt()) begin(REASON_BACK)
             }
-            LinkState.Connected -> if (clock() - lastHeardAt > SILENT_MS) {
+            ReachState.Open -> if (clock() - lastHeardAt > SILENT_MS) {
                 failures = 0
                 begin(REASON_SILENT)
             }
-            LinkState.Connecting, LinkState.Unpaired -> Unit
+            ReachState.Opening, ReachState.Unenrolled -> Unit
         }
     }
 
@@ -168,46 +168,46 @@ class HubLink<M : Any>(
 
     // ═══ The server's local listener and the device certificate ══════════════════════════════════
 
-    fun listener(lan: LanInfo?) {
+    fun listener(lan: LocalNetFacts?) {
         if (closed || unpaired) return
-        router.lan = lan
-        if (lan != null && !lan.deviceCert) askCert()
+        router.localNet = lan
+        if (lan != null && !lan.phoneCredential) askCert()
     }
 
     /** The router's word on the listener, as [listener] and [addresses] left it (for tests in this module). */
-    internal val lan: LanInfo? get() = router.lan
+    internal val lan: LocalNetFacts? get() = router.localNet
 
-    fun addresses(lan: LanInfo?) {
+    fun addresses(lan: LocalNetFacts?) {
         if (closed || unpaired) return
-        router.lan = lan?.copy(deviceCert = router.lan?.deviceCert ?: true)
+        router.localNet = lan?.copy(phoneCredential = router.localNet?.phoneCredential ?: true)
     }
 
     /** Asks the server for this device's certificate, at most once between two failures, and only with a deviceId. */
     private fun askCert() {
-        val deviceId = pairing.deviceId ?: return
+        val deviceId = pairing.phoneId ?: return
         if (closed || unpaired || certAsked || certJob?.isActive == true) return
         certAsked = true
         certJob = scope.launch {
             try {
-                certs.request(api, deviceId)
+                certs.obtain(api, deviceId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (closed || unpaired) return@launch
-                if (Net.classify(e).problem == Problem.Unauthorized) {
+                if (Http.problemOf(e).issue == Issue.Unenrolled) {
                     becomeUnpaired()
                     return@launch
                 }
                 platform.log.w("Hypernova", "device cert: ${e.message}")
                 if (!connected) {
-                    router.hold(RouteKind.Local, HOLD_MS, "no device certificate from the Mac")
+                    router.pause(LaneKind.Near, HOLD_MS, "no device certificate from the Mac")
                     begin(REASON_WITHOUT_LOCAL)
                 }
                 return@launch
             }
             if (closed || unpaired) return@launch
-            ConnLog.add(ConnKind.Link, ConnResult.Ok, RouteKind.Local, null, "the Mac issued a device certificate")
-            router.identityChanged()
+            DialLog.put(DialKind.Reach, DialResult.Fine, LaneKind.Near, null, "the Mac issued a device certificate")
+            router.keysChanged()
             if (!connected) begin(REASON_NEW_CERT)
         }
     }
@@ -216,12 +216,12 @@ class HubLink<M : Any>(
 
     /** [NetworkWatcher.watchLink]'s callback, on any thread. */
     private fun networkChanged() {
-        DebugLog.i("net") { "the network changed for ${pairing.macName}: now ${platform.network.words()}" }
+        DebugLog.i("net") { "the network changed for ${pairing.computerName}: now ${platform.network.words()}" }
         scope.launch {
             if (closed || paused || unpaired) return@launch
             if (!onScreen() && !heldOpen()) return@launch
-            val s = link.state
-            if (s != LinkState.Offline && s != LinkState.Reconnecting) return@launch
+            val s = link.condition
+            if (s != ReachState.Cut && s != ReachState.Reopening) return@launch
             failures = 0
             if (!freshAttempt()) begin(REASON_NETWORK)
         }
@@ -236,16 +236,16 @@ class HubLink<M : Any>(
     }
 
     /** The router's onRoute: its route changed (on the main thread). */
-    private fun routeChanged(r: NetRoute) {
+    private fun routeChanged(r: HttpLane) {
         if (!started || closed || paused || unpaired || waitingOnRouter != 0) return
-        ConnLog.add(ConnKind.Link, ConnResult.Info, r.kind, ConnScrub.hostPort(r.base), "the route changed: reconnecting over it")
+        DialLog.put(DialKind.Reach, DialResult.Note, r.category, DialScrub.where(r.root), "the route changed: reconnecting over it")
         failures = 0
         begin(REASON_ROUTE)
     }
 
     /** An attempt that only started, still running or opening its socket: starting another would throw it away. */
     private fun freshAttempt(): Boolean {
-        if (scheduled || link.state == LinkState.Connected) return false
+        if (scheduled || link.condition == ReachState.Open) return false
         val running = attemptJob?.isActive == true || sock?.open == false
         return running && platform.ticks.elapsed() - attemptStartedAt < FRESH_MS
     }
@@ -259,14 +259,14 @@ class HubLink<M : Any>(
         dropSocket()
         attemptStartedAt = platform.ticks.elapsed()
         val now = link
-        link = if (now.state == LinkState.Offline) {
-            now.copy(retrying = true, retryAt = null)
+        link = if (now.condition == ReachState.Cut) {
+            now.copy(tryingAgain = true, nextTryTime = null)
         } else {
-            Link(
-                if (everOpen) LinkState.Reconnecting else LinkState.Connecting,
-                problem = now.problem,
-                tried = now.tried,
-                failedOver = now.failedOver,
+            Reach(
+                if (everOpen) ReachState.Reopening else ReachState.Opening,
+                issue = now.issue,
+                attempts = now.attempts,
+                fellBackTo = now.fellBackTo,
             )
         }
         val gen = ++attemptGen
@@ -275,8 +275,8 @@ class HubLink<M : Any>(
 
     private suspend fun attempt(gen: Int, reason: String) {
         waitingOnRouter = gen
-        val report: RouteReport? = try {
-            router.prepare(reason)
+        val report: LaneReport? = try {
+            router.ready(reason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -285,47 +285,47 @@ class HubLink<M : Any>(
             if (waitingOnRouter == gen) waitingOnRouter = 0
         }
         if (gen != attemptGen) return
-        if (report == null || report.winner == null) {
-            fail(Failure(ApiException(Problem.Unreachable), null, noRoute = true, tried = report ?: router.report))
+        if (report == null || report.pick == null) {
+            fail(Failure(CallerException(Issue.NoRoute), null, noRoute = true, tried = report ?: router.findings))
             return
         }
-        val route = router.route
+        val route = router.lane
         // The protocol version check, on the route this attempt goes by, before anything is read.
         val fit = try {
             WireCheck.check(api)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (gen == attemptGen) fail(Failure(checkFailure(e), route.kind))
+            if (gen == attemptGen) fail(Failure(checkFailure(e), route.category))
             return
         }
         if (gen != attemptGen) return
-        val offer = fit.offer(pairing.baseUrl)
+        val offer = fit.offer(pairing.address)
         if (fit.newer) {
-            fail(Failure(ApiException(Problem.AppOutdated, 0, WireCheck.APP_TOO_OLD), route.kind, offer = offer))
+            fail(Failure(CallerException(Issue.AppOutdated, 0, WireCheck.APP_TOO_OLD), route.category, offer = offer))
             return
         }
-        ConnLog.add(ConnKind.Link, ConnResult.Info, route.kind, ConnScrub.hostPort(route.base), "$reason: asking for the snapshot")
+        DialLog.put(DialKind.Reach, DialResult.Note, route.category, DialScrub.where(route.root), "$reason: asking for the snapshot")
         try {
             val json = api.get(OVERVIEW)
-            val snap = withContext(Dispatchers.Default) { Wire.snapshot(json) }
+            val snap = withContext(Dispatchers.Default) { Decode.overview(json) }
             if (gen != attemptGen) return
             events.snapshot(snap)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (gen == attemptGen) fail(Failure(Net.classify(e), route.kind, offer = offer))
+            if (gen == attemptGen) fail(Failure(Http.problemOf(e), route.category, offer = offer))
             return
         }
         if (gen != attemptGen || closed || paused || unpaired) return
-        openSocket(route.kind, offer)
+        openSocket(route.category, offer)
     }
 
-    /** A failed version check, as the attempt's failure: never [Problem.Unauthorized] (a 401 there never unpairs). */
-    private fun checkFailure(e: Throwable): ApiException {
-        val c = Net.classify(e)
-        if (c.problem != Problem.Unauthorized) return c
-        return ApiException(Problem.Server, c.status, c.code, c.serverMessage, c, c.error)
+    /** A failed version check, as the attempt's failure: never [Issue.Unenrolled] (a 401 there never unpairs). */
+    private fun checkFailure(e: Throwable): CallerException {
+        val c = Http.problemOf(e)
+        if (c.issue != Issue.Unenrolled) return c
+        return CallerException(Issue.HostFault, c.httpCode, c.causeWord, c.sentence, c, c.trouble)
     }
 
     private fun stopAttempt() {
@@ -344,11 +344,11 @@ class HubLink<M : Any>(
         object Ping : SockEvent
         class Closing(val code: Int) : SockEvent
         class Closed(val code: Int, val reason: String) : SockEvent
-        class Failed(val error: Throwable, val status: Int?, val refusal: ApiException?) : SockEvent
+        class Failed(val error: Throwable, val status: Int?, val refusal: CallerException?) : SockEvent
     }
 
     /** One socket: its listener (on the socket's thread) and its inbox, read in order on the main thread. */
-    private inner class Sock(val route: RouteKind, val offer: AppUpdate?) : WebSocketListener() {
+    private inner class Sock(val route: LaneKind, val offer: AppOffer?) : WebSocketListener() {
         val inbox = Channel<SockEvent>(Channel.UNLIMITED)
         var ws: WebSocket? = null
         var open = false
@@ -398,9 +398,9 @@ class HubLink<M : Any>(
             val status = response?.code
             val refusal = if (status == 401 || status == 426) {
                 try {
-                    Api.errorOf(status, response.peekBody(MAX_REFUSAL_BYTES).string())
+                    Caller.refusalOf(status, response.peekBody(MAX_REFUSAL_BYTES).string())
                 } catch (e: Exception) {
-                    Api.errorOf(status, "")
+                    Caller.refusalOf(status, "")
                 }
             } else {
                 null
@@ -409,7 +409,7 @@ class HubLink<M : Any>(
         }
     }
 
-    private fun openSocket(route: RouteKind, offer: AppUpdate?) {
+    private fun openSocket(route: LaneKind, offer: AppOffer?) {
         val s = Sock(route, offer)
         sock = s
         s.reader = scope.launch {
@@ -419,9 +419,9 @@ class HubLink<M : Any>(
             }
         }
         try {
-            s.ws = api.socket(LIVE, s)
+            s.ws = api.openLive(LIVE, s)
         } catch (e: Exception) {
-            if (sock === s) fail(Failure(Net.classify(e), route))
+            if (sock === s) fail(Failure(Http.problemOf(e), route))
         }
     }
 
@@ -438,22 +438,22 @@ class HubLink<M : Any>(
                 lastHeardAt = clock()
                 s.ws?.send(PONG)
             }
-            is SockEvent.Closing -> DebugLog.i("ws") { "live socket to ${pairing.macName} closing: the server said ${ev.code}" }
+            is SockEvent.Closing -> DebugLog.i("ws") { "live socket to ${pairing.computerName} closing: the server said ${ev.code}" }
             is SockEvent.Closed -> {
                 val text = "the Mac closed the socket: ${ev.code}" + (if (ev.reason.isNotBlank()) " ${ev.reason}" else "")
-                ConnLog.add(ConnKind.Socket, ConnResult.Closed, s.route, null, text)
-                fail(Failure(ApiException(Problem.Unreachable), s.route))
+                DialLog.put(DialKind.Live, DialResult.Shut, s.route, null, text)
+                fail(Failure(CallerException(Issue.NoRoute), s.route))
             }
             is SockEvent.Failed -> {
-                val (kind, detail) = RoutePolicy.classify(ev.error)
+                val (kind, detail) = LaneRules.sortOut(ev.error)
                 val text = "the socket failed" + (ev.status?.let { ": HTTP $it" } ?: "") + (detail?.let { ": $it" } ?: "")
-                ConnLog.add(ConnKind.Socket, if (ev.status != null) ConnResult.Http else kind, s.route, null, text)
-                DebugLog.w("ws", ev.error) { "live socket to ${pairing.macName} failed" + (ev.status?.let { " with HTTP $it" } ?: "") }
+                DialLog.put(DialKind.Live, if (ev.status != null) DialResult.BadHttp else kind, s.route, null, text)
+                DebugLog.w("ws", ev.error) { "live socket to ${pairing.computerName} failed" + (ev.status?.let { " with HTTP $it" } ?: "") }
                 when {
-                    ev.status == 401 && ev.refusal?.code == CERT_REQUIRED -> fail(Failure(ev.refusal, s.route))
+                    ev.status == 401 && ev.refusal?.causeWord == CERT_REQUIRED -> fail(Failure(ev.refusal, s.route))
                     ev.status == 401 -> becomeUnpaired()
                     ev.status == 426 && ev.refusal != null -> fail(Failure(ev.refusal, s.route, offer = s.offer))
-                    else -> fail(Failure(Net.classify(ev.error), s.route))
+                    else -> fail(Failure(Http.problemOf(ev.error), s.route))
                 }
             }
         }
@@ -463,10 +463,10 @@ class HubLink<M : Any>(
         s.open = true
         failures = 0
         everOpen = true
-        link = Link(LinkState.Connected)
+        link = Reach(ReachState.Open)
         lastHeardAt = clock()
-        ConnLog.add(ConnKind.Socket, ConnResult.Ok, s.route, target(), "the live socket is open")
-        DebugLog.i("ws") { "live socket to ${pairing.macName} open: HTTP $code, ${DebugNet.tlsWords(handshake)}" }
+        DialLog.put(DialKind.Live, DialResult.Fine, s.route, target(), "the live socket is open")
+        DebugLog.i("ws") { "live socket to ${pairing.computerName} open: HTTP $code, ${DebugNet.tlsWords(handshake)}" }
         safely("connected") { events.connected() }
         if (sock !== s || closed) return
         s.watchdog = scope.launch {
@@ -474,9 +474,9 @@ class HubLink<M : Any>(
                 delay(WATCH_EVERY_MS)
                 if (sock !== s || closed) return@launch
                 if (clock() - lastHeardAt > DEAD_MS) {
-                    ConnLog.add(ConnKind.Socket, ConnResult.Timeout, s.route, null, "nothing from the Mac for 70s: the socket is dead")
+                    DialLog.put(DialKind.Live, DialResult.TooSlow, s.route, null, "nothing from the Mac for 70s: the socket is dead")
                     dropSocket()
-                    fail(Failure(ApiException(Problem.Unreachable), s.route))
+                    fail(Failure(CallerException(Issue.NoRoute), s.route))
                     return@launch
                 }
             }
@@ -503,27 +503,27 @@ class HubLink<M : Any>(
      * route answered, with the round's report in [tried].
      */
     private class Failure(
-        val e: ApiException,
-        val route: RouteKind?,
+        val e: CallerException,
+        val route: LaneKind?,
         val noRoute: Boolean = false,
-        val tried: RouteReport? = null,
-        /** The app the server offers, from this attempt's version check: kept only for [Problem.AppOutdated]. */
-        val offer: AppUpdate? = null,
+        val tried: LaneReport? = null,
+        /** The app the server offers, from this attempt's version check: kept only for [Issue.AppOutdated]. */
+        val offer: AppOffer? = null,
     )
 
     private fun fail(f: Failure) {
         if (closed || paused || unpaired) return
         val e = f.e
         if (!f.noRoute) logFailure(e, f.route)
-        var problem = e.problem
+        var problem = e.issue
         // One side speaks an older protocol: no route is to blame, and the link goes Offline at once.
-        val outdated = problem == Problem.AppOutdated || problem == Problem.ServerOutdated
-        if (problem == Problem.Unauthorized) {
-            if (e.code != CERT_REQUIRED) {
+        val outdated = problem == Issue.AppOutdated || problem == Issue.ServerOutdated
+        if (problem == Issue.Unenrolled) {
+            if (e.causeWord != CERT_REQUIRED) {
                 becomeUnpaired()
                 return
             }
-            if (f.route == RouteKind.Local && !certAsked && pairing.deviceId != null) {
+            if (f.route == LaneKind.Near && !certAsked && pairing.phoneId != null) {
                 // The listener wants this device's certificate: the link waits for it.
                 stopAttempt()
                 dropSocket()
@@ -531,60 +531,78 @@ class HubLink<M : Any>(
                 return
             }
             // The router told first: its failed() resets the route's hold end, and the 60 s hold must stand.
-            if (f.route != null) router.failed(f.route)
-            router.hold(RouteKind.Local, HOLD_MS, "the Mac still wants a device certificate")
-            problem = Problem.Unreachable
+            if (f.route != null) router.broke(f.route)
+            router.pause(LaneKind.Near, HOLD_MS, "the Mac still wants a device certificate")
+            problem = Issue.NoRoute
         } else if (!f.noRoute && f.route != null && !outdated) {
-            router.failed(f.route)
+            router.broke(f.route)
         }
         stopAll()
         failures++
         certAsked = false
 
         val noNetwork = !platform.network.hasNetwork()
-        if (noNetwork) problem = Problem.NoNetwork
+        if (noNetwork) problem = Issue.Offline
         val tried = if (f.noRoute) f.tried else null
         val failedOver = if (f.noRoute || outdated) null else f.route
-        val offer = if (problem == Problem.AppOutdated) f.offer else null
+        val offer = if (problem == Issue.AppOutdated) f.offer else null
         if (noNetwork || (!onScreen() && !heldOpen())) {
-            link = Link(LinkState.Offline, problem, null, false, tried, failedOver, offer)
+            link = Reach(ReachState.Cut, problem, null, false, tried, failedOver, offer)
             val words = if (noNetwork) {
                 "no network: waiting for one"
             } else {
                 "off screen without the background connection: trying again when the app opens"
             }
-            ConnLog.add(ConnKind.Wait, ConnResult.Info, null, null, words)
+            DialLog.put(DialKind.Pause, DialResult.Note, null, null, words)
             return
         }
         val wait = Retry.wait(failures, Random.nextDouble(0.9, 1.0))
-        val state = if (everOpen && failures <= 2 && !outdated) LinkState.Reconnecting else LinkState.Offline
-        link = Link(state, problem, clock() + wait, false, tried, failedOver, offer)
+        val state = if (everOpen && failures <= 2 && !outdated) ReachState.Reopening else ReachState.Cut
+        link = Reach(state, problem, clock() + wait, false, tried, failedOver, offer)
         schedule(wait)
-        ConnLog.add(ConnKind.Wait, ConnResult.Info, null, null, "next try in ${(wait + 500) / 1000}s (attempt $failures)")
+        DialLog.put(DialKind.Pause, DialResult.Note, null, null, "next try in ${(wait + 500) / 1000}s (attempt $failures)")
     }
 
-    private fun logFailure(e: ApiException, route: RouteKind?) {
+    private fun logFailure(e: CallerException, route: LaneKind?) {
         val cause = e.cause
-        val classified = cause?.let(RoutePolicy::classify)
-        val result = when (e.problem) {
-            Problem.NotRunning -> ConnResult.Refused
-            Problem.NoName -> ConnResult.NoName
-            Problem.Tls -> ConnResult.Tls
-            Problem.Server, Problem.Unauthorized -> ConnResult.Http
-            else -> classified?.first ?: ConnResult.Failed
+        val classified = cause?.let(LaneRules::sortOut)
+        val result = when (e.issue) {
+            Issue.Stopped -> DialResult.Rejected
+            Issue.NoName -> DialResult.NoDns
+            Issue.BadTls -> DialResult.BadTls
+            Issue.HostFault, Issue.Unenrolled -> DialResult.BadHttp
+            else -> classified?.first ?: DialResult.Broke
         }
         val text = buildString {
-            append("failed: ").append(e.problem.name)
-            if (e.status > 0) append(", HTTP ").append(e.status)
-            e.code?.let { append(", ").append(it) }
+            append("failed: ").append(logWord(e.issue))
+            if (e.httpCode > 0) append(", HTTP ").append(e.httpCode)
+            e.causeWord?.let { append(", ").append(it) }
             classified?.second?.let { append(", ").append(it) }
-            when (e.problem) {
-                Problem.AppOutdated -> append(": the server speaks a newer protocol, so this app must be updated")
-                Problem.ServerOutdated -> append(": the server speaks an older protocol, so the server must be updated")
+            when (e.issue) {
+                Issue.AppOutdated -> append(": the server speaks a newer protocol, so this app must be updated")
+                Issue.ServerOutdated -> append(": the server speaks an older protocol, so the server must be updated")
                 else -> Unit
             }
         }
-        ConnLog.add(ConnKind.Link, result, route, target(), text)
+        DialLog.put(DialKind.Reach, result, route, target(), text)
+    }
+
+    /**
+     * The failure's word in the connection log line, kept as data: the log is stored and read by a person, so it
+     * keeps the word each [Issue] entry had before the Kotlin rename (2026-11-26), whatever the entry is called now.
+     */
+    private fun logWord(p: Issue): String = when (p) {
+        Issue.Offline -> "NoNetwork"
+        Issue.NoName -> "NoName"
+        Issue.NoRoute -> "Unreachable"
+        Issue.Stopped -> "NotRunning"
+        Issue.BadTls -> "Tls"
+        Issue.Unencrypted -> "Cleartext"
+        Issue.Unenrolled -> "Unauthorized"
+        Issue.CodeSpent -> "CodeExpired"
+        Issue.HostFault -> "Server"
+        Issue.AppOutdated -> "AppOutdated"
+        Issue.ServerOutdated -> "ServerOutdated"
     }
 
     // ═══ Scheduling ═══════════════════════════════════════════════════════════════════════════════
@@ -628,7 +646,7 @@ class HubLink<M : Any>(
     private fun becomeUnpaired() {
         if (closed || unpaired) return
         unpaired = true
-        link = Link(LinkState.Unpaired, Problem.Unauthorized)
+        link = Reach(ReachState.Unenrolled, Issue.Unenrolled)
         shutDown()
     }
 
@@ -637,7 +655,7 @@ class HubLink<M : Any>(
         stopAll()
         certJob?.cancel()
         certJob = null
-        router.close()
+        router.shut()
         netWatch?.let(::stopQuietly)
         netWatch = null
         screenWatch?.let(::stopQuietly)
@@ -652,7 +670,7 @@ class HubLink<M : Any>(
         }
     }
 
-    private fun target(): String? = ConnScrub.hostPort(router.route.base)
+    private fun target(): String? = DialScrub.where(router.lane.root)
 
     private inline fun safely(what: String, block: () -> Unit) {
         try {

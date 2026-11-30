@@ -10,7 +10,7 @@ import java.time.temporal.ChronoUnit
 /*
  * Unread replies on Home's Completed cards (docs/IDEAS.md, HM6; docs/DECISIONS.md, "Unread and
  * finished on Completed cards"). Kept on the phone, per server: opening a session marks it read up
- * to its last activity ([Session.updatedAt], the Mac's lastActivityAt), and a later activity is a
+ * to its last activity ([Chat.touchedTime], the Mac's lastActivityAt), and a later activity is a
  * reply the owner hasn't seen. No daemon change: two phones each keep their own.
  *
  * The rules and the store are plain Kotlin over [KeyValue], so they run in unit tests.
@@ -79,7 +79,7 @@ class ReadMarks(private val kv: KeyValue, private val clock: () -> Long = System
         return true
     }
 
-    fun unread(s: Session): Boolean = Unread.unread(s.updatedAt, readUpTo(s.id), since())
+    fun unread(s: Chat): Boolean = Unread.unread(s.touchedTime, readUpTo(s.ref), since())
 
     /**
      * A rewind replaced session [old] with [to], last active at [at]: a session he had opened is
@@ -108,10 +108,10 @@ object ReadState {
     private val marks = HashMap<String, ReadMarks>()
 
     /** The server [hub] is: a paired computer's id; null for any other hub, which keeps none. */
-    fun server(hub: Hub): String? = serverOf(hub)
+    fun server(hub: Station): String? = serverOf(hub)
 
     /** How [server] tells: a test's hub names a server of its own here. */
-    var serverOf: (Hub) -> String? = { (it as? LiveHub)?.serverId }
+    var serverOf: (Station) -> String? = { (it as? NetStation)?.serverId }
 
     @Synchronized
     fun of(storage: Storage, server: String): ReadMarks = marks.getOrPut(server) {
@@ -119,7 +119,7 @@ object ReadState {
     }
 
     /** [s] has a reply not read on this phone ([marks]). Read in a composition, a new mark redraws it. */
-    fun unread(marks: ReadMarks, s: Session): Boolean {
+    fun unread(marks: ReadMarks, s: Chat): Boolean {
         version
         return marks.unread(s)
     }

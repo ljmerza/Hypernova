@@ -11,27 +11,27 @@ import kotlin.test.assertTrue
 
 class WireSessionTest {
     private fun j(s: String) = JSONObject(s)
-    private fun s(fields: String) = Wire.session(j("""{"ref":"s"$fields}"""))
+    private fun s(fields: String) = Decode.chat(j("""{"ref":"s"$fields}"""))
 
     @Test fun requiredId() {
-        assertFailsWith<JSONException> { Wire.session(JSONObject()) }
-        assertFailsWith<JSONException> { Wire.session(j("""{"ref":null}""")) }
-        assertFailsWith<JSONException> { Wire.session(j("""{"ref":5}""")) }
-        assertEquals("", Wire.session(j("""{"ref":""}""")).id)
+        assertFailsWith<JSONException> { Decode.chat(JSONObject()) }
+        assertFailsWith<JSONException> { Decode.chat(j("""{"ref":null}""")) }
+        assertFailsWith<JSONException> { Decode.chat(j("""{"ref":5}""")) }
+        assertEquals("", Decode.chat(j("""{"ref":""}""")).ref)
     }
 
     @Test fun defaults() {
-        val expected = WSession(
-            id = "s", title = "", cwd = "", projectName = "~", origin = "this_app", state = "resting",
-            providerId = null, model = null, permissionMode = "default",
-            createdAt = 0, lastActivityAt = 0, lastText = null, activity = null,
-            pendingApprovalIds = emptyList(), stoppedForAway = false, contextPct = null, costUsd = null, queued = 0,
+        val expected = ChatRecord(
+            ref = "s", heading = "", workFolder = "", workspaceName = "~", startedIn = "this_app", condition = "resting",
+            backendRef = null, llm = null, askMode = "default",
+            madeTime = 0, recentTime = 0, latestWords = null, busyWith = null,
+            openPermitRefs = emptyList(), pausedAway = false, contextUsedPercent = null, dollars = null, waitingCount = 0,
         )
-        assertEquals(expected, Wire.session(j("""{"ref":"s"}""")))
-        val d = Wire.session(j("""{"ref":"s"}"""))
-        assertTrue(d.bypassAvailable)
-        assertTrue(d.browsable)
-        assertEquals(AgentKind.CLAUDE, d.agent)
+        assertEquals(expected, Decode.chat(j("""{"ref":"s"}""")))
+        val d = Decode.chat(j("""{"ref":"s"}"""))
+        assertTrue(d.canSkipAsking)
+        assertTrue(d.canOpenFolder)
+        assertEquals(EngineKind.CLAUDE, d.engine)
         assertNull(d.agentRunning)
     }
 
@@ -52,40 +52,40 @@ class WireSessionTest {
                "roundLaunchTime":30,"todo":{"ongoing":"Running","finishedCount":1,"count":3},
                "round":{"waitedMs":7,"waitingSince":8,"units":9,"currentTool":{"function":"Bash","invocation":"npm test","launchTime":11,"inFlight":2}}}"""
         )
-        val s = Wire.session(o)
-        assertEquals("s1", s.id)
-        assertEquals("T", s.title)
-        assertEquals("/home/me/app", s.cwd)
-        assertEquals("App", s.projectName)
-        assertEquals("tty", s.origin)
-        assertEquals("your_turn", s.state)
-        assertEquals("anthropic", s.providerId)
-        assertEquals("m", s.model)
-        assertEquals("acceptEdits", s.permissionMode)
-        assertEquals(10, s.createdAt)
-        assertEquals(20, s.lastActivityAt)
-        assertEquals("last", s.lastText)
-        assertEquals("Bash: ls", s.activity)
-        assertEquals(listOf("a1", "a2"), s.pendingApprovalIds)
-        assertTrue(s.stoppedForAway)
-        assertEquals(42.5, s.contextPct)
-        assertEquals(1.25, s.costUsd)
-        assertEquals(2, s.queued)
-        assertEquals(TermLink("t1", 1, 2), s.term)
-        assertEquals(listOf("Yes", "No"), s.menu!!.options.map { it.label })
+        val s = Decode.chat(o)
+        assertEquals("s1", s.ref)
+        assertEquals("T", s.heading)
+        assertEquals("/home/me/app", s.workFolder)
+        assertEquals("App", s.workspaceName)
+        assertEquals("tty", s.startedIn)
+        assertEquals("your_turn", s.condition)
+        assertEquals("anthropic", s.backendRef)
+        assertEquals("m", s.llm)
+        assertEquals("acceptEdits", s.askMode)
+        assertEquals(10, s.madeTime)
+        assertEquals(20, s.recentTime)
+        assertEquals("last", s.latestWords)
+        assertEquals("Bash: ls", s.busyWith)
+        assertEquals(listOf("a1", "a2"), s.openPermitRefs)
+        assertTrue(s.pausedAway)
+        assertEquals(42.5, s.contextUsedPercent)
+        assertEquals(1.25, s.dollars)
+        assertEquals(2, s.waitingCount)
+        assertEquals(TtyLine("t1", 1, 2), s.tty)
+        assertEquals(listOf("Yes", "No"), s.dialog!!.alternatives.map { it.caption })
         assertTrue(s.loginScreen)
-        assertEquals(listOf(WQueued("q1", "hello", listOf(Attachment("/a/b.png", "b.png", "image/png", 12)), 5, "c1", true)), s.queue)
-        assertEquals(1, s.agentsRunning)
+        assertEquals(listOf(UpcomingRecord("q1", "hello", listOf(Enclosure("/a/b.png", "b.png", "image/png", 12)), 5, "c1", true)), s.upcoming)
+        assertEquals(1, s.busyWorkerCount)
         assertEquals(2, s.shellsRunning)
         assertEquals(3, s.monitorsRunning)
-        assertEquals(Blocked("cap_hit", "wait", 100, 200, ProviderWire.resume(j("""{"moment":1}"""))), s.blocked)
-        assertFalse(s.bypassAvailable)
-        assertEquals("user", s.endedBy)
-        assertFalse(s.browsable)
-        assertTrue(s.outsideProjects)
-        assertEquals("codex", s.agent)
-        assertEquals("old", s.switchedFrom)
-        assertEquals("new", s.switchedTo)
+        assertEquals(HoldUp("cap_hit", "wait", 100, 200, BackendDecode.pickUp(j("""{"moment":1}"""))), s.heldUp)
+        assertFalse(s.canSkipAsking)
+        assertEquals("user", s.closedBy)
+        assertFalse(s.canOpenFolder)
+        assertTrue(s.beyondWorkspaces)
+        assertEquals("codex", s.engine)
+        assertEquals("old", s.movedFrom)
+        assertEquals("new", s.movedTo)
         assertEquals("job1", s.agentJob)
         assertEquals(true, s.agentRunning)
         assertEquals(OutdatedClaude("1.0", "2.0"), s.agentOutdated)
@@ -93,7 +93,7 @@ class WireSessionTest {
         assertEquals("q?", s.question)
         assertEquals("full q", s.questionText)
         assertEquals(4, s.blockedCalls)
-        assertEquals(listOf(WQueued("h1", "later", emptyList(), 0, null)), s.held)
+        assertEquals(listOf(UpcomingRecord("h1", "later", emptyList(), 0, null)), s.held)
         assertTrue(s.queueEdit)
         assertTrue(s.removeLeavesOpen)
         assertEquals("high", s.effort)
@@ -103,25 +103,25 @@ class WireSessionTest {
     }
 
     @Test fun projectNameFromCwd() {
-        assertEquals("b", s(""","workFolder":"/a/b/"""").projectName)
-        assertEquals("b", s(""","workFolder":"/a/b"""").projectName)
-        assertEquals("~", s(""","workFolder":"/"""").projectName)
-        assertEquals("~", s(""","workFolder":""""").projectName)
-        assertEquals("name", s(""","workFolder":"name"""").projectName)
-        assertEquals("b", s(""","workFolder":"/a/b","workspaceName":"  """").projectName)
+        assertEquals("b", s(""","workFolder":"/a/b/"""").workspaceName)
+        assertEquals("b", s(""","workFolder":"/a/b"""").workspaceName)
+        assertEquals("~", s(""","workFolder":"/"""").workspaceName)
+        assertEquals("~", s(""","workFolder":""""").workspaceName)
+        assertEquals("name", s(""","workFolder":"name"""").workspaceName)
+        assertEquals("b", s(""","workFolder":"/a/b","workspaceName":"  """").workspaceName)
     }
 
     @Test fun lastActivityFallsBack() {
-        assertEquals(10, s(""","madeTime":10""").lastActivityAt)
-        assertEquals(10, s(""","madeTime":10,"recentTime":"soon"""").lastActivityAt)
-        assertEquals(0, s(""","recentTime":null""").lastActivityAt)
-        assertEquals(12, s(""","recentTime":"12"""").lastActivityAt)
+        assertEquals(10, s(""","madeTime":10""").recentTime)
+        assertEquals(10, s(""","madeTime":10,"recentTime":"soon"""").recentTime)
+        assertEquals(0, s(""","recentTime":null""").recentTime)
+        assertEquals(12, s(""","recentTime":"12"""").recentTime)
     }
 
     @Test fun trueUnlessFalse() {
         for ((v, expected) in listOf("false" to false, "\"false\"" to false, "\"FALSE\"" to false, "true" to true, "null" to true, "1" to true, "0" to true, "\"yes\"" to true, "\"\"" to true, "{}" to true)) {
-            assertEquals(expected, s(""","canSkipAsking":$v""").bypassAvailable, v)
-            assertEquals(expected, s(""","canOpenFolder":$v""").browsable, v)
+            assertEquals(expected, s(""","canSkipAsking":$v""").canSkipAsking, v)
+            assertEquals(expected, s(""","canOpenFolder":$v""").canOpenFolder, v)
         }
     }
 
@@ -146,10 +146,10 @@ class WireSessionTest {
 
     @Test fun blankTextsAreNull() {
         val x = s(""","closedBy":" ","engine":"","movedFrom":"","movedTo":" ","runsAsJob":"","inquiry":"","inquiryWords":" ","depth":""""")
-        assertNull(x.endedBy)
-        assertEquals(AgentKind.CLAUDE, x.agent)
-        assertNull(x.switchedFrom)
-        assertNull(x.switchedTo)
+        assertNull(x.closedBy)
+        assertEquals(EngineKind.CLAUDE, x.engine)
+        assertNull(x.movedFrom)
+        assertNull(x.movedTo)
         assertNull(x.agentJob)
         assertNull(x.question)
         assertNull(x.questionText)
@@ -162,8 +162,8 @@ class WireSessionTest {
     }
 
     @Test fun termNeedsId() {
-        assertNull(s(""","tty":{"computerCols":1}""").term)
-        assertEquals(TermLink("t", 0, 0), s(""","tty":{"ref":"t"}""").term)
+        assertNull(s(""","tty":{"computerCols":1}""").tty)
+        assertEquals(TtyLine("t", 0, 0), s(""","tty":{"ref":"t"}""").tty)
     }
 
     @Test fun todo() {
@@ -185,23 +185,23 @@ class WireSessionTest {
     }
 
     @Test fun blocked() {
-        assertNull(s(""","heldUp":{"content":"no kind"}""").blocked)
-        assertNull(s(""","heldUp":{"cause":" "}""").blocked)
-        assertNull(Wire.blocked(null))
-        assertEquals(Blocked("cap_hit", "", null, null, null), Wire.blocked(j("""{"cause":"cap_hit","refillTime":0,"wakeTime":-1}""")))
+        assertNull(s(""","heldUp":{"content":"no kind"}""").heldUp)
+        assertNull(s(""","heldUp":{"cause":" "}""").heldUp)
+        assertNull(Decode.holdUp(null))
+        assertEquals(HoldUp("cap_hit", "", null, null, null), Decode.holdUp(j("""{"cause":"cap_hit","refillTime":0,"wakeTime":-1}""")))
     }
 
     @Test fun queuedIds() {
-        val q = s(""","upcoming":[{"content":"no id"},{"ref":"","content":"blank"},{"ref":null},5,{"ref":"x"}]""").queue
-        assertEquals(listOf("", "x"), q.map { it.id })
-        assertEquals(WQueued("x", "", emptyList(), 0, null, false), q[1])
-        assertEquals(WQueued("", "blank", emptyList(), 0, null, false), q[0])
-        assertEquals(null, s(""","parked":[{"ref":"h","sendRef":" "}]""").held.single().clientId)
+        val q = s(""","upcoming":[{"content":"no id"},{"ref":"","content":"blank"},{"ref":null},5,{"ref":"x"}]""").upcoming
+        assertEquals(listOf("", "x"), q.map { it.ref })
+        assertEquals(UpcomingRecord("x", "", emptyList(), 0, null, false), q[1])
+        assertEquals(UpcomingRecord("", "blank", emptyList(), 0, null, false), q[0])
+        assertEquals(null, s(""","parked":[{"ref":"h","sendRef":" "}]""").held.single().sendRef)
     }
 
     // ── the terminal menu ──
 
-    private fun menu(m: String): TermMenu? = s(""","dialog":$m""").menu
+    private fun menu(m: String): Dialog? = s(""","dialog":$m""").dialog
 
     private val two = """[{"caption":"Yes"},{"caption":"No"}]"""
 
@@ -217,7 +217,7 @@ class WireSessionTest {
     @Test fun menuDefaults() {
         val m = menu("""{"ref":"m","alternatives":$two}""")
         assertEquals(
-            TermMenu("m", null, emptyList(), listOf(TermMenu.Option("Yes", null, false), TermMenu.Option("No", null, false)), 0, false, false, null),
+            Dialog("m", null, emptyList(), listOf(Dialog.Choice("Yes", null, false), Dialog.Choice("No", null, false)), 0, false, false, null),
             m,
         )
         assertFalse(m!!.checklist)
@@ -232,39 +232,39 @@ class WireSessionTest {
                "pages":{"captions":["One","Two","Three"],"repliedTo":[true,"TRUE"]},"submit":2,"appearTime":99}"""
         )
         val m = menu(o.toString())!!
-        assertEquals("m", m.id)
-        assertEquals("Pick", m.title)
-        assertEquals(listOf("line 1", "line 2"), m.body)
+        assertEquals("m", m.ref)
+        assertEquals("Pick", m.heading)
+        assertEquals(listOf("line 1", "line 2"), m.mainText)
         assertEquals(
-            listOf(TermMenu.Option("A", "d", true, true), TermMenu.Option("B", null, false, false), TermMenu.Option("C", null, false, null)),
-            m.options,
+            listOf(Dialog.Choice("A", "d", true, true), Dialog.Choice("B", null, false, false), Dialog.Choice("C", null, false, null)),
+            m.alternatives,
         )
         assertTrue(m.checklist)
-        assertEquals(1, m.cursor)
-        assertTrue(m.more)
-        assertTrue(m.cancel)
-        assertEquals(TermMenu.Alt("e", "k", "l"), m.alt)
-        assertEquals(TermMenu.Permission("Bash", "ls", "Allow?", Why.wire(j("""{"r":1}"""))), m.permission)
-        assertEquals(TermMenu.Steps(listOf("One", "Two", "Three"), listOf(true, true, false)), m.steps)
+        assertEquals(1, m.caret)
+        assertTrue(m.beyondShown)
+        assertTrue(m.backOut)
+        assertEquals(Dialog.Alternate("e", "k", "l"), m.alternate)
+        assertEquals(Dialog.Permission("Bash", "ls", "Allow?", Why.wire(j("""{"r":1}"""))), m.permission)
+        assertEquals(Dialog.Steps(listOf("One", "Two", "Three"), listOf(true, true, false)), m.steps)
         assertEquals(2, m.submit)
         assertEquals(99L, m.shownAt)
     }
 
     @Test fun menuChecked() {
         val m = menu("""{"ref":"m","alternatives":[{"caption":"a"},{"caption":"b","ticked":null},{"caption":"c","ticked":false},{"caption":"d","ticked":true},{"caption":"e","ticked":"yes"}]}""")!!
-        assertEquals(listOf(null, null, false, true, false), m.options.map { it.checked })
+        assertEquals(listOf(null, null, false, true, false), m.alternatives.map { it.checked })
         assertTrue(m.checklist)
     }
 
     @Test fun menuAltMissingPart() {
-        assertNull(menu("""{"ref":"m","alternatives":$two,"alternate":{"submitKey":"e","field":"k"}}""")!!.alt)
-        assertNull(menu("""{"ref":"m","alternatives":$two,"alternate":{"submitKey":"e","field":null,"caption":"l"}}""")!!.alt)
+        assertNull(menu("""{"ref":"m","alternatives":$two,"alternate":{"submitKey":"e","field":"k"}}""")!!.alternate)
+        assertNull(menu("""{"ref":"m","alternatives":$two,"alternate":{"submitKey":"e","field":null,"caption":"l"}}""")!!.alternate)
     }
 
     @Test fun menuPermission() {
         assertNull(menu("""{"ref":"m","alternatives":$two,"permission":{"function":"Bash"}}""")!!.permission)
         assertEquals(
-            TermMenu.Permission(null, null, "Q", null),
+            Dialog.Permission(null, null, "Q", null),
             menu("""{"ref":"m","alternatives":$two,"permission":{"inquiry":"Q","invocation":" "}}""")!!.permission,
         )
     }
@@ -273,11 +273,11 @@ class WireSessionTest {
         assertNull(menu("""{"ref":"m","alternatives":$two,"pages":{"captions":[]}}""")!!.steps)
         assertNull(menu("""{"ref":"m","alternatives":$two,"pages":{}}""")!!.steps)
         assertEquals(
-            TermMenu.Steps(listOf("a", "b"), listOf(false, false)),
+            Dialog.Steps(listOf("a", "b"), listOf(false, false)),
             menu("""{"ref":"m","alternatives":$two,"pages":{"captions":["a","b"]}}""")!!.steps,
         )
         assertEquals(
-            TermMenu.Steps(listOf("a", "b", "c"), listOf(false, true, false)),
+            Dialog.Steps(listOf("a", "b", "c"), listOf(false, true, false)),
             menu("""{"ref":"m","alternatives":$two,"pages":{"captions":["a","b","c"],"repliedTo":[1,"True"]}}""")!!.steps,
         )
     }
@@ -305,16 +305,16 @@ class WireSessionTest {
                "agentOutdated":{"runs":"1.0","installed":"2.0"},"question":"q?","questionText":"full q",
                "held":[{"id":"h1","text":"later"}],"queueEdit":true,"effort":"high","turnStartedAt":30,"turn":{"waitedMs":7}}"""
         )
-        val defaults = Wire.session(j("""{"ref":"s"}"""))
-        assertEquals(defaults, Wire.session(old))
+        val defaults = Decode.chat(j("""{"ref":"s"}"""))
+        assertEquals(defaults, Decode.chat(old))
         // The old id key alone is no longer an id.
-        assertFailsWith<JSONException> { Wire.session(j("""{"id":"s"}""")) }
+        assertFailsWith<JSONException> { Decode.chat(j("""{"id":"s"}""")) }
         // Old names inside new containers aren't read either.
         val inner = s(""","tty":{"id":"t"},"dialog":{"id":"m","options":[{"label":"a"},{"label":"b"}]},"upcoming":[{"id":"q"}],"heldUp":{"kind":"limit"},"todo":{"total":2},"round":{"step":{"startedAt":5}}""")
-        assertNull(inner.term)
-        assertNull(inner.menu)
-        assertEquals(emptyList(), inner.queue)
-        assertNull(inner.blocked)
+        assertNull(inner.tty)
+        assertNull(inner.dialog)
+        assertEquals(emptyList(), inner.upcoming)
+        assertNull(inner.heldUp)
         assertNull(inner.todo)
         assertEquals(TurnNow(0, null, null, null), inner.turn)
     }

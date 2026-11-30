@@ -21,11 +21,11 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         hub.pause()
-        rig.pump("the pause") { hub.link.state == LinkState.Offline }
+        rig.pump("the pause") { hub.reach.condition == ReachState.Cut }
         val before = rig.server.requests.size
-        hub.foreground(false)
+        hub.inView(false)
         rig.idle(400)
-        assertEquals(LinkState.Offline, hub.link.state)
+        assertEquals(ReachState.Cut, hub.reach.condition)
         assertEquals(before, rig.server.requests.size)
 
         // Not even a silent socket's check.
@@ -34,7 +34,7 @@ class LiveHubLifecycleTest {
             val h2 = other.make()
             other.connect(h2)
             other.now += 60_000
-            h2.foreground(false)
+            h2.inView(false)
             other.idle(300)
             assertEquals(1, other.server.count("GET", "/api/overview"))
             assertEquals(1, other.server.opened.get())
@@ -48,9 +48,9 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         hub.pause()
-        rig.pump("the pause") { hub.link.state == LinkState.Offline }
-        hub.foreground(true)
-        rig.pump("the socket again") { hub.link.state == LinkState.Connected && rig.server.opened.get() == 2 }
+        rig.pump("the pause") { hub.reach.condition == ReachState.Cut }
+        hub.inView(true)
+        rig.pump("the socket again") { hub.reach.condition == ReachState.Open && rig.server.opened.get() == 2 }
         assertEquals(2, snapshots())
     }
 
@@ -59,13 +59,13 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         rig.now += 10_000
-        hub.foreground(true)
+        hub.inView(true)
         rig.idle(300)
         assertEquals("heard from recently: left alone", 1, snapshots())
 
         rig.now += 25_000
-        hub.foreground(true)
-        rig.pump("a fresh socket") { rig.server.opened.get() == 2 && hub.link.state == LinkState.Connected }
+        hub.inView(true)
+        rig.pump("a fresh socket") { rig.server.opened.get() == 2 && hub.reach.condition == ReachState.Open }
         assertEquals(2, snapshots())
     }
 
@@ -76,7 +76,7 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         rig.visible = true
-        hub.foreground(true)
+        hub.inView(true)
         rig.visible = false
         rig.later(11_000)
         assertTrue(rig.approvals.isEmpty())
@@ -88,22 +88,22 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         rig.visible = true
-        hub.foreground(false) // does nothing: the approval is not counted seen
+        hub.inView(false) // does nothing: the approval is not counted seen
         rig.visible = false
         rig.later(11_000)
-        assertEquals(listOf("a1"), rig.approvals.map { it.first.id })
+        assertEquals(listOf("a1"), rig.approvals.map { it.first.ref })
     }
 
     @Test
     fun foregroundTrueWorksOutTheUsageAgain() {
         val hub = rig.make()
         rig.connect(hub)
-        val wire = Wire.usage(rig.server.snapshot.getJSONObject("allowance"))!!
-        assertTrue("the five-hour window is the first meter's", UsageWindow.fiveHourReported(wire.fiveHour, wire.sevenDay))
-        assertEquals(0.25f, hub.usage.fiveHour, 0.001f)
+        val wire = Decode.allowance(rig.server.snapshot.getJSONObject("allowance"))!!
+        assertTrue("the five-hour window is the first meter's", UsageWindow.fiveHourReported(wire.shortWindow, wire.weeklyWindow))
+        assertEquals(0.25f, hub.allowance.shortWindow, 0.001f)
         rig.now += 3_700_000 // past the five-hour window's reset, with no timer run
-        hub.foreground(true)
-        assertEquals("at once, before any reconnect could", 0f, hub.usage.fiveHour, 0f)
+        hub.inView(true)
+        assertEquals("at once, before any reconnect could", 0f, hub.allowance.shortWindow, 0f)
     }
 
     @Test
@@ -111,11 +111,11 @@ class LiveHubLifecycleTest {
         val hub = rig.make()
         rig.connect(hub)
         hub.pause()
-        assertEquals(LinkState.Offline, hub.link.state)
-        assertTrue(!hub.mac.online)
+        assertEquals(ReachState.Cut, hub.reach.condition)
+        assertTrue(!hub.computer.reachable)
         rig.pump("the socket to close") { rig.server.gone.get() == 1 }
         val before = rig.server.requests.size
-        hub.retry()
+        hub.tryAgain()
         rig.later(120_000)
         rig.idle(300)
         assertEquals("no retries while paused", before, rig.server.requests.size)
@@ -126,11 +126,11 @@ class LiveHubLifecycleTest {
         rig.server.snapshot = LiveJson.snapshot(approvals = listOf(LiveJson.approval("a1", "s1", agentId = "ag1")))
         val hub = rig.make()
         rig.connect(hub)
-        hub.close()
+        hub.shut()
         rig.pump("the socket to close") { rig.server.gone.get() == 1 }
         val before = rig.server.requests.size
-        hub.retry()
-        hub.foreground(true)
+        hub.tryAgain()
+        hub.inView(true)
         hub.start()
         rig.later(120_000)
         rig.idle(300)
@@ -146,19 +146,19 @@ class LiveHubLifecycleTest {
         rig.server.snapshotStatus = 500
         val hub = rig.make()
         hub.start()
-        rig.pump("a retry scheduled") { snapshots() >= 2 && hub.link.retryAt != null }
+        rig.pump("a retry scheduled") { snapshots() >= 2 && hub.reach.nextTryTime != null }
         val alarm = rig.platform.alarms.single()
         assertTrue(alarm.sets.last() > 0)
         assertNotNull(alarm.pending)
         val tried = snapshots()
 
         rig.server.snapshotStatus = 200
-        hub.retry()
-        rig.pump("the socket") { hub.link.state == LinkState.Connected }
+        hub.tryAgain()
+        rig.pump("the socket") { hub.reach.condition == ReachState.Open }
         assertEquals(tried + 1, snapshots())
         assertNull("the scheduled try was called off", alarm.pending)
 
-        hub.retry()
+        hub.tryAgain()
         rig.idle(300)
         assertEquals("connected: retry does nothing", tried + 1, snapshots())
     }
@@ -168,9 +168,9 @@ class LiveHubLifecycleTest {
         rig.server.snapshotStatus = 500
         val hub = rig.make()
         hub.start()
-        rig.pump("a retry scheduled") { snapshots() >= 2 && hub.link.retryAt != null }
+        rig.pump("a retry scheduled") { snapshots() >= 2 && hub.reach.nextTryTime != null }
         rig.server.snapshotStatus = 200
         rig.platform.alarms.single().ring()
-        rig.pump("the socket") { hub.link.state == LinkState.Connected }
+        rig.pump("the socket") { hub.reach.condition == ReachState.Open }
     }
 }

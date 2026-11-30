@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -39,18 +39,18 @@ class ReconnectTest {
         val before = probes()
         daemon.closeSocket()
         // The first try again goes at once; it fails (nothing answers); the next waits.
-        rig.until("the at-once retry fails") { probes() > before && rig.hub.link.retryAt != null }
+        rig.until("the at-once retry fails") { probes() > before && rig.hub.reach.nextTryTime != null }
         // Nothing answered the probe: no snapshot was asked for, and the sessions are as they were.
         assertEquals(1, daemon.count("GET", "/api/overview"))
     }
 
     @Test fun aDroppedSocketIsTriedAgainAtOnceThenAfterThirtySeconds() {
         dropAndFailTwice()
-        val link = rig.hub.link
+        val link = rig.hub.reach
         // Two failures in a row after being linked: still "Reconnecting", the next try in 27-30 s.
-        assertEquals(LinkState.Reconnecting, link.state)
-        assertEquals(Problem.Unreachable, link.problem)
-        val wait = link.retryAt!! - rig.now
+        assertEquals(ReachState.Reopening, link.condition)
+        assertEquals(Issue.NoRoute, link.issue)
+        val wait = link.nextTryTime!! - rig.now
         assertTrue("next try in $wait ms", wait in 25_000L..30_000L)
         val tried = probes()
 
@@ -68,11 +68,11 @@ class ReconnectTest {
         dropAndFailTwice()
         var tried = probes()
         rig.advance(30_100)
-        rig.until("the third try fails") { probes() > tried && rig.hub.link.state == LinkState.Offline && rig.hub.link.retryAt != null }
+        rig.until("the third try fails") { probes() > tried && rig.hub.reach.condition == ReachState.Cut && rig.hub.reach.nextTryTime != null }
         tried = probes()
         rig.advance(30_100)
-        rig.until("the fourth try") { probes() > tried && rig.hub.link.retryAt != null }
-        assertEquals(LinkState.Offline, rig.hub.link.state)
+        rig.until("the fourth try") { probes() > tried && rig.hub.reach.nextTryTime != null }
+        assertEquals(ReachState.Cut, rig.hub.reach.condition)
     }
 
     @Test fun theServerBackReconnectsAtTheNextTryWithAFreshSnapshot() {
@@ -80,34 +80,34 @@ class ReconnectTest {
         val snaps = daemon.count("GET", "/api/overview")
         daemon.down = false
         rig.advance(30_100)
-        rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
+        rig.until("linked again") { rig.hub.reach.condition == ReachState.Open }
         assertEquals(snaps + 1, daemon.count("GET", "/api/overview"))
         assertEquals(2, daemon.opened.get())
-        assertNull(rig.hub.link.problem)
+        assertNull(rig.hub.reach.issue)
     }
 
     @Test fun aBlankSnapshotKeepsTheSessionsAndReconnects() {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")))
         rig.connect()
-        assertEquals(listOf("s1"), rig.hub.sessions.map { it.id })
+        assertEquals(listOf("s1"), rig.hub.chats.map { it.ref })
         val good = daemon.snapshot
         daemon.on("GET", "/api/overview") { MockResponse().setResponseCode(200) }
         daemon.closeSocket()
-        rig.until("the blank snapshot is a failure") { rig.hub.link.problem == Problem.Server && rig.hub.link.retryAt != null }
-        assertEquals("the phone keeps what it has", listOf("s1"), rig.hub.sessions.map { it.id })
+        rig.until("the blank snapshot is a failure") { rig.hub.reach.issue == Issue.HostFault && rig.hub.reach.nextTryTime != null }
+        assertEquals("the phone keeps what it has", listOf("s1"), rig.hub.chats.map { it.ref })
 
         daemon.on("GET", "/api/overview") { json(200, good) }
         rig.advance(30_100)
-        rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
-        assertEquals(listOf("s1"), rig.hub.sessions.map { it.id })
+        rig.until("linked again") { rig.hub.reach.condition == ReachState.Open }
+        assertEquals(listOf("s1"), rig.hub.chats.map { it.ref })
     }
 
     @Test fun aBlankAnswerToAPostStillCountsAsDone() {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")), approvals = listOf(approval("a1", "s1")))
         rig.connect()
         daemon.on("POST", "/api/permits/a1") { MockResponse().setResponseCode(200) }
-        assertTrue(rig.call { rig.hub.answerApproval("a1", Answer.Allow) })
-        assertEquals(LinkState.Connected, rig.hub.link.state)
+        assertTrue(rig.call { rig.hub.answerApproval("a1", Ruling.Grant) })
+        assertEquals(ReachState.Open, rig.hub.reach.condition)
     }
 
     @Test fun theRetryHasAnAlarmTooWhichTriesWhenThePhoneSleptThroughTheDelay() {
@@ -146,9 +146,9 @@ class ReconnectTest {
         daemon.down = true
         rig.online(false)
         daemon.closeSocket()
-        rig.until("offline") { rig.hub.link.state == LinkState.Offline && rig.hub.link.problem == Problem.NoNetwork }
+        rig.until("offline") { rig.hub.reach.condition == ReachState.Cut && rig.hub.reach.issue == Issue.Offline }
         val tried = probes()
-        assertNull(rig.hub.link.retryAt)
+        assertNull(rig.hub.reach.nextTryTime)
         rig.advance(120_000)
         assertEquals(tried, probes())
 
@@ -156,7 +156,7 @@ class ReconnectTest {
         daemon.down = false
         rig.online(true)
         rig.networkChanged()
-        rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
+        rig.until("linked again") { rig.hub.reach.condition == ReachState.Open }
     }
 
     @Test fun offScreenWithoutTheBackgroundServiceTheNextTryWaitsForTheApp() {
@@ -165,29 +165,29 @@ class ReconnectTest {
         rig.heldOpen = false
         daemon.down = true
         daemon.closeSocket()
-        rig.until("offline") { rig.hub.link.state == LinkState.Offline }
-        assertNull(rig.hub.link.retryAt)
+        rig.until("offline") { rig.hub.reach.condition == ReachState.Cut }
+        assertNull(rig.hub.reach.nextTryTime)
         val tried = probes()
         rig.advance(120_000)
         assertEquals(tried, probes())
 
         daemon.down = false
         rig.visible = true
-        rig.hub.foreground(true)
-        rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
+        rig.hub.inView(true)
+        rig.until("linked again") { rig.hub.reach.condition == ReachState.Open }
     }
 
     @Test fun retryNowTriesAtOnce() {
         dropAndFailTwice()
         val tried = probes()
-        rig.hub.retry()
+        rig.hub.tryAgain()
         rig.until("Retry now") { probes() > tried }
     }
 
     @Test fun aServerThatClosesTheSocketIsReconnectedAtOnce() {
         rig.connect()
         daemon.closeSocket()
-        rig.until("the second socket") { daemon.opened.get() == 2 && rig.hub.link.state == LinkState.Connected }
+        rig.until("the second socket") { daemon.opened.get() == 2 && rig.hub.reach.condition == ReachState.Open }
     }
 
     @Test fun aSilentSocketIsDeclaredDeadAfterSeventySeconds() {
@@ -197,7 +197,7 @@ class ReconnectTest {
         daemon.push(msg("beat.sent"))
         rig.until("the pong") { daemon.received.isNotEmpty() }
         rig.advance(40_000)
-        assertEquals(LinkState.Connected, rig.hub.link.state)
+        assertEquals(ReachState.Open, rig.hub.reach.condition)
         assertEquals(1, daemon.opened.get())
         // ...silence for over 70 s doesn't.
         rig.advance(40_000)
@@ -207,21 +207,21 @@ class ReconnectTest {
     @Test fun backOnScreenASocketSilentForThirtySecondsIsReplacedAtOnce() {
         rig.connect()
         rig.advance(20_000)
-        rig.hub.foreground(true)
+        rig.hub.inView(true)
         rig.pump()
         assertEquals("heard from 20 s ago: kept", 1, daemon.opened.get())
         rig.advance(11_000)
-        rig.hub.foreground(true)
-        rig.until("a new socket") { daemon.opened.get() == 2 && rig.hub.link.state == LinkState.Connected }
+        rig.hub.inView(true)
+        rig.until("a new socket") { daemon.opened.get() == 2 && rig.hub.reach.condition == ReachState.Open }
     }
 
     @Test fun pauseClosesTheSocketUntilTheAppOpens() {
         rig.connect()
         rig.hub.pause()
-        assertEquals(LinkState.Offline, rig.hub.link.state)
+        assertEquals(ReachState.Cut, rig.hub.reach.condition)
         rig.advance(120_000)
         assertEquals(1, daemon.opened.get())
-        rig.hub.foreground(true)
-        rig.until("linked again") { rig.hub.link.state == LinkState.Connected && daemon.opened.get() == 2 }
+        rig.hub.inView(true)
+        rig.until("linked again") { rig.hub.reach.condition == ReachState.Open && daemon.opened.get() == 2 }
     }
 }

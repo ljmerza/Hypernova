@@ -61,10 +61,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.reply.ColumnAlign
 import com.prudnikweb.hypernova.data.reply.ReplyTable
-import com.prudnikweb.hypernova.data.reply.cellMarkdown
-import com.prudnikweb.hypernova.data.reply.isBlankCell
+import com.prudnikweb.hypernova.data.reply.cellText
+import com.prudnikweb.hypernova.data.reply.isEmptyCell
 import com.prudnikweb.hypernova.data.reply.isDividerRow
-import com.prudnikweb.hypernova.data.reply.isQuantity
+import com.prudnikweb.hypernova.data.reply.isAmount
 import com.prudnikweb.hypernova.data.reply.plainText
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -99,7 +99,7 @@ private fun planTable(table: ReplyTable, numeric: List<Boolean>, look: ChatLook,
     val n = table.columns
     val names = table.header.map { plainText(it) }
     val rows = ArrayList<DrawnRow>()
-    val headerText = table.header.map { replyInline(cellMarkdown(it, table.headerOpen), look, calls) }
+    val headerText = table.header.map { replyInline(cellText(it, table.headerOpen), look, calls) }
     val headerSpoken = names.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }
     rows += DrawnRow(-1, headerText, List(n) { false }, null, headerSpoken)
     var previousDivider = false
@@ -108,7 +108,7 @@ private fun planTable(table: ReplyTable, numeric: List<Boolean>, look: ChatLook,
     table.rows.forEachIndexed { r, row ->
         if (isDividerRow(row)) { previousDivider = true; return@forEachIndexed }
         val typing = table.live && r == table.rows.lastIndex
-        val numbers = List(n) { c -> numeric[c] && (isQuantity(row[c]) || isBlankCell(row[c])) }
+        val numbers = List(n) { c -> numeric[c] && (isAmount(row[c]) || isEmptyCell(row[c])) }
         for (c in 0 until n) if (numeric[c] && !numbers[c]) textColumns[c] = true
         val line = if (drawnBody == 0 || previousDivider) look.rule else look.ruleSoft
         val parts = ArrayList<String>()
@@ -117,7 +117,7 @@ private fun planTable(table: ReplyTable, numeric: List<Boolean>, look: ChatLook,
             if (value.isEmpty()) return@forEachIndexed
             parts += if (c == 0 || names[c].isEmpty()) value else ReplyWords.cell(names[c], value)
         }
-        rows += DrawnRow(r, row.map { replyInline(cellMarkdown(it, typing), look, calls) }, numbers, line,
+        rows += DrawnRow(r, row.map { replyInline(cellText(it, typing), look, calls) }, numbers, line,
             parts.joinToString(". ").ifEmpty { null })
         previousDivider = false
         drawnBody++

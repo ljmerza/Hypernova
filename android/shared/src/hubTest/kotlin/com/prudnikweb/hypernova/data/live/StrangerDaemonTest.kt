@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.live
 
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Net
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -29,7 +29,7 @@ class StrangerDaemonTest {
     @Test fun aKnockAfterUnpairing_isNotARequestOfThePhones() {
         daemon.unauthorized = true
         rig.hub.start()
-        rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
+        rig.until("unpaired") { rig.hub.reach.condition == ReachState.Unenrolled }
         LoopbackStranger.knock(port)
         assertEquals("requests: ${asked()}", emptyList<String>(), asked().filter { it == "GET /" })
     }
@@ -44,7 +44,7 @@ class StrangerDaemonTest {
     @Test fun theAppsOwnClientAskingForTheRoot_isCounted() {
         runBlocking {
             withContext(Dispatchers.IO) {
-                Net.client.newCall(Request.Builder().url(daemon.base + "/").build()).execute().close()
+                Http.plain.newCall(Request.Builder().url(daemon.base + "/").build()).execute().close()
             }
         }
         LoopbackStranger.knock(port)

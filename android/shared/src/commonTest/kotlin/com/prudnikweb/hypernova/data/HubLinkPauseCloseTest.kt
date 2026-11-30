@@ -29,13 +29,13 @@ class HubLinkPauseCloseTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         l.pause()
-        assertEquals(Link(LinkState.Offline), l.link)
+        assertEquals(Reach(ReachState.Cut), l.link)
         assertLogHas("disconnected from the notification until the app opens")
         pump("the socket closed on the server") { s.socketsClosed.get() == 1 }
         val total = s.total
         everyTrigger(l)
         assertEquals(total, s.total)
-        assertEquals(LinkState.Offline, l.link.state)
+        assertEquals(ReachState.Cut, l.link.condition)
 
         l.foreground()
         pump("connected again") { l.connected }
@@ -49,16 +49,16 @@ class HubLinkPauseCloseTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
+        pump("offline") { l.link.condition == ReachState.Cut }
         onScreen = true
         s.snapshot = { gate.await(); s.refuse(500) }
         l.retry()
         pump("the attempt to ask") { s.count("/api/overview") == 2 }
         l.pause()
-        assertEquals(Link(LinkState.Offline, Problem.Server), l.link)
+        assertEquals(Reach(ReachState.Cut, Issue.HostFault), l.link)
         gate.countDown()
         settle(300)
-        assertEquals(Link(LinkState.Offline, Problem.Server), l.link)
+        assertEquals(Reach(ReachState.Cut, Issue.HostFault), l.link)
         assertEquals(1, logTexts().count { it.startsWith("failed: ") })
     }
 
@@ -96,6 +96,6 @@ class HubLinkPauseCloseTest : LinkHarness() {
         settle(400)
         assertTrue(events.snapshots.isEmpty())
         assertEquals(0, s.count("/api/live"))
-        assertEquals(LinkState.Connecting, l.link.state)
+        assertEquals(ReachState.Opening, l.link.condition)
     }
 }

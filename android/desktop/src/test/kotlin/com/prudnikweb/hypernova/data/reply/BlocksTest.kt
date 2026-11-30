@@ -94,13 +94,13 @@ class BlocksTest {
     @Test
     fun `rules of dashes, stars and underscores`() {
         assertEquals(listOf(Rule, Rule, Rule, Rule), parseBlocks("- - -\n***\n___\n---"))
-        assertTrue(isRule("- - -"))
-        assertTrue(isRule("  ***  "))
-        assertTrue(isRule("___"))
-        assertTrue(isRule("-\t-\t-"))
-        assertTrue(!isRule("--"))
-        assertTrue(!isRule("-*-"))
-        assertTrue(!isRule("- a"))
+        assertTrue(isHorizontalBar("- - -"))
+        assertTrue(isHorizontalBar("  ***  "))
+        assertTrue(isHorizontalBar("___"))
+        assertTrue(isHorizontalBar("-\t-\t-"))
+        assertTrue(!isHorizontalBar("--"))
+        assertTrue(!isHorizontalBar("-*-"))
+        assertTrue(!isHorizontalBar("- a"))
     }
 
     @Test

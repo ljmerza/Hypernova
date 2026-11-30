@@ -23,7 +23,7 @@ class HubLinkUnpairedTest : LinkHarness() {
         l.retry()
         settle(500)
         assertEquals("requests: ${s.paths}", expected, s.total)
-        assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
+        assertEquals(Reach(ReachState.Unenrolled, Issue.Unenrolled), l.link)
         assertEquals(1, net.stopped.get())
         assertEquals(1, screen.stopped.get())
         assertFalse(l.away)
@@ -35,9 +35,9 @@ class HubLinkUnpairedTest : LinkHarness() {
         s.snapshot = { s.refuse(401) }
         val l = link(pairing(s.base))
         l.start()
-        pump("unpaired") { l.link.state == LinkState.Unpaired }
-        val line = log().single { it.text == "failed: Unauthorized, HTTP 401" }
-        assertEquals(ConnResult.Http, line.result)
+        pump("unpaired") { l.link.condition == ReachState.Unenrolled }
+        val line = log().single { it.content == "failed: Unauthorized, HTTP 401" }
+        assertEquals(DialResult.BadHttp, line.outcome)
         nothingMoreReaches(l, s, 3)
     }
 
@@ -47,10 +47,10 @@ class HubLinkUnpairedTest : LinkHarness() {
         s.socket = { s.refuse(401) }
         val l = link(pairing(s.base))
         l.start()
-        pump("unpaired") { l.link.state == LinkState.Unpaired }
-        val line = log().single { it.text.orEmpty().startsWith("the socket failed: HTTP 401") }
-        assertEquals(ConnKind.Socket, line.kind)
-        assertEquals(ConnResult.Http, line.result)
+        pump("unpaired") { l.link.condition == ReachState.Unenrolled }
+        val line = log().single { it.content.orEmpty().startsWith("the socket failed: HTTP 401") }
+        assertEquals(DialKind.Live, line.category)
+        assertEquals(DialResult.BadHttp, line.outcome)
         assertEquals(0, events.connected.get())
         nothingMoreReaches(l, s, 4)
     }
@@ -61,7 +61,7 @@ class HubLinkUnpairedTest : LinkHarness() {
         val l = link(pairing(s.base))
         connect(l, s)
         l.unpair()
-        assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
+        assertEquals(Reach(ReachState.Unenrolled, Issue.Unenrolled), l.link)
         pump("the socket closed on the server") { s.socketsClosed.get() == 1 }
         nothingMoreReaches(l, s, 4)
         // A message the server still sends goes nowhere.
@@ -77,9 +77,9 @@ class HubLinkUnpairedTest : LinkHarness() {
         onScreen = false
         val l = link(pairing(s.base))
         l.start()
-        pump("offline") { l.link.state == LinkState.Offline }
-        val line = log().single { it.text.orEmpty().startsWith("the socket failed: HTTP 500") }
-        assertEquals(ConnResult.Http, line.result)
-        assertEquals(Problem.Unreachable, l.link.problem)
+        pump("offline") { l.link.condition == ReachState.Cut }
+        val line = log().single { it.content.orEmpty().startsWith("the socket failed: HTTP 500") }
+        assertEquals(DialResult.BadHttp, line.outcome)
+        assertEquals(Issue.NoRoute, l.link.issue)
     }
 }

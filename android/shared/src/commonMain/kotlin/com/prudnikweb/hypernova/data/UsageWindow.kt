@@ -26,32 +26,32 @@ data class UsageWindow(val used: Float, val resetIn: Long = -1L) {
          * the Mac has the week and no 5-hour window, and no 5-hour limit holds ([hit]); with nothing
          * known yet, as before (true).
          */
-        /** The Mac has a week still running, or a week's limit is on ([Usage.weekReported]). */
-        fun weekReported(sevenDay: Window?, now: Long, hit: Boolean = false): Boolean =
-            hit || (sevenDay != null && sevenDay.resetsAt > now)
+        /** The Mac has a week still running, or a week's limit is on ([Allowance.weekReported]). */
+        fun weekReported(sevenDay: Bucket?, now: Long, hit: Boolean = false): Boolean =
+            hit || (sevenDay != null && sevenDay.refillTime > now)
 
-        fun fiveHourReported(fiveHour: Window?, sevenDay: Window?, hit: Boolean = false): Boolean =
+        fun fiveHourReported(fiveHour: Bucket?, sevenDay: Bucket?, hit: Boolean = false): Boolean =
             hit || fiveHour != null || sevenDay == null
 
         /**
-         * [u] without a 5-hour window ([Usage.fiveHourReported] false): the week in the 5-hour slot
+         * [u] without a 5-hour window ([Allowance.fiveHourReported] false): the week in the 5-hour slot
          * too, so what reads that slot follows the week, as where Codex leads on a
          * week-only plan (AgentLead.codexSunUsage). Never a 5-hour limit: the week's is the low state.
          */
-        fun weekAsDisk(u: Usage): Usage = u.copy(
-            fiveHour = u.sevenDay,
-            fiveHourResetAt = u.sevenDayResetAt,
-            limitedAt = null,
-            rate = u.rate?.copy(fiveHour = u.rate.sevenDay),
+        fun weekAsDisk(u: Allowance): Allowance = u.copy(
+            shortWindow = u.weeklyWindow,
+            shortRefillTime = u.weeklyRefillTime,
+            cappedAt = null,
+            pace = u.pace?.copy(shortWindow = u.pace.weeklyWindow),
             fiveHourReported = false,
         )
 
         /** The 5-hour window of [usage] at [now]. */
-        fun fiveHour(usage: Usage, now: Long): UsageWindow =
-            of(usage.fiveHour, usage.fiveHourResetAt, now, usage.limited)
+        fun fiveHour(usage: Allowance, now: Long): UsageWindow =
+            of(usage.shortWindow, usage.shortRefillTime, now, usage.capped)
 
         /** The weekly window of [usage] at [now]. */
-        fun sevenDay(usage: Usage, now: Long): UsageWindow =
-            of(usage.sevenDay, usage.sevenDayResetAt, now, usage.weekLimited)
+        fun sevenDay(usage: Allowance, now: Long): UsageWindow =
+            of(usage.weeklyWindow, usage.weeklyRefillTime, now, usage.weekCapped)
     }
 }

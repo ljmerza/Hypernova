@@ -47,7 +47,7 @@ private fun separatorCells(line: String): List<String>? {
 private fun pad(cells: List<String>, width: Int): List<String> =
     if (cells.size >= width) cells.take(width) else cells + List(width - cells.size) { "" }
 
-fun tableAt(lines: List<String>, start: Int, streaming: Boolean = false): TableFound? {
+fun gridAt(lines: List<String>, start: Int, streaming: Boolean = false): TableFound? {
     if (start !in lines.indices) return null
     val first = lines[start].trim()
     if (!first.contains('|')) return null
@@ -92,7 +92,7 @@ fun tableAt(lines: List<String>, start: Int, streaming: Boolean = false): TableF
                 if (isDividerRow(row)) return@forEachIndexed
                 if (typing != null && typing.first == r && typing.second == c) return@forEachIndexed
                 val cell = row[c]
-                if (isQuantity(cell)) any = true else if (!isBlankCell(cell)) all = false
+                if (isAmount(cell)) any = true else if (!isEmptyCell(cell)) all = false
             }
             any && all
         }
@@ -190,7 +190,7 @@ private const val SECOND = "(?:\\s?/\\s?$CUR$NUM$UNIT$CUR)?"
 private const val BRACKET = "(?:\\s?[(\\[][+\\-−]?\\d[^()\\[\\]]{0,16}[)\\]])?"
 private val quantity = Regex("^$SIGN$CUR$NUM$UNIT$CUR$WORD$SECOND$BRACKET$")
 
-fun isQuantity(cell: String): Boolean {
+fun isAmount(cell: String): Boolean {
     if (cell.contains('`')) return false
     val p = plainText(cell)
     return p.isNotEmpty() && quantity.matches(p)
@@ -198,7 +198,7 @@ fun isQuantity(cell: String): Boolean {
 
 private val placeholder = Regex("^[-–—?…·]+$")
 
-fun isBlankCell(cell: String): Boolean {
+fun isEmptyCell(cell: String): Boolean {
     val p = plainText(cell)
     if (p.isEmpty()) return true
     if (cell.contains('`')) return false
@@ -206,7 +206,7 @@ fun isBlankCell(cell: String): Boolean {
 }
 
 /** A cell's Markdown for drawing: <br> as line breaks (not in code); while typing, an unpaired last mark dropped. */
-fun cellMarkdown(md: String, typing: Boolean = false): String {
+fun cellText(md: String, typing: Boolean = false): String {
     val out = StringBuilder()
     var i = 0
     while (i < md.length) {

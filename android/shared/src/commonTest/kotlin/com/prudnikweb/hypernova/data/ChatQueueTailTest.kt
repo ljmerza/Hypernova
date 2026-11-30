@@ -20,8 +20,8 @@ class ChatQueueTailTest {
     @After fun close() = rig.close()
 
     private fun rows() = chat.transcript("s1")
-    private fun keys() = rows().map { it.key }
-    private fun user(key: String) = rows().first { it.key == key } as Item.User
+    private fun keys() = rows().map { it.rowId }
+    private fun user(key: String) = rows().first { it.rowId == key } as Post.Mine
 
     private fun send(text: String, answer: JSONObject): String {
         rig.answerPrompt("s1", answer)
@@ -43,10 +43,10 @@ class ChatQueueTailTest {
         rig.session(run(q = arrayOf(ChatQueued("qX", "someone's"), ChatQueued("qB", "B", clientId = b))))
         queued("C")
         assertEquals(listOf("a0", "local-1", "queued:qX", "local-2", "local-3"), keys())
-        assertEquals(SendStatus.QueuedReply, user("queued:qX").status)
+        assertEquals(Delivery.UpcomingReply, user("queued:qX").delivery)
         assertEquals("qX", user("queued:qX").queueId)
-        assertEquals(SendStatus.QueuedReply, user("local-1").status)
-        assertEquals(SendStatus.QueuedReply, user("local-3").status)
+        assertEquals(Delivery.UpcomingReply, user("local-1").delivery)
+        assertEquals(Delivery.UpcomingReply, user("local-3").delivery)
         assertNull(user("local-1").queueId)
     }
 
@@ -61,7 +61,7 @@ class ChatQueueTailTest {
         rig.live("s1", ChatSaid("a1", ChatT0 + 10))
         rig.session(ChatTerm(run(q = arrayOf(ChatQueued("q1", "hi", clientId = id), ChatQueued("q2", "theirs")))))
         assertEquals(listOf("a0", "local-1", "a1", "queued:q2"), keys())
-        assertEquals(SendStatus.QueuedStep, user("queued:q2").status)
+        assertEquals(Delivery.UpcomingStep, user("queued:q2").delivery)
         latch.countDown()
         rig.pump { done.isCompleted }
     }
@@ -109,7 +109,7 @@ class ChatQueueTailTest {
     @Test fun entriesMatchCopiesWithTheSameFilesInOrder() {
         rig.snapshot(run())
         rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", true))
-        rig.call { chat.send("s1", "see", listOf(Attachment("/f/a", "a", null, 1))) }
+        rig.call { chat.send("s1", "see", listOf(Enclosure("/f/a", "a", null, 1))) }
         rig.session(run(q = arrayOf(ChatQueued("q1", "see"))))
         assertEquals("no files: not the same", listOf("queued:q1", "local-1"), keys())
         rig.session(run(q = arrayOf(ChatQueued("q1", "see", files = listOf("/f/a")))))
@@ -122,20 +122,20 @@ class ChatQueueTailTest {
         rig.advance(8_000)
         rig.session(ChatTerm(run(q = arrayOf(ChatQueued("q1", "/compact")))))
         assertEquals(listOf("local-1", "queued:q1"), keys())
-        assertNull(user("local-1").status)
+        assertNull(user("local-1").delivery)
     }
 
     @Test fun stepAndReplySessionsAndQueueEdit() {
         rig.snapshot(run(edit = false, q = arrayOf(ChatQueued("q1", "/model x"))))
-        assertEquals(SendStatus.QueuedReply, user("queued:q1").status)
+        assertEquals(Delivery.UpcomingReply, user("queued:q1").delivery)
         assertNull(user("queued:q1").queueId)
-        assertEquals("/model", user("queued:q1").command?.name)
+        assertEquals("/model", user("queued:q1").invocation?.name)
         rig.session(run(edit = false, q = arrayOf(ChatQueued("q1", "/model x"))).put("startedIn", "tty"))
-        assertEquals(SendStatus.QueuedStep, user("queued:q1").status)
+        assertEquals(Delivery.UpcomingStep, user("queued:q1").delivery)
         rig.session(ChatTerm(run(edit = true, q = arrayOf(ChatQueued("q1", "x", files = listOf("/f/b"))))))
-        assertEquals(SendStatus.QueuedStep, user("queued:q1").status)
+        assertEquals(Delivery.UpcomingStep, user("queued:q1").delivery)
         assertEquals("q1", user("queued:q1").queueId)
-        assertNull("with files it's a prompt", user("queued:q1").command)
+        assertNull("with files it's a prompt", user("queued:q1").invocation)
     }
 
     @Test fun aCopyToARunGoesAfterEveryRow() {
@@ -143,7 +143,7 @@ class ChatQueueTailTest {
         rig.openWith("s1", ChatEvents("a0"))
         send("one", JSONObject().put("addedToUpcoming", false))
         rig.live("s1", ChatSaid("a1", ChatT0 + 50))
-        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "ap").put("chatRef", "s1").put("function", "Bash"))))
+        rig.state.message(HubMessage.ApprovalAsked(Decode.permit(JSONObject().put("ref", "ap").put("chatRef", "s1").put("function", "Bash"))))
         assertEquals(listOf("a0", "a1", "approval-ap", "local-1"), keys())
     }
 

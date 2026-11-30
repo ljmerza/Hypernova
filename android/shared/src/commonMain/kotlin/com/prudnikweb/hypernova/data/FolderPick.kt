@@ -23,9 +23,9 @@ data class Folders(val path: String, val parent: String?, val home: String, val 
  */
 object FolderPick {
     fun wire(o: JSONObject): Folders {
-        val path = o.str("location") ?: "/"
-        val folders = o.arr("directories").mapObjects { f -> Folder(f.str("handle") ?: return@mapObjects null, f.str("location") ?: return@mapObjects null) }
-        return Folders(path, o.str("spawnedBy"), o.str("userDir") ?: "", folders, o.bool("cutShort"), o.int("count") ?: folders.size)
+        val path = o.text("location") ?: "/"
+        val folders = o.list("directories").eachChild { f -> Folder(f.text("handle") ?: return@eachChild null, f.text("location") ?: return@eachChild null) }
+        return Folders(path, o.text("spawnedBy"), o.text("userDir") ?: "", folders, o.flag("cutShort"), o.wholeNumber("count") ?: folders.size)
     }
 
     /** [path] with the home folder ([home]) as `~`; anything else as it is. */

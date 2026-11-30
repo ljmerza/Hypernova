@@ -24,8 +24,8 @@ class UsageWindowTest {
 
     @Test fun whileWorkRunsTheWindowIsTheSame() {
         // The owner's case: 12% of a week just after it reset, at a pace that would "run out" in 2 days.
-        val working = Usage(0.12f, 0.12f, now + 134 * min, now + 6 * 1440 * min, rate = UsageRate(0.8f, 0.03f))
-        val idle = working.copy(rate = null)
+        val working = Allowance(0.12f, 0.12f, now + 134 * min, now + 6 * 1440 * min, pace = AllowancePace(0.8f, 0.03f))
+        val idle = working.copy(pace = null)
         assertEquals(UsageWindow.fiveHour(idle, now), UsageWindow.fiveHour(working, now))
         assertEquals(UsageWindow.sevenDay(idle, now), UsageWindow.sevenDay(working, now))
         assertEquals(UsageWindow(0.12f, 6 * 1440 * min), UsageWindow.sevenDay(working, now))
@@ -39,10 +39,10 @@ class UsageWindowTest {
         // Used up by the numbers, with no limit reported yet.
         assertTrue(UsageWindow.of(1f, now + 72 * min, now).full)
         // A limit Claude Code reported, on either window.
-        val u = Usage(0.42f, 0.18f, now + 134 * min, now + 3660 * min, rate = UsageRate(0.8f, 0.05f))
-        assertTrue(UsageWindow.fiveHour(u.copy(limitedAt = now), now).full)
-        assertTrue(UsageWindow.sevenDay(u.copy(weekLimitedAt = now), now).full)
-        assertFalse(UsageWindow.sevenDay(u.copy(limitedAt = now), now).full)
+        val u = Allowance(0.42f, 0.18f, now + 134 * min, now + 3660 * min, pace = AllowancePace(0.8f, 0.05f))
+        assertTrue(UsageWindow.fiveHour(u.copy(cappedAt = now), now).full)
+        assertTrue(UsageWindow.sevenDay(u.copy(weekCappedAt = now), now).full)
+        assertFalse(UsageWindow.sevenDay(u.copy(cappedAt = now), now).full)
     }
 
     @Test fun aPastResetReadsZeroAndAnUnknownOneReadsNothing() {
@@ -53,12 +53,12 @@ class UsageWindowTest {
     @Test fun anOlderDaemonsTimeToTheLimitIsIgnored() {
         val old = JSONObject("""{"shortWindow":{"percentUsed":12,"refillTime":$now},"weeklyWindow":null,"comesFrom":"from_anthropic","seenTime":$now,
             "pace":{"shortWindow":0.8,"weeklyWindow":null,"fiveHourEtaMs":6600000,"sevenDayEtaMs":null,"fiveHourLimitAt":$now,"sevenDayLimitAt":null,"isBusy":true}}""")
-        assertEquals(UsageRate(0.8f, null), Wire.usage(old)!!.rate)
+        assertEquals(AllowancePace(0.8f, null), Decode.allowance(old)!!.pace)
     }
 
     @Test fun aDaemonWithoutTheTimeToTheLimitOrAnyRateIsRead() {
         val new = JSONObject("""{"shortWindow":null,"weeklyWindow":null,"comesFrom":"nothing","seenTime":null,"pace":{"shortWindow":0.8,"weeklyWindow":0.05,"isBusy":true}}""")
-        assertEquals(UsageRate(0.8f, 0.05f), Wire.usage(new)!!.rate)
-        assertNull(Wire.usage(JSONObject("""{"shortWindow":null,"weeklyWindow":null,"comesFrom":"nothing"}"""))!!.rate)
+        assertEquals(AllowancePace(0.8f, 0.05f), Decode.allowance(new)!!.pace)
+        assertNull(Decode.allowance(JSONObject("""{"shortWindow":null,"weeklyWindow":null,"comesFrom":"nothing"}"""))!!.pace)
     }
 }

@@ -1,17 +1,17 @@
 package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Answer
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.ConnLog
+import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.DialLog
 import com.prudnikweb.hypernova.data.sendPrompt
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.PaidModel
-import com.prudnikweb.hypernova.data.Problem
-import com.prudnikweb.hypernova.data.SendStatus
-import com.prudnikweb.hypernova.data.SessionSwitched
-import com.prudnikweb.hypernova.data.TerminalBusy
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.PaidLlm
+import com.prudnikweb.hypernova.data.Issue
+import com.prudnikweb.hypernova.data.Delivery
+import com.prudnikweb.hypernova.data.ChatMoved
+import com.prudnikweb.hypernova.data.TtyBusy
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -62,16 +62,16 @@ class ErrorsTest {
     @Test fun a401OnTheSnapshotUnpairsAndNothingIsTriedAgain() {
         daemon.unauthorized = true
         rig.hub.start()
-        rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
-        assertEquals(Problem.Unauthorized, rig.hub.link.problem)
+        rig.until("unpaired") { rig.hub.reach.condition == ReachState.Unenrolled }
+        assertEquals(Issue.Unenrolled, rig.hub.reach.issue)
         // A request already on its way when the 401 came may still land (a probe of the route's last round): let
         // those arrive first, so the count holds every request started before unpairing. The hub's own timers
         // don't move meanwhile (they wait for advance()), so nothing new can start during this wait.
         val asked = landed()
         val tries = attempts()
         rig.advance(5 * 60_000L)
-        rig.hub.retry()
-        rig.hub.foreground(true)
+        rig.hub.tryAgain()
+        rig.hub.inView(true)
         rig.networkChanged()
         rig.screenOn()
         rig.pump()
@@ -85,7 +85,7 @@ class ErrorsTest {
     /** How many attempts the hub has started at this daemon: each writes "<why>: asking for the snapshot" to the connection log. */
     private fun attempts(): Int {
         val at = ":" + daemon.base.substringAfterLast(':')
-        return ConnLog.entries().count { it.text?.endsWith(": asking for the snapshot") == true && it.target?.endsWith(at) == true }
+        return DialLog.entries().count { it.content?.endsWith(": asking for the snapshot") == true && it.aim?.endsWith(at) == true }
     }
 
     /** How many requests the daemon has had once none has arrived for 300 ms (at most 5 s). */
@@ -106,7 +106,7 @@ class ErrorsTest {
     @Test fun a401OnTheSocketUnpairs() {
         daemon.socketStatus = 401
         rig.hub.start()
-        rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
+        rig.until("unpaired") { rig.hub.reach.condition == ReachState.Unenrolled }
         assertEquals(1, daemon.count("GET", "/api/overview"))
     }
 
@@ -115,15 +115,15 @@ class ErrorsTest {
         daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "not_signed", null) }
         val r = rig.call { rig.hub.renameSession("s1", "x") }
         assertTrue(r.isFailure)
-        assertEquals(LinkState.Unpaired, rig.hub.link.state)
+        assertEquals(ReachState.Unenrolled, rig.hub.reach.condition)
         assertEquals(words(Str.problem_unpaired), r.exceptionOrNull()?.message)
     }
 
     @Test fun a401WhileOpeningASessionUnpairs() {
         connect()
         daemon.on("GET", "/api/chats/s1/posts") { refusal(401, "not_signed", null) }
-        rig.hub.opened("s1")
-        rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
+        rig.hub.viewed("s1")
+        rig.until("unpaired") { rig.hub.reach.condition == ReachState.Unenrolled }
     }
 
     // ─── 409s: the daemon says why ───
@@ -131,50 +131,50 @@ class ErrorsTest {
     @Test fun anApprovalAnsweredElsewhereSaysSoAndCountsAsDone() {
         connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
         daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray().put(JSONObject().put("ref", "ev").put("category", "permit").put("stamp", 1L).put("permitRef", "a1"))))
-        rig.hub.opened("s1")
+        rig.hub.viewed("s1")
         // The waiting approval has its card from the snapshot alone: the history is in when its load is over.
-        rig.until("history") { !rig.hub.loadingTranscript("s1") }
+        rig.until("history") { !rig.hub.fetchingPosts("s1") }
         daemon.on("POST", "/api/permits/a1") { refusal(409, "already_resolved", "Already resolved") }
-        assertTrue("the widget's Allow is done", rig.call { rig.hub.answerApproval("a1", Answer.Allow) })
+        assertTrue("the widget's Allow is done", rig.call { rig.hub.answerApproval("a1", Ruling.Grant) })
         assertTrue(rig.hub.pendingApprovals.isEmpty())
         assertEquals(listOf(words(Str.err_already_answered)), rig.toasts)
-        val card = rig.hub.transcript("s1").filterIsInstance<Item.Approval>().single()
-        assertEquals("a neutral line until the server's own word", "elsewhere", card.by ?: card.resolved?.let { "elsewhere" })
+        val card = rig.hub.posts("s1").filterIsInstance<Post.Permit>().single()
+        assertEquals("a neutral line until the server's own word", "elsewhere", card.actor ?: card.settled?.let { "elsewhere" })
     }
 
     @Test fun anAnswerThatFailsComesBackAndSaysSo() {
         connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
         daemon.on("POST", "/api/permits/a1") { refusal(500, "boom", "The hook is gone") }
-        assertTrue(!rig.call { rig.hub.answerApproval("a1", Answer.Allow) })
+        assertTrue(!rig.call { rig.hub.answerApproval("a1", Ruling.Grant) })
         assertEquals(listOf("The hook is gone"), rig.toasts)
-        assertEquals(listOf("a1"), rig.hub.waitingAsks("s1").map { it.id })
+        assertEquals(listOf("a1"), rig.hub.waitingAsks("s1").map { it.ref })
     }
 
     @Test fun aPaidModelAsksFirst() {
         connect(session("s1"))
         daemon.on("POST", "/api/chats/s1/llm") { refusal(409, "paid_needs_ok", "Opus via OpenRouter costs money. Switch?") }
-        val e = rig.call { rig.hub.setModel("s1", "openrouter/opus", false) }.exceptionOrNull()
-        assertTrue("$e", e is PaidModel)
+        val e = rig.call { rig.hub.changeLlm("s1", "openrouter/opus", false) }.exceptionOrNull()
+        assertTrue("$e", e is PaidLlm)
         assertEquals("Opus via OpenRouter costs money. Switch?", e!!.message)
     }
 
     @Test fun unsentTextInTheTerminalIsOfferedToReplace() {
         connect(session("s1"))
         daemon.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", "There's text in the terminal") { put("unsentText", "half a sentence") } }
-        val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
-        assertTrue("$e", e is TerminalBusy)
-        assertEquals("half a sentence", (e as TerminalBusy).pending)
+        val e = rig.call { rig.hub.deliver("s1", "hello", emptyList(), false) }.exceptionOrNull()
+        assertTrue("$e", e is TtyBusy)
+        assertEquals("half a sentence", (e as TtyBusy).unsentText)
         // Its copy goes: the composer has the text back.
-        assertTrue(rig.hub.transcript("s1").none { it is Item.User })
-        assertEquals(0, rig.hub.waitingCount("s1"))
+        assertTrue(rig.hub.posts("s1").none { it is Post.Mine })
+        assertEquals(0, rig.hub.pendingCount("s1"))
     }
 
     @Test fun aConversationThatWentOnElsewhereSaysWhere() {
         connect(session("s1"))
         daemon.on("POST", "/api/chats/s1/say") { refusal(409, "moved_on", "It went on in Codex") { put("nowIn", "s9") } }
-        val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
-        assertTrue("$e", e is SessionSwitched)
-        assertEquals("s9", (e as SessionSwitched).to)
+        val e = rig.call { rig.hub.deliver("s1", "hello", emptyList(), false) }.exceptionOrNull()
+        assertTrue("$e", e is ChatMoved)
+        assertEquals("s9", (e as ChatMoved).toward)
     }
 
     /** What [sendPrompt] said, and what it put back in the boxes. */
@@ -184,7 +184,7 @@ class ErrorsTest {
             sendPrompt(rig.hub, "s1", "hello", emptyList(), false, onSwitch = { said += "switch $it" }, onBusy = { said += "busy $it" }, onFail = { said += "fail $it" })
             Result.success(Unit)
         }
-        return Triple(said, AttachDrafts.takeBack("s1"), AttachDrafts.takeBack("s9"))
+        return Triple(said, EncloseDrafts.reclaim("s1"), EncloseDrafts.reclaim("s9"))
     }
 
     @Test fun aPromptThatGoesPutsNothingBack() {
@@ -225,9 +225,9 @@ class ErrorsTest {
     @Test fun anyOther409IsTheServersOwnWords() {
         connect(session("s1"))
         daemon.on("POST", "/api/chats/s1/say") { refusal(409, "occupied", "The terminal is starting") }
-        val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
+        val e = rig.call { rig.hub.deliver("s1", "hello", emptyList(), false) }.exceptionOrNull()
         assertEquals("The terminal is starting", e?.message)
-        assertEquals("not held on the phone: the server answered", 0, rig.hub.waitingCount("s1"))
+        assertEquals("not held on the phone: the server answered", 0, rig.hub.pendingCount("s1"))
     }
 
     @Test fun aRefusalWithoutWordsHasTheAppsOwn() {
@@ -240,14 +240,14 @@ class ErrorsTest {
         connect(session("s1"))
         daemon.down = true
         daemon.closeSocket()
-        rig.until("not linked") { rig.hub.link.state != LinkState.Connected && rig.hub.link.retryAt != null }
-        rig.call { rig.hub.send("s1", "still there?", emptyList(), false) }
+        rig.until("not linked") { rig.hub.reach.condition != ReachState.Open && rig.hub.reach.nextTryTime != null }
+        rig.call { rig.hub.deliver("s1", "still there?", emptyList(), false) }
         daemon.on("POST", "/api/chats/s1/say") { refusal(404, "chat_missing", "No such session") }
         daemon.down = false
         rig.advance(30_100)
-        rig.until("the flush") { daemon.count("POST", "/api/chats/s1/say") == 1 && rig.hub.orphanedPrompts().isNotEmpty() }
-        assertEquals(SendStatus.SessionGone, rig.hub.orphanedPrompts().single().status)
-        assertEquals(0, rig.hub.waitingCount("s1"))
+        rig.until("the flush") { daemon.count("POST", "/api/chats/s1/say") == 1 && rig.hub.strayPrompts().isNotEmpty() }
+        assertEquals(Delivery.ChatGone, rig.hub.strayPrompts().single().delivery)
+        assertEquals(0, rig.hub.pendingCount("s1"))
     }
 
     // ─── The server offline ───
@@ -255,14 +255,14 @@ class ErrorsTest {
     @Test fun aServerThatIsntThereIsOfflineAndTriedAgainAtOnceThenEveryThirtySeconds() {
         daemon.close()
         rig.hub.start()
-        rig.until("the at-once retry failed") { rig.hub.link.retryAt != null }
-        val link = rig.hub.link
+        rig.until("the at-once retry failed") { rig.hub.reach.nextTryTime != null }
+        val link = rig.hub.reach
         // Never linked: Offline from the start, not "Reconnecting".
-        assertEquals(LinkState.Offline, link.state)
-        assertEquals(Problem.Unreachable, link.problem)
-        val tried = link.tried!!
-        assertNull("nothing answered the round", tried.winner)
-        val wait = link.retryAt!! - rig.now
+        assertEquals(ReachState.Cut, link.condition)
+        assertEquals(Issue.NoRoute, link.issue)
+        val tried = link.attempts!!
+        assertNull("nothing answered the round", tried.pick)
+        val wait = link.nextTryTime!! - rig.now
         assertTrue("next try in $wait ms", wait in 25_000L..30_000L)
     }
 
@@ -271,16 +271,16 @@ class ErrorsTest {
         daemon.down = true
         val r = rig.call { rig.hub.renameSession("s1", "x") }
         assertEquals(words(Str.problem_unreachable), r.exceptionOrNull()?.message)
-        assertTrue("a request that failed doesn't unpair", rig.hub.link.state != LinkState.Unpaired)
+        assertTrue("a request that failed doesn't unpair", rig.hub.reach.condition != ReachState.Unenrolled)
     }
 
     @Test fun aServerErrorOnTheSnapshotIsRetried() {
         daemon.on("GET", "/api/overview") { refusal(500, "boom", "Snapshot failed") }
         rig.hub.start()
-        rig.until("the at-once retry failed") { daemon.count("GET", "/api/overview") >= 2 && rig.hub.link.retryAt != null }
-        assertEquals(Problem.Server, rig.hub.link.problem)
+        rig.until("the at-once retry failed") { daemon.count("GET", "/api/overview") >= 2 && rig.hub.reach.nextTryTime != null }
+        assertEquals(Issue.HostFault, rig.hub.reach.issue)
         daemon.on("GET", "/api/overview") { FakeDaemon.json(200, daemon.snapshot) }
         rig.advance(30_100)
-        rig.until("linked") { rig.hub.link.state == LinkState.Connected }
+        rig.until("linked") { rig.hub.reach.condition == ReachState.Open }
     }
 }

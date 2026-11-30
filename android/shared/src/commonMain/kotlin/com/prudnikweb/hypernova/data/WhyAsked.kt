@@ -37,12 +37,12 @@ data class Why(val kind: String, val text: String, val rule: String?, val source
         /** From the wire; null without a text (an older daemon sends none). */
         fun wire(o: JSONObject?): Why? {
             if (o == null) return null
-            val text = o.str("content")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val text = o.text("content")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return Why(
-                kind = o.str("category")?.takeIf { it.isNotBlank() } ?: "other",
+                kind = o.text("category")?.takeIf { it.isNotBlank() } ?: "other",
                 text = text,
-                rule = o.str("policy")?.trim()?.takeIf { it.isNotEmpty() },
-                source = if (o.str("comesFrom") == "this_app") "hypernova" else "claude",
+                rule = o.text("policy")?.trim()?.takeIf { it.isNotEmpty() },
+                source = if (o.text("comesFrom") == "this_app") "hypernova" else "claude",
             )
         }
     }
@@ -57,11 +57,11 @@ data class WhyAsk(val tool: String, val text: String, val why: Why)
  * why, then Claude Code's own dialog in its terminal ([dialog]) when it has one. Empty when two or
  * more tool asks wait: "Asks waiting" lists those, each with its why (AllowSeveral.kt).
  */
-fun whyAsksOf(waiting: List<WApproval>, dialog: TermMenu.Permission?): List<WhyAsk> {
-    val tools = waiting.filter { it.kind == "call" }.sortedBy { it.createdAt }
+fun whyAsksOf(waiting: List<PermitRecord>, dialog: Dialog.Permission?): List<WhyAsk> {
+    val tools = waiting.filter { it.category == "call" }.sortedBy { it.madeTime }
     if (tools.size >= 2) return emptyList()
     val asks = tools.mapNotNull { a ->
-        a.why?.let { WhyAsk(a.toolName, a.input["command"]?.takeIf { it.isNotBlank() } ?: a.summary.removePrefix("${a.toolName}: ").ifBlank { a.toolName }, it) }
+        a.why?.let { WhyAsk(a.function, a.toolArgs["command"]?.takeIf { it.isNotBlank() } ?: a.gist.removePrefix("${a.function}: ").ifBlank { a.function }, it) }
     }
     val d = dialog?.why?.let { w ->
         val bash = dialog.tool?.startsWith("Bash", ignoreCase = true) == true

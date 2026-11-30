@@ -1,4 +1,3 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
@@ -14,7 +13,7 @@ import kotlinx.coroutines.Job
 private val pictureExtensions = setOf("bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "webp")
 
 /** Whether the file can be shown as a picture, judged by its type and by its name's extension. */
-fun isImage(mime: String?, name: String): Boolean {
+fun seemsPicture(mime: String?, name: String): Boolean {
     if (mime != null && mime.startsWith("image/") && mime != "image/svg+xml") return true
     val dot = name.lastIndexOf('.')
     if (dot < 0) return false
@@ -23,44 +22,44 @@ fun isImage(mime: String?, name: String): Boolean {
 
 /** A file that is on the server. */
 @Immutable
-data class Attachment(val path: String, val name: String, val mime: String?, val size: Long) {
-    val isImage: Boolean get() = isImage(mime, name)
+data class Enclosure(val location: String, val name: String, val mediaType: String?, val byteCount: Long) {
+    val picture: Boolean get() = seemsPicture(mediaType, name)
 }
 
-/** A picked file waiting to be uploaded; [write] streams it, [length] is -1 when unknown. */
-class Upload(val name: String, val mime: String, val length: Long, val write: (OutputStream) -> Unit)
+/** A picked file waiting to be uploaded; [pour] streams it, [byteCount] is -1 when unknown. */
+class Transfer(val name: String, val mediaType: String, val byteCount: Long, val pour: (OutputStream) -> Unit)
 
 /** A file in a message box, with its preview and how its upload is going. */
 @Stable
-class DraftFile(val id: Long, val name: String, val isImage: Boolean, val onServer: Boolean = false) {
-    var thumb: Any? by mutableStateOf(null)
-    var attachment: Attachment? by mutableStateOf(null)
-    var failed: String? by mutableStateOf(null)
-    var job: Job? = null
-    var source: Any? = null
-    var temporary: Boolean = false
+class DraftDocument(val ref: Long, val name: String, val picture: Boolean, val onServer: Boolean = false) {
+    var preview: Any? by mutableStateOf(null)
+    var upload: Enclosure? by mutableStateOf(null)
+    var broke: String? by mutableStateOf(null)
+    var work: Job? = null
+    var comesFrom: Any? = null
+    var scratch: Boolean = false
 
-    val uploading: Boolean get() = attachment == null && failed == null
+    val inTransit: Boolean get() = upload == null && broke == null
 }
 
 /** The files and returned words waiting in each message box, by the box's key. */
-object AttachDrafts {
-    const val MAX = 10
+object EncloseDrafts {
+    const val LIMIT = 10
 
     private val lock = Any()
     private var lastId = 0L
-    private val files = mutableStateMapOf<String, List<DraftFile>>()
+    private val files = mutableStateMapOf<String, List<DraftDocument>>()
     private val back = mutableStateMapOf<String, String>()
 
-    fun of(key: String): List<DraftFile> = files[key] ?: emptyList()
+    fun forKey(key: String): List<DraftDocument> = files[key] ?: emptyList()
 
-    fun nextId(): Long = synchronized(lock) { ++lastId }
+    fun freshId(): Long = synchronized(lock) { ++lastId }
 
-    fun add(key: String, f: DraftFile) {
-        synchronized(lock) { files[key] = of(key) + f }
+    fun put(key: String, f: DraftDocument) {
+        synchronized(lock) { files[key] = forKey(key) + f }
     }
 
-    fun remove(key: String, f: DraftFile) {
+    fun drop(key: String, f: DraftDocument) {
         synchronized(lock) {
             val now = files[key] ?: return
             val i = now.indexOfFirst { it === f }
@@ -74,14 +73,14 @@ object AttachDrafts {
         }
     }
 
-    fun take(key: String): List<DraftFile> = synchronized(lock) { files.remove(key) ?: emptyList() }
+    fun claim(key: String): List<DraftDocument> = synchronized(lock) { files.remove(key) ?: emptyList() }
 
-    fun restore(key: String, files: List<DraftFile>) {
+    fun putBack(key: String, files: List<DraftDocument>) {
         if (files.isEmpty()) return
-        synchronized(lock) { this.files[key] = (files + of(key)).distinctBy { it.id } }
+        synchronized(lock) { this.files[key] = (files + forKey(key)).distinctBy { it.ref } }
     }
 
-    fun giveBack(key: String, text: String) {
+    fun handBack(key: String, text: String) {
         if (text.isBlank()) return
         synchronized(lock) {
             val waiting = back[key]
@@ -89,9 +88,9 @@ object AttachDrafts {
         }
     }
 
-    fun givenBack(key: String): String? = back[key]
+    fun handedBack(key: String): String? = back[key]
 
-    fun takeBack(key: String): String? = synchronized(lock) { back.remove(key) }
+    fun reclaim(key: String): String? = synchronized(lock) { back.remove(key) }
 
     fun joined(back: String, typed: String): String = when {
         typed.isBlank() -> back
@@ -124,9 +123,9 @@ object SessionCarry {
 
     fun moved(old: String, to: String) {
         if (old == to) return
-        AttachDrafts.restore(to, AttachDrafts.take(old))
-        AttachDrafts.takeBack(old)?.let { AttachDrafts.giveBack(to, it) }
-        synchronized(typed) { typed.remove(old) }?.let { AttachDrafts.giveBack(to, it) }
+        EncloseDrafts.putBack(to, EncloseDrafts.claim(old))
+        EncloseDrafts.reclaim(old)?.let { EncloseDrafts.handBack(to, it) }
+        synchronized(typed) { typed.remove(old) }?.let { EncloseDrafts.handBack(to, it) }
         Asides.moved(old, to)
     }
 }
