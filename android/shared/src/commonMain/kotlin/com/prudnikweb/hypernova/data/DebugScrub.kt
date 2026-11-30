@@ -135,7 +135,7 @@ object DebugScrub {
         val name = t.javaClass.name
         val message = t.message
         return when {
-            t is CallerException && messages -> line("$name: ${t.issue}, status ${t.httpCode}${word(t.causeWord)?.let { ", $it" }.orEmpty()}")
+            t is CallerException && messages -> line("$name: ${t.issue.word}, status ${t.httpCode}${word(t.causeWord)?.let { ", $it" }.orEmpty()}")
             message.isNullOrEmpty() -> line(name)
             messages && aboutTheNetwork(name) -> line("$name: $message")
             else -> line("$name (its message left out, ${message.length} characters)")
