@@ -26,7 +26,7 @@ private const val ASK_NOTICE = "a:"
 @Composable
 fun needsYouAsk(notice: Alert?, hub: Station?, onAnswered: () -> Unit): NoticeAsk? {
     if (notice == null || hub == null || !notice.ref.startsWith(ASK_NOTICE)) return null
-    if (notice.category != Alert.Sort.Approval && notice.category != Alert.Sort.Question && notice.category != Alert.Sort.Plan) return null
+    if (notice.category != Alert.Sort.Permit && notice.category != Alert.Sort.Inquiry && notice.category != Alert.Sort.Proposal) return null
     val untitled = stringResource(R.string.untitled_session)
     val sessionId = notice.chatId
     val session = sessionId?.let { hub.chat(it) }

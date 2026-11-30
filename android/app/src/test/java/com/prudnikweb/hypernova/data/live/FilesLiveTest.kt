@@ -232,7 +232,7 @@ class FilesLiveTest {
             mac.ok("GET", "/api/chats/s1/git-status", Fixtures.json("rest-changes"))
             mac.ok("GET", "/api/chats/s1/git-status/patch", Fixtures.json("rest-changes-diff"))
             Kernel.enrolled(Enrolment(mac.base, "tok-gym", "gym", "m-gym", "dev-1"))
-            untilMain("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+            untilMain("linked") { Kernel.running?.reach?.condition == ReachState.Open }
 
             val c = runBlocking { EditsRepo.fetch("s1") }.getOrThrow()
             assertTrue(c.justThisSession)

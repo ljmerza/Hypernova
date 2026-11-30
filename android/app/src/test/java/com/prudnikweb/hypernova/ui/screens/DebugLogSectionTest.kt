@@ -87,7 +87,7 @@ class DebugLogSectionTest {
         }
     }
 
-    private fun status(name: String) = ServerStatus(name, name, ReachState.Connected, 0, false)
+    private fun status(name: String) = ServerStatus(name, name, ReachState.Open, 0, false)
 
     private fun show(vararg hubs: Pair<String, Station>) {
         rule.setContent {

@@ -72,7 +72,7 @@ class ResumeIdleTest {
             gate?.await()
             refusal?.let { return Result.failure(StationException(it)) }
             val id = runsAs(sessionId)
-            base.sessionList = base.sessionList.map { if (it.ref == sessionId) it.copy(ref = id, stage = ChatStage.Idle, condition = ChatState.Idle) else it }
+            base.sessionList = base.sessionList.map { if (it.ref == sessionId) it.copy(ref = id, stage = ChatStage.Resting, condition = ChatState.Resting) else it }
             return Result.success(id)
         }
     }
@@ -83,7 +83,7 @@ class ResumeIdleTest {
     }
 
     private fun ended(id: String, name: String, agoMin: Long): Chat =
-        Samples.session(id, name, ChatState.Idle, agoMin).copy(stage = ChatStage.Ended, agentJob = null, agentRunning = null)
+        Samples.session(id, name, ChatState.Resting, agoMin).copy(stage = ChatStage.Over, agentJob = null, agentRunning = null)
 
     private fun historyHub() = ReopenHub(DemoStation(sessions = Samples.sessions() + listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60))))
 
@@ -154,14 +154,14 @@ class ResumeIdleTest {
         rule.snap("history_resume_refused")
         assertTrue("no toast: the words are in the sheet", spy.toasts.isEmpty())
         // Still in History, still ended.
-        assertEquals(ChatStage.Ended, hub.chat("h-today")!!.stage)
+        assertEquals(ChatStage.Over, hub.chat("h-today")!!.stage)
     }
 
     @Test fun anOfflineRowHasNoMenu() {
         val z2 = ReopenHub(DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1))))
-        val k1 = ReopenHub(DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Offline)))
+        val k1 = ReopenHub(DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Cut)))
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Offline, needsYou = 0, active = false) to k1),
+            servers = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Cut, needsYou = 0, active = false) to k1),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
@@ -179,7 +179,7 @@ class ResumeIdleTest {
     // ─── An ended session's screen ───
 
     private fun endedChatHub() = ReopenHub(
-        DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = ChatStage.Ended, agentJob = null, agentRunning = null) else it }),
+        DemoStation(sessions = Samples.sessions().map { if (it.ref == Samples.MID) it.copy(stage = ChatStage.Over, agentJob = null, agentRunning = null) else it }),
     )
 
     private fun chat(hub: Station, id: String) {

@@ -35,7 +35,7 @@ internal fun tipsNoteShown(): Boolean {
     val unseen = TipsSeen.unseen(context)
     if (unseen.isEmpty()) return false
     val state = tipsNoteState(unseen)
-    if (CalloutStore.show(TIPS_CARD, state) == Callout.Display.Nothing) {
+    if (CalloutStore.show(TIPS_CARD, state) == Callout.Display.Blank) {
         LaunchedEffect(state) { TipsSeen.see(context, unseen) }
         return false
     }

@@ -41,7 +41,7 @@ class StatusBarClockTest {
 
     private fun hub(turn: TurnNow? = null, started: Long = System.currentTimeMillis() - EIGHT_16, activity: String = "Bash: npm test") = FeatureHub(
         DemoStation(
-            sessions = listOf(Samples.session(ID, "A long turn", ChatState.Working, 0, activity = activity).copy(turnStartedAt = started, turn = turn)),
+            sessions = listOf(Samples.session(ID, "A long turn", ChatState.Busy, 0, activity = activity).copy(turnStartedAt = started, turn = turn)),
             approvals = emptyMap(),
             transcripts = mapOf(ID to listOf(Post.Mine("u", "A question"))),
         ),

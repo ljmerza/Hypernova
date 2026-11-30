@@ -109,7 +109,7 @@ class ShareActivity : ComponentActivity() {
 private class PhoneShareHost(private val app: Context, private val screen: Activity) : ShareDeliveryHost<Uri> {
     override fun attach(sessionId: String?, items: List<Uri>) {
         val hub = Kernel.running ?: return
-        AttachState(sessionId ?: DRAFT, hub, app, Kernel.jobs) { Kernel.flashSink?.invoke(it) }.add(items, temporary = true)
+        EncloseState(sessionId ?: DRAFT, hub, app, Kernel.jobs) { Kernel.flashSink?.invoke(it) }.add(items, temporary = true)
     }
 
     override fun warn(tooBig: Boolean) {

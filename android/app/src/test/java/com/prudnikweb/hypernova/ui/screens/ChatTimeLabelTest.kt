@@ -86,7 +86,7 @@ class ChatTimeLabelTest {
 
     @After fun tearDown() = TimeZone.setDefault(zoneBefore)
 
-    private fun session(state: ChatState = ChatState.Idle): Chat = Samples.session(ID, "Times", state, 0)
+    private fun session(state: ChatState = ChatState.Resting): Chat = Samples.session(ID, "Times", state, 0)
 
     /** Monday, March 4, 2024, 9:14 PM, the first of [messages], a day apart. */
     private val long = ZonedDateTime.of(2024, 3, 4, 21, 14, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -99,13 +99,13 @@ class ChatTimeLabelTest {
 
     private fun items(events: List<PostRecord>): List<Post> = events.map {
         when (it) {
-            is WEvent.Mine -> Post.Mine(it.ref, it.content)
-            is WEvent.Reply -> Post.Reply(it.ref, it.content)
+            is PostRecord.Mine -> Post.Mine(it.ref, it.content)
+            is PostRecord.Reply -> Post.Reply(it.ref, it.content)
             else -> error("only messages here")
         }
     }
 
-    private fun hub(events: List<PostRecord>, extra: List<Post> = emptyList(), state: ChatState = ChatState.Idle) = DemoStation(
+    private fun hub(events: List<PostRecord>, extra: List<Post> = emptyList(), state: ChatState = ChatState.Resting) = DemoStation(
         sessions = listOf(session(state)),
         transcripts = mapOf(ID to items(events) + extra),
         approvals = emptyMap(),
@@ -392,7 +392,7 @@ class ChatTimeLabelTest {
 
     @Test fun aSessionAtWorkIsntQuiet() {
         val now = System.currentTimeMillis()
-        chat(hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))), state = ChatState.Working))
+        chat(hub(listOf(PostRecord.Mine("m0", now - 2 * DAY, text(0))), state = ChatState.Busy))
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
     }

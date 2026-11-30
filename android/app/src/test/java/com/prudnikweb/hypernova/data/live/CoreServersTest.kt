@@ -58,7 +58,7 @@ class CoreServersTest {
         try {
             z2.snapshot = snapshot("z2", sessions = listOf(session("z-1")))
             Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-            until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+            until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
             val u = AppOffer("9.9.9", 2_000_000_000, z2.base + "/download/android")
             val pm = shadowOf(app.packageManager)
 
@@ -69,8 +69,8 @@ class CoreServersTest {
             // Allowed in the system's settings, back in the app: the download, and the server has none.
             pm.setCanRequestPackageInstalls(true)
             AppUpgrader.resumed(app)
-            until("the 404") { AppUpgrader.state is UpdateState.Broke }
-            assertEquals(UpgradeTrouble.Missing, (AppUpgrader.state as UpdateState.Broke).trouble)
+            until("the 404") { AppUpgrader.state is UpgradeState.Broke }
+            assertEquals(UpgradeTrouble.Absent, (AppUpgrader.state as UpgradeState.Broke).trouble)
             assertEquals(1, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.dismiss(app)
             assertEquals(UpgradeState.Quiet, AppUpgrader.state)
@@ -78,8 +78,8 @@ class CoreServersTest {
             // A file that isn't an APK Android can read.
             z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody("not an apk") }
             AppUpgrader.start(app, u)
-            until("the check") { AppUpgrader.state is UpdateState.Broke }
-            assertEquals(UpgradeTrouble.Damaged, (AppUpgrader.state as UpdateState.Broke).trouble)
+            until("the check") { AppUpgrader.state is UpgradeState.Broke }
+            assertEquals(UpgradeTrouble.Corrupt, (AppUpgrader.state as UpgradeState.Broke).trouble)
             assertEquals(2, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.dismiss(app)
         } finally {
@@ -104,7 +104,7 @@ class CoreServersTest {
             val gymId = Kernel.activeId!!
             assertTrue(z2Id != gymId)
             assertEquals(listOf(z2Id, gymId), Kernel.servers.map { it.id })
-            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Connected } && z2.socket != null && gym.socket != null }
+            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open } && z2.socket != null && gym.socket != null }
 
             // The newest pairing is on screen; the other is watched.
             assertEquals("gym", Kernel.running!!.computer.name)

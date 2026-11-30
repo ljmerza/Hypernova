@@ -164,7 +164,7 @@ class HubRig(
     fun connect(): HubRig {
         val before = daemon.opened.get()
         hub.start()
-        until("the socket") { hub.reach.condition == ReachState.Connected && daemon.opened.get() > before }
+        until("the socket") { hub.reach.condition == ReachState.Open && daemon.opened.get() > before }
         return this
     }
 

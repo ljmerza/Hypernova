@@ -13,11 +13,11 @@ import org.junit.Test
 
 /** Fork: the asks still waiting, one stack at the end of the chat (ui/session/AskStack.kt). */
 class AskStackTest {
-    private fun ask(k: String, expiresAt: Long? = null, resolved: Settlement? = null, kind: PermitKind = PermitKind.Tool) =
+    private fun ask(k: String, expiresAt: Long? = null, resolved: Settlement? = null, kind: PermitKind = PermitKind.Call) =
         Post.Permit(k, "Bash", "ls", "", settled = resolved, category = kind, lapseTime = expiresAt)
 
     @Test fun theWaitingAsksLeaveTheChatAndTheFirstToBeAutoDeniedIsFirst() {
-        val items = listOf(Post.Mine("u", "go"), ask("late", 900L), Post.Reply("r", "ok"), ask("soon", 300L, kind = PermitKind.Question), ask("arriving"))
+        val items = listOf(Post.Mine("u", "go"), ask("late", 900L), Post.Reply("r", "ok"), ask("soon", 300L, kind = PermitKind.Inquiry), ask("arriving"))
         val (chat, asks) = Asks.split(items)
         assertEquals(listOf("u", "r"), chat.map { it.rowId })
         assertEquals(listOf("soon", "late", "arriving"), asks.map { it.rowId })
@@ -38,7 +38,7 @@ class AskStackTest {
     }
 
     @Test fun answeredOnesStayInTheChat() {
-        val items = listOf(ask("denied", 100L, resolved = Settlement.Denied), Post.Reply("r", "ok"))
+        val items = listOf(ask("denied", 100L, resolved = Settlement.Refused), Post.Reply("r", "ok"))
         val (chat, asks) = Asks.split(items)
         assertSame(items, chat)
         assertTrue(asks.isEmpty())
@@ -57,14 +57,14 @@ class AskStackTest {
         // 2026-11-26: plans and questions too).
         assertNull(Asks.toShow(Post.Permit("a:ap1", "Bash", "ls", "", permitId = "ap1"), null))
         assertNull(Asks.toShow(Post.Permit("a:ap1", "Edit", "f.kt", "", permitId = "ap1"), "ap0"))
-        val plan = Post.Permit("approval-ap2", "ExitPlanMode", "", "", permitId = "ap2", category = PermitKind.Plan)
+        val plan = Post.Permit("approval-ap2", "ExitPlanMode", "", "", permitId = "ap2", category = PermitKind.Proposal)
         assertNull(Asks.toShow(plan, null))
         assertNull(Asks.toShow(plan, "ap1"))
-        val question = Post.Permit("a:ap3", "AskUserQuestion", "", "", permitId = "ap3", category = PermitKind.Question)
+        val question = Post.Permit("a:ap3", "AskUserQuestion", "", "", permitId = "ap3", category = PermitKind.Inquiry)
         assertNull(Asks.toShow(question, null))
         assertNull(Asks.toShow(question, "ap2"))
         // Answered, or not an ask: nothing to show either.
-        assertNull(Asks.toShow(plan.copy(settled = Settlement.Allowed), null))
+        assertNull(Asks.toShow(plan.copy(settled = Settlement.Granted), null))
         assertNull(Asks.toShow(Post.Reply("r", "ok"), null))
     }
 

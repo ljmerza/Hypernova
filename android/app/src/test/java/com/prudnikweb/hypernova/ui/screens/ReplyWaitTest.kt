@@ -65,8 +65,8 @@ class ReplyWaitTest {
         promptUnits = 12_000, replyUnits = 3_400, cacheHits = 60_000, cacheFills = 8_000, workerUnits = 0, dollars = null, preciseCost = false,
     )
 
-    private fun waiting() = Samples.session(ID, "Ship the heading", ChatState.NeedsYou, 0, activity = QUESTION)
-        .copy(stage = ChatStage.NeedsYou, question = "install it now or hold it?", questionText = QUESTION, agentJob = "job00001")
+    private fun waiting() = Samples.session(ID, "Ship the heading", ChatState.YourTurn, 0, activity = QUESTION)
+        .copy(stage = ChatStage.YourTurn, question = "install it now or hold it?", questionText = QUESTION, agentJob = "job00001")
 
     private fun chat(hub: DemoStation) {
         rule.setContent {
@@ -99,7 +99,7 @@ class ReplyWaitTest {
     }
 
     @Test fun anApprovalKeepsWaitingForYouAndItsCard() {
-        val ask = Post.Permit("ap", "Bash", "git push origin main", "", category = PermitKind.Tool, permitId = "ap1")
+        val ask = Post.Permit("ap", "Bash", "git push origin main", "", category = PermitKind.Call, permitId = "ap1")
         chat(DemoStation(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Post.Reply("a1", LAST), ask))))
         rule.onAllNodesWithText(str(R.string.status_wait_reply)).assertCountEquals(0)
         rule.onAllNodesWithText(QUESTION, substring = true, useUnmergedTree = true).fetchSemanticsNodes().let { nodes ->
@@ -115,7 +115,7 @@ class ReplyWaitTest {
 
     /** Home's card: the ASK tag, and the question on its activity line, two lines at most. */
     @Test fun homesCardShowsTheQuestion() {
-        val sessions = listOf(waiting(), Samples.session("s-other", "Fix the build", ChatState.NeedsYou, 1, activity = "Bash: npm test").copy(stage = ChatStage.NeedsYou))
+        val sessions = listOf(waiting(), Samples.session("s-other", "Fix the build", ChatState.YourTurn, 1, activity = "Bash: npm test").copy(stage = ChatStage.YourTurn))
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {

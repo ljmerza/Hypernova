@@ -29,7 +29,7 @@ class WidgetModelTest {
     private fun session(
         id: String,
         name: String = id,
-        state: ChatState = ChatState.Idle,
+        state: ChatState = ChatState.Resting,
         createdAt: Long = 0L,
         menu: Dialog? = null,
         term: Boolean = menu != null,
@@ -76,15 +76,15 @@ class WidgetModelTest {
         id: String,
         sessions: List<Chat> = emptyList(),
         approvals: List<PermitRecord> = emptyList(),
-        link: ReachState = ReachState.Connected,
+        link: ReachState = ReachState.Open,
         synced: Boolean = true,
         name: String = id,
     ) = Source(id, name, link, synced, sessions, approvals)
 
     @Test fun groupsByComputerInTheSwitchersOrderAndLeavesOutTheQuietOnes() {
-        val z2 = source("z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 10, "git push")))
-        val quiet = source("shed", listOf(session("b", state = ChatState.Working)))
-        val gym = source("gym", listOf(session("c", state = ChatState.NeedsYou)), listOf(tool("q2", "c", 5, "ls")))
+        val z2 = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 10, "git push")))
+        val quiet = source("shed", listOf(session("b", state = ChatState.Busy)))
+        val gym = source("gym", listOf(session("c", state = ChatState.YourTurn)), listOf(tool("q2", "c", 5, "ls")))
         val m = WidgetState.of(listOf(z2, quiet, gym), live = true)
         assertEquals(listOf("z2", "gym"), m.groups.map { it.server })
         assertEquals(listOf("z2", "gym"), m.groups.map { it.name })
@@ -97,7 +97,7 @@ class WidgetModelTest {
     @Test fun oneRowPerSessionItsOldestApprovalFirstOldestWaitOnTop() {
         val s = source(
             "z2",
-            listOf(session("late", state = ChatState.NeedsYou), session("early", state = ChatState.NeedsYou)),
+            listOf(session("late", state = ChatState.YourTurn), session("early", state = ChatState.YourTurn)),
             listOf(tool("q3", "late", 300, "make"), tool("q2", "late", 200, "npm test"), tool("q1", "early", 100, "git status")),
         )
         val rows = WidgetState.of(listOf(s), live = true).groups.single().rows
@@ -110,14 +110,14 @@ class WidgetModelTest {
     }
 
     @Test fun nothingAnywhereIsAQuietEmptyList() {
-        val m = WidgetState.of(listOf(source("z2", listOf(session("a", state = ChatState.Working)))), live = true)
-        assertEquals(emptyList<WidgetModel.Group>(), m.groups)
+        val m = WidgetState.of(listOf(source("z2", listOf(session("a", state = ChatState.Busy)))), live = true)
+        assertEquals(emptyList<WidgetState.Group>(), m.groups)
         assertEquals(0, m.count)
         assertTrue(m.known)
         assertTrue(m.paired)
         // No computer at all (or every one forgot this phone): not paired.
         assertFalse(WidgetState.of(emptyList(), live = true).paired)
-        assertFalse(WidgetState.of(listOf(source("z2", link = ReachState.Unpaired)), live = true).paired)
+        assertFalse(WidgetState.of(listOf(source("z2", link = ReachState.Unenrolled)), live = true).paired)
         // Nothing heard from any computer yet, nothing kept: not known (it's connecting).
         assertFalse(WidgetState.of(listOf(source("z2", synced = false)), live = true).known)
     }
@@ -126,11 +126,11 @@ class WidgetModelTest {
         val s = source(
             "z2",
             listOf(
-                session("t", state = ChatState.NeedsYou, createdAt = 1),
-                session("q", state = ChatState.NeedsYou, createdAt = 2),
-                session("p", state = ChatState.NeedsYou, createdAt = 3),
-                session("d", state = ChatState.NeedsYou, createdAt = 4, menu = dialog("m1", "rm -rf build")),
-                session("w", state = ChatState.NeedsYou, createdAt = 5, activity = "Waiting for you to come back"),
+                session("t", state = ChatState.YourTurn, createdAt = 1),
+                session("q", state = ChatState.YourTurn, createdAt = 2),
+                session("p", state = ChatState.YourTurn, createdAt = 3),
+                session("d", state = ChatState.YourTurn, createdAt = 4, menu = dialog("m1", "rm -rf build")),
+                session("w", state = ChatState.YourTurn, createdAt = 5, activity = "Waiting for you to come back"),
             ),
             listOf(
                 tool("a1", "t", 1, "git push origin main"),
@@ -165,13 +165,13 @@ class WidgetModelTest {
         val s = source(
             "z2",
             listOf(
-                session("exact", state = ChatState.NeedsYou, createdAt = 1),
-                session("masked", state = ChatState.NeedsYou, createdAt = 2),
-                session("edit", state = ChatState.NeedsYou, createdAt = 3),
-                session("q", state = ChatState.NeedsYou, createdAt = 4),
-                session("dlg", state = ChatState.NeedsYou, createdAt = 5, menu = dialog("m1", "touch /tmp/ok")),
-                session("dlg2", state = ChatState.NeedsYou, createdAt = 6, menu = dialog("m2", null)),
-                session("w", state = ChatState.NeedsYou, createdAt = 7),
+                session("exact", state = ChatState.YourTurn, createdAt = 1),
+                session("masked", state = ChatState.YourTurn, createdAt = 2),
+                session("edit", state = ChatState.YourTurn, createdAt = 3),
+                session("q", state = ChatState.YourTurn, createdAt = 4),
+                session("dlg", state = ChatState.YourTurn, createdAt = 5, menu = dialog("m1", "touch /tmp/ok")),
+                session("dlg2", state = ChatState.YourTurn, createdAt = 6, menu = dialog("m2", null)),
+                session("w", state = ChatState.YourTurn, createdAt = 7),
             ),
             listOf(
                 tool("a1", "exact", 1, "git push origin main"),
@@ -199,7 +199,7 @@ class WidgetModelTest {
 
     @Test fun anOfflineComputersRowsOnlyOpen() {
         val s = source(
-            "z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 1, "ls")), link = ReachState.Offline, name = "Studio",
+            "z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")), link = ReachState.Cut, name = "Studio",
         )
         val m = WidgetState.of(listOf(s), live = true)
         val g = m.groups.single()
@@ -212,23 +212,23 @@ class WidgetModelTest {
     @Test fun answeredHereHidesTheRowAndAnsweringShowsOnIt() {
         val s = source(
             "z2",
-            listOf(session("a", state = ChatState.NeedsYou, createdAt = 1), session("b", state = ChatState.NeedsYou, createdAt = 2, menu = dialog("m1", "ls"))),
+            listOf(session("a", state = ChatState.YourTurn, createdAt = 1), session("b", state = ChatState.YourTurn, createdAt = 2, menu = dialog("m1", "ls"))),
             listOf(tool("q1", "a", 1, "ls")),
         )
         val going = WidgetState.of(listOf(s), live = true, answering = mapOf("q1" to Replying.Allowing, "m1" to Replying.Failed))
         assertEquals(listOf(Replying.Allowing, Replying.Failed), going.groups.single().rows.map { it.answering })
         // Answered from the widget: gone before the computer's word arrives (not shown as just "waiting").
         val gone = WidgetState.of(listOf(s), live = true, done = setOf("q1", "m1"))
-        assertEquals(emptyList<WidgetModel.Group>(), gone.groups)
+        assertEquals(emptyList<WidgetState.Group>(), gone.groups)
     }
 
     @Test fun endedSessionsAndCodexTerminalsAreLeftOut() {
         val s = source(
             "z2",
             listOf(
-                session("ended", state = ChatState.NeedsYou, phase = ChatStage.Ended),
+                session("ended", state = ChatState.YourTurn, phase = ChatStage.Over),
                 // Codex's terminal has no Claude Code dialog: a session that needs you, to open.
-                session("codex", state = ChatState.NeedsYou, menu = dialog("m1", "ls"), agent = EngineKind.CODEX),
+                session("codex", state = ChatState.YourTurn, menu = dialog("m1", "ls"), agent = EngineKind.CODEX),
             ),
         )
         val rows = WidgetState.of(listOf(s), live = true).groups.single().rows
@@ -237,11 +237,11 @@ class WidgetModelTest {
     }
 
     @Test fun aComputerNotHeardFromYetShowsWhatWasKeptToOpenOnly() {
-        val before = WidgetState.of(listOf(source("z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 1, "ls")))), live = true)
+        val before = WidgetState.of(listOf(source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")))), live = true)
         assertTrue(before.groups.single().rows.single().allow)
         val kept = WidgetState.fromJson(JSONObject(before.copy(updatedAt = 42L).toJson().toString()))!!
         assertEquals(42L, kept.updatedAt)
-        val m = WidgetState.of(listOf(source("z2", synced = false, link = ReachState.Connecting), source("shed", synced = false)), live = false, kept = kept)
+        val m = WidgetState.of(listOf(source("z2", synced = false, link = ReachState.Opening), source("shed", synced = false)), live = false, kept = kept)
         val g = m.groups.single()
         assertTrue(g.kept)
         assertEquals("q1", g.rows.single().askId)
@@ -252,7 +252,7 @@ class WidgetModelTest {
     }
 
     @Test fun aStalePictureDropsApprovalsThatLeftThePhone() {
-        val s = source("z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 1, "ls", expiresAt = 1_000L)))
+        val s = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls", expiresAt = 1_000L)))
         val live = WidgetState.of(listOf(s), live = true)
         assertEquals(1, live.at(2_000L).count)
         val stale = WidgetState.of(listOf(s), live = false)
@@ -262,13 +262,13 @@ class WidgetModelTest {
 
     @Test fun aMultiLineCommandIsWholeWithItsLineBreaks() {
         val cmd = "git add -A\ngit commit -m wip"
-        val s = source("z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 1, cmd)))
+        val s = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, cmd)))
         val r = WidgetState.of(listOf(s), live = true).groups.single().rows.single()
         assertTrue(r.whole)
         assertEquals(cmd, r.detail)
         // Too long to show whole: on one line, cut, and still Allow.
         val long = "echo " + "x".repeat(500)
-        val t = source("z2", listOf(session("a", state = ChatState.NeedsYou)), listOf(tool("q1", "a", 1, long)))
+        val t = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, long)))
         val r2 = WidgetState.of(listOf(t), live = true).groups.single().rows.single()
         assertFalse(r2.whole)
         assertTrue(r2.allow)

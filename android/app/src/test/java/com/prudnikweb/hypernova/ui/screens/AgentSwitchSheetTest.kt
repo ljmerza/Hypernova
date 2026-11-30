@@ -106,7 +106,7 @@ class AgentSwitchSheetTest {
         assertEquals("interrupt(${Samples.PARSER})", hub.calls.last())
         assertTrue("not before it has stopped", hub.calls.none { it.startsWith("switchAgent") })
         // It rests (the live link says so): the switch goes.
-        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.PARSER) it.copy(condition = ChatState.Idle, stage = com.prudnikweb.hypernova.data.ChatStage.from(ChatState.Idle), turnStartedAt = 0L) else it }
+        hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.PARSER) it.copy(condition = ChatState.Resting, stage = com.prudnikweb.hypernova.data.ChatStage.from(ChatState.Resting), turnStartedAt = 0L) else it }
         rule.waitForIdle()
         rule.waitUntil(3_000) { switched.isNotEmpty() }
         assertTrue(hub.calls.last().startsWith("switchAgent(${Samples.PARSER}, codex"))

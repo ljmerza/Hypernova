@@ -144,13 +144,13 @@ class HomeSortScreenTest {
     private fun everywhere(): Pair<DemoStation, Everywhere> {
         val z2 = DemoStation(sessions = Samples.sessions().filter { it.ref in setOf(Samples.ZETA, Samples.ALPHA) })
         val mini = DemoStation(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Idle, 10, project = "backup")),
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Resting, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },

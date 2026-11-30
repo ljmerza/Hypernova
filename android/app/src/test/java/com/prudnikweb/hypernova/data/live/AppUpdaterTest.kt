@@ -77,7 +77,7 @@ class AppUpdaterTest {
         z2.snapshot = snapshot("z2")
         z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody(Buffer().write(bytes)) }
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
         Kernel.markInView(true)
         // Sessions an earlier test left (the package manager is the sandbox's).
@@ -118,7 +118,7 @@ class AppUpdaterTest {
      * session's own status receiver (the app's PendingIntent), as Android would.
      */
     private fun committed(): PackageInstaller.SessionInfo {
-        until("handed to PackageInstaller") { AppUpgrader.state is UpdateState.AskingOwner && HeldSession.receivers.isNotEmpty() }
+        until("handed to PackageInstaller") { AppUpgrader.state is UpgradeState.AskingOwner && HeldSession.receivers.isNotEmpty() }
         return installer.mySessions.last()
     }
 
@@ -180,9 +180,9 @@ class AppUpdaterTest {
         start()
         committed()
         answer(UpgradeRules.INSTALL_CLASH, message = "INSTALL_FAILED_UPDATE_INCOMPATIBLE")
-        val s = AppUpgrader.state as UpdateState.Broke
+        val s = AppUpgrader.state as UpgradeState.Broke
         assertEquals(newer.build, s.build)
-        assertTrue(s.trouble != UpgradeTrouble.Network)
+        assertTrue(s.trouble != UpgradeTrouble.Offline)
         until("the file gone") { !apk.exists() }
         AppUpgrader.dismiss(app)
         assertEquals(UpgradeState.Quiet, AppUpgrader.state)
@@ -190,13 +190,13 @@ class AppUpdaterTest {
 
     @Test fun anotherAppsArchiveOrAnOlderOneIsNeverHandedOver() {
         for ((pkg, version, failure) in listOf(
-            Triple("com.example.other", newer.build.toLong(), UpgradeTrouble.OtherApp),
-            Triple(app.packageName, BuildConfig.VERSION_CODE.toLong(), UpgradeTrouble.NotNewer),
+            Triple("com.example.other", newer.build.toLong(), UpgradeTrouble.ForeignApp),
+            Triple(app.packageName, BuildConfig.VERSION_CODE.toLong(), UpgradeTrouble.NotLater),
         )) {
             archive(pkg, version)
             AppUpgrader.start(app, newer)
-            until("checked") { AppUpgrader.state is UpdateState.Broke }
-            assertEquals(failure, (AppUpgrader.state as UpdateState.Broke).trouble)
+            until("checked") { AppUpgrader.state is UpgradeState.Broke }
+            assertEquals(failure, (AppUpgrader.state as UpgradeState.Broke).trouble)
             assertTrue("nothing handed to PackageInstaller", installer.mySessions.isEmpty())
             AppUpgrader.dismiss(app)
         }

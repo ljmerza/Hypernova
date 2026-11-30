@@ -83,7 +83,7 @@ class NotificationControlsTest {
         Kernel.enrolled(Enrolment(gym.base, "tok-gym", "gym", "m-gym", "dev-1"))
         gymId = Kernel.activeId!!
         Kernel.switchTo(z2Id)
-        until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
+        until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
         // A first look's approvals and the like are done with.
         shade.cancelAll()
     }
@@ -110,7 +110,7 @@ class NotificationControlsTest {
 
     private fun errorArrives(d: FakeDaemon, session: String, server: String) {
         d.push(msg("chat.changed") { put("chat", session(session, state = "broke") { put("latestWords", "It crashed") }) })
-        until("the error arrives") { Kernel.hub(server)!!.chat(session)?.stage == ChatStage.Error }
+        until("the error arrives") { Kernel.hub(server)!!.chat(session)?.stage == ChatStage.Broke }
     }
 
     @Test fun switchesOffPostNothingFromAnyServerWhileItsStateStillArrives() {
@@ -177,13 +177,13 @@ class NotificationControlsTest {
         assertNull(nm.getNotification(4733))
     }
 
-    private fun showing(server: String, kind: Notice.Sort, session: String) =
+    private fun showing(server: String, kind: Alert.Sort, session: String) =
         Kernel.alerts.alert(Alert("$kind:$session", kind, session, "A session", "Words"), server = server)
 
     @Test fun aGroupTurnedOffCancelsWhatsShowingFromThatGroupAloneOnEveryServer() {
-        showing(z2Id, Alert.Sort.Finished, "z1")
-        showing(gymId, Alert.Sort.Finished, "g1")
-        showing(z2Id, Alert.Sort.Error, "z2")
+        showing(z2Id, Alert.Sort.Done, "z1")
+        showing(gymId, Alert.Sort.Done, "g1")
+        showing(z2Id, Alert.Sort.Broke, "z2")
         approvalArrives(z2, "a1", "z1", z2Id)
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Finished, on = false))
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
@@ -235,7 +235,7 @@ class NotificationControlsTest {
     @Test fun theMasterOffCancelsEverythingButTheConnectionsOwn() {
         val c = Robolectric.buildService(ConnectionService::class.java).create()
         until("the permanent notification") { nm.getNotification(AndroidNotifier.CONNECTION_ID) != null }
-        showing(z2Id, Alert.Sort.Finished, "z1")
+        showing(z2Id, Alert.Sort.Done, "z1")
         approvalArrives(gym, "a1", "g1", gymId)
         Kernel.setNotifications(prefs().copy(master = false))
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
@@ -256,12 +256,12 @@ class NotificationControlsTest {
     }
 
     @Test fun aSilencedNoticeStillTakesTheLastOnesPlace() {
-        showing(z2Id, Alert.Sort.Waiting, "z1")
+        showing(z2Id, Alert.Sort.Pending, "z1")
         assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Finished, on = false))
         assertNotNull("Waiting is still on", nm.getNotification(noticeId(z2Id, "z1")))
         // The session moved on: it isn't waiting any more, and Finished is off.
-        showing(z2Id, Alert.Sort.Finished, "z1")
+        showing(z2Id, Alert.Sort.Done, "z1")
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
     }
 
@@ -311,7 +311,7 @@ class NotificationControlsTest {
         assertEquals(listOf("a1"), rig.hub.pendingApprovals.map { it.ref })
         // An error on screen too.
         d.push(msg("chat.changed") { put("chat", session("s1", state = "broke") { put("latestWords", "It crashed") }) })
-        rig.until("its banner") { rig.banners.any { it.category == Alert.Sort.Error } }
+        rig.until("its banner") { rig.banners.any { it.category == Alert.Sort.Broke } }
     }
 
     @Test fun anUpdateSilencedOffScreenIsntUsedUpForTheBannerOrAnotherServer() = rig { rig, _ ->
@@ -320,7 +320,7 @@ class NotificationControlsTest {
         val code = 2_000_000_101
         val offer = JSONObject().put("build", code).put("release", "9.9.11")
         rig.push(msg("latest_apk.changed") { put("latestApk", offer) }) { rig.hub.appUpgrade != null }
-        assertTrue(rig.notices.none { it.category == Alert.Sort.Update })
+        assertTrue(rig.notices.none { it.category == Alert.Sort.Upgrade })
         assertTrue("the app's banner still has it", upgradeAlerted(rig.context.storage, code))
     }
 }

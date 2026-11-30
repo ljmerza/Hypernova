@@ -148,7 +148,7 @@ class SessionScreenTest {
 
     /** A session asking Home Assistant about the kitchen: three MCP calls, the last still running while [live]. */
     private fun lights(live: Boolean): DemoStation {
-        val ha = Samples.session("s-ha", "Kitchen lights", if (live) ChatState.Working else ChatState.Idle, 0, project = "home",
+        val ha = Samples.session("s-ha", "Kitchen lights", if (live) ChatState.Busy else ChatState.Resting, 0, project = "home",
             activity = if (live) "mcp__home-assistant__ha_get_state: light.kitchen" else "Idle")
         fun call(k: String, tool: String, target: String, running: Boolean = false) = Post.Call(k, tool, target, inFlight = running, server = "home-assistant")
         val items = listOfNotNull(
@@ -251,7 +251,7 @@ class SessionScreenTest {
     )
 
     @Test fun aChecklistTicksRowsInTheTerminalAndSubmitsWithItsOwnWords() {
-        val s = Samples.session("s-mcp", "Look at the servers", ChatState.NeedsYou, 1).copy(tty = com.prudnikweb.hypernova.data.TtyLine("t-mcp", computerCols = 0, handsetCols = 0), dialog = checklist(bravo = true))
+        val s = Samples.session("s-mcp", "Look at the servers", ChatState.YourTurn, 1).copy(tty = com.prudnikweb.hypernova.data.TtyLine("t-mcp", computerCols = 0, handsetCols = 0), dialog = checklist(bravo = true))
         val hub = DemoStation(sessions = listOf(s))
         // The mic's first tip shows once per run, so whether it's in the picture would depend on the tests before.
         com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
@@ -480,9 +480,9 @@ class SessionScreenTest {
     @Test fun topBarGitNeverAsksWhileOff() {
         val hub = DemoStation()
         chat(hub, Samples.ZETA)
-        hub.turn(ChatState.Working)
+        hub.turn(ChatState.Busy)
         settle()
-        hub.turn(ChatState.Idle)
+        hub.turn(ChatState.Resting)
         settle()
         assertEquals(0, gitAsks)
         // Turning it on in an open chat asks once, at once.
@@ -496,10 +496,10 @@ class SessionScreenTest {
         val hub = DemoStation()
         chat(hub, Samples.ZETA)
         assertEquals("the chat opened", 1, gitAsks)
-        hub.turn(ChatState.Working)
+        hub.turn(ChatState.Busy)
         settle()
         assertEquals("a turn starting says nothing new", 1, gitAsks)
-        hub.turn(ChatState.Idle)
+        hub.turn(ChatState.Resting)
         settle()
         assertEquals("the turn ended", 2, gitAsks)
     }
@@ -508,7 +508,7 @@ class SessionScreenTest {
         gitOn()
         val hub = DemoStation()
         chat(hub, Samples.ZETA)
-        hub.turn(ChatState.Working)
+        hub.turn(ChatState.Busy)
         settle()
         val before = hub.transcriptMap[Samples.ZETA].orEmpty()
         hub.transcriptMap = hub.transcriptMap + (Samples.ZETA to before + Post.Patch("edit", "parser.ts", 3, 1, emptyList()))
@@ -604,7 +604,7 @@ class SessionScreenTest {
         const val BUSY = "s-busy"
     }
 
-    private val manyTodos = List(11) { Task("t$it", "To-do $it of the turn's list", null, if (it < 10) TaskStatus.Done else TaskStatus.Active) }
+    private val manyTodos = List(11) { Task("t$it", "To-do $it of the turn's list", null, if (it < 10) TaskStatus.Finished else TaskStatus.Ongoing) }
 
     // Started "later" than now, so their clocks stay at 0s and the pictures hold still.
     private fun barAgent(n: Int) = WorkerRecord(
@@ -614,7 +614,7 @@ class SessionScreenTest {
 
     /** A long turn: a long chat, six agents at work and eleven to-dos. */
     private fun busyHub(): FeatureHub {
-        val s = Samples.session(BUSY, "Long turn", ChatState.Working, 0, activity = "Bash: npm test")
+        val s = Samples.session(BUSY, "Long turn", ChatState.Busy, 0, activity = "Bash: npm test")
         val talk = (1..12).flatMap { listOf(Post.Mine("u$it", "Question number $it"), Post.Reply("r$it", "Answer number $it")) }
         return FeatureHub(DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = mapOf(BUSY to talk)))
             .apply { board = WorkerBoard((1..6).map(::barAgent).associateBy { it.ref }, emptyMap()) }

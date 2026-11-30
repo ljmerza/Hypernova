@@ -14,15 +14,15 @@ import org.junit.Test
 /** Searching Home's sessions (data/HomeSearch.kt, idea HM8), and the groups it leaves (homeGroups). */
 class HomeSearchTest {
     private fun s(
-        hex: String, name: String, project: String, state: ChatState = ChatState.Idle,
+        hex: String, name: String, project: String, state: ChatState = ChatState.Resting,
         activity: String = "", cwd: String? = null, updatedAt: Long = 0L, phase: ChatStage = ChatStage.from(state),
     ) = Chat(tag = hex, ref = "id-$hex", name = name, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = activity, touchedTime = updatedAt, workFolder = cwd, stage = phase)
 
     private val home = listOf(
-        s("c7", "Fix the widget crash", "hypernova", ChatState.Working, "Running the tests", cwd = "/home/u/projects/hypernova"),
-        s("a3", "Weather in Lisbon", "pogoda", ChatState.NeedsYou, "Allow Bash: curl wttr.in?", cwd = "/home/u/projects/zazhimayu-pogoda"),
-        s("4f", "release landing copy", "0stems", ChatState.Idle, "Pushed to main.", updatedAt = 20L),
-        s("9b", "Agent cards", "hypernova", ChatState.Idle, "Done: the cards are in.", updatedAt = 10L),
+        s("c7", "Fix the widget crash", "hypernova", ChatState.Busy, "Running the tests", cwd = "/home/u/projects/hypernova"),
+        s("a3", "Weather in Lisbon", "pogoda", ChatState.YourTurn, "Allow Bash: curl wttr.in?", cwd = "/home/u/projects/zazhimayu-pogoda"),
+        s("4f", "release landing copy", "0stems", ChatState.Resting, "Pushed to main.", updatedAt = 20L),
+        s("9b", "Agent cards", "hypernova", ChatState.Resting, "Done: the cards are in.", updatedAt = 10L),
     )
 
     private fun names(list: List<Chat>) = list.map { it.name }.sorted()
@@ -86,8 +86,8 @@ class HomeSearchTest {
         val done = listOf(
             s("01", "beta notes", "docs", updatedAt = 5L),
             s("02", "alpha notes", "docs", updatedAt = 50L),
-            s("03", "zeta notes", "docs", ChatState.Working),
-            s("04", "eta notes", "docs", ChatState.Working),
+            s("03", "zeta notes", "docs", ChatState.Busy),
+            s("04", "eta notes", "docs", ChatState.Busy),
         )
         val groups = homeGroups(HomeSearch.find(done, "notes")).map { (g, list) -> g to list.map { it.name } }
         // Working and Completed A to Z (the default sort), as without a search.
@@ -118,7 +118,7 @@ class HomeSearchTest {
 
     @Test fun historyStillLeavesHomeSessionsOut() {
         // The same Mac answer, merged for History's ended sessions, drops the ones on Home.
-        val ended = listOf(s("e1", "Old one", "p", phase = ChatStage.Ended))
+        val ended = listOf(s("e1", "Old one", "p", phase = ChatStage.Over))
         val hits = TextHits(listOf(hit("id-e1"), hit("id-9b")), partial = false)
         assertEquals(listOf("Old one"), PastSearch.merge(ended, emptyList(), hits).map { it.name })
     }

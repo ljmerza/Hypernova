@@ -52,7 +52,7 @@ class ChatFollowTest {
     private val start: List<Post> = List(60) { Post.Reply("r$it", "Reply number $it, a line or two of what Claude said.") }
 
     private fun hub(): DemoStation = DemoStation(
-        sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.Working) else it },
+        sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.Busy) else it },
         transcripts = mapOf(Samples.ZETA to start),
     )
 
@@ -174,13 +174,13 @@ class ChatFollowTest {
      * first words show under the header; [buttons] is whole above the bar; and the chat is still following. Once it's
      * [answered] the turn carries on and its next reply shows.
      */
-    private fun anAskArrives(keyboard: Dp, ask: Item.Permit, answered: Item.Permit, drawnAs: String, fromStart: Boolean, buttons: String?) {
+    private fun anAskArrives(keyboard: Dp, ask: Post.Permit, answered: Post.Permit, drawnAs: String, fromStart: Boolean, buttons: String?) {
         val hub = hub()
         chat(hub, keyboard)
         val before = start + Post.Reply("pre", "Let me run the tests. BEFORE-ASK")
         put(hub, before)
         assertWholeInView("BEFORE-ASK", "the reply before the ask")
-        rule.runOnIdle { hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it } }
+        rule.runOnIdle { hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.YourTurn) else it } }
         put(hub, before + ask)
         val drawn = rule.onAllNodes(hasText(drawnAs, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue("the ask ($drawnAs) is drawn; the chat shows instead ${seen()}", drawn.isNotEmpty())
@@ -193,7 +193,7 @@ class ChatFollowTest {
             assertTrue("its $buttons button (${b.top}..${b.bottom}) is in view, between ${chatTop()} and ${chatBottom()}", inView(b))
         }
         assertStillFollowing()
-        rule.runOnIdle { hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.Working) else it } }
+        rule.runOnIdle { hub.sessionList = hub.sessionList.map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.Busy) else it } }
         put(hub, before + answered + Post.Reply("post", "Tests passed. AFTER-ASK"))
         assertWholeInView("AFTER-ASK", "the reply after the answer")
         assertStillFollowing()
@@ -206,48 +206,48 @@ class ChatFollowTest {
 
     @Test fun aShortAllowCardLandsWholeWithItsButtonsInView() {
         val ask = tool("ap1", "npm test SHORT-COMMAND")
-        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.Allowed), "SHORT-COMMAND", fromStart = true, buttons = str(R.string.allow))
+        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.Granted), "SHORT-COMMAND", fromStart = true, buttons = str(R.string.allow))
     }
 
     @Test fun aShortAllowCardLandsWholeWithItsButtonsInViewKeyboardUp() {
         val ask = tool("ap1", "npm test SHORT-COMMAND")
-        anAskArrives(320.dp, ask, ask.copy(settled = Settlement.Allowed), "SHORT-COMMAND", fromStart = true, buttons = str(R.string.allow))
+        anAskArrives(320.dp, ask, ask.copy(settled = Settlement.Granted), "SHORT-COMMAND", fromStart = true, buttons = str(R.string.allow))
     }
 
     /** Owner, 2026-11-25: "sometimes the accept card is too big and doesn't scroll all the way down automatically". */
     @Test fun aTallAllowCardIsFollowedToItsButtons() {
         val ask = tool("ap2", tallCommand)
-        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.Allowed), "TALL-START", fromStart = false, buttons = str(R.string.allow))
+        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.Granted), "TALL-START", fromStart = false, buttons = str(R.string.allow))
     }
 
     @Test fun aTallAllowCardIsFollowedToItsButtonsKeyboardUp() {
         val ask = tool("ap2", tallCommand)
-        anAskArrives(320.dp, ask, ask.copy(settled = Settlement.Allowed), "TALL-START", fromStart = false, buttons = str(R.string.allow))
+        anAskArrives(320.dp, ask, ask.copy(settled = Settlement.Granted), "TALL-START", fromStart = false, buttons = str(R.string.allow))
     }
 
     @Test fun aShortPlanLandsWholeWithItsButtonsInView() {
-        val ask = Post.Permit("a:ap3", "ExitPlanMode", "", "", permitId = "ap3", category = PermitKind.Plan, proposal = "SHORT-PLAN: fix the test, then run it.")
-        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.PlanApproved), "SHORT-PLAN", fromStart = true, buttons = str(R.string.approve_plan))
+        val ask = Post.Permit("a:ap3", "ExitPlanMode", "", "", permitId = "ap3", category = PermitKind.Proposal, proposal = "SHORT-PLAN: fix the test, then run it.")
+        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.WentAhead), "SHORT-PLAN", fromStart = true, buttons = str(R.string.approve_plan))
     }
 
     /** Owner, 2026-11-26: a plan taller than the room is followed to its buttons, as an Allow card is, not shown from its start. */
     @Test fun aTallPlanIsFollowedToItsButtons() {
         val plan = "PLAN-START\n\n" + (1..60).joinToString("\n\n") { "$it. Step $it of the plan." }
-        val ask = Post.Permit("a:ap4", "ExitPlanMode", "", "", permitId = "ap4", category = PermitKind.Plan, proposal = plan)
-        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.PlanApproved), "PLAN-START", fromStart = false, buttons = str(R.string.approve_plan))
+        val ask = Post.Permit("a:ap4", "ExitPlanMode", "", "", permitId = "ap4", category = PermitKind.Proposal, proposal = plan)
+        anAskArrives(0.dp, ask, ask.copy(settled = Settlement.WentAhead), "PLAN-START", fromStart = false, buttons = str(R.string.approve_plan))
     }
 
     private val question = Post.Permit(
-        "a:ap5", "AskUserQuestion", "", "", permitId = "ap5", category = PermitKind.Question,
+        "a:ap5", "AskUserQuestion", "", "", permitId = "ap5", category = PermitKind.Inquiry,
         inquiries = listOf(Inquiry("QUESTION-START: which way?", "Way", false, (1..10).map { Inquiry.Choice("Option $it", "What option $it does.") })),
     )
 
     @Test fun aQuestionIsFollowedToItsButtons() {
-        anAskArrives(0.dp, question, question.copy(settled = Settlement.Answered), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
+        anAskArrives(0.dp, question, question.copy(settled = Settlement.Replied), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
     }
 
     /** With the keyboard up the question is taller than the room: it's still followed to its buttons. */
     @Test fun aQuestionIsFollowedToItsButtonsKeyboardUp() {
-        anAskArrives(320.dp, question, question.copy(settled = Settlement.Answered), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
+        anAskArrives(320.dp, question, question.copy(settled = Settlement.Replied), "QUESTION-START", fromStart = false, buttons = str(R.string.send_answer))
     }
 }

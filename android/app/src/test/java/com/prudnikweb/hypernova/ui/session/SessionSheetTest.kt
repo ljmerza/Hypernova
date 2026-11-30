@@ -53,16 +53,16 @@ class SessionSheetTest {
         assertEquals(1, shellsAtWork(session(), list))
         // The session's count, before the list is on this phone.
         assertEquals(2, shellsAtWork(session().copy(shellsRunning = 2), emptyList()))
-        assertEquals(0, shellsAtWork(session(phase = ChatStage.Ended).copy(shellsRunning = 2), list))
+        assertEquals(0, shellsAtWork(session(phase = ChatStage.Over).copy(shellsRunning = 2), list))
         assertTrue(sheetShells(WorkerBoard.Nothing).isEmpty())
     }
 
-    private fun session(phase: ChatStage = ChatStage.Working, agents: Int = 0, origin: String? = "this_app", term: TtyLine? = null, agentJob: String? = null) =
-        Chat("00", "s", "s", "p", ChatState.Working, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, busyWorkerCount = agents, agentJob = agentJob)
+    private fun session(phase: ChatStage = ChatStage.Busy, agents: Int = 0, origin: String? = "this_app", term: TtyLine? = null, agentJob: String? = null) =
+        Chat("00", "s", "s", "p", ChatState.Busy, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, busyWorkerCount = agents, agentJob = agentJob)
 
     @Test fun aClaudeAgentsJobsModeChangesWithoutATerminalUntilItEnds() {
         assertTrue(jobModeChangeable(session(origin = "tty", agentJob = "feedbeef")))
-        assertFalse(jobModeChangeable(session(phase = ChatStage.Ended, origin = "tty", agentJob = "feedbeef")))
+        assertFalse(jobModeChangeable(session(phase = ChatStage.Over, origin = "tty", agentJob = "feedbeef")))
         // A plain terminal session the Mac only watches: still not from here.
         assertFalse(jobModeChangeable(session(origin = "tty")))
     }
@@ -126,7 +126,7 @@ class SessionSheetTest {
         assertEquals(3, agentsAtWork(session(agents = 3), two))
         assertEquals(2, agentsAtWork(session(agents = 1), two))
         assertEquals(0, agentsAtWork(session(agents = 0), sheetAgents(WorkerBoard.Nothing)))
-        assertEquals(0, agentsAtWork(session(phase = ChatStage.Ended, agents = 3), two))
+        assertEquals(0, agentsAtWork(session(phase = ChatStage.Over, agents = 3), two))
     }
 
     @Test fun whereItRuns() {
@@ -172,7 +172,7 @@ class SessionSheetTest {
     }
 
     private fun summarised(mode: String = "auto", model: String = "claude-opus-5-5", created: Long = 1_000L, updated: Long = 721_000L, agents: Int = 0, blocked: Int = 0) =
-        Chat("00", "s", "s", "p", ChatState.Working, model, mode, "", updated, madeTime = created, busyWorkerCount = agents, blockedCalls = blocked)
+        Chat("00", "s", "s", "p", ChatState.Busy, model, mode, "", updated, madeTime = created, busyWorkerCount = agents, blockedCalls = blocked)
 
     @Test fun theSummarySaysTheModeTheModelAndHowLongItHasRun() {
         val sum = sheetSummary(summarised(), atWork = 0)

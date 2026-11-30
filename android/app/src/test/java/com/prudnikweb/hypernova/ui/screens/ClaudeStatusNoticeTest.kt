@@ -109,7 +109,7 @@ class ClaudeStatusNoticeTest {
 
     @Test fun homeAsksAConnectedServerOnceAndNotAgainForHalfAnHour() {
         val z2 = StatusHub("z2")
-        val gym = StatusHub("gym", DemoStation(link = Reach(ReachState.Offline)))
+        val gym = StatusHub("gym", DemoStation(link = Reach(ReachState.Cut)))
         var hubs by mutableStateOf(listOf<Station>(z2, gym))
         var shown by mutableStateOf(emptyList<Station>())
         rule.setContent { Harness(spy) { shown = claudeStatusHubs(hubs) } }

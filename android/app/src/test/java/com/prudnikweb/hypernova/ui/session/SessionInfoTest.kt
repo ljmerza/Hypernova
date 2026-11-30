@@ -26,10 +26,10 @@ class SessionInfoTest {
     private val min = 60_000L
 
     private fun session(phase: ChatStage, createdAt: Long, updatedAt: Long, turn: Long = 0L) =
-        Chat("00", "s", "s", "p", ChatState.Working, "opus", "default", "", updatedAt, stage = phase, madeTime = createdAt, turnStartedAt = turn)
+        Chat("00", "s", "s", "p", ChatState.Busy, "opus", "default", "", updatedAt, stage = phase, madeTime = createdAt, turnStartedAt = turn)
 
     @Test fun aWorkingSessionShowsEveryRowThisTurnFromTheMacsStart() {
-        val rows = sheetTimeRows(session(ChatStage.Working, now - 134 * min, now - 2 * min, turn = now - 3 * min - 12_000), now, zone)
+        val rows = sheetTimeRows(session(ChatStage.Busy, now - 134 * min, now - 2 * min, turn = now - 3 * min - 12_000), now, zone)
         assertEquals(
             listOf(TimeRow.Started(now - 134 * min), TimeRow.Running(134 * min, ended = false), TimeRow.Turn(3 * min + 12_000), TimeRow.Last(Finished.Minutes(2))),
             rows,
@@ -38,24 +38,24 @@ class SessionInfoTest {
 
     @Test fun anIdleSessionRunsOnToNowButHasNoTurn() {
         // The Mac still says a turn began (a stale value): out of a turn, it isn't shown.
-        val rows = sheetTimeRows(session(ChatStage.Idle, now - 60 * min, now - 20 * min, turn = now - 30 * min), now, zone)
+        val rows = sheetTimeRows(session(ChatStage.Resting, now - 60 * min, now - 20 * min, turn = now - 30 * min), now, zone)
         assertEquals(listOf(TimeRow.Started(now - 60 * min), TimeRow.Running(60 * min, false), TimeRow.Last(Finished.Minutes(20))), rows)
     }
 
     @Test fun needingYouIsStillTheTurn() {
-        val rows = sheetTimeRows(session(ChatStage.NeedsYou, now - 10 * min, now, turn = now - 5 * min), now, zone)
+        val rows = sheetTimeRows(session(ChatStage.YourTurn, now - 10 * min, now, turn = now - 5 * min), now, zone)
         assertTrue(TimeRow.Turn(5 * min) in rows)
         assertTrue(TimeRow.Last(Finished.Now) in rows)
     }
 
     @Test fun anEndedSessionRanFromStartToItsLastActivity() {
-        val rows = sheetTimeRows(session(ChatStage.Ended, at(2026, 10, 30, 9, 0), at(2026, 10, 30, 10, 30), turn = 0L), now, zone)
+        val rows = sheetTimeRows(session(ChatStage.Over, at(2026, 10, 30, 9, 0), at(2026, 10, 30, 10, 30), turn = 0L), now, zone)
         assertEquals(TimeRow.Running(90 * min, ended = true), rows[1])
         assertEquals(TimeRow.Last(Finished.Yesterday), rows.last())
     }
 
     @Test fun anUnknownStartLeavesStartedAndRunningOut() {
-        val rows = sheetTimeRows(session(ChatStage.Working, 0L, now - 5_000, turn = now - 40_000), now, zone)
+        val rows = sheetTimeRows(session(ChatStage.Busy, 0L, now - 5_000, turn = now - 40_000), now, zone)
         assertEquals(listOf(TimeRow.Turn(40_000), TimeRow.Last(Finished.Now)), rows)
     }
 

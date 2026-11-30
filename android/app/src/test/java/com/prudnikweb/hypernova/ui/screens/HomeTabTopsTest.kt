@@ -97,10 +97,10 @@ class HomeTabTopsTest {
         Kernel.enrolled(Enrolment(d.base, "tok-$name", name, "m-$name", "dev-$name"))
     }
 
-    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
+    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
 
     private fun ended(id: String, name: String, agoMin: Long): Chat =
-        Samples.session(id, name, ChatState.Idle, agoMin).copy(stage = ChatStage.Ended)
+        Samples.session(id, name, ChatState.Resting, agoMin).copy(stage = ChatStage.Over)
 
     private fun sessions() = Samples.sessions() + listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60))
 
@@ -195,8 +195,8 @@ class HomeTabTopsTest {
         val shed = DemoStation(sessions = listOf(ended("h-shed", "Rotate the backups", 5)))
         val e = Everywhere(
             servers = listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("shed", "shed", ReachState.Connected, needsYou = 0, active = false) to shed,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("shed", "shed", ReachState.Open, needsYou = 0, active = false) to shed,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )

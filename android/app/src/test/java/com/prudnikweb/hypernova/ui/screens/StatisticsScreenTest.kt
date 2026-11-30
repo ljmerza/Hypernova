@@ -93,8 +93,8 @@ class StatisticsScreenTest {
         val a = hub { Fetched.Report(report()) }
         val b = hub { Fetched.Report(report(3)) }
         val every = listOf<Pair<ServerStatus, Station>>(
-            ServerStatus("a", "z2", ReachState.Connected, 0, true) to a,
-            ServerStatus("b", "gym", ReachState.Connected, 0, false) to b,
+            ServerStatus("a", "z2", ReachState.Open, 0, true) to a,
+            ServerStatus("b", "gym", ReachState.Open, 0, false) to b,
         )
         page(a, every)
         rule.waitUntil(5_000) { a.calls.contains("activityReport(Week)") && b.calls.contains("activityReport(Week)") }

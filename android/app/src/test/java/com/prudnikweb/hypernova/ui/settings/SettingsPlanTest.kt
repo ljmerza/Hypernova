@@ -10,8 +10,8 @@ import org.junit.Test
 
 /** Settings' parts (ui/settings/SettingsPlan.kt): one tab, a row per server, and each server's own page. */
 class SettingsPlanTest {
-    private val z2 = ServerFacts("z2", ReachState.Connected, files = true)
-    private val shed = ServerFacts("shed", ReachState.Connected, files = true)
+    private val z2 = ServerFacts("z2", ReachState.Open, files = true)
+    private val shed = ServerFacts("shed", ReachState.Open, files = true)
 
     private fun tab(servers: List<String>, testing: Boolean = false) = SettingsPlan.parts(servers, testing).map { it.key }
     private fun page(s: ServerFacts, all: Boolean = false, testing: Boolean = false) = SettingsPlan.serverParts(s, all, testing).map { it.key }
@@ -62,7 +62,7 @@ class SettingsPlanTest {
         assertEquals(SettingsPlan.ClaudeCode("z2"), SettingsPlan.serverParts(withClaude, all = false, testing = false)[1])
         // Not installed: no part. Waiting with All servers: the card alone, as for every other part.
         assertEquals(listOf("mac", "providers", "files"), page(z2))
-        assertEquals(listOf("mac"), page(withClaude.copy(link = ReachState.Offline), all = true))
+        assertEquals(listOf("mac"), page(withClaude.copy(link = ReachState.Cut), all = true))
         // Home's notice opens it: a jump's part.
         assertTrue(SettingsLink.CLAUDE_CODE in page(withClaude))
     }
@@ -74,20 +74,20 @@ class SettingsPlanTest {
     }
 
     @Test fun withAllServersOneThatIsntConnectedShowsItsCardAloneAndSaysSo() {
-        for (state in listOf(ReachState.Offline, ReachState.Reconnecting, ReachState.Connecting, ReachState.Unpaired)) {
+        for (state in listOf(ReachState.Cut, ReachState.Reopening, ReachState.Opening, ReachState.Unenrolled)) {
             assertEquals(listOf(SettingsPlan.Server("shed", waiting = true)), SettingsPlan.serverParts(shed.copy(link = state), all = true, testing = true))
         }
         assertEquals(SettingsPlan.Server("z2", waiting = false), SettingsPlan.serverParts(z2, all = true, testing = true).first())
     }
 
     @Test fun theOneServerOnScreenKeepsItsPartsWhileItCantBeReached() {
-        assertEquals(page(z2), page(z2.copy(link = ReachState.Offline)))
-        assertEquals(SettingsPlan.Server("z2", waiting = false), SettingsPlan.serverParts(z2.copy(link = ReachState.Offline), all = false, testing = false).first())
+        assertEquals(page(z2), page(z2.copy(link = ReachState.Cut)))
+        assertEquals(SettingsPlan.Server("z2", waiting = false), SettingsPlan.serverParts(z2.copy(link = ReachState.Cut), all = false, testing = false).first())
     }
 
     @Test fun whatAJumpAsksForIsAPartOfAServersPage() {
         assertTrue(SettingsLink.FILES in page(z2))
         assertTrue(SettingsLink.SERVER in page(z2))
-        assertTrue("a server that isn't connected still has its card", SettingsLink.SERVER in page(z2.copy(link = ReachState.Offline), all = true))
+        assertTrue("a server that isn't connected still has its card", SettingsLink.SERVER in page(z2.copy(link = ReachState.Cut), all = true))
     }
 }

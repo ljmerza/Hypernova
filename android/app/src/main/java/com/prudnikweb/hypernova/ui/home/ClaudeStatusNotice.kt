@@ -39,7 +39,7 @@ internal fun claudeStatusHubs(hubs: List<Station>): List<Station> {
     val failed = stringResource(R.string.ccs_failed_unknown)
     for (h in hubs) {
         key(ClaudeStatusBook.keyOf(h)) {
-            val ready = h.reach.condition == ReachState.Connected && h.hasClaude
+            val ready = h.reach.condition == ReachState.Open && h.hasClaude
             LaunchedEffect(h, ready) {
                 val now = ClaudeStatusClock.now()
                 if (ready && ClaudeStatusBook.due(h, now)) ClaudeStatusBook.look(h, fresh = false, now = now) { e -> e.message ?: failed }
@@ -48,7 +48,7 @@ internal fun claudeStatusHubs(hubs: List<Station>): List<Station> {
     }
     return hubs.filter { h ->
         val s = ClaudeStatusBook.of(h)?.status ?: return@filter false
-        s.installed && s.hasProblems && CalloutStore.show(claudeStatusCard(h), s.problemsKey) != Callout.Display.Nothing
+        s.installed && s.hasProblems && CalloutStore.show(claudeStatusCard(h), s.problemsKey) != Callout.Display.Blank
     }
 }
 

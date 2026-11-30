@@ -57,7 +57,7 @@ class HomeCardAllowTest {
         resetPrefs()
     }
 
-    private fun session(activity: String) = Samples.session(SID, "Nebrio", ChatState.NeedsYou, 1, activity = activity).copy(effort = "high")
+    private fun session(activity: String) = Samples.session(SID, "Nebrio", ChatState.YourTurn, 1, activity = activity).copy(effort = "high")
 
     private fun card(a: PermitRecord, activity: String) {
         val s = session(activity)
@@ -116,8 +116,8 @@ class HomeCardAllowTest {
     }
 
     @Test fun cutAndWholeCommandsKeepTheCardsHeight() {
-        val short = Samples.session("s-a", "Short one", ChatState.NeedsYou, 1, activity = "Bash: $SHORT")
-        val long = Samples.session("s-b", "Long one", ChatState.NeedsYou, 1, activity = "Bash: ${LONG.lineSequence().first()}")
+        val short = Samples.session("s-a", "Short one", ChatState.YourTurn, 1, activity = "Bash: $SHORT")
+        val long = Samples.session("s-b", "Long one", ChatState.YourTurn, 1, activity = "Bash: ${LONG.lineSequence().first()}")
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {

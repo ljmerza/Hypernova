@@ -92,7 +92,7 @@ class NotificationSettingsTest {
 
     private fun linked() {
         val deadline = System.nanoTime() + 10_000_000_000
-        while (Kernel.allHubs.isEmpty() || !Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced }) {
+        while (Kernel.allHubs.isEmpty() || !Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced }) {
             shadowOf(Looper.getMainLooper()).idle()
             if (System.nanoTime() > deadline) fail("every server linked (${Kernel.statuses})")
             Thread.sleep(3)
@@ -160,16 +160,16 @@ class NotificationSettingsTest {
         assertEquals(str(R.string.nc_ask_body), ask.mainText)
         assertTrue(ask.mainText, ask.mainText.contains("wait silently"))
         assertTrue(ask.risky)
-        assertTrue("not yet", prefs().allows(Alert.Sort.Approval))
+        assertTrue("not yet", prefs().allows(Alert.Sort.Permit))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOn()
         ask.onYes()
         rule.waitForIdle()
-        assertFalse(prefs().allows(Alert.Sort.Question))
+        assertFalse(prefs().allows(Alert.Sort.Inquiry))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOff()
         // Back on needs no asking.
         flip(str(R.string.nc_answers))
         assertEquals(1, spy.confirms.size)
-        assertTrue(prefs().allows(Alert.Sort.Plan))
+        assertTrue(prefs().allows(Alert.Sort.Proposal))
     }
 
     @Test fun withNoServerPairedNothingNeedsAskingAbout() {
@@ -177,7 +177,7 @@ class NotificationSettingsTest {
         click(str(R.string.nc_which))
         flip(str(R.string.nc_answers))
         assertTrue(spy.confirms.isEmpty())
-        assertFalse(prefs().allows(Alert.Sort.Approval))
+        assertFalse(prefs().allows(Alert.Sort.Permit))
     }
 
     @Test fun theMasterAsksFirstThenSaysWhatStillShowsAndHidesTheGroups() {

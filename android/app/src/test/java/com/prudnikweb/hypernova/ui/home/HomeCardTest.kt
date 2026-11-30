@@ -60,23 +60,23 @@ class HomeCardTest {
 
     @Test fun theMenuOffersWhatTheMacCanDo() {
         // A claude agents job at work: all of them.
-        assertEquals(MenuOffer(rename = true, stop = true, delete = true, restart = true), MenuOffer.of(session(ChatState.Working, ChatStage.Working, "j1")))
-        assertTrue(MenuOffer.of(session(ChatState.NeedsYou, ChatStage.NeedsYou, "j1")).stop)
+        assertEquals(MenuOffer(rename = true, stop = true, delete = true, restart = true), MenuOffer.of(session(ChatState.Busy, ChatStage.Busy, "j1")))
+        assertTrue(MenuOffer.of(session(ChatState.YourTurn, ChatStage.YourTurn, "j1")).stop)
         // Idle with its process still running: Stop too (owner, 2026-10-30), and the rest.
-        assertEquals(MenuOffer(rename = true, stop = true, delete = true, restart = true), MenuOffer.of(session(ChatState.Idle, ChatStage.Idle, "j1", running = true)))
+        assertEquals(MenuOffer(rename = true, stop = true, delete = true, restart = true), MenuOffer.of(session(ChatState.Resting, ChatStage.Resting, "j1", running = true)))
         // Done or stopped already (no process): nothing to stop, still deleted from here.
-        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(session(ChatState.Idle, ChatStage.Idle, "j1", running = false)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(session(ChatState.Resting, ChatStage.Resting, "j1", running = false)))
         // An older Mac doesn't say: idle offers no Stop, as before.
-        assertFalse(MenuOffer.of(session(ChatState.Idle, ChatStage.Idle, "j1")).stop)
+        assertFalse(MenuOffer.of(session(ChatState.Resting, ChatStage.Resting, "j1")).stop)
         // Ended: never, whatever it says.
-        assertFalse(MenuOffer.of(session(ChatState.Idle, ChatStage.Ended, "j1", running = true)).stop)
+        assertFalse(MenuOffer.of(session(ChatState.Resting, ChatStage.Over, "j1", running = true)).stop)
         // Not a claude agents job, at work: only a rename.
-        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.Working, ChatStage.Working, null)))
-        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.NeedsYou, ChatStage.NeedsYou, null)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.Busy, ChatStage.Busy, null)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.YourTurn, ChatStage.YourTurn, null)))
         // At rest: Delete too, nothing to stop (owner, 2026-11-01: he got only Rename).
-        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(session(ChatState.Idle, ChatStage.Idle, null)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(session(ChatState.Resting, ChatStage.Resting, null)))
         // Already in History: nothing to take it off.
-        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.Idle, ChatStage.Ended, null)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(session(ChatState.Resting, ChatStage.Over, null)))
     }
 
     @Test fun deleteSaysWhatItWillDoForEveryKindOfSession() {
@@ -84,50 +84,50 @@ class HomeCardTest {
             session(state, phase, null).copy(startedIn = origin, tty = term, busyWorkerCount = agents)
         val link = TtyLine("t1", computerCols = 1, handsetCols = 0)
         // The card in the owner's report: idle in a shared terminal, no job.
-        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "tty", link)))
-        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "this_app", link)))
+        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "tty", link)))
+        assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "this_app", link)))
         // Idle in a terminal Hypernova doesn't hold: offered. An older server can't, and it says why;
         // a newer one takes it to History and leaves that terminal open (owner, 2026-11-10).
-        assertEquals(DeleteKind.OpenElsewhere, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "tty")))
-        assertEquals(DeleteKind.LeaveOpen, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "tty").copy(removeLeavesOpen = true)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Working, ChatStage.Working, "tty").copy(removeLeavesOpen = true)))
-        assertTrue(MenuOffer.of(plain(ChatState.Idle, ChatStage.Idle, "tty").copy(removeLeavesOpen = true)).delete)
+        assertEquals(DeleteKind.OpenElsewhere, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "tty")))
+        assertEquals(DeleteKind.LeaveOpen, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "tty").copy(removeLeavesOpen = true)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Busy, ChatStage.Busy, "tty").copy(removeLeavesOpen = true)))
+        assertTrue(MenuOffer.of(plain(ChatState.Resting, ChatStage.Resting, "tty").copy(removeLeavesOpen = true)).delete)
         // Nothing runs: a phone's session at rest, one a restart cut short (on Home still), one that failed.
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "this_app")))
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Idle, ChatStage.Ended, "tty").copy(closedBy = "computer_restart")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "this_app")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Resting, ChatStage.Over, "tty").copy(closedBy = "computer_restart")))
         // Ended, in History already: nothing to take it off.
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Idle, ChatStage.Ended, "tty")))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Idle, ChatStage.Ended, "this_app")))
-        assertEquals(DeleteKind.None, DeleteKind.of(session(ChatState.Idle, ChatStage.Ended, null, EngineKind.CODEX)))
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Idle, ChatStage.Error, "this_app")))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Resting, ChatStage.Over, "tty")))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Resting, ChatStage.Over, "this_app")))
+        assertEquals(DeleteKind.None, DeleteKind.of(session(ChatState.Resting, ChatStage.Over, null, EngineKind.CODEX)))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(ChatState.Resting, ChatStage.Broke, "this_app")))
         // At work, however it shows it: none.
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Working, ChatStage.Working, "tty", link)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.NeedsYou, ChatStage.NeedsYou, "tty", link)))
-        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Idle, ChatStage.Idle, "tty", link, agents = 2)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Busy, ChatStage.Busy, "tty", link)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.YourTurn, ChatStage.YourTurn, "tty", link)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(ChatState.Resting, ChatStage.Resting, "tty", link, agents = 2)))
         // A job, at rest or not, whose process runs or doesn't; ended, it can't be running.
-        assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(ChatState.Idle, ChatStage.Idle, "j1", running = true)))
-        assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(ChatState.Working, ChatStage.Working, "j1", running = true)))
-        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Idle, ChatStage.Idle, "j1", running = false)))
-        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Idle, ChatStage.Idle, "j1")))
-        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Idle, ChatStage.Ended, "j1", running = true)))
+        assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(ChatState.Resting, ChatStage.Resting, "j1", running = true)))
+        assertEquals(DeleteKind.RunningJob, DeleteKind.of(session(ChatState.Busy, ChatStage.Busy, "j1", running = true)))
+        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Resting, ChatStage.Resting, "j1", running = false)))
+        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Resting, ChatStage.Resting, "j1")))
+        assertEquals(DeleteKind.Job, DeleteKind.of(session(ChatState.Resting, ChatStage.Over, "j1", running = true)))
         // Codex's, whatever else it has.
-        assertEquals(DeleteKind.Codex, DeleteKind.of(session(ChatState.Working, ChatStage.Working, null, EngineKind.CODEX)))
-        assertEquals(DeleteKind.Codex, DeleteKind.of(session(ChatState.Idle, ChatStage.Idle, null, EngineKind.CODEX).copy(tty = link)))
+        assertEquals(DeleteKind.Codex, DeleteKind.of(session(ChatState.Busy, ChatStage.Busy, null, EngineKind.CODEX)))
+        assertEquals(DeleteKind.Codex, DeleteKind.of(session(ChatState.Resting, ChatStage.Resting, null, EngineKind.CODEX).copy(tty = link)))
     }
 
     @Test fun theMenuOffersRenameStopAndDeleteForCodex() {
         fun codex(state: ChatState, phase: ChatStage) = session(state, phase, null, EngineKind.CODEX)
         // At work or waiting on the owner: Stop (its turn's interrupt) with the rest.
-        assertEquals(MenuOffer(rename = true, stop = true, delete = true), MenuOffer.of(codex(ChatState.Working, ChatStage.Working)))
-        assertTrue(MenuOffer.of(codex(ChatState.NeedsYou, ChatStage.NeedsYou)).stop)
+        assertEquals(MenuOffer(rename = true, stop = true, delete = true), MenuOffer.of(codex(ChatState.Busy, ChatStage.Busy)))
+        assertTrue(MenuOffer.of(codex(ChatState.YourTurn, ChatStage.YourTurn)).stop)
         // At rest: nothing to stop; renamed and taken off the list all the same. In History: renamed.
-        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(codex(ChatState.Idle, ChatStage.Idle)))
-        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(codex(ChatState.Idle, ChatStage.Ended)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(codex(ChatState.Resting, ChatStage.Resting)))
+        assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(codex(ChatState.Resting, ChatStage.Over)))
         // Never Restart: that's claude agents' own.
-        assertFalse(MenuOffer.of(codex(ChatState.Working, ChatStage.Working)).restart)
+        assertFalse(MenuOffer.of(codex(ChatState.Busy, ChatStage.Busy)).restart)
         // A Completed Codex card swipes to it: removing is no longer for good.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, codex(ChatState.Idle, ChatStage.Idle)))
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle, ChatStage.Idle, "j1", running = false)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, codex(ChatState.Resting, ChatStage.Resting)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, ChatStage.Resting, "j1", running = false)))
     }
 
     @Test fun readsTheJob() {

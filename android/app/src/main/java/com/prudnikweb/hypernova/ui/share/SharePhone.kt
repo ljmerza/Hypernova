@@ -81,7 +81,7 @@ internal fun phoneShareWords(hub: Station?): ShareWords {
     )
 }
 
-internal fun Chat.forShare() = ShareSession(ref, name, workspace, touchedTime, ended = stage == ChatStage.Ended)
+internal fun Chat.forShare() = ShareSession(ref, name, workspace, touchedTime, ended = stage == ChatStage.Over)
 
 internal fun Workspace.forShare() = ShareProject(location, name, recentTime, chatCount)
 

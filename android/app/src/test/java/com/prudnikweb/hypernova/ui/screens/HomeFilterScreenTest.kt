@@ -196,13 +196,13 @@ class HomeFilterScreenTest {
     private fun everywhere(): Pair<DemoStation, Everywhere> {
         val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
         val mini = DemoStation(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Working, 10, project = "backup")),
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Busy, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 1, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 1, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
@@ -326,8 +326,8 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theTopBarIsOneLineAtTheOwnersWidthWithABadge() {
         val servers = listOf(
-            ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true),
-            ServerStatus("k1", "k1", ReachState.Connected, needsYou = 1, active = false),
+            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("k1", "k1", ReachState.Open, needsYou = 1, active = false),
         )
         home(DemoStation(), servers = ServerChoice(servers, {}, {}))
         rule.snap("home_top_bar_owner_badge")

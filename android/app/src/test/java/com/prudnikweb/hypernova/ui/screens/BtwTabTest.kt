@@ -65,7 +65,7 @@ class BtwTabTest {
 
     /** A Claude Code session in a `claude agents` job: one a side question reaches. */
     private fun session(id: String, reach: Boolean = true): Chat =
-        Samples.session(id, "Side questions", ChatState.Idle, 2).let { if (reach) it.copy(agentJob = "j-$id", agentRunning = true) else it }
+        Samples.session(id, "Side questions", ChatState.Resting, 2).let { if (reach) it.copy(agentJob = "j-$id", agentRunning = true) else it }
 
     private fun aside(id: String, q: String, agoMin: Long, state: String = Aside.ANSWERED, answer: String? = null, clipped: Boolean = false) =
         Aside(id, q, state, answer, null, clipped, Samples.NOW - agoMin * MIN)

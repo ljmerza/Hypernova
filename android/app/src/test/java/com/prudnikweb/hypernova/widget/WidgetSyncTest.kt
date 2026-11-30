@@ -113,7 +113,7 @@ class WidgetSyncTest {
     private fun placed(sessions: List<JSONObject>, approvals: List<JSONObject> = emptyList()) {
         z2.snapshot = snapshot("z2", sessions = sessions, approvals = approvals)
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected && Kernel.running?.synced == true }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.synced == true }
         shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetPush.component(app))
         WidgetPush.drawn = { draws += it }
         // As the launcher's first onUpdate: drawn at once.
@@ -224,7 +224,7 @@ class WidgetSyncTest {
 
     // ─── Its taps (WG2) ───
 
-    private fun row(): WidgetModel.Line = shown.groups.single().rows.single()
+    private fun row(): WidgetState.Line = shown.groups.single().rows.single()
 
     /** A tap on the list, as the launcher fills the template in with the row's [fillIn]. */
     private fun tap(fillIn: Intent) {

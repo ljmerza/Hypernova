@@ -107,7 +107,7 @@ class SettingsTabTest {
         return Kernel.activeId!!
     }
 
-    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
+    private fun linked() = until("every server linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
 
     private fun JSONObject.files(on: Boolean) = apply { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", on)) }
 
@@ -436,7 +436,7 @@ class SettingsTabTest {
         clickText("shed")
         shed.down = true
         shed.closeSocket()
-        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Connected }
+        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Open }
         rule.waitForIdle()
         // Its card says the rest comes back; its providers, files and checklist are left out.
         rule.onNodeWithText(str(R.string.st_all_waiting)).performScrollTo().assertExists()
@@ -450,7 +450,7 @@ class SettingsTabTest {
             clickText(str(R.string.retry_now))
             until("shed tried again") { shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health") > before }
         }
-        until("shed back") { Kernel.statuses.single { it.name == "shed" }.state == ReachState.Connected }
+        until("shed back") { Kernel.statuses.single { it.name == "shed" }.state == ReachState.Open }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.providers)).assertExists()
@@ -531,7 +531,7 @@ class SettingsTabTest {
         val vm = show()
         shed.down = true
         shed.closeSocket()
-        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Connected }
+        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Open }
         SettingsLink.show(SettingsLink.FILES, shedId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(shedId), vm.nav.current)

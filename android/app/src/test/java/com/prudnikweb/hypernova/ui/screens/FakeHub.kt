@@ -37,7 +37,7 @@ class DemoStation(
     sessions: List<Chat> = Samples.sessions(),
     mac: Computer = Samples.mac(),
     usage: Allowance = Samples.usage(),
-    link: Reach = Reach(ReachState.Connected),
+    link: Reach = Reach(ReachState.Open),
     approvals: Map<String, List<PermitRecord>> = Samples.approvals(),
     transcripts: Map<String, List<Post>> = Samples.transcripts(),
     override val workspaces: List<Workspace> = Samples.projects(),
@@ -88,7 +88,7 @@ class DemoStation(
         return answerOk
     }
 
-    override fun settle(sessionId: String, item: Item.Permit, answer: Ruling) {
+    override fun settle(sessionId: String, item: Post.Permit, answer: Ruling) {
         record("answer", sessionId, item.permitId, answer)
     }
 

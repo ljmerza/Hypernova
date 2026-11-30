@@ -98,8 +98,8 @@ class VersionGapScreensTest {
         Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("the link on $problem") {
-            if (problem == null) hub.reach.condition == ReachState.Connected && hub.synced
-            else hub.reach.condition == ReachState.Offline && hub.reach.issue == problem
+            if (problem == null) hub.reach.condition == ReachState.Open && hub.synced
+            else hub.reach.condition == ReachState.Cut && hub.reach.issue == problem
         }
         return d to hub
     }
@@ -142,7 +142,7 @@ class VersionGapScreensTest {
         d.snapshot = snapshot("z2", sessions = listOf(FakeDaemon.session("s1", state = "resting", title = "Fix the parser")))
         Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
-        until("linked") { hub.reach.condition == ReachState.Connected && hub.synced && hub.chat("s1") != null }
+        until("linked") { hub.reach.condition == ReachState.Open && hub.synced && hub.chat("s1") != null }
         rule.setContent {
             Harness(spy) { com.prudnikweb.hypernova.ui.session.SessionScreen(hub, "s1", onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }) }
         }
@@ -150,9 +150,9 @@ class VersionGapScreensTest {
         // The server is put back to an older Hypernova: the chat's link word says so, not "Offline".
         d.wire = 1
         d.closeSocket()
-        until("down") { hub.reach.condition != ReachState.Connected }
+        until("down") { hub.reach.condition != ReachState.Open }
         hub.tryAgain()
-        until("the link on ServerOutdated") { hub.reach.condition == ReachState.Offline && hub.reach.issue == Issue.ServerOutdated }
+        until("the link on ServerOutdated") { hub.reach.condition == ReachState.Cut && hub.reach.issue == Issue.ServerOutdated }
         rule.waitForIdle()
         rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         rule.onNodeWithText(str(R.string.link_offline), substring = true, useUnmergedTree = true).assertDoesNotExist()
@@ -162,7 +162,7 @@ class VersionGapScreensTest {
         val (d, hub) = paired(wire = 1, problem = Issue.ServerOutdated)
         d.wire = 2
         hub.tryAgain()
-        until("linked") { hub.reach.condition == ReachState.Connected && hub.synced }
+        until("linked") { hub.reach.condition == ReachState.Open && hub.synced }
         assertTrue(d.calls("GET", "/api/overview").isNotEmpty())
     }
 
@@ -216,9 +216,9 @@ class VersionGapScreensTest {
         d.down = true
         Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
-        until("down") { hub.reach.condition == ReachState.Offline || hub.reach.condition == ReachState.Reconnecting }
+        until("down") { hub.reach.condition == ReachState.Cut || hub.reach.condition == ReachState.Reopening }
         home(hub)
-        val word = str(if (hub.reach.condition == ReachState.Offline) R.string.link_offline else R.string.link_reconnecting)
+        val word = str(if (hub.reach.condition == ReachState.Cut) R.string.link_offline else R.string.link_reconnecting)
         rule.onNodeWithText(word, useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_server_title)).assertDoesNotExist()
     }

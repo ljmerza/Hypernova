@@ -30,9 +30,9 @@ class ServerSwitcherTest {
     private val spy = AppSpy()
 
     private val servers = listOf(
-        ServerStatus("k1", "k1", ReachState.Reconnecting, needsYou = 1, active = false),
-        ServerStatus("z2", "z2", ReachState.Connected, needsYou = 3, active = true),
-        ServerStatus("gym", "gym", ReachState.Reconnecting, needsYou = 0, active = false),
+        ServerStatus("k1", "k1", ReachState.Reopening, needsYou = 1, active = false),
+        ServerStatus("z2", "z2", ReachState.Open, needsYou = 3, active = true),
+        ServerStatus("gym", "gym", ReachState.Reopening, needsYou = 0, active = false),
     )
 
     private fun show(fontScale: Float) {

@@ -20,7 +20,7 @@ class AllUsageTest {
     private val noClaude = ClaudeFacts(false, null)
     private val codexOn = CodexFacts(present = true, isOn = true, linked = true)
 
-    private fun part(id: String, hub: FakeHub, state: ReachState = ReachState.Connected) =
+    private fun part(id: String, hub: FakeHub, state: ReachState = ReachState.Open) =
         ServerPart(id, hub.name, state, hub, sessions = emptyList())
 
     private fun all(vararg parts: ServerPart<FakeHub>) = AllUsage.all(parts.toList(), { it.claude }, { it.codex })
@@ -90,9 +90,9 @@ class AllUsageTest {
     @Test fun anOfflineComputersCardsStayAndSaySo() {
         val slots = all(
             part("0", FakeHub("z2", claude, null)),
-            part("b", FakeHub("gym", claude, codexOn), ReachState.Offline),
-            part("c", FakeHub("shed", claude, null), ReachState.Reconnecting),
-            part("d", FakeHub("mini", claude, null), ReachState.Connecting),
+            part("b", FakeHub("gym", claude, codexOn), ReachState.Cut),
+            part("c", FakeHub("shed", claude, null), ReachState.Reopening),
+            part("d", FakeHub("mini", claude, null), ReachState.Opening),
         )
         assertEquals(listOf("z2:Claude", "gym:Claude", "gym:Codex", "shed:Claude", "mini:Claude"), shape(slots))
         // As the sessions' cards: reconnecting is still current, connecting (nothing heard yet) isn't.

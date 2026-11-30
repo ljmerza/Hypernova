@@ -12,16 +12,16 @@ import org.junit.Test
 
 /** Home's sort (HomeSort.kt; owner, 2026-11-01): each order within the groups, the default, and what the phone keeps. */
 class HomeSortTest {
-    private fun s(id: String, name: String, state: ChatState = ChatState.Idle, updatedAt: Long = 0L, project: String = "p") =
+    private fun s(id: String, name: String, state: ChatState = ChatState.Resting, updatedAt: Long = 0L, project: String = "p") =
         Chat(tag = id.take(2), ref = id, name = name, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = updatedAt)
 
     private val list = listOf(
-        s("1", "zeta", ChatState.Working, updatedAt = 10, project = "beta"),
-        s("2", "Alpha", ChatState.Working, updatedAt = 30, project = "beta"),
-        s("3", "mid", ChatState.Working, updatedAt = 20, project = "Alpha"),
+        s("1", "zeta", ChatState.Busy, updatedAt = 10, project = "beta"),
+        s("2", "Alpha", ChatState.Busy, updatedAt = 30, project = "beta"),
+        s("3", "mid", ChatState.Busy, updatedAt = 20, project = "Alpha"),
         s("4", "older", updatedAt = 5, project = "beta"),
         s("5", "newer", updatedAt = 50, project = "alpha"),
-        s("6", "asks", ChatState.NeedsYou, updatedAt = 1),
+        s("6", "asks", ChatState.YourTurn, updatedAt = 1),
     )
 
     private fun names(sort: HomeSort) = homeGroups(list, sort).map { (g, l) -> g to l.map { it.name } }
@@ -52,7 +52,7 @@ class HomeSortTest {
         )
         assertEquals(listOf("Alpha", "mid", "zeta"), names(HomeSort.Recent).toMap().getValue(HomeGroup.Working))
         // 30, 20, 10: the same as by name here by chance; reversed times reverse it.
-        val flipped = list.map { if (it.condition == ChatState.Working) it.copy(touchedTime = 100 - it.touchedTime) else it }
+        val flipped = list.map { if (it.condition == ChatState.Busy) it.copy(touchedTime = 100 - it.touchedTime) else it }
         assertEquals(listOf("zeta", "mid", "Alpha"), homeGroups(flipped, HomeSort.Recent).toMap().getValue(HomeGroup.Working).map { it.name })
     }
 
@@ -86,8 +86,8 @@ class HomeSortTest {
     }
 
     @Test fun byServerAcrossEveryComputersCardsThenName() {
-        val z2 = ServerPart("z2", "z2", ReachState.Connected, "hub-z2", listOf(s("a", "zeta", ChatState.Working), s("b", "Alpha", ChatState.Working)))
-        val gym = ServerPart("gym", "gym", ReachState.Connected, "hub-gym", listOf(s("c", "mid", ChatState.Working)))
+        val z2 = ServerPart("z2", "z2", ReachState.Open, "hub-z2", listOf(s("a", "zeta", ChatState.Busy), s("b", "Alpha", ChatState.Busy)))
+        val gym = ServerPart("gym", "gym", ReachState.Open, "hub-gym", listOf(s("c", "mid", ChatState.Busy)))
         val cards = AllHome.cards(listOf(z2, gym))
         fun order(sort: HomeSort) = AllHome.groups(cards, sort).single().second.map { "${it.name}:${it.session.name}" }
         assertEquals(listOf("gym:mid", "z2:Alpha", "z2:zeta"), order(HomeSort.Server))

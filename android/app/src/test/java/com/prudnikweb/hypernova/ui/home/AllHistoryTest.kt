@@ -18,14 +18,14 @@ import org.junit.Test
 class AllHistoryTest {
     private fun s(
         id: String, name: String, updatedAt: Long = 0L, project: String = "p", activity: String = "",
-        phase: ChatStage = ChatStage.Ended, endedBy: String? = null,
+        phase: ChatStage = ChatStage.Over, endedBy: String? = null,
     ) = Chat(
-        tag = id.take(2), ref = id, name = name, workspace = project, condition = ChatState.Idle, llm = "opus", permissionLevel = "default",
+        tag = id.take(2), ref = id, name = name, workspace = project, condition = ChatState.Resting, llm = "opus", permissionLevel = "default",
         busyWith = activity, touchedTime = updatedAt, stage = phase, closedBy = endedBy,
     )
 
     /** Each computer's hub is its name here: where a row's opening would go. */
-    private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Connected, hits: TextHits? = null) =
+    private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Open, hits: TextHits? = null) =
         ServerPart(id, name, state, hub = "hub-$name", sessions = sessions, hits = hits)
 
 
@@ -33,7 +33,7 @@ class AllHistoryTest {
         "0", "z2",
         listOf(
             s("a1", "fix the widget", updatedAt = 50),
-            s("a2", "still working", updatedAt = 99, phase = ChatStage.Idle),
+            s("a2", "still working", updatedAt = 99, phase = ChatStage.Resting),
             s("a3", "old notes", updatedAt = 10),
             s("a4", "brief one", updatedAt = 40),
             s("a5", "brief two", updatedAt = 20),
@@ -106,19 +106,19 @@ class AllHistoryTest {
     }
 
     @Test fun anOfflineComputersRowsStayDimmedAndItIsNamed() {
-        val down = part("b", "gym", gym.sessions, state = ReachState.Offline)
+        val down = part("b", "gym", gym.sessions, state = ReachState.Cut)
         val rows = AllHistory.rows(listOf(z2, down))
         assertTrue(rows.filter { it.server == "b" }.let { it.isNotEmpty() && it.all { r -> r.offline } })
         assertTrue(rows.filter { it.server == "0" }.none { it.offline })
         assertEquals(listOf("gym"), AllHistory.offline(listOf(z2, down)))
         // Reconnecting is still current; connecting (nothing heard yet) isn't, even with nothing to list.
-        assertTrue(AllHistory.offline(listOf(part("b", "gym", gym.sessions, ReachState.Reconnecting))).isEmpty())
-        assertEquals(listOf("mini"), AllHistory.offline(listOf(part("d", "mini", emptyList(), ReachState.Connecting))))
+        assertTrue(AllHistory.offline(listOf(part("b", "gym", gym.sessions, ReachState.Reopening))).isEmpty())
+        assertEquals(listOf("mini"), AllHistory.offline(listOf(part("d", "mini", emptyList(), ReachState.Opening))))
     }
 
     @Test fun oneComputerIsHistoryAsItWas() {
         val hits = TextHits(listOf(TextHit("a3", "notes", listOf(0 until 5), fromClaude = false, matches = 1)), partial = false)
-        val one = part("0", "z2", z2.sessions, state = ReachState.Offline, hits = hits)
+        val one = part("0", "z2", z2.sessions, state = ReachState.Cut, hits = hits)
         for ((query, project) in listOf("" to null, "notes" to null, "brief" to null, "" to "p")) {
             val rows = AllHistory.rows(listOf(one), query, project, tagged = false)
             val ended = AllHistory.ended(one.sessions)

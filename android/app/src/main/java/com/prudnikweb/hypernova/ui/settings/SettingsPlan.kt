@@ -86,7 +86,7 @@ object SettingsPlan {
      * installed. [testing]: its testing checklist too.
      */
     fun serverParts(s: ServerFacts, all: Boolean, testing: Boolean): List<ServerPart> = buildList {
-        val waiting = all && s.link != ReachState.Connected
+        val waiting = all && s.link != ReachState.Open
         add(Server(s.id, waiting))
         if (waiting) return@buildList
         if (s.claude) add(ClaudeCode(s.id))

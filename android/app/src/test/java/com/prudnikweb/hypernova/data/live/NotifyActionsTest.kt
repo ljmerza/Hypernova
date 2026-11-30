@@ -66,7 +66,7 @@ class NotifyActionsTest {
         z2.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Fix the parser"), session("s2", state = "resting", title = "Ship the release")), approvals = listOf(approval("a1", "s1")))
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         server = Kernel.activeId!!
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected && Kernel.running!!.pendingApprovals.isNotEmpty() }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running!!.pendingApprovals.isNotEmpty() }
     }
 
     @After fun forget() {
@@ -119,7 +119,7 @@ class NotifyActionsTest {
 
     /** The session's notice with Reply, as an approval-free finished turn posts it. */
     private fun showNotice(): Int {
-        Kernel.alerts.alert(Alert("n1", Alert.Sort.Finished, "s1", "Fix the parser", "Done. Want me to commit?"), server = server)
+        Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done. Want me to commit?"), server = server)
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s1" else "$server:s1")).hashCode()
         assertNotNull("the notice", nm.getNotification(id))
         return id
@@ -163,7 +163,7 @@ class NotifyActionsTest {
         val id = showNotice()
         Kernel.forget(server)
         shadowOf(Looper.getMainLooper()).idle()
-        Kernel.alerts.alert(Alert("n1", Alert.Sort.Finished, "s1", "Fix the parser", "Done."), server = server)
+        Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done."), server = server)
         reply("Yes")
         assertEquals(app.getString(R.string.notif_reply_failed), text(id))
         assertEquals(0, z2.count("POST", "/api/chats/s1/say"))
@@ -301,7 +301,7 @@ class NotifyActionsTest {
         z2.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn", title = "Fix the parser") { put("tty", JSONObject().put("ref", "t1").put("computerCols", 0).put("handsetCols", 0)).put("dialog", menu) }) })
         until("the menu") { Kernel.hub(server)!!.chat("s1")?.dialog?.ref == menu.getString("ref") }
         val m = Kernel.hub(server)!!.chat("s1")!!.dialog!!
-        Kernel.alerts.alert(Alert("Waiting:s1:1", Alert.Sort.Waiting, "s1", "Fix the parser", m.heading.orEmpty(), menu = m), server = server)
+        Kernel.alerts.alert(Alert("Waiting:s1:1", Alert.Sort.Pending, "s1", "Fix the parser", m.heading.orEmpty(), menu = m), server = server)
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s1" else "$server:s1")).hashCode()
         assertNotNull("the notice", nm.getNotification(id))
         return id
@@ -467,7 +467,7 @@ class NotifyActionsTest {
         try {
             mini.snapshot = snapshot("mini", sessions = listOf(session("s1", state = "resting", title = "Fix the parser")))
             Kernel.enrolled(Enrolment(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
-            until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Connected } }
+            until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
             org.junit.Assert.assertNotEquals("mini is on screen now", server, Kernel.activeId)
             val id = notifyMenu(dialog("m11", "npm test"))
             z2.ok("POST", "/api/chats/s1/dialog")

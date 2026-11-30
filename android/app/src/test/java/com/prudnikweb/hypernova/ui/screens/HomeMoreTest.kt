@@ -63,7 +63,7 @@ class HomeMoreTest {
 
     /** A [DemoStation] with what these tests add: prompts whose session is gone, and the restarts. */
     private class HomeHub(val base: DemoStation) : Station by base {
-        var orphans by mutableStateOf<List<Item.Mine>>(emptyList())
+        var orphans by mutableStateOf<List<Post.Mine>>(emptyList())
         override fun strayPrompts() = orphans
         override suspend fun startFromPending(waitingId: String): Result<String> {
             base.calls += "startFromWaiting($waitingId)"
@@ -397,8 +397,8 @@ class HomeMoreTest {
         val base = DemoStation(sessions = only(Samples.MID))
         val hub = HomeHub(base)
         hub.orphans = listOf(
-            Post.Mine("w1", "Check the deploy again", delivery = Delivery.SessionGone, pendingId = "w1"),
-            Post.Mine("w2", "And the logs", delivery = Delivery.SessionGone, pendingId = "w2"),
+            Post.Mine("w1", "Check the deploy again", delivery = Delivery.ChatGone, pendingId = "w1"),
+            Post.Mine("w2", "And the logs", delivery = Delivery.ChatGone, pendingId = "w2"),
         )
         home(hub)
         rule.onNodeWithText("Check the deploy again").assertExists()

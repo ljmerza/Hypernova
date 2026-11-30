@@ -79,7 +79,7 @@ class ConnectionServiceTest {
             approvals = listOf(approval("a1", "s3")),
         )
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected && Kernel.running!!.chats.size == 3 }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running!!.chats.size == 3 }
         shadowOf(app).clearStartedServices()
     }
 
@@ -128,14 +128,14 @@ class ConnectionServiceTest {
         assertEquals(ConnectionService.ACTION_DISCONNECT, disconnect.action)
 
         c.withIntent(disconnect).startCommand(0, 2)
-        until("paused") { Kernel.running?.reach?.condition == ReachState.Offline }
+        until("paused") { Kernel.running?.reach?.condition == ReachState.Cut }
         assertTrue(shadowOf(c.get()).isStoppedBySelf)
         assertFalse(Kernel.needsService())
 
         // The app opens: linked again, and the service is wanted again.
         val opened = z2.opened.get()
         Kernel.markInView(true)
-        until("linked again") { Kernel.running?.reach?.condition == ReachState.Connected && z2.opened.get() > opened }
+        until("linked again") { Kernel.running?.reach?.condition == ReachState.Open && z2.opened.get() > opened }
         assertTrue(Kernel.needsService())
         Kernel.markInView(false)
     }
@@ -145,7 +145,7 @@ class ConnectionServiceTest {
         until("the counts") { text() == counts(2, 1) }
         z2.unauthorized = true
         z2.closeSocket()
-        until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unpaired }
+        until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unenrolled }
         until("stopped") { shadowOf(c.get()).isStoppedBySelf }
     }
 

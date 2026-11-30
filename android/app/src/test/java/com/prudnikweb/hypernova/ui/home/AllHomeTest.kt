@@ -17,30 +17,30 @@ import org.junit.Test
 /** Home's "All servers" (AllHome.kt): every computer's sessions together, each card going to its own. */
 class AllHomeTest {
     private fun s(
-        id: String, name: String, state: ChatState = ChatState.Idle, updatedAt: Long = 0L,
+        id: String, name: String, state: ChatState = ChatState.Resting, updatedAt: Long = 0L,
         phase: ChatStage = ChatStage.from(state), project: String = "p", activity: String = "", endedBy: String? = null,
     ) = Chat(tag = id.take(2), ref = id, name = name, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = activity, touchedTime = updatedAt, stage = phase, closedBy = endedBy)
 
     /** Each computer's hub is its name here: where a card's actions would go. */
-    private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Connected, hits: TextHits? = null) =
+    private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Open, hits: TextHits? = null) =
         ServerPart(id, name, state, hub = "hub-$name", sessions = sessions, hits = hits)
 
     private val z2 = part(
         "0", "z2",
         listOf(
-            s("a1", "zeta work", ChatState.Working),
-            s("a2", "asks first", ChatState.NeedsYou),
+            s("a1", "zeta work", ChatState.Busy),
+            s("a2", "asks first", ChatState.YourTurn),
             s("a3", "older done", updatedAt = 10),
-            s("a4", "gone", phase = ChatStage.Ended),
+            s("a4", "gone", phase = ChatStage.Over),
         ),
     )
     private val gym = part(
         "b", "gym",
         listOf(
-            s("b1", "Alpha work", ChatState.Working),
-            s("b2", "Backup asks", ChatState.NeedsYou),
+            s("b1", "Alpha work", ChatState.Busy),
+            s("b2", "Backup asks", ChatState.YourTurn),
             s("b3", "newest done", updatedAt = 30),
-            s("b4", "cut short", phase = ChatStage.Ended, updatedAt = 20, endedBy = COMPUTER_RESTART),
+            s("b4", "cut short", phase = ChatStage.Over, updatedAt = 20, endedBy = COMPUTER_RESTART),
         ),
     )
 
@@ -116,13 +116,13 @@ class AllHomeTest {
     }
 
     @Test fun anOfflineComputersCardsAreDimmedAndSaySo() {
-        val down = part("b", "gym", listOf(s("b1", "Alpha work", ChatState.Working)), state = ReachState.Offline)
+        val down = part("b", "gym", listOf(s("b1", "Alpha work", ChatState.Busy)), state = ReachState.Cut)
         val cards = AllHome.cards(listOf(z2, down))
         assertTrue(cards.filter { it.server == "b" }.all { it.offline && !it.live })
         assertTrue(cards.filter { it.server == "0" }.none { it.offline })
         // Reconnecting is still current; connecting (nothing heard yet) isn't.
-        assertFalse(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Reconnecting))).any { it.offline })
-        assertTrue(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Connecting))).all { it.offline })
+        assertFalse(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Reopening))).any { it.offline })
+        assertTrue(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Opening))).all { it.offline })
     }
 
     @Test fun theProjectFilterNarrowsEachComputer() {
@@ -152,9 +152,9 @@ class AllHomeTest {
 
     @Test fun homeListsWhatsAliveAndWhatARestartCut() {
         val list = listOf(
-            s("1", "live", ChatState.Working),
-            s("2", "ended", phase = ChatStage.Ended),
-            s("3", "cut", phase = ChatStage.Ended, endedBy = COMPUTER_RESTART),
+            s("1", "live", ChatState.Busy),
+            s("2", "ended", phase = ChatStage.Over),
+            s("3", "cut", phase = ChatStage.Over, endedBy = COMPUTER_RESTART),
             s("4", "switched").copy(movedTo = "5"),
         )
         assertEquals(listOf("live", "cut"), AllHome.homeSessions(list).map { it.name })
@@ -163,14 +163,14 @@ class AllHomeTest {
     @Test fun theNewSessionPickerListsEveryComputerOnlyLinkedOnesToPick() {
         val picks = AllHome.picks(
             listOf(
-                ServerStatus("0", "z2", ReachState.Connected, 0, active = true),
-                ServerStatus("b", "gym", ReachState.Offline, 1, active = false),
-                ServerStatus("c", "shed", ReachState.Reconnecting, 0, active = false),
-                ServerStatus("d", "mini", ReachState.Connecting, 0, active = false),
+                ServerStatus("0", "z2", ReachState.Open, 0, active = true),
+                ServerStatus("b", "gym", ReachState.Cut, 1, active = false),
+                ServerStatus("c", "shed", ReachState.Reopening, 0, active = false),
+                ServerStatus("d", "mini", ReachState.Opening, 0, active = false),
             ),
         )
         assertEquals(listOf("z2", "gym", "shed", "mini"), picks.map { it.name })
         assertEquals(listOf(true, false, false, false), picks.map { it.enabled })
-        assertEquals(ReachState.Offline, picks[1].state)
+        assertEquals(ReachState.Cut, picks[1].state)
     }
 }

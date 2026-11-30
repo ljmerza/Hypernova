@@ -91,9 +91,9 @@ class HomeMenuChangeTest {
     }
 
     /** As the owner's screenshot: "tdd" in a shared terminal Hypernova holds, Opus 5.5, asking first, at high. */
-    private fun tdd() = Samples.session(TDD, "tdd", ChatState.Idle, 2, project = "tdd").copy(effort = "high", tty = TtyLine("t-tdd", computerCols = 0, handsetCols = 0))
+    private fun tdd() = Samples.session(TDD, "tdd", ChatState.Resting, 2, project = "tdd").copy(effort = "high", tty = TtyLine("t-tdd", computerCols = 0, handsetCols = 0))
 
-    private fun codex() = Samples.session(CODEX, "Lint the parser", ChatState.Idle, 3, project = "tdd", mode = "workspace-write")
+    private fun codex() = Samples.session(CODEX, "Lint the parser", ChatState.Resting, 3, project = "tdd", mode = "workspace-write")
         .copy(engine = "codex", llm = "gpt-5.5-codex", tty = TtyLine("t-codex", computerCols = 0, handsetCols = 0))
 
     private fun home(hub: Station, everywhere: Everywhere? = null) {
@@ -121,7 +121,7 @@ class HomeMenuChangeTest {
         rule.waitForIdle()
     }
 
-    private fun menuHub(vararg sessions: Session): Pair<DemoStation, MenuHub> {
+    private fun menuHub(vararg sessions: Chat): Pair<DemoStation, MenuHub> {
         val base = DemoStation(sessions = sessions.toList(), approvals = emptyMap())
         return base to MenuHub(base)
     }
@@ -165,7 +165,7 @@ class HomeMenuChangeTest {
 
     @Test fun anEndedSessionsRowsAreDimmedWithTheSheetsReason() {
         // An ended session on Home is one a restart of the server cut short; the others are in History, with no menu.
-        val (base, hub) = menuHub(tdd().copy(stage = ChatStage.Ended, closedBy = com.prudnikweb.hypernova.data.COMPUTER_RESTART))
+        val (base, hub) = menuHub(tdd().copy(stage = ChatStage.Over, closedBy = com.prudnikweb.hypernova.data.COMPUTER_RESTART))
         home(hub)
         longPress("tdd")
         row(R.string.session_menu_mode).assertIsNotEnabled()
@@ -189,8 +189,8 @@ class HomeMenuChangeTest {
 
     @Test fun aServerThatCantBeReachedHasNoMenuAtAll() {
         // With All servers, an offline computer's cards only open, as the menu's other actions already are.
-        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Idle, 1)), approvals = emptyMap())
-        val mini = DemoStation(sessions = listOf(tdd()), approvals = emptyMap(), link = com.prudnikweb.hypernova.data.Reach(ReachState.Offline))
+        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Resting, 1)), approvals = emptyMap())
+        val mini = DemoStation(sessions = listOf(tdd()), approvals = emptyMap(), link = com.prudnikweb.hypernova.data.Reach(ReachState.Cut))
         home(z2, everywhere(z2, mini, miniOnline = false))
         rule.onNode(hasText("tdd")).assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         rule.onNode(hasText(str(R.string.session_menu_mode)) and tappable()).assertDoesNotExist()
@@ -313,8 +313,8 @@ class HomeMenuChangeTest {
 
     private fun everywhere(z2: Station, mini: Station, miniOnline: Boolean = true) = Everywhere(
         listOf(
-            ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-            ServerStatus("mini", "mini", if (miniOnline) ReachState.Connected else ReachState.Offline, needsYou = 0, active = false) to mini,
+            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+            ServerStatus("mini", "mini", if (miniOnline) ReachState.Open else ReachState.Cut, needsYou = 0, active = false) to mini,
         ),
         pickedName = "z2",
         onOpen = { _, _ -> },
@@ -323,7 +323,7 @@ class HomeMenuChangeTest {
 
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun withAllServersTheRowsActOnTheCardsOwnServer() {
-        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Idle, 1)), approvals = emptyMap())
+        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Resting, 1)), approvals = emptyMap())
         val miniBase = DemoStation(sessions = listOf(tdd()), approvals = emptyMap())
         val mini = MenuHub(miniBase)
         home(z2, everywhere(z2, mini))

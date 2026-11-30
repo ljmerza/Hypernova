@@ -58,20 +58,20 @@ object Samples {
 
     fun sessions(): List<Chat> = listOf(
         // Efforts as Claude Code reports them, a mix, and none (Zeta) for `default` on Home's cards.
-        session(BUILD, "Fix the build", ChatState.NeedsYou, 1, activity = "Bash: npm test").copy(effort = "high"),
-        session(DEPLOY, "Deploy check", ChatState.NeedsYou, 3, project = "infra", activity = "Waiting for you").copy(
+        session(BUILD, "Fix the build", ChatState.YourTurn, 1, activity = "Bash: npm test").copy(effort = "high"),
+        session(DEPLOY, "Deploy check", ChatState.YourTurn, 3, project = "infra", activity = "Waiting for you").copy(
             tty = TtyLine("t-deploy", computerCols = 0, handsetCols = 0),
             dialog = deployMenu(), effort = "medium",
         ),
-        session(PARSER, "Refactor parser", ChatState.Working, 0, activity = "Bash: gradle test").copy(
+        session(PARSER, "Refactor parser", ChatState.Busy, 0, activity = "Bash: gradle test").copy(
             turnStartedAt = NOW - 12 * MIN, todo = TodoNow("Running the tests", 3, 7), effort = "xhigh",
         ),
-        session(WIDGETS, "Add widgets", ChatState.Working, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN, effort = "high"),
+        session(WIDGETS, "Add widgets", ChatState.Busy, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN, effort = "high"),
         // A `claude agents` job whose process still runs: Stop on its menu (and Smart's swipe).
-        session(ZETA, "Zeta cleanup", ChatState.Idle, 2, activity = "Done: removed the old flags").copy(agentJob = "j-zeta", agentRunning = true),
-        session(MID, "Mid sprint notes", ChatState.Idle, 20, project = "notes", activity = "Wrote the summary").copy(effort = "medium"),
+        session(ZETA, "Zeta cleanup", ChatState.Resting, 2, activity = "Done: removed the old flags").copy(agentJob = "j-zeta", agentRunning = true),
+        session(MID, "Mid sprint notes", ChatState.Resting, 20, project = "notes", activity = "Wrote the summary").copy(effort = "medium"),
         // A job that has stopped: Delete.
-        session(ALPHA, "Alpha release", ChatState.Idle, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false, effort = "low"),
+        session(ALPHA, "Alpha release", ChatState.Resting, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false, effort = "low"),
     )
 
     /** Claude Code's permission dialog in Deploy check's terminal. */

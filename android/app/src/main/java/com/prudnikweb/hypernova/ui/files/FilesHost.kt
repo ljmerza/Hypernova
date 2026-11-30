@@ -89,7 +89,7 @@ private fun troubleSteps(hub: Station, opener: Opener) = TroubleSteps(
 )
 
 @Composable
-fun FilesScreen(hub: Station, route: Route.Documents, onBack: () -> Unit) {
+fun FilesScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
     val pickFor = route.pickFor
     if (pickFor != null) {
         PickServerFiles(hub, route, pickFor, onBack)
@@ -127,7 +127,7 @@ private val TickedSaver = listSaver<List<Pair<String, Long>>, String>(
  * read, fetched or sent but the folders' listings. A name the mention can't quote, and more than the box holds, say why.
  */
 @Composable
-private fun PickServerFiles(hub: Station, route: Route.Documents, key: String, onBack: () -> Unit) {
+private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, onBack: () -> Unit) {
     val opener = LocalOpener.current
     val toast = LocalToast.current
     val context = LocalContext.current

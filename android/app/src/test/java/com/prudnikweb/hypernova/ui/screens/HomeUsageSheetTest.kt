@@ -205,8 +205,8 @@ class HomeUsageSheetTest {
         val mini = DemoStation(sessions = emptyList())
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -228,8 +228,8 @@ class HomeUsageSheetTest {
         }
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -361,7 +361,7 @@ class HomeUsageSheetTest {
         val names = listOf("s0", "s1", "s2", "s3", "s4", "s5")
         val hubs = names.map { it to DemoStation(sessions = emptyList()) }
         val e = Everywhere(
-            hubs.map { (n, h) -> ServerStatus(n, n, ReachState.Connected, needsYou = 0, active = false) to h },
+            hubs.map { (n, h) -> ServerStatus(n, n, ReachState.Open, needsYou = 0, active = false) to h },
             pickedName = "s0", onOpen = { _, _ -> }, onNewSession = {},
         )
         home(hubs.first().second, e)

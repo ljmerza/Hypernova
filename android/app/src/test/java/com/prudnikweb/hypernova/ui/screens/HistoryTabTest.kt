@@ -39,7 +39,7 @@ class HistoryTabTest {
     @Before fun setUp() = resetPrefs()
 
     private fun ended(id: String, name: String, agoMin: Long): Chat =
-        Samples.session(id, name, ChatState.Idle, agoMin).copy(stage = ChatStage.Ended)
+        Samples.session(id, name, ChatState.Resting, agoMin).copy(stage = ChatStage.Over)
 
     @Test fun endedSessionsByDay() {
         val hub = DemoStation(
@@ -71,10 +71,10 @@ class HistoryTabTest {
 
     @Test fun allServersOpensOnTheRowsOwnComputerAndStartsNothingLinkedOrNot() {
         val z2 = DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1)))
-        val k1 = DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Reconnecting))
+        val k1 = DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Reopening))
         val opened = mutableListOf<Pair<String, String>>()
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Reconnecting, needsYou = 0, active = false) to k1),
+            servers = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Reopening, needsYou = 0, active = false) to k1),
             pickedName = "z2", onOpen = { s, id -> opened += s to id }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
@@ -96,7 +96,7 @@ class HistoryTabTest {
             sessions = Samples.sessions() + listOf(
                 ended("h-today", "Tidy the README", 1),
                 ended("h-long", "Find out why the release workflow skips the Mac packages when a tag is pushed twice", 40),
-                Samples.session("h-infra", "Rotate the certificates", ChatState.Idle, 90, project = "infra").copy(stage = ChatStage.Ended),
+                Samples.session("h-infra", "Rotate the certificates", ChatState.Resting, 90, project = "infra").copy(stage = ChatStage.Over),
                 ended("h-yday", "Port the plugin", 24 * 60),
             ),
         )

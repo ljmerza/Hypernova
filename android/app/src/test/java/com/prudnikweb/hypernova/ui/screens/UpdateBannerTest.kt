@@ -75,8 +75,8 @@ class UpdateBannerTest {
     @Test fun aFailureSaysWhatStoppedItWithTryAgain() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
         AppUpgrader.start(app, offer)
-        until("the download fails") { AppUpgrader.state is UpdateState.Broke }
-        assertEquals(UpgradeTrouble.Network, (AppUpgrader.state as UpdateState.Broke).trouble)
+        until("the download fails") { AppUpgrader.state is UpgradeState.Broke }
+        assertEquals(UpgradeTrouble.Offline, (AppUpgrader.state as UpgradeState.Broke).trouble)
         banner()
         rule.onNodeWithText(str(R.string.update_failed)).assertExists()
         rule.onNodeWithText(str(R.string.update_fail_network)).assertExists()

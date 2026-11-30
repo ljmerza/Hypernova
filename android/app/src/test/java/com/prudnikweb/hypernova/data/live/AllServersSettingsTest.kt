@@ -60,7 +60,7 @@ class AllServersSettingsTest {
             val z2Id = Kernel.activeId!!
             Kernel.enrolled(Enrolment(shed.base, "tok-shed", "shed", "m-shed", "dev-2"))
             val shedId = Kernel.activeId!!
-            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced } }
+            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
             // z2 picked, then All servers: Settings' "active" hub is z2's.
             Kernel.switchTo(z2Id)
             Kernel.showAll()
@@ -89,7 +89,7 @@ class AllServersSettingsTest {
             assertEquals(shedId, offer.server)
             shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
             AppUpgrader.start(app, offer)
-            until("the download's answer") { AppUpgrader.state is UpdateState.Broke }
+            until("the download's answer") { AppUpgrader.state is UpgradeState.Broke }
             assertEquals(1, shed.count("GET", UpgradeRules.DOWNLOAD_FILE))
             assertEquals(0, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.dismiss(app)

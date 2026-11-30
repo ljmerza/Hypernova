@@ -54,10 +54,10 @@ class ConversationTest {
         Post.Mine("u3", "And document it"),
     )
 
-    private fun claude(state: ChatState = ChatState.Idle, term: TtyLine? = TtyLine("t-conv", computerCols = 0, handsetCols = 0)): Chat =
+    private fun claude(state: ChatState = ChatState.Resting, term: TtyLine? = TtyLine("t-conv", computerCols = 0, handsetCols = 0)): Chat =
         Samples.session(ID, "Lexer", state, 1).copy(tty = term)
 
-    private fun sheet(s: Chat = claude(), hub: DemoStation = DemoStation(sessions = listOf(s, Samples.session(NEW, "Lexer", ChatState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))): DemoStation {
+    private fun sheet(s: Chat = claude(), hub: DemoStation = DemoStation(sessions = listOf(s, Samples.session(NEW, "Lexer", ChatState.Resting, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))): DemoStation {
         rule.setContent {
             Harness(spy) {
                 SessionSheet(
@@ -176,7 +176,7 @@ class ConversationTest {
     }
 
     @Test fun clearGoesToTheSessionTheTerminalCarriesOnIn() {
-        val hub = DemoStation(sessions = listOf(claude(), Samples.session(NEW, "Lexer", ChatState.Idle, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
+        val hub = DemoStation(sessions = listOf(claude(), Samples.session(NEW, "Lexer", ChatState.Resting, 0)), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
         hub.sendAnswer = Result.success(NEW)
         sheet(hub = hub)
         tap(str(R.string.conv_clear))
@@ -186,7 +186,7 @@ class ConversationTest {
     }
 
     @Test fun aClearWhileClaudeWorksSaysWhenItHappens() {
-        sheet(claude(ChatState.Working))
+        sheet(claude(ChatState.Busy))
         tap(str(R.string.conv_clear))
         rule.onNodeWithText(str(R.string.conv_clear_working)).assertExists()
     }

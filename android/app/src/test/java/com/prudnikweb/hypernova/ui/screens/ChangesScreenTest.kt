@@ -51,7 +51,7 @@ class ChangesScreenTest {
         mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status/patch", ScreenFixtures.json("rest-changes-diff"))
         Kernel.enrolled(Enrolment(mac.base, "tok-z2", "z2", "m-z2", "dev-1"))
         val deadline = System.nanoTime() + 10_000_000_000L
-        while (Kernel.running?.reach?.condition != ReachState.Connected) {
+        while (Kernel.running?.reach?.condition != ReachState.Open) {
             shadowOf(Looper.getMainLooper()).idle()
             if (System.nanoTime() > deadline) fail("not linked")
             Thread.sleep(3)
@@ -120,7 +120,7 @@ class ChangesScreenTest {
 
     @Test fun whileTheAgentWorksCommittingWaitsAndNothingIsSent() {
         val hub = DemoStation()
-        open(hub, session.copy(condition = ChatState.Working, stage = ChatStage.from(ChatState.Working), turnStartedAt = Samples.NOW))
+        open(hub, session.copy(condition = ChatState.Busy, stage = ChatStage.from(ChatState.Busy), turnStartedAt = Samples.NOW))
         rule.onNodeWithText(ChangesWords.commitWaits(str(R.string.claude))).assertExists()
         rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.claude))).onFirst().performClick()
         rule.waitForIdle()

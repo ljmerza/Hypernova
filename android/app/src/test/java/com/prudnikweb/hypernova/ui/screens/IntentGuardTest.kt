@@ -117,7 +117,7 @@ class IntentGuardTest {
         Kernel.enrolled(Enrolment(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
         miniId = Kernel.activeId!!
         assertNotEquals(z2Id, miniId)
-        until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Connected } }
+        until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
         until("the update on offer") { Kernel.running?.appUpgrade != null }
         ShareStart.newSession = null
         SettingsLink.shown()
@@ -256,8 +256,8 @@ class IntentGuardTest {
         fun shown(text: String) = nm.allNotifications.first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() == text }
         fun notice(n: Alert) = Kernel.alerts.alert(n, server = z2Id).let { shown(n.content) }
 
-        assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Finished, "s-z2", "z2", "Done.")).contentIntent)
-        val update = notice(Alert("n2", Alert.Sort.Update, null, "z2", "9.9.9 is ready.")).contentIntent
+        assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Done, "s-z2", "z2", "Done.")).contentIntent)
+        val update = notice(Alert("n2", Alert.Sort.Upgrade, null, "z2", "9.9.9 is ready.")).contentIntent
         assertOwn("the update's tap", update)
         assertEquals(MainActivity.ACTION_UPDATE, shadowOf(update).savedIntent.action)
         assertOwn("a failed server update's tap", notice(Alert("n3", Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)

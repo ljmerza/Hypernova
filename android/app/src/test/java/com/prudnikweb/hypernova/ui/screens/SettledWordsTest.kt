@@ -37,20 +37,20 @@ class SettledWordsTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun card(verdict: String, actor: String): Item.Permit {
+    private fun card(verdict: String, actor: String): Post.Permit {
         val m = HubMessage.read(JSONObject().put("topic", "permit.settled").put("ref", "ap-1").put("chatRef", CHAT).put("verdict", verdict).put("actor", actor))
         val r = m as HubMessage.ApprovalResolved
         val events = listOf(PostRecord.Permit("e-1", 6_000, "ap-1", "Bash: ls", null))
         val items = Posts.assemble(events, emptyMap(), mapOf("ap-1" to Decided(r.decision, r.by)), emptyMap(), CHAT, "/home/me/app", 100_000, active = false)
-        return items.filterIsInstance<Item.Permit>().single()
+        return items.filterIsInstance<Post.Permit>().single()
     }
 
     @Test fun eachActorAndVerdictSettlesTheCardAsBefore() {
-        assertEquals(Settlement.AnsweredOnMac, card("unclear", "tty").settled)
+        assertEquals(Settlement.RepliedOnComputer, card("unclear", "tty").settled)
         // A timeout that hands the ask back to the terminal's dialog: answered there, as with the old words.
-        assertEquals(Settlement.AnsweredOnMac, card("unclear", "timed_out").settled)
-        assertEquals(Settlement.TimedOut, card("refuse", "timed_out").settled)
-        assertEquals(Settlement.Allowed, card("grant", "computer").settled)
+        assertEquals(Settlement.RepliedOnComputer, card("unclear", "timed_out").settled)
+        assertEquals(Settlement.Lapsed, card("refuse", "timed_out").settled)
+        assertEquals(Settlement.Granted, card("grant", "computer").settled)
     }
 
     @Test fun anAnswerAtTheComputerSaysWhereOnTheFoldedCard() {

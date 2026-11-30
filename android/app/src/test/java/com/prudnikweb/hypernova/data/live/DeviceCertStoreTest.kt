@@ -142,7 +142,7 @@ class DeviceCertStoreTest {
                     runBlocking { s.obtain(Caller(d.base, "tok-z2"), "dev-1") }
                     fail("$code is an error")
                 } catch (e: CallerException) {
-                    assertEquals(Issue.Server, e.issue)
+                    assertEquals(Issue.HostFault, e.issue)
                     assertEquals(code, e.causeWord)
                 }
             }

@@ -67,8 +67,8 @@ class NeedsYouBannerTest {
         resetPrefs()
     }
 
-    private fun hub(vararg asks: WApproval) = DemoStation(
-        sessions = listOf(Samples.session(SID, "Nebrio", ChatState.NeedsYou, 1)),
+    private fun hub(vararg asks: PermitRecord) = DemoStation(
+        sessions = listOf(Samples.session(SID, "Nebrio", ChatState.YourTurn, 1)),
         approvals = mapOf(SID to asks.toList()),
     )
 
@@ -103,7 +103,7 @@ class NeedsYouBannerTest {
         rule.waitForIdle()
     }
 
-    private fun approvalNotice(a: PermitRecord) = Alert("a:${a.ref}", Alert.Sort.Approval, SID, "Nebrio", a.gist)
+    private fun approvalNotice(a: PermitRecord) = Alert("a:${a.ref}", Alert.Sort.Permit, SID, "Nebrio", a.gist)
 
     private fun button(word: String) = rule.onNode(hasText(word) and hasClickAction())
     private fun noButton(word: String) = rule.onAllNodes(hasText(word)).assertCountEquals(0)
@@ -203,7 +203,7 @@ class NeedsYouBannerTest {
 
     @Test fun aQuestionSaysQuestionAndOnlyOpens() {
         val a = question()
-        show(hub(a), Alert("a:ap-q", Alert.Sort.Question, SID, "Nebrio", a.gist))
+        show(hub(a), Alert("a:ap-q", Alert.Sort.Inquiry, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Question. Which version scheme should the release use?", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
         noButton(str(R.string.allow))
@@ -216,7 +216,7 @@ class NeedsYouBannerTest {
 
     @Test fun aPlanSaysPlanAndOnlyOpens() {
         val a = plan()
-        show(hub(a), Alert("a:ap-p", Alert.Sort.Plan, SID, "Nebrio", a.gist))
+        show(hub(a), Alert("a:ap-p", Alert.Sort.Proposal, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Plan. Move the banner to two lines", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
         noButton(str(R.string.allow))
@@ -225,7 +225,7 @@ class NeedsYouBannerTest {
     }
 
     @Test fun anAskAnsweredElsewhereKeepsOnlyOpenAndItsWordsMasked() {
-        val n = Alert("a:ap-gone", Alert.Sort.Approval, SID, "Nebrio", "Bash: curl -u admin:hunter2 https://example.test/deploy")
+        val n = Alert("a:ap-gone", Alert.Sort.Permit, SID, "Nebrio", "Bash: curl -u admin:hunter2 https://example.test/deploy")
         show(hub(), n)
         val sentence = saidText("Needs you · Nebrio. ")
         assertFalse(sentence.contains("hunter2"))
@@ -235,7 +235,7 @@ class NeedsYouBannerTest {
     }
 
     @Test fun anotherKindOfNoticeIsTheBannerAsBefore() {
-        show(hub(), Alert("Finished:$SID:1", Alert.Sort.Finished, SID, "Nebrio", "Done. Want me to commit?"))
+        show(hub(), Alert("Finished:$SID:1", Alert.Sort.Done, SID, "Nebrio", "Done. Want me to commit?"))
         rule.onNode(hasText("Done. Want me to commit?")).assertExists()
         noButton(str(R.string.notif_open))
         rule.onAllNodes(hasContentDescription("Needs you", substring = true)).assertCountEquals(0)

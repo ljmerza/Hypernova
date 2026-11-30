@@ -24,7 +24,7 @@ class TerminalAskTest {
         Decode.chat(JSONObject("""{"ref":"s1","workFolder":"/p","condition":"your_turn",$extra,"dialog":$menu}"""))
 
     private fun session(menu: Dialog?, term: Boolean = true, agent: String = EngineKind.CLAUDE) =
-        Chat("s1", "s1", "t", "p", ChatState.NeedsYou, "opus", "auto", "", 0L, tty = if (term) TtyLine("t1", 0, 1) else null, dialog = menu, engine = agent)
+        Chat("s1", "s1", "t", "p", ChatState.YourTurn, "opus", "auto", "", 0L, tty = if (term) TtyLine("t1", 0, 1) else null, dialog = menu, engine = agent)
 
     @Test fun theArcDialogIsAnApproval() {
         val m = wire(arc).dialog

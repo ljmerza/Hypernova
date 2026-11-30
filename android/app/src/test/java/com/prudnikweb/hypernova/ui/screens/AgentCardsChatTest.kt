@@ -60,7 +60,7 @@ class AgentCardsChatTest {
     private fun cards(): List<Post> {
         val events = ScreenFixtures.events("rest-session-events")
         val items = Posts.assemble(events, emptyMap(), emptyMap(), emptyMap(), MAIN, "/home/me/Projects/app-parser-fix", Samples.NOW, active = false, board = board(), orphans = false)
-        return items.filter { it is Item.WorkerCard || it is Item.PipelineCard }
+        return items.filter { it is Post.WorkerCard || it is Post.PipelineCard }
     }
 
     @Test fun anAgentsCardAndAWorkflowsCardAreDrawnAndAnAgentOpensItsScreen() {

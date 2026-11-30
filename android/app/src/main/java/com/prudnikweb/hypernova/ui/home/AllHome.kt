@@ -82,9 +82,9 @@ object AllHome {
     fun <H> cardOf(cards: List<HomeCard<H>>, key: String): HomeCard<H>? = cards.firstOrNull { it.key == key }
 
     /** How many of [cards] need the owner. */
-    fun <H> needsYou(cards: List<HomeCard<H>>): Int = cards.count { it.session.condition == ChatState.NeedsYou }
+    fun <H> needsYou(cards: List<HomeCard<H>>): Int = cards.count { it.session.condition == ChatState.YourTurn }
 
     /** The New session picker's rows: every paired computer in the switcher's order, only a linked one to pick. */
     fun picks(servers: List<ServerStatus>): List<ServerPick> =
-        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == ReachState.Connected, problem = it.problem) }
+        servers.map { ServerPick(it.id, it.name, it.state, enabled = it.state == ReachState.Open, problem = it.problem) }
 }

@@ -70,7 +70,7 @@ class UsageRefreshCallTest {
         z2.snapshot = snapshot("z2")
         z2.on("POST", "/api/allowance/recheck") { json(200, JSONObject().put("allowance", JSONObject())) }
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         AllowanceRefresh.request()
         until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
     }
@@ -79,13 +79,13 @@ class UsageRefreshCallTest {
         z2.snapshot = snapshot("z2")
         z2.on("POST", "/api/allowance/recheck") { refusal(404, "nothing_there", "Unknown endpoint.") }
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         AllowanceRefresh.request()
         until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
         assertEquals("Bearer tok-z2", z2.calls("POST", "/api/allowance/recheck").single().auth)
         // An older server's 404: the hub carries on linked, nothing said.
         settle()
-        assertEquals(ReachState.Connected, Kernel.running?.reach?.condition)
+        assertEquals(ReachState.Open, Kernel.running?.reach?.condition)
         // Asked again at once (the sheet opened twice): no second look.
         AllowanceRefresh.request()
         AllowanceRefresh.request()

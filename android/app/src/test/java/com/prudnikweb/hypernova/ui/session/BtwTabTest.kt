@@ -16,15 +16,15 @@ import org.junit.Test
 
 /** Where the session sheet's BTW tab (ui/session/BtwTab.kt) can ask, and the side question it reads (data/Aside.kt). Its screen: ui/screens/BtwTabTest. */
 class BtwTabTest {
-    private fun session(phase: ChatStage = ChatStage.Idle, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
-        Chat("00", "s", "s", "p", ChatState.Idle, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
+    private fun session(phase: ChatStage = ChatStage.Resting, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
 
     @Test fun aSideQuestionGoesToAnOpenClaudeSessionInATerminalOrAJob() {
         assertTrue(asideReach(session(term = TtyLine("t", 0, 1))))
         assertTrue(asideReach(session(agentJob = "feedbeef")))
         assertFalse(asideReach(session(origin = "this_app")))
         assertFalse(asideReach(session(origin = "tty")))
-        assertFalse(asideReach(session(phase = ChatStage.Ended, agentJob = "feedbeef")))
+        assertFalse(asideReach(session(phase = ChatStage.Over, agentJob = "feedbeef")))
         assertFalse(asideReach(session(term = TtyLine("t", 0, 1), agent = EngineKind.CODEX)))
     }
 

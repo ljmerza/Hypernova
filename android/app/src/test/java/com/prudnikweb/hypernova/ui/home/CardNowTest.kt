@@ -16,7 +16,7 @@ import org.junit.Test
  */
 class CardNowTest {
     private fun session(
-        state: ChatState = ChatState.Working, phase: ChatStage = ChatStage.from(state), activity: String = "Bash: npm test",
+        state: ChatState = ChatState.Busy, phase: ChatStage = ChatStage.from(state), activity: String = "Bash: npm test",
         todo: TodoNow? = null, job: String? = null, running: Boolean? = null, verb: String? = null,
     ) = Chat("s1", "s1", "t", "alpha", state, "opus", "default", activity, 0L, stage = phase, todo = todo, agentJob = job, agentRunning = running, verb = verb)
 
@@ -72,18 +72,18 @@ class CardNowTest {
 
     @Test fun whatASwipeOffers() {
         // Needs input: open, whatever it is.
-        assertEquals(CardSwipe.Open, CardSwipe.of(HomeGroup.NeedsInput, session(ChatState.NeedsYou)))
+        assertEquals(CardSwipe.Open, CardSwipe.of(HomeGroup.NeedsInput, session(ChatState.YourTurn)))
         // Working: none.
         assertNull(CardSwipe.of(HomeGroup.Working, session(job = "j1", running = true)))
         // Completed: a job whose process still runs stops; one done or stopped is deleted (asked first).
-        assertEquals(CardSwipe.Stop, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle, job = "j1", running = true)))
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle, job = "j1", running = false)))
+        assertEquals(CardSwipe.Stop, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1", running = true)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1", running = false)))
         // An older Mac that doesn't say whether it runs: delete, as the menu offers no Stop then.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle, job = "j1")))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, job = "j1")))
         // Not a claude agents job, at rest: deleted (owner, 2026-11-01), asked first.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting)))
         // Cut short by a restart of the Mac: ended, so no Stop; a job is still deleted.
-        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Idle, ChatStage.Ended, job = "j1", running = true)))
+        assertEquals(CardSwipe.Delete, CardSwipe.of(HomeGroup.Completed, session(ChatState.Resting, ChatStage.Over, job = "j1", running = true)))
     }
 
     @Test fun readsTheToDoAndTheTurn() {

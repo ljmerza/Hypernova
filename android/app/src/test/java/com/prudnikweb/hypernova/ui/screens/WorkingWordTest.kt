@@ -43,7 +43,7 @@ class WorkingWordTest {
     }
 
     private fun working(id: String, name: String, activity: String, verb: String?, ago: Long) =
-        Samples.session(id, name, ChatState.Working, ago, activity = activity).copy(verb = verb)
+        Samples.session(id, name, ChatState.Busy, ago, activity = activity).copy(verb = verb)
 
     @Test fun homeCardsSayTheWordInPlaceOfThinking() {
         val sessions = listOf(

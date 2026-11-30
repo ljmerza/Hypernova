@@ -79,11 +79,11 @@ class QuestionOtherTest {
 
     private fun ask(key: String = "ap-q") = Post.Permit(
         key, function = "AskUserQuestion", subline = "Which versioning scheme?", cause = "", permitId = "ap-q",
-        category = PermitKind.Question, canRemember = false, inquiries = listOf(versioning, first, extras),
+        category = PermitKind.Inquiry, canRemember = false, inquiries = listOf(versioning, first, extras),
     )
 
     private fun hub() = DemoStation(
-        sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+        sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.YourTurn) else it },
         transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), ask())),
         approvals = emptyMap(),
     )
@@ -228,7 +228,7 @@ class QuestionOtherTest {
     private fun long(vararg l: String) = l.map { Inquiry.Choice(it, "A longer description of $it, as Claude Code writes them: what it means and what it costs later.") }
     private val realAsk = Post.Permit(
         "ap-r", function = "AskUserQuestion", subline = "Delete rule", cause = "", permitId = "ap-r",
-        category = PermitKind.Question, canRemember = false,
+        category = PermitKind.Inquiry, canRemember = false,
         inquiries = listOf(
             Inquiry("What should win when one device deletes a row another device edited offline?", "Delete rule", false, long("Keep the edit", "Keep the delete", "Ask each time")),
             Inquiry("Which version should the first release carry?", "First version", false, long("0.1.0", "1.0.0", "Keep current", "2.0.0")),
@@ -255,7 +255,7 @@ class QuestionOtherTest {
     @Config(qualifiers = "w378dp-h830dp")
     @Test fun onTheOwnersPhoneOthersBoxShowsAndTakesWordsOnEveryStep() {
         val hub = DemoStation(
-            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.YourTurn) else it },
             transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), realAsk)),
             approvals = emptyMap(),
         )

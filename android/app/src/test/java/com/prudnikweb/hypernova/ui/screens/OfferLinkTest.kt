@@ -82,7 +82,7 @@ class OfferLinkTest {
         return d
     }
 
-    private fun linked(name: String) = until("$name linked") { Kernel.allHubs.isNotEmpty() && Kernel.everyHub.first { it.first.name == name }.second.reach.condition == ReachState.Connected }
+    private fun linked(name: String) = until("$name linked") { Kernel.allHubs.isNotEmpty() && Kernel.everyHub.first { it.first.name == name }.second.reach.condition == ReachState.Open }
 
     /** A listener of its own, its own certificate, and an answer that says it is z2, its id included. */
     private fun impostor(): FakeDaemon {
@@ -125,7 +125,7 @@ class OfferLinkTest {
         assertEquals(before, Kernel.servers)
         assertEquals(Screen.Backends, vm.nav.current)
         assertTrue("where it was", vm.addingServer)
-        assertEquals(ReachState.Connected, Kernel.running!!.reach.condition)
+        assertEquals(ReachState.Open, Kernel.running!!.reach.condition)
     }
 
     /** Cancel spent nothing: the very same code still pairs when the owner means it. */
@@ -137,7 +137,7 @@ class OfferLinkTest {
         assertEquals(0, d.pairCalls())
         vm.offerLink(hostileLink(d))
         vm.acceptOffer()
-        until("paired") { vm.pairFlow is PairFlow.Finished }
+        until("paired") { vm.pairFlow is EnrolSteps.Finished }
         assertEquals(1, d.pairCalls())
         assertEquals("stolen-code", d.calls("POST", "/api/link-phone").single().json.getString("passcode"))
     }
@@ -151,7 +151,7 @@ class OfferLinkTest {
 
         vm.offerLink(hostileLink(evil))
         vm.acceptOffer()
-        until("paired") { vm.pairFlow is PairFlow.Finished }
+        until("paired") { vm.pairFlow is EnrolSteps.Finished }
 
         // Beside it, under an id of its own, whatever its answer claimed.
         assertEquals(2, Kernel.servers.size)
@@ -163,8 +163,8 @@ class OfferLinkTest {
         assertEquals("tok-evil", added.secret)
         assertTrue(added.address != kept.address)
         // The result names what was added, and the real one is still linked, on the same hub.
-        assertEquals("z2", (vm.pairFlow as PairFlow.Finished).computerName)
-        assertEquals(ReachState.Connected, realHub.reach.condition)
+        assertEquals("z2", (vm.pairFlow as EnrolSteps.Finished).computerName)
+        assertEquals(ReachState.Open, realHub.reach.condition)
         assertTrue(realHub === Kernel.everyHub.first { it.first.id == realId }.second)
         assertEquals(0, real.calls("POST", "/api/link-phone").size)
     }
@@ -187,7 +187,7 @@ class OfferLinkTest {
             assertEquals("z2", vm.offeredLink!!.computerName)
             assertEquals("the server on screen stays", bId, Kernel.activeId)
             assertEquals(0, evil.pairCalls())
-            assertEquals(ReachState.Connected, Kernel.everyHub.first { it.first.id == aId }.second.reach.condition)
+            assertEquals(ReachState.Open, Kernel.everyHub.first { it.first.id == aId }.second.reach.condition)
             assertNull("handled once", made.get().intent.data)
             assertEquals("z2", a.name)
         } finally {
@@ -203,7 +203,7 @@ class OfferLinkTest {
     @Test fun aLinkOfOursThatCantBeReadSaysSoButNeverOverAPairingUnderWay() {
         val vm = StationViewModel(AndroidCore.app)
         vm.offerLink("hypernova://pair?v=1&c=no-address")
-        assertTrue(vm.pairFlow is PairFlow.Broke)
+        assertTrue(vm.pairFlow is EnrolSteps.Broke)
         vm.closePairFlow()
 
         val slow = FakeDaemon("box").also(daemons::add)
@@ -215,7 +215,7 @@ class OfferLinkTest {
         slow.snapshot = snapshot("box")
         vm.handleLink("hypernova://pair?v=1&u=${slow.base}&c=c&n=box")
         val working = vm.pairFlow
-        assertTrue(working is PairFlow.Busy)
+        assertTrue(working is EnrolSteps.Busy)
         vm.offerLink("hypernova://pair?v=1&c=no-address")
         assertEquals(working, vm.pairFlow)
         // A readable one asks, and Cancel leaves the pairing to finish.
@@ -223,8 +223,8 @@ class OfferLinkTest {
         assertEquals(working, vm.pairFlow)
         vm.declineOffer()
         gate.countDown()
-        until("paired") { vm.pairFlow is PairFlow.Finished }
-        assertEquals("box", (vm.pairFlow as PairFlow.Finished).computerName)
+        until("paired") { vm.pairFlow is EnrolSteps.Finished }
+        assertEquals("box", (vm.pairFlow as EnrolSteps.Finished).computerName)
     }
 
     @Test fun inTheAppItCoversTheScreenAndCancelLeavesItAsItWas() {
@@ -248,7 +248,7 @@ class OfferLinkTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText(str(R.string.pair_offer_add)).performClick()
         rule.waitForIdle()
-        until("paired") { vm.pairFlow is PairFlow.Finished }
+        until("paired") { vm.pairFlow is EnrolSteps.Finished }
         assertEquals(1, evil.pairCalls())
         assertNull(vm.offeredLink)
     }

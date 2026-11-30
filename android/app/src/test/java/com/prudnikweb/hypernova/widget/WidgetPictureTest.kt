@@ -52,7 +52,7 @@ class WidgetPictureTest {
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
     private fun session(id: String, name: String, project: String, createdAt: Long, menu: Dialog? = null) = Chat(
-        tag = id.take(2), ref = id, name = name, workspace = project, condition = ChatState.NeedsYou, llm = "opus", permissionLevel = "default",
+        tag = id.take(2), ref = id, name = name, workspace = project, condition = ChatState.YourTurn, llm = "opus", permissionLevel = "default",
         busyWith = "Waiting for you to pick a model", touchedTime = createdAt, madeTime = createdAt, dialog = menu,
         tty = if (menu != null) TtyLine("t-$id", 0, 1) else null,
     )
@@ -71,7 +71,7 @@ class WidgetPictureTest {
 
     private fun model(): WidgetState {
         val lab = WidgetState.Source(
-            "lab", "lab-box", ReachState.Connected, true,
+            "lab", "lab-box", ReachState.Open, true,
             listOf(
                 session("s1", "Tidy the release notes", "notes-site", 1),
                 session("s2", "Rotate the build keys", "infra", 2),
@@ -93,7 +93,7 @@ class WidgetPictureTest {
             ),
         )
         val away = WidgetState.Source(
-            "away", "studio", ReachState.Offline, true,
+            "away", "studio", ReachState.Cut, true,
             listOf(session("s9", "Resize the thumbnails", "photos", 9)),
             listOf(tool("b1", "s9", 9, "Bash", mapOf("command" to "npm run thumbs"), "Bash: npm run thumbs")),
         )
@@ -140,7 +140,7 @@ class WidgetPictureTest {
             permission = Dialog.Permission("Bash command", "./gradlew " + ":app:assembleRelease ".repeat(25), "Do you want to proceed?"),
         )
         val lab = WidgetState.Source(
-            "lab", "lab-box", ReachState.Connected, true,
+            "lab", "lab-box", ReachState.Open, true,
             listOf(
                 session("s1", "Ship the tiles", "tiles", 1),
                 session("s2", "Migrate the database", "infra", 2),

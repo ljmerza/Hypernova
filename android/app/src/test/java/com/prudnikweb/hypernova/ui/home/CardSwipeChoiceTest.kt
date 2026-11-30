@@ -16,21 +16,21 @@ import org.junit.Test
  */
 class CardSwipeChoiceTest {
     private fun session(
-        state: ChatState = ChatState.Idle,
-        phase: ChatStage = ChatStage.Idle,
+        state: ChatState = ChatState.Resting,
+        phase: ChatStage = ChatStage.Resting,
         job: String? = null,
         running: Boolean? = null,
         agent: String = EngineKind.CLAUDE,
         outdated: OutdatedClaude? = null,
     ) = Chat("s1", "s1", "t", "alpha", state, "opus", "default", "", 0L, stage = phase, agentJob = job, engine = agent, agentRunning = running, agentOutdated = outdated)
 
-    private val needs = session(ChatState.NeedsYou, ChatStage.NeedsYou, job = "j1", running = true)
-    private val working = session(ChatState.Working, ChatStage.Working, job = "j1", running = true)
+    private val needs = session(ChatState.YourTurn, ChatStage.YourTurn, job = "j1", running = true)
+    private val working = session(ChatState.Busy, ChatStage.Busy, job = "j1", running = true)
     private val idleJob = session(job = "j1", running = true)
     private val doneJob = session(job = "j1", running = false)
     private val plain = session()
     private val codexIdle = session(agent = EngineKind.CODEX)
-    private val codexWorking = session(ChatState.Working, ChatStage.Working, agent = EngineKind.CODEX)
+    private val codexWorking = session(ChatState.Busy, ChatStage.Busy, agent = EngineKind.CODEX)
 
     private fun of(c: SwipeChoice, g: HomeGroup, s: Chat, unread: Boolean = false) = CardSwipe.of(c, g, s, unread)
 
@@ -61,7 +61,7 @@ class CardSwipeChoiceTest {
         // A done job, an idle Codex session, a session that isn't a job: nothing to stop, no swipe.
         assertNull(of(SwipeChoice.Stop, HomeGroup.Completed, doneJob))
         assertNull(of(SwipeChoice.Stop, HomeGroup.Completed, codexIdle))
-        assertNull(of(SwipeChoice.Stop, HomeGroup.Working, session(ChatState.Working, ChatStage.Working)))
+        assertNull(of(SwipeChoice.Stop, HomeGroup.Working, session(ChatState.Busy, ChatStage.Busy)))
     }
 
     @Test fun deleteAsTheMenuOffersIt() {
@@ -71,8 +71,8 @@ class CardSwipeChoiceTest {
         assertEquals(CardSwipe.Delete, of(SwipeChoice.Delete, HomeGroup.Completed, codexIdle))
         // A finished session whatever made it; not one at work that is neither a job nor Codex.
         assertEquals(CardSwipe.Delete, of(SwipeChoice.Delete, HomeGroup.Completed, plain))
-        assertNull(of(SwipeChoice.Delete, HomeGroup.Working, session(ChatState.Working, ChatStage.Working)))
-        assertNull(of(SwipeChoice.Delete, HomeGroup.NeedsInput, session(ChatState.NeedsYou, ChatStage.NeedsYou)))
+        assertNull(of(SwipeChoice.Delete, HomeGroup.Working, session(ChatState.Busy, ChatStage.Busy)))
+        assertNull(of(SwipeChoice.Delete, HomeGroup.NeedsInput, session(ChatState.YourTurn, ChatStage.YourTurn)))
     }
 
     @Test fun renameForAny() {
@@ -82,7 +82,7 @@ class CardSwipeChoiceTest {
     @Test fun restartAsTheMenuOffersIt() {
         val old = OutdatedClaude("2.1.312", "2.1.314")
         assertEquals(CardSwipe.Restart, of(SwipeChoice.Restart, HomeGroup.Completed, session(job = "j1", running = true, outdated = old)))
-        assertEquals(CardSwipe.Restart, of(SwipeChoice.Restart, HomeGroup.Working, session(ChatState.Working, ChatStage.Working, job = "j1", outdated = old)))
+        assertEquals(CardSwipe.Restart, of(SwipeChoice.Restart, HomeGroup.Working, session(ChatState.Busy, ChatStage.Busy, job = "j1", outdated = old)))
         // A job whose process runs, on the installed Claude Code too; one with none has nothing to restart.
         assertEquals(CardSwipe.Restart, of(SwipeChoice.Restart, HomeGroup.Completed, idleJob))
         assertNull(of(SwipeChoice.Restart, HomeGroup.Completed, doneJob))

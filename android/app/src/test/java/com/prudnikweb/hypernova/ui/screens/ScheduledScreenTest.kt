@@ -85,7 +85,7 @@ class ScheduledScreenTest {
         list(item("a", "From this one", atLater))
         val other = FeatureHub()
         other.scheduledList = JSONArray().put(item("b", "From another server", atLater)).toString()
-        page(listOf(ServerStatus("s1", "z2", ReachState.Connected, 0, true) to hub, ServerStatus("s2", "gym", ReachState.Connected, 0, false) to other))
+        page(listOf(ServerStatus("s1", "z2", ReachState.Open, 0, true) to hub, ServerStatus("s2", "gym", ReachState.Open, 0, false) to other))
         rule.onNodeWithText("From this one").assertExists()
         rule.onNodeWithText("From another server").assertExists()
         assertTrue(hub.calls.contains("loadScheduled()") && other.calls.contains("loadScheduled()"))

@@ -44,7 +44,7 @@ internal fun phoneChangesLook() = ChangesLook(
 private fun <T> Result<T>.toAnswer(): Answer<T> = fold({ Answer.Got(it) }, { Answer.Failed(it.message) })
 
 /** The agent is in a turn, or waits on an answer. */
-private fun Chat.agentAtWork(): Boolean = stage == ChatStage.Working || stage == ChatStage.Starting || stage == ChatStage.NeedsYou
+private fun Chat.agentAtWork(): Boolean = stage == ChatStage.Busy || stage == ChatStage.Launching || stage == ChatStage.YourTurn
 
 /** The session's changes, in their own window over it. The session sheet's git line opens it. */
 @Composable

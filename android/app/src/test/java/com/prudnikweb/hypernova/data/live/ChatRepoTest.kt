@@ -50,7 +50,7 @@ class ChatRepoTest {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         daemon.snapshot = snapshot("z2", sessions = listOf(session("s1")), platform = "darwin")
         Kernel.enrolled(Enrolment(daemon.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        until("linked") { Kernel.running?.reach?.condition == ReachState.Connected }
+        until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
     }
 
     @After fun tearDown() {
@@ -72,7 +72,7 @@ class ChatRepoTest {
     @Test fun theToDoListReadsClaudesList() = runBlocking {
         daemon.ok("GET", "/api/chats/s1/checklist", fixture("rest-session-todos"))
         val t = ChatCalls.tasks("s1").getOrThrow()
-        assertEquals(listOf(TaskStatus.Done, TaskStatus.Active, TaskStatus.Pending), t.map { it.standing })
+        assertEquals(listOf(TaskStatus.Finished, TaskStatus.Ongoing, TaskStatus.Awaiting), t.map { it.standing })
         assertEquals("Running the tests", t[1].ongoing)
     }
 

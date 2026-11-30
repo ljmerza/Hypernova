@@ -88,7 +88,7 @@ class SettingsNavigationTest {
         d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", false)) }
         Kernel.enrolled(Enrolment(d.base, "tok-$name", name, "m-$name", "dev-$name"))
         val deadline = System.nanoTime() + 10_000_000_000
-        while (!Kernel.allHubs.all { it.reach.condition == ReachState.Connected && it.synced }) {
+        while (!Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced }) {
             shadowOf(Looper.getMainLooper()).idle()
             if (System.nanoTime() > deadline) fail("linked (${Kernel.statuses})")
             Thread.sleep(3)

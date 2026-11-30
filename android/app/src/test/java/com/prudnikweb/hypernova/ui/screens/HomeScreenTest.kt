@@ -257,7 +257,7 @@ class HomeScreenTest {
      */
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun everyCardIsTheSameHeight() {
-        val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", ChatState.Working, 0,
+        val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", ChatState.Busy, 0,
             activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it" }).copy(effort = "high", blockedCalls = 2)
         home(DemoStation(sessions = Samples.sessions() + long))
         // Only the cards with nothing to answer: a tool's ask carries its Deny and Allow and is taller (owner, 2026-11-10).
@@ -274,7 +274,7 @@ class HomeScreenTest {
 
     /** The first line is the tag, the title and `@server`, the age: no state words and no project drawn, all of it heard. */
     @Test fun theFirstLineIsTheTagTheTitleAndItsServer() {
-        val s = Samples.session("s-one", "Tidy the parser", ChatState.Working, 3, project = "pkgx")
+        val s = Samples.session("s-one", "Tidy the parser", ChatState.Busy, 3, project = "pkgx")
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
         rule.waitForIdle()
         // The line is one thing to TalkBack: its text the title, its words the state, the title, the project on its server, the age.
@@ -309,7 +309,7 @@ class HomeScreenTest {
 
     /** Without its tag a card says exactly what it said with it, and is exactly as tall. */
     @Test fun aCardWithoutItsTagSaysTheSameAndIsAsTall() {
-        val samples = Samples.sessions() + Samples.session("s-end", "Old run", ChatState.Idle, 5).copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended)
+        val samples = Samples.sessions() + Samples.session("s-end", "Old run", ChatState.Resting, 5).copy(stage = com.prudnikweb.hypernova.data.ChatStage.Ended)
         val shown = androidx.compose.runtime.mutableStateOf(samples.first())
         rule.setContent {
             Harness(spy) {
@@ -337,7 +337,7 @@ class HomeScreenTest {
 
     /** `Opus 5.5 / high`, then the mode's words alone against the end, heard as "Model: … Effort: … Permission mode: …". */
     @Test fun theModelAndEffortReadAsAPairAndTheModeIsAtTheEnd() {
-        val s = Samples.session("s-one", "Tidy the parser", ChatState.Idle, 3).copy(effort = "high")
+        val s = Samples.session("s-one", "Tidy the parser", ChatState.Resting, 3).copy(effort = "high")
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
         rule.waitForIdle()
         // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
@@ -357,7 +357,7 @@ class HomeScreenTest {
      */
     @Test fun aCardOnTheDefaultModelNamesWhatTheServerSays() {
         val word = context.getString(R.string.model_default)
-        val s = Samples.session("s-def", "On the default", ChatState.Idle, 3).copy(llm = word, modelDefault = true)
+        val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         val hub = DemoStation(sessions = listOf(s))
         hub.models = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
         home(hub)
@@ -367,7 +367,7 @@ class HomeScreenTest {
 
     @Test fun aCardOnTheDefaultModelSaysDefaultWhenTheServerHasntSaid() {
         val word = context.getString(R.string.model_default)
-        val s = Samples.session("s-def", "On the default", ChatState.Idle, 3).copy(llm = word, modelDefault = true)
+        val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         home(DemoStation(sessions = listOf(s)))
         // The model and the effort, both Claude Code's own: `default / default`.
         // The model and its effort are one piece now, `Sonnet 5.5 / default` (owner, 2026-11-11: no gap before the slash).
@@ -380,7 +380,7 @@ class HomeScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun aLongCommandOnACardIsTwoLinesAtMost() {
         val command = (1..13).joinToString(" && ") { "echo step $it of a long script that keeps going" }
-        val s = Samples.session("s-long", "A long script", ChatState.Working, 0, activity = "Bash: $command")
+        val s = Samples.session("s-long", "A long script", ChatState.Busy, 0, activity = "Bash: $command")
         rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
         rule.waitForIdle()
         val line = rule.onNode(hasText("Bash: echo step 1", substring = true), useUnmergedTree = true)
@@ -412,7 +412,7 @@ class HomeScreenTest {
         // Another group is untouched.
         rule.onNodeWithText(Samples.sessions().first { it.ref == Samples.BUILD }.name).assertExists()
         // A session arriving in it leaves it folded, counted.
-        rule.runOnIdle { hub.sessionList = hub.sessionList + Samples.session("s-new", "Arrived working", ChatState.Working, 0) }
+        rule.runOnIdle { hub.sessionList = hub.sessionList + Samples.session("s-new", "Arrived working", ChatState.Busy, 0) }
         rule.waitForIdle()
         rule.onNode(heading(R.string.group_working, 2)).assertExists()
         rule.onNodeWithText("Arrived working").assertDoesNotExist()
@@ -517,14 +517,14 @@ class HomeScreenTest {
     private fun everywhere(): Pair<DemoStation, Everywhere> {
         val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
         val mini = DemoStation(
-            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Idle, 10, project = "backup")),
-            link = com.prudnikweb.hypernova.data.Reach(ReachState.Offline),
+            sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Resting, 10, project = "backup")),
+            link = com.prudnikweb.hypernova.data.Reach(ReachState.Cut),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 1, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Offline, needsYou = 0, active = false) to mini,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 1, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
@@ -552,8 +552,8 @@ class HomeScreenTest {
         val z2 = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
         val two = listOf(
-            ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true),
-            ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false),
+            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false),
         )
         home(z2, servers = ServerChoice(two, {}, {}, onNext = { steps++ }))
         val key = hasClickLabel(str(R.string.servers_chip_label))
@@ -571,7 +571,7 @@ class HomeScreenTest {
     @Test fun withOneServerTheKeyHasNoHold() {
         val z2 = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
-        val one = listOf(ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true))
+        val one = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true))
         home(z2, servers = ServerChoice(one, {}, {}, onNext = { steps++ }))
         rule.onNode(hasClickLabel(str(R.string.servers_chip_label))).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         assertEquals(0, steps)

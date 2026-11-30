@@ -46,7 +46,7 @@ class StatusPanelResetTest {
 
     private val hub = FeatureHub(
         DemoStation(
-            sessions = listOf(FIRST, SECOND).map { Samples.session(it, "Turn $it", ChatState.Working, 0, activity = "Bash: npm test") },
+            sessions = listOf(FIRST, SECOND).map { Samples.session(it, "Turn $it", ChatState.Busy, 0, activity = "Bash: npm test") },
             approvals = emptyMap(),
             transcripts = listOf(FIRST, SECOND).associateWith { listOf(Post.Mine("u", "A question")) },
         ),

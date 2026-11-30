@@ -198,9 +198,9 @@ class LoginExpiryScreensTest {
         val calm = ending(NOW + 40 * DAY, DemoStation(sessions = emptyList(), mac = Samples.mac().copy(name = "far"), approvals = emptyMap(), transcripts = emptyMap()))
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Connected, needsYou = 0, active = true) to z2,
-                ServerStatus("mini", "mini", ReachState.Connected, needsYou = 0, active = false) to mini,
-                ServerStatus("far", "far", ReachState.Connected, needsYou = 0, active = false) to calm,
+                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
+                ServerStatus("far", "far", ReachState.Open, needsYou = 0, active = false) to calm,
             ),
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
@@ -214,7 +214,7 @@ class LoginExpiryScreensTest {
 
     private val id = "s-logout"
     private fun session(codex: Boolean = false) =
-        Samples.session(id, "Sign-out", ChatState.Idle, 1).copy(tty = TtyLine("t-logout", computerCols = 0, handsetCols = 0), engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE)
+        Samples.session(id, "Sign-out", ChatState.Resting, 1).copy(tty = TtyLine("t-logout", computerCols = 0, handsetCols = 0), engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE)
 
     private fun chat(s: Chat): DemoStation {
         val hub = DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())

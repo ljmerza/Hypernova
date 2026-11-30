@@ -16,17 +16,17 @@ import org.junit.Test
 /** Home's filter (HomeFilter.kt; owner, 2026-11-01): what it keeps, its taps, its words and what the phone keeps of it. */
 class HomeFilterTest {
     private fun s(
-        id: String, state: ChatState = ChatState.Idle, phase: ChatStage = ChatStage.from(state), project: String = "p",
+        id: String, state: ChatState = ChatState.Resting, phase: ChatStage = ChatStage.from(state), project: String = "p",
         agent: String = EngineKind.CLAUDE, agentsRunning: Int = 0,
     ) = Chat(tag = id.take(2), ref = id, name = id, workspace = project, condition = state, llm = "opus", permissionLevel = "default", busyWith = "", touchedTime = 0L, stage = phase, engine = agent, busyWorkerCount = agentsRunning)
 
-    private val needs = s("needs", ChatState.NeedsYou, project = "infra")
-    private val working = s("working", ChatState.Working)
-    private val agents = s("agents", ChatState.Idle, agentsRunning = 2) // its main agent rests, its agents run: Working
-    private val starting = s("starting", ChatState.Working, phase = ChatStage.Starting)
-    private val errored = s("errored", ChatState.Idle, phase = ChatStage.Error)
+    private val needs = s("needs", ChatState.YourTurn, project = "infra")
+    private val working = s("working", ChatState.Busy)
+    private val agents = s("agents", ChatState.Resting, agentsRunning = 2) // its main agent rests, its agents run: Working
+    private val starting = s("starting", ChatState.Busy, phase = ChatStage.Launching)
+    private val errored = s("errored", ChatState.Resting, phase = ChatStage.Broke)
     private val idle = s("idle", project = "notes")
-    private val codex = s("codex", ChatState.Working, agent = EngineKind.CODEX, project = "infra")
+    private val codex = s("codex", ChatState.Busy, agent = EngineKind.CODEX, project = "infra")
     private val list = listOf(needs, working, agents, starting, errored, idle, codex)
 
     private fun ids(f: HomeFilter) = f.apply(list).map { it.ref }
@@ -90,7 +90,7 @@ class HomeFilterTest {
     }
 
     @Test fun partsKeepTheChosenComputer() {
-        val parts = listOf(ServerPart("z2", "z2", ReachState.Connected, "hub-z2", list), ServerPart("gym", "gym", ReachState.Connected, "hub-gym", list))
+        val parts = listOf(ServerPart("z2", "z2", ReachState.Open, "hub-z2", list), ServerPart("gym", "gym", ReachState.Open, "hub-gym", list))
         assertEquals(listOf("z2", "gym"), HomeFilter().parts(parts).map { it.id })
         assertEquals(listOf("gym"), HomeFilter(server = "gym").parts(parts).map { it.id })
         // With the rest of the filter: AllHome.cards narrows each computer's on its own.

@@ -31,8 +31,8 @@ class CommandsTabTest {
         cmd("code-review", "[base]", builtin = false),
     )
 
-    private fun session(phase: ChatStage = ChatStage.Idle, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
-        Chat("00", "s", "s", "p", ChatState.Idle, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
+    private fun session(phase: ChatStage = ChatStage.Resting, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
 
     @Test fun whatACommandTakesComesFromItsHint() {
         assertEquals(ArgNeed.None, argNeed(""))
@@ -87,7 +87,7 @@ class CommandsTabTest {
         // Where the mode can't be changed, neither can the model nor the effort.
         assertEquals(HelperReach(effort = false, model = false, rename = true), HelperReach.of(session(term = TtyLine("t", 0, 1)), changeable = false))
         // Ended: none.
-        assertEquals(HelperReach(effort = false, model = false, rename = false), HelperReach.of(session(phase = ChatStage.Ended, term = TtyLine("t", 0, 1)), changeable = false))
+        assertEquals(HelperReach(effort = false, model = false, rename = false), HelperReach.of(session(phase = ChatStage.Over, term = TtyLine("t", 0, 1)), changeable = false))
     }
 
     @Test fun compactSendsItsFocusTrimmedOnOneLineOrNothing() {

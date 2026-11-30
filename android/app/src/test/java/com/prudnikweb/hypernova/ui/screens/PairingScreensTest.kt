@@ -350,7 +350,7 @@ class PairingScreensTest {
     }
 
     @Test fun anExpiredCodeOffersNoTryAgain() {
-        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null))
         rule.onNodeWithText(str(R.string.pair_expired)).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.pair_back)).performClick()
@@ -358,13 +358,13 @@ class PairingScreensTest {
     }
 
     @Test fun noCodeShownAndTooManyTriesSayWhatToDo() {
-        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null, cause = "linking_off"))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null, cause = "linking_off"))
         rule.onNodeWithText(str(R.string.pair_closed)).assertExists()
         rule.onNodeWithText(str(R.string.pair_closed_body)).assertExists()
     }
 
     @Test fun tooManyWrongCodesSaysHowLongToWait() {
-        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeExpired, null, cause = "attempts_used_up", waitSeconds = 420))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null, cause = "attempts_used_up", waitSeconds = 420))
         rule.onNodeWithText(str(R.string.pair_too_many)).assertExists()
         // 420 s: 7 minutes.
         rule.onNodeWithText(context.resources.getQuantityString(R.plurals.pair_too_many_body, 7, 7)).assertExists()
@@ -378,7 +378,7 @@ class PairingScreensTest {
     }
 
     @Test fun nobodyAnsweringOffersTryAgainWithTheSameLink() {
-        pairScreen(EnrolSteps.Broke(pairLink, Issue.Unreachable, null))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.NoRoute, null))
         rule.onNodeWithText(str(R.string.pair_failed, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).performClick()
         assertEquals(listOf(pairLink), retried)
@@ -386,7 +386,7 @@ class PairingScreensTest {
     }
 
     @Test fun theServersOwnWordsWhenItSaysWhatWentWrong() {
-        pairScreen(EnrolSteps.Broke(pairLink, Issue.Server, "The pairing store is full."))
+        pairScreen(EnrolSteps.Broke(pairLink, Issue.HostFault, "The pairing store is full."))
         rule.onNodeWithText("The pairing store is full.").assertExists()
     }
 

@@ -100,7 +100,7 @@ class SheetMoreTest {
     @Test fun compactIsInTheSheetAndClosesIt() {
         var compacted = 0
         var dismissed = 0
-        compactSheet(Samples.session("c", "c", ChatState.Idle, 1), { compacted++ }, { dismissed++ })
+        compactSheet(Samples.session("c", "c", ChatState.Resting, 1), { compacted++ }, { dismissed++ })
         rule.onNodeWithText(str(R.string.chat_compact)).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, compacted)
@@ -108,7 +108,7 @@ class SheetMoreTest {
     }
 
     @Test fun aCodexSessionHasNoCompactInTheSheet() {
-        compactSheet(Samples.session("c", "c", ChatState.Idle, 1).copy(engine = "codex"), {})
+        compactSheet(Samples.session("c", "c", ChatState.Resting, 1).copy(engine = "codex"), {})
         rule.onNodeWithText(str(R.string.chat_compact)).assertDoesNotExist()
     }
 
@@ -192,7 +192,7 @@ class SheetMoreTest {
             val answers = mutableListOf<Ruling>()
             override fun posts(id: String): List<com.prudnikweb.hypernova.data.Post> =
                 listOf(com.prudnikweb.hypernova.data.Post.Permit("ap-x", function = "Bash", subline = "npm test -- --watch=false\nnpm run lint", cause = "", permitId = "ap-x", canRemember = true))
-            override fun settle(sessionId: String, item: com.prudnikweb.hypernova.data.Item.Permit, answer: Ruling) { answers += answer }
+            override fun settle(sessionId: String, item: com.prudnikweb.hypernova.data.Post.Permit, answer: Ruling) { answers += answer }
         }
         rule.setContent { Harness(spy) { SessionScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()

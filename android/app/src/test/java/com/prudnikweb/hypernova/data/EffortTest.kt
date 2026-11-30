@@ -14,8 +14,8 @@ import org.junit.Test
  * and the new-session sheet's chips with the Effort chip among them.
  */
 class EffortTest {
-    private fun session(phase: ChatStage = ChatStage.Idle, agent: String = EngineKind.CLAUDE) =
-        Chat("00", "s", "s", "p", ChatState.Idle, "claude-opus-5-5", "default", "", 0L, stage = phase, engine = agent)
+    private fun session(phase: ChatStage = ChatStage.Resting, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, engine = agent)
 
     @Test fun theLevelsAreClaudeCodesLowestFirst() {
         assertEquals(listOf("low", "medium", "high", "xhigh", "max"), ClaudeEffort.LEVELS)
@@ -37,7 +37,7 @@ class EffortTest {
         assertTrue(ClaudeEffort.changeable(session(), modeChangeable = true))
         assertFalse(ClaudeEffort.changeable(session(), modeChangeable = false))
         assertFalse(ClaudeEffort.changeable(session(agent = EngineKind.CODEX), modeChangeable = true))
-        assertFalse(ClaudeEffort.changeable(session(phase = ChatStage.Ended), modeChangeable = true))
+        assertFalse(ClaudeEffort.changeable(session(phase = ChatStage.Over), modeChangeable = true))
     }
 
     /** The owner (2026-10-30): an effort is offered on the Claude subscription only, never on OpenRouter or a custom provider. */

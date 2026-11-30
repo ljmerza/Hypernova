@@ -63,7 +63,7 @@ class ChatMoreTest {
     /** A [DemoStation] with the calls these screens make that it doesn't record. */
     private class ChatHub(val base: DemoStation, var earlier: Boolean = false) : Station by base {
         // What a waiting message's menu calls, down to this hub's own recorders below.
-        override suspend fun removeWaitingMessage(sessionId: String, item: Item.Mine): Result<Unit> {
+        override suspend fun removeWaitingMessage(sessionId: String, item: Post.Mine): Result<Unit> {
             item.pendingId?.let { removePending(it) }
             return Result.success(Unit)
         }
@@ -213,9 +213,9 @@ class ChatMoreTest {
 
     @Test fun theToDoListShowsWhatsDoneWhatsUnderWayAndWhatsLeft() {
         val todos = listOf(
-            Task("1", "Trim the input", "Trimming the input", TaskStatus.Done),
-            Task("2", "Run the tests", "Running the tests", TaskStatus.Active),
-            Task("3", "Update the docs", "Updating the docs", TaskStatus.Pending),
+            Task("1", "Trim the input", "Trimming the input", TaskStatus.Finished),
+            Task("2", "Run the tests", "Running the tests", TaskStatus.Ongoing),
+            Task("3", "Update the docs", "Updating the docs", TaskStatus.Awaiting),
         )
         rule.setContent { Harness(spy) { TodoChecklist(todos) } }
         rule.onNodeWithText("Trim the input", substring = true).assertExists()
@@ -368,9 +368,9 @@ class ChatMoreTest {
     // ─── A3, A4: a plan, and questions ───
 
     private fun planChat(): DemoStation {
-        val plan = Post.Permit("ap-plan", function = "ExitPlanMode", subline = "Plan: split the parser", cause = "", permitId = "ap-plan", category = PermitKind.Plan, canRemember = false, proposal = "1. Split the lexer out\n2. Trim the input")
+        val plan = Post.Permit("ap-plan", function = "ExitPlanMode", subline = "Plan: split the parser", cause = "", permitId = "ap-plan", category = PermitKind.Proposal, canRemember = false, proposal = "1. Split the lexer out\n2. Trim the input")
         val hub = DemoStation(
-            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.YourTurn) else it },
             transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Plan the refactor"), plan)),
             approvals = emptyMap(),
         )
@@ -398,9 +398,9 @@ class ChatMoreTest {
     @Config(qualifiers = "+h1400dp")
     @Test fun aQuestionIsAnsweredWithTheOptionPicked() {
         val q = Inquiry("Which version comes first?", "Version", pickMany = false, alternatives = listOf(Inquiry.Choice("1.0", "The stable one"), Inquiry.Choice("2.0", "The new parser")))
-        val ask = Post.Permit("ap-q", function = "AskUserQuestion", subline = "Which version?", cause = "", permitId = "ap-q", category = PermitKind.Question, canRemember = false, inquiries = listOf(q))
+        val ask = Post.Permit("ap-q", function = "AskUserQuestion", subline = "Which version?", cause = "", permitId = "ap-q", category = PermitKind.Inquiry, canRemember = false, inquiries = listOf(q))
         val hub = DemoStation(
-            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.NeedsYou) else it },
+            sessions = Samples.sessions().map { if (it.ref == Samples.ZETA) it.copy(condition = ChatState.YourTurn) else it },
             transcripts = mapOf(Samples.ZETA to listOf(Post.Mine("u1", "Ship it"), ask)),
             approvals = emptyMap(),
         )
@@ -449,7 +449,7 @@ class ChatMoreTest {
     @Test fun aWaitingPromptsMenuEditsOrRemovesIt() {
         val base = DemoStation()
         val hub = ChatHub(base)
-        val w = Post.Mine("local-1", "when you're back", delivery = Delivery.WaitingMac, pendingId = "w1")
+        val w = Post.Mine("local-1", "when you're back", delivery = Delivery.AwaitingComputer, pendingId = "w1")
         var open by androidx.compose.runtime.mutableStateOf(true)
         var editing by androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.WaitingEdit?>(null)
         rule.setContent {
@@ -476,7 +476,7 @@ class ChatMoreTest {
 
     @Test fun aQueuedMessagesLongPressOffersEditAndRemoveOnlyWhenTheServerCan() {
         val hub = ChatHub(DemoStation())
-        val can = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.QueuedStep, queueId = "q:2")
+        val can = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.UpcomingStep, queueId = "q:2")
         var item by androidx.compose.runtime.mutableStateOf(can)
         rule.setContent { Harness(spy) { com.prudnikweb.hypernova.ui.session.MessageMenu(hub, item, null, onQuote = {}, onRewound = {}, onDismiss = {}, sessionId = Samples.ZETA) } }
         rule.onNodeWithText(str(R.string.waiting_edit)).assertExists()
@@ -499,7 +499,7 @@ class ChatMoreTest {
     // ─── Q5: a prompt in Claude Code's queue, drawn ───
 
     @Test fun aQueuedPromptSaysItWaitsForTheStepToFinish() {
-        val queued = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.QueuedStep)
+        val queued = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.UpcomingStep)
         chat(DemoStation(transcripts = mapOf(Samples.MID to conversation + queued)), Samples.MID)
         rule.onNodeWithText("Check the lexer as well", substring = true).assertExists()
         rule.onNodeWithText(str(R.string.queued_label), substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()

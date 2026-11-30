@@ -38,10 +38,10 @@ class ConnectionLogScreenTest {
 
     /** A round two and a half minutes ago: every line says "2m" however slowly the test runs. */
     private fun round(t0: Long) {
-        DialLog.put(DialEntry(t0 - 150_000, DialKind.Network, DialResult.Info, null, null, "start: Wi-Fi, same subnet as the Mac", null))
-        DialLog.put(DialEntry(t0 - 149_800, DialKind.Probe, DialResult.Ok, LaneKind.Local, "192.168.1.20:47323", null, 42))
-        DialLog.put(DialEntry(t0 - 149_700, DialKind.Probe, DialResult.Timeout, LaneKind.Remote, "10.0.2.2:47321", "the base URL as it is: no answer in 4s", 4_000))
-        DialLog.put(DialEntry(t0 - 149_600, DialKind.Route, DialResult.Ok, LaneKind.Local, "192.168.1.20:47323", "Local, in 42 ms", 200))
+        DialLog.put(DialEntry(t0 - 150_000, DialKind.Net, DialResult.Note, null, null, "start: Wi-Fi, same subnet as the Mac", null))
+        DialLog.put(DialEntry(t0 - 149_800, DialKind.Ping, DialResult.Fine, LaneKind.Near, "192.168.1.20:47323", null, 42))
+        DialLog.put(DialEntry(t0 - 149_700, DialKind.Ping, DialResult.TooSlow, LaneKind.Far, "10.0.2.2:47321", "the base URL as it is: no answer in 4s", 4_000))
+        DialLog.put(DialEntry(t0 - 149_600, DialKind.Lane, DialResult.Fine, LaneKind.Near, "192.168.1.20:47323", "Local, in 42 ms", 200))
     }
 
     private fun screen() {
