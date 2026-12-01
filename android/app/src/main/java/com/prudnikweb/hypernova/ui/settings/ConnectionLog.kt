@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.ui.settings
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,16 +17,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.toLowerCase
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
@@ -35,44 +43,58 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Card
 import android.content.ClipData
 import android.content.ClipboardManager
+import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.data.DialEntry
 import com.prudnikweb.hypernova.data.DialKind
 import com.prudnikweb.hypernova.data.DialLog
 import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.DialText
-import android.content.Context
-import com.prudnikweb.hypernova.ui.components.EmptyState
-import com.prudnikweb.hypernova.ui.components.Mark
-import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
-import com.prudnikweb.hypernova.ui.components.ThinRule
-import com.prudnikweb.hypernova.ui.onboarding.HomeNetIcon
 import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.EmptyState
+import com.prudnikweb.hypernova.ui.onboarding.HomeNetIcon
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.components.Imprint
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalFlash
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.data.LaneReport
-import com.prudnikweb.hypernova.data.LaneTry
-import com.prudnikweb.hypernova.ui.components.ScreenFrame
-import com.prudnikweb.hypernova.ui.components.Imprint
-import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.ui.theme.Lettering
+import androidx.compose.ui.platform.LocalContext
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.ThinRule
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 
-// ─── Words and tones ────────────────────────────────────────────────────────
+// ─── Spacing ────────────────────────────────────────────────────────────────
 
-/** The clipboard label of a copied log (given as is by the specification). */
-private const val CONNLOG_CLIP_LABEL = "Hypernova connection log"
+private val RoundGap = 12.dp
+private val ListTail = 24.dp
+private val LineMinHeight = 48.dp
+private val LinePadV = 8.dp
+private val AgeGap = 12.dp
+private val PartGap = 4.dp
+private val ChipGapH = 6.dp
+private val ChipGapV = 4.dp
+private val AimGap = 8.dp
+private val TagPadH = 6.dp
+private val TagPadV = 3.dp
+private val TagGap = 4.dp
+private val TagOutline = 1.dp
 
-/** How often the ages move on while the screen is up. */
-private const val CONNLOG_AGE_TICK_MS = 5_000L
+private const val TickMs = 5_000L
+private const val ClipLabel = "Hypernova connection log"
 
-private val DialKind.wordRes: Int
+// The widest age DialText.since gives in practice ("123d"); the age column is at least this wide.
+private const val AgeSample = "000d"
+
+// ─── Words and colours ──────────────────────────────────────────────────────
+
+private val DialKind.wordId: Int
     get() = when (this) {
         DialKind.Net -> R.string.connlog_kind_network
         DialKind.Ping -> R.string.connlog_kind_probe
@@ -83,14 +105,14 @@ private val DialKind.wordRes: Int
         DialKind.Computer -> R.string.connlog_kind_mac
     }
 
-private val LaneKind.wordRes: Int
+private val LaneKind.wordId: Int
     get() = when (this) {
         LaneKind.Near -> R.string.connlog_route_local
         LaneKind.Far -> R.string.connlog_route_base
     }
 
-/** The answer's word, or null for [DialResult.Note], which has none. */
-private val DialResult.wordRes: Int?
+/** Null for [DialResult.Note], which carries no verdict. */
+private val DialResult.wordId: Int?
     get() = when (this) {
         DialResult.Fine -> R.string.connlog_result_ok
         DialResult.Rejected -> R.string.connlog_result_refused
@@ -107,7 +129,7 @@ private val DialResult.wordRes: Int?
         DialResult.Note -> null
     }
 
-private val DialResult.tone: Color
+private val DialResult.hue: Color
     get() = when (this) {
         DialResult.Fine -> Hue.highlight
         DialResult.Shut -> Hue.caution
@@ -116,35 +138,29 @@ private val DialResult.tone: Color
         DialResult.AnchorStale, DialResult.BadTls, DialResult.BadHttp, DialResult.Broke -> Hue.alarm
     }
 
-/** The answer's word in composition, or null when it has none. */
 @Composable
-private fun answerWordOf(result: DialResult): String? = result.wordRes?.let { stringResource(it) }
+private fun answerWord(result: DialResult): String? = result.wordId?.let { stringResource(it) }
 
-/**
- * How long something took, as a person reads it: under a second "42 ms"; from a second up the seconds with exactly one
- * decimal (rounded half up, the device locale's separator) and " s".
- */
-private fun connDurationWords(ms: Long): String {
+// ─── Durations ──────────────────────────────────────────────────────────────
+
+/** Whole ms below a second; from a second up, tenths rounded half up, in the default locale's decimal style. */
+private fun shownDuration(ms: Long): String {
     val v = ms.coerceAtLeast(0)
     if (v < 1_000) return "$v ms"
     val tenths = (v + 50) / 100
-    // The value is already rounded to tenths, so formatting it to one decimal only picks the locale's separator.
+    // tenths / 10.0 is the closest double to the exact decimal, so "%.1f" prints those digits unchanged.
     return "%.1f s".format(tenths / 10.0)
 }
 
-/** The milliseconds as a screen reader hears them: always "200 ms", never seconds. */
-private fun connMsSaid(ms: Long): String = "$ms ms"
+private fun heardDuration(ms: Long): String = "$ms ms"
 
 // ─── Rounds ─────────────────────────────────────────────────────────────────
 
-/**
- * Splits the log (newest first) into probe rounds, newest round first. A round ends (going down) with its Network line;
- * lines older than every Network line make the last round. Each round keeps its lines newest first.
- */
-private fun connRoundsOf(newestFirst: List<DialEntry>): List<List<DialEntry>> {
+/** Splits newest-first entries into rounds, each closed by (and including) its Net line; leftovers form the last. */
+private fun roundsOf(entries: List<DialEntry>): List<List<DialEntry>> {
     val rounds = mutableListOf<List<DialEntry>>()
     var current = mutableListOf<DialEntry>()
-    for (e in newestFirst) {
+    for (e in entries) {
         current += e
         if (e.category == DialKind.Net) {
             rounds += current
@@ -155,18 +171,7 @@ private fun connRoundsOf(newestFirst: List<DialEntry>): List<List<DialEntry>> {
     return rounds
 }
 
-// ─── Copy ───────────────────────────────────────────────────────────────────
-
-/** Puts the whole log, as it is now, on the clipboard (when the phone has one). */
-private fun copyConnLog(context: Context) {
-    val header = context.getString(
-        R.string.connlog_header,
-        BuildConfig.VERSION_NAME,
-        DateFormat.getDateTimeInstance().format(Date()),
-    )
-    val text = DialText.clipboard(DialLog.entries(), header)
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(CONNLOG_CLIP_LABEL, text))
-}
+private fun String?.orNullIfBlank(): String? = this?.takeIf { it.isNotBlank() }
 
 // ─── The screen ─────────────────────────────────────────────────────────────
 
@@ -174,16 +179,26 @@ private fun copyConnLog(context: Context) {
 fun DialLogScreen(onBack: () -> Unit) {
     val version = DialLog.layoutNo
     val entries = remember(version) { DialLog.entries() }
-    val rounds = remember(entries) { connRoundsOf(entries) }
-    val clock by produceState(System.currentTimeMillis()) {
+    val rounds = remember(entries) { roundsOf(entries) }
+
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
         while (true) {
-            delay(CONNLOG_AGE_TICK_MS)
-            value = System.currentTimeMillis()
+            delay(TickMs)
+            now = System.currentTimeMillis()
         }
     }
+
     val context = LocalContext.current
-    val toast = LocalFlash.current
-    val copiedWords = stringResource(R.string.connlog_copied)
+    val flash = LocalFlash.current
+    val copied = stringResource(R.string.connlog_copied)
+    val copyLog = {
+        val stamp = DateFormat.getDateTimeInstance().format(Date())
+        val header = context.getString(R.string.connlog_header, BuildConfig.VERSION_NAME, stamp)
+        val text = DialText.clipboard(DialLog.entries(), header)
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(ClipLabel, text))
+        flash(copied)
+    }
 
     KitScreen {
         ScreenFrame(
@@ -191,128 +206,134 @@ fun DialLogScreen(onBack: () -> Unit) {
             title = stringResource(R.string.connlog_title),
             onBack = onBack,
             subtitle = stringResource(R.string.connlog_subtitle, entries.size),
-            actions = {
-                Button(
-                    text = stringResource(R.string.connlog_copy),
-                    onClick = {
-                        copyConnLog(context)
-                        toast(copiedWords)
-                    },
-                )
-            },
+            actions = { Button(text = stringResource(R.string.connlog_copy), onClick = copyLog) },
             endInset = 0.dp,
         ) { top, source ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().then(source),
-                contentPadding = screenPadding(top = top, bottom = screenBottom() + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = screenPadding(top = top, bottom = screenBottom() + ListTail),
+                verticalArrangement = Arrangement.spacedBy(RoundGap),
             ) {
                 if (rounds.isEmpty()) {
-                    item { EmptyState(stringResource(R.string.connlog_empty)) }
+                    item(key = "empty") { EmptyState(title = stringResource(R.string.connlog_empty)) }
                 } else {
-                    items(rounds) { round -> ConnRoundBox(round, clock) }
+                    items(rounds) { round -> RoundCard(round, now) }
                 }
             }
         }
     }
 }
 
-/** One probe round: its lines one under the other, a soft rule between two. */
 @Composable
-private fun ConnRoundBox(lines: List<DialEntry>, clock: Long) {
-    // A traversal group: a screen reader goes through one round before the next. It says nothing itself.
+private fun RoundCard(round: List<DialEntry>, now: Long) {
     Card(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
-        lines.forEachIndexed { i, e ->
-            if (i > 0) ThinRule(Modifier.fillMaxWidth(), color = Hue.ruleSoft)
-            ConnLineRow(e, clock)
+        round.forEachIndexed { i, entry ->
+            if (i > 0) ThinRule(color = Hue.ruleSoft)
+            LogLine(entry, now)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnLineRow(e: DialEntry, clock: Long) {
-    val age = DialText.since(clock, e.moment)
-    val kindWord = stringResource(e.category.wordRes)
-    val routeWord = e.lane?.let { stringResource(it.wordRes) }
-    val answerWord = answerWordOf(e.outcome)
-    val parts = listOfNotNull(kindWord, routeWord, answerWord, e.content, e.aim, e.elapsed?.let(::connMsSaid))
-    val said = stringResource(R.string.connlog_row_said, age, parts.joinToString(", "))
+private fun LogLine(entry: DialEntry, now: Long) {
+    val age = DialText.since(now, entry.moment)
+    val kindWord = stringResource(entry.category.wordId)
+    val routeWord = entry.lane?.let { stringResource(it.wordId) }
+    val answer = answerWord(entry.outcome)
+    val content = entry.content.orNullIfBlank()
+    val aim = entry.aim.orNullIfBlank()
+    val elapsed = entry.elapsed
+    val parts = listOfNotNull(kindWord, routeWord, answer, content, aim, elapsed?.let(::heardDuration)).joinToString(", ")
+    val said = stringResource(R.string.connlog_row_said, age, parts)
+
+    val measurer = rememberTextMeasurer()
+    val ageWidth = with(LocalDensity.current) {
+        remember(measurer, this) { measurer.measure(AgeSample, Lettering.codeSmall).size.width.toDp() }
+    }
 
     Row(
-        Modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = LineMinHeight)
             .semantics(mergeDescendants = true) { contentDescription = said }
-            .padding(vertical = 8.dp),
+            .padding(vertical = LinePadV),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(AgeGap),
     ) {
-        Prose(age, Modifier.widthIn(min = 28.dp).padding(top = 2.dp), style = Lettering.codeSmall, color = Hue.textDim)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Prose(age, Modifier.widthIn(min = ageWidth), style = Lettering.codeSmall, color = Hue.textDim)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PartGap)) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(ChipGapH),
+                verticalArrangement = Arrangement.spacedBy(ChipGapV),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Prose(kindWord, style = Lettering.caption, color = Hue.textDim)
-                e.lane?.let { route -> LaneTag(route) }
-                if (answerWord != null) ConditionChip(answerWord, e.outcome.tone)
+                entry.lane?.let { LaneTag(it) }
+                if (answer != null) ConditionChip(answer, entry.outcome.hue)
             }
-            e.content?.let { text ->
-                Prose(text, style = Lettering.fine, color = if (e.category == DialKind.Lane) Hue.text else Hue.textMuted)
+            if (content != null) {
+                Prose(content, style = Lettering.fine, color = if (entry.category == DialKind.Lane) Hue.text else Hue.textMuted)
             }
-            if (e.aim != null || e.elapsed != null) {
+            if (aim != null || elapsed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    e.aim?.let { target ->
-                        Prose(target, Modifier.weight(1f, fill = false), style = Lettering.codeSmall, color = Hue.textDim)
+                    if (aim != null) {
+                        Prose(aim, Modifier.weight(1f, fill = false), style = Lettering.codeSmall, color = Hue.textDim)
                     }
-                    if (e.aim != null && e.elapsed != null) Spacer(Modifier.width(8.dp))
-                    e.elapsed?.let { ms -> Imprint(Mark.Hourglass, connDurationWords(ms)) }
+                    if (aim != null && elapsed != null) Spacer(Modifier.width(AimGap))
+                    if (elapsed != null) Imprint(Mark.Hourglass, shownDuration(elapsed))
                 }
             }
         }
     }
 }
 
-// ─── Reused pieces ──────────────────────────────────────────────────────────
+// ─── Route tags ─────────────────────────────────────────────────────────────
 
 @Composable
 fun LaneTag(route: LaneKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = Hue.textDim) {
-    val edge = if (route == LaneKind.Near) Hue.highlight else kitLook().line
+    val outline = when (route) {
+        LaneKind.Near -> Hue.highlight
+        LaneKind.Far -> kitLook().line
+    }
     Row(
-        modifier.border(1.dp, edge, RectangleShape).padding(horizontal = 6.dp, vertical = 3.dp),
+        modifier = modifier.border(TagOutline, outline, RectangleShape).padding(horizontal = TagPadH, vertical = TagPadV),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(TagGap),
     ) {
-        when (route) {
-            LaneKind.Near -> HomeNetIcon(Hue.highlight)
-            LaneKind.Far -> Emblem(Mark.World, color = Hue.textDim)
+        Box(Modifier.testTag("lane-mark-${route.name}")) {
+            when (route) {
+                LaneKind.Near -> HomeNetIcon(Hue.highlight)
+                LaneKind.Far -> Emblem(Mark.World, color = Hue.textDim)
+            }
         }
-        Prose(stringResource(route.wordRes), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.textMuted)
-        if (trail != null) Prose(trail, Modifier.weight(1f, fill = false), style = Lettering.caption, color = trailColor)
+        // A Row hands each unweighted child only the width still free, so the words wrap inside the outline.
+        Prose(stringResource(route.wordId), style = Lettering.caption, color = Hue.textMuted)
+        if (trail != null) Prose(trail, style = Lettering.caption, color = trailColor)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LaneTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Modifier) {
-    val shown: List<LaneTry> = listOfNotNull(
+    val tries = listOfNotNull(
         report.forLane(LaneKind.Near),
         if (showBase) report.forLane(LaneKind.Far) else null,
     )
-    if (shown.isEmpty()) return
+    if (tries.isEmpty()) return
 
-    val tags = shown.map { t -> Triple(t, stringResource(t.lane.wordRes), answerWordOf(t.outcome)) }
-    val sentence = tags.joinToString(", ") { (_, routeWord, answer) -> "$routeWord ${answer?.lowercase() ?: ""}".trim() }
+    val shown = tries.map { t -> Triple(t, stringResource(t.lane.wordId), answerWord(t.outcome)) }
+    val sentence = shown.joinToString(", ") { (_, route, answer) ->
+        if (answer == null) route else "$route ${answer.toLowerCase(Locale.current)}"
+    }
     val said = stringResource(R.string.route_tried_said, sentence)
 
     FlowRow(
-        modifier.semantics(mergeDescendants = true) { contentDescription = said },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = said },
+        horizontalArrangement = Arrangement.spacedBy(ChipGapH),
+        verticalArrangement = Arrangement.spacedBy(ChipGapV),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        for ((t, _, answer) in tags) LaneTag(t.lane, trail = answer, trailColor = t.outcome.tone)
+        for ((t, _, answer) in shown) LaneTag(t.lane, trail = answer, trailColor = t.outcome.hue)
     }
 }
