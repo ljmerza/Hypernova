@@ -19,7 +19,7 @@ interface Bag {
     fun whole(key: String): Int?
     /** The Long extra, or null without one. */
     fun long(key: String): Long?
-    /** The reply's typed words (`RemoteInput`'s `KEY_REPLY`), or null. */
+    /** The reply's typed words (`RemoteInput`'s `KEY_RESPONSE`), or null. */
     fun typed(): String?
 }
 

@@ -58,7 +58,7 @@ class NotifyActions : BroadcastReceiver() {
         val done = AtomicBoolean(false)
         val finish = { if (done.compareAndSet(false, true)) held?.finish() }
         try {
-            WidgetPush.answer(
+            WidgetPush.decide(
                 context, e.id, e.allow, server = e.server,
                 onResult = { taken ->
                     try {
@@ -75,15 +75,15 @@ class NotifyActions : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_SAMPLE = "com.prudnikweb.hypernova.notify.SAMPLE"
-        const val ACTION_ALLOW = "com.prudnikweb.hypernova.notify.ALLOW"
-        const val ACTION_DENY = "com.prudnikweb.hypernova.notify.DENY"
-        const val ACTION_REPLY = "com.prudnikweb.hypernova.notify.REPLY"
+        const val ACTION_DEMO = "com.prudnikweb.hypernova.notify.SAMPLE"
+        const val ACTION_GRANT = "com.prudnikweb.hypernova.notify.ALLOW"
+        const val ACTION_REFUSE = "com.prudnikweb.hypernova.notify.DENY"
+        const val ACTION_RESPOND = "com.prudnikweb.hypernova.notify.REPLY"
         const val ACTION_PLAN = "com.prudnikweb.hypernova.notify.PLAN"
         const val ACTION_PICK = "com.prudnikweb.hypernova.notify.PICK"
         const val ACTION_MENU = "com.prudnikweb.hypernova.notify.MENU"
-        const val EXTRA_APPROVAL = "approval"
-        const val EXTRA_SESSION = "session"
+        const val EXTRA_PERMIT = "approval"
+        const val EXTRA_CHAT = "session"
         const val EXTRA_APPROVE = "approve"
         const val EXTRA_QUESTION = "question"
         const val EXTRA_LABEL = "label"
@@ -91,7 +91,7 @@ class NotifyActions : BroadcastReceiver() {
         const val EXTRA_CHOICE = "choice"
         const val EXTRA_SHOWN = "shownAt"
         const val EXTRA_SERVER = "server"
-        const val KEY_REPLY = "reply"
+        const val KEY_RESPONSE = "reply"
     }
 }
 
@@ -100,7 +100,7 @@ private class IntentBag(private val intent: Intent) : Bag {
     override fun flag(key: String): Boolean = intent.getBooleanExtra(key, false)
     override fun whole(key: String): Int? = if (intent.hasExtra(key)) intent.getIntExtra(key, -1) else null
     override fun long(key: String): Long? = if (intent.hasExtra(key)) intent.getLongExtra(key, 0L) else null
-    override fun typed(): String? = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NotifyActions.KEY_REPLY)?.toString()
+    override fun typed(): String? = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NotifyActions.KEY_RESPONSE)?.toString()
 }
 
 private object CoreHubs : HubFinder {

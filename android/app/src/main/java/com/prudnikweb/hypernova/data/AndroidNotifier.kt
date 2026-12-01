@@ -21,7 +21,7 @@ import com.prudnikweb.hypernova.data.Alerter
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.PermitRecord
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.notify.Card
@@ -109,7 +109,7 @@ internal fun allowsOn(context: Context, kind: Alert.Sort): Boolean = Notificatio
 
 internal fun spellOn(context: Context, s: Say): String = s.spell(
     { id, args -> if (args.isEmpty()) context.getString(id) else context.getString(id, *args.toTypedArray()) },
-    { codex -> agentName(context.resources.strings, codex) },
+    { codex -> engineName(context.resources.strings, codex) },
 )
 
 internal fun makeLane(context: Context, manager: NotificationManager?, lane: Lane) {
@@ -168,12 +168,12 @@ private fun openingIntent(context: Context, o: Opening, code: Int): PendingInten
     val intent = MainActivity.command(context).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     when (o.door) {
         Door.App -> Unit
-        Door.Session -> intent.action = MainActivity.ACTION_OPEN_SESSION
-        Door.AppUpdate -> intent.action = MainActivity.ACTION_UPDATE
+        Door.Session -> intent.action = MainActivity.ACTION_OPEN_CHAT
+        Door.AppUpdate -> intent.action = MainActivity.ACTION_UPGRADE
         Door.ServerUpdate -> intent.action = MainActivity.ACTION_SERVER_UPDATE
     }
     o.server?.let { intent.putExtra(MainActivity.EXTRA_SERVER, it) }
-    o.session?.let { intent.putExtra(MainActivity.EXTRA_SESSION, it) }
+    o.session?.let { intent.putExtra(MainActivity.EXTRA_CHAT, it) }
     return PendingIntent.getActivity(context, code, intent, IMMUTABLE)
 }
 
