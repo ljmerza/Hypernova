@@ -66,14 +66,14 @@ import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.heading
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Issue
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.fx.LocalScene
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.Power
-import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.fx.Tempo
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.pillPointer
@@ -88,12 +88,12 @@ import kotlin.math.min
 // 1. A section's heading line
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** What something is doing, as the activity mark ([Planet]) and a heading line ([Seam]) show it. */
-enum class Activity { Rest, Live, Alert }
+/** What something is doing, as the activity mark ([Orb]) and a heading line ([Ribbon]) show it. */
+enum class Liveliness { Idle, Busy, Urgent }
 
 /**
  * A line naming a part of a screen or a card: [label] as given (never put in capitals) in the look's strong style, in
- * the look's `ask` colour when [activity] is [Activity.Alert] and its `muted` colour otherwise; then [after] (a small
+ * the look's `ask` colour when [activity] is [Liveliness.Urgent] and its `muted` colour otherwise; then [after] (a small
  * figure such as a timer) a small gap after it, quiet; and at the row's end [trailContent] when given, else [trail] (a
  * count, an age), quiet. The row fills its width; a label too long for one line wraps onto further lines (never cut)
  * while the end stays at the end. An empty label draws nothing for itself. A screen reader hears the words as they are.
@@ -101,13 +101,13 @@ enum class Activity { Rest, Live, Alert }
  * [color], [bars], [line] and [thinking] belonged to the older look (its mark and rule) and have no effect.
  */
 @Composable
-fun Seam(
-    label: String, modifier: Modifier = Modifier, trail: String? = null, activity: Activity = Activity.Rest,
-    color: Color = if (activity == Activity.Alert) HN.amber else HN.inkMuted, after: String? = null, bars: Boolean = true,
+fun Ribbon(
+    label: String, modifier: Modifier = Modifier, trail: String? = null, activity: Liveliness = Liveliness.Idle,
+    color: Color = if (activity == Liveliness.Urgent) Hue.caution else Hue.textMuted, after: String? = null, bars: Boolean = true,
     line: Boolean = true, thinking: Boolean = false, trailContent: (@Composable () -> Unit)? = null,
 ) {
     val look = kitLook()
-    val labelStyle = look.strong.copy(color = if (activity == Activity.Alert) look.ask else look.muted)
+    val labelStyle = look.strong.copy(color = if (activity == Liveliness.Urgent) look.ask else look.muted)
     val quiet = look.body.copy(color = look.dim)
     val labelPart: @Composable () -> Unit = {
         if (label.isNotEmpty()) BasicText(AnnotatedString(label), style = labelStyle, softWrap = true)
@@ -190,33 +190,33 @@ private class TurnKeeper {
 private const val MAX_FRAME = 0.1f
 
 /**
- * The activity mark, about 12dp square: what something is doing by its shape as well as its colour. [Activity.Rest] is
- * the idle mark (a hollow diamond) in `HN.idle`, still; [Activity.Live] the working mark in `HN.accent`, its arcs turning
- * slowly; [Activity.Alert] the needs-you mark in `HN.amber`, pulsing gently. A change eases (colour, shapes, the turning's
+ * The activity mark, about 12dp square: what something is doing by its shape as well as its colour. [Liveliness.Idle] is
+ * the idle mark (a hollow diamond) in `Hue.idle`, still; [Liveliness.Busy] the working mark in `Hue.highlight`, its arcs turning
+ * slowly; [Liveliness.Urgent] the needs-you mark in `Hue.caution`, pulsing gently. A change eases (colour, shapes, the turning's
  * speed); under Reduce Motion nothing turns or pulses. Time comes from the ambient clock, read only while drawing and only
  * while the mark moves. No semantics.
  */
 @Composable
-fun Planet(activity: Activity, modifier: Modifier = Modifier) {
-    val reduced = LocalMotion.current.reduced
-    val clock = LocalAmbient.current
+fun Orb(activity: Liveliness, modifier: Modifier = Modifier) {
+    val reduced = LocalMovement.current.subdued
+    val clock = LocalScene.current
     val tone = animateColorAsState(
         when (activity) {
-            Activity.Rest -> HN.idle
-            Activity.Live -> HN.accent
-            Activity.Alert -> HN.amber
+            Liveliness.Idle -> Hue.idle
+            Liveliness.Busy -> Hue.highlight
+            Liveliness.Urgent -> Hue.caution
         },
         tween(1000), label = "planetTone",
     )
-    val rest = animateFloatAsState(if (activity == Activity.Rest) 1f else 0f, tween(600), label = "planetRest")
-    val live = animateFloatAsState(if (activity == Activity.Live) 1f else 0f, tween(600), label = "planetLive")
-    val alert = animateFloatAsState(if (activity == Activity.Alert) 1f else 0f, tween(600), label = "planetAlert")
+    val rest = animateFloatAsState(if (activity == Liveliness.Idle) 1f else 0f, tween(600), label = "planetRest")
+    val live = animateFloatAsState(if (activity == Liveliness.Busy) 1f else 0f, tween(600), label = "planetLive")
+    val alert = animateFloatAsState(if (activity == Liveliness.Urgent) 1f else 0f, tween(600), label = "planetAlert")
     val spin = animateFloatAsState(
-        if (activity == Activity.Live && !reduced) PLANET_SPIN else 0f,
+        if (activity == Liveliness.Busy && !reduced) PLANET_SPIN else 0f,
         if (reduced) snap() else tween(1400), label = "planetSpin",
     )
     val beat = animateFloatAsState(
-        if (activity == Activity.Alert && !reduced) 1f else 0f,
+        if (activity == Liveliness.Urgent && !reduced) 1f else 0f,
         if (reduced) snap() else tween(800), label = "planetBeat",
     )
     val turn = remember { TurnKeeper() }
@@ -225,9 +225,9 @@ fun Planet(activity: Activity, modifier: Modifier = Modifier) {
         val beating = beat.value
         var pulse = 0f
         if (speed > 0f || beating > 0f) {
-            val now = clock.seconds(Pace.Calm)
+            val now = clock.elapsed(Tempo.Gentle)
             turn.advance(now, speed)
-            if (beating > 0f) pulse = clock.pulse(PLANET_BEAT, pace = Pace.Calm) * beating
+            if (beating > 0f) pulse = clock.throb(PLANET_BEAT, pace = Tempo.Gentle) * beating
         } else {
             turn.pause()
         }
@@ -255,7 +255,7 @@ fun Planet(activity: Activity, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GlassCard(
+fun FrostedCard(
     modifier: Modifier = Modifier, accent: Color? = null, shape: Shape = RoundedCornerShape(16.dp),
     onClick: (() -> Unit)? = null, onClickLabel: String? = null, edge: Color? = accent, onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null, content: @Composable ColumnScope.() -> Unit,
@@ -289,31 +289,31 @@ fun GlassCard(
 // 4. A button
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** What a [Pill] is for, and so its tone: the main action, a plain one, a quiet one, a dangerous one. */
-enum class PillKind { Primary, Outline, Ghost, Danger, Glass }
+/** What a [Capsule] is for, and so its tone: the main action, a plain one, a quiet one, a dangerous one. */
+enum class CapsuleKind { Main, Neutral, Faint, Risky, Frosted }
 
 /**
  * A button: the Console look's button with [text] as its words, wrapping when long. [kind] picks its tone:
- * [PillKind.Primary] filled in the look's `live`; [PillKind.Danger] outlined in its `stop`; [PillKind.Ghost] outlined in
- * its `muted`; [PillKind.Outline] and [PillKind.Glass] outlined in its `ink`. Every press gives a light tick, then calls
+ * [CapsuleKind.Main] filled in the look's `live`; [CapsuleKind.Risky] outlined in its `stop`; [CapsuleKind.Faint] outlined in
+ * its `muted`; [CapsuleKind.Neutral] and [CapsuleKind.Frosted] outlined in its `ink`. Every press gives a light tick, then calls
  * [onClick]; with [onLongClick] a long press ticks and calls it, labelled [longClickLabel]. [leading] is drawn before the
  * words as the button's mark. With [enabled] false it draws as disabled, ignores taps and is reported disabled.
  *
  * [height] has no effect: the button keeps its own height, at least 48dp.
  */
 @Composable
-fun Pill(
-    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: PillKind = PillKind.Outline,
-    height: Dp = 44.dp, leading: Glyph? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
+fun Capsule(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: CapsuleKind = CapsuleKind.Neutral,
+    height: Dp = 44.dp, leading: Mark? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
 ) {
     val look = kitLook()
     val haptics = rememberHaptics()
     val tone = when (kind) {
-        PillKind.Primary -> look.live
-        PillKind.Danger -> look.stop
-        PillKind.Ghost -> look.muted
-        PillKind.Outline, PillKind.Glass -> look.ink
+        CapsuleKind.Main -> look.live
+        CapsuleKind.Risky -> look.stop
+        CapsuleKind.Faint -> look.muted
+        CapsuleKind.Neutral, CapsuleKind.Frosted -> look.ink
     }
     ConsoleButton(
         word = text,
@@ -321,11 +321,11 @@ fun Pill(
         tone = tone,
         look = look,
         modifier = modifier,
-        filled = kind == PillKind.Primary,
+        filled = kind == CapsuleKind.Main,
         enabled = enabled,
         onLongClick = onLongClick?.let { hold -> { haptics.tick(); hold() } },
         longClickLabel = longClickLabel,
-        mark = leading?.let { glyph -> { tint -> Icon(glyph, size = 13.dp, color = tint) } },
+        mark = leading?.let { glyph -> { tint -> Emblem(glyph, size = 13.dp, color = tint) } },
     )
 }
 
@@ -339,9 +339,9 @@ fun Pill(
  * no effect.
  */
 @Composable
-fun StatusChip(
+fun ConditionChip(
     text: String, color: Color, modifier: Modifier = Modifier, live: Boolean = false,
-    filled: Boolean = false, hollow: Boolean = false, glyph: Glyph? = null,
+    filled: Boolean = false, hollow: Boolean = false, glyph: Mark? = null,
 ) {
     ConsoleTag(text.uppercase(), color, kitLook(), modifier, filled = filled)
 }
@@ -352,15 +352,15 @@ fun StatusChip(
 
 /**
  * The backdrop of a small box (a chip, a figure in a box), drawn behind what it's on without changing its size: a square
- * fill of `HN.bg900` at about 90% with a 1dp outline a little stronger than `HN.line`. With [tint] the fill is washed
- * faintly with it and the outline is [tint] at about half strength. Not composable, so it takes its colours from `HN`.
+ * fill of `Hue.ground900` at about 90% with a 1dp outline a little stronger than `Hue.rule`. With [tint] the fill is washed
+ * faintly with it and the outline is [tint] at about half strength. Not composable, so it takes its colours from `Hue`.
  * [glow], [glowX], [dense] and [radius] belonged to the older look and have no effect.
  */
-internal fun Modifier.frostedGlass(glow: Color?, glowX: Dp, dense: Boolean = false, tint: Color? = null, radius: Dp? = null): Modifier =
+internal fun Modifier.frostLayer(glow: Color?, glowX: Dp, dense: Boolean = false, tint: Color? = null, radius: Dp? = null): Modifier =
     drawBehind {
-        drawRect(HN.bg900.copy(alpha = 0.9f))
+        drawRect(Hue.ground900.copy(alpha = 0.9f))
         if (tint != null) drawRect(tint.copy(alpha = tint.alpha * 0.1f))
-        squareOutline(tint?.copy(alpha = tint.alpha * 0.5f) ?: lerp(HN.line, HN.lineStrong, 0.5f))
+        squareOutline(tint?.copy(alpha = tint.alpha * 0.5f) ?: lerp(Hue.rule, Hue.ruleStrong, 0.5f))
     }
 
 /** A 1dp outline just inside this drawing's bounds. */
@@ -375,7 +375,7 @@ private fun DrawScope.squareOutline(color: Color) {
  * effect. It doesn't change the size of what it's on.
  */
 @Composable
-internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color = HN.accent): Modifier {
+internal fun Modifier.frostChoice(on: Boolean, radius: Dp? = null, color: Color = Hue.highlight): Modifier {
     val look = kitLook()
     val panel = this.background(look.panel)
     return if (on) {
@@ -392,11 +392,11 @@ internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color 
 /** The widest the chip's words are drawn before they wrap. */
 private val CHIP_WORDS = 160.dp
 
-private fun linkTone(state: ReachState): Color = when (state) {
-    ReachState.Open -> HN.accent
-    ReachState.Opening -> HN.inkMuted
-    ReachState.Reopening -> HN.amber
-    ReachState.Cut, ReachState.Unenrolled -> HN.danger
+private fun reachTone(state: ReachState): Color = when (state) {
+    ReachState.Open -> Hue.highlight
+    ReachState.Opening -> Hue.textMuted
+    ReachState.Reopening -> Hue.caution
+    ReachState.Cut, ReachState.Unenrolled -> Hue.alarm
 }
 
 private fun stateWordKey(state: ReachState): Str = when (state) {
@@ -421,7 +421,7 @@ private fun outdatedWordKey(state: ReachState, problem: Issue?): Str? = if (stat
 private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count.toString()
 
 /**
- * The state of the link to one paired computer (or the worst of several): the moving mark [MacMoon] in the state's
+ * The state of the link to one paired computer (or the worst of several): the moving mark [ComputerMoon] in the state's
  * colour; the computer's [name] when it isn't blank and the link is connected (or in any state when [named]), else the
  * state's word, wrapping rather than cut; while connected, the [battery] and the route's glyph (for [via], unless
  * [routeMark] is false); and a small amber badge counting the others that need the owner ([elsewhere]). It draws no
@@ -430,11 +430,11 @@ private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count
  *
  * [problem] is why the link is down, as the caller knows it. Only while [state] is `Cut` and the problem is
  * `ServerOutdated` or `AppOutdated` does it matter: the state's word becomes "Update this server" or "Update the app"
- * (shown, and in the sentence), and the state's colour becomes `HN.amber` for the mark and the words, since nothing is
+ * (shown, and in the sentence), and the state's colour becomes `Hue.caution` for the mark and the words, since nothing is
  * broken; the mark keeps its offline shape. Any other problem, and every other state, draws and reads as without it.
  */
 @Composable
-fun ConnectionChip(
+fun ReachChip(
     state: ReachState, modifier: Modifier = Modifier, name: String? = null,
     battery: Power? = null, via: String? = null, named: Boolean = false, elsewhere: Int = 0, said: String? = null,
     glass: Boolean = true, routeMark: Boolean = true, problem: Issue? = null,
@@ -442,18 +442,18 @@ fun ConnectionChip(
     val look = kitLook()
     val connected = state == ReachState.Open
     val outdated = outdatedWordKey(state, problem)
-    val stateTone = if (outdated != null) HN.amber else linkTone(state)
+    val stateTone = if (outdated != null) Hue.caution else reachTone(state)
     val tone = animateColorAsState(stateTone, tween(800), label = "linkTone")
     val stateWord = stringResource(outdated ?: stateWordKey(state))
     val shownName = name?.takeIf { it.isNotBlank() && (connected || named) }
     val quietWhileLinking = connected || state == ReachState.Opening
     val wordsTone = when {
-        shownName != null -> if (quietWhileLinking) HN.inkMuted else stateTone
-        state == ReachState.Opening -> HN.inkMuted
+        shownName != null -> if (quietWhileLinking) Hue.textMuted else stateTone
+        state == ReachState.Opening -> Hue.textMuted
         else -> stateTone
     }
     val shownBattery = if (connected) battery else null
-    val route = if (connected && via != null) routeWord(via) else null
+    val route = if (connected && via != null) laneWord(via) else null
 
     val base = when {
         shownName == null -> stateWord
@@ -477,28 +477,28 @@ fun ConnectionChip(
     val factsPart: @Composable () -> Unit = {
         if (shownBattery != null) {
             val ink = when {
-                shownBattery.nearlyEmpty -> HN.danger
-                shownBattery.weak -> HN.amber
-                else -> HN.inkDim
+                shownBattery.nearlyEmpty -> Hue.alarm
+                shownBattery.weak -> Hue.caution
+                else -> Hue.textDim
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BatteryMark(shownBattery.charge, ink)
+                PowerMark(shownBattery.charge, ink)
                 Spacer(Modifier.width(4.dp))
                 BasicText(AnnotatedString(stringResource(Str.link_battery, shownBattery.charge)), style = look.body.copy(color = ink))
                 if (shownBattery.plugged) {
                     Spacer(Modifier.width(3.dp))
-                    Bolt(HN.accent.copy(alpha = 0.85f))
+                    Spark(Hue.highlight.copy(alpha = 0.85f))
                 }
             }
         }
-        if (route != null && routeMark && via != null) Icon(routeGlyph(via), size = 12.dp, color = HN.inkDim)
+        if (route != null && routeMark && via != null) Emblem(laneMark(via), size = 12.dp, color = Hue.textDim)
         if (elsewhere > 0) {
-            Box(Modifier.background(HN.amber).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                BasicText(AnnotatedString(elsewhereFigure(elsewhere)), style = look.tag.copy(color = HN.bg950))
+            Box(Modifier.background(Hue.caution).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                BasicText(AnnotatedString(elsewhereFigure(elsewhere)), style = look.tag.copy(color = Hue.ground950))
             }
         }
     }
-    val moonPart: @Composable () -> Unit = { MacMoon(state, tone) }
+    val moonPart: @Composable () -> Unit = { ComputerMoon(state, tone) }
     Layout(
         contents = listOf(moonPart, wordsPart, factsPart),
         modifier = modifier.clearAndSetSemantics { contentDescription = sentence },
@@ -529,21 +529,21 @@ fun ConnectionChip(
 
 /** The word for a route to the computer: `Str.route_local` for [Computer.OVER_LOCAL], `Str.route_remote` for [Computer.OVER_REMOTE], else null. */
 @Composable
-fun routeWord(via: String): String? = when (via) {
+fun laneWord(via: String): String? = when (via) {
     Computer.OVER_LOCAL -> stringResource(Str.route_local)
     Computer.OVER_REMOTE -> stringResource(Str.route_remote)
     else -> null
 }
 
-/** The glyph for a route to the computer: [Glyph.Lan] for [Computer.OVER_LOCAL], [Glyph.Globe] for anything else. */
-fun routeGlyph(via: String): Glyph = if (via == Computer.OVER_LOCAL) Glyph.Lan else Glyph.Globe
+/** The glyph for a route to the computer: [Mark.Localnet] for [Computer.OVER_LOCAL], [Mark.World] for anything else. */
+fun laneMark(via: String): Mark = if (via == Computer.OVER_LOCAL) Mark.Localnet else Mark.World
 
 /**
  * A small battery in [color], about 15 by 8dp: an outlined body with a nub at its end, and an inner bar filled in
  * proportion to [percent] (kept within 0 to 100), never quite empty. No semantics.
  */
 @Composable
-fun BatteryMark(percent: Int, color: Color, modifier: Modifier = Modifier) {
+fun PowerMark(percent: Int, color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.size(15.dp, 8.dp)) {
         val line = 1.dp.toPx()
         val nub = 1.5.dp.toPx()
@@ -560,7 +560,7 @@ fun BatteryMark(percent: Int, color: Color, modifier: Modifier = Modifier) {
 
 /** A small filled lightning bolt in [color], about 6 by 9dp: charging. No semantics. */
 @Composable
-fun Bolt(color: Color) {
+fun Spark(color: Color) {
     Canvas(Modifier.size(6.dp, 9.dp)) {
         val w = size.width
         val h = size.height
@@ -577,12 +577,12 @@ fun Bolt(color: Color) {
     }
 }
 
-// MacMoon's motion. Angles are radians round the circle, measured the way the arcs are drawn; speeds radians a second.
+// ComputerMoon's motion. Angles are radians round the circle, measured the way the arcs are drawn; speeds radians a second.
 
-private const val TWO_PI = (2.0 * PI).toFloat()
+private const val FULL_TURN = (2.0 * PI).toFloat()
 
 /** Circling: one turn every 1.8 s. */
-private const val MOON_CIRCLE = TWO_PI / 1.8f
+private const val MOON_CIRCLE = FULL_TURN / 1.8f
 
 /** Spinning up: from rest to circling, evenly, in 0.6 s. */
 private const val MOON_SPIN_UP = MOON_CIRCLE / 0.6f
@@ -591,27 +591,27 @@ private const val MOON_SPIN_UP = MOON_CIRCLE / 0.6f
 private const val MOON_START = 0.55f
 
 /** The near side of the diamond, where the arcs may rest: kept a hair inside 0.2 to 2.95 rad. */
-private const val NEAR_FROM = 0.22f
-private const val NEAR_TO = 2.93f
+private const val CLOSE_FROM = 0.22f
+private const val CLOSE_TO = 2.93f
 
 /** The front, where a swing round ends. */
 private const val MOON_FRONT = 0.45f
 
 private fun wrapAngle(a: Float): Float {
-    val r = a % TWO_PI
-    return if (r < 0f) r + TWO_PI else r
+    val r = a % FULL_TURN
+    return if (r < 0f) r + FULL_TURN else r
 }
 
 /** The smooth step 0 → 1 with no slope at either end. */
-private fun ease(s: Float): Float = s * s * (3f - 2f * s)
+private fun soften(s: Float): Float = s * s * (3f - 2f * s)
 
-/** The integral of [ease] from 0 to [s]. */
+/** The integral of [soften] from 0 to [s]. */
 private fun easeArea(s: Float): Float = s * s * s - s * s * s * s / 2f
 
-/** One stretch of a glide: over [time] s the speed goes from [from] to [to] along [ease]. */
+/** One stretch of a glide: over [time] s the speed goes from [from] to [to] along [soften]. */
 private class GlideLeg(val time: Float, val from: Float, val to: Float) {
     val distance: Float get() = time * (from + to) / 2f
-    fun speedAt(t: Float): Float = from + (to - from) * ease((t / time).coerceIn(0f, 1f))
+    fun speedAt(t: Float): Float = from + (to - from) * soften((t / time).coerceIn(0f, 1f))
     fun distanceAt(t: Float): Float {
         val s = (t / time).coerceIn(0f, 1f)
         return time * (from * s + (to - from) * easeArea(s))
@@ -619,9 +619,9 @@ private class GlideLeg(val time: Float, val from: Float, val to: Float) {
 }
 
 /**
- * MacMoon's turning, as a pure stepper: [step] it with the time since the last frame (capped at [MAX_FRAME]) and whether
+ * ComputerMoon's turning, as a pure stepper: [step] it with the time since the last frame (capped at [MAX_FRAME]) and whether
  * the link is looking for its server. Seeking, it speeds up evenly to [MOON_CIRCLE] in 0.6 s. When the search ends it
- * plans how to come to rest on the near side of the diamond ([NEAR_FROM] to [NEAR_TO]) along smooth legs, never faster
+ * plans how to come to rest on the near side of the diamond ([CLOSE_FROM] to [CLOSE_TO]) along smooth legs, never faster
  * than it was turning (or circling), never backwards, never past its rest:
  * - "gentle": slowing from its speed to nothing in 0.5 to 1.2 s, landing on the near side;
  * - "firm": else slowing in 0.3 to 0.5 s to the near side's far end;
@@ -703,8 +703,8 @@ private class MoonMotion(var angle: Float = MOON_START, var speed: Float = 0f) {
         val prefer = w * 0.4f
         var best = Float.NaN
         for (lap in 0..3) {
-            val lo = max(NEAR_FROM + lap * TWO_PI - a, dMin)
-            val hi = min(NEAR_TO + lap * TWO_PI - a, dMax)
+            val lo = max(CLOSE_FROM + lap * FULL_TURN - a, dMin)
+            val hi = min(CLOSE_TO + lap * FULL_TURN - a, dMax)
             if (lo <= hi) {
                 val d = prefer.coerceIn(lo, hi)
                 if (best.isNaN() || kotlin.math.abs(d - prefer) < kotlin.math.abs(best - prefer)) best = d
@@ -715,8 +715,8 @@ private class MoonMotion(var angle: Float = MOON_START, var speed: Float = 0f) {
             return listOf(GlideLeg(2f * best / w, w, 0f))
         }
         // Firm: to the near side's far end, in as little as 0.3 s.
-        if (a <= NEAR_TO) {
-            val d = NEAR_TO - a
+        if (a <= CLOSE_TO) {
+            val d = CLOSE_TO - a
             val t = 2f * d / w
             if (t in 0.3f..0.5f) {
                 kind = "firm"
@@ -725,7 +725,7 @@ private class MoonMotion(var angle: Float = MOON_START, var speed: Float = 0f) {
         }
         kind = "swing"
         var d = wrapAngle(MOON_FRONT - a)
-        if (d < 1e-3f) d += TWO_PI
+        if (d < 1e-3f) d += FULL_TURN
         return swing(d, w)
     }
 
@@ -771,9 +771,9 @@ private class FrameStep {
  * they don't turn. No semantics.
  */
 @Composable
-internal fun MacMoon(state: ReachState, tone: State<Color>) {
-    val reduced = LocalMotion.current.reduced
-    val clock = LocalAmbient.current
+internal fun ComputerMoon(state: ReachState, tone: State<Color>) {
+    val reduced = LocalMovement.current.subdued
+    val clock = LocalScene.current
     val looking = state == ReachState.Opening || state == ReachState.Reopening
     val linked = looking || state == ReachState.Open
     val seeking = remember { mutableStateOf(false) }
@@ -796,7 +796,7 @@ internal fun MacMoon(state: ReachState, tone: State<Color>) {
     Canvas(Modifier.size(20.dp).graphicsLayer()) {
         val seek = seeking.value
         if (!reduced && (seek || !motion.settled)) {
-            motion.step(frames.next(clock.seconds(Pace.Calm)), seek)
+            motion.step(frames.next(clock.elapsed(Tempo.Gentle)), seek)
         } else {
             frames.pause()
         }
@@ -824,12 +824,12 @@ internal fun MacMoon(state: ReachState, tone: State<Color>) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * The logo, as large as fits in [size] square, in [color]: in `HN.ink` its arms' tips turn to `HN.accent`; in any other
+ * The logo, as large as fits in [size] square, in [color]: in `Hue.text` its arms' tips turn to `Hue.highlight`; in any other
  * colour it is all that colour. No semantics.
  */
 @Composable
-fun NovaMark(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = HN.ink) {
-    val tip = if (color == HN.ink) HN.accent else color
+fun StarMark(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = Hue.text) {
+    val tip = if (color == Hue.text) Hue.highlight else color
     Canvas(modifier.size(size)) { logo(this.size.minDimension, color, tip) }
 }
 
@@ -838,7 +838,7 @@ fun NovaMark(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = HN.
  * heading style. A screen reader hears the app's name and nothing else.
  */
 @Composable
-fun Wordmark(modifier: Modifier = Modifier) {
+fun Logotype(modifier: Modifier = Modifier) {
     val look = kitLook()
     val appName = stringResource(Str.app_name)
     val words = buildAnnotatedString {
@@ -866,7 +866,7 @@ fun HomeMark(onClick: () -> Unit, modifier: Modifier = Modifier, target: Dp = 48
             .semantics { contentDescription = label },
         contentAlignment = Alignment.CenterStart,
     ) {
-        NovaMark(size = 22.dp)
+        StarMark(size = 22.dp)
     }
 }
 
@@ -875,22 +875,22 @@ fun HomeMark(onClick: () -> Unit, modifier: Modifier = Modifier, target: Dp = 48
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * A 1dp rule, as wide as [modifier] makes it (the full width when it says nothing), in [color]; the default `HN.line`
+ * A 1dp rule, as wide as [modifier] makes it (the full width when it says nothing), in [color]; the default `Hue.rule`
  * draws as the look's `line`, a stronger line that reads over the chart. No semantics.
  */
 @Composable
-fun Hairline(modifier: Modifier = Modifier, color: Color = HN.line) {
-    val drawn = if (color == HN.line) kitLook().line else color
+fun ThinRule(modifier: Modifier = Modifier, color: Color = Hue.rule) {
+    val drawn = if (color == Hue.rule) kitLook().line else color
     Spacer(modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(drawn) })
 }
 
 /**
  * A key with a glyph alone: the Console look's key (48dp to the touch), [label] being what a screen reader hears and its
- * click's label, [glyph] drawn in the tint the key hands its mark, or in [color] when that is neither `HN.ink` nor
- * `HN.inkMuted` (a key in a state's colour). Calls [onClick]; no haptic.
+ * click's label, [glyph] drawn in the tint the key hands its mark, or in [color] when that is neither `Hue.text` nor
+ * `Hue.textMuted` (a key in a state's colour). Calls [onClick]; no haptic.
  */
 @Composable
-fun GlyphButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink) {
-    val own = color != HN.ink && color != HN.inkMuted
-    ConsoleKey(label, onClick, kitLook(), modifier) { tint -> Icon(glyph, size = 16.dp, color = if (own) color else tint) }
+fun MarkButton(glyph: Mark, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Hue.text) {
+    val own = color != Hue.text && color != Hue.textMuted
+    ConsoleKey(label, onClick, kitLook(), modifier) { tint -> Emblem(glyph, size = 16.dp, color = if (own) color else tint) }
 }

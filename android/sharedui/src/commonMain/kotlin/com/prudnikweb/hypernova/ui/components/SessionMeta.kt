@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlin.math.max
 
 // A session's quiet marks: small facts on cards and sheets. Words are in the look's body style and wrap when there's no
@@ -63,12 +63,12 @@ private fun MarkedWords(text: String?, color: Color, modifier: Modifier, mark: @
 }
 
 /**
- * A model's name in a box: exactly [TagChip] ([name] as given in a square outline). Whoever places it says the whole of
+ * A model's name in a box: exactly [LabelChip] ([name] as given in a square outline). Whoever places it says the whole of
  * it to a screen reader; it adds nothing.
  */
 @Composable
-fun ModelChip(name: String, modifier: Modifier = Modifier, compact: Boolean = false) {
-    TagChip(name, modifier, compact)
+fun LlmChip(name: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+    LabelChip(name, modifier, compact)
 }
 
 /**
@@ -76,7 +76,7 @@ fun ModelChip(name: String, modifier: Modifier = Modifier, compact: Boolean = fa
  * `ink`, with a little room inside, less above and below when [compact]. It adds nothing for a screen reader.
  */
 @Composable
-fun TagChip(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun LabelChip(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     val look = kitLook()
     Box(
         modifier
@@ -89,23 +89,23 @@ fun TagChip(text: String, modifier: Modifier = Modifier, compact: Boolean = fals
 
 /** A quiet figure: [glyph] (when given) at about 10dp in [color], a small gap, then [text] in [color]. */
 @Composable
-fun Stamp(glyph: Glyph?, text: String, modifier: Modifier = Modifier, color: Color = HN.inkDim) {
+fun Imprint(glyph: Mark?, text: String, modifier: Modifier = Modifier, color: Color = Hue.textDim) {
     if (glyph == null) {
         QuietWords(text, color, modifier)
         return
     }
-    MarkedWords(text, color, modifier) { Icon(glyph, size = 10.dp, color = color) }
+    MarkedWords(text, color, modifier) { Emblem(glyph, size = 10.dp, color = color) }
 }
 
 /** Quiet words for a heading's end: [text] in [color]. */
 @Composable
-fun SeamWords(text: String, modifier: Modifier = Modifier, color: Color = HN.inkDim) {
+fun RibbonText(text: String, modifier: Modifier = Modifier, color: Color = Hue.textDim) {
     QuietWords(text, color, modifier)
 }
 
 /** A count with its state's point: a small solid square (about 6dp) in [color], a small gap, then [text] in [color]. */
 @Composable
-fun CountMark(text: String, color: Color, modifier: Modifier = Modifier) {
+fun TallyDots(text: String, color: Color, modifier: Modifier = Modifier) {
     MarkedWords(text, color, modifier) { Spacer(Modifier.size(6.dp).drawBehind { drawRect(color) }) }
 }
 
@@ -114,7 +114,7 @@ fun CountMark(text: String, color: Color, modifier: Modifier = Modifier) {
  * No semantics.
  */
 @Composable
-fun EclipseMark(color: Color, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+fun ShadowMark(color: Color, modifier: Modifier = Modifier, size: Dp = 12.dp) {
     Canvas(modifier.size(size)) {
         val line = 1.dp.toPx()
         struckDiamond(center, this.size.minDimension / 2f * 0.85f - line / 2f, color, line, alpha = 0.9f)
@@ -123,8 +123,8 @@ fun EclipseMark(color: Color, modifier: Modifier = Modifier, size: Dp = 12.dp) {
 
 /** A permission mode: its glyph (by [mode]) at about 12dp in [color], then, when [label] is given, a small gap and [label]. */
 @Composable
-fun ModeTag(mode: String, label: String?, modifier: Modifier = Modifier, color: Color = HN.inkDim) {
-    MarkedWords(label, color, modifier) { Icon(modeGlyph(mode), size = 12.dp, color = color) }
+fun ModeBadge(mode: String, label: String?, modifier: Modifier = Modifier, color: Color = Hue.textDim) {
+    MarkedWords(label, color, modifier) { Emblem(modeMark(mode), size = 12.dp, color = color) }
 }
 
 /**
@@ -132,7 +132,7 @@ fun ModeTag(mode: String, label: String?, modifier: Modifier = Modifier, color: 
  * then [text] in [color].
  */
 @Composable
-fun GlyphFigure(glyph: Glyph, text: String, modifier: Modifier = Modifier, color: Color = HN.inkMuted, size: Dp = 12.dp) {
+fun MarkFigure(glyph: Mark, text: String, modifier: Modifier = Modifier, color: Color = Hue.textMuted, size: Dp = 12.dp) {
     val dim = kitLook().dim
-    MarkedWords(text, color, modifier) { Icon(glyph, size = size, color = dim) }
+    MarkedWords(text, color, modifier) { Emblem(glyph, size = size, color = dim) }
 }
