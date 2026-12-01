@@ -33,15 +33,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.PopupSheet
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 
 @Composable
-internal fun ChatSheet(
+internal fun ChatDrawer(
     title: String,
     onDismiss: () -> Unit,
     /** A height of its own (a picker whose list doesn't jump as it's searched); it shrinks to fit. */
@@ -54,17 +54,17 @@ internal fun ChatSheet(
 }
 
 @Composable
-internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, hint: String? = null, color: Color = HN.ink) {
+internal fun DrawerAction(glyph: ChatMark, label: String, onClick: () -> Unit, hint: String? = null, color: Color = Hue.text) {
     val haptics = rememberHaptics()
     val press = { haptics.tick(); onClick() }
-    val plain = color == HN.ink
+    val plain = color == Hue.text
     val look = LocalConsole.current
     if (look != null) {
         ConsoleRow(
             label, look, Modifier.fillMaxWidth().padding(bottom = 8.dp),
             tone = if (plain) look.ink else color,
             end = hint,
-            lead = { tint -> ChatIcon(glyph, color = if (plain) look.live else tint) },
+            lead = { tint -> ChatEmblem(glyph, color = if (plain) look.live else tint) },
             onClick = press,
         )
         return
@@ -76,25 +76,25 @@ internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, h
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (pressed) HN.ink.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (pressed) Hue.text.copy(alpha = 0.06f) else Color.Transparent)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = press)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatIcon(glyph, color = if (plain) HN.accentDim else color)
+        ChatEmblem(glyph, color = if (plain) Hue.highlightDim else color)
         Spacer(Modifier.width(14.dp))
-        HText(label, Modifier.weight(1f), style = Type.body, color = color, maxLines = 1)
+        Prose(label, Modifier.weight(1f), style = Lettering.main, color = color, maxLines = 1)
         if (hint != null) {
             Spacer(Modifier.width(8.dp))
-            HText(hint, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+            Prose(hint, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
         }
     }
 }
 
-enum class ChatGlyph { Copy, Quote, Stop, Rewind, Bookmark, Select, Edit, Remove, NewSession, Restart, Servers }
+enum class ChatMark { Duplicate, Cite, Halt, Backtrack, Flag, Pick, Amend, Delete, NewChat, Restart, Servers }
 
 @Composable
-internal fun ChatIcon(glyph: ChatGlyph, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = HN.ink, stroke: Dp = 1.5.dp) {
+internal fun ChatEmblem(glyph: ChatMark, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = Hue.text, stroke: Dp = 1.5.dp) {
     Canvas(modifier.size(size)) {
         val pen = Stroke(width = stroke.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         GlyphPen(this, color, pen).draw(glyph)
@@ -124,51 +124,51 @@ private class GlyphPen(val d: DrawScope, val color: Color, val pen: Stroke) {
     fun arc(start: Float, sweep: Float) =
         d.drawArc(color, start, sweep, useCenter = false, topLeft = p(0.18f, 0.18f), size = Size(0.64f * w, 0.64f * h), style = pen)
 
-    fun draw(glyph: ChatGlyph) {
+    fun draw(glyph: ChatMark) {
         when (glyph) {
-            ChatGlyph.Copy -> {
+            ChatMark.Duplicate -> {
                 box(0.32f, 0.30f, 0.48f, 0.54f)
                 path(0.22f, 0.70f, 0.18f, 0.70f, 0.18f, 0.16f, 0.64f, 0.16f, 0.64f, 0.22f)
             }
-            ChatGlyph.Quote -> {
+            ChatMark.Cite -> {
                 line(0.22f, 0.22f, 0.22f, 0.78f)
                 line(0.40f, 0.34f, 0.82f, 0.34f)
                 line(0.40f, 0.50f, 0.82f, 0.50f)
                 line(0.40f, 0.66f, 0.66f, 0.66f)
             }
-            ChatGlyph.Stop -> box(0.28f, 0.28f, 0.44f, 0.44f)
-            ChatGlyph.Rewind -> {
+            ChatMark.Halt -> box(0.28f, 0.28f, 0.44f, 0.44f)
+            ChatMark.Backtrack -> {
                 arc(200f, 280f)
                 path(0.14f, 0.22f, 0.21f, 0.40f, 0.39f, 0.34f)
                 line(0.50f, 0.36f, 0.50f, 0.52f)
                 line(0.50f, 0.52f, 0.62f, 0.60f)
             }
-            ChatGlyph.Bookmark -> path(0.28f, 0.16f, 0.72f, 0.16f, 0.72f, 0.84f, 0.50f, 0.66f, 0.28f, 0.84f, closed = true)
-            ChatGlyph.Edit -> {
+            ChatMark.Flag -> path(0.28f, 0.16f, 0.72f, 0.16f, 0.72f, 0.84f, 0.50f, 0.66f, 0.28f, 0.84f, closed = true)
+            ChatMark.Amend -> {
                 path(0.20f, 0.80f, 0.26f, 0.60f, 0.66f, 0.20f, 0.80f, 0.34f, 0.40f, 0.74f, closed = true)
                 line(0.58f, 0.28f, 0.72f, 0.42f)
             }
-            ChatGlyph.Remove -> {
+            ChatMark.Delete -> {
                 line(0.20f, 0.30f, 0.80f, 0.30f)
                 line(0.40f, 0.30f, 0.42f, 0.20f)
                 line(0.60f, 0.30f, 0.58f, 0.20f)
                 line(0.42f, 0.20f, 0.58f, 0.20f)
                 path(0.28f, 0.30f, 0.32f, 0.82f, 0.68f, 0.82f, 0.72f, 0.30f)
             }
-            ChatGlyph.NewSession -> {
+            ChatMark.NewChat -> {
                 line(0.50f, 0.22f, 0.50f, 0.78f)
                 line(0.22f, 0.50f, 0.78f, 0.50f)
             }
-            ChatGlyph.Select -> {
+            ChatMark.Pick -> {
                 line(0.50f, 0.18f, 0.50f, 0.82f)
                 line(0.36f, 0.18f, 0.64f, 0.18f)
                 line(0.36f, 0.82f, 0.64f, 0.82f)
             }
-            ChatGlyph.Restart -> {
+            ChatMark.Restart -> {
                 arc(-60f, 300f)
                 path(0.27f, 0.38f, 0.34f, 0.22f, 0.17f, 0.21f)
             }
-            ChatGlyph.Servers -> {
+            ChatMark.Servers -> {
                 box(0.18f, 0.20f, 0.64f, 0.24f)
                 box(0.18f, 0.56f, 0.64f, 0.24f)
                 line(0.32f, 0.32f, 0.34f, 0.32f)
