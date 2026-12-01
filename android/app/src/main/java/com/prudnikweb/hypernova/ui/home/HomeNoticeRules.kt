@@ -9,8 +9,8 @@ import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.data.Chat
 
-internal const val ACCOUNT_CARD = "account"
-internal const val REMOVED_CARD = "provider:removed"
+internal const val IDENTITY_CARD = "account"
+internal const val DROPPED_CARD = "provider:removed"
 
 /**
  * A state text built from parts: each part is written with its length first (and null as a lone mark), so two different
@@ -20,25 +20,25 @@ private fun stateText(vararg parts: Any?): String = parts.joinToString("") { par
     if (part == null) "~" else part.toString().let { "${it.length}:$it" }
 }
 
-internal fun offlineAttention(link: Reach): String = stateText(link.issue?.name, link.fellBackTo?.name)
+internal fun unreachableCallout(link: Reach): String = stateText(link.issue?.name, link.fellBackTo?.name)
 
-internal fun accountAttention(a: Identity, now: Long): String {
+internal fun identityCallout(a: Identity, now: Long): String {
     val limit = a.capNow(now)
     return stateText(a.condition, a.cause, limit?.bucket, limit?.refillTime)
 }
 
-internal fun accountCardShown(a: Identity, now: Long): Boolean = when (a.condition) {
+internal fun identityCardShown(a: Identity, now: Long): Boolean = when (a.condition) {
     Identity.FINE -> false
     Identity.CAPPED -> a.capNow(now) != null
     Identity.UNCLEAR -> !a.content.isNullOrBlank()
     else -> true
 }
 
-internal fun providerAttention(st: BackendStatus): String = stateText(st.condition, st.spendCap)
+internal fun backendCallout(st: BackendStatus): String = stateText(st.condition, st.spendCap)
 
-internal class Struggling(val provider: BackendInfo, val sessions: Int)
+internal class Struggling(val backend: BackendInfo, val chats: Int)
 
-internal fun troubledProviders(providers: List<BackendInfo>, sessions: List<Chat>): List<Struggling> =
+internal fun troubledBackends(providers: List<BackendInfo>, sessions: List<Chat>): List<Struggling> =
     providers.mapNotNull { p ->
         val st = p.standing ?: return@mapNotNull null
         if (p.shipped) return@mapNotNull null
@@ -46,7 +46,7 @@ internal fun troubledProviders(providers: List<BackendInfo>, sessions: List<Chat
         if (BackendText.yourMove(st) || count > 0) Struggling(p, count) else null
     }
 
-internal fun removedProviderSessions(providers: List<BackendInfo>, sessions: List<Chat>): List<Chat> {
+internal fun removedBackendChats(providers: List<BackendInfo>, sessions: List<Chat>): List<Chat> {
     if (providers.isEmpty()) return emptyList()
     val known = providers.mapTo(HashSet()) { it.ref }
     return sessions.filter { s ->
