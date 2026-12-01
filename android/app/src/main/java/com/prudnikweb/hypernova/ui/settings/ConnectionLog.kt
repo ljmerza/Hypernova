@@ -42,23 +42,23 @@ import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.DialText
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.EmptyState
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Hairline
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.ThinRule
 import com.prudnikweb.hypernova.ui.onboarding.HomeNetIcon
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.data.LaneReport
 import com.prudnikweb.hypernova.data.LaneTry
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.components.Stamp
-import com.prudnikweb.hypernova.ui.components.StatusChip
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.Imprint
+import com.prudnikweb.hypernova.ui.components.ConditionChip
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
@@ -109,11 +109,11 @@ private val DialResult.wordRes: Int?
 
 private val DialResult.tone: Color
     get() = when (this) {
-        DialResult.Fine -> HN.accent
-        DialResult.Shut -> HN.amber
-        DialResult.Passed, DialResult.Note -> HN.inkDim
+        DialResult.Fine -> Hue.highlight
+        DialResult.Shut -> Hue.caution
+        DialResult.Passed, DialResult.Note -> Hue.textDim
         DialResult.Rejected, DialResult.TooSlow, DialResult.NoRoute, DialResult.NoDns, DialResult.AnchorWrong,
-        DialResult.AnchorStale, DialResult.BadTls, DialResult.BadHttp, DialResult.Broke -> HN.danger
+        DialResult.AnchorStale, DialResult.BadTls, DialResult.BadHttp, DialResult.Broke -> Hue.alarm
     }
 
 /** The answer's word in composition, or null when it has none. */
@@ -171,7 +171,7 @@ private fun copyConnLog(context: Context) {
 // ─── The screen ─────────────────────────────────────────────────────────────
 
 @Composable
-fun ConnectionLogScreen(onBack: () -> Unit) {
+fun DialLogScreen(onBack: () -> Unit) {
     val version = DialLog.layoutNo
     val entries = remember(version) { DialLog.entries() }
     val rounds = remember(entries) { connRoundsOf(entries) }
@@ -182,11 +182,11 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
         }
     }
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val copiedWords = stringResource(R.string.connlog_copied)
 
     KitScreen {
-        ScreenScaffold(
+        ScreenFrame(
             sourceKey = "connlog",
             title = stringResource(R.string.connlog_title),
             onBack = onBack,
@@ -223,7 +223,7 @@ private fun ConnRoundBox(lines: List<DialEntry>, clock: Long) {
     // A traversal group: a screen reader goes through one round before the next. It says nothing itself.
     Card(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
         lines.forEachIndexed { i, e ->
-            if (i > 0) Hairline(Modifier.fillMaxWidth(), color = HN.lineSoft)
+            if (i > 0) ThinRule(Modifier.fillMaxWidth(), color = Hue.ruleSoft)
             ConnLineRow(e, clock)
         }
     }
@@ -248,27 +248,27 @@ private fun ConnLineRow(e: DialEntry, clock: Long) {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        HText(age, Modifier.widthIn(min = 28.dp).padding(top = 2.dp), style = Type.monoSmall, color = HN.inkDim)
+        Prose(age, Modifier.widthIn(min = 28.dp).padding(top = 2.dp), style = Lettering.codeSmall, color = Hue.textDim)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                HText(kindWord, style = Type.label, color = HN.inkDim)
-                e.lane?.let { route -> RouteTag(route) }
-                if (answerWord != null) StatusChip(answerWord, e.outcome.tone)
+                Prose(kindWord, style = Lettering.caption, color = Hue.textDim)
+                e.lane?.let { route -> LaneTag(route) }
+                if (answerWord != null) ConditionChip(answerWord, e.outcome.tone)
             }
             e.content?.let { text ->
-                HText(text, style = Type.small, color = if (e.category == DialKind.Lane) HN.ink else HN.inkMuted)
+                Prose(text, style = Lettering.fine, color = if (e.category == DialKind.Lane) Hue.text else Hue.textMuted)
             }
             if (e.aim != null || e.elapsed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     e.aim?.let { target ->
-                        HText(target, Modifier.weight(1f, fill = false), style = Type.monoSmall, color = HN.inkDim)
+                        Prose(target, Modifier.weight(1f, fill = false), style = Lettering.codeSmall, color = Hue.textDim)
                     }
                     if (e.aim != null && e.elapsed != null) Spacer(Modifier.width(8.dp))
-                    e.elapsed?.let { ms -> Stamp(Glyph.Timer, connDurationWords(ms)) }
+                    e.elapsed?.let { ms -> Imprint(Mark.Hourglass, connDurationWords(ms)) }
                 }
             }
         }
@@ -278,25 +278,25 @@ private fun ConnLineRow(e: DialEntry, clock: Long) {
 // ─── Reused pieces ──────────────────────────────────────────────────────────
 
 @Composable
-fun RouteTag(route: LaneKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = HN.inkDim) {
-    val edge = if (route == LaneKind.Near) HN.accent else kitLook().line
+fun LaneTag(route: LaneKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = Hue.textDim) {
+    val edge = if (route == LaneKind.Near) Hue.highlight else kitLook().line
     Row(
         modifier.border(1.dp, edge, RectangleShape).padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         when (route) {
-            LaneKind.Near -> HomeNetIcon(HN.accent)
-            LaneKind.Far -> Icon(Glyph.Globe, color = HN.inkDim)
+            LaneKind.Near -> HomeNetIcon(Hue.highlight)
+            LaneKind.Far -> Emblem(Mark.World, color = Hue.textDim)
         }
-        HText(stringResource(route.wordRes), Modifier.weight(1f, fill = false), style = Type.label, color = HN.inkMuted)
-        if (trail != null) HText(trail, Modifier.weight(1f, fill = false), style = Type.label, color = trailColor)
+        Prose(stringResource(route.wordRes), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.textMuted)
+        if (trail != null) Prose(trail, Modifier.weight(1f, fill = false), style = Lettering.caption, color = trailColor)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RouteTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Modifier) {
+fun LaneTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Modifier) {
     val shown: List<LaneTry> = listOfNotNull(
         report.forLane(LaneKind.Near),
         if (showBase) report.forLane(LaneKind.Far) else null,
@@ -313,6 +313,6 @@ fun RouteTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Mo
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        for ((t, _, answer) in tags) RouteTag(t.lane, trail = answer, trailColor = t.outcome.tone)
+        for ((t, _, answer) in tags) LaneTag(t.lane, trail = answer, trailColor = t.outcome.tone)
     }
 }
