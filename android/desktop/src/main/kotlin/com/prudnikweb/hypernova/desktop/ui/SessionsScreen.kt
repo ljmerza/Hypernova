@@ -618,7 +618,7 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
     )
 }
 
-/** The state chip, by the phone's rules (HomeScreen's PhaseChip). */
+/** The state chip, by the phone's rules (StartScreen's StageChip). */
 @Composable
 internal fun StateChip(s: Chat, block: HoldUp?) {
     if (block != null) {

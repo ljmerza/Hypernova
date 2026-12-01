@@ -305,7 +305,7 @@ sealed interface CardOffer {
     /** A tool whose command can't be read whole here: masked and on one line ([detail]), Deny only. */
     data class NotWhole(override val id: String, val tool: String, val detail: String, val terminal: TerminalAsk? = null) : CardOffer
 
-    /** A question or a plan: nothing to press here, and the chat under the card has it to answer (ApprovalBlock, as on the phone). */
+    /** A question or a plan: nothing to press here, and the chat under the card has it to answer (PermitBlock, as on the phone). */
     data class InChat(override val id: String, val plan: Boolean) : CardOffer
 
     companion object {

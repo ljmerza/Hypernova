@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.ui.theme.MotionChoices
 private val ChosenTextColours = TextSelectionColors(handleColor = Hue.highlight, backgroundColor = Hue.highlight.copy(alpha = 0.28f))
 
 /**
- * What the phone's HypernovaTheme is to it: the motion the marks may use and the clock they read. There's no system-wide Reduce Motion a JVM
+ * What the phone's PhoneTheme is to it: the motion the marks may use and the clock they read. There's no system-wide Reduce Motion a JVM
  * can read: a test or a later setting says it in [reduced]. Still while the window hasn't the focus.
  */
 @Composable

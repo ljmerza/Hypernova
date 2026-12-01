@@ -55,7 +55,7 @@ internal val WholeWindow = object : PopupPositionProvider {
 }
 
 /**
- * A card over a dimmed window, as the phone's GlassDialog: a click outside or Escape puts it away. It has the keys and
+ * A card over a dimmed window, as the phone's FrostedDialog: a click outside or Escape puts it away. It has the keys and
  * the pointer while it's up, so nothing behind it can be pressed.
  */
 @Composable
@@ -89,7 +89,7 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
     }
 }
 
-/** Asks first: the phone's ConfirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
+/** Asks first: the phone's AffirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
 @Composable
 internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, cancel: String? = Ui.cancel.text()) {
     val focus = remember { FocusRequester() }
@@ -112,7 +112,7 @@ internal fun ConfirmModal(title: String, body: String, confirm: String, onConfir
 
 /**
  * A floating card's window ([UiOverlays]): over the whole window, dimmed, as [Modal]. Outside the card or Escape puts it away, and it has the keys and the pointer while
- * it's up. The card is the phone's own (GlassDialog, GlassSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
+ * it's up. The card is the phone's own (FrostedDialog, FrostedSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
  */
 internal object DeskOverlays : UiOverlays {
     @Composable
