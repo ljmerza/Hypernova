@@ -22,7 +22,7 @@ fun screenPadding(top: Dp = 0.dp, bottom: Dp = 0.dp): PaddingValues =
     PaddingValues(start = Spacing.side, top = top, end = Spacing.side, bottom = bottom)
 
 /**
- * On the side margin at both sides: a card's outer edge, a section's label row (a [Seam] over its cards), a
+ * On the side margin at both sides: a card's outer edge, a section's label row (a [Ribbon] over its cards), a
  * line of words, anything in a list or a column whose other items run to the screen's edges.
  */
 fun Modifier.screenSides(): Modifier = padding(horizontal = Spacing.side)
@@ -30,13 +30,13 @@ fun Modifier.screenSides(): Modifier = padding(horizontal = Spacing.side)
 /** The same at one side only: something on the margin at its start whose end is kept by what's beside it. */
 fun Modifier.screenStart(): Modifier = padding(start = Spacing.side)
 
-/** How far a round button's drawn circle sits inside its touch target ([GlyphButton]: 40dp in 48dp). */
+/** How far a round button's drawn circle sits inside its touch target ([MarkButton]: 40dp in 48dp). */
 val TargetInset: Dp = 4.dp
 
 /**
  * A top bar's row (a screen's Back, title and buttons; Home's logo and buttons). What's drawn at its ends
  * starts and ends on the margin: [startInset] and [endInset] are how far its first and last parts are drawn
- * inside their touch targets ([TargetInset] for a [GlyphButton], 0 for a pill, a chip or the logo), so the
+ * inside their touch targets ([TargetInset] for a [MarkButton], 0 for a pill, a chip or the logo), so the
  * target reaches into the margin and the drawing doesn't.
  */
 fun Modifier.barSides(startInset: Dp = 0.dp, endInset: Dp = 0.dp): Modifier =

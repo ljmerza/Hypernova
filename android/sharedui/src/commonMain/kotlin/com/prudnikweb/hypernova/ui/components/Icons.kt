@@ -17,123 +17,123 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The app's small line glyphs. Each is drawn by [Icon]; a permission mode's is picked by [modeGlyph]. */
-enum class Glyph {
+/** The app's small line glyphs. Each is drawn by [Emblem]; a permission mode's is picked by [modeMark]. */
+enum class Mark {
     /** Done, chosen: a check mark. */
-    Check,
+    Tick,
 
     /** Close, remove: a cross. */
-    Cross,
+    Close,
 
     /** Back: an arrow pointing left. */
-    Back,
+    Return,
 
     /** Send: an arrow pointing up. */
-    Send,
+    Deliver,
 
     /** Interrupt: a stop square in a ring. */
-    Esc,
+    Exit,
 
     /** Add: a plus. */
-    Plus,
+    Add,
 
     /** Goes on, opens: a chevron pointing right. */
-    Chevron,
+    Caret,
 
     /** A folder. */
-    Folder,
+    Directory,
 
     /** A file: a page with its corner folded. */
-    File,
+    Document,
 
     /** Over the internet: a globe. */
-    Globe,
+    World,
 
     /** Up: a taller arrow pointing up. */
-    Up,
+    Rise,
 
     /** Run: a play triangle. */
-    Play,
+    Run,
 
     /** Again: a circling arrow. */
-    Reload,
+    Refresh,
 
     /** A terminal: a window with ">_". */
-    Terminal,
+    Tty,
 
     /** A computer: a laptop. */
-    Laptop,
+    Notebook,
 
     /** A keyboard. */
-    Keyboard,
+    Typing,
 
     /** Attach: a paperclip. */
-    Clip,
+    Paperclip,
 
     /** A picture. */
-    Image,
+    Picture,
 
     /** A camera. */
-    Camera,
+    Photo,
 
     /** Voice: a microphone on its stand. */
-    Mic,
+    Voice,
 
     /** A session's age, when or how long ago: a clock. */
-    Clock,
+    Watch,
 
     /** A session's cost: a banknote. */
-    Note,
+    Memo,
 
     /** A session's tokens: a hexagon, point up. */
-    Token,
+    Coin,
 
     /** How long something ran or took: a stopwatch. */
-    Timer,
+    Hourglass,
 
     /** Tool calls: a wrench. */
-    Tool,
+    Wrench,
 
     /** On mains power: a plug. */
-    Plug,
+    Connector,
 
     /** On the computer's own network: Wi-Fi's fan. */
-    Lan,
+    Localnet,
 
     /** The "ask first" permission mode: a shield. */
-    Shield,
+    Guard,
 
     /** The "auto" permission mode: a shield with a check. */
-    ShieldCheck,
+    GuardTick,
 
     /** The "bypass" permission mode: a shield struck out. */
-    ShieldOff,
+    GuardOff,
 
     /** The "allowed only" permission mode: a shield with a bar. */
-    ShieldBar,
+    GuardBar,
 
     /** The "accepting edits" permission mode: a pencil. */
-    Pencil,
+    Pen,
 
     /** The "plan" permission mode: a list. */
-    Plan,
+    Blueprint,
 
     /** Finding in a list: a lens on a handle. */
-    Search,
+    Magnifier,
 
     /** A key (a provider's key was refused). */
-    Key,
+    Secret,
 
     /** The computer can't be reached: a chain's two links, apart. */
-    Unlink,
+    Detach,
 
     /** Someone's account: a person. */
-    Person,
+    Figure,
 
     /** Narrowing a list: three lines, each shorter. */
     Filter,
@@ -150,21 +150,21 @@ enum class Glyph {
  * so a caller's rotation, padding or offset applies to the whole square). It adds no semantics, background or clipping.
  */
 @Composable
-fun Icon(glyph: Glyph, modifier: Modifier = Modifier, size: Dp = 14.dp, color: Color = HN.ink, stroke: Dp = 1.5.dp) {
+fun Emblem(glyph: Mark, modifier: Modifier = Modifier, size: Dp = 14.dp, color: Color = Hue.text, stroke: Dp = 1.5.dp) {
     Canvas(modifier.size(size)) {
         val ink = GlyphInk(this, color, stroke.toPx())
         for (step in glyphSteps(glyph)) ink.draw(step)
     }
 }
 
-/** A permission mode's glyph, by the mode's id; [Glyph.Shield] for "default", "read-only" and anything unknown. */
-fun modeGlyph(mode: String): Glyph = when (mode) {
-    "acceptEdits", "workspace-write" -> Glyph.Pencil
-    "plan" -> Glyph.Plan
-    "auto" -> Glyph.ShieldCheck
-    "bypassPermissions" -> Glyph.ShieldOff
-    "dontAsk" -> Glyph.ShieldBar
-    else -> Glyph.Shield
+/** A permission mode's glyph, by the mode's id; [Mark.Guard] for "default", "read-only" and anything unknown. */
+fun modeMark(mode: String): Mark = when (mode) {
+    "acceptEdits", "workspace-write" -> Mark.Pen
+    "plan" -> Mark.Blueprint
+    "auto" -> Mark.GuardTick
+    "bypassPermissions" -> Mark.GuardOff
+    "dontAsk" -> Mark.GuardBar
+    else -> Mark.Guard
 }
 
 // ---- A glyph as data: a list of steps, each one draw call (or a turned group of them). ----
@@ -315,89 +315,89 @@ private val planList: List<GlyphStep> = buildList {
 
 // ---- Every glyph's steps, in drawing order. ----
 
-private val glyphTable: Map<Glyph, List<GlyphStep>> = mapOf(
-    Glyph.Check to listOf(polyOpen(0.18f, 0.54f, 0.42f, 0.76f, 0.84f, 0.28f)),
-    Glyph.Cross to listOf(seg(0.24f, 0.24f, 0.76f, 0.76f), seg(0.76f, 0.24f, 0.24f, 0.76f)),
-    Glyph.Back to listOf(seg(0.16f, 0.50f, 0.84f, 0.50f), polyOpen(0.44f, 0.20f, 0.16f, 0.50f, 0.44f, 0.80f)),
-    Glyph.Send to listOf(seg(0.50f, 0.84f, 0.50f, 0.16f), polyOpen(0.20f, 0.44f, 0.50f, 0.16f, 0.80f, 0.44f)),
-    Glyph.Esc to listOf(ring(0.50f, 0.50f, 0.38f), GlyphStep.Block(0.38f, 0.38f, 0.24f, 0.24f)),
-    Glyph.Plus to listOf(seg(0.50f, 0.20f, 0.50f, 0.80f), seg(0.20f, 0.50f, 0.80f, 0.50f)),
-    Glyph.Chevron to listOf(polyOpen(0.36f, 0.22f, 0.66f, 0.50f, 0.36f, 0.78f)),
-    Glyph.Folder to listOf(polyClosed(0.12f, 0.26f, 0.40f, 0.26f, 0.50f, 0.36f, 0.88f, 0.36f, 0.88f, 0.78f, 0.12f, 0.78f)),
-    Glyph.File to listOf(
+private val glyphTable: Map<Mark, List<GlyphStep>> = mapOf(
+    Mark.Tick to listOf(polyOpen(0.18f, 0.54f, 0.42f, 0.76f, 0.84f, 0.28f)),
+    Mark.Close to listOf(seg(0.24f, 0.24f, 0.76f, 0.76f), seg(0.76f, 0.24f, 0.24f, 0.76f)),
+    Mark.Return to listOf(seg(0.16f, 0.50f, 0.84f, 0.50f), polyOpen(0.44f, 0.20f, 0.16f, 0.50f, 0.44f, 0.80f)),
+    Mark.Deliver to listOf(seg(0.50f, 0.84f, 0.50f, 0.16f), polyOpen(0.20f, 0.44f, 0.50f, 0.16f, 0.80f, 0.44f)),
+    Mark.Exit to listOf(ring(0.50f, 0.50f, 0.38f), GlyphStep.Block(0.38f, 0.38f, 0.24f, 0.24f)),
+    Mark.Add to listOf(seg(0.50f, 0.20f, 0.50f, 0.80f), seg(0.20f, 0.50f, 0.80f, 0.50f)),
+    Mark.Caret to listOf(polyOpen(0.36f, 0.22f, 0.66f, 0.50f, 0.36f, 0.78f)),
+    Mark.Directory to listOf(polyClosed(0.12f, 0.26f, 0.40f, 0.26f, 0.50f, 0.36f, 0.88f, 0.36f, 0.88f, 0.78f, 0.12f, 0.78f)),
+    Mark.Document to listOf(
         polyClosed(0.24f, 0.12f, 0.58f, 0.12f, 0.78f, 0.32f, 0.78f, 0.88f, 0.24f, 0.88f),
         polyOpen(0.58f, 0.12f, 0.58f, 0.32f, 0.78f, 0.32f),
     ),
-    Glyph.Globe to listOf(
+    Mark.World to listOf(
         ring(0.50f, 0.50f, 0.38f),
         GlyphStep.Ellipse(0.34f, 0.12f, 0.32f, 0.76f),
         seg(0.12f, 0.50f, 0.88f, 0.50f),
     ),
-    Glyph.Up to listOf(seg(0.50f, 0.84f, 0.50f, 0.20f), polyOpen(0.24f, 0.44f, 0.50f, 0.18f, 0.76f, 0.44f)),
-    Glyph.Play to listOf(polyClosed(0.30f, 0.20f, 0.80f, 0.50f, 0.30f, 0.80f)),
-    Glyph.Reload to listOf(bow(0.18f, 0.18f, 0.64f, 0.64f, -60f, 300f), polyOpen(0.62f, 0.12f, 0.70f, 0.25f, 0.56f, 0.31f)),
-    Glyph.Terminal to listOf(
+    Mark.Rise to listOf(seg(0.50f, 0.84f, 0.50f, 0.20f), polyOpen(0.24f, 0.44f, 0.50f, 0.18f, 0.76f, 0.44f)),
+    Mark.Run to listOf(polyClosed(0.30f, 0.20f, 0.80f, 0.50f, 0.30f, 0.80f)),
+    Mark.Refresh to listOf(bow(0.18f, 0.18f, 0.64f, 0.64f, -60f, 300f), polyOpen(0.62f, 0.12f, 0.70f, 0.25f, 0.56f, 0.31f)),
+    Mark.Tty to listOf(
         roundBox(0.10f, 0.18f, 0.80f, 0.64f, 0.10f),
         polyOpen(0.26f, 0.38f, 0.40f, 0.50f, 0.26f, 0.62f),
         seg(0.48f, 0.64f, 0.70f, 0.64f),
     ),
-    Glyph.Laptop to listOf(roundBox(0.20f, 0.22f, 0.60f, 0.42f, 0.06f), seg(0.08f, 0.78f, 0.92f, 0.78f)),
-    Glyph.Keyboard to listOf(
+    Mark.Notebook to listOf(roundBox(0.20f, 0.22f, 0.60f, 0.42f, 0.06f), seg(0.08f, 0.78f, 0.92f, 0.78f)),
+    Mark.Typing to listOf(
         roundBox(0.10f, 0.26f, 0.80f, 0.50f, 0.08f),
         spot(0.28f, 0.42f, 0.55f), spot(0.44f, 0.42f, 0.55f), spot(0.60f, 0.42f, 0.55f), spot(0.74f, 0.42f, 0.55f),
         seg(0.32f, 0.60f, 0.68f, 0.60f),
     ),
-    Glyph.Clip to listOf(GlyphStep.Turn(42f, 0.47f, 0.50f, listOf(clipPath))),
-    Glyph.Image to listOf(
+    Mark.Paperclip to listOf(GlyphStep.Turn(42f, 0.47f, 0.50f, listOf(clipPath))),
+    Mark.Picture to listOf(
         roundBox(0.12f, 0.20f, 0.76f, 0.60f, 0.08f),
         ring(0.35f, 0.40f, 0.06f),
         polyOpen(0.14f, 0.72f, 0.40f, 0.52f, 0.56f, 0.64f, 0.68f, 0.55f, 0.86f, 0.70f),
     ),
-    Glyph.Camera to listOf(
+    Mark.Photo to listOf(
         polyClosed(0.10f, 0.34f, 0.34f, 0.34f, 0.41f, 0.22f, 0.59f, 0.22f, 0.66f, 0.34f, 0.90f, 0.34f, 0.90f, 0.80f, 0.10f, 0.80f),
         ring(0.50f, 0.56f, 0.14f),
     ),
-    Glyph.Mic to listOf(
+    Mark.Voice to listOf(
         roundBox(0.36f, 0.08f, 0.28f, 0.50f, 0.14f),
         bow(0.21f, 0.30f, 0.58f, 0.46f, 0f, 180f),
         seg(0.50f, 0.76f, 0.50f, 0.90f),
         seg(0.34f, 0.90f, 0.66f, 0.90f),
     ),
-    Glyph.Clock to listOf(ring(0.50f, 0.50f, 0.38f), seg(0.50f, 0.50f, 0.50f, 0.27f), seg(0.50f, 0.50f, 0.66f, 0.58f)),
-    Glyph.Note to listOf(roundBox(0.10f, 0.26f, 0.80f, 0.48f, 0.08f), ring(0.50f, 0.50f, 0.11f)),
-    Glyph.Token to listOf(hexagon),
-    Glyph.Timer to listOf(
+    Mark.Watch to listOf(ring(0.50f, 0.50f, 0.38f), seg(0.50f, 0.50f, 0.50f, 0.27f), seg(0.50f, 0.50f, 0.66f, 0.58f)),
+    Mark.Memo to listOf(roundBox(0.10f, 0.26f, 0.80f, 0.48f, 0.08f), ring(0.50f, 0.50f, 0.11f)),
+    Mark.Coin to listOf(hexagon),
+    Mark.Hourglass to listOf(
         ring(0.50f, 0.56f, 0.34f),
         seg(0.50f, 0.22f, 0.50f, 0.10f),
         seg(0.40f, 0.10f, 0.60f, 0.10f),
         seg(0.79f, 0.27f, 0.86f, 0.20f),
         seg(0.50f, 0.56f, 0.62f, 0.42f),
     ),
-    Glyph.Tool to listOf(bow(0.46f, 0.14f, 0.40f, 0.40f, -15f, 300f), seg(0.52f, 0.48f, 0.18f, 0.82f)),
-    Glyph.Plug to listOf(
+    Mark.Wrench to listOf(bow(0.46f, 0.14f, 0.40f, 0.40f, -15f, 300f), seg(0.52f, 0.48f, 0.18f, 0.82f)),
+    Mark.Connector to listOf(
         roundBox(0.30f, 0.36f, 0.40f, 0.26f, 0.06f),
         seg(0.42f, 0.36f, 0.42f, 0.14f),
         seg(0.58f, 0.36f, 0.58f, 0.14f),
         plugCord,
     ),
-    Glyph.Lan to lanFan,
-    Glyph.Shield to listOf(shieldOutline),
-    Glyph.ShieldCheck to listOf(shieldOutline, polyOpen(0.34f, 0.50f, 0.46f, 0.62f, 0.67f, 0.38f)),
-    Glyph.ShieldOff to listOf(shieldOutline, seg(0.10f, 0.90f, 0.90f, 0.10f)),
-    Glyph.ShieldBar to listOf(shieldOutline, seg(0.35f, 0.50f, 0.65f, 0.50f)),
-    Glyph.Pencil to listOf(
+    Mark.Localnet to lanFan,
+    Mark.Guard to listOf(shieldOutline),
+    Mark.GuardTick to listOf(shieldOutline, polyOpen(0.34f, 0.50f, 0.46f, 0.62f, 0.67f, 0.38f)),
+    Mark.GuardOff to listOf(shieldOutline, seg(0.10f, 0.90f, 0.90f, 0.10f)),
+    Mark.GuardBar to listOf(shieldOutline, seg(0.35f, 0.50f, 0.65f, 0.50f)),
+    Mark.Pen to listOf(
         polyClosed(0.16f, 0.84f, 0.22f, 0.62f, 0.66f, 0.18f, 0.82f, 0.34f, 0.38f, 0.78f),
         seg(0.56f, 0.28f, 0.72f, 0.44f),
     ),
-    Glyph.Plan to planList,
-    Glyph.Search to listOf(ring(0.43f, 0.43f, 0.27f), seg(0.63f, 0.63f, 0.84f, 0.84f)),
-    Glyph.Key to listOf(
+    Mark.Blueprint to planList,
+    Mark.Magnifier to listOf(ring(0.43f, 0.43f, 0.27f), seg(0.63f, 0.63f, 0.84f, 0.84f)),
+    Mark.Secret to listOf(
         ring(0.30f, 0.50f, 0.18f),
         seg(0.48f, 0.50f, 0.88f, 0.50f),
         seg(0.74f, 0.50f, 0.74f, 0.66f),
         seg(0.86f, 0.50f, 0.86f, 0.62f),
     ),
-    Glyph.Unlink to listOf(
+    Mark.Detach to listOf(
         GlyphStep.Turn(
             -45f, 0.50f, 0.50f,
             listOf(roundBox(0.06f, 0.36f, 0.34f, 0.28f, 0.14f), roundBox(0.60f, 0.36f, 0.34f, 0.28f, 0.14f)),
@@ -405,19 +405,19 @@ private val glyphTable: Map<Glyph, List<GlyphStep>> = mapOf(
         seg(0.50f, 0.14f, 0.50f, 0.26f),
         seg(0.50f, 0.74f, 0.50f, 0.86f),
     ),
-    Glyph.Person to listOf(ring(0.50f, 0.34f, 0.17f), bow(0.20f, 0.62f, 0.60f, 0.50f, 180f, 180f)),
-    Glyph.Filter to listOf(
+    Mark.Figure to listOf(ring(0.50f, 0.34f, 0.17f), bow(0.20f, 0.62f, 0.60f, 0.50f, 180f, 180f)),
+    Mark.Filter to listOf(
         seg(0.16f, 0.30f, 0.84f, 0.30f),
         seg(0.30f, 0.50f, 0.70f, 0.50f),
         seg(0.43f, 0.70f, 0.57f, 0.70f),
     ),
-    Glyph.Sort to listOf(
+    Mark.Sort to listOf(
         seg(0.34f, 0.18f, 0.34f, 0.82f),
         polyOpen(0.18f, 0.64f, 0.34f, 0.82f, 0.50f, 0.64f),
         seg(0.66f, 0.82f, 0.66f, 0.18f),
         polyOpen(0.50f, 0.36f, 0.66f, 0.18f, 0.82f, 0.36f),
     ),
-    Glyph.Usage to listOf(bow(0.10f, 0.24f, 0.80f, 0.80f, 180f, 180f), seg(0.50f, 0.64f, 0.70f, 0.36f)),
+    Mark.Usage to listOf(bow(0.10f, 0.24f, 0.80f, 0.80f, 180f, 180f), seg(0.50f, 0.64f, 0.70f, 0.36f)),
 )
 
-private fun glyphSteps(glyph: Glyph): List<GlyphStep> = glyphTable.getValue(glyph)
+private fun glyphSteps(glyph: Mark): List<GlyphStep> = glyphTable.getValue(glyph)

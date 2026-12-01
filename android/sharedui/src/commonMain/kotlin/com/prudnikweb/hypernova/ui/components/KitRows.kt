@@ -47,7 +47,7 @@ fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
-    glyph: Glyph? = null,
+    glyph: Mark? = null,
     value: String? = null,
     tone: Color? = null,
     onClick: (() -> Unit)? = null,
@@ -64,14 +64,14 @@ fun ListRow(
     val haptics = rememberHaptics()
     ConsoleRow(
         title, look, modifier, detail = detail, tone = tone ?: look.ink,
-        lead = lead ?: glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint) } },
+        lead = lead ?: glyph?.let { g -> { tint -> Emblem(g, size = 16.dp, color = tint) } },
         end = value,
         trail = if (chevron || trailing != null) {
             { tint ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     trailing?.invoke()
                     if (trailing != null && chevron) Spacer(Modifier.width(8.dp))
-                    if (chevron) Icon(Glyph.Chevron, size = 12.dp, color = tint)
+                    if (chevron) Emblem(Mark.Caret, size = 12.dp, color = tint)
                 }
             }
         } else null,
@@ -140,13 +140,13 @@ fun RadioRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
-    glyph: Glyph? = null,
+    glyph: Mark? = null,
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
 ) {
     ConsoleRow(
         title, kitLook(), modifier, detail = detail, enabled = enabled, onClick = onClick, chosen = chosen,
-        lead = glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint) } },
+        lead = glyph?.let { g -> { tint -> Emblem(g, size = 16.dp, color = tint) } },
         interactionSource = interactionSource,
     )
 }
@@ -159,7 +159,7 @@ fun RadioRow(
  * tap does nothing.
  */
 @Composable
-fun PickRow(
+fun SelectRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     chosen: Boolean = false,

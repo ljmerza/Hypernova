@@ -37,8 +37,8 @@ import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 fun kitLook(): ConsoleLook = LocalConsole.current ?: atlasConsoleLook()
 
 /**
- * A screen in the kit's look: the kit's pieces draw in it, and so does what's still the older kit inside (`HText`, `Seam`,
- * `Pill`, `GlassCard`, the rows and fields), wrapping rather than cutting. Over the star chart unless a pop-up already gave one.
+ * A screen in the kit's look: the kit's pieces draw in it, and so does what's still the older kit inside (`Prose`, `Ribbon`,
+ * `Capsule`, `FrostedCard`, the rows and fields), wrapping rather than cutting. Over the star chart unless a pop-up already gave one.
  */
 @Composable
 fun KitScreen(content: @Composable () -> Unit) {
@@ -123,16 +123,16 @@ fun Banner(
     ConsoleNote(
         word, tone, title, look, modifier, body = body, action = action, onAction = onAction,
         onDismiss = onDismiss, dismissLabel = dismissLabel ?: stringResource(Str.close),
-        dismissMark = { tint -> Icon(Glyph.Cross, size = 12.dp, color = tint) },
+        dismissMark = { tint -> Emblem(Mark.Close, size = 12.dp, color = tint) },
     )
 }
 
 /** What a list shows when it has nothing: [glyph], [title], [body] and an [action], in a quiet box. */
 @Composable
-fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = null, glyph: Glyph? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = null, glyph: Mark? = null, action: String? = null, onAction: (() -> Unit)? = null) {
     ConsoleEmpty(
         title, kitLook(), modifier, body = body,
-        mark = glyph?.let { g -> { tint -> Icon(g, size = 22.dp, color = tint) } },
+        mark = glyph?.let { g -> { tint -> Emblem(g, size = 22.dp, color = tint) } },
         action = action, onAction = onAction,
     )
 }
@@ -143,28 +143,28 @@ fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = nul
  */
 @Composable
 fun PopupSheet(title: String, onDismiss: () -> Unit, height: Dp? = null, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    GlassSheet(title, onDismiss, height, scroll, content)
+    FrostedSheet(title, onDismiss, height, scroll, content)
 }
 
 /**
  * A choice, as the pop-ups' window near the bottom: [eyebrow], [title], [line], [body], [more] behind More, then
  * [secondary] and [primary] side by side. [tint] colours its outline (Auto, Bypass, a destructive choice). For a plain yes or
- * no, [ConfirmDialog].
+ * no, [AffirmDialog].
  */
 @Composable
 fun PopupDialog(
     onDismiss: () -> Unit,
     title: String,
-    primary: DialogButton,
+    primary: SheetButton,
     modifier: Modifier = Modifier,
     eyebrow: String? = null,
     line: String? = null,
-    secondary: DialogButton? = null,
+    secondary: SheetButton? = null,
     tint: Color? = null,
     warm: Boolean = false,
     moreLabel: String? = null,
     more: (@Composable ColumnScope.() -> Unit)? = null,
     body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    GlassDialog(onDismiss, title, primary, modifier, eyebrow, line, secondary, tint, warm, moreLabel, more, body)
+    FrostedDialog(onDismiss, title, primary, modifier, eyebrow, line, secondary, tint, warm, moreLabel, more, body)
 }
