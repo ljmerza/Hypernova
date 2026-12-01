@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -27,7 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -35,68 +36,86 @@ import com.prudnikweb.hypernova.data.activity.ActivityState
 import com.prudnikweb.hypernova.data.activity.Period
 import com.prudnikweb.hypernova.data.activity.Words
 
-/** One control showing the current period; opens a small menu of the five periods. */
+private val MinTouch = 48.dp
+private val ControlSidePadding = 12.dp
+private val MenuMinWidth = 180.dp
+private val MenuEndPadding = 6.dp
+private val EntrySidePadding = 16.dp
+private val MenuCorner = 8.dp
+private val MenuOutline = 1.dp
+private val LightSurface = Color(0xFFFAFAFA)
+private val DarkSurface = Color(0xFF1C1C1E)
+
+/**
+ * The activity page's period chooser: a control on the top bar naming the period the report covers ([state]'s
+ * period), which opens a small pop-up menu of every [Period]. Choosing one shuts the menu and passes it to
+ * [ActivityState.choose]. [modifier] is applied to the control; [look] gives its colours and text styles.
+ */
 @Composable
 fun ActivityPeriodMenu(state: ActivityState, look: ActivityLook, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Box(
-            Modifier
-                .testTag(ActivityTags.Menu)
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.DropdownList, onClickLabel = Words.menuOpenHint) { open = !open }
-                .semantics { stateDescription = if (open) Words.expanded else Words.collapsed }
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            BasicText(Words.menuLabel(state.period) + Words.menuOpenMark, style = look.body.copy(color = look.ink))
-        }
+    Box(
+        modifier
+            .heightIn(min = MinTouch)
+            .testTag(ActivityTags.Menu)
+            .semantics { stateDescription = if (open) Words.expanded else Words.collapsed }
+            .clickable(onClickLabel = Words.menuOpenHint, role = Role.DropdownList) { open = !open },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicText(
+            Words.menuLabel(state.period) + Words.menuOpenMark,
+            Modifier.padding(horizontal = ControlSidePadding),
+            style = look.body.copy(color = look.ink),
+            maxLines = 1,
+            softWrap = false,
+        )
         if (open) {
             Popup(
-                offset = IntOffset(0, 0),
                 alignment = Alignment.TopStart,
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                val shape = RoundedCornerShape(10.dp)
-                Column(
-                    Modifier
-                        .testTag(ActivityTags.MenuList)
-                        .width(IntrinsicSize.Max)
-                        .widthIn(min = 180.dp)
-                        .background(surfaceUnder(look.ink), shape)
-                        .border(1.dp, look.rule, shape)
-                        .padding(vertical = 6.dp)
-                        .selectableGroup(),
-                ) {
-                    for (p in Period.entries) {
-                        val chosen = p == state.period
-                        Box(
-                            Modifier
-                                .heightIn(min = 48.dp)
-                                .widthIn(min = 180.dp)
-                                .selectable(selected = chosen, role = Role.RadioButton) {
-                                    open = false
-                                    state.choose(p)
-                                }
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            BasicText(
-                                Words.menuLabel(p),
-                                style = look.body.copy(color = if (chosen) look.ink else look.muted),
-                            )
-                        }
-                    }
+                PeriodList(state, look) { p ->
+                    open = false
+                    state.choose(p)
                 }
             }
         }
     }
 }
 
-/**
- * The look has no background colour (the page draws none), but a menu floating over the page
- * needs one: guess the page's from the ink, which is drawn on it.
- */
-internal fun surfaceUnder(ink: Color): Color =
-    if (ink.luminance() < 0.5f) Color(0xFFFBFBFA) else Color(0xFF1F1F22)
+@Composable
+private fun PeriodList(state: ActivityState, look: ActivityLook, onChoose: (Period) -> Unit) {
+    val shape = RoundedCornerShape(MenuCorner)
+    val surface = if (look.ink.luminance() < 0.5f) LightSurface else DarkSurface
+    Column(
+        Modifier
+            .testTag(ActivityTags.MenuList)
+            .widthIn(min = MenuMinWidth)
+            .width(IntrinsicSize.Max)
+            .background(surface, shape)
+            .border(MenuOutline, look.rule, shape)
+            .padding(vertical = MenuEndPadding)
+            .selectableGroup(),
+    ) {
+        Period.entries.forEach { p ->
+            val chosen = p == state.period
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouch)
+                    .selectable(selected = chosen, role = Role.RadioButton) { onChoose(p) }
+                    .padding(horizontal = EntrySidePadding),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicText(
+                    Words.menuLabel(p),
+                    style = look.body.copy(color = if (chosen) look.ink else look.muted),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                )
+            }
+        }
+    }
+}
