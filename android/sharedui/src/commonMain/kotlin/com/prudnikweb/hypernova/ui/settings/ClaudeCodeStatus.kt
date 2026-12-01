@@ -17,15 +17,15 @@ import com.prudnikweb.hypernova.data.StatusProblem
 import com.prudnikweb.hypernova.data.StatusSignIn
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.FactRows
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.StateLine
@@ -34,9 +34,9 @@ import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -83,7 +83,7 @@ fun problemLines(p: StatusProblem): Pair<String, String?> = when {
  */
 @Composable
 fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
-    val scope = LocalAppScope.current
+    val scope = LocalLifeScope.current
     val strings = wordsNow()
     val failedWords = stringResource(Str.ccs_failed_unknown)
     val failed: (Throwable) -> String = { e -> e.message?.takeIf { it.isNotBlank() } ?: failedWords }
@@ -100,11 +100,11 @@ fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
                 BannerKind.Error, stringResource(Str.ccs_failed_title), body = entry.failure,
                 action = stringResource(Str.ccs_read_again), onAction = { readAgain() },
             )
-            status == null -> LoadingLine(stringResource(Str.ccs_reading))
+            status == null -> BusyLine(stringResource(Str.ccs_reading))
             !status.installed -> Panel { StateLine(stringResource(Str.ccs_tag_none), kitLook().muted, stringResource(Str.ccs_not_installed), filled = false) }
             !status.read -> {
                 if (status.error != null) Banner(BannerKind.Error, stringResource(Str.ccs_failed_title), body = status.error)
-                else LoadingLine(stringResource(Str.ccs_reading))
+                else BusyLine(stringResource(Str.ccs_reading))
                 ReadAgainRow(status, entry.loading, strings, readAgain)
             }
             else -> {
@@ -123,7 +123,7 @@ fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
 private fun StatusProblems(status: ClaudeStatus) {
     val look = kitLook()
     val copier = rememberCopier()
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val copyWords = stringResource(Str.chat_copy)
     val copiedWords = stringResource(Str.chat_copied)
     when {
@@ -138,7 +138,7 @@ private fun StatusProblems(status: ClaudeStatus) {
                     val file = p.file
                     ListRow(
                         title, Modifier.fillMaxWidth(), detail = detail, tone = look.ask,
-                        glyph = if (file != null) Glyph.File else null,
+                        glyph = if (file != null) Mark.Document else null,
                         onLongClick = file?.let { f ->
                             {
                                 copier.copy(copyWords, f)
@@ -187,8 +187,8 @@ private fun ReadAgainRow(status: ClaudeStatus, loading: Boolean, strings: String
     }
     val at = status.at
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (loading || status.reading) LoadingLine(stringResource(Str.ccs_reading))
-        else if (at != null) HText(readAgo(strings, at, now), style = Type.small, color = HN.inkMuted)
-        Button(stringResource(Str.ccs_read_again), onClick = readAgain, enabled = !loading, glyph = Glyph.Reload)
+        if (loading || status.reading) BusyLine(stringResource(Str.ccs_reading))
+        else if (at != null) Prose(readAgo(strings, at, now), style = Lettering.fine, color = Hue.textMuted)
+        Button(stringResource(Str.ccs_read_again), onClick = readAgain, enabled = !loading, glyph = Mark.Refresh)
     }
 }

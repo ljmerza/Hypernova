@@ -25,15 +25,15 @@ import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SwitchAsked
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.TagChip
+import com.prudnikweb.hypernova.ui.components.LabelChip
 import com.prudnikweb.hypernova.ui.home.EffortSheet
 import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +59,7 @@ internal fun EffortPart(hub: Station, s: Chat) {
         consoleCase(stringResource(Str.effort)),
         Modifier.semantics { contentDescription = said },
         onClick = if (change) ({ picking = true }) else null, onClickLabel = stringResource(Str.ns_change),
-        trailing = { TagChip(name) },
+        trailing = { LabelChip(name) },
     )
     // Not said yet (Claude Code's default until its status line says), and why it can't change here.
     val lines = listOfNotNull(
@@ -68,7 +68,7 @@ internal fun EffortPart(hub: Station, s: Chat) {
     )
     for (line in lines) {
         Spacer(Modifier.height(6.dp))
-        HText(stringResource(line), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
+        Prose(stringResource(line), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp))
     }
     if (picking) EffortPicker(hub, s, shown, onShown = { shown = it }, onClose = { picking = false })
 }
@@ -81,8 +81,8 @@ internal fun EffortPart(hub: Station, s: Chat) {
  */
 @Composable
 internal fun EffortPicker(hub: Station, s: Chat, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val nextTurn = stringResource(Str.effort_next_turn)
     val nowShown by rememberUpdatedState(onShown)
     val closed by rememberUpdatedState(onClose)

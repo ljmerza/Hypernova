@@ -38,16 +38,16 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.BlockedCall
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -67,8 +67,8 @@ private fun toolTag(tool: String): String = tool.substringAfterLast("__").replac
  */
 @Composable
 internal fun BlockedCalls(hub: Station, session: Chat, onRetried: () -> Unit, onLoaded: () -> Unit = {}, onEmptied: () -> Unit = {}) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val calls = remember(session.ref) { mutableStateListOf<BlockedCall>() }
     var loaded by remember(session.ref) { mutableStateOf(false) }
     var error by remember(session.ref) { mutableStateOf<String?>(null) }
@@ -95,14 +95,14 @@ internal fun BlockedCalls(hub: Station, session: Chat, onRetried: () -> Unit, on
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
-            !loaded -> LoadingLine(stringResource(Str.blocked_loading))
+            !loaded -> BusyLine(stringResource(Str.blocked_loading))
             error != null && calls.isEmpty() -> Column {
-                HText(error.orEmpty(), style = Type.body, color = HN.danger)
+                Prose(error.orEmpty(), style = Lettering.main, color = Hue.alarm)
                 Spacer(Modifier.height(12.dp))
                 Button(stringResource(Str.try_again), { reload++ })
             }
-            calls.isEmpty() -> HText(stringResource(Str.blocked_empty), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
-            else -> HText(stringResource(Str.blocked_intro), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
+            calls.isEmpty() -> Prose(stringResource(Str.blocked_empty), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp))
+            else -> Prose(stringResource(Str.blocked_intro), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(horizontal = 4.dp))
         }
         for (call in calls) key(call.id) {
             BlockedRow(
@@ -144,34 +144,34 @@ private fun BlockedRow(call: BlockedCall, now: Long, enabled: Boolean, onRetry: 
     // The kit's card, outlined in the ask's colour as the approval card is.
     Card(modifier, edge = kitLook().ask) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(toolTag(call.tool).uppercase(), style = Type.label, color = HN.amber, maxLines = 1, modifier = Modifier.weight(1f))
+            Prose(toolTag(call.tool).uppercase(), style = Lettering.caption, color = Hue.caution, maxLines = 1, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
-            HText(agoShort(call.at, now), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+            Prose(agoShort(call.at, now), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
         }
         Spacer(Modifier.height(4.dp))
-        HText(
+        Prose(
             when {
                 call.reason == BlockedCall.AWAY -> stringResource(Str.blocked_reason_away)
                 call.why != null -> stringResource(Str.blocked_reason_auto_why, call.why)
                 else -> stringResource(Str.blocked_reason_auto)
             },
-            style = Type.small, color = HN.inkMuted,
+            style = Lettering.fine, color = Hue.textMuted,
         )
         if (call.target.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             // As the approval card draws a command: "$ " before a shell command, "› " before the rest. Whole, never cut: Allow
             // & retry is only ever beside the whole command ("Rules that stand").
             val text = buildAnnotatedString {
-                withStyle(SpanStyle(color = HN.amber)) { append(if (call.tool == "Bash") "$ " else "› ") }
-                withStyle(SpanStyle(color = HN.ink)) { append(call.target) }
+                withStyle(SpanStyle(color = Hue.caution)) { append(if (call.tool == "Bash") "$ " else "› ") }
+                withStyle(SpanStyle(color = Hue.text)) { append(call.target) }
             }
             BasicText(
-                text, style = Type.mono,
+                text, style = Lettering.code,
                 modifier = Modifier
                     .fillMaxWidth()
                     .choiceShape(10.dp)
-                    .background(HN.bg.copy(alpha = 0.9f))
-                    .border(1.dp, HN.line, RoundedCornerShape(10.dp))
+                    .background(Hue.ground.copy(alpha = 0.9f))
+                    .border(1.dp, Hue.rule, RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )
         }

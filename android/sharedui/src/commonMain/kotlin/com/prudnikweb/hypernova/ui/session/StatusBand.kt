@@ -29,11 +29,11 @@ import com.prudnikweb.hypernova.ui.console.ConsoleTag
 import com.prudnikweb.hypernova.ui.console.ConsoleValue
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Prose
 
 /** The chat's state as the status band's first segment says it: a reversed tag, and its words when they add to it. */
 internal class BandState(
@@ -69,7 +69,7 @@ internal fun ChatStatusBand(
             ConsoleTag(state.tag, state.tone, look, filled = state.filled)
             if (state.words.isNotEmpty() || state.after != null) {
                 Spacer(Modifier.width(8.dp))
-                HText(listOfNotNull(state.words.takeIf { it.isNotEmpty() }, state.after).joinToString(" "), style = look.strong, color = state.tone)
+                Prose(listOfNotNull(state.words.takeIf { it.isNotEmpty() }, state.after).joinToString(" "), style = look.strong, color = state.tone)
             }
         }
     }
@@ -84,8 +84,8 @@ internal fun ChatStatusBand(
     }
     // /compact is Claude Code's: a Codex session has no Compact.
     val pct = strip?.pct
-    val compact: (@Composable () -> Unit)? = if (pct != null && pct >= COMPACT_AT && !session.codex) ({
-        ConsoleKey(stringResource(Str.chat_compact), onCompact, look, lit = look.ask, wide = true) { HText(stringResource(Str.chat_compact), style = look.strong, color = look.ask) }
+    val compact: (@Composable () -> Unit)? = if (pct != null && pct >= SQUEEZE_AT && !session.codex) ({
+        ConsoleKey(stringResource(Str.chat_compact), onCompact, look, lit = look.ask, wide = true) { Prose(stringResource(Str.chat_compact), style = look.strong, color = look.ask) }
     }) else null
     var compactPlaced = false
     if (strip != null && usage != null) for (part in strip.parts) {
@@ -94,7 +94,7 @@ internal fun ChatStatusBand(
                 val pct = strip.pct
                 val value = pct?.let { (if (usage.windowExact) "" else "≈") + res.getString(Str.percent, it) } ?: "—"
                 // In ink while there's room; amber from 70%, red when it's nearly full, as the ring was.
-                val tone = if (pct != null && pct >= 70) ringColor(pct) else null
+                val tone = if (pct != null && pct >= 70) haloColor(pct) else null
                 val seg: @Composable () -> Unit = { Plain(ConsolePair(stringResource(Str.console_ctx), value, tone), look) }
                 seg
             }
@@ -127,9 +127,9 @@ internal fun ChatStatusBand(
                         if (g.linesChanged) {
                             val (add, del) = lineCounts(g.add, g.del)
                             Spacer(Modifier.width(6.dp))
-                            HText(add, style = look.body, color = look.live)
+                            Prose(add, style = look.body, color = look.live)
                             Spacer(Modifier.width(4.dp))
-                            HText(del, style = look.body, color = look.stop)
+                            Prose(del, style = look.body, color = look.stop)
                         }
                     }
                 }
@@ -169,7 +169,7 @@ private fun windowPair(key: String, w: UsageWindow, resetText: String?, look: Co
     val share = res.getString(Str.percent, kotlin.math.round(w.used * 100).toInt())
     val reset = when {
         resetText != null -> "↻$resetText"
-        w.resetIn >= 0L -> "↻" + formatDuration(res, w.resetIn)
+        w.resetIn >= 0L -> "↻" + durationWords(res, w.resetIn)
         else -> null
     }
     val tone = when {

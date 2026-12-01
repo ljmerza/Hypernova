@@ -26,10 +26,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.fx.formatDuration
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * The session's background commands (owner, 2026-11-03: "I can only see what agents are running but
@@ -54,7 +54,7 @@ private fun ShellRow(s: SheetShell, now: Long) {
     val res = wordsNow()
     val text = s.text ?: stringResource(Str.session_sheet_shell_no_command)
     val going = s.say == ShellSay.Running || s.say == ShellSay.MonitorRunning
-    val time = if (s.say == ShellSay.Unknown) null else formatDuration(res, ((s.endedAt ?: now) - s.startedAt).coerceAtLeast(0L))
+    val time = if (s.say == ShellSay.Unknown) null else durationWords(res, ((s.endedAt ?: now) - s.startedAt).coerceAtLeast(0L))
     val words = when (s.say) {
         ShellSay.Running -> stringResource(Str.session_sheet_shell_running)
         ShellSay.MonitorRunning -> stringResource(Str.session_sheet_shell_monitor_running)
@@ -62,7 +62,7 @@ private fun ShellRow(s: SheetShell, now: Long) {
         ShellSay.Failed -> stringResource(Str.session_sheet_shell_failed)
         ShellSay.FailedCode -> stringResource(Str.session_sheet_shell_failed_code, s.exitCode ?: 0)
         ShellSay.Stopped -> stringResource(Str.session_sheet_shell_stopped)
-        ShellSay.Unknown -> stringResource(Str.session_sheet_shell_unknown, formatDuration(res, (now - s.startedAt).coerceAtLeast(0L)))
+        ShellSay.Unknown -> stringResource(Str.session_sheet_shell_unknown, durationWords(res, (now - s.startedAt).coerceAtLeast(0L)))
     }
     val said = stringResource(Str.session_sheet_shell_said, text, words, time.orEmpty()).trimEnd(' ', ',')
     Row(
@@ -74,15 +74,15 @@ private fun ShellRow(s: SheetShell, now: Long) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A mint dot as an agent's while it runs; none claimed otherwise.
-        Box(Modifier.size(7.dp).background(if (going) HN.accent else HN.inkDim.copy(alpha = 0.4f), RoundedCornerShape(50)))
+        Box(Modifier.size(7.dp).background(if (going) Hue.highlight else Hue.textDim.copy(alpha = 0.4f), RoundedCornerShape(50)))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            HText(text, style = Type.monoSmall, color = if (going) HN.ink else HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            HText(words, style = Type.small, color = HN.inkDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Prose(text, style = Lettering.codeSmall, color = if (going) Hue.text else Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Prose(words, style = Lettering.fine, color = Hue.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (time != null) {
             Spacer(Modifier.width(10.dp))
-            HText(time, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+            Prose(time, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
         }
     }
 }

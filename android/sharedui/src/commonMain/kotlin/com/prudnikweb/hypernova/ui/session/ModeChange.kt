@@ -18,13 +18,13 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.components.ModeTag
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.components.ModeBadge
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /**
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun ModeChangePart(hub: Station, s: Chat, change: Boolean, onChanged: (() -> Unit)? = null) {
-    val appScope = LocalAppScope.current
+    val appScope = LocalLifeScope.current
     val res = wordsNow()
     val codexNextTurn = stringResource(Str.cx_mode_next_turn)
     val bypassNextTurn = stringResource(Str.mode_bypass_next_turn)
@@ -58,14 +58,14 @@ internal fun ModeChangePart(hub: Station, s: Chat, change: Boolean, onChanged: (
         }
     }
     when {
-        change && s.codex -> com.prudnikweb.hypernova.ui.components.Segmented(
-            EngineKind.CODEX_SANDBOXES.map { it to com.prudnikweb.hypernova.ui.home.modeTitle(it) },
+        change && s.codex -> com.prudnikweb.hypernova.ui.components.SplitChoice(
+            EngineKind.CODEX_SANDBOXES.map { it to com.prudnikweb.hypernova.ui.home.modeName(it) },
             s.permissionLevel,
             { m ->
                 if (m != s.permissionLevel) modeChange(m, codexNextTurn)
             },
         )
-        change -> com.prudnikweb.hypernova.ui.components.ModePicker(
+        change -> com.prudnikweb.hypernova.ui.components.ModeChooser(
             s.permissionLevel,
             { m ->
                 if (m != s.permissionLevel) modeChange(m, bypassNextTurn)
@@ -75,17 +75,17 @@ internal fun ModeChangePart(hub: Station, s: Chat, change: Boolean, onChanged: (
         else -> {
             val words = modeWords(s.permissionLevel)
             val said = res.getString(Str.meta_mode_said, words)
-            ModeTag(s.permissionLevel, words, Modifier.padding(start = 4.dp).clearAndSetSemantics { contentDescription = said }, color = HN.inkMuted)
+            ModeBadge(s.permissionLevel, words, Modifier.padding(start = 4.dp).clearAndSetSemantics { contentDescription = said }, color = Hue.textMuted)
             Spacer(Modifier.height(6.dp))
-            HText(
+            Prose(
                 stringResource(modeFixedWhy(s)),
-                style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp),
+                style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp),
             )
         }
     }
     modeSaid?.takeIf { it.isNotBlank() }?.let { said ->
         Spacer(Modifier.height(8.dp))
-        HText(said, style = Type.small, color = if (modeRefused) HN.danger else HN.inkMuted, modifier = Modifier.padding(start = 4.dp))
+        Prose(said, style = Lettering.fine, color = if (modeRefused) Hue.alarm else Hue.textMuted, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

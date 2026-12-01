@@ -2,11 +2,11 @@ package com.prudnikweb.hypernova.ui.session
 
 import androidx.compose.runtime.Composable
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.SheetButton
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 
 /**
  * A /logout from the box, the Commands tab or a pinned command asks first: since Claude Code 2.1.323 it
@@ -23,8 +23,8 @@ fun LogoutConfirm(server: String, onSignOut: () -> Unit, onCancel: () -> Unit) {
         onDismiss = onCancel,
         title = stringResource(Str.logout_confirm_title, server),
         line = stringResource(Str.logout_confirm_line, server),
-        primary = DialogButton(stringResource(Str.logout_confirm_yes), onSignOut, PillKind.Danger),
-        secondary = DialogButton(stringResource(Str.cancel), onCancel),
-        tint = HN.danger,
+        primary = SheetButton(stringResource(Str.logout_confirm_yes), onSignOut, CapsuleKind.Risky),
+        secondary = SheetButton(stringResource(Str.cancel), onCancel),
+        tint = Hue.alarm,
     )
 }

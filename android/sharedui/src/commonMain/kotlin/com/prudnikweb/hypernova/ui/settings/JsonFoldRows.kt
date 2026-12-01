@@ -24,20 +24,20 @@ import com.prudnikweb.hypernova.data.FoldRow
 import com.prudnikweb.hypernova.data.JsonRows
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** A row of JSON being edited: its number, a fold control big enough for a thumb where it has one, its text, and what's folded in words. The JSON tab's and the form's. */
 @Composable
 fun JsonRow(row: FoldRow, onEdit: (String) -> Unit, onFold: (String) -> Unit) {
     val region = row.region
     val isFolded = row.hidden != null
-    val mono = Type.monoSmall.copy(color = HN.ink)
+    val mono = Lettering.codeSmall.copy(color = Hue.text)
     val foldWords = if (region == null) "" else stringResource(if (isFolded) Str.raw_unfold else Str.raw_fold, region.path)
     Row(Modifier.fillMaxWidth(), verticalAlignment = if (region != null) Alignment.CenterVertically else Alignment.Top) {
         Box(
@@ -52,21 +52,21 @@ fun JsonRow(row: FoldRow, onEdit: (String) -> Unit, onFold: (String) -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             // A chevron pointing on when folded, up when it can close.
-            if (region != null) Icon(if (isFolded) Glyph.Chevron else Glyph.Up, size = 12.dp, color = HN.inkDim)
+            if (region != null) Emblem(if (isFolded) Mark.Caret else Mark.Rise, size = 12.dp, color = Hue.textDim)
         }
-        HText((row.firstLine until row.firstLine + row.lines).joinToString("\n"), style = Type.monoSmall, color = HN.inkGhost, modifier = Modifier.width(30.dp))
+        Prose((row.firstLine until row.firstLine + row.lines).joinToString("\n"), style = Lettering.codeSmall, color = Hue.textFaint, modifier = Modifier.width(30.dp))
         Spacer(Modifier.width(6.dp))
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
                 value = row.text,
                 onValueChange = onEdit,
                 textStyle = mono,
-                cursorBrush = SolidColor(HN.accent),
+                cursorBrush = SolidColor(Hue.highlight),
                 modifier = Modifier.semantics { contentDescription = "line ${row.firstLine}" },
             )
             if (region != null && isFolded) {
                 val words = if (region.isObject) pluralStringResource(Plural.raw_keys, region.count, region.count) else pluralStringResource(Plural.raw_items, region.count, region.count)
-                HText(" … $words ${JsonRows.closing(row)}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+                Prose(" … $words ${JsonRows.closing(row)}", style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1)
             }
         }
     }

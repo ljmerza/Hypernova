@@ -38,22 +38,22 @@ import com.prudnikweb.hypernova.data.Asides
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.LocalVoiceTyping
 import com.prudnikweb.hypernova.ui.VoiceTypingBox
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.EmptyState
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.restyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,7 +75,7 @@ internal const val ASIDE_FOLD_LINES = 4
  */
 @Composable
 internal fun ColumnScope.BtwTab(hub: Station, s: Chat, onDismiss: () -> Unit, box: BtwBox) {
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val reach = asideReach(s)
     val entries = Asides.of(s.ref)
     val last = entries.lastOrNull()?.aside
@@ -116,7 +116,7 @@ internal fun ColumnScope.BtwTab(hub: Station, s: Chat, onDismiss: () -> Unit, bo
                     AsideEntry(
                         e.aside, whole = i == entries.lastIndex, open = id in opened,
                         onOpen = { on -> if (on) opened += id else opened -= id },
-                        terminal = terminal, onTerminal = { onDismiss(); opener.terminal(s.ref) },
+                        terminal = terminal, onTerminal = { onDismiss(); opener.tty(s.ref) },
                     )
                 }
             }
@@ -127,13 +127,13 @@ internal fun ColumnScope.BtwTab(hub: Station, s: Chat, onDismiss: () -> Unit, bo
     val refused = box.refused
     if (reach && refused != null) {
         Spacer(Modifier.height(10.dp))
-        Refusal(refused, terminal) { onDismiss(); opener.terminal(s.ref) }
+        Refusal(refused, terminal) { onDismiss(); opener.tty(s.ref) }
     }
 
     // ─── The box ───
     Spacer(Modifier.height(10.dp))
     if (!reach) {
-        HText(stringResource(Str.aside_unreachable), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp))
+        Prose(stringResource(Str.aside_unreachable), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp))
         return
     }
     val draft = Asides.draft(s.ref)
@@ -183,7 +183,7 @@ internal class BtwBox(private val sessionId: String, val voice: VoiceTypingBox?,
 @Composable
 internal fun rememberBtwBox(hub: Station, s: Chat): BtwBox {
     val fallback by rememberUpdatedState(stringResource(Str.aside_err_ask))
-    val appScope = LocalAppScope.current
+    val appScope = LocalLifeScope.current
     val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.ref) }, { Asides.draft(s.ref, it) })
     return remember(s.ref, voice) {
         BtwBox(s.ref, voice) { box, q ->
@@ -212,7 +212,7 @@ internal fun RowScope.BtwActions(s: Chat, box: BtwBox) {
     if (!asideReach(s)) return
     box.voice?.Key()
     Spacer(Modifier.weight(1f))
-    Button(stringResource(Str.aside_ask), box::ask, kind = ButtonKind.Main, enabled = box.canAsk, glyph = Glyph.Send)
+    Button(stringResource(Str.aside_ask), box::ask, kind = ButtonKind.Main, enabled = box.canAsk, glyph = Mark.Deliver)
 }
 
 /**
@@ -224,12 +224,12 @@ internal fun RowScope.BtwActions(s: Chat, box: BtwBox) {
 private fun AsideEntry(a: Aside, whole: Boolean, open: Boolean, onOpen: (Boolean) -> Unit, terminal: Boolean, onTerminal: () -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         val said = stringResource(Str.aside_question_said, a.question)
-        HText(
-            stringResource(Str.aside_question, a.question), style = Type.monoSmall, color = HN.inkMuted,
+        Prose(
+            stringResource(Str.aside_question, a.question), style = Lettering.codeSmall, color = Hue.textMuted,
             modifier = Modifier.semantics { contentDescription = said },
         )
         when (a.state) {
-            Aside.ASKING -> LoadingLine(stringResource(Str.aside_asking))
+            Aside.ASKING -> BusyLine(stringResource(Str.aside_asking))
             Aside.ANSWERED -> {
                 // Whether it runs past the fold: then it has the tap that opens it.
                 var long by remember(a.id) { mutableStateOf(false) }
@@ -240,13 +240,13 @@ private fun AsideEntry(a: Aside, whole: Boolean, open: Boolean, onOpen: (Boolean
                         kind = ButtonKind.Quiet,
                     )
                 }
-                if (a.clipped) HText(stringResource(Str.aside_clipped), style = Type.small, color = HN.inkDim)
+                if (a.clipped) Prose(stringResource(Str.aside_clipped), style = Lettering.fine, color = Hue.textDim)
             }
-            Aside.FAILED -> HText(stringResource(Str.aside_failed, a.error.orEmpty()), style = Type.small, color = HN.amber)
-            else -> HText(stringResource(Str.aside_unseen), style = Type.small, color = HN.inkDim)
+            Aside.FAILED -> Prose(stringResource(Str.aside_failed, a.error.orEmpty()), style = Lettering.fine, color = Hue.caution)
+            else -> Prose(stringResource(Str.aside_unseen), style = Lettering.fine, color = Hue.textDim)
         }
         val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
-        if (more && terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Glyph.Terminal)
+        if (more && terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Mark.Tty)
     }
 }
 
@@ -257,9 +257,9 @@ private fun AsideEntry(a: Aside, whole: Boolean, open: Boolean, onOpen: (Boolean
 @Composable
 private fun Refusal(why: String, terminal: Boolean, onTerminal: () -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
-        HText(stringResource(Str.aside_not_asked), style = Type.monoSmall, color = HN.amber)
-        HText(why, style = Type.small, color = HN.ink)
-        if (terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Glyph.Terminal)
+        Prose(stringResource(Str.aside_not_asked), style = Lettering.codeSmall, color = Hue.caution)
+        Prose(why, style = Lettering.fine, color = Hue.text)
+        if (terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Mark.Tty)
     }
 }
 
@@ -270,7 +270,7 @@ private fun Refusal(why: String, terminal: Boolean, onTerminal: () -> Unit) {
  */
 @Composable
 private fun AnswerText(text: String, folded: Boolean, onLong: () -> Unit) {
-    val style = (LocalConsole.current?.restyle(Type.body) ?: Type.body).copy(color = HN.ink)
+    val style = (LocalConsole.current?.restyle(Lettering.main) ?: Lettering.main).copy(color = Hue.text)
     SelectionContainer {
         BasicText(
             text, Modifier.fillMaxWidth(), style = style,

@@ -34,16 +34,16 @@ import com.prudnikweb.hypernova.data.later.LocalLaterTime
 import com.prudnikweb.hypernova.data.later.WaitingItem
 import com.prudnikweb.hypernova.data.later.parseWaitingItems
 import com.prudnikweb.hypernova.data.later.toJson
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.components.GlassSheet
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.components.FrostedSheet
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.session.EncloseState
-import com.prudnikweb.hypernova.ui.session.SentFiles
-import com.prudnikweb.hypernova.ui.session.activeBlock
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.session.DeliveredDocuments
+import com.prudnikweb.hypernova.ui.session.currentStall
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -56,12 +56,12 @@ import org.json.JSONException
 /** The controls' colours and type, from the theme, and [side]: where a row's words start, the screen's side margin unless said. */
 @Composable
 internal fun rememberLaterLook(side: Dp = Spacing.side): LaterLook {
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     return remember(reduced, side) {
         LaterLook(
-            ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent,
-            warning = HN.amber, danger = HN.danger, rule = HN.line, raised = HN.bg800,
-            title = Type.title, body = Type.body, small = Type.small, figure = Type.mono,
+            ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight,
+            warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule, raised = Hue.ground800,
+            title = Lettering.banner, body = Lettering.main, small = Lettering.fine, figure = Lettering.code,
             reducedMotion = reduced,
             side = side,
         )
@@ -139,8 +139,8 @@ internal fun LaterRows(hub: Station, sessionId: String, items: List<WaitingItem>
                 val attached = files[item.id].orEmpty()
                 // A message of files alone has no words for its line: their names.
                 val row = if (item.text.isBlank() && attached.isNotEmpty()) item.copy(text = attached.joinToString(", ") { it.name }) else item
-                WaitingRow(row, look, now, { onOpen(item.id) })
-                if (attached.isNotEmpty()) SentFiles(attached, hub, { onOpen(item.id) }, Modifier.padding(start = CHAT_ROW_SIDE, end = CHAT_ROW_SIDE, bottom = 8.dp))
+                PendingRow(row, look, now, { onOpen(item.id) })
+                if (attached.isNotEmpty()) DeliveredDocuments(attached, hub, { onOpen(item.id) }, Modifier.padding(start = CHAT_ROW_SIDE, end = CHAT_ROW_SIDE, bottom = 8.dp))
             }
         }
     }
@@ -149,7 +149,7 @@ internal fun LaterRows(hub: Station, sessionId: String, items: List<WaitingItem>
 /** What the server refused, inside the sheet: a toast would be behind it. */
 @Composable
 private fun LaterRefusal(text: String?) {
-    if (text != null) HText(text, style = Type.small, color = HN.danger, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    if (text != null) Prose(text, style = Lettering.fine, color = Hue.alarm, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
 private fun limitedNow(block: HoldUp?) = block != null && (block.cause == HoldUp.CAP || block.cause == HoldUp.LLM)
@@ -162,12 +162,12 @@ private fun limitedNow(block: HoldUp?) = block != null && (block.cause == HoldUp
 internal fun SendLaterSheet(hub: Station, session: Chat, text: String, attach: EncloseState, onSent: () -> Unit, onDismiss: () -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
-    val scope = LocalAppScope.current
-    val files = remember(attach) { attach.files.toList() }
+    val scope = LocalLifeScope.current
+    val files = remember(attach) { attach.documents.toList() }
     var refused by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
-    val block = activeBlock(hub, session)
-    GlassSheet(LaterWords.sendLater(), onDismiss) {
+    val block = currentStall(hub, session)
+    FrostedSheet(LaterWords.sendLater(), onDismiss) {
         LaterTimes {
             LaterRefusal(refused)
             SendLaterChooser(
@@ -186,7 +186,7 @@ internal fun SendLaterSheet(hub: Station, session: Chat, text: String, attach: E
                             hub.addDeferred(session.ref, words, chosen.toJson(), uploads.map { it.location })
                                 .onSuccess {
                                     hub.loadDeferred(session.ref)
-                                    files.forEach(attach::remove)
+                                    files.forEach(attach::drop)
                                     onSent()
                                 }
                                 .onFailure { refused = it.message.orEmpty() }
@@ -211,7 +211,7 @@ internal fun WaitingLaterSheet(hub: Station, session: Chat, items: List<WaitingI
         LaunchedEffect(id) { onClose() }
         return
     }
-    val block = activeBlock(hub, session)
+    val block = currentStall(hub, session)
     LaterItemSheet(
         hub, item, rememberLaterFiles(hub, session.ref)[id].orEmpty(),
         sessionBusy = session.condition == ChatState.Busy || hub.delivering(session.ref),
@@ -239,7 +239,7 @@ private fun LaterItemSheet(
     val id = item.id
     val look = rememberLaterLook()
     val now = rememberNowMs()
-    val scope = LocalAppScope.current
+    val scope = LocalLifeScope.current
     var refused by remember(id) { mutableStateOf<String?>(null) }
     var changingWhen by remember(id) { mutableStateOf(false) }
     // Send now first saves a changed text, in the same tap: if that's refused, nothing goes with the old words.
@@ -259,13 +259,13 @@ private fun LaterItemSheet(
                 .isSuccess
         }
     }
-    GlassSheet(LaterWords.waitingMessage(), onClose) {
+    FrostedSheet(LaterWords.waitingMessage(), onClose) {
         LaterTimes {
             LaterRefusal(refused)
             // Its files, around the controls: each can be taken off a message that hasn't gone, the words staying.
             if (attached.isNotEmpty()) {
                 val remove = if (item.status == LaterStatus.Sent) null else ({ f: Enclosure -> act(call = { hub.editDeferred(item.id, attachments = (attached - f).map { it.location }) }); Unit })
-                SentFiles(attached, hub, onOpen = null, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), onRemove = remove)
+                DeliveredDocuments(attached, hub, onOpen = null, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), onRemove = remove)
             }
             if (changingWhen) {
                 SendLaterChooser(
@@ -304,11 +304,11 @@ private fun LaterItemSheet(
 fun StartLaterSheet(hub: Station, post: suspend (String) -> Result<Unit>, onSent: () -> Unit, onDismiss: () -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
-    val scope = LocalAppScope.current
+    val scope = LocalLifeScope.current
     var refused by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     val limit = limitThatHolds(hub.identity, now)
-    GlassSheet(LaterWords.startLater(), onDismiss) {
+    FrostedSheet(LaterWords.startLater(), onDismiss) {
         LaterTimes {
             LaterRefusal(refused)
             SendLaterChooser(
@@ -378,7 +378,7 @@ fun ScheduledBody(
             if (h == null || item == null) LaunchedEffect(id) { open = null }
             else {
                 val session = item.sessionId?.let(h::chat)
-                val block = session?.let { activeBlock(h, it) }
+                val block = session?.let { currentStall(h, it) }
                 val limit = if (item.isNewSession) limitThatHolds(h.identity, now) else null
                 LaterItemSheet(
                     h, item, filesByHub.first { it.first === h }.second[id].orEmpty(),

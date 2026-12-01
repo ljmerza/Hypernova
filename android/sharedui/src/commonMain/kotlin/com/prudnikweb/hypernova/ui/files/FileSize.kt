@@ -5,9 +5,8 @@ import androidx.compose.runtime.Composable
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import java.util.Locale
 
-/** "12.4 MB" in the app's units, up to gigabytes. */
 @Composable
-fun sizeText(bytes: Long): String {
+fun sizeWords(bytes: Long): String {
     val res = wordsNow()
     val kb = 1024.0
     return when {

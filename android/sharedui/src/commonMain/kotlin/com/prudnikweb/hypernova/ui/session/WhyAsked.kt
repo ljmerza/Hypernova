@@ -23,10 +23,10 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.Why
 import com.prudnikweb.hypernova.data.whyAsksOf
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 // Why it asked (IDEAS PA7): one line, the rule in mono, on the
 // Always sheet and in the session sheet's Permissions tab. Never on the chat's approval card nor
@@ -41,13 +41,13 @@ import com.prudnikweb.hypernova.ui.theme.Type
 internal fun WhyLine(why: Why, modifier: Modifier = Modifier, label: Boolean = true) {
     val lead = stringResource(Str.why_label)
     val reading = stringResource(Str.why_hypernova)
-    val mono = Type.mono.let { SpanStyle(fontFamily = it.fontFamily, fontWeight = it.fontWeight, fontSize = it.fontSize, color = HN.accent) }
+    val mono = Lettering.code.let { SpanStyle(fontFamily = it.fontFamily, fontWeight = it.fontWeight, fontSize = it.fontSize, color = Hue.highlight) }
     val text = buildAnnotatedString {
-        if (label) withStyle(SpanStyle(color = HN.inkDim)) { append("$lead ") }
+        if (label) withStyle(SpanStyle(color = Hue.textDim)) { append("$lead ") }
         for (s in why.spans()) if (s.mono) withStyle(mono) { append(s.text) } else append(s.text)
-        if (why.hypernovas) withStyle(SpanStyle(color = HN.inkDim)) { append(" · $reading") }
+        if (why.hypernovas) withStyle(SpanStyle(color = Hue.textDim)) { append(" · $reading") }
     }
-    HText(text, modifier, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Prose(text, modifier, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 /**
@@ -62,16 +62,16 @@ internal fun WhyAskedPart(hub: Station, s: Chat) {
     if (asks.isEmpty()) return
     Column {
         Spacer(Modifier.height(14.dp))
-        Hairline(Modifier.fillMaxWidth())
+        ThinRule(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        HText(consoleCase(stringResource(Str.why_seam)), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(stringResource(Str.why_seam)), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(8.dp))
         for (a in asks) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText(if (a.tool == "Bash") "$" else "›", style = Type.mono, color = HN.amber)
+                Prose(if (a.tool == "Bash") "$" else "›", style = Lettering.code, color = Hue.caution)
                 Spacer(Modifier.width(8.dp))
-                HText(
-                    if (a.tool == "Bash" || a.tool.isBlank()) a.text else "${a.tool}: ${a.text}", style = Type.mono, color = HN.ink,
+                Prose(
+                    if (a.tool == "Bash" || a.tool.isBlank()) a.text else "${a.tool}: ${a.text}", style = Lettering.code, color = Hue.text,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
             }

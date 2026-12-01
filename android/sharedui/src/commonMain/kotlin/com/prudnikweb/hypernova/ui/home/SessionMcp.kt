@@ -34,11 +34,11 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionMcpReply
 import com.prudnikweb.hypernova.data.SessionMcpServer
 import com.prudnikweb.hypernova.data.SessionMcpTooOld
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * The Home card's menu › MCP servers (owner, 2026-11-01):
@@ -54,16 +54,16 @@ internal fun SessionMcpSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
         reply = hub.sessionMcp(s.ref)
     }
     PopupSheet(s.name, onDismiss) {
-        HText(consoleCase(stringResource(Str.sm_label, s.workspace)), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(stringResource(Str.sm_label, s.workspace)), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(6.dp))
-        HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Prose(s.name, style = Lettering.fine, color = Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
         val r = reply
         when {
-            r == null -> LoadingLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp))
+            r == null -> BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp))
             r.isFailure -> {
                 val e = r.exceptionOrNull()
-                HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sm_err), style = Type.small, color = HN.amber)
+                Prose(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sm_err), style = Lettering.fine, color = Hue.caution)
                 // Trying again can't make an older server newer.
                 if (e !is SessionMcpTooOld) {
                     Spacer(Modifier.height(10.dp))
@@ -81,9 +81,9 @@ internal fun SessionMcpSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
 
 @Composable
 private fun McpList(r: SessionMcpReply) {
-    if (r.servers.isEmpty()) HText(stringResource(Str.sm_empty), style = Type.body, color = HN.inkMuted)
+    if (r.servers.isEmpty()) Prose(stringResource(Str.sm_empty), style = Lettering.main, color = Hue.textMuted)
     r.servers.forEachIndexed { i, server ->
-        if (i > 0) Hairline(Modifier.fillMaxWidth())
+        if (i > 0) ThinRule(Modifier.fillMaxWidth())
         McpServerLine(server)
     }
     if (r.state == AgentSettingsFile.MALFORMED || r.state == AgentSettingsFile.UNREADABLE) Line(stringResource(Str.as_mcp_trouble), amber = true)
@@ -96,7 +96,7 @@ private fun McpList(r: SessionMcpReply) {
 @Composable
 private fun Line(text: String, amber: Boolean = false) {
     Spacer(Modifier.height(10.dp))
-    HText(text, style = Type.small, color = if (amber) HN.amber else HN.inkDim)
+    Prose(text, style = Lettering.fine, color = if (amber) Hue.caution else Hue.textDim)
 }
 
 /** Its name and scope, then how it runs: "stdio · npx", "http · mcp.example.com". */
@@ -104,13 +104,13 @@ private fun Line(text: String, amber: Boolean = false) {
 private fun McpServerLine(server: SessionMcpServer) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(server.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Prose(server.name, style = Lettering.main, color = Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
-            HText(stringResource(if (server.scope == SessionMcpReply.LOCAL) Str.sm_local else Str.sm_project), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+            Prose(stringResource(if (server.scope == SessionMcpReply.LOCAL) Str.sm_local else Str.sm_project), style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1)
         }
         Spacer(Modifier.height(2.dp))
         val how = listOfNotNull(server.transport ?: stringResource(Str.sm_other), server.command, server.host).joinToString(" · ")
-        HText(how, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        server.from?.let { HText(stringResource(Str.sm_from, it), style = Type.small, color = HN.inkDim) }
+        Prose(how, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        server.from?.let { Prose(stringResource(Str.sm_from, it), style = Lettering.fine, color = Hue.textDim) }
     }
 }

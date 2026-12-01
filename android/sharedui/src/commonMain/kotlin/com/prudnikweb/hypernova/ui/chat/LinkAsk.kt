@@ -19,14 +19,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.reply.LinkRules
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.Opener
-import com.prudnikweb.hypernova.ui.components.DialogButton
+import com.prudnikweb.hypernova.ui.Launcher
+import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.components.PopupDialog
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * Where a tapped link goes (the app's [androidx.compose.ui.platform.LocalUriHandler], so every link in the drawing comes here): the web asks first ([LinkAsk]);
@@ -34,15 +34,15 @@ import com.prudnikweb.hypernova.ui.theme.Type
  * opens the file viewer, which shows the server's own reason when it refuses (owner, 2026-11-09); anything else nowhere.
  */
 @Stable
-class LinkHandler(private val opener: Opener) : UriHandler {
+class LinkHandler(private val opener: Launcher) : UriHandler {
     /** The address waiting for Open or Cancel. */
     var asking by mutableStateOf<String?>(null)
 
     override fun openUri(uri: String) {
-        LinkRules.picturePath(uri)?.let { opener.file(it); return }
+        LinkRules.picturePath(uri)?.let { opener.document(it); return }
         when (val t = LinkRules.target(uri)) {
             is LinkRules.Target.Web -> asking = t.url
-            is LinkRules.Target.Local -> opener.preview(null, t.port, "localhost:${t.port}")
+            is LinkRules.Target.Local -> opener.peek(null, t.port, "localhost:${t.port}")
             LinkRules.Target.Never -> Unit
         }
     }
@@ -52,10 +52,10 @@ class LinkHandler(private val opener: Opener) : UriHandler {
 fun linkShown(url: String): AnnotatedString {
     val p = LinkRules.parts(url) ?: return AnnotatedString(url)
     return buildAnnotatedString {
-        withStyle(SpanStyle(color = HN.ink)) { append(p.scheme) }
-        if (p.userInfo.isNotEmpty()) withStyle(SpanStyle(color = HN.inkDim)) { append(p.userInfo) }
-        withStyle(SpanStyle(color = HN.accentBright, fontWeight = FontWeight(600))) { append(p.host) }
-        withStyle(SpanStyle(color = HN.inkDim)) { append(p.rest) }
+        withStyle(SpanStyle(color = Hue.text)) { append(p.scheme) }
+        if (p.userInfo.isNotEmpty()) withStyle(SpanStyle(color = Hue.textDim)) { append(p.userInfo) }
+        withStyle(SpanStyle(color = Hue.highlightBright, fontWeight = FontWeight(600))) { append(p.host) }
+        withStyle(SpanStyle(color = Hue.textDim)) { append(p.rest) }
     }
 }
 
@@ -71,13 +71,13 @@ fun LinkAsk(links: LinkHandler, toast: (String) -> Unit, browse: (url: String, d
     PopupDialog(
         onDismiss = dismiss,
         title = stringResource(Str.link_open_title),
-        secondary = DialogButton(stringResource(Str.cancel), dismiss, PillKind.Ghost),
-        primary = DialogButton(stringResource(Str.link_open), {
+        secondary = SheetButton(stringResource(Str.cancel), dismiss, CapsuleKind.Faint),
+        primary = SheetButton(stringResource(Str.link_open), {
             dismiss()
             browse(url) { opened -> if (!opened) toast(noBrowser) }
-        }, PillKind.Primary),
+        }, CapsuleKind.Main),
         body = {
-            SelectionContainer { HText(linkShown(url), style = Type.mono, color = HN.inkMuted) }
+            SelectionContainer { Prose(linkShown(url), style = Lettering.code, color = Hue.textMuted) }
             Spacer(Modifier.height(12.dp))
             Button(stringResource(Str.link_copy), {
                 copy(url)

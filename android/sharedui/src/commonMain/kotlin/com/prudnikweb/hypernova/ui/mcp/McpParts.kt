@@ -34,12 +34,12 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.McpLiveTool
 import com.prudnikweb.hypernova.data.McpLogin
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /*
  * What Settings' MCP screens and the session sheet's MCP tab say the same way, in one place: a status's word and colour, a scope's word,
@@ -60,9 +60,9 @@ internal fun mcpStatusWord(status: String?): Str = when (status) {
 
 @Composable
 internal fun mcpStatusColor(status: String?): Color = when (status) {
-    Mcp.CONNECTED -> HN.accent
-    Mcp.FAILED, Mcp.NEEDS_AUTH, Mcp.WAITING -> HN.amber
-    else -> HN.inkDim
+    Mcp.CONNECTED -> Hue.highlight
+    Mcp.FAILED, Mcp.NEEDS_AUTH, Mcp.WAITING -> Hue.caution
+    else -> Hue.textDim
 }
 
 internal fun mcpScopeWord(scope: String): Str = when (scope) {
@@ -93,18 +93,18 @@ internal fun McpToolRow(name: String, description: String?, mark: String?, onCli
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            HText(name, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Prose(name, style = Lettering.codeSmall, color = Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             description?.let {
                 Spacer(Modifier.height(2.dp))
-                HText(it, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Prose(it, style = Lettering.fine, color = Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         mark?.let {
             Spacer(Modifier.width(10.dp))
-            HText(it, style = Type.small, color = HN.inkDim, maxLines = 1)
+            Prose(it, style = Lettering.fine, color = Hue.textDim, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
+        Emblem(Mark.Caret, size = 12.dp, color = Hue.textDim)
     }
 }
 
@@ -119,19 +119,19 @@ internal fun McpAnnotationLines(readOnly: Boolean?, destructive: Boolean?, idemp
     )
     if (lines.isEmpty()) return
     Spacer(Modifier.height(12.dp))
-    HText(consoleCase(stringResource(Str.mcp_tool_says)), style = Type.label, color = HN.inkDim)
+    Prose(consoleCase(stringResource(Str.mcp_tool_says)), style = Lettering.caption, color = Hue.textDim)
     Spacer(Modifier.height(4.dp))
-    lines.forEach { HText(it, style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 1.dp)) }
+    lines.forEach { Prose(it, style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(vertical = 1.dp)) }
 }
 
 /** All that's known of a tool the server itself couldn't be asked about. [why]: why that's all. */
 @Composable
 internal fun McpLiveToolSheet(t: McpLiveTool, why: String, onDismiss: () -> Unit) {
     PopupSheet(t.name, onDismiss) {
-        HText(t.name, style = Type.title, color = HN.ink)
+        Prose(t.name, style = Lettering.banner, color = Hue.text)
         McpAnnotationLines(t.readOnly.takeIf { it }, t.destructive.takeIf { it }, null, t.openWorld.takeIf { it })
         Spacer(Modifier.height(8.dp))
-        HText(why, style = Type.small, color = HN.inkDim)
+        Prose(why, style = Lettering.fine, color = Hue.textDim)
     }
 }
 
@@ -143,14 +143,14 @@ internal fun McpLiveToolSheet(t: McpLiveTool, why: String, onDismiss: () -> Unit
 internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String, (String?) -> Unit) -> Unit) {
     val res = wordsNow()
     val browser = SharedUi.platform.device.browser()
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf<String?>(null) }
     PopupSheet(stringResource(Str.mcp_sign_in), onCancel) {
-        HText(stringResource(Str.mcp_sign_in), style = Type.title, color = HN.ink)
+        Prose(stringResource(Str.mcp_sign_in), style = Lettering.banner, color = Hue.text)
         Spacer(Modifier.height(6.dp))
-        HText(stringResource(Str.mcp_login_body), style = Type.small, color = HN.inkMuted)
+        Prose(stringResource(Str.mcp_login_body), style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(10.dp))
         Button(stringResource(Str.mcp_login_open), {
             // The browser itself: it holds any sign-in the owner already has there.
@@ -158,7 +158,7 @@ internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String,
         }, kind = ButtonKind.Main)
         Spacer(Modifier.height(12.dp))
         MultiLineInput(address, { address = it }, placeholder = "http://localhost:…", code = true, said = stringResource(Str.mcp_login_address), minLines = 1)
-        trouble?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 6.dp)) }
+        trouble?.let { Prose(it, style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(stringResource(Str.mcp_login_finish), {
@@ -175,7 +175,7 @@ internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String,
 @Composable
 internal fun AgentSettingsFailure(e: Throwable?, fallback: String, onRetry: () -> Unit) {
     Column(Modifier) {
-        HText(e?.message?.takeIf { it.isNotBlank() } ?: fallback, style = Type.small, color = HN.amber)
+        Prose(e?.message?.takeIf { it.isNotBlank() } ?: fallback, style = Lettering.fine, color = Hue.caution)
         if (e !is com.prudnikweb.hypernova.data.AgentSettingsTooOld) {
             Spacer(Modifier.height(10.dp))
             Button(stringResource(Str.try_again), onRetry)

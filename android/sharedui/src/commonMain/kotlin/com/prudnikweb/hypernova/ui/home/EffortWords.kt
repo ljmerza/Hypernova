@@ -8,7 +8,7 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /** A reasoning effort as the pickers say it ("Low", "Extra high"); one this build doesn't know, as Codex calls it. */
 @Composable
-internal fun effortTitle(effort: String): String = when (effort) {
+internal fun effortName(effort: String): String = when (effort) {
     "none" -> stringResource(Str.cx_effort_none)
     "minimal" -> stringResource(Str.cx_effort_minimal)
     "low" -> stringResource(Str.cx_effort_low)

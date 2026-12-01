@@ -19,14 +19,14 @@ import com.prudnikweb.hypernova.data.Chat
  * without the strip. [agents]: the agents at work, for the strip's count ([onAgents]: its tap).
  */
 @Composable
-internal fun ChatUsage(
+internal fun ChatAllowance(
     hub: Station, session: Chat, usage: ChatSpend?, agents: Int, git: SheetGit?, onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, onBlocked: () -> Unit, more: String,
     modifier: Modifier = Modifier,
 ) {
     val blocked = session.blockedCalls
     if (usage == null && blocked == 0) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (usage != null) UsageStrip(hub, session, usage, agents, git, onCompact, onOpen, onAgents, more, Modifier.weight(1f))
+        if (usage != null) AllowanceStrip(hub, session, usage, agents, git, onCompact, onOpen, onAgents, more, Modifier.weight(1f))
         if (blocked > 0) {
             if (usage != null) Spacer(Modifier.width(8.dp))
             BlockedMark(blocked, onBlocked)

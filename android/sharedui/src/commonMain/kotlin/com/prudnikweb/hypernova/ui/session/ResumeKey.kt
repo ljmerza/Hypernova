@@ -18,15 +18,15 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Reopen
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -72,7 +72,7 @@ class ReopenRun internal constructor(private val hub: Station, private val id: S
 /** A [ReopenRun] for session [id] on [hub], kept while the screen shows that session. */
 @Composable
 fun rememberReopen(hub: Station, id: String): ReopenRun {
-    val scope = LocalAppScope.current
+    val scope = LocalLifeScope.current
     val fallback = wordsNow().getString(Str.err_reopen)
     return remember(hub, id) { ReopenRun(hub, id, scope, fallback) }
 }
@@ -82,7 +82,7 @@ fun rememberReopen(hub: Station, id: String): ReopenRun {
 fun ReopenButton(run: ReopenRun, onResumed: (String) -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Main) {
     Button(
         stringResource(if (run.busy) Str.reopen_busy else Str.reopen), { run.go(onResumed) }, modifier,
-        kind = kind, enabled = !run.busy, glyph = Glyph.Play,
+        kind = kind, enabled = !run.busy, glyph = Mark.Run,
     )
 }
 
@@ -91,10 +91,10 @@ fun ReopenButton(run: ReopenRun, onResumed: (String) -> Unit, modifier: Modifier
 fun ReopenWords(run: ReopenRun, modifier: Modifier = Modifier) {
     val look = kitLook()
     val refused = run.refused
-    HText(
+    Prose(
         refused ?: stringResource(Str.reopen_line),
         modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = Type.small, color = if (refused != null) look.stop else look.dim,
+        style = Lettering.fine, color = if (refused != null) look.stop else look.dim,
     )
 }
 

@@ -50,16 +50,16 @@ import com.prudnikweb.hypernova.data.agentRules
 import com.prudnikweb.hypernova.data.changeRule
 import com.prudnikweb.hypernova.data.rulesMatching
 import com.prudnikweb.hypernova.data.undoRule
-import com.prudnikweb.hypernova.ui.components.CheckBox
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.TickBox
+import com.prudnikweb.hypernova.ui.components.EntryBox
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -219,11 +219,11 @@ private fun listBody(list: String) = stringResource(
 fun LazyListScope.agentRulesItems(s: AgentRulesState, server: String) {
     val r = s.reply
     when {
-        r == null -> item(key = "loading") { LoadingLine(stringResource(Str.loading), PAD.padding(vertical = 8.dp)) }
+        r == null -> item(key = "loading") { BusyLine(stringResource(Str.loading), PAD.padding(vertical = 8.dp)) }
         r.isFailure -> item(key = "failure") {
             val e = r.exceptionOrNull()
             Column(PAD) {
-                HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.as_edit_err), style = Type.small, color = HN.amber)
+                Prose(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.as_edit_err), style = Lettering.fine, color = Hue.caution)
                 if (e !is AgentSettingsTooOld) {
                     Spacer(Modifier.height(10.dp))
                     Button(stringResource(Str.try_again), { s.attempt++ })
@@ -241,8 +241,8 @@ fun LazyListScope.agentRulesItems(s: AgentRulesState, server: String) {
 private fun CodexWords(data: AgentRulesReply, server: String) {
     KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HText(stringResource(Str.pr_codex), style = Type.small, color = HN.inkMuted)
-            data.rulesFiles?.let { n -> HText(pluralStringResource(Plural.pr_codex_files, n, n, server), style = Type.small, color = HN.inkDim) }
+            Prose(stringResource(Str.pr_codex), style = Lettering.fine, color = Hue.textMuted)
+            data.rulesFiles?.let { n -> Prose(pluralStringResource(Plural.pr_codex_files, n, n, server), style = Lettering.fine, color = Hue.textDim) }
         }
     } }
 }
@@ -250,9 +250,9 @@ private fun CodexWords(data: AgentRulesReply, server: String) {
 private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply, server: String) {
     item(key = "intro") {
         Column(PAD, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            HText(stringResource(Str.pr_intro, server, data.where), style = Type.small, color = HN.inkMuted)
-            HText(stringResource(Str.pr_when), style = Type.small, color = HN.inkDim)
-            HText(stringResource(Str.pr_scope), style = Type.small, color = HN.inkDim)
+            Prose(stringResource(Str.pr_intro, server, data.where), style = Lettering.fine, color = Hue.textMuted)
+            Prose(stringResource(Str.pr_when), style = Lettering.fine, color = Hue.textDim)
+            Prose(stringResource(Str.pr_scope), style = Lettering.fine, color = Hue.textDim)
         }
     }
     data.whyNot?.let { why ->
@@ -262,20 +262,20 @@ private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply,
             AgentSettingsFile.NO_FOLDER -> Str.as_why_no_folder
             else -> null
         }
-        if (words != null) item(key = "why-not") { HText(stringResource(words, server), PAD, style = Type.small, color = HN.amber) }
+        if (words != null) item(key = "why-not") { Prose(stringResource(words, server), PAD, style = Lettering.fine, color = Hue.caution) }
     }
     when (data.state) {
-        AgentSettingsFile.MISSING -> if (data.whyNot == null) item(key = "missing") { HText(stringResource(Str.pr_missing, server), PAD, style = Type.small, color = HN.inkDim) }
+        AgentSettingsFile.MISSING -> if (data.whyNot == null) item(key = "missing") { Prose(stringResource(Str.pr_missing, server), PAD, style = Lettering.fine, color = Hue.textDim) }
         AgentSettingsFile.OK -> Unit
-        AgentSettingsFile.MALFORMED -> item(key = "malformed") { HText(stringResource(Str.pr_malformed), PAD, style = Type.small, color = HN.amber) }
-        else -> item(key = "unreadable") { HText(stringResource(Str.pr_unreadable), PAD, style = Type.small, color = HN.amber) }
+        AgentSettingsFile.MALFORMED -> item(key = "malformed") { Prose(stringResource(Str.pr_malformed), PAD, style = Lettering.fine, color = Hue.caution) }
+        else -> item(key = "unreadable") { Prose(stringResource(Str.pr_unreadable), PAD, style = Lettering.fine, color = Hue.caution) }
     }
     if (data.lists == null) return
     val undo = data.undo
     if (undo != null && data.editable) item(key = "undo") {
         KitScreen { Card(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText(stringResource(Str.as_undo_row), Modifier.weight(1f), style = Type.body)
+                Prose(stringResource(Str.as_undo_row), Modifier.weight(1f), style = Lettering.main)
                 Spacer(Modifier.width(12.dp))
                 Button(stringResource(Str.pr_undo), { if (!s.busy) s.undo() }, kind = ButtonKind.Quiet, enabled = !s.busy)
             }
@@ -290,28 +290,28 @@ private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply,
         val view = data.list(list)
         val rows = view.rules
         if (rows == null) {
-            item(key = "not-list:$list") { HText(stringResource(Str.pr_not_a_list, fileKey(list)), PAD, style = Type.small, color = HN.amber) }
+            item(key = "not-list:$list") { Prose(stringResource(Str.pr_not_a_list, fileKey(list)), PAD, style = Lettering.fine, color = Hue.caution) }
             continue
         }
         val matches = rulesMatching(rows, s.query)
         found += matches.size
-        if (searching && matches.isNotEmpty()) item(key = "seam:$list") { HText("${listName(list)} ${matches.size}", PAD.padding(top = 6.dp), style = Type.small, color = HN.inkMuted) }
+        if (searching && matches.isNotEmpty()) item(key = "seam:$list") { Prose("${listName(list)} ${matches.size}", PAD.padding(top = 6.dp), style = Lettering.fine, color = Hue.textMuted) }
         if (!searching) {
             item(key = "list-head:$list") {
                 Column(PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HText(listBody(list), style = Type.small, color = HN.inkDim)
-                    if (data.editable && s.form?.takeIf { it.index == null } == null) Button(stringResource(Str.pr_add), { s.startAdd(list) }, glyph = Glyph.Plus)
+                    Prose(listBody(list), style = Lettering.fine, color = Hue.textDim)
+                    if (data.editable && s.form?.takeIf { it.index == null } == null) Button(stringResource(Str.pr_add), { s.startAdd(list) }, glyph = Mark.Add)
                 }
             }
             s.form?.takeIf { it.index == null && it.list == list }?.let { item(key = "add-form") { FormCard(s, it) } }
-            if (rows.isEmpty()) item(key = "none:$list") { HText(stringResource(Str.pr_none), PAD, style = Type.small, color = HN.inkDim) }
+            if (rows.isEmpty()) item(key = "none:$list") { Prose(stringResource(Str.pr_none), PAD, style = Lettering.fine, color = Hue.textDim) }
         }
         items(matches.size, key = { "rule:$list:${matches[it].index}" }) { i -> RuleCard(s, data, list, matches[i]) }
-        if (!searching && view.others > 0) item(key = "others:$list") { HText(pluralStringResource(Plural.pr_others, view.others, view.others), PAD, style = Type.small, color = HN.amber) }
+        if (!searching && view.others > 0) item(key = "others:$list") { Prose(pluralStringResource(Plural.pr_others, view.others, view.others), PAD, style = Lettering.fine, color = Hue.caution) }
     }
-    if (searching && found == 0) item(key = "none-found") { HText(stringResource(Str.pr_none_found), PAD, style = Type.small, color = HN.inkDim) }
+    if (searching && found == 0) item(key = "none-found") { Prose(stringResource(Str.pr_none_found), PAD, style = Lettering.fine, color = Hue.textDim) }
     // A failure with nowhere else to go: a tap on Undo, say.
-    s.trouble?.takeIf { s.form == null && s.open == null }?.let { t -> item(key = "trouble") { HText(t, PAD, style = Type.small, color = HN.amber) } }
+    s.trouble?.takeIf { s.form == null && s.open == null }?.let { t -> item(key = "trouble") { Prose(t, PAD, style = Lettering.fine, color = Hue.caution) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -347,11 +347,11 @@ private fun RuleCard(s: AgentRulesState, data: AgentRulesReply, list: String, ro
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            HText(row.text, style = Type.monoSmall, color = if (row.problem != null) HN.amber else HN.ink)
-            row.problem?.let { HText(stringResource(Str.pr_skipped, it), style = Type.small, color = HN.amber) }
-            row.broad?.let { HText(it, style = Type.small, color = HN.amber) }
-            row.overriddenBy?.let { over -> HText(stringResource(Str.pr_wins, listName(over), row.overrides.orEmpty()), style = Type.small, color = HN.inkMuted) }
-            row.warning?.let { HText(it, style = Type.small, color = HN.inkDim) }
+            Prose(row.text, style = Lettering.codeSmall, color = if (row.problem != null) Hue.caution else Hue.text)
+            row.problem?.let { Prose(stringResource(Str.pr_skipped, it), style = Lettering.fine, color = Hue.caution) }
+            row.broad?.let { Prose(it, style = Lettering.fine, color = Hue.caution) }
+            row.overriddenBy?.let { over -> Prose(stringResource(Str.pr_wins, listName(over), row.overrides.orEmpty()), style = Lettering.fine, color = Hue.textMuted) }
+            row.warning?.let { Prose(it, style = Lettering.fine, color = Hue.textDim) }
             if (opened) {
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -361,7 +361,7 @@ private fun RuleCard(s: AgentRulesState, data: AgentRulesReply, list: String, ro
                     }
                     Button(stringResource(Str.pr_delete), { s.send(RuleChange.Delete(list, row.index)) }, kind = ButtonKind.Danger, enabled = !s.busy)
                 }
-                s.trouble?.let { HText(it, Modifier.padding(top = 4.dp), style = Type.small, color = HN.amber) }
+                s.trouble?.let { Prose(it, Modifier.padding(top = 4.dp), style = Lettering.fine, color = Hue.caution) }
             }
         }
     } }
@@ -377,7 +377,7 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
     }
     KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HText(listName(f.list), style = Type.small, color = HN.inkMuted)
+            Prose(listName(f.list), style = Lettering.fine, color = Hue.textMuted)
             // An edit is the rule as text, placeholders and all: the helper's fields couldn't hold them.
             if (f.index == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -404,18 +404,18 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
             if (f.kind == RuleKind.Command) {
                 CheckRow(stringResource(Str.pr_anything_after), f.prefix, { set(f.copy(prefix = it)) })
             }
-            if (f.kind == RuleKind.Text) HText(stringResource(Str.pr_text_note), style = Type.small, color = HN.inkDim)
-            if (f.masked) HText(stringResource(Str.pr_hidden), style = Type.small, color = HN.inkDim)
+            if (f.kind == RuleKind.Text) Prose(stringResource(Str.pr_text_note), style = Lettering.fine, color = Hue.textDim)
+            if (f.masked) Prose(stringResource(Str.pr_hidden), style = Lettering.fine, color = Hue.textDim)
             val text = RuleDraft.text(f.kind, f.main, f.extra, f.prefix)
-            if (f.kind != RuleKind.Text && text.isNotEmpty()) HText(stringResource(Str.pr_will_be, text), style = Type.monoSmall, color = HN.inkMuted)
-            s.trouble?.let { HText(it, style = Type.small, color = HN.amber) }
-            if (s.canKeep) HText(stringResource(Str.pr_save_anyway_body), style = Type.small, color = HN.inkDim)
+            if (f.kind != RuleKind.Text && text.isNotEmpty()) Prose(stringResource(Str.pr_will_be, text), style = Lettering.codeSmall, color = Hue.textMuted)
+            s.trouble?.let { Prose(it, style = Lettering.fine, color = Hue.caution) }
+            if (s.canKeep) Prose(stringResource(Str.pr_save_anyway_body), style = Lettering.fine, color = Hue.textDim)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(stringResource(Str.pr_save), { s.save() }, kind = ButtonKind.Main, enabled = text.isNotEmpty() && !s.busy)
                 if (s.canKeep) Button(stringResource(Str.pr_save_anyway), { s.save(asTyped = true) }, enabled = !s.busy)
                 Button(stringResource(Str.cancel), { s.cancelForm() }, kind = ButtonKind.Quiet)
             }
-            if (s.busy) LoadingLine(stringResource(Str.as_saving))
+            if (s.busy) BusyLine(stringResource(Str.as_saving))
         }
     } }
 }

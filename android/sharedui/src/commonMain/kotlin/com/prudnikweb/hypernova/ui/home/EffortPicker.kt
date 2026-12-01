@@ -6,15 +6,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.ui.session.ChatSheet
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.session.ChatDrawer
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 // Claude Code's reasoning effort (data/Effort.kt): the new-session sheet's Effort chip opens this
 // picker, and so does the session sheet's Overview. Codex's efforts stay in its model picker
@@ -22,7 +22,7 @@ import com.prudnikweb.hypernova.ui.theme.Type
 
 /** A Claude Code effort as a chip and the picker say it: "Default" for none, else as Codex's are said ("Extra high", "Max"). */
 @Composable
-internal fun claudeEffortTitle(level: String?): String = if (level == null) stringResource(Str.effort_default) else effortTitle(level)
+internal fun claudeEffortTitle(level: String?): String = if (level == null) stringResource(Str.effort_default) else effortName(level)
 
 /** What an effort does, in one line. */
 @Composable
@@ -46,8 +46,8 @@ internal fun claudeEffortLine(level: String?): String = stringResource(
 @Composable
 internal fun EffortSheet(effort: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, withDefault: Boolean = true, top: (@Composable () -> Unit)? = null) {
     val title = stringResource(Str.effort)
-    ChatSheet(title, onDismiss) {
-        HText(title, style = Type.title, color = HN.ink)
+    ChatDrawer(title, onDismiss) {
+        Prose(title, style = Lettering.banner, color = Hue.text)
         if (top != null) {
             Spacer(Modifier.height(10.dp))
             top()
@@ -62,11 +62,11 @@ internal fun EffortSheet(effort: String?, onPick: (String?) -> Unit, onDismiss: 
 private fun EffortRow(level: String?, selected: Boolean, onClick: () -> Unit) {
     val name = claudeEffortTitle(level)
     val line = claudeEffortLine(level)
-    PickRow(onClick, chosen = selected, radio = true, said = "$name. $line", min = 56.dp) {
+    SelectRow(onClick, chosen = selected, radio = true, said = "$name. $line", min = 56.dp) {
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
-            HText(name, style = Type.body, color = HN.ink, maxLines = 1)
-            HText(line, style = Type.small, color = HN.inkDim, maxLines = 2)
+            Prose(name, style = Lettering.main, color = Hue.text, maxLines = 1)
+            Prose(line, style = Lettering.fine, color = Hue.textDim, maxLines = 2)
         }
-        ChosenMark(selected)
+        PickedMark(selected)
     }
 }

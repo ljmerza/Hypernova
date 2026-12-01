@@ -45,19 +45,19 @@ import com.prudnikweb.hypernova.data.ProblemException
 import com.prudnikweb.hypernova.data.SettingsFormLogic
 import com.prudnikweb.hypernova.data.SettingsFormReply
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Radio
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.components.OptionDot
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.components.SwitchMark
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * The rows of an agent's settings, generated from what the server sends: one control per kind, nothing per setting. [onScreen]: a
@@ -75,11 +75,11 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
             TextInput(form.query, { form.query = it }, placeholder = stringResource(Str.sf_search), said = stringResource(Str.sf_search))
         }
         when {
-            r == null -> item(key = "loading") { LoadingLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp)) }
+            r == null -> item(key = "loading") { BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp)) }
             r.isFailure -> item(key = "failure") {
                 val e = r.exceptionOrNull()
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sf_err), style = Type.small, color = HN.amber)
+                    Prose(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sf_err), style = Lettering.fine, color = Hue.caution)
                     // Trying again can't make an older server newer.
                     if (e !is AgentSettingsTooOld) {
                         Spacer(Modifier.height(10.dp))
@@ -101,23 +101,23 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    HText(stringResource(Str.as_undo_row), style = Type.body, color = HN.ink)
-                                    HText(offer.key, style = Type.monoSmall, color = HN.inkDim)
+                                    Prose(stringResource(Str.as_undo_row), style = Lettering.main, color = Hue.text)
+                                    Prose(offer.key, style = Lettering.codeSmall, color = Hue.textDim)
                                 }
-                                Icon(Glyph.Reload, size = 14.dp, color = HN.inkMuted)
+                                Emblem(Mark.Refresh, size = 14.dp, color = Hue.textMuted)
                             }
                         } }
                     }
                 }
-                if (groups.isEmpty() && data.rows.isNotEmpty()) item(key = "none") { HText(stringResource(Str.sf_none), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 8.dp)) }
+                if (groups.isEmpty() && data.rows.isNotEmpty()) item(key = "none") { Prose(stringResource(Str.sf_none), style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(vertical = 8.dp)) }
                 for (group in groups) {
-                    item(key = "group:${group.id}") { Seam(group.title, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)) }
+                    item(key = "group:${group.id}") { Ribbon(group.title, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)) }
                     items(group.rows, key = { "row:${it.key}" }) { row ->
                         FormRowView(row, form, data.canChange, onScreen)
-                        Hairline(Modifier.fillMaxWidth())
+                        ThinRule(Modifier.fillMaxWidth())
                     }
                 }
-                if (data.hiddenKeys > 0) item(key = "hidden-keys") { HText(stringResource(Str.sf_hidden_keys, data.hiddenKeys), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 8.dp)) }
+                if (data.hiddenKeys > 0) item(key = "hidden-keys") { Prose(stringResource(Str.sf_hidden_keys, data.hiddenKeys), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(vertical = 8.dp)) }
             }
         }
     }
@@ -127,16 +127,16 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
 private fun About(data: SettingsFormReply, codex: Boolean, server: String) {
     Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (data.whyNot) {
-            AgentSettingsFile.LINK -> HText(stringResource(Str.as_why_link, server), style = Type.small, color = HN.amber)
-            AgentSettingsFile.READ_ONLY -> HText(stringResource(Str.as_why_read_only, server), style = Type.small, color = HN.amber)
-            AgentSettingsFile.NO_FOLDER -> HText(stringResource(Str.as_why_no_folder, server), style = Type.small, color = HN.amber)
+            AgentSettingsFile.LINK -> Prose(stringResource(Str.as_why_link, server), style = Lettering.fine, color = Hue.caution)
+            AgentSettingsFile.READ_ONLY -> Prose(stringResource(Str.as_why_read_only, server), style = Lettering.fine, color = Hue.caution)
+            AgentSettingsFile.NO_FOLDER -> Prose(stringResource(Str.as_why_no_folder, server), style = Lettering.fine, color = Hue.caution)
         }
         when (data.state) {
-            AgentSettingsFile.MALFORMED -> HText(stringResource(Str.sf_state_malformed), style = Type.small, color = HN.amber)
-            AgentSettingsFile.UNREADABLE -> if (data.whyNot != AgentSettingsFile.LINK) HText(stringResource(Str.sf_state_unreadable), style = Type.small, color = HN.amber)
+            AgentSettingsFile.MALFORMED -> Prose(stringResource(Str.sf_state_malformed), style = Lettering.fine, color = Hue.caution)
+            AgentSettingsFile.UNREADABLE -> if (data.whyNot != AgentSettingsFile.LINK) Prose(stringResource(Str.sf_state_unreadable), style = Lettering.fine, color = Hue.caution)
         }
-        HText(stringResource(if (codex) Str.sf_scope_codex else Str.sf_scope_claude), style = Type.small, color = HN.inkMuted)
-        HText(stringResource(Str.sf_source, data.from, data.checkedAgainst), style = Type.small, color = HN.inkDim)
+        Prose(stringResource(if (codex) Str.sf_scope_codex else Str.sf_scope_claude), style = Lettering.fine, color = Hue.textMuted)
+        Prose(stringResource(Str.sf_source, data.from, data.checkedAgainst), style = Lettering.fine, color = Hue.textDim)
     }
 }
 
@@ -183,14 +183,14 @@ private fun FormRowView(row: FormRow, form: SettingsFormState, canChange: Boolea
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                HText(title, style = Type.body, color = HN.ink)
-                HText(row.key, style = Type.monoSmall, color = HN.inkGhost)
-                if (!link) HText(statusLine(row), style = Type.small, color = if (row.isSet) HN.accent else HN.inkDim, maxLines = 2)
-                else formScreenWords(row.screen)?.let { HText(stringResource(it), style = Type.small, color = HN.inkDim) }
+                Prose(title, style = Lettering.main, color = Hue.text)
+                Prose(row.key, style = Lettering.codeSmall, color = Hue.textFaint)
+                if (!link) Prose(statusLine(row), style = Lettering.fine, color = if (row.isSet) Hue.highlight else Hue.textDim, maxLines = 2)
+                else formScreenWords(row.screen)?.let { Prose(stringResource(it), style = Lettering.fine, color = Hue.textDim) }
             }
             Spacer(Modifier.width(12.dp))
             when {
-                link -> Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
+                link -> Emblem(Mark.Caret, size = 12.dp, color = Hue.textDim)
                 row.control == FormRow.SWITCH && canChange -> Box(
                     Modifier
                         .size(58.dp, 44.dp)
@@ -201,14 +201,14 @@ private fun FormRowView(row: FormRow, form: SettingsFormState, canChange: Boolea
                         },
                     contentAlignment = Alignment.Center,
                 ) { SwitchMark(row.showsOn) }
-                else -> Icon(if (isOpen) Glyph.Up else Glyph.Chevron, size = 12.dp, color = HN.inkDim)
+                else -> Emblem(if (isOpen) Mark.Rise else Mark.Caret, size = 12.dp, color = Hue.textDim)
             }
         }
         if (isOpen && !link) FormRowDetails(row, form, canChange)
         form.trouble?.takeIf { it.first == row.key }?.let { (_, words) ->
-            HText(words, style = Type.small, color = HN.amber, modifier = Modifier.padding(bottom = 8.dp))
+            Prose(words, style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(bottom = 8.dp))
         }
-        if (form.saving == row.key) LoadingLine(stringResource(Str.as_saving), Modifier.padding(bottom = 8.dp))
+        if (form.saving == row.key) BusyLine(stringResource(Str.as_saving), Modifier.padding(bottom = 8.dp))
     }
 }
 
@@ -216,17 +216,17 @@ private fun FormRowView(row: FormRow, form: SettingsFormState, canChange: Boolea
 private fun FormRowDetails(row: FormRow, form: SettingsFormState, canChange: Boolean) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val body = rowBody(row)
-        if (body.isNotEmpty()) HText(body, style = Type.small, color = HN.inkMuted)
-        HText(stringResource(formAppliesWords(row.applies) ?: Str.sf_when_unknown), style = Type.small, color = HN.inkDim)
-        if (row.notRead) form.current?.let { HText(stringResource(Str.sf_not_read, it.checkedAgainst), style = Type.small, color = HN.amber) }
-        if (row.notInSchema) HText(stringResource(Str.sf_not_in_schema), style = Type.small, color = HN.inkDim)
-        else formAskWords(row.asks)?.let { HText(stringResource(it), style = Type.small, color = HN.amber) }
+        if (body.isNotEmpty()) Prose(body, style = Lettering.fine, color = Hue.textMuted)
+        Prose(stringResource(formAppliesWords(row.applies) ?: Str.sf_when_unknown), style = Lettering.fine, color = Hue.textDim)
+        if (row.notRead) form.current?.let { Prose(stringResource(Str.sf_not_read, it.checkedAgainst), style = Lettering.fine, color = Hue.caution) }
+        if (row.notInSchema) Prose(stringResource(Str.sf_not_in_schema), style = Lettering.fine, color = Hue.textDim)
+        else formAskWords(row.asks)?.let { Prose(stringResource(it), style = Lettering.fine, color = Hue.caution) }
         when {
             row.readOnly != null -> {
-                formReadOnlyWords(row.readOnly)?.let { HText(stringResource(it), style = Type.small, color = HN.inkDim) }
-                row.json?.let { HText(it, style = Type.monoSmall, color = HN.inkMuted) }
+                formReadOnlyWords(row.readOnly)?.let { Prose(stringResource(it), style = Lettering.fine, color = Hue.textDim) }
+                row.json?.let { Prose(it, style = Lettering.codeSmall, color = Hue.textMuted) }
             }
-            !canChange -> row.json?.let { HText(it, style = Type.monoSmall, color = HN.inkMuted) }
+            !canChange -> row.json?.let { Prose(it, style = Lettering.codeSmall, color = Hue.textMuted) }
             else -> when (row.control) {
                 FormRow.PICK -> PickControl(row, form)
                 FormRow.TEXT -> TextControl(row, form)
@@ -266,11 +266,11 @@ private fun FormChoiceRow(row: FormRow, c: FormChoice, form: SettingsFormState) 
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Radio(selected)
+        OptionDot(selected)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            HText(c.label ?: valueWords(row.key, value), style = Type.body, color = HN.ink)
-            formValueLine(row.key, value)?.let { HText(stringResource(it), style = Type.small, color = HN.inkDim) }
+            Prose(c.label ?: valueWords(row.key, value), style = Lettering.main, color = Hue.text)
+            formValueLine(row.key, value)?.let { Prose(stringResource(it), style = Lettering.fine, color = Hue.textDim) }
         }
     }
 }
@@ -322,13 +322,13 @@ private fun ListControl(row: FormRow, form: SettingsFormState) {
     items.forEachIndexed { i, item ->
         key(i, item) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText(item, style = Type.monoSmall, color = HN.ink, modifier = Modifier.weight(1f))
-                GlyphButton(Glyph.Cross, stringResource(Str.sf_item_remove, item), { change(items.filterIndexed { at, _ -> at != i }) }, color = HN.inkMuted)
+                Prose(item, style = Lettering.codeSmall, color = Hue.text, modifier = Modifier.weight(1f))
+                MarkButton(Mark.Close, stringResource(Str.sf_item_remove, item), { change(items.filterIndexed { at, _ -> at != i }) }, color = Hue.textMuted)
             }
         }
     }
     TextInput(adding, { form.adding[row.key] = it }, placeholder = stringResource(Str.sf_item_hint), code = true, said = stringResource(Str.sf_item_hint))
-    problem?.let { HText(formProblemText(it), style = Type.small, color = HN.amber) }
+    problem?.let { Prose(formProblemText(it), style = Lettering.fine, color = Hue.caution) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             stringResource(Str.sf_add),
@@ -349,7 +349,7 @@ private fun JsonControl(row: FormRow, form: SettingsFormState) {
     val draft = form.jsons[row.key] ?: fresh
     val text = draft.text
     val stops = remember(text) { JsonFold.parse(text) as? JsonFold.Parsed.Bad }
-    if (row.hidden > 0) form.current?.let { HText(stringResource(Str.sf_hidden_json, it.placeholder), style = Type.small, color = HN.inkDim) }
+    if (row.hidden > 0) form.current?.let { Prose(stringResource(Str.sf_hidden_json, it.placeholder), style = Lettering.fine, color = Hue.textDim) }
     KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
             draft.rows.forEachIndexed { i, r ->
@@ -363,7 +363,7 @@ private fun JsonControl(row: FormRow, form: SettingsFormState) {
             }
         }
     } }
-    draft.plainBecause?.let { HText(stringResource(Str.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber) }
-        ?: stops?.let { HText(stringResource(Str.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber) }
+    draft.plainBecause?.let { Prose(stringResource(Str.raw_no_fold, it.line, it.column), style = Lettering.fine, color = Hue.caution) }
+        ?: stops?.let { Prose(stringResource(Str.raw_bad_at, it.line, it.column), style = Lettering.fine, color = Hue.caution) }
     Button(stringResource(Str.raw_save), { form.saveJson(row, JsonRows.join(draft.rows)) }, kind = ButtonKind.Main, enabled = draft.changed && stops == null && form.saving == null)
 }

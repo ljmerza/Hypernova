@@ -57,32 +57,32 @@ import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.OutdatedClaude
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.WorkerRecord
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.CountMark
-import com.prudnikweb.hypernova.ui.components.FitRow
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.InfoRow
+import com.prudnikweb.hypernova.ui.components.TallyDots
+import com.prudnikweb.hypernova.ui.components.ShrinkRow
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.DetailRow
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.ModeTag
-import com.prudnikweb.hypernova.ui.components.ModelChip
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.Stamp
+import com.prudnikweb.hypernova.ui.components.ModeBadge
+import com.prudnikweb.hypernova.ui.components.LlmChip
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.components.Imprint
 import com.prudnikweb.hypernova.ui.components.TabRow
 import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.components.engineName
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.home.MenuActions
 import com.prudnikweb.hypernova.ui.home.MenuOffer
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
@@ -122,7 +122,7 @@ internal fun SessionSheet(
 ) {
     // Rename or Delete from the actions, over the sheet (ui/home/SessionMenu.kt).
     var menuPage by remember { mutableStateOf<MenuPage?>(null) }
-    ChatSheet(stringResource(Str.session_sheet_title), onDismiss, height = SHEET_HEIGHT, scroll = false) {
+    ChatDrawer(stringResource(Str.session_sheet_title), onDismiss, height = SHEET_HEIGHT, scroll = false) {
         SessionSheetBody(hub, session, usage, onModel, onSwitchAgent, onRetried, onEmptied, onDismiss, { menuPage = it }, atBlocked, atAgents, onCompact, rewindOf)
     }
     menuPage?.let { SessionMenu(hub, session, { menuPage = null }, start = it) }
@@ -148,8 +148,8 @@ internal fun ColumnScope.SessionSheetBody(
     onCompact: (() -> Unit)? = null,
     rewindOf: suspend (sessionId: String, eventId: String) -> Result<WentBack> = ChatCalls::backtrack,
 ) {
-    val opener = LocalOpener.current
-    val change = canChange(session)
+    val opener = LocalLauncher.current
+    val change = canSwap(session)
     // The open tab, kept while the sheet is (a new one opens on Overview again).
     var tab by rememberSaveable { mutableStateOf(openingTab(atBlocked, atAgents)) }
     // The BTW tab's box, shared with its buttons in the Close row, while that tab is open.
@@ -161,7 +161,7 @@ internal fun ColumnScope.SessionSheetBody(
     run {
         // No name, folder or id first: the chat's top bar has them, right behind the sheet (the owner, 2026-11-07). The mode, model and agents come first.
         val unknown = stringResource(Str.model_default)
-        SummaryLine(sheetSummary(session, atWork, if (usage == null) session.llm else stripModel(usage, session.llm, unknown)))
+        SummaryLine(sheetSummary(session, atWork, if (usage == null) session.llm else stripLlm(usage, session.llm, unknown)))
         Spacer(Modifier.height(14.dp))
         SheetTabs(tab, onTab = { tab = it })
 
@@ -257,7 +257,7 @@ private val SHEET_HEIGHT = 640.dp
 /** A part's seam. */
 @Composable
 internal fun SheetSeam(label: String, trail: String? = null) {
-    Seam(label, Modifier.padding(top = 18.dp, bottom = 10.dp), trail = trail)
+    Ribbon(label, Modifier.padding(top = 18.dp, bottom = 10.dp), trail = trail)
 }
 
 /**
@@ -272,7 +272,7 @@ internal fun SheetSeam(label: String, trail: String? = null) {
 private fun SummaryLine(sum: SheetSummary) {
     val res = wordsNow()
     val words = modeWords(sum.mode)
-    val ran = sum.ranMs?.let { formatDuration(res, it) }
+    val ran = sum.ranMs?.let { durationWords(res, it) }
     val agentsText = pluralStringResource(Plural.agents_count, sum.atWork, sum.atWork)
     val blockedText = pluralStringResource(Plural.blocked_chip, sum.blocked, sum.blocked)
     val said = buildString {
@@ -283,18 +283,18 @@ private fun SummaryLine(sum: SheetSummary) {
         if (sum.showsBlocked) append(' ').append(res.getQuantityString(Plural.blocked_mark_said, sum.blocked, sum.blocked))
     }
     val mode = buildList<@Composable () -> Unit> {
-        add { ModeTag(sum.mode, words, color = HN.inkMuted) }
-        add { ModeTag(sum.mode, null, color = HN.inkMuted) }
+        add { ModeBadge(sum.mode, words, color = Hue.textMuted) }
+        add { ModeBadge(sum.mode, null, color = Hue.textMuted) }
     }
     val chips = buildList<@Composable () -> Unit> {
         val model = sum.model ?: return@buildList
-        add { ModelChip(model) }
-        LlmNames.line(model)?.let { family -> add { ModelChip(family) } }
+        add { LlmChip(model) }
+        LlmNames.line(model)?.let { family -> add { LlmChip(family) } }
     }
-    val time = buildList<@Composable () -> Unit> { if (ran != null) add { Stamp(Glyph.Timer, ran) } }
-    val counts = buildList<@Composable () -> Unit> { if (sum.showsAgents) add { CountMark(agentsText, HN.accent) } }
-    val blocked = buildList<@Composable () -> Unit> { if (sum.showsBlocked) add { CountMark(blockedText, HN.amber) } }
-    FitRow(
+    val time = buildList<@Composable () -> Unit> { if (ran != null) add { Imprint(Mark.Hourglass, ran) } }
+    val counts = buildList<@Composable () -> Unit> { if (sum.showsAgents) add { TallyDots(agentsText, Hue.highlight) } }
+    val blocked = buildList<@Composable () -> Unit> { if (sum.showsBlocked) add { TallyDots(blockedText, Hue.caution) } }
+    ShrinkRow(
         parts = listOf(mode, chips, time, counts, blocked),
         // The time, then the chip to its family, the mode to its glyph, then the chip.
         giveWay = intArrayOf(2, 1, 0, 1),
@@ -322,21 +322,21 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
 private fun ModelPart(hub: Station, s: Chat, usage: ChatSpend?, change: Boolean, changeModel: Boolean, onModel: () -> Unit, onSwitchAgent: (String) -> Unit) {
     val res = wordsNow()
     val id = modelId(usage, s.llm, res.getString(Str.model_default))
-    if (changeModel) ModelLine(s.llm, onClick = onModel)
+    if (changeModel) LlmLine(s.llm, onClick = onModel)
     else {
         val name = LlmNames.short(s.llm)
-        Row(Modifier.clearAndSetSemantics { contentDescription = res.getString(Str.meta_model_said, name) }) { ModelChip(name) }
+        Row(Modifier.clearAndSetSemantics { contentDescription = res.getString(Str.meta_model_said, name) }) { LlmChip(name) }
     }
     if (id != null) {
         Spacer(Modifier.height(6.dp))
-        HText(id, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+        Prose(id, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
     // The other agent goes on from here (docs/PROTOCOL.md, "Switching agents"): Codex once it's on
     // this Mac, and back to Claude from any Codex session.
-    val other = if (change) switchTarget(hub, s) else null
+    val other = if (change) moveTarget(hub, s) else null
     if (other != null) {
         Spacer(Modifier.height(10.dp))
-        AgentLine(s.codex, onClick = { onSwitchAgent(other) })
+        EngineLine(s.codex, onClick = { onSwitchAgent(other) })
     }
 }
 
@@ -368,12 +368,12 @@ private fun PermissionsPart(hub: Station, s: Chat, change: Boolean, atBlocked: B
     }
     Column(Modifier.bringIntoViewRequester(calls)) {
         Spacer(Modifier.height(14.dp))
-        Hairline(Modifier.fillMaxWidth())
+        ThinRule(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val blockedWords = stringResource(Str.session_sheet_blocked)
-            HText(if (LocalConsole.current != null) blockedWords else blockedWords.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
-            if (s.blockedCalls > 0) HText("${s.blockedCalls}", style = Type.monoSmall, color = HN.amber, maxLines = 1)
+            Prose(if (LocalConsole.current != null) blockedWords else blockedWords.uppercase(), style = Lettering.caption, color = Hue.textDim, modifier = Modifier.weight(1f))
+            if (s.blockedCalls > 0) Prose("${s.blockedCalls}", style = Lettering.codeSmall, color = Hue.caution, maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
         BlockedCalls(hub, s, onRetried, onLoaded = { loaded = true }, onEmptied = onEmptied)
@@ -388,7 +388,7 @@ private fun PermissionsPart(hub: Station, s: Chat, change: Boolean, atBlocked: B
 private fun AgentsPart(agents: SheetAgents, atWork: Int, onOpen: (String) -> Unit) {
     if (agents.isEmpty) {
         // The board isn't on this phone yet: the seam's count says it.
-        if (atWork == 0) HText(stringResource(Str.session_sheet_no_agents), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
+        if (atWork == 0) Prose(stringResource(Str.session_sheet_no_agents), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp))
         return
     }
     // How long each has run, a second at a time while the sheet is open.
@@ -414,9 +414,9 @@ private fun WorkflowRow(w: SheetWorkflow) {
         Modifier.fillMaxWidth().heightIn(min = 36.dp).clearAndSetSemantics { contentDescription = said }.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(if (LocalConsole.current != null) w.name else w.name.uppercase(), style = Type.label, color = HN.accentDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Prose(if (LocalConsole.current != null) w.name else w.name.uppercase(), style = Lettering.caption, color = Hue.highlightDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(10.dp))
-        HText("${w.done}/${w.started}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+        Prose("${w.done}/${w.started}", style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1)
     }
 }
 
@@ -425,13 +425,13 @@ private fun WorkflowRow(w: SheetWorkflow) {
 private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: () -> Unit) {
     val res = wordsNow()
     val doing = a.busyWith?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
-    val time = formatDuration(res, now - a.launchTime)
+    val time = durationWords(res, now - a.launchTime)
     val said = stringResource(Str.session_sheet_agent_said, a.caption, doing, time)
     LocalConsole.current?.let { look ->
         ConsoleRow(
             a.caption, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
             detail = doing, end = time, lead = { _ -> Box(Modifier.size(7.dp).background(look.live)) },
-            trail = { tint -> Icon(Glyph.Chevron, size = 10.dp, color = tint) },
+            trail = { tint -> Emblem(Mark.Caret, size = 10.dp, color = tint) },
             onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
         )
         return
@@ -446,15 +446,15 @@ private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: (
             .padding(start = if (indent) 14.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(HN.accent, RoundedCornerShape(50)))
+        Box(Modifier.size(7.dp).background(Hue.highlight, RoundedCornerShape(50)))
         Spacer(Modifier.width(10.dp))
-        HText(a.caption, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Prose(a.caption, style = Lettering.codeSmall, color = Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        HText(doing, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Prose(doing, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(10.dp))
-        HText(time, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+        Prose(time, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
         Spacer(Modifier.width(6.dp))
-        Icon(Glyph.Chevron, size = 10.dp, color = HN.inkDim)
+        Emblem(Mark.Caret, size = 10.dp, color = Hue.textDim)
     }
 }
 
@@ -464,15 +464,15 @@ private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: (
  */
 @Composable
 private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val cwd = s.workFolder
-    if (cwd != null) InfoRow(stringResource(Str.session_sheet_folder), cwd)
+    if (cwd != null) DetailRow(stringResource(Str.session_sheet_folder), cwd)
     // As the header's Folder button: quieter where only Browse outside projects would open it.
     if (cwd != null && (s.canOpenFolder || s.beyondWorkspaces)) {
-        SheetLink(stringResource(Str.files), null, { onDismiss(); opener.files(cwd, s.workspace) }, dim = !s.canOpenFolder)
+        SheetLink(stringResource(Str.files), null, { onDismiss(); opener.documents(cwd, s.workspace) }, dim = !s.canOpenFolder)
         Spacer(Modifier.height(4.dp))
     }
-    InfoRow(
+    DetailRow(
         stringResource(Str.session_sheet_runs_in),
         stringResource(
             when (runsIn(s)) {
@@ -484,15 +484,15 @@ private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
     )
     // A Codex session gets a terminal when it's asked for, as from the header.
     if (s.tty != null || s.codex) {
-        SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.ref) })
+        SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.tty(s.ref) })
         Spacer(Modifier.height(4.dp))
     }
-    InfoRow(stringResource(Str.session_sheet_agent), agentName(s.codex))
+    DetailRow(stringResource(Str.session_sheet_agent), engineName(s.codex))
     if (!s.codex) {
-        hub.backends.firstOrNull { it.ref == (s.backendRef ?: "anthropic") }?.let { InfoRow(stringResource(Str.session_sheet_provider), it.name) }
+        hub.backends.firstOrNull { it.ref == (s.backendRef ?: "anthropic") }?.let { DetailRow(stringResource(Str.session_sheet_provider), it.name) }
     }
-    s.agentJob?.let { InfoRow(stringResource(Str.session_sheet_job), it) }
-    InfoRow(stringResource(Str.session_sheet_id), s.ref)
+    s.agentJob?.let { DetailRow(stringResource(Str.session_sheet_job), it) }
+    DetailRow(stringResource(Str.session_sheet_id), s.ref)
 }
 
 /**
@@ -501,9 +501,9 @@ private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
  */
 @Composable
 private fun OutdatedNotice(v: OutdatedClaude) {
-    HText(
+    Prose(
         stringResource(Str.session_outdated, v.runs, v.installed),
-        style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
     )
 }
 

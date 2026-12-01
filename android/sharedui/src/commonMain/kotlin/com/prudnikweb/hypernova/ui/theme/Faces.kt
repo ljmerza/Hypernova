@@ -47,12 +47,12 @@ object Faces {
     /** Words in the Console pieces and the chat: JetBrains Mono with Console, Plus Jakarta Sans with Original, Noto Sans with Noto. */
     val words: FontFamily
         get() = when (choice) {
-            FontChoice.Console -> JetBrainsMono
+            FontChoice.Console -> CodeFont
             FontChoice.Original -> PlusJakartaSans
             FontChoice.Noto -> NotoSans
         }
 
     /** Code, commands and paths: JetBrains Mono, whatever is chosen. */
     val code: FontFamily
-        get() = JetBrainsMono
+        get() = CodeFont
 }
