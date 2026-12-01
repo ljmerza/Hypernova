@@ -202,7 +202,7 @@ private fun BlockedOfOne(
         }
         for (call in calls) {
             key(call.id) {
-                BlockedCard(
+                RefusedCallCard(
                     call = call,
                     now = now,
                     busy = busy,
@@ -222,7 +222,7 @@ private fun toolTag(tool: String): String {
 
 /** One blocked call as a card: its tag and age, why it was refused, what it would run, and its two buttons. */
 @Composable
-private fun BlockedCard(
+private fun RefusedCallCard(
     call: BlockedCall,
     now: Long,
     busy: Boolean,
