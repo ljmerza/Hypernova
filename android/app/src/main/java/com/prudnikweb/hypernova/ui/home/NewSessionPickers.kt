@@ -65,31 +65,31 @@ import kotlinx.coroutines.ensureActive
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.session.ChatSheet
+import com.prudnikweb.hypernova.ui.session.ChatDrawer
 import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Folders
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Fault
 import com.prudnikweb.hypernova.ui.components.Faults
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.data.Workspace
 import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Stamp
+import com.prudnikweb.hypernova.ui.components.Imprint
 import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.components.ThinkTwiceCard
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.modeGlyph
-import com.prudnikweb.hypernova.ui.components.needsThinkTwice
+import com.prudnikweb.hypernova.ui.components.DoubleCheckCard
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.modeMark
+import com.prudnikweb.hypernova.ui.components.needsDoubleCheck
 import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
 import androidx.compose.ui.res.stringResource
 
@@ -101,7 +101,7 @@ private fun nspLook(): ConsoleLook = LocalConsole.current ?: popupConsoleLook()
 
 /** A choice on a sheet, as a chip that opens a list: one stop to a screen reader, saying [said]. */
 @Composable
-internal fun PickChip(said: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, content: @Composable RowScope.() -> Unit) {
+internal fun ChooseTag(said: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, content: @Composable RowScope.() -> Unit) {
     val look = nspLook()
     val view = LocalView.current
     val change = stringResource(R.string.ns_change)
@@ -132,20 +132,20 @@ internal fun PickChip(said: String, onClick: () -> Unit, modifier: Modifier = Mo
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             content()
-            Icon(Glyph.Chevron, Modifier.rotate(90f), size = 10.dp, color = HN.inkDim)
+            Emblem(Mark.Caret, Modifier.rotate(90f), size = 10.dp, color = Hue.textDim)
         }
     }
 }
 
 /** A chip's words: small, semi-bold, wrapping whole. */
 @Composable
-internal fun ChipText(text: String, color: Color = HN.ink, modifier: Modifier = Modifier) {
-    HText(text, modifier, style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = color)
+internal fun TagText(text: String, color: Color = Hue.text, modifier: Modifier = Modifier) {
+    Prose(text, modifier, style = Lettering.fine.copy(fontWeight = FontWeight.SemiBold), color = color)
 }
 
 /** The chips in a flowing row: the project, the first model variant, the first effort variant, the first mode variant. */
 @Composable
-internal fun ChipRow(
+internal fun TagLine(
     project: @Composable () -> Unit,
     model: List<@Composable () -> Unit>,
     mode: List<@Composable () -> Unit>,
@@ -207,17 +207,17 @@ internal fun chipVariants(model: List<Int>, effort: List<Int>, mode: List<Int>, 
 
 /** A small square badge holding [glyph] in [color]. */
 @Composable
-private fun NspBadge(glyph: Glyph, color: Color) {
+private fun NspBadge(glyph: Mark, color: Color) {
     Box(
         Modifier.size(30.dp).border(1.dp, color.copy(alpha = color.alpha * 0.6f)),
         contentAlignment = Alignment.Center,
-    ) { Icon(glyph, size = 14.dp, color = color) }
+    ) { Emblem(glyph, size = 14.dp, color = color) }
 }
 
 /** A quiet chevron, pointing down while [down], else to the end. */
 @Composable
 private fun NspChevron(down: Boolean = false) {
-    Icon(Glyph.Chevron, if (down) Modifier.rotate(90f) else Modifier, size = 12.dp, color = HN.inkDim)
+    Emblem(Mark.Caret, if (down) Modifier.rotate(90f) else Modifier, size = 12.dp, color = Hue.textDim)
 }
 
 /** A list's keys for its rows that aren't projects or folders (ints: they never meet a path). */
@@ -234,7 +234,7 @@ private const val KEY_TRUNCATED = 8
 
 /** Where a new session runs: a project, a new project's name, or any folder through the browser. */
 @Composable
-internal fun ProjectPicker(
+internal fun WorkspacePicker(
     projects: List<Workspace>,
     root: String?,
     selected: String?,
@@ -246,19 +246,19 @@ internal fun ProjectPicker(
     folders: suspend (path: String, hidden: Boolean) -> Result<Folders>,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var formOpen by rememberSaveable { mutableStateOf(selected == NEW_PROJECT && newName.isEmpty()) }
+    var formOpen by rememberSaveable { mutableStateOf(selected == NEW_WORKSPACE && newName.isEmpty()) }
     var browseAt by rememberSaveable { mutableStateOf<String?>(null) }
     var flipped by rememberSaveable(stateSaver = nspSetSaver) { mutableStateOf(emptySet<String>()) }
 
-    ChatSheet(title = stringResource(R.string.project), onDismiss = onDismiss, height = 560.dp, scroll = false) {
+    ChatDrawer(title = stringResource(R.string.project), onDismiss = onDismiss, height = 560.dp, scroll = false) {
         val at = browseAt
         if (at != null) {
             NspBrowser(start = at, selected = selected, onUse = onPick, onBack = { browseAt = null }, folders = folders)
-            return@ChatSheet
+            return@ChatDrawer
         }
-        HText(stringResource(R.string.project), Modifier.padding(bottom = 10.dp), style = Type.title, color = HN.ink)
+        Prose(stringResource(R.string.project), Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
         if (!formOpen) {
-            SearchField(query, { query = it }, stringResource(R.string.ns_search_projects))
+            FindBox(query, { query = it }, stringResource(R.string.ns_search_projects))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -302,7 +302,7 @@ internal fun ProjectPicker(
         val onBrowseRow = {
             browseAt = when {
                 isPath -> trimmed
-                selected != null && selected != NEW_PROJECT -> selected.trimEnd('/') + SLASH
+                selected != null && selected != NEW_WORKSPACE -> selected.trimEnd('/') + SLASH
                 else -> TILDE + SLASH
             }
         }
@@ -310,7 +310,7 @@ internal fun ProjectPicker(
         val browseTitle = stringResource(R.string.ns_browse)
         val noMatch = stringResource(R.string.ns_no_match, trimmed)
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listBottom(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listFoot(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (formOpen) {
                 item(key = KEY_FORM) {
                     NspNameForm(
@@ -323,10 +323,10 @@ internal fun ProjectPicker(
                 return@LazyColumn
             }
             val newRow: LazyListScope.() -> Unit = {
-                item(key = KEY_NEW) { NspOfferRow(Glyph.Plus, newTitle, newSecond, chosen = selected == NEW_PROJECT, onClick = onNewRow) }
+                item(key = KEY_NEW) { NspOfferRow(Mark.Add, newTitle, newSecond, chosen = selected == NEW_WORKSPACE, onClick = onNewRow) }
             }
             val browseRow: LazyListScope.() -> Unit = {
-                item(key = KEY_BROWSE) { NspOfferRow(Glyph.Folder, browseTitle, browseSecond, chosen = null, onClick = onBrowseRow) }
+                item(key = KEY_BROWSE) { NspOfferRow(Mark.Directory, browseTitle, browseSecond, chosen = null, onClick = onBrowseRow) }
             }
             when {
                 trimmed.isEmpty() -> { newRow(); browseRow() }
@@ -353,7 +353,7 @@ internal fun ProjectPicker(
             } else {
                 for (p in found) item(key = p.location) { NspProjectRow(p, selected, now, browse = null, onPick = onPick) }
                 if (found.isEmpty()) item(key = KEY_NONE) {
-                    HText(noMatch, Modifier.padding(vertical = 10.dp), style = Type.small, color = HN.inkDim)
+                    Prose(noMatch, Modifier.padding(vertical = 10.dp), style = Lettering.fine, color = Hue.textDim)
                 }
                 if (found.isNotEmpty()) newRow()
             }
@@ -401,7 +401,7 @@ private fun NspGroupHeading(g: WorkspacePick.Band, open: Boolean, onFlip: () -> 
             .semantics { stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PartHeader(label, mono = mono, trail = g.workspaces.size.toString(), modifier = Modifier.weight(1f))
+        PartTitle(label, mono = mono, trail = g.workspaces.size.toString(), modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         NspChevron(down = open)
     }
@@ -412,19 +412,19 @@ private fun NspGroupHeading(g: WorkspacePick.Band, open: Boolean, onFlip: () -> 
 private fun NspProjectRow(p: Workspace, selected: String?, now: Long, browse: (() -> Unit)?, onPick: (String) -> Unit) {
     val chosen = p.location == selected
     val path = WorkspacePick.homeShort(p.location)
-    val age = p.recentTime?.let { ago(it, now) }
+    val age = p.recentTime?.let { sinceText(it, now) }
     val said = listOfNotNull(p.name, path, age).joinToString(COMMA)
-    PickRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = said) {
+    SelectRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = said) {
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {}) {
-            HText(p.name, style = Type.body, color = HN.ink)
-            HText(path, style = Type.monoSmall, color = HN.inkDim)
+            Prose(p.name, style = Lettering.main, color = Hue.text)
+            Prose(path, style = Lettering.codeSmall, color = Hue.textDim)
         }
         if (age != null) {
             Spacer(Modifier.width(8.dp))
-            Stamp(Glyph.Clock, age, Modifier.clearAndSetSemantics {})
+            Imprint(Mark.Watch, age, Modifier.clearAndSetSemantics {})
         }
         Spacer(Modifier.width(8.dp))
-        ChosenMark(chosen)
+        PickedMark(chosen)
         if (browse != null) {
             val inside = stringResource(R.string.ns_browse_inside, p.name)
             Box(
@@ -456,29 +456,29 @@ private fun NspProjectLine(p: Workspace, selected: String?, onPick: (String) -> 
         append(p.name)
         if (folder != p.name) {
             append(SPACE)
-            withStyle(SpanStyle(fontFamily = look.mono, fontSize = Type.monoSmall.fontSize, color = HN.inkDim)) { append(folder) }
+            withStyle(SpanStyle(fontFamily = look.mono, fontSize = Lettering.codeSmall.fontSize, color = Hue.textDim)) { append(folder) }
         }
     }
-    PickRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = p.name + COMMA + WorkspacePick.homeShort(p.location)) {
-        HText(words, Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}, style = Type.body, color = HN.ink)
+    SelectRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = p.name + COMMA + WorkspacePick.homeShort(p.location)) {
+        Prose(words, Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}, style = Lettering.main, color = Hue.text)
         Spacer(Modifier.width(8.dp))
-        ChosenMark(chosen)
+        PickedMark(chosen)
         Spacer(Modifier.width(12.dp))
     }
 }
 
 /** New project or Choose a folder: a badge, the title in the accent, its second line; [chosen] null: a chevron instead. */
 @Composable
-private fun NspOfferRow(glyph: Glyph, title: String, second: String, chosen: Boolean?, onClick: () -> Unit) {
-    PickRow(onClick = onClick, chosen = chosen == true, radio = true, said = title + COMMA + second) {
+private fun NspOfferRow(glyph: Mark, title: String, second: String, chosen: Boolean?, onClick: () -> Unit) {
+    SelectRow(onClick = onClick, chosen = chosen == true, radio = true, said = title + COMMA + second) {
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.clearAndSetSemantics {}) { NspBadge(glyph, HN.accent) }
+        Box(Modifier.clearAndSetSemantics {}) { NspBadge(glyph, Hue.highlight) }
         Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {}) {
-            HText(title, style = Type.body, color = HN.accent)
-            HText(second, style = Type.monoSmall, color = HN.inkDim)
+            Prose(title, style = Lettering.main, color = Hue.highlight)
+            Prose(second, style = Lettering.codeSmall, color = Hue.textDim)
         }
         Spacer(Modifier.width(8.dp))
-        if (chosen == null) NspChevron() else ChosenMark(chosen)
+        if (chosen == null) NspChevron() else PickedMark(chosen)
         Spacer(Modifier.width(12.dp))
     }
 }
@@ -493,7 +493,7 @@ private fun NspNameForm(start: String, root: String?, onUse: (String) -> Unit, o
     val hint = stringResource(R.string.new_project_hint)
     val use = { if (WorkspacePick.nameAllowed(name)) onUse(name.trim()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HText(stringResource(R.string.ns_name_it), style = Type.small, color = HN.inkMuted)
+        Prose(stringResource(R.string.ns_name_it), style = Lettering.fine, color = Hue.textMuted)
         TextInput(
             value = name,
             onValueChange = { name = it.replace(' ', '-') },
@@ -566,8 +566,8 @@ private fun ColumnScope.NspBrowser(
 
     // 1. Back, the title, the hidden switch.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        GlyphButton(Glyph.Back, stringResource(R.string.back), onBack)
-        HText(stringResource(R.string.ns_folder_title), Modifier.weight(1f).padding(horizontal = 8.dp), style = Type.title, color = HN.ink)
+        MarkButton(Mark.Return, stringResource(R.string.back), onBack)
+        Prose(stringResource(R.string.ns_folder_title), Modifier.weight(1f).padding(horizontal = 8.dp), style = Lettering.banner, color = Hue.text)
         NspHiddenSwitch(hidden) {
             atOnce[0] = true
             hidden = it
@@ -584,13 +584,13 @@ private fun ColumnScope.NspBrowser(
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         onDone = { means?.let(onUse) },
         said = stringResource(R.string.ns_folder_path),
-        glyph = Glyph.Folder,
+        glyph = Mark.Directory,
         clearable = true,
     )
     // 3. The error.
     error?.let {
         Spacer(Modifier.height(6.dp))
-        HText(it, style = Type.small, color = HN.danger)
+        Prose(it, style = Lettering.fine, color = Hue.alarm)
     }
     // 4. The crumbs.
     if (k != null) NspCrumbs(FolderPick.crumbs(k.listing.path, k.listing.home)) { go(it) }
@@ -600,27 +600,27 @@ private fun ColumnScope.NspBrowser(
     val emptyWords = if (typed.isEmpty()) stringResource(R.string.ns_folder_empty) else stringResource(R.string.ns_no_match, typed)
     val truncatedWords = current?.let { stringResource(R.string.ns_folder_truncated, it.folders.size, it.total) }
     val loadingWords = stringResource(R.string.loading)
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listBottom(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listFoot(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (current == null) {
-            if (error == null) item(key = KEY_LOADING) { LoadingLine(loadingWords, Modifier.padding(vertical = 10.dp)) }
+            if (error == null) item(key = KEY_LOADING) { BusyLine(loadingWords, Modifier.padding(vertical = 10.dp)) }
             return@LazyColumn
         }
         val parent = current.parent
         if (parent != null && typed.isEmpty()) item(key = KEY_UP) {
-            NspFolderLine(Glyph.Up, upWords, FolderPick.tilde(parent, home), chosen = false, folder = false) { go(parent) }
+            NspFolderLine(Mark.Rise, upWords, FolderPick.tilde(parent, home), chosen = false, folder = false) { go(parent) }
         }
         for (f in shown) item(key = f.path) {
-            NspFolderLine(Glyph.Folder, f.name, null, chosen = f.path == selected, folder = true) { go(f.path) }
+            NspFolderLine(Mark.Directory, f.name, null, chosen = f.path == selected, folder = true) { go(f.path) }
         }
         if (shown.isEmpty()) item(key = KEY_EMPTY) {
-            HText(emptyWords, Modifier.padding(vertical = 10.dp), style = Type.small, color = HN.inkDim)
+            Prose(emptyWords, Modifier.padding(vertical = 10.dp), style = Lettering.fine, color = Hue.textDim)
         }
         if (current.truncated && truncatedWords != null) item(key = KEY_TRUNCATED) {
-            HText(truncatedWords, Modifier.padding(vertical = 6.dp), style = Type.small, color = HN.inkDim)
+            Prose(truncatedWords, Modifier.padding(vertical = 6.dp), style = Lettering.fine, color = Hue.textDim)
         }
     }
     // 6. What Use means.
-    HText(means?.let { FolderPick.tilde(it, home) } ?: "", Modifier.fillMaxWidth().padding(vertical = 6.dp), style = Type.monoSmall, color = HN.inkDim)
+    Prose(means?.let { FolderPick.tilde(it, home) } ?: "", Modifier.fillMaxWidth().padding(vertical = 6.dp), style = Lettering.codeSmall, color = Hue.textDim)
     // 7. Use.
     Button(
         text = means?.let { stringResource(R.string.ns_use_folder, FolderPick.name(it)) } ?: stringResource(R.string.ns_use_this_folder),
@@ -635,7 +635,7 @@ private fun ColumnScope.NspBrowser(
 @Composable
 private fun NspHiddenSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val said = stringResource(R.string.ns_folder_hidden_said)
-    val tone = if (on) HN.accent else HN.inkDim
+    val tone = if (on) Hue.highlight else Hue.textDim
     Box(
         Modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -652,10 +652,10 @@ private fun NspHiddenSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         Box(
             Modifier
                 .clearAndSetSemantics {}
-                .then(if (on) Modifier.background(HN.accent.copy(alpha = 0.15f)) else Modifier)
+                .then(if (on) Modifier.background(Hue.highlight.copy(alpha = 0.15f)) else Modifier)
                 .border(1.dp, tone)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) { HText(stringResource(R.string.ns_folder_hidden), style = Type.small, color = tone) }
+        ) { Prose(stringResource(R.string.ns_folder_hidden), style = Lettering.fine, color = tone) }
     }
 }
 
@@ -668,7 +668,7 @@ private fun NspCrumbs(crumbs: List<Pair<String, String>>, onGo: (String) -> Unit
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
         crumbs.forEachIndexed { i, (name, path) ->
             val last = i == crumbs.lastIndex
-            if (i > 0) Icon(Glyph.Chevron, size = 10.dp, color = HN.inkGhost)
+            if (i > 0) Emblem(Mark.Caret, size = 10.dp, color = Hue.textFaint)
             val tap = if (last) Modifier else Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -682,7 +682,7 @@ private fun NspCrumbs(crumbs: List<Pair<String, String>>, onGo: (String) -> Unit
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                HText(name, style = Type.mono.copy(fontFamily = look.mono), color = if (last) HN.ink else HN.inkMuted)
+                Prose(name, style = Lettering.code.copy(fontFamily = look.mono), color = if (last) Hue.text else Hue.textMuted)
             }
         }
     }
@@ -690,14 +690,14 @@ private fun NspCrumbs(crumbs: List<Pair<String, String>>, onGo: (String) -> Unit
 
 /** A folder line: its glyph, its name, its second line; a folder ends in a chevron. */
 @Composable
-private fun NspFolderLine(glyph: Glyph, name: String, second: String?, chosen: Boolean, folder: Boolean, onClick: () -> Unit) {
+private fun NspFolderLine(glyph: Mark, name: String, second: String?, chosen: Boolean, folder: Boolean, onClick: () -> Unit) {
     val said = if (folder) stringResource(R.string.fl_row_folder, name) else listOfNotNull(name, second).joinToString(COMMA)
-    PickRow(onClick = onClick, chosen = chosen, radio = false, said = said) {
+    SelectRow(onClick = onClick, chosen = chosen, radio = false, said = said) {
         Spacer(Modifier.width(12.dp))
-        Icon(glyph, size = 16.dp, color = if (folder) HN.accent else HN.inkMuted)
+        Emblem(glyph, size = 16.dp, color = if (folder) Hue.highlight else Hue.textMuted)
         Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {}) {
-            HText(name, style = Type.body, color = HN.ink)
-            if (second != null) HText(second, style = Type.monoSmall, color = HN.inkDim)
+            Prose(name, style = Lettering.main, color = Hue.text)
+            if (second != null) Prose(second, style = Lettering.codeSmall, color = Hue.textDim)
         }
         if (folder) {
             Spacer(Modifier.width(8.dp))
@@ -715,38 +715,38 @@ private const val TAP_NOTHING = 2
 
 /** What a tap on [mode] does while [current] is chosen, [case] the think-twice case found (null: none could be read). */
 private fun nspModeTap(mode: String, current: String, case: Fault?): Int = when {
-    mode == current || !needsThinkTwice(mode) -> TAP_NOW
+    mode == current || !needsDoubleCheck(mode) -> TAP_NOW
     case != null -> TAP_ASK
     nspBypass(mode) -> TAP_NOTHING
     else -> TAP_NOW
 }
 
 /** Bypass: the mode drawn with the struck shield. */
-private fun nspBypass(mode: String): Boolean = modeGlyph(mode) == Glyph.ShieldOff
+private fun nspBypass(mode: String): Boolean = modeMark(mode) == Mark.GuardOff
 
 /** The permission-mode picker: a row for each of [modes], [mode] chosen; Auto and Bypass ask to think twice first. */
 @Composable
-internal fun ModeSheet(mode: String, onPick: (String) -> Unit, onDismiss: () -> Unit, modes: List<String> = MODES) {
+internal fun ModeDrawer(mode: String, onPick: (String) -> Unit, onDismiss: () -> Unit, modes: List<String> = CHOOSABLE) {
     val context = LocalContext.current
     var askId by rememberSaveable { mutableStateOf<String?>(null) }
     var askMode by rememberSaveable { mutableStateOf<String?>(null) }
     val title = stringResource(R.string.mode)
-    ChatSheet(title = title, onDismiss = onDismiss) {
+    ChatDrawer(title = title, onDismiss = onDismiss) {
         val asked = askMode
-        val case = askId?.let { Faults.byId(context, it) }
+        val case = askId?.let { Faults.lookup(context, it) }
         if (asked != null && case != null) {
-            ThinkTwiceCard(
+            DoubleCheckCard(
                 mode = asked,
                 incident = case,
                 onKeep = { askId = null; askMode = null },
                 onGoOn = { askId = null; askMode = null; onPick(asked) },
             )
-            return@ChatSheet
+            return@ChatDrawer
         }
-        HText(title, Modifier.padding(bottom = 10.dp), style = Type.title, color = HN.ink)
+        Prose(title, Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (m in modes) NspModeRow(m, m == mode) {
-                val found = if (m != mode && needsThinkTwice(m)) Faults.next(context) else null
+                val found = if (m != mode && needsDoubleCheck(m)) Faults.next(context) else null
                 when (nspModeTap(m, mode, found)) {
                     TAP_NOW -> onPick(m)
                     TAP_ASK -> { askId = found?.ref; askMode = m }
@@ -760,18 +760,18 @@ internal fun ModeSheet(mode: String, onPick: (String) -> Unit, onDismiss: () -> 
 /** A mode row: a badge with the mode's glyph, its name and line, the chosen mark. */
 @Composable
 private fun NspModeRow(mode: String, chosen: Boolean, onClick: () -> Unit) {
-    val tone = modeTone(mode)
-    val title = modeTitle(mode)
-    val line = modeLine(mode)
-    PickRow(onClick = onClick, chosen = chosen, radio = true, said = title + DOT + line) {
+    val tone = modeColour(mode)
+    val title = modeName(mode)
+    val line = modeRow(mode)
+    SelectRow(onClick = onClick, chosen = chosen, radio = true, said = title + DOT + line) {
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.clearAndSetSemantics {}) { NspBadge(modeGlyph(mode), tone ?: if (chosen) HN.accent else HN.inkMuted) }
+        Box(Modifier.clearAndSetSemantics {}) { NspBadge(modeMark(mode), tone ?: if (chosen) Hue.highlight else Hue.textMuted) }
         Column(Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}) {
-            HText(title, style = Type.body, color = tone ?: HN.ink)
-            HText(line, style = Type.small, color = HN.inkDim)
+            Prose(title, style = Lettering.main, color = tone ?: Hue.text)
+            Prose(line, style = Lettering.fine, color = Hue.textDim)
         }
         Spacer(Modifier.width(8.dp))
-        ChosenMark(chosen)
+        PickedMark(chosen)
         Spacer(Modifier.width(12.dp))
     }
 }

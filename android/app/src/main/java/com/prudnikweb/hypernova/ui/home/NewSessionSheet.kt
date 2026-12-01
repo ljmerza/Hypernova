@@ -88,32 +88,32 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.CodexLlm
-import com.prudnikweb.hypernova.ui.session.CommandHint
-import com.prudnikweb.hypernova.ui.session.CommandSuggestions
+import com.prudnikweb.hypernova.ui.session.ShortcutHint
+import com.prudnikweb.hypernova.ui.session.ShortcutSuggestions
 import com.prudnikweb.hypernova.ui.session.ComposerLook
 import android.content.Context
 import com.prudnikweb.hypernova.data.DraftDocument
-import com.prudnikweb.hypernova.ui.session.DraftStrip
+import com.prudnikweb.hypernova.ui.session.StagedStrip
 import com.prudnikweb.hypernova.ui.session.EnterGuard
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.data.FolderPick
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.later.LaterWords
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmChoice
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatOrder
 import com.prudnikweb.hypernova.ui.theme.PopupGround
@@ -122,27 +122,27 @@ import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.share.ShareStart
 import com.prudnikweb.hypernova.ui.later.StartLaterSheet
 import com.prudnikweb.hypernova.ui.components.TargetInset
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.voice.VoiceBox
 import com.prudnikweb.hypernova.ui.voice.VoiceKey
 import com.prudnikweb.hypernova.ui.voice.VoiceNote
 import com.prudnikweb.hypernova.ui.voice.VoicePanelOver
 import com.prudnikweb.hypernova.ui.components.barSides
-import com.prudnikweb.hypernova.ui.session.commandQuery
+import com.prudnikweb.hypernova.ui.session.shortcutQuery
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.enterKey
 import com.prudnikweb.hypernova.data.sparePick
-import com.prudnikweb.hypernova.ui.session.macAway
-import com.prudnikweb.hypernova.ui.components.modeGlyph
+import com.prudnikweb.hypernova.ui.session.computerAway
+import com.prudnikweb.hypernova.ui.components.modeMark
 import com.prudnikweb.hypernova.data.byValue
 import com.prudnikweb.hypernova.ui.session.picked
 import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
-import com.prudnikweb.hypernova.ui.session.rememberAttach
-import com.prudnikweb.hypernova.ui.session.rememberCommands
+import com.prudnikweb.hypernova.ui.session.rememberEnclose
+import com.prudnikweb.hypernova.ui.session.rememberShortcuts
 import com.prudnikweb.hypernova.ui.session.rememberComposerField
 import com.prudnikweb.hypernova.ui.session.rememberPasteReceiver
 import com.prudnikweb.hypernova.ui.voice.rememberVoiceBox
@@ -152,23 +152,23 @@ import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 
-/** The project choice that names a new folder instead of a path. */
-internal const val NEW_PROJECT = "\u0000new"
+/** What the project choice holds, in place of a path, when a new folder is to be named rather than an existing one picked. */
+internal const val NEW_WORKSPACE = "\u0000new"
 
 /** The sheet's attachments, as a composer draft's key. */
-internal const val DRAFT = "\u0000new-session"
+internal const val UNSENT_TEXT = "\u0000new-session"
 
 /** A path with the home folder as `~` (`WorkspacePick.homeShort`). */
-fun tilde(path: String): String = WorkspacePick.homeShort(path)
+fun shortHome(path: String): String = WorkspacePick.homeShort(path)
 
 /** The dim behind the sheet: a tap anywhere closes it. */
 @Composable
-fun SheetScrim(onDismiss: () -> Unit) {
+fun DrawerShade(onDismiss: () -> Unit) {
     val close = stringResource(R.string.close)
     Box(
         Modifier
             .fillMaxSize()
-            .background(HN.bg.copy(alpha = 0.55f))
+            .background(Hue.ground.copy(alpha = 0.55f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -193,7 +193,7 @@ private const val TILDE = "~"
 private const val NEW_LINE = "\n"
 
 /** The sheet's voice, hung on the sheet for whoever reads its semantics closely (not drawn, not spoken). */
-private val NsxVoiceKey = SemanticsPropertyKey<VoiceBox>(DRAFT)
+private val NsxVoiceKey = SemanticsPropertyKey<VoiceBox>(UNSENT_TEXT)
 
 /** Whether the sheet is still on screen, read by work that outlives it. */
 private class NsxLife {
@@ -208,12 +208,12 @@ private class NsxLife {
 
 /** The New session sheet: what the agent should do, the choices as chips, and Start. */
 @Composable
-fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -> Unit, launch: Long = 0L, onScheduled: () -> Unit = {}) {
+fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> Unit, launch: Long = 0L, onScheduled: () -> Unit = {}) {
     val context = LocalContext.current
     val storage = context.storage
-    val appScope = LocalAppScope.current
-    val toast = LocalToast.current
-    val opener = LocalOpener.current
+    val appScope = LocalLifeScope.current
+    val toast = LocalFlash.current
+    val opener = LocalLauncher.current
     val keyboard = LocalSoftwareKeyboardController.current
     val remembered = remember { ChatDefaults.recall(storage) }
     val opened = remember { System.currentTimeMillis() }
@@ -223,7 +223,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
     // ── What it keeps ──
     val projects = hub.workspaces
     val root = hub.workspacesRoot
-    var project by rememberSaveable { mutableStateOf(WorkspacePick.firstPick(projects, initialProject, remembered.workspace) ?: NEW_PROJECT) }
+    var project by rememberSaveable { mutableStateOf(WorkspacePick.firstPick(projects, initialProject, remembered.workspace) ?: NEW_WORKSPACE) }
     var newName by rememberSaveable { mutableStateOf("") }
     var browsed by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -262,12 +262,12 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
     val claudeMode = claudeModePicked ?: ChatDefaults.startsIn(EngineKind.CLAUDE, hub, remembered)
     val codexMode = codexModePicked ?: ChatDefaults.startsIn(EngineKind.CODEX, hub, remembered)
     val mode = if (onCodex) codexMode else claudeMode
-    val away = macAway(hub)
+    val away = computerAway(hub)
 
     // A project that went away.
     LaunchedEffect(projects, project, browsed) {
-        if (project != NEW_PROJECT && project != browsed && projects.none { it.location == project }) {
-            project = WorkspacePick.firstPick(projects, null, null) ?: NEW_PROJECT
+        if (project != NEW_WORKSPACE && project != browsed && projects.none { it.location == project }) {
+            project = WorkspacePick.firstPick(projects, null, null) ?: NEW_WORKSPACE
         }
     }
 
@@ -280,7 +280,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
             val asked = projects.firstOrNull { it.location == initialProject } ?: projects.firstOrNull { it.name == initialProject }
             if (asked != null) project = asked.location
         }
-        ShareStart.takeText()?.let { shared -> words = if (words.isBlank()) shared else shared + NEW_LINE + words }
+        ShareStart.pullText()?.let { shared -> words = if (words.isBlank()) shared else shared + NEW_LINE + words }
     }
 
     // Models.
@@ -318,9 +318,9 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
     }
 
     // ── The box, its files, its voice ──
-    val (attach, attachPickers) = rememberAttach(DRAFT, hub)
+    val (attach, attachPickers) = rememberEnclose(UNSENT_TEXT, hub)
     // The files aren't observed: [filesSeen] is read so a change made here draws them again.
-    val files: List<DraftDocument> = filesSeen.let { attach.files }
+    val files: List<DraftDocument> = filesSeen.let { attach.documents }
     val field = rememberComposerField(words) { words = it }
     val voiceBox = rememberVoiceBox(hub, text = { words }, setText = { words = it; error = null })
     val voice = voiceBox.voice
@@ -330,8 +330,8 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
 
     val nameValid = WorkspacePick.nameAllowed(newName)
     fun canStartNow(): Boolean =
-        !busy && ready.any && (words.isNotBlank() || attach.files.isNotEmpty()) && attach.ready &&
-            (if (project == NEW_PROJECT) WorkspacePick.nameAllowed(newName) else true)
+        !busy && ready.any && (words.isNotBlank() || attach.documents.isNotEmpty()) && attach.allSet &&
+            (if (project == NEW_WORKSPACE) WorkspacePick.nameAllowed(newName) else true)
     val canStart = canStartNow()
     val readyNow by rememberUpdatedState(ready)
     val state by rememberUpdatedState(
@@ -344,15 +344,15 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
         error = null
         voice.finishThen {
             val text = words
-            if (text.isBlank() && attach.files.isEmpty()) {
+            if (text.isBlank() && attach.documents.isEmpty()) {
                 busy = false
                 return@finishThen
             }
             val s = state
-            val taken = EncloseDrafts.claim(DRAFT)
+            val taken = EncloseDrafts.claim(UNSENT_TEXT)
             filesSeen++
             life.onTheirWay = text
-            val isNew = s.project == NEW_PROJECT
+            val isNew = s.project == NEW_WORKSPACE
             val name = s.newName.trim()
             val codexRun = s.agent == EngineKind.CODEX
             val req = ChatOrder(
@@ -386,7 +386,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                 )
                 life.onTheirWay = null
                 if (result.isFailure) {
-                    EncloseDrafts.putBack(DRAFT, taken)
+                    EncloseDrafts.putBack(UNSENT_TEXT, taken)
                     filesSeen++
                 }
                 busy = false
@@ -405,7 +405,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
 
     // Prompt first: the box takes the focus and the keyboard as the sheet arrives, and again after a picker.
     LaunchedEffect(Unit) {
-        delay(Motion.REVEAL.toLong())
+        delay(Easing.UNVEIL.toLong())
         focus.requestFocus()
         keyboard?.show()
     }
@@ -457,17 +457,17 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                     Modifier
                         .padding(top = 8.dp, bottom = 6.dp)
                         .size(width = 32.dp, height = 4.dp)
-                        .background(HN.line)
+                        .background(Hue.rule)
                         .align(Alignment.CenterHorizontally),
                 )
-                Seam(stringResource(R.string.new_session), Modifier.screenSides())
+                Ribbon(stringResource(R.string.new_session), Modifier.screenSides())
                 Spacer(Modifier.height(6.dp))
 
                 // The prompt part.
-                val commandWords = if (onCodex) null else commandQuery(words)
-                val commands = rememberCommands(hub, project.takeIf { it != NEW_PROJECT }, commandWords != null)
+                val commandWords = if (onCodex) null else shortcutQuery(words)
+                val commands = rememberShortcuts(hub, project.takeIf { it != NEW_WORKSPACE }, commandWords != null)
                 val suggestionsInView = remember { BringIntoViewRequester() }
-                LaunchedEffect(commandWords != null, commands.list?.size) {
+                LaunchedEffect(commandWords != null, commands.entries?.size) {
                     if (commandWords != null) {
                         delay(80)
                         suggestionsInView.bringIntoView()
@@ -492,14 +492,14 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                         start = start,
                     )
                     if (commandWords != null) {
-                        CommandSuggestions(
+                        ShortcutSuggestions(
                             commands, commandWords,
                             onPick = { c -> words = SLASH + c.name + " " },
                             modifier = Modifier.bringIntoViewRequester(suggestionsInView),
                         )
                     }
-                    commands.picked(words)?.takeIf { it.argsHint.isNotBlank() }?.let { CommandHint(it) }
-                    if (files.isNotEmpty()) DraftStrip(files, { attach.remove(it); filesSeen++ }, side = 0.dp)
+                    commands.picked(words)?.takeIf { it.argsHint.isNotBlank() }?.let { ShortcutHint(it) }
+                    if (files.isNotEmpty()) StagedStrip(files, { attach.drop(it); filesSeen++ }, side = 0.dp)
                 }
 
                 // The choices.
@@ -508,16 +508,16 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (ready.choice) {
-                        AgentChoice(
+                        EngineChoice(
                             if (onCodex) EngineKind.CODEX else EngineKind.CLAUDE,
                             onChange = { agentPicked = it; error = null },
                             enabled = ready::ready,
                         )
                     }
                     for (r in ready.reasons(subscriptionSays = stops && !onCodex)) {
-                        HText(ready.words(context.strings, r, hub.computer.name), style = Type.small, color = HN.inkMuted)
+                        Prose(ready.words(context.strings, r, hub.computer.name), style = Lettering.fine, color = Hue.textMuted)
                     }
-                    if (!ready.any) HText(stringResource(R.string.ns_no_agent_ready, hub.computer.name), style = Type.small, color = HN.amber)
+                    if (!ready.any) Prose(stringResource(R.string.ns_no_agent_ready, hub.computer.name), style = Lettering.fine, color = Hue.caution)
 
                     NsxChips(
                         projects = projects, project = project, browsed = browsed, newName = newName, root = root,
@@ -526,10 +526,10 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                         effort = effort, mode = mode, open = openPicker,
                     )
 
-                    if (project == NEW_PROJECT && newName.isNotBlank()) {
-                        HText(
-                            stringResource(R.string.new_project_creates, (root?.let(::tilde) ?: TILDE).trimEnd('/') + SLASH + newName.trim()),
-                            style = Type.monoSmall.copy(fontFamily = look.mono), color = HN.inkDim,
+                    if (project == NEW_WORKSPACE && newName.isNotBlank()) {
+                        Prose(
+                            stringResource(R.string.new_project_creates, (root?.let(::shortHome) ?: TILDE).trimEnd('/') + SLASH + newName.trim()),
+                            style = Lettering.codeSmall.copy(fontFamily = look.mono), color = Hue.textDim,
                         )
                     }
                     if (stops && !onCodex) {
@@ -541,13 +541,13 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                             !provider.shipped -> stringResource(R.string.new_session_runs_on, why, provider.name)
                             else -> stringResource(R.string.new_session_why, why)
                         }
-                        HText(line, style = Type.small, color = if (onSubscription) HN.amber else HN.inkMuted)
+                        Prose(line, style = Lettering.fine, color = if (onSubscription) Hue.caution else Hue.textMuted)
                         if (other == null) {
-                            Button(stringResource(R.string.account_add_provider), { opener.providers() }, glyph = Glyph.Plus)
+                            Button(stringResource(R.string.account_add_provider), { opener.providers() }, glyph = Mark.Add)
                         }
                     }
-                    if (away) HText(stringResource(R.string.start_mac_away), style = Type.small, color = HN.inkMuted)
-                    error?.let { HText(it, style = Type.small, color = HN.danger) }
+                    if (away) Prose(stringResource(R.string.start_mac_away), style = Lettering.fine, color = Hue.textMuted)
+                    error?.let { Prose(it, style = Lettering.fine, color = Hue.alarm) }
                 }
 
                 // The foot.
@@ -555,9 +555,9 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                     Modifier.fillMaxWidth().barSides(startInset = TargetInset).padding(top = 8.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlyphButton(Glyph.Image, stringResource(R.string.attach_photos), attachPickers.photos, color = HN.inkMuted)
-                    GlyphButton(Glyph.Camera, stringResource(R.string.attach_camera), attachPickers.camera, color = HN.inkMuted)
-                    GlyphButton(Glyph.File, stringResource(R.string.attach_files), attachPickers.files, color = HN.inkMuted)
+                    MarkButton(Mark.Picture, stringResource(R.string.attach_photos), attachPickers.gallery, color = Hue.textMuted)
+                    MarkButton(Mark.Photo, stringResource(R.string.attach_camera), attachPickers.photo, color = Hue.textMuted)
+                    MarkButton(Mark.Document, stringResource(R.string.attach_files), attachPickers.documents, color = Hue.textMuted)
                     Spacer(Modifier.weight(1f))
                     if (voice.speechAvailable || voice.micOpen) {
                         VoiceKey(voiceBox, send = false, canSend = false, square = true)
@@ -570,7 +570,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                         modifier = if (canLater) Modifier.semantics { onLongClick(laterLabel) { later(); true } } else Modifier,
                         kind = ButtonKind.Main,
                         enabled = (canStart && !away && !voice.fingerDown) || busy,
-                        glyph = Glyph.Send,
+                        glyph = Mark.Deliver,
                         onLongClick = if (canLater) later else null,
                         longClickLabel = laterLabel,
                     )
@@ -579,21 +579,21 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
 
             // The pickers.
             when (picker) {
-                PICK_PROJECT -> ProjectPicker(
+                PICK_PROJECT -> WorkspacePicker(
                     projects = projects, root = root, selected = project, newName = newName, now = opened,
                     onPick = { project = it; browsed = it; closePicker() },
-                    onNew = { newName = it; project = NEW_PROJECT; closePicker() },
+                    onNew = { newName = it; project = NEW_WORKSPACE; closePicker() },
                     onDismiss = closePicker,
                     folders = { p, h -> hub.folders(p, h) },
                 )
                 PICK_MODEL -> if (onCodex) {
-                    CodexModelSheet(
+                    CodexLlmSheet(
                         codexModels, codexNote, codexModel, codexEffort, withEffort = true,
                         onDone = { m, e -> codexModel = m; codexEffort = e; closePicker() },
                         onDismiss = closePicker,
                     )
                 } else {
-                    ModelPicker(
+                    LlmPicker(
                         providers = providers, lists = lists, loading = loading, providerId = provider?.ref, model = choice?.setTo,
                         weeks = hub.allowance.perLlm, now = opened,
                         providerTrail = { p ->
@@ -605,9 +605,9 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                     )
                 }
                 PICK_MODE -> if (onCodex) {
-                    ModeSheet(codexMode, { codexModePicked = it; closePicker() }, closePicker, modes = EngineKind.CODEX_SANDBOXES)
+                    ModeDrawer(codexMode, { codexModePicked = it; closePicker() }, closePicker, modes = EngineKind.CODEX_SANDBOXES)
                 } else {
-                    ModeSheet(claudeMode, { claudeModePicked = it; closePicker() }, closePicker)
+                    ModeDrawer(claudeMode, { claudeModePicked = it; closePicker() }, closePicker)
                 }
                 PICK_EFFORT -> EffortSheet(effort, { effort = it; closePicker() }, closePicker)
                 PICK_LATER -> StartLaterSheet(
@@ -615,7 +615,7 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                     post = { whenJson ->
                         val s = state
                         val codexRun = s.agent == EngineKind.CODEX
-                        val folder = if (s.project == NEW_PROJECT) {
+                        val folder = if (s.project == NEW_WORKSPACE) {
                             hub.createProject(s.newName.trim()).getOrElse { return@StartLaterSheet Result.failure(it) }
                         } else s.project
                         hub.addDeferredNewSession(
@@ -624,13 +624,13 @@ fun NewSessionSheet(hub: Station, initialProject: String?, onStarted: (String) -
                             if (codexRun) s.codexMode else s.claudeMode,
                             words,
                             whenJson,
-                            attach.files.mapNotNull { it.upload?.location },
-                            confirmRun = !codexRun && modeGlyph(s.claudeMode) == Glyph.ShieldOff,
+                            attach.documents.mapNotNull { it.upload?.location },
+                            confirmRun = !codexRun && modeMark(s.claudeMode) == Mark.GuardOff,
                         )
                     },
                     onSent = {
                         picker = PICK_NONE
-                        EncloseDrafts.claim(DRAFT)
+                        EncloseDrafts.claim(UNSENT_TEXT)
                         filesSeen++
                         words = ""
                         newName = ""
@@ -694,7 +694,7 @@ private fun NsxBoxAndVoice(
 ) {
     val voice = voiceBox.voice
     val handsFree = voice.openMic
-    val boxAlpha by animateFloatAsState(if (voice.micOpen) 0f else 1f, tween(Motion.DIALOG))
+    val boxAlpha by animateFloatAsState(if (voice.micOpen) 0f else 1f, tween(Easing.POPUP))
     Box(Modifier.fillMaxWidth()) {
         NsxPromptBox(field, attach, voiceBox, focus, onCodex, onFocus, canStart, start, Modifier.alpha(boxAlpha))
         if (voice.micOpen) {
@@ -733,7 +733,7 @@ private fun NsxPromptBox(
     val guard = remember(send) { if (send) EnterGuard(shift) { sendNow() } else null }
     val placeholder = stringResource(if (onCodex) R.string.cx_prompt_new_hint else R.string.prompt_new_hint)
     val said = stringResource(R.string.prompt)
-    val style = look.restyle(Type.body).copy(color = HN.ink)
+    val style = look.restyle(Lettering.main).copy(color = Hue.text)
     BasicTextField(
         state = field,
         modifier = modifier
@@ -749,7 +749,7 @@ private fun NsxPromptBox(
         keyboardOptions = KeyboardOptions(imeAction = if (send) ImeAction.Send else ImeAction.Default),
         onKeyboardAction = KeyboardActionHandler { byDefault -> if (send) sendNow() else byDefault() },
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
-        cursorBrush = SolidColor(HN.accent),
+        cursorBrush = SolidColor(Hue.highlight),
         outputTransformation = ComposerLook(null, commands = true),
         decorator = TextFieldDecorator { inner ->
             Box(
@@ -760,7 +760,7 @@ private fun NsxPromptBox(
                     .border(1.dp, look.line)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                if (field.text.isEmpty()) HText(placeholder, style = style, color = HN.inkGhost)
+                if (field.text.isEmpty()) Prose(placeholder, style = style, color = Hue.textFaint)
                 inner()
             }
         },
@@ -788,7 +788,7 @@ private fun NsxChips(
 ) {
     // The project.
     val proj = projects.firstOrNull { it.location == project }
-    val isNew = project == NEW_PROJECT
+    val isNew = project == NEW_WORKSPACE
     val named = isNew && newName.isNotBlank()
     val isBrowsed = !isNew && proj == null && project == browsed
     val projectName = when {
@@ -801,13 +801,13 @@ private fun NsxChips(
     val projectSaid = when {
         proj != null -> stringResource(R.string.ns_project_said, proj.name, WorkspacePick.above(proj.location))
         isBrowsed -> stringResource(R.string.ns_project_said, projectName, WorkspacePick.above(project).ifEmpty { SLASH })
-        named -> stringResource(R.string.ns_new_project_said, projectName, root?.let(::tilde) ?: TILDE)
+        named -> stringResource(R.string.ns_new_project_said, projectName, root?.let(::shortHome) ?: TILDE)
         else -> stringResource(R.string.ns_new_project_unnamed_said)
     }
     val projectChip: @Composable () -> Unit = {
-        PickChip(projectSaid, { open(PICK_PROJECT) }) {
-            if (isNew) Icon(Glyph.Plus, size = 14.dp, color = HN.accent) else Icon(Glyph.Folder, size = 14.dp, color = HN.inkMuted)
-            ChipText(projectName, modifier = Modifier.weight(1f, fill = false))
+        ChooseTag(projectSaid, { open(PICK_PROJECT) }) {
+            if (isNew) Emblem(Mark.Add, size = 14.dp, color = Hue.highlight) else Emblem(Mark.Directory, size = 14.dp, color = Hue.textMuted)
+            TagText(projectName, modifier = Modifier.weight(1f, fill = false))
         }
     }
 
@@ -815,8 +815,8 @@ private fun NsxChips(
     val other = !onCodex && provider != null && !provider.shipped
     val defaultWords = stringResource(R.string.model_label_default)
     val codexEffortShown = if (onCodex) codexEffort ?: codexModels?.byValue(codexModel)?.usualEffort else null
-    val effortWords = codexEffortShown?.let { effortTitle(it) }
-    val modelName = if (onCodex) codexModelName(codexModels, codexModel, defaultWords)
+    val effortWords = codexEffortShown?.let { effortName(it) }
+    val modelName = if (onCodex) codexLlmName(codexModels, codexModel, defaultWords)
     else choice?.let { LlmCatalog.caption(it, options) } ?: defaultWords
     val modelSaid = when {
         effortWords != null -> stringResource(R.string.cx_model_effort_said, modelName, effortWords)
@@ -825,10 +825,10 @@ private fun NsxChips(
     }
     val effortLabel = effortWords?.let { consoleCase(it) }
     val modelChip: @Composable (Boolean) -> Unit = { extras ->
-        PickChip(modelSaid, { open(PICK_MODEL) }) {
-            if (extras && other) ChipText(provider.name, HN.inkDim, Modifier.weight(1f, fill = false))
-            ChipText(modelName, modifier = Modifier.weight(1f, fill = false))
-            if (extras && effortLabel != null) ChipText(effortLabel, HN.inkDim, Modifier.weight(1f, fill = false))
+        ChooseTag(modelSaid, { open(PICK_MODEL) }) {
+            if (extras && other) TagText(provider.name, Hue.textDim, Modifier.weight(1f, fill = false))
+            TagText(modelName, modifier = Modifier.weight(1f, fill = false))
+            if (extras && effortLabel != null) TagText(effortLabel, Hue.textDim, Modifier.weight(1f, fill = false))
         }
     }
     val modelVariants: List<@Composable () -> Unit> =
@@ -841,26 +841,26 @@ private fun NsxChips(
         val word = stringResource(R.string.effort)
         val label = consoleCase(word)
         val chip: @Composable (Boolean) -> Unit = { withLabel ->
-            PickChip(effortSaid, { open(PICK_EFFORT) }) {
-                if (withLabel) ChipText(label, HN.inkDim, Modifier.weight(1f, fill = false))
-                ChipText(if (!withLabel && effort == null) word else title, modifier = Modifier.weight(1f, fill = false))
+            ChooseTag(effortSaid, { open(PICK_EFFORT) }) {
+                if (withLabel) TagText(label, Hue.textDim, Modifier.weight(1f, fill = false))
+                TagText(if (!withLabel && effort == null) word else title, modifier = Modifier.weight(1f, fill = false))
             }
         }
         listOf({ chip(true) }, { chip(false) })
     } else emptyList()
 
     // The mode.
-    val tone: Color? = modeTone(mode)
-    val modeSaid = stringResource(R.string.ns_mode_said, modeLabel(mode))
-    val modeWords = modeTitle(mode)
+    val tone: Color? = modeColour(mode)
+    val modeSaid = stringResource(R.string.ns_mode_said, modeWording(mode))
+    val modeWords = modeName(mode)
     val modeChip: @Composable (Boolean) -> Unit = { withWords ->
-        PickChip(modeSaid, { open(PICK_MODE) }, tint = tone) {
-            Icon(modeGlyph(mode), size = 14.dp, color = tone ?: HN.inkMuted)
-            if (withWords) ChipText(modeWords, tone ?: HN.ink, Modifier.weight(1f, fill = false))
+        ChooseTag(modeSaid, { open(PICK_MODE) }, tint = tone) {
+            Emblem(modeMark(mode), size = 14.dp, color = tone ?: Hue.textMuted)
+            if (withWords) TagText(modeWords, tone ?: Hue.text, Modifier.weight(1f, fill = false))
         }
     }
 
-    ChipRow(
+    TagLine(
         project = projectChip,
         model = modelVariants,
         mode = listOf({ modeChip(true) }, { modeChip(false) }),
