@@ -10,23 +10,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.home.CodexModelSheet
-import com.prudnikweb.hypernova.ui.home.codexModelName
+import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
+import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.CodexLlm
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.TagChip
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.components.LabelChip
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-internal fun switchTarget(hub: Station, s: Chat): String? = when {
+internal fun moveTarget(hub: Station, s: Chat): String? = when {
     s.movedTo != null -> null
     s.codex -> EngineKind.CLAUDE
     hub.codex?.canMoveTo == true -> EngineKind.CODEX
@@ -34,7 +34,7 @@ internal fun switchTarget(hub: Station, s: Chat): String? = when {
 }
 
 @Composable
-internal fun AgentLine(codex: Boolean, onClick: () -> Unit) {
+internal fun EngineLine(codex: Boolean, onClick: () -> Unit) {
     val way = stringResource(if (codex) Str.cx_switch_to_claude else Str.cx_switch_to_codex)
     ListRow(
         title = consoleCase(stringResource(Str.cx_agent)),
@@ -42,12 +42,12 @@ internal fun AgentLine(codex: Boolean, onClick: () -> Unit) {
         detail = way,
         onClick = onClick,
         onClickLabel = way,
-        trailing = { TagChip(agentName(codex)) },
+        trailing = { LabelChip(engineName(codex)) },
     )
 }
 
 @Composable
-internal fun CodexModelPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
+internal fun CodexLlmPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
     var models by remember { mutableStateOf<List<CodexLlm>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -56,12 +56,12 @@ internal fun CodexModelPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
             onFailure = { note = it.message; models = emptyList() },
         )
     }
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val words = wordsNow()
     // A session whose model isn't known yet runs Codex's default.
     val running = s.llm.ifEmpty { null }
-    CodexModelSheet(
+    CodexLlmSheet(
         models = models,
         note = note,
         model = running,
@@ -75,7 +75,7 @@ internal fun CodexModelPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
                     hub.changeCodexLlm(s.ref, model, effort).fold(
                         onSuccess = { answer ->
                             if (answer.fromNextRound) {
-                                val name = codexModelName(list, model, words.getString(Str.model_label_default))
+                                val name = codexLlmName(list, model, words.getString(Str.model_label_default))
                                 toast(words.getString(Str.model_next_turn, name))
                             }
                         },
