@@ -35,43 +35,43 @@ import com.prudnikweb.hypernova.data.IdentityText
 import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.ui.components.CalloutAction
-import com.prudnikweb.hypernova.ui.components.AttentionCard
-import com.prudnikweb.hypernova.ui.components.AttentionLinks
+import com.prudnikweb.hypernova.ui.components.CalloutCard
+import com.prudnikweb.hypernova.ui.components.CalloutLinks
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.settings.RouteTriedRow
+import com.prudnikweb.hypernova.ui.settings.LaneTriedRow
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.link.VersionGapNote
-import com.prudnikweb.hypernova.ui.components.clipboardText
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.components.pasteboardText
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.data.reachIssueText
-import com.prudnikweb.hypernova.data.openLink
+import com.prudnikweb.hypernova.data.browseTo
 import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
+import com.prudnikweb.hypernova.ui.fx.rememberTimeLeftNow
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 
@@ -122,27 +122,27 @@ private class OneAtATime {
 @Composable
 private fun rememberOneAtATime(): OneAtATime {
     val doer = remember { OneAtATime() }
-    doer.scope = LocalAppScope.current
-    doer.toast = LocalToast.current
+    doer.scope = LocalLifeScope.current
+    doer.toast = LocalFlash.current
     return doer
 }
 
 /** Explanations: small and muted. */
 @Composable
 private fun QuietLine(text: String, modifier: Modifier = Modifier) {
-    HText(text, modifier.fillMaxWidth(), style = Type.small, color = HN.inkMuted)
+    Prose(text, modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
 }
 
 /** An error's words: small, in danger. */
 @Composable
 private fun ErrorLine(text: String, modifier: Modifier = Modifier) {
-    HText(text, modifier.fillMaxWidth(), style = Type.small, color = HN.danger)
+    Prose(text, modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.alarm)
 }
 
 /** A heading's words, in ink. */
 @Composable
 private fun HeadingLine(text: String, modifier: Modifier = Modifier) {
-    HText(text, modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
+    Prose(text, modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
 }
 
 /** Buttons side by side that wrap onto another line when they don't fit, with room above them. */
@@ -160,7 +160,7 @@ private fun WrappingButtons(content: @Composable () -> Unit) {
 // ─── Can't reach the server ─────────────────────────────────────────────────
 
 @Composable
-internal fun OfflineCard(hub: Station, modifier: Modifier = Modifier) {
+internal fun UnreachableCard(hub: Station, modifier: Modifier = Modifier) {
     val link = hub.reach
     val context = LocalContext.current
     val gap = VersionGap.of(link.issue)
@@ -168,11 +168,11 @@ internal fun OfflineCard(hub: Station, modifier: Modifier = Modifier) {
         // The server and this app don't speak the same protocol: the host's note is the whole card.
         val offer = link.offer
         val onUpdate: (() -> Unit)? =
-            if (gap == VersionGap.AppBehind && offer != null) { { AppUpgrader.start(context, offer) } } else null
+            if (gap == VersionGap.AppBehind && offer != null) { { AppUpgrader.begin(context, offer) } } else null
         VersionGapNote(gap, hub.computer.name, modifier, onUpdate = onUpdate)
         return
     }
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     var now by remember(link) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(link) {
         while (true) {
@@ -183,24 +183,24 @@ internal fun OfflineCard(hub: Station, modifier: Modifier = Modifier) {
     val retryAt = link.nextTryTime
     val stamp = when {
         link.tryingAgain -> stringResource(R.string.retrying_now)
-        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.retrying_in, formatDuration(context.resources, retryAt - now))
+        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.retrying_in, durationWords(context.resources, retryAt - now))
         retryAt != null -> stringResource(R.string.retrying_now)
         else -> null
     }
     val tried = link.attempts
-    AttentionCard(
+    CalloutCard(
         id = "offline",
-        state = offlineAttention(link),
-        tone = HN.danger,
+        state = unreachableCallout(link),
+        tone = Hue.alarm,
         title = stringResource(R.string.cant_reach, hub.computer.name),
         line = reachIssueText(context.strings, link),
         modifier = modifier,
-        glyph = Glyph.Unlink,
+        glyph = Mark.Detach,
         stamp = stamp,
         action = CalloutAction(stringResource(R.string.retry_now), { hub.tryAgain() }),
         links = listOf(CalloutAction(stringResource(R.string.connlog_open), opener.connectionLog)),
         content = if (tried == null) null else {
-            { RouteTriedRow(tried, showBase = hub.computer.over == Computer.OVER_REMOTE) }
+            { LaneTriedRow(tried, showBase = hub.computer.over == Computer.OVER_REMOTE) }
         },
     )
 }
@@ -211,18 +211,18 @@ internal fun OfflineCard(hub: Station, modifier: Modifier = Modifier) {
 private fun accountCardKept(signingIn: Boolean, choosing: Boolean): Boolean = signingIn || choosing
 
 @Composable
-fun continueLabel(p: BackendInfo): String =
+fun proceedLabel(p: BackendInfo): String =
     if (p.shipped) stringResource(R.string.account_continue_subscription)
     else stringResource(R.string.account_continue_on, p.name)
 
 @Composable
-internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: () -> Unit, modifier: Modifier = Modifier) {
+internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: () -> Unit, modifier: Modifier = Modifier) {
     val a = hub.identity
-    val now = rememberCountdownNow(a.cap?.refillTime)
+    val now = rememberTimeLeftNow(a.cap?.refillTime)
     var way by rememberSaveable { mutableIntStateOf(WAY_NONE) }
     val doer = rememberOneAtATime()
     val context = LocalContext.current
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val strings = context.strings
 
     val limit = a.capNow(now)
@@ -231,7 +231,7 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
     val hit: Chat? = a.chatRef?.let { hub.chat(it) }?.takeIf { it.stopNow(a, hub.backends, now) != null }
     val other: BackendInfo? = hub.backends.sparePick(a, hit?.backendRef, now)
     val until: Long? = limit?.refillTime
-    val left: String? = until?.let { formatDuration(context.resources, max(0L, it - now)) }
+    val left: String? = until?.let { durationWords(context.resources, max(0L, it - now)) }
     val resetsIn: String? = left?.let { stringResource(R.string.resets_in, it) }
 
     var title: String
@@ -321,17 +321,17 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
 
     // Going on elsewhere.
     val goOn: CalloutAction = when {
-        other != null && hit != null -> CalloutAction(continueLabel(other), {
+        other != null && hit != null -> CalloutAction(proceedLabel(other), {
             doer.go({ hub.moveBackend(hit.ref, other.ref) }) { onOpen(it) }
         })
         other != null -> CalloutAction(stringResource(R.string.account_new_on, other.name), onNewSession)
-        else -> CalloutAction(stringResource(R.string.account_add_provider), opener.providers, glyph = Glyph.Plus)
+        else -> CalloutAction(stringResource(R.string.account_add_provider), opener.providers, mark = Mark.Add)
     }
     val usage = CalloutAction(
         stringResource(R.string.account_usage_link),
-        { openLink(context, IdentityText.ALLOWANCE_URL) },
-        glyph = Glyph.Globe,
-        description = stringResource(R.string.a11y_account_usage_link),
+        { browseTo(context, IdentityText.ALLOWANCE_URL) },
+        mark = Mark.World,
+        spoken = stringResource(R.string.a11y_account_usage_link),
     )
     val check = CalloutAction(stringResource(R.string.account_check), { doer.go({ hub.checkIdentity() }) })
 
@@ -346,7 +346,7 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
         a.condition == Identity.SIGNED_OUT -> {
             action = CalloutAction(stringResource(R.string.account_sign_in), { way = WAY_HERE })
             val mac = if (hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                CalloutAction(stringResource(R.string.account_sign_in_mac), { way = WAY_WINDOW }, glyph = Glyph.Laptop)
+                CalloutAction(stringResource(R.string.account_sign_in_mac), { way = WAY_WINDOW }, mark = Mark.Notebook)
             } else null
             links = listOfNotNull(mac, goOn)
         }
@@ -367,22 +367,22 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
         }
         a.condition == Identity.CREDIT_OUT -> {
             val url = if (a.cause == "prepaid_credit") IdentityText.CONSOLE_BILLING_URL else IdentityText.ALLOWANCE_URL
-            action = CalloutAction(stringResource(R.string.account_add_funds), { openLink(context, url) })
+            action = CalloutAction(stringResource(R.string.account_add_funds), { browseTo(context, url) })
             links = listOf(goOn)
         }
         a.condition == Identity.PLAN_ABSENT -> {
             action = CalloutAction(
                 stringResource(R.string.account_renew_short),
-                { openLink(context, IdentityText.UPGRADE_URL) },
-                glyph = Glyph.Globe,
-                description = stringResource(R.string.account_renew),
+                { browseTo(context, IdentityText.UPGRADE_URL) },
+                mark = Mark.World,
+                spoken = stringResource(R.string.account_renew),
             )
             links = listOf(goOn, CalloutAction(stringResource(R.string.account_sign_in_again), { way = WAY_HERE }))
         }
         a.condition == Identity.PAUSED_NOW -> {
             action = CalloutAction(
                 stringResource(R.string.account_view_details),
-                { openLink(context, IdentityText.safeUrl(a.content, IdentityText.RESTRICTED_URL)) },
+                { browseTo(context, IdentityText.safeUrl(a.content, IdentityText.RESTRICTED_URL)) },
             )
             links = listOf(goOn, check)
         }
@@ -390,14 +390,14 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
     }
 
     val glyph = when (a.condition) {
-        Identity.CREDIT_OUT -> Glyph.Note
-        Identity.SIGNED_OUT, Identity.PLAN_ABSENT, Identity.PAUSED_NOW -> Glyph.Person
+        Identity.CREDIT_OUT -> Mark.Memo
+        Identity.SIGNED_OUT, Identity.PLAN_ABSENT, Identity.PAUSED_NOW -> Mark.Figure
         else -> null
     }
     val name = hub.computer.name
     val content: (@Composable ColumnScope.() -> Unit)? = if (!kept) null else {
         {
-            SignInPanel(
+            AuthPanel(
                 hub, name,
                 Modifier.padding(top = LineGap),
                 choosing = choosing,
@@ -406,10 +406,10 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
             )
         }
     }
-    AttentionCard(
-        id = ACCOUNT_CARD,
-        state = accountAttention(a, now),
-        tone = if (a.yourMove) HN.amber else HN.accentDim,
+    CalloutCard(
+        id = IDENTITY_CARD,
+        state = identityCallout(a, now),
+        tone = if (a.yourMove) Hue.caution else Hue.highlightDim,
         title = title,
         line = line,
         modifier = modifier,
@@ -425,7 +425,7 @@ internal fun AccountCard(hub: Station, onOpen: (String) -> Unit, onNewSession: (
 // ─── Signing in again ───────────────────────────────────────────────────────
 
 @Composable
-fun SignInPanel(
+fun AuthPanel(
     hub: Station,
     mac: String,
     modifier: Modifier = Modifier,
@@ -441,7 +441,7 @@ fun SignInPanel(
     var code by remember { mutableStateOf("") }
     val doer = rememberOneAtATime()
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val nothingToPaste = stringResource(R.string.signin_nothing_to_paste)
 
     fun start(window: Boolean, console: Boolean) {
@@ -487,13 +487,13 @@ fun SignInPanel(
                 WrappingButtons {
                     Button(stringResource(R.string.account_sign_in), { asked = WAY_HERE }, kind = ButtonKind.Main)
                     if (hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                        Button(stringResource(R.string.account_sign_in_mac), { asked = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Glyph.Laptop)
+                        Button(stringResource(R.string.account_sign_in_mac), { asked = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Mark.Notebook)
                     }
                     more?.invoke()
                 }
             }
-            login.condition == "launching" -> LoadingLine(stringResource(R.string.signin_starting, mac))
-            login.condition == "wrapping_up" -> LoadingLine(stringResource(R.string.signin_finishing))
+            login.condition == "launching" -> BusyLine(stringResource(R.string.signin_starting, mac))
+            login.condition == "wrapping_up" -> BusyLine(stringResource(R.string.signin_finishing))
             login.condition == "broke" -> {
                 ErrorLine(login.trouble?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed))
                 WrappingButtons {
@@ -502,7 +502,7 @@ fun SignInPanel(
                 }
             }
             login.onComputer -> {
-                LoadingLine(stringResource(R.string.signin_on_mac))
+                BusyLine(stringResource(R.string.signin_on_mac))
                 WrappingButtons {
                     Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
                 }
@@ -515,10 +515,10 @@ fun SignInPanel(
                     Spacer(Modifier.height(ButtonsGap))
                     Button(
                         stringResource(R.string.signin_open_page),
-                        { openLink(context, url) },
+                        { browseTo(context, url) },
                         Modifier.fillMaxWidth(),
                         kind = ButtonKind.Main,
-                        glyph = Glyph.Globe,
+                        glyph = Mark.World,
                     )
                 }
                 val hint = stringResource(R.string.signin_code_hint)
@@ -543,7 +543,7 @@ fun SignInPanel(
                     )
                     if (code.isBlank()) {
                         Button(stringResource(R.string.signin_paste), {
-                            val clip = clipboardText(context)?.trim()
+                            val clip = pasteboardText(context)?.trim()
                             if (clip.isNullOrEmpty() || clip.any { it == '\n' || it == '\r' }) toast(nothingToPaste) else code = clip
                         })
                     } else {
@@ -561,39 +561,39 @@ fun SignInPanel(
 // ─── A provider in trouble ──────────────────────────────────────────────────
 
 @Composable
-internal fun ProviderCard(t: Struggling, modifier: Modifier = Modifier) {
-    val p = t.provider
+internal fun BackendCard(t: Struggling, modifier: Modifier = Modifier) {
+    val p = t.backend
     val st = p.standing ?: return
-    val now = rememberCountdownNow(st.refillTime)
+    val now = rememberTimeLeftNow(st.refillTime)
     val context = LocalContext.current
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val openSettings = { opener.provider(p.ref, p.category) }
 
     val title: String
     val line: String?
-    val glyph: Glyph?
+    val glyph: Mark?
     when (st.condition) {
         BackendStatus.KEY_REFUSED -> {
             title = stringResource(R.string.provider_card_bad_key, p.name)
             line = stringResource(R.string.provider_card_bad_key_body)
-            glyph = Glyph.Key
+            glyph = Mark.Secret
         }
         BackendStatus.CREDIT_OUT -> {
             title = stringResource(if (st.spendCap) R.string.provider_card_budget else R.string.provider_card_no_credit, p.name)
             line = stringResource(R.string.provider_card_no_credit_body)
-            glyph = Glyph.Note
+            glyph = Mark.Memo
         }
         BackendStatus.CAPPED -> {
             title = stringResource(R.string.provider_card_limited, p.name)
             line = st.refillTime?.takeIf { it > now }
                 ?.let { stringResource(R.string.provider_card_limited_body, IdentityText.atTimeText(context.strings, it, now)) }
                 ?: stringResource(R.string.provider_no_reset)
-            glyph = Glyph.Timer
+            glyph = Mark.Hourglass
         }
         BackendStatus.UNREACHABLE_NOW -> {
             title = stringResource(R.string.provider_card_down, p.name)
             line = stringResource(R.string.provider_down_line)
-            glyph = Glyph.Unlink
+            glyph = Mark.Detach
         }
         else -> {
             title = stringResource(R.string.provider_card_other, p.name)
@@ -605,21 +605,21 @@ internal fun ProviderCard(t: Struggling, modifier: Modifier = Modifier) {
         st.condition == BackendStatus.KEY_REFUSED -> CalloutAction(stringResource(R.string.provider_fix_key), openSettings)
         st.condition == BackendStatus.CREDIT_OUT && !st.spendCap && p.category == "openrouter" -> CalloutAction(
             stringResource(R.string.provider_add_credits),
-            { openLink(context, "https://openrouter.ai/settings/credits") },
-            glyph = Glyph.Globe,
+            { browseTo(context, "https://openrouter.ai/settings/credits") },
+            mark = Mark.World,
         )
         BackendText.yourMove(st) -> CalloutAction(stringResource(R.string.provider_fix), openSettings)
         else -> null
     }
-    AttentionCard(
+    CalloutCard(
         id = "provider:" + p.ref,
-        state = providerAttention(st),
-        tone = if (BackendText.yourMove(st)) HN.amber else HN.accentDim,
+        state = backendCallout(st),
+        tone = if (BackendText.yourMove(st)) Hue.caution else Hue.highlightDim,
         title = title,
         line = line,
         modifier = modifier,
         glyph = glyph,
-        stamp = if (t.sessions > 0) pluralStringResource(R.plurals.provider_card_paused, t.sessions, t.sessions) else null,
+        stamp = if (t.chats > 0) pluralStringResource(R.plurals.provider_card_paused, t.chats, t.chats) else null,
         stampGlyph = null,
         action = action,
         onClick = openSettings,
@@ -629,17 +629,17 @@ internal fun ProviderCard(t: Struggling, modifier: Modifier = Modifier) {
 // ─── A deleted provider ─────────────────────────────────────────────────────
 
 @Composable
-internal fun RemovedProviderCard(sessions: List<Chat>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun RemovedBackendCard(sessions: List<Chat>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val n = sessions.size
     val only = sessions.singleOrNull()
-    AttentionCard(
-        id = REMOVED_CARD,
+    CalloutCard(
+        id = DROPPED_CARD,
         state = n.toString(),
-        tone = HN.amber,
+        tone = Hue.caution,
         title = stringResource(R.string.provider_removed_title),
         line = pluralStringResource(R.plurals.provider_removed_line, n, n),
         modifier = modifier,
-        glyph = Glyph.Key,
+        glyph = Mark.Secret,
         action = only?.let { s -> CalloutAction(stringResource(R.string.open_session_short), { onOpen(s.ref) }) },
     )
 }
@@ -647,17 +647,17 @@ internal fun RemovedProviderCard(sessions: List<Chat>, onOpen: (String) -> Unit,
 // ─── A prompt whose session is gone ─────────────────────────────────────────
 
 @Composable
-internal fun GonePromptCard(hub: Station, w: Post.Mine, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun LostPromptCard(hub: Station, w: Post.Mine, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val id = w.pendingId ?: return
     val doer = rememberOneAtATime()
-    AttentionCard(
+    CalloutCard(
         id = "gone:" + id,
         state = "gone",
-        tone = HN.amber,
+        tone = Hue.caution,
         title = stringResource(R.string.waiting_orphan_title),
         line = w.content,
         modifier = modifier,
-        glyph = Glyph.Laptop,
+        glyph = Mark.Notebook,
         action = CalloutAction(stringResource(R.string.waiting_start_new), {
             doer.go({ hub.startFromPending(id) }) { onOpen(it) }
         }),
@@ -669,18 +669,18 @@ internal fun GonePromptCard(hub: Station, w: Post.Mine, onOpen: (String) -> Unit
 // ─── Nothing on Home ────────────────────────────────────────────────────────
 
 @Composable
-internal fun EmptyCard(hub: Station, onHistory: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BlankCard(hub: Station, onHistory: () -> Unit, modifier: Modifier = Modifier) {
     val sessions = hub.chats
     val anyEnded = remember(sessions) { sessions.any { it.stage == ChatStage.Over } }
     KitScreen {
         Card(modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineGap)) {
                 when {
-                    hub.reach.condition == ReachState.Opening -> LoadingLine(stringResource(R.string.connecting_to, hub.computer.name))
+                    hub.reach.condition == ReachState.Opening -> BusyLine(stringResource(R.string.connecting_to, hub.computer.name))
                     anyEnded -> {
                         HeadingLine(stringResource(R.string.empty_quiet_title))
                         QuietLine(stringResource(R.string.empty_quiet_body))
-                        AttentionLinks(listOf(CalloutAction(stringResource(R.string.empty_open_history), onHistory)))
+                        CalloutLinks(listOf(CalloutAction(stringResource(R.string.empty_open_history), onHistory)))
                     }
                     else -> {
                         HeadingLine(stringResource(R.string.empty_title))
