@@ -44,18 +44,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.data.ChatCalls
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.ui.components.Orb
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Task
 import com.prudnikweb.hypernova.data.TaskStatus
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 // ─── Asking the server ──────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ private const val TODO_SETTLE_MS = 300L
  * answers empty.
  */
 @Composable
-internal fun rememberTodos(
+internal fun rememberTasks(
     sessionId: String,
     items: List<Post>,
     load: suspend (String) -> Result<List<Task>> = ChatCalls::tasks,
@@ -118,32 +118,32 @@ private fun TodoLine(todo: Task, current: Boolean) {
         current -> stringResource(Str.chat_todo_now) + ": " + words
         else -> todo.content
     }
-    val lineHeight = with(LocalDensity.current) { Type.small.lineHeight.toDp() }
+    val lineHeight = with(LocalDensity.current) { Lettering.fine.lineHeight.toDp() }
     Row(
         Modifier
             .fillMaxWidth()
             // One node for TalkBack: the drawn words merge up into it, and it carries the description too.
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .then(if (current && !done) Modifier.background(HN.accent.copy(alpha = WASH_ALPHA), rowShape) else Modifier)
+            .then(if (current && !done) Modifier.background(Hue.highlight.copy(alpha = WASH_ALPHA), rowShape) else Modifier)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.Top,
     ) {
         // The mark says nothing of its own: the row's description already tells its state.
         Box(Modifier.width(markColumn).height(lineHeight).clearAndSetSemantics {}, contentAlignment = Alignment.CenterStart) {
             when {
-                done -> Icon(Glyph.Check, size = 12.dp, color = HN.accentDim)
-                current -> Planet(Activity.Live)
+                done -> Emblem(Mark.Tick, size = 12.dp, color = Hue.highlightDim)
+                current -> Orb(Liveliness.Busy)
                 else -> WaitingRing()
             }
         }
-        HText(
+        Prose(
             words,
             Modifier.weight(1f),
-            style = if (done) Type.small.copy(textDecoration = TextDecoration.LineThrough) else Type.small,
+            style = if (done) Lettering.fine.copy(textDecoration = TextDecoration.LineThrough) else Lettering.fine,
             color = when {
-                done -> HN.inkDim
-                current -> HN.ink
-                else -> HN.inkMuted
+                done -> Hue.textDim
+                current -> Hue.text
+                else -> Hue.textMuted
             },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -156,7 +156,7 @@ private fun TodoLine(todo: Task, current: Boolean) {
 private fun WaitingRing() {
     Canvas(Modifier.padding(start = 2.dp).size(10.dp)) {
         val stroke = 1.25.dp.toPx()
-        drawCircle(HN.inkGhost, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
+        drawCircle(Hue.textFaint, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
     }
 }
 
@@ -167,7 +167,7 @@ private val checklistMaxHeight = 24.dp * 5 + 2.dp * 4 + 8.dp
 
 /** The to-do list on its own: about five rows tall, keeping its current item in view. */
 @Composable
-internal fun TodoChecklist(todos: List<Task>, modifier: Modifier = Modifier) {
+internal fun TaskChecklist(todos: List<Task>, modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
     val current = currentTodo(todos)
     LaunchedEffect(current) {

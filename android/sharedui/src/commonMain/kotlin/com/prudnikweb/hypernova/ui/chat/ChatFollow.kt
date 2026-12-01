@@ -17,8 +17,8 @@ import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import kotlin.coroutines.coroutineContext
@@ -53,7 +53,7 @@ private const val EARLY_NANOS = 2_000_000L
 private const val WAKE_LEAD_NANOS = 12_000_000L
 
 /**
- * Moves [scrollBy] by [dist], easing out with [Motion.Expo] over 360 ms × [scale], but at most [fps] times a second;
+ * Moves [scrollBy] by [dist], easing out with [Easing.Swift] over 360 ms × [scale], but at most [fps] times a second;
  * between moves it sleeps instead of waiting on every frame.
  */
 internal suspend fun glide(dist: Float, fps: Int, scale: Float, scrollBy: (Float) -> Float, frame: suspend () -> Long) {
@@ -78,16 +78,16 @@ internal suspend fun glide(dist: Float, fps: Int, scale: Float, scrollBy: (Float
             return
         }
         val fraction = (now - start).toFloat() / duration
-        val target = dist * Motion.Expo.transform(fraction.coerceIn(0f, 1f))
+        val target = dist * Easing.Swift.transform(fraction.coerceIn(0f, 1f))
         moved += scrollBy(target - moved)
         nextDue = maxOf(nextDue + step, now + step - EARLY_NANOS)
     }
 }
 
-// ─── followTail ─────────────────────────────────────────────────────────────
+// ─── trackEnd ───────────────────────────────────────────────────────────────
 
 /** Brings the end of [list]'s last item into view: a glide when it is near, a jump when it is far. */
-internal suspend fun followTail(list: LazyListState, fps: Int, reduced: Boolean) {
+internal suspend fun trackEnd(list: LazyListState, fps: Int, reduced: Boolean) {
     withFrameNanos { }
     val info = list.layoutInfo
     val count = info.totalItemsCount
@@ -111,16 +111,16 @@ private const val JUMP_PAST_END = Int.MAX_VALUE / 4
 
 // ─── The fade a new row comes in with ───────────────────────────────────────
 
-internal val ItemFadeIn: FiniteAnimationSpec<Float> = tween(durationMillis = Motion.DIALOG, delayMillis = 0, easing = LinearEasing)
+internal val PostFadeIn: FiniteAnimationSpec<Float> = tween(durationMillis = Easing.POPUP, delayMillis = 0, easing = LinearEasing)
 
 // ─── Show earlier ───────────────────────────────────────────────────────────
 
 /** The first line of a long chat whose start isn't loaded: a quiet button, or a loading line while it loads. */
 @Composable
-internal fun ShowEarlier(loading: Boolean, onClick: () -> Unit) {
+internal fun RevealOlder(loading: Boolean, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
         if (loading) {
-            LoadingLine(stringResource(Str.earlier_loading))
+            BusyLine(stringResource(Str.earlier_loading))
         } else {
             Button(stringResource(Str.earlier_show), onClick, kind = ButtonKind.Quiet)
         }
