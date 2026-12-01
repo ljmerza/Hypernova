@@ -6,82 +6,82 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaceBudgetTest {
-    private val levels = listOf(Heat.COOL, Heat.WARM, Heat.HOT, Heat.CRITICAL)
+    private val levels = listOf(Load.EASY, Load.BUSY, Load.HEAVY, Load.MAXED)
 
     @Test
     fun contractConstantsAndPaceOrder() {
-        assertEquals(0, Heat.COOL)
-        assertEquals(1, Heat.WARM)
-        assertEquals(2, Heat.HOT)
-        assertEquals(3, Heat.CRITICAL)
-        assertEquals(0, HeatPolicy.STATUS_NONE)
-        assertEquals(1, HeatPolicy.STATUS_LIGHT)
-        assertEquals(2, HeatPolicy.STATUS_MODERATE)
-        assertEquals(3, HeatPolicy.STATUS_SEVERE)
-        assertEquals(listOf("Live", "Calm", "Slow"), Pace.entries.map { it.name })
-        assertEquals(0, Pace.Live.ordinal)
-        assertEquals(1, Pace.Calm.ordinal)
-        assertEquals(2, Pace.Slow.ordinal)
+        assertEquals(0, Load.EASY)
+        assertEquals(1, Load.BUSY)
+        assertEquals(2, Load.HEAVY)
+        assertEquals(3, Load.MAXED)
+        assertEquals(0, LoadRules.THERMAL_CLEAR)
+        assertEquals(1, LoadRules.THERMAL_MILD)
+        assertEquals(2, LoadRules.THERMAL_MEDIUM)
+        assertEquals(3, LoadRules.THERMAL_HIGH)
+        assertEquals(listOf("Brisk", "Gentle", "Drowsy"), Tempo.entries.map { it.name })
+        assertEquals(0, Tempo.Brisk.ordinal)
+        assertEquals(1, Tempo.Gentle.ordinal)
+        assertEquals(2, Tempo.Drowsy.ordinal)
     }
 
     @Test
     fun liveTable() {
-        assertEquals(30, FrameBudget.fps(Pace.Live, Heat.COOL, false))
-        assertEquals(20, FrameBudget.fps(Pace.Live, Heat.WARM, false))
-        assertEquals(15, FrameBudget.fps(Pace.Live, Heat.HOT, false))
-        assertEquals(10, FrameBudget.fps(Pace.Live, Heat.CRITICAL, false))
-        assertEquals(10, FrameBudget.fps(Pace.Live, 4, false))
-        assertEquals(10, FrameBudget.fps(Pace.Live, 99, false))
+        assertEquals(30, FrameAllowance.frameRate(Tempo.Brisk, Load.EASY, false))
+        assertEquals(20, FrameAllowance.frameRate(Tempo.Brisk, Load.BUSY, false))
+        assertEquals(15, FrameAllowance.frameRate(Tempo.Brisk, Load.HEAVY, false))
+        assertEquals(10, FrameAllowance.frameRate(Tempo.Brisk, Load.MAXED, false))
+        assertEquals(10, FrameAllowance.frameRate(Tempo.Brisk, 4, false))
+        assertEquals(10, FrameAllowance.frameRate(Tempo.Brisk, 99, false))
     }
 
     @Test
     fun calmTable() {
-        assertEquals(30, FrameBudget.fps(Pace.Calm, Heat.COOL, false))
-        assertEquals(20, FrameBudget.fps(Pace.Calm, Heat.WARM, false))
-        assertEquals(15, FrameBudget.fps(Pace.Calm, Heat.HOT, false))
-        assertEquals(10, FrameBudget.fps(Pace.Calm, Heat.CRITICAL, false))
-        assertEquals(10, FrameBudget.fps(Pace.Calm, 7, false))
+        assertEquals(30, FrameAllowance.frameRate(Tempo.Gentle, Load.EASY, false))
+        assertEquals(20, FrameAllowance.frameRate(Tempo.Gentle, Load.BUSY, false))
+        assertEquals(15, FrameAllowance.frameRate(Tempo.Gentle, Load.HEAVY, false))
+        assertEquals(10, FrameAllowance.frameRate(Tempo.Gentle, Load.MAXED, false))
+        assertEquals(10, FrameAllowance.frameRate(Tempo.Gentle, 7, false))
     }
 
     @Test
     fun slowTable() {
-        assertEquals(5, FrameBudget.fps(Pace.Slow, Heat.COOL, false))
-        assertEquals(4, FrameBudget.fps(Pace.Slow, Heat.WARM, false))
-        assertEquals(0, FrameBudget.fps(Pace.Slow, Heat.HOT, false))
-        assertEquals(0, FrameBudget.fps(Pace.Slow, Heat.CRITICAL, false))
-        assertEquals(0, FrameBudget.fps(Pace.Slow, 12, false))
+        assertEquals(5, FrameAllowance.frameRate(Tempo.Drowsy, Load.EASY, false))
+        assertEquals(4, FrameAllowance.frameRate(Tempo.Drowsy, Load.BUSY, false))
+        assertEquals(0, FrameAllowance.frameRate(Tempo.Drowsy, Load.HEAVY, false))
+        assertEquals(0, FrameAllowance.frameRate(Tempo.Drowsy, Load.MAXED, false))
+        assertEquals(0, FrameAllowance.frameRate(Tempo.Drowsy, 12, false))
     }
 
     @Test
     fun heatBelowCoolIsCool() {
-        for (pace in Pace.entries) {
-            assertEquals(FrameBudget.fps(pace, Heat.COOL, false), FrameBudget.fps(pace, -1, false))
-            assertEquals(FrameBudget.fps(pace, Heat.COOL, false), FrameBudget.fps(pace, Int.MIN_VALUE, false))
-            assertEquals(FrameBudget.fps(pace, Heat.WARM, false), FrameBudget.fps(pace, -5, true))
+        for (pace in Tempo.entries) {
+            assertEquals(FrameAllowance.frameRate(pace, Load.EASY, false), FrameAllowance.frameRate(pace, -1, false))
+            assertEquals(FrameAllowance.frameRate(pace, Load.EASY, false), FrameAllowance.frameRate(pace, Int.MIN_VALUE, false))
+            assertEquals(FrameAllowance.frameRate(pace, Load.BUSY, false), FrameAllowance.frameRate(pace, -5, true))
         }
-        assertEquals(12, FrameBudget.grainFps(-3, false))
-        assertTrue(FrameBudget.liveBlur(-3))
+        assertEquals(12, FrameAllowance.grainRate(-3, false))
+        assertTrue(FrameAllowance.frostLive(-3))
     }
 
     @Test
     fun batterySaverCountsAsWarmButNeverCoolsAHotterPhone() {
-        for (pace in Pace.entries) {
-            assertEquals(FrameBudget.fps(pace, Heat.WARM, false), FrameBudget.fps(pace, Heat.COOL, true))
-            assertEquals(FrameBudget.fps(pace, Heat.WARM, false), FrameBudget.fps(pace, Heat.WARM, true))
-            assertEquals(FrameBudget.fps(pace, Heat.HOT, false), FrameBudget.fps(pace, Heat.HOT, true))
-            assertEquals(FrameBudget.fps(pace, Heat.CRITICAL, false), FrameBudget.fps(pace, Heat.CRITICAL, true))
+        for (pace in Tempo.entries) {
+            assertEquals(FrameAllowance.frameRate(pace, Load.BUSY, false), FrameAllowance.frameRate(pace, Load.EASY, true))
+            assertEquals(FrameAllowance.frameRate(pace, Load.BUSY, false), FrameAllowance.frameRate(pace, Load.BUSY, true))
+            assertEquals(FrameAllowance.frameRate(pace, Load.HEAVY, false), FrameAllowance.frameRate(pace, Load.HEAVY, true))
+            assertEquals(FrameAllowance.frameRate(pace, Load.MAXED, false), FrameAllowance.frameRate(pace, Load.MAXED, true))
         }
-        assertEquals(20, FrameBudget.fps(Pace.Live, Heat.COOL, true))
-        assertEquals(15, FrameBudget.fps(Pace.Calm, Heat.HOT, true))
+        assertEquals(20, FrameAllowance.frameRate(Tempo.Brisk, Load.EASY, true))
+        assertEquals(15, FrameAllowance.frameRate(Tempo.Gentle, Load.HEAVY, true))
     }
 
     @Test
     fun noPaceSpeedsUpAsHeatRises() {
-        for (pace in Pace.entries) for (save in listOf(false, true)) {
+        for (pace in Tempo.entries) for (save in listOf(false, true)) {
             for (h in -2..8) {
                 assertTrue(
                     "$pace $h $save",
-                    FrameBudget.fps(pace, h + 1, save) <= FrameBudget.fps(pace, h, save),
+                    FrameAllowance.frameRate(pace, h + 1, save) <= FrameAllowance.frameRate(pace, h, save),
                 )
             }
         }
@@ -90,52 +90,52 @@ class PaceBudgetTest {
     @Test
     fun liveAndCalmNeverStillSlowStillFromHot() {
         for (h in -2..8) for (save in listOf(false, true)) {
-            assertTrue(FrameBudget.fps(Pace.Live, h, save) >= 10)
-            assertTrue(FrameBudget.fps(Pace.Calm, h, save) >= 10)
-            if (h >= Heat.HOT) assertEquals(0, FrameBudget.fps(Pace.Slow, h, save))
-            else assertTrue(FrameBudget.fps(Pace.Slow, h, save) > 0)
+            assertTrue(FrameAllowance.frameRate(Tempo.Brisk, h, save) >= 10)
+            assertTrue(FrameAllowance.frameRate(Tempo.Gentle, h, save) >= 10)
+            if (h >= Load.HEAVY) assertEquals(0, FrameAllowance.frameRate(Tempo.Drowsy, h, save))
+            else assertTrue(FrameAllowance.frameRate(Tempo.Drowsy, h, save) > 0)
         }
     }
 
     @Test
     fun grainRates() {
-        assertEquals(12, FrameBudget.grainFps(Heat.COOL, false))
-        assertEquals(8, FrameBudget.grainFps(Heat.WARM, false))
-        assertEquals(0, FrameBudget.grainFps(Heat.HOT, false))
-        assertEquals(0, FrameBudget.grainFps(Heat.CRITICAL, false))
-        assertEquals(0, FrameBudget.grainFps(9, false))
+        assertEquals(12, FrameAllowance.grainRate(Load.EASY, false))
+        assertEquals(8, FrameAllowance.grainRate(Load.BUSY, false))
+        assertEquals(0, FrameAllowance.grainRate(Load.HEAVY, false))
+        assertEquals(0, FrameAllowance.grainRate(Load.MAXED, false))
+        assertEquals(0, FrameAllowance.grainRate(9, false))
     }
 
     @Test
     fun batterySaverStillsTheGrain() {
-        for (h in -2..8) assertEquals(0, FrameBudget.grainFps(h, true))
-        for (h in levels) assertFalse(FrameBudget.grainMoves(h, true))
+        for (h in -2..8) assertEquals(0, FrameAllowance.grainRate(h, true))
+        for (h in levels) assertFalse(FrameAllowance.grainShifts(h, true))
     }
 
     @Test
     fun grainNeverAboveCalm() {
         for (h in -2..8) for (save in listOf(false, true)) {
-            assertTrue(FrameBudget.grainFps(h, save) <= FrameBudget.fps(Pace.Calm, h, save))
+            assertTrue(FrameAllowance.grainRate(h, save) <= FrameAllowance.frameRate(Tempo.Gentle, h, save))
         }
     }
 
     @Test
     fun grainMovesAgreesWithGrainFps() {
         for (h in -2..8) for (save in listOf(false, true)) {
-            assertEquals(FrameBudget.grainFps(h, save) > 0, FrameBudget.grainMoves(h, save))
+            assertEquals(FrameAllowance.grainRate(h, save) > 0, FrameAllowance.grainShifts(h, save))
         }
-        assertTrue(FrameBudget.grainMoves(Heat.COOL, false))
-        assertTrue(FrameBudget.grainMoves(Heat.WARM, false))
-        assertFalse(FrameBudget.grainMoves(Heat.HOT, false))
+        assertTrue(FrameAllowance.grainShifts(Load.EASY, false))
+        assertTrue(FrameAllowance.grainShifts(Load.BUSY, false))
+        assertFalse(FrameAllowance.grainShifts(Load.HEAVY, false))
     }
 
     @Test
     fun liveBlurOnlyBelowCritical() {
-        assertTrue(FrameBudget.liveBlur(Heat.COOL))
-        assertTrue(FrameBudget.liveBlur(Heat.WARM))
-        assertTrue(FrameBudget.liveBlur(Heat.HOT))
-        assertFalse(FrameBudget.liveBlur(Heat.CRITICAL))
-        assertFalse(FrameBudget.liveBlur(4))
-        assertFalse(FrameBudget.liveBlur(Int.MAX_VALUE))
+        assertTrue(FrameAllowance.frostLive(Load.EASY))
+        assertTrue(FrameAllowance.frostLive(Load.BUSY))
+        assertTrue(FrameAllowance.frostLive(Load.HEAVY))
+        assertFalse(FrameAllowance.frostLive(Load.MAXED))
+        assertFalse(FrameAllowance.frostLive(4))
+        assertFalse(FrameAllowance.frostLive(Int.MAX_VALUE))
     }
 }

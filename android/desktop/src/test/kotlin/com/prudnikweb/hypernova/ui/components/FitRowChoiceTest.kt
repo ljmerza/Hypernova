@@ -6,7 +6,7 @@ import org.junit.Test
 class FitRowChoiceTest {
     private fun w(vararg v: Int) = v
     private fun pick(widths: List<IntArray>, gap: Int, room: Int, vararg giveWay: Int) =
-        RowFit.choose(widths, gap, room, giveWay)
+        LineFit.pick(widths, gap, room, giveWay)
 
     // three parts: 50|30, 40|20, 60 ; gap 10 -> widest 50+40+60+20 = 170
     private val three = listOf(w(50, 30), w(40, 20), w(60))
