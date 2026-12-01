@@ -21,7 +21,7 @@ import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.console.ConsoleSwitch
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
@@ -31,7 +31,7 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
  * little room under the label before the box it names.
  */
 @Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = null) {
+fun EntryCaption(text: String, modifier: Modifier = Modifier, trail: String? = null) {
     val look = kitLook()
     LabelAndTrail(
         modifier = modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -80,18 +80,18 @@ private fun LabelAndTrail(modifier: Modifier, label: @Composable () -> Unit, tra
 
 /** A switch's mark alone, on or off as [checked]; the row it sits in takes the tap. */
 @Composable
-fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
+fun FlipSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     ConsoleSwitch(checked, kitLook(), modifier)
 }
 
 /**
  * A row that opens something (a page, a picker): [title] over [body] as its quiet line, [trailing] as its quiet value,
  * then [end] when given and a small chevron, in the full width it's given. [color] tones the row's words; the default
- * ([HN.ink]) means the look's own ink. One tap calls [onClick]; a screen reader hears one button with the row's words.
+ * ([Hue.text]) means the look's own ink. One tap calls [onClick]; a screen reader hears one button with the row's words.
  */
 @Composable
-fun NavRow(
-    title: String, body: String?, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink,
+fun NavigatorRow(
+    title: String, body: String?, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Hue.text,
     trailing: String? = null, end: (@Composable () -> Unit)? = null,
 ) {
     val look = kitLook()
@@ -100,7 +100,7 @@ fun NavRow(
         look = look,
         modifier = modifier.fillMaxWidth(),
         detail = body,
-        tone = if (color == HN.ink) look.ink else color,
+        tone = if (color == Hue.text) look.ink else color,
         end = trailing,
         trail = { tint ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,7 +108,7 @@ fun NavRow(
                     Box(contentAlignment = Alignment.Center) { end() }
                     Spacer(Modifier.width(8.dp))
                 }
-                Icon(Glyph.Chevron, size = 12.dp, color = tint)
+                Emblem(Mark.Caret, size = 12.dp, color = tint)
             }
         },
         onClick = onClick,
@@ -117,33 +117,33 @@ fun NavRow(
 
 /**
  * A fact: [key] quiet at the start, a gap, then [value] in the rest of the width, on one line when it fits. A long value
- * wraps (it is never cut). [valueColor] tones the value; the default ([HN.inkMuted]) means the look's own ink.
+ * wraps (it is never cut). [valueColor] tones the value; the default ([Hue.textMuted]) means the look's own ink.
  */
 @Composable
-fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = HN.inkMuted) {
+fun DetailRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Hue.textMuted) {
     val look = kitLook()
-    ConsoleFact(key, value, look, modifier.fillMaxWidth(), tone = if (valueColor == HN.inkMuted) null else valueColor)
+    ConsoleFact(key, value, look, modifier.fillMaxWidth(), tone = if (valueColor == Hue.textMuted) null else valueColor)
 }
 
 /**
- * A yes-or-no question, on screen only while [visible]: a [GlassDialog] with [title], [body] as its line, [dismiss] (or
+ * A yes-or-no question, on screen only while [visible]: a [FrostedDialog] with [title], [body] as its line, [dismiss] (or
  * the app's "Cancel") as the quiet button calling [onDismiss], and [confirm] as the main button calling [onConfirm]. With
  * [danger] the main button and the card's outline are red. Dismissing the window (outside tap, Back, a pull down) calls
  * [onDismiss].
  */
 @Composable
-fun ConfirmDialog(
+fun AffirmDialog(
     visible: Boolean, title: String, body: String, confirm: String, onConfirm: () -> Unit,
     onDismiss: () -> Unit, danger: Boolean = false, dismiss: String? = null,
 ) {
     if (!visible) return
-    GlassDialog(
+    FrostedDialog(
         onDismiss = onDismiss,
         title = title,
-        primary = DialogButton(confirm, onConfirm, if (danger) PillKind.Danger else PillKind.Primary),
+        primary = SheetButton(confirm, onConfirm, if (danger) CapsuleKind.Risky else CapsuleKind.Main),
         line = body,
-        secondary = DialogButton(dismiss ?: stringResource(Str.cancel), onDismiss, PillKind.Ghost),
-        tint = if (danger) HN.danger else null,
+        secondary = SheetButton(dismiss ?: stringResource(Str.cancel), onDismiss, CapsuleKind.Faint),
+        tint = if (danger) Hue.alarm else null,
     )
 }
 
@@ -153,7 +153,7 @@ fun ConfirmDialog(
  * shown as one that can't be chosen. Options wrap onto further lines rather than squeezing.
  */
 @Composable
-fun <T> Segmented(
+fun <T> SplitChoice(
     options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, modifier: Modifier = Modifier,
     enabled: (T) -> Boolean = { true },
 ) {

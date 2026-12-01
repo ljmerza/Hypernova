@@ -84,18 +84,18 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.title
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.theme.PopupGround
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
-/** One of a dialog's buttons: its [text], what a tap does ([onClick]), its [kind] of [Pill], and whether it's [enabled]. */
-class DialogButton(val text: String, val onClick: () -> Unit, val kind: PillKind = PillKind.Outline, val enabled: Boolean = true)
+/** One of a dialog's buttons: its [label], what a tap does ([onPress]), its [look] of [Capsule], and whether it's [active]. */
+class SheetButton(val label: String, val onPress: () -> Unit, val look: CapsuleKind = CapsuleKind.Neutral, val active: Boolean = true)
 
 /**
  * The app's message of the moment, for a pop-up to draw on its own card (its window covers the app's): [text] gives the
@@ -108,15 +108,15 @@ val LocalToastNow: ProvidableCompositionLocal<ToastNow?> = staticCompositionLoca
 
 /**
  * A choice put to the owner, on the system's pop-up window: [eyebrow] (in [tint], else quiet), [title] (a heading),
- * [line], [body], then, with [more], a [MoreToggle] named [moreLabel] (else the app's "More") that shows and hides more's
+ * [line], [body], then, with [more], a [ExtraToggle] named [moreLabel] (else the app's "More") that shows and hides more's
  * content, and last the buttons in one row, [secondary] then [primary], sharing the width. The window is named [eyebrow]
  * (else [title]); its scrim is warmed with [tint] only when [warm]; [tint] also colours the card's outline. [modifier]
  * applies to the card. Dismissing the window, or pulling the card down, calls [onDismiss].
  */
 @Composable
-fun GlassDialog(
-    onDismiss: () -> Unit, title: String, primary: DialogButton, modifier: Modifier = Modifier,
-    eyebrow: String? = null, line: String? = null, secondary: DialogButton? = null, tint: Color? = null, warm: Boolean = false,
+fun FrostedDialog(
+    onDismiss: () -> Unit, title: String, primary: SheetButton, modifier: Modifier = Modifier,
+    eyebrow: String? = null, line: String? = null, secondary: SheetButton? = null, tint: Color? = null, warm: Boolean = false,
     moreLabel: String? = null, more: (@Composable ColumnScope.() -> Unit)? = null, body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     SharedUi.platform.overlays.Window(onDismiss, eyebrow ?: title, if (warm) tint else null) { shown ->
@@ -165,8 +165,8 @@ private fun DialogWords(title: String, eyebrow: String?, line: String?, tint: Co
 @Composable
 private fun ColumnScope.MoreSection(label: String, more: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val reduced = LocalMotion.current.reduced
-    MoreToggle(label, open) { open = !open }
+    val reduced = LocalMovement.current.subdued
+    ExtraToggle(label, open) { open = !open }
     AnimatedVisibility(
         visible = open,
         enter = expandVertically(sizeSpec(reduced)) + fadeIn(fadeSpec(reduced)),
@@ -176,20 +176,20 @@ private fun ColumnScope.MoreSection(label: String, more: @Composable ColumnScope
     }
 }
 
-private fun fadeSpec(reduced: Boolean): FiniteAnimationSpec<Float> = if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo)
+private fun fadeSpec(reduced: Boolean): FiniteAnimationSpec<Float> = if (reduced) snap() else tween(Easing.POPUP, easing = Easing.Swift)
 
 private fun sizeSpec(reduced: Boolean): FiniteAnimationSpec<IntSize> =
-    if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo)
+    if (reduced) snap() else tween(Easing.POPUP, easing = Easing.Swift)
 
 /** The buttons in one row: [secondary] then [primary], equal shares, as tall as the tallest, 12dp apart. */
 @Composable
-private fun DialogButtons(primary: DialogButton, secondary: DialogButton?) {
+private fun DialogButtons(primary: SheetButton, secondary: SheetButton?) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for (b in listOfNotNull(secondary, primary)) {
-            Pill(b.text, b.onClick, Modifier.weight(1f).fillMaxHeight(), kind = b.kind, enabled = b.enabled)
+            Capsule(b.label, b.onPress, Modifier.weight(1f).fillMaxHeight(), kind = b.look, enabled = b.active)
         }
     }
 }
@@ -200,10 +200,10 @@ private fun DialogButtons(primary: DialogButton, secondary: DialogButton?) {
  * [onClick]. No ripple.
  */
 @Composable
-fun MoreToggle(label: String, open: Boolean, onClick: () -> Unit) {
+fun ExtraToggle(label: String, open: Boolean, onClick: () -> Unit) {
     val look = kitLook()
-    val reduced = LocalMotion.current.reduced
-    val turn by animateFloatAsState(if (open) 90f else 0f, if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo))
+    val reduced = LocalMovement.current.subdued
+    val turn by animateFloatAsState(if (open) 90f else 0f, if (reduced) snap() else tween(Easing.POPUP, easing = Easing.Swift))
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         Modifier
@@ -213,13 +213,13 @@ fun MoreToggle(label: String, open: Boolean, onClick: () -> Unit) {
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(AnnotatedString(label), Modifier.weight(1f, fill = false), style = look.strong.copy(color = HN.accentDim), softWrap = true)
+        BasicText(AnnotatedString(label), Modifier.weight(1f, fill = false), style = look.strong.copy(color = Hue.highlightDim), softWrap = true)
         Spacer(Modifier.width(6.dp))
-        Icon(
-            Glyph.Chevron,
+        Emblem(
+            Mark.Caret,
             Modifier.graphicsLayer { rotationZ = if (rtl) 180f - turn else turn },
             size = 10.dp,
-            color = HN.accentDim,
+            color = Hue.highlightDim,
         )
     }
 }
@@ -232,7 +232,7 @@ fun MoreToggle(label: String, open: Boolean, onClick: () -> Unit) {
  * it the content scrolls itself (a lazy list) and the card's foot has no extra room. Pulling it down calls [onDismiss].
  */
 @Composable
-fun GlassSheet(
+fun FrostedSheet(
     title: String, onDismiss: () -> Unit, height: Dp? = null, scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -283,7 +283,7 @@ private fun PopupCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = kitLook()
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val density = LocalDensity.current
     val dismissNow = rememberUpdatedState(onDismiss)
     val pull = remember { CardPull() }
@@ -291,8 +291,8 @@ private fun PopupCard(
     pull.distance = with(density) { 96.dp.toPx() }
     pull.flick = with(density) { 1000.dp.toPx() }
     pull.dismiss = { dismissNow.value() }
-    val arrival by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Motion.REVEAL, easing = Motion.Expo))
-    val fade by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo))
+    val arrival by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Easing.UNVEIL, easing = Easing.Swift))
+    val fade by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Easing.POPUP, easing = Easing.Swift))
     val rise = with(density) { 24.dp.toPx() }
     val outline = if (edge != null) edge.copy(alpha = edge.alpha * 0.55f) else look.line
     val dragState = rememberDraggableState { delta -> pull.drag(delta) }
@@ -376,7 +376,7 @@ private fun CardToast(reduced: Boolean) {
         Box(
             Modifier
                 .heightIn(min = 48.dp)
-                .background(HN.bg900)
+                .background(Hue.ground900)
                 .border(1.dp, look.line)
                 .clickable(remember { MutableInteractionSource() }, indication = null) { toast.dismiss() }
                 .semantics { liveRegion = LiveRegionMode.Polite }
@@ -427,7 +427,7 @@ private class CardPull {
         try {
             if (offset >= distance || velocity >= flick) {
                 if (!reduced) {
-                    animate(offset, offset + maxOf(cardHeight.toFloat(), distance) * 1.2f, animationSpec = tween(Motion.FAST)) { v, _ ->
+                    animate(offset, offset + maxOf(cardHeight.toFloat(), distance) * 1.2f, animationSpec = tween(Easing.QUICK)) { v, _ ->
                         offset = v
                     }
                 }
@@ -436,7 +436,7 @@ private class CardPull {
             } else if (reduced) {
                 offset = 0f
             } else {
-                animate(offset, 0f, animationSpec = tween(Motion.DIALOG, easing = Motion.Expo)) { v, _ -> offset = v }
+                animate(offset, 0f, animationSpec = tween(Easing.POPUP, easing = Easing.Swift)) { v, _ -> offset = v }
             }
         } finally {
             settling = false
@@ -464,10 +464,10 @@ private class CardPull {
  * colour and a 1dp outline halfway between the hairline and the strong line, or in [tint] at half strength when given.
  * It doesn't change the size of what it's on. [radius] has no effect (the card is square).
  */
-internal fun Modifier.popupGlass(tint: Color?, radius: Dp = 28.dp): Modifier = drawBehind {
-    drawRect(HN.bg)
+internal fun Modifier.popupFrost(tint: Color?, radius: Dp = 28.dp): Modifier = drawBehind {
+    drawRect(Hue.ground)
     val stroke = 1.dp.toPx()
-    val edge = if (tint != null) tint.copy(alpha = tint.alpha * 0.5f) else lerp(HN.line, HN.lineStrong, 0.5f)
+    val edge = if (tint != null) tint.copy(alpha = tint.alpha * 0.5f) else lerp(Hue.rule, Hue.ruleStrong, 0.5f)
     drawRect(
         edge,
         topLeft = Offset(stroke / 2f, stroke / 2f),

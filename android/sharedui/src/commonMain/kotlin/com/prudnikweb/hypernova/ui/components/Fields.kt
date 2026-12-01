@@ -42,9 +42,9 @@ import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.CodeFont
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.enterKey
 import com.prudnikweb.hypernova.ui.platform.enterSetting
 import com.prudnikweb.hypernova.ui.theme.restyle
@@ -54,10 +54,10 @@ import com.prudnikweb.hypernova.ui.theme.restyle
  * reads the words.
  */
 @Composable
-fun LoadingLine(text: String, modifier: Modifier = Modifier) {
+fun BusyLine(text: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Planet(Activity.Live)
+        Orb(Liveliness.Busy)
         Spacer(Modifier.width(10.dp))
         BasicText(AnnotatedString(text), Modifier.weight(1f), style = look.body.copy(color = look.muted), softWrap = true)
     }
@@ -68,14 +68,14 @@ fun LoadingLine(text: String, modifier: Modifier = Modifier) {
  * the accent colour on a faint accent wash; the text and its offsets stay exactly as typed (the identity mapping). A
  * prompt with no leading command comes back as it is.
  */
-object CommandHighlight : VisualTransformation {
-    /** The style of the leading command: [JetBrainsMono] in [HN.accent] on a tenth of [HN.accent]. */
-    internal val Lead: SpanStyle = SpanStyle(color = HN.accent, fontFamily = JetBrainsMono, background = HN.accent.copy(alpha = 0.1f))
+object ShortcutHighlight : VisualTransformation {
+    /** The style of the leading command: [CodeFont] in [Hue.highlight] on a tenth of [Hue.highlight]. */
+    internal val Head: SpanStyle = SpanStyle(color = Hue.highlight, fontFamily = CodeFont, background = Hue.highlight.copy(alpha = 0.1f))
 
     /** Marks the leading command of [text], if it has one. */
     override fun filter(text: AnnotatedString): TransformedText {
         val lead = ShortcutCall.nameRange(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
-        val marked = AnnotatedString.Builder(text).apply { addStyle(Lead, lead.first, lead.last + 1) }.toAnnotatedString()
+        val marked = AnnotatedString.Builder(text).apply { addStyle(Head, lead.first, lead.last + 1) }.toAnnotatedString()
         return TransformedText(marked, OffsetMapping.Identity)
     }
 }
@@ -84,13 +84,13 @@ object CommandHighlight : VisualTransformation {
  * The text box the older screens use: a square box at least 48dp tall, one line ([singleLine]) or several ([minLines]
  * to [maxLines]), keeping its own cursor while typing and showing a value set from outside with the cursor at its end.
  * [placeholder] shows while it is empty; [error] turns the outline red; [label] is what a screen reader calls it; [secret]
- * hides the words behind dots with a password keyboard; [commands] marks a leading command ([CommandHighlight]).
+ * hides the words behind dots with a password keyboard; [commands] marks a leading command ([ShortcutHighlight]).
  * [onSend] (with the Enter key setting on Send) makes Enter send while [canSend]; otherwise [onDone] answers the
  * keyboard's Done. [keyboard] gives the rest of the keyboard's options. [mono] has no effect (the look has one face).
  * [onValueChange] is called only when the text changes.
  */
 @Composable
-fun Field(
+fun EntryBox(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
     singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else 8, mono: Boolean = false,
     secret: Boolean = false, error: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, label: String? = null,
@@ -105,10 +105,10 @@ fun Field(
     val shown = held.showing(value)
     SideEffect { held.settle(shown) }
 
-    val style = look.restyle(Type.body).copy(color = HN.ink)
+    val style = look.restyle(Lettering.main).copy(color = Hue.text)
     val transform = when {
         secret -> PasswordVisualTransformation()
-        commands -> CommandHighlight
+        commands -> ShortcutHighlight
         else -> VisualTransformation.None
     }
     val options = keyboard.copy(
@@ -123,7 +123,7 @@ fun Field(
         onSend = if (sends) { { if (canSendNow.value) sendNow.value?.invoke() } } else null,
         onDone = if (onDone != null) { { onDone() } } else null,
     )
-    val outline = if (error) HN.danger.copy(alpha = 0.6f) else look.line
+    val outline = if (error) Hue.alarm.copy(alpha = 0.6f) else look.line
     BasicTextField(
         value = shown,
         onValueChange = { next ->
@@ -138,7 +138,7 @@ fun Field(
             )
             .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         textStyle = style,
-        cursorBrush = SolidColor(HN.accent),
+        cursorBrush = SolidColor(Hue.highlight),
         singleLine = singleLine,
         minLines = if (singleLine) 1 else minLines,
         maxLines = if (singleLine) 1 else maxLines,
@@ -156,7 +156,7 @@ fun Field(
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
                 if (shown.text.isEmpty() && placeholder.isNotEmpty()) {
-                    BasicText(AnnotatedString(placeholder), style = style.copy(color = HN.inkGhost), softWrap = true)
+                    BasicText(AnnotatedString(placeholder), style = style.copy(color = Hue.textFaint), softWrap = true)
                 }
                 inner()
             }
@@ -198,20 +198,20 @@ private class TypedText(initial: String) {
     }
 }
 
-/** A switch's mark alone: exactly [Toggle]. */
+/** A switch's mark alone: exactly [FlipSwitch]. */
 @Composable
 fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
-    Toggle(checked, modifier)
+    FlipSwitch(checked, modifier)
 }
 
 /** The mark of one of several, filled while [selected]. It takes no taps (its row does). [color] has no effect. */
 @Composable
-fun Radio(selected: Boolean, color: Color = HN.accent) {
+fun OptionDot(selected: Boolean, color: Color = Hue.highlight) {
     ConsoleCheck(selected, kitLook(), one = true)
 }
 
 /** A tick box's mark, ticked while [checked]. It takes no taps (its row does). [color] has no effect. */
 @Composable
-fun CheckBox(checked: Boolean, color: Color = HN.accent) {
+fun TickBox(checked: Boolean, color: Color = Hue.highlight) {
     ConsoleCheck(checked, kitLook())
 }
