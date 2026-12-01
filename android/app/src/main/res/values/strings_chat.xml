@@ -49,7 +49,7 @@
     <!-- Pasting into the prompt box: an image becomes an attachment, as the paperclip adds one. -->
     <string name="paste_failed">Couldn\'t read that image. Attach it with the paperclip instead.</string>
     <string name="paste_unusable">That can\'t be pasted here. If it\'s a file, attach it with the paperclip.</string>
-    <string name="chat_quote">Quote in reply</string>
+    <string name="chat_quote">Quote it</string>
     <string name="chat_select">Highlight text</string>
     <string name="chat_select_hint">Press and hold the text to pick what to copy</string>
     <string name="chat_save_prompt">Make it a quick prompt</string>

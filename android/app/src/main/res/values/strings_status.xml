@@ -6,7 +6,7 @@
     <string name="status_writing">Writing the answer</string>
     <string name="status_working">Busy</string>
     <string name="status_retrying">%1$s</string>
-    <string name="status_reading">Looking through %1$s</string>
+    <string name="status_reading">Viewing %1$s</string>
     <string name="status_reading_many">Going through %1$d files</string>
     <string name="status_searching">Searching for %1$s</string>
     <string name="status_editing">Changing %1$s</string>
@@ -33,8 +33,8 @@
     <string name="status_fold_question">Fold the question</string>
     <string name="status_failed">Ended on an error</string>
 
-    <string name="status_stop">Interrupt</string>
-    <string name="status_stop_desc">Interrupt %1$s</string>
+    <string name="status_stop">Halt</string>
+    <string name="status_stop_desc">Halt %1$s</string>
     <string name="status_expand">Open the list of to-dos</string>
     <string name="status_fold">Close the list of to-dos</string>
     <string name="status_expand_agents">Show the workflow\'s agents</string>

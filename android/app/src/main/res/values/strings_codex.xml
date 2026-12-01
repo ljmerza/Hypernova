@@ -50,7 +50,7 @@
     </plurals>
     <string name="cx_size">%1$s of %2$s</string>
     <string name="cx_too_long">The text is over %1$s. Cut it down, or pick Recent.</string>
-    <string name="cx_starts_with">%1$s will read</string>
+    <string name="cx_starts_with">%1$s will run with</string>
     <string name="cx_stop_first">%1$s hasn’t finished. Switching will halt it before moving on.</string>
     <string name="cx_stop_timeout">%1$s kept running, so nothing switched. Try again shortly.</string>
     <string name="cx_switch">Change agent</string>

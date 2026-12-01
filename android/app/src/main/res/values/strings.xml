@@ -392,7 +392,7 @@
     <string name="testing_checklist">Test checklist</string>
 
     <string name="providers">Providers and agents</string>
-    <string name="save">Save prompt</string>
+    <string name="save">Done</string>
     <string name="delete">Delete prompt</string>
     <string name="cancel">Cancel</string>
 
@@ -478,7 +478,7 @@
     <string name="attach">Add files</string>
     <string name="attach_close">Hide attachments</string>
     <string name="attach_photos">Pictures</string>
-    <string name="attach_camera">Take a photo</string>
+    <string name="attach_camera">Snapshot</string>
     <string name="attach_files">Any file</string>
     <string name="attach_remove">Drop %1$s</string>
     <string name="attach_open">View %1$s</string>

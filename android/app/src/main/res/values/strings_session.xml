@@ -59,7 +59,7 @@
     <string name="waiting_mac_body">Connecting to the server…</string>
     <string name="waiting_mac_retry">Retry now</string>
 
-    <string name="status_stopping">Interrupting…</string>
+    <string name="status_stopping">Halting…</string>
 
     <string name="earlier_show">Earlier messages</string>
     <string name="earlier_loading">Getting earlier messages…</string>
