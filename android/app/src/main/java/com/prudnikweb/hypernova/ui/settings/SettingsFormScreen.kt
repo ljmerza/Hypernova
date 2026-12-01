@@ -19,11 +19,11 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.AskBeforeTabs
-import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.NavigatorRow
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
 
 /** The phone's frame for the form (the parts: :sharedui's ui.settings). [onScreen]: a setting with a screen of its own. */
@@ -31,8 +31,8 @@ import com.prudnikweb.hypernova.ui.components.screenBottom
 fun AgentFormScreen(hub: Station, agent: String, onBack: () -> Unit, onScreen: (String) -> Unit) {
     val context = LocalContext.current
     val bottom = screenBottom()
-    val form = rememberSettingsForm(hub, agent, LocalConfirm.current, LocalToast.current)
-    val confirm = LocalConfirm.current
+    val form = rememberSettingsForm(hub, agent, LocalAffirm.current, LocalFlash.current)
+    val confirm = LocalAffirm.current
     /** Leaving loses what's typed and not saved, so it asks first, as the JSON tab does. */
     fun leaving(go: () -> Unit) {
         if (!form.dirty) return go()
@@ -42,7 +42,7 @@ fun AgentFormScreen(hub: Station, agent: String, onBack: () -> Unit, onScreen: (
     BackHandler(enabled = form.dirty) { leaving(onBack) }
     // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
     KitScreen {
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "agent-form:$agent",
         title = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.sf_title_codex else R.string.sf_title_claude),
         subtitle = hub.computer.name,

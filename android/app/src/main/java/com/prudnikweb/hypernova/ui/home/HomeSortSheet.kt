@@ -30,11 +30,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** A sort in a few words, as the sheet's rows and the sort button's TalkBack say it ("Name, A to Z"). */
 @Composable
@@ -56,7 +56,7 @@ internal fun sortWord(sort: HomeSort): String = stringResource(
 internal fun HomeSortSheet(sort: HomeSort, offered: List<HomeSort>, onPick: (HomeSort) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.sort_title)
     PopupSheet(title, onDismiss) {
-        HText(consoleCase(title), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(title), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(8.dp))
         for (s in offered) {
             SortRow(sortWord(s), ticked = s == sort) {
@@ -65,7 +65,7 @@ internal fun HomeSortSheet(sort: HomeSort, offered: List<HomeSort>, onPick: (Hom
             }
         }
         Spacer(Modifier.height(8.dp))
-        HText(stringResource(R.string.sort_within_groups), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 6.dp))
+        Prose(stringResource(R.string.sort_within_groups), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -80,7 +80,7 @@ private fun SortRow(text: String, ticked: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .choiceShape(14.dp)
-            .background(if (pressed) HN.ink.copy(alpha = 0.06f) else if (ticked) HN.accent.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (pressed) Hue.text.copy(alpha = 0.06f) else if (ticked) Hue.highlight.copy(alpha = 0.06f) else Color.Transparent)
             .selectable(ticked, interaction, indication = null, role = Role.RadioButton) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onClick()
@@ -89,9 +89,9 @@ private fun SortRow(text: String, ticked: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (ticked) Icon(Glyph.Check, size = 16.dp, color = HN.accent, stroke = 2.dp)
+            if (ticked) Emblem(Mark.Tick, size = 16.dp, color = Hue.highlight, stroke = 2.dp)
         }
         Spacer(Modifier.width(12.dp))
-        HText(text, style = Type.body, color = if (ticked) HN.ink else HN.inkMuted, maxLines = 1, modifier = Modifier.weight(1f))
+        Prose(text, style = Lettering.main, color = if (ticked) Hue.text else Hue.textMuted, maxLines = 1, modifier = Modifier.weight(1f))
     }
 }

@@ -36,16 +36,16 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.AreYouSure
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.SwitchRow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,8 +100,8 @@ internal fun DebugLogSection(
 ) {
     val l = logger ?: return
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val flow = remember(l) { DebugSendFlow(scope, { l }, servers) }
     LaunchedEffect(l) { withContext(Dispatchers.IO) { l.refresh() } }
@@ -120,8 +120,8 @@ internal fun DebugLogSection(
         }
         SwitchRow(stringResource(R.string.debuglog_switch), on, { if (it) l.turnOn() else l.turnOff() }, detail = body)
         Panel {
-            HText(stringResource(R.string.debuglog_holds), style = Type.small, color = HN.inkMuted)
-            HText(stringResource(R.string.debuglog_crash_note), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.debuglog_holds), style = Lettering.fine, color = Hue.textMuted)
+            Prose(stringResource(R.string.debuglog_crash_note), style = Lettering.fine, color = Hue.textMuted)
         }
         Panel {
             val size = when {
@@ -129,7 +129,7 @@ internal fun DebugLogSection(
                 l.hasCrash -> stringResource(R.string.debuglog_size_crash, DebugLog.size(l.sizeBytes))
                 else -> stringResource(R.string.debuglog_size, DebugLog.size(l.sizeBytes))
             }
-            HText(size, style = Type.small, color = HN.ink)
+            Prose(size, style = Lettering.fine, color = Hue.text)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (servers().isNotEmpty()) {
                     Button(stringResource(R.string.debuglog_send), flow::send, kind = ButtonKind.Main, enabled = !l.empty && flow.state !is DebugSendState.Sending)
@@ -179,7 +179,7 @@ internal fun DebugLogSection(
 @Composable
 private fun SendState(flow: DebugSendFlow) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val copied = stringResource(R.string.debuglog_copied)
     val state = flow.state
     if (state == DebugSendState.Idle) return
@@ -188,18 +188,18 @@ private fun SendState(flow: DebugSendFlow) {
         when (state) {
             DebugSendState.Idle -> Unit
             is DebugSendState.Choosing -> {
-                HText(stringResource(R.string.debuglog_send_to), style = Type.small, color = HN.ink)
+                Prose(stringResource(R.string.debuglog_send_to), style = Lettering.fine, color = Hue.text)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (s in state.servers) Button(s.name, { flow.sendTo(s.id) })
                     Button(stringResource(R.string.cancel), flow::dismiss, kind = ButtonKind.Quiet)
                 }
             }
-            is DebugSendState.Sending -> HText(stringResource(R.string.debuglog_sending, state.server), style = Type.small, color = HN.inkMuted)
+            is DebugSendState.Sending -> Prose(stringResource(R.string.debuglog_sending, state.server), style = Lettering.fine, color = Hue.textMuted)
             is DebugSendState.Sent -> {
-                HText(stringResource(R.string.debuglog_sent, state.server), style = Type.small, color = HN.accent)
+                Prose(stringResource(R.string.debuglog_sent, state.server), style = Lettering.fine, color = Hue.highlight)
                 Spacer(Modifier.height(4.dp))
-                SelectionContainer { HText(state.saved.path, style = Type.monoSmall, color = HN.ink) }
+                SelectionContainer { Prose(state.saved.path, style = Lettering.codeSmall, color = Hue.text) }
                 Spacer(Modifier.height(8.dp))
                 Button(
                     stringResource(R.string.debuglog_copy_path),
@@ -209,8 +209,8 @@ private fun SendState(flow: DebugSendFlow) {
                     },
                 )
             }
-            is DebugSendState.TooOld -> HText(stringResource(R.string.debuglog_too_old, state.server), style = Type.small, color = HN.amber)
-            is DebugSendState.Failed -> HText(state.why.ifBlank { stringResource(R.string.debuglog_send_failed) }, style = Type.small, color = HN.danger)
+            is DebugSendState.TooOld -> Prose(stringResource(R.string.debuglog_too_old, state.server), style = Lettering.fine, color = Hue.caution)
+            is DebugSendState.Failed -> Prose(state.why.ifBlank { stringResource(R.string.debuglog_send_failed) }, style = Lettering.fine, color = Hue.alarm)
         }
     }
 }

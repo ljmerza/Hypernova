@@ -41,14 +41,14 @@ import com.prudnikweb.hypernova.data.voice.KeyInput
 import com.prudnikweb.hypernova.data.voice.SpeechSettings
 import com.prudnikweb.hypernova.data.voice.TalkNote
 import com.prudnikweb.hypernova.data.voice.TimerHandle
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.frostedGlass
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.frostLayer
 import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.ui.session.Spinner
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.session.Whirl
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.restyle
 import com.prudnikweb.hypernova.ui.console.button
 import kotlinx.coroutines.CoroutineScope
@@ -130,35 +130,35 @@ fun rememberVoiceBox(hub: Station, text: () -> String, setText: (String) -> Unit
     return box
 }
 
-private fun mayAskAgain(context: Context): Boolean = context.activity()?.let(AndroidSpeech::mayAskMicAgain) ?: true
+private fun mayAskAgain(context: Context): Boolean = context.windowOwner()?.let(AndroidSpeech::mayAskMicAgain) ?: true
 
-private tailrec fun Context.activity(): Activity? = when (this) {
+private tailrec fun Context.windowOwner(): Activity? = when (this) {
     is Activity -> this
-    is ContextWrapper -> baseContext.activity()
+    is ContextWrapper -> baseContext.windowOwner()
     else -> null
 }
 
 @Composable
 private fun talkLook(): TalkLook {
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     // The Console look's square panel and one face (owner, 2026-11-10; docs/DESIGN.md, "The Console look").
     val console = com.prudnikweb.hypernova.ui.theme.atlasConsoleLook()
     return remember(reduced, console) {
         TalkLook(
-            ink = HN.ink,
-            soft = HN.inkMuted,
-            faint = HN.inkDim,
-            accent = HN.accent,
-            danger = HN.danger,
-            warn = HN.amber,
-            line = HN.line,
-            panel = HN.bg800.copy(alpha = 0.86f),
-            panelSolid = HN.bg900,
-            noteFill = HN.bg900.copy(alpha = 0.94f),
-            body = console.restyle(Type.body),
+            ink = Hue.text,
+            soft = Hue.textMuted,
+            faint = Hue.textDim,
+            accent = Hue.highlight,
+            danger = Hue.alarm,
+            warn = Hue.caution,
+            line = Hue.rule,
+            panel = Hue.ground800.copy(alpha = 0.86f),
+            panelSolid = Hue.ground900,
+            noteFill = Hue.ground900.copy(alpha = 0.94f),
+            body = console.restyle(Lettering.main),
             label = console.button,
-            small = console.restyle(Type.small),
-            figure = Type.monoSmall,
+            small = console.restyle(Lettering.fine),
+            figure = Lettering.codeSmall,
             reducedMotion = reduced,
             square = true,
         )
@@ -166,19 +166,19 @@ private fun talkLook(): TalkLook {
 }
 
 /** Atlas's mark for each of the key's glyphs. */
-internal fun atlasGlyph(glyph: TalkGlyph): Glyph = when (glyph) {
-    TalkGlyph.Send -> Glyph.Send
-    TalkGlyph.Mic -> Glyph.Mic
+internal fun atlasGlyph(glyph: TalkGlyph): Mark = when (glyph) {
+    TalkGlyph.Send -> Mark.Deliver
+    TalkGlyph.Mic -> Mark.Voice
 }
 
 private val atlasParts = TalkParts(
     glyph = { glyph, tint, size ->
-        Icon(atlasGlyph(glyph), size = size, color = tint, stroke = if (glyph == TalkGlyph.Send) 1.8.dp else 1.5.dp)
+        Emblem(atlasGlyph(glyph), size = size, color = tint, stroke = if (glyph == TalkGlyph.Send) 1.8.dp else 1.5.dp)
     },
     disc = { lit, filled, content ->
-        Box(Modifier.size(44.dp).frostedGlass(lit, glowX = 22.dp, dense = true, tint = if (filled) lit else null), contentAlignment = Alignment.Center) { content() }
+        Box(Modifier.size(44.dp).frostLayer(lit, glowX = 22.dp, dense = true, tint = if (filled) lit else null), contentAlignment = Alignment.Center) { content() }
     },
-    spinner = { Spinner(Modifier.size(18.dp)) },
+    spinner = { Whirl(Modifier.size(18.dp)) },
 )
 
 /** The note above the box: why listening stopped, a tip, the microphone. */

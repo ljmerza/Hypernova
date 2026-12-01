@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.ui.activity.ActivityTitle
 import com.prudnikweb.hypernova.ui.activity.activitySources
 import com.prudnikweb.hypernova.ui.activity.rememberActivityLook
 import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
 
 /**
@@ -32,7 +32,7 @@ fun StatisticsScreen(hub: Station, onBack: () -> Unit, every: List<Pair<ServerSt
     // The page's frame in the kit's look (docs/DESIGN.md, "The kit"); the report, a sealed part, takes it through its look.
     KitScreen {
     val look = rememberActivityLook(kitLook())
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "statistics",
         title = ActivityTitle(state),
         onBack = onBack,

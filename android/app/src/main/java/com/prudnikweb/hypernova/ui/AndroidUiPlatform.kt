@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.ui
 
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.changes.ChangesDialog
+import com.prudnikweb.hypernova.ui.changes.EditsDialog
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 
 import android.content.Intent
@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import com.prudnikweb.hypernova.data.Chosen
 import com.prudnikweb.hypernova.data.Previews
-import com.prudnikweb.hypernova.ui.components.GlassWindow
+import com.prudnikweb.hypernova.ui.components.FrostedPane
 import com.prudnikweb.hypernova.ui.platform.UiImages
 import com.prudnikweb.hypernova.ui.platform.UiOverlays
 
@@ -177,7 +177,7 @@ private object PhoneDevice : UiDevice {
         return remember(context) {
             object : IncidentSource {
                 override fun next() = Faults.next(context)
-                override fun byId(id: String?) = Faults.byId(context, id)
+                override fun byId(id: String?) = Faults.lookup(context, id)
             }
         }
     }
@@ -247,16 +247,16 @@ private object PhoneDiagrams : UiDiagrams {
 /** Android's dialog window (components/Glass.kt). */
 private object PhoneOverlays : UiOverlays {
     @Composable
-    override fun Window(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) = GlassWindow(onDismiss, pane, tint, content)
+    override fun Window(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) = FrostedPane(onDismiss, pane, tint, content)
 }
 
 private object PhoneImages : UiImages {
-    override fun thumbnail(bytes: ByteArray): ImageBitmap? = Chosen.thumbnail(bytes)
+    override fun thumbnail(bytes: ByteArray): ImageBitmap? = Chosen.miniature(bytes)
     override fun cached(path: String): ImageBitmap? = Previews.get(path)
-    override fun keep(path: String, image: ImageBitmap) = Previews.put(path, image)
+    override fun keep(path: String, image: ImageBitmap) = Previews.keep(path, image)
 }
 
 private object PhoneScreens : UiScreens {
     @Composable
-    override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) = ChangesDialog(hub, s, onDismiss)
+    override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) = EditsDialog(hub, s, onDismiss)
 }

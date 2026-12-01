@@ -58,20 +58,20 @@ import com.prudnikweb.hypernova.data.envFlip
 import com.prudnikweb.hypernova.data.envRemove
 import com.prudnikweb.hypernova.data.envSet
 import com.prudnikweb.hypernova.data.envUndo
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.components.NavigatorRow
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
-import com.prudnikweb.hypernova.ui.components.Toggle
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.FlipSwitch
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /** A name that says its value is secret: the field hides what's typed. The server decides what leaves. */
@@ -87,8 +87,8 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
     val server = hub.computer.name
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val codex = agent == AgentSettingsReply.CODEX
     var attempt by remember { mutableIntStateOf(0) }
@@ -137,16 +137,16 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
     }
     // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
     KitScreen {
-    ScreenScaffold(sourceKey = "agent-env:$agent", title = stringResource(R.string.env_title), subtitle = server, onBack = onBack) { top, source ->
+    ScreenFrame(sourceKey = "agent-env:$agent", title = stringResource(R.string.env_title), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
             contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "when") { HText(stringResource(if (codex) R.string.env_when_codex else R.string.env_when_claude), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp)) }
+            item(key = "when") { Prose(stringResource(if (codex) R.string.env_when_codex else R.string.env_when_claude), style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(vertical = 4.dp)) }
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
+                r == null -> item(key = "loading") { BusyLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.env_err) { attempt++ } }
                 else -> {
                     val data = r.getOrThrow()
@@ -157,15 +157,15 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
                         }
                     }
                     for (f in data.files) {
-                        if (!f.changeable) item(key = "trouble-${f.scope}") { HText(stringResource(R.string.env_file_trouble, f.where), style = Type.small, color = HN.amber) }
+                        if (!f.changeable) item(key = "trouble-${f.scope}") { Prose(stringResource(R.string.env_file_trouble, f.where), style = Lettering.fine, color = Hue.caution) }
                     }
-                    trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber) } }
+                    trouble?.let { t -> item(key = "trouble") { Prose(t, style = Lettering.fine, color = Hue.caution) } }
                     item(key = "list") {
                         Card(Modifier.fillMaxWidth()) {
                             Column {
-                                if (data.vars.isEmpty()) HText(stringResource(R.string.env_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 12.dp))
+                                if (data.vars.isEmpty()) Prose(stringResource(R.string.env_none), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(vertical = 12.dp))
                                 data.vars.forEachIndexed { i, v ->
-                                    if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                    if (i > 0) ThinRule(Modifier.fillMaxWidth())
                                     val hash = data.fileOf(v.scope)?.hash
                                     val canChange = data.fileOf(v.scope)?.changeable == true && !busy
                                     EnvRow(
@@ -181,10 +181,10 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
                                     )
                                 }
                                 if (data.hidden > 0) {
-                                    Hairline(Modifier.fillMaxWidth())
-                                    HText(androidx.compose.ui.res.pluralStringResource(R.plurals.as_hidden, data.hidden, data.hidden), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
+                                    ThinRule(Modifier.fillMaxWidth())
+                                    Prose(androidx.compose.ui.res.pluralStringResource(R.plurals.as_hidden, data.hidden, data.hidden), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(vertical = 10.dp))
                                 }
-                                Hairline(Modifier.fillMaxWidth())
+                                ThinRule(Modifier.fillMaxWidth())
                                 Column(Modifier.padding(vertical = 10.dp)) {
                                     TextInput(addName, { addName = it.trim() }, placeholder = stringResource(R.string.env_add_name), code = true, said = stringResource(R.string.env_add_name))
                                     Spacer(Modifier.height(6.dp))
@@ -198,7 +198,7 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
                                         }
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    HText(stringResource(R.string.env_add_hint), style = Type.small, color = HN.inkDim)
+                                    Prose(stringResource(R.string.env_add_hint), style = Lettering.fine, color = Hue.textDim)
                                     Spacer(Modifier.height(8.dp))
                                     Button(stringResource(R.string.env_add), {
                                         val name = addName
@@ -206,12 +206,12 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
                                         val target = if (codex) Mcp.USER else addScope
                                         val hash = data.fileOf(target)?.hash
                                         act({ addName = ""; addValue = "" }) { hub.envSet(agent, target, atFolder, name, value, hash, it) }
-                                    }, glyph = Glyph.Plus, enabled = addName.isNotBlank() && !busy)
+                                    }, glyph = Mark.Add, enabled = addName.isNotBlank() && !busy)
                                 }
                             }
                         }
                     }
-                    if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving), Modifier) }
+                    if (busy) item(key = "busy") { BusyLine(stringResource(R.string.as_saving), Modifier) }
                 }
             }
         }
@@ -240,14 +240,14 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (v.guarded) {
-                    Icon(Glyph.Shield, size = 12.dp, color = HN.amber)
+                    Emblem(Mark.Guard, size = 12.dp, color = Hue.caution)
                     Spacer(Modifier.width(4.dp))
                 }
-                HText(v.name, style = Type.monoSmall, color = if (v.effective) HN.ink else HN.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Prose(v.name, style = Lettering.codeSmall, color = if (v.effective) Hue.text else Hue.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (v.flag == null) {
                 Spacer(Modifier.height(2.dp))
-                HText(v.value ?: stringResource(R.string.env_hidden_value), style = Type.monoSmall, color = if (v.masked) HN.inkDim else HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Prose(v.value ?: stringResource(R.string.env_hidden_value), style = Lettering.codeSmall, color = if (v.masked) Hue.textDim else Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
             val where = buildList {
@@ -256,7 +256,7 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
                 if (v.guarded) add(stringResource(R.string.env_guarded))
                 if (v.refused) add(stringResource(R.string.env_refused))
             }.joinToString(" · ")
-            if (where.isNotEmpty()) HText(where, style = Type.small, color = HN.inkDim)
+            if (where.isNotEmpty()) Prose(where, style = Lettering.fine, color = Hue.textDim)
         }
         if (v.flag != null && !v.refused) {
             Box(
@@ -265,7 +265,7 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
                     .semantics { contentDescription = switchWords }
                     .clickable(remember { MutableInteractionSource() }, indication = null, enabled = canChange, role = Role.Switch, onClick = onFlip),
                 contentAlignment = Alignment.Center,
-            ) { Toggle(v.flag == true) }
+            ) { FlipSwitch(v.flag == true) }
         }
         Box(
             Modifier
@@ -273,7 +273,7 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
                 .semantics { contentDescription = deleteWords }
                 .clickable(remember { MutableInteractionSource() }, indication = null, enabled = canChange, role = Role.Button, onClick = onDelete),
             contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Cross, size = 14.dp, color = HN.inkDim) }
+        ) { Emblem(Mark.Close, size = 14.dp, color = Hue.textDim) }
     }
 }
 
@@ -282,12 +282,12 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
 private fun EditSheet(v: EnvVar, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(if (v.masked) "" else v.value.orEmpty()) }
     PopupSheet(v.name, onDismiss) {
-        HText(v.name, style = Type.title, color = HN.ink)
+        Prose(v.name, style = Lettering.banner, color = Hue.text)
         Spacer(Modifier.height(6.dp))
         if (v.masked) {
-            HText(v.value ?: stringResource(R.string.env_hidden_value), style = Type.monoSmall, color = HN.inkDim)
+            Prose(v.value ?: stringResource(R.string.env_hidden_value), style = Lettering.codeSmall, color = Hue.textDim)
             Spacer(Modifier.height(2.dp))
-            HText(stringResource(R.string.env_new_value_body), style = Type.small, color = HN.inkDim)
+            Prose(stringResource(R.string.env_new_value_body), style = Lettering.fine, color = Hue.textDim)
             Spacer(Modifier.height(8.dp))
         }
         TextInput(text, { text = it }, placeholder = stringResource(R.string.env_new_value), code = true, secret = v.masked, said = stringResource(R.string.env_new_value))

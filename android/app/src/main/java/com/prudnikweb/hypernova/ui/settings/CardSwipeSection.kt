@@ -17,7 +17,7 @@ import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.SwipeChoice
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Prose
 
 /**
  * Settings → Card swipes, its own page (owner, 2026-10-31): what a swipe left and a swipe right on a Home card do
@@ -31,7 +31,7 @@ internal fun CardSwipeSection() {
     // The way whose choices are open: true left, false right.
     var picking by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val look = kitLook()
-    HText(stringResource(R.string.st_card_swipes_desc), style = look.body, color = look.muted)
+    Prose(stringResource(R.string.st_card_swipes_desc), style = look.body, color = look.muted)
     ListRow(stringResource(R.string.st_swipe_left), detail = stringResource(choiceBody(swipes.left)), value = stringResource(choiceName(swipes.left)), onClick = { picking = true })
     ListRow(stringResource(R.string.st_swipe_right), detail = stringResource(choiceBody(swipes.right)), value = stringResource(choiceName(swipes.right)), onClick = { picking = false })
     picking?.let { left ->

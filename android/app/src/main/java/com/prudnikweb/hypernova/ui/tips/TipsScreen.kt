@@ -25,12 +25,12 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Heading
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.Panel
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Prose
 
 /** The page's key, for its saved state and the blurred bars. */
 private const val TIPS_SOURCE = "settings-tips"
@@ -46,7 +46,7 @@ fun TipsScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { TipsSeen.see(context, Tips.ids) }
     val groups = Tips.all.groupBy { it.group }
     KitScreen {
-        ScreenScaffold(sourceKey = TIPS_SOURCE, title = stringResource(R.string.tips_title), onBack = onBack) { top, source ->
+        ScreenFrame(sourceKey = TIPS_SOURCE, title = stringResource(R.string.tips_title), onBack = onBack) { top, source ->
             LazyColumn(
                 Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top + 10.dp, bottom = screenBottom() + 32.dp),
@@ -54,7 +54,7 @@ fun TipsScreen(onBack: () -> Unit) {
             ) {
                 item(key = "intro") {
                     val look = kitLook()
-                    HText(stringResource(R.string.tips_intro), style = look.body, color = look.muted)
+                    Prose(stringResource(R.string.tips_intro), style = look.body, color = look.muted)
                 }
                 for (group in TipGroup.entries) {
                     val tips = groups[group] ?: continue
@@ -70,7 +70,7 @@ fun TipsScreen(onBack: () -> Unit) {
 private fun TipPanel(tip: Tip) {
     val look = kitLook()
     Panel(Modifier.semantics(mergeDescendants = true) {}) {
-        HText(stringResource(tip.words), style = look.body, color = look.ink)
+        Prose(stringResource(tip.words), style = look.body, color = look.ink)
         TipImage(tip)
     }
 }

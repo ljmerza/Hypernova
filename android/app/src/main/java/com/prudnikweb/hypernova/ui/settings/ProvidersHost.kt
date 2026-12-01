@@ -54,9 +54,9 @@ import com.prudnikweb.hypernova.data.providers.SavedBackend
 import com.prudnikweb.hypernova.data.providers.Spend
 import com.prudnikweb.hypernova.data.providers.SpendReadError
 import com.prudnikweb.hypernova.data.strings
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
 import com.prudnikweb.hypernova.ui.providers.AgentId
@@ -67,15 +67,15 @@ import com.prudnikweb.hypernova.ui.providers.EditorHost
 import com.prudnikweb.hypernova.ui.providers.OverviewHost
 import com.prudnikweb.hypernova.ui.providers.ProvidersLook
 import com.prudnikweb.hypernova.ui.providers.rememberBackendEditor
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /** The phone's frame for the shared agents-and-providers pages (`ui/providers` in `:sharedui`): the top bar, the back gesture, and the hub's calls and models in the part's words. */
 private fun phoneProvidersLook(side: Dp = Spacing.side) = ProvidersLook(
-    band = HN.ink.copy(alpha = 0.09f),
-    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
-    heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    band = Hue.text.copy(alpha = 0.09f),
+    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule,
+    heading = Lettering.main, body = Lettering.fine, small = Lettering.fine.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Lettering.codeSmall,
     side = side,
 )
 
@@ -167,14 +167,14 @@ private fun open(context: android.content.Context, url: String): Boolean =
 @Composable
 internal fun PhoneCommandRow(label: String, command: String, modifier: Modifier = Modifier, side: Dp = Spacing.side) {
     val copier = rememberCopier()
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     CommandToCopy(label, command, remember(side) { phoneProvidersLook(side) }, { copier.copy("Hypernova", it) }, { toast(it) }, modifier)
 }
 
 @Composable
-fun ProvidersScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind: String) -> Unit, onAgentSettings: (agent: String) -> Unit = {}) {
+fun BackendsScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind: String) -> Unit, onAgentSettings: (agent: String) -> Unit = {}) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val copier = rememberCopier()
     val look = remember { phoneProvidersLook() }
     val bottom = screenBottom()
@@ -192,7 +192,7 @@ fun ProvidersScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind
         codex = hub.codex?.facts(),
         backends = hub.backends.map { it.backend() },
     )
-    val confirm = LocalConfirm.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val names = mapOf(AgentId.Claude to stringResource(R.string.cx_agent_claude), AgentId.Codex to stringResource(R.string.cx_agent_codex))
     // The same confirm and update as the agent's Settings › Version: its
@@ -229,15 +229,15 @@ fun ProvidersScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind
         clockWords = { IdentityText.timeText(context.strings, it, nowMs) },
         updateAgent = updateAgent,
     )
-    ScreenScaffold(sourceKey = "providers", title = stringResource(R.string.providers), onBack = onBack) { top, source ->
+    ScreenFrame(sourceKey = "providers", title = stringResource(R.string.providers), onBack = onBack) { top, source ->
         AgentsAndBackendsPage(facts, look, host, nowMs, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 32.dp))
     }
 }
 
 @Composable
-fun ProviderEditScreen(hub: Station, id: String?, kind: String, onBack: () -> Unit) {
+fun BackendEditScreen(hub: Station, id: String?, kind: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val look = remember { phoneProvidersLook() }
     val bottom = screenBottom()
     val host = EditorHost(
@@ -259,7 +259,7 @@ fun ProviderEditScreen(hub: Station, id: String?, kind: String, onBack: () -> Un
     )
     val state = rememberBackendEditor(id, kindOf(kind), hub.backends.map { it.backend() }, host)
     BackHandler(enabled = state.pickingFor != null) { state.closePicker() }
-    ScreenScaffold(sourceKey = "provider:${id ?: kind}", title = state.title, onBack = { if (state.pickingFor != null) state.closePicker() else onBack() }) { top, source ->
+    ScreenFrame(sourceKey = "provider:${id ?: kind}", title = state.title, onBack = { if (state.pickingFor != null) state.closePicker() else onBack() }) { top, source ->
         BackendEditorPage(state, look, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 32.dp))
     }
 }

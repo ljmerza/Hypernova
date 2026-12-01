@@ -8,12 +8,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Callout
-import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.components.CalloutAction
-import com.prudnikweb.hypernova.ui.components.AttentionCard
+import com.prudnikweb.hypernova.ui.components.CalloutCard
 import com.prudnikweb.hypernova.ui.components.CalloutStore
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.tips.TipsSeen
 import com.prudnikweb.hypernova.ui.tips.tipsNoteState
 
@@ -35,7 +35,7 @@ internal fun tipsNoteShown(): Boolean {
     val unseen = TipsSeen.unseen(context)
     if (unseen.isEmpty()) return false
     val state = tipsNoteState(unseen)
-    if (CalloutStore.show(TIPS_CARD, state) == Callout.Display.Blank) {
+    if (CalloutStore.display(TIPS_CARD, state) == Callout.Display.Blank) {
         LaunchedEffect(state) { TipsSeen.see(context, unseen) }
         return false
     }
@@ -49,15 +49,15 @@ internal fun tipsNoteShown(): Boolean {
 @Composable
 internal fun TipsNoteCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val unseen = TipsSeen.unseen(context)
     if (unseen.isEmpty()) return
     val open = { opener.tips() }
-    AttentionCard(
+    CalloutCard(
         id = TIPS_CARD,
         state = tipsNoteState(unseen),
-        tone = HN.accentDim,
-        glyph = Glyph.Note,
+        tone = Hue.highlightDim,
+        glyph = Mark.Memo,
         title = stringResource(R.string.tips_note_title),
         line = pluralStringResource(R.plurals.tips_note_line, unseen.size, unseen.size),
         action = CalloutAction(stringResource(R.string.tips_note_open), open),

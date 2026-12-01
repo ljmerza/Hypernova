@@ -34,13 +34,13 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.checkAgentVersion
 import com.prudnikweb.hypernova.data.updateAgent
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -55,8 +55,8 @@ internal const val UPDATE_POLL_MS = 2_500L
 @Composable
 internal fun AgentVersionSection(hub: Station, agent: String) {
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val server = hub.computer.name
     val name = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.cx_agent_codex else R.string.cx_agent_claude)
@@ -88,19 +88,19 @@ internal fun AgentVersionSection(hub: Station, agent: String) {
         Column {
             if (tooOld) {
                 // Trying again can't make an older server newer.
-                HText(stringResource(R.string.av_too_old, server, name), style = Type.small, color = HN.amber, modifier = Modifier.padding(vertical = 10.dp))
+                Prose(stringResource(R.string.av_too_old, server, name), style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(vertical = 10.dp))
                 return@Column
             }
             if (current != null && !current.installed) {
-                HText(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(server), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
+                Prose(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(server), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(vertical = 10.dp))
                 return@Column
             }
             if (current != null) {
-                ReadOnlyRow(stringResource(R.string.av_installed), current.version ?: stringResource(R.string.av_unknown), HN.ink, current.words?.let { stringResource(R.string.av_installed_with, it) })
+                ReadOnlyRow(stringResource(R.string.av_installed), current.version ?: stringResource(R.string.av_unknown), Hue.text, current.words?.let { stringResource(R.string.av_installed_with, it) })
                 current.latest?.let { latest ->
-                    Hairline(Modifier.fillMaxWidth())
+                    ThinRule(Modifier.fillMaxWidth())
                     ReadOnlyRow(
-                        stringResource(R.string.av_newest), latest, if (current.newer) HN.amber else HN.inkMuted,
+                        stringResource(R.string.av_newest), latest, if (current.newer) Hue.caution else Hue.textMuted,
                         if (current.newer) current.channel?.takeIf { it == STABLE }?.let { stringResource(R.string.av_on_stable) } else stringResource(R.string.av_nothing_newer),
                     )
                 }
@@ -112,7 +112,7 @@ internal fun AgentVersionSection(hub: Station, agent: String) {
                 current.job?.let { job -> JobPart(job, showOutput) { showOutput = !showOutput } }
             }
             Words(trouble, amber = true)
-            if (checking) LoadingLine(stringResource(R.string.av_checking), Modifier.padding(vertical = 6.dp))
+            if (checking) BusyLine(stringResource(R.string.av_checking), Modifier.padding(vertical = 6.dp))
             if (!updating) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
@@ -159,9 +159,9 @@ internal fun confirmAgentUpdate(context: Context, confirm: (AreYouSure) -> Unit,
 /** How the update is doing, or how it ended, and what the updater itself said on request. */
 @Composable
 private fun JobPart(job: AgentUpdateJob, showOutput: Boolean, onToggle: () -> Unit) {
-    Hairline(Modifier.fillMaxWidth())
+    ThinRule(Modifier.fillMaxWidth())
     if (job.running) {
-        LoadingLine(stringResource(R.string.av_updating), Modifier.padding(vertical = 8.dp))
+        BusyLine(stringResource(R.string.av_updating), Modifier.padding(vertical = 8.dp))
         Output(job.output.takeLast(RUNNING_LINES))
         Spacer(Modifier.height(8.dp))
         return
@@ -179,13 +179,13 @@ private fun JobPart(job: AgentUpdateJob, showOutput: Boolean, onToggle: () -> Un
 @Composable
 private fun Output(lines: List<String>) {
     if (lines.isEmpty()) return
-    HText(lines.joinToString("\n"), style = Type.monoSmall, color = HN.inkDim)
+    Prose(lines.joinToString("\n"), style = Lettering.codeSmall, color = Hue.textDim)
 }
 
 @Composable
 private fun Words(text: String?, amber: Boolean) {
     if (text.isNullOrBlank()) return
-    HText(text, style = Type.small, color = if (amber) HN.amber else HN.inkDim, modifier = Modifier.padding(vertical = 6.dp))
+    Prose(text, style = Lettering.fine, color = if (amber) Hue.caution else Hue.textDim, modifier = Modifier.padding(vertical = 6.dp))
 }
 
 private const val STABLE = "stable"

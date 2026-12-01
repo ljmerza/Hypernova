@@ -21,13 +21,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.ServerFiles
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.BlurredBottom
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.FrostedFoot
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.CheckBox
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.TickBox
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.theme.Prose
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
@@ -52,9 +52,9 @@ import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.files.FileTransfer
 import com.prudnikweb.hypernova.data.files.cacheFolderName
 import com.prudnikweb.hypernova.data.files.tidyFetched
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.Opener
-import com.prudnikweb.hypernova.ui.chat.isWebPage
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.Launcher
+import com.prudnikweb.hypernova.ui.chat.looksLikeWeb
 import com.prudnikweb.hypernova.ui.chat.chatLook
 import com.prudnikweb.hypernova.ui.chat.markdownDocument
 import com.prudnikweb.hypernova.ui.chat.rememberChatCalls
@@ -63,39 +63,39 @@ import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.changes.colourCode
 import com.prudnikweb.hypernova.ui.changes.phoneChangesLook
 import com.prudnikweb.hypernova.ui.viewer.readingRows
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.home.tilde
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.home.shortHome
 import com.prudnikweb.hypernova.ui.settings.SettingsLink
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The phone's frame for the shared folder browser and file view (`ui/files` in `:sharedui`): top bar, back gesture, the system's parts. */
 internal fun phoneFilesLook() = FilesLook(
-    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
-    heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule,
+    heading = Lettering.main, body = Lettering.fine, small = Lettering.fine.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Lettering.codeSmall,
     side = Spacing.side,
 )
 
-private fun troubleSteps(hub: Station, opener: Opener) = TroubleSteps(
+private fun troubleSteps(hub: Station, opener: Launcher) = TroubleSteps(
     projectsRoot = hub.workspacesRoot,
-    shortenPath = ::tilde,
-    openProjects = { root -> opener.files(root, root.trimEnd('/').substringAfterLast('/').ifEmpty { root }) },
-    turnOnBrowsing = if (hub.computer.browseOutsideWorkspaces == false) ({ opener.settings(SettingsLink.FILES) }) else null,
+    shortenPath = ::shortHome,
+    openProjects = { root -> opener.documents(root, root.trimEnd('/').substringAfterLast('/').ifEmpty { root }) },
+    turnOnBrowsing = if (hub.computer.browseOutsideWorkspaces == false) ({ opener.settings(SettingsLink.DOCUMENTS) }) else null,
 )
 
 @Composable
-fun FilesScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
+fun DocumentsScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
     val pickFor = route.pickFor
     if (pickFor != null) {
         PickServerFiles(hub, route, pickFor, onBack)
         return
     }
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     var saved by rememberSaveable(route.slot) { mutableStateOf(route.openAt) }
     val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
     LaunchedEffect(state) { snapshotFlow { state.path }.collect { saved = it } }
@@ -103,14 +103,14 @@ fun FilesScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val nowMs = remember { System.currentTimeMillis() }
     val look = remember { phoneFilesLook() }
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = route.slot,
         title = route.heading,
-        subtitle = tilde(state.path),
+        subtitle = shortHome(state.path),
         onBack = onBack,
-        actions = { if (!state.atRoot) GlyphButton(Glyph.Up, stringResource(R.string.up_one), { state.up() }) },
+        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.up_one), { state.up() }) },
     ) { top, source ->
-        FilesBrowser(state, look, nowMs, troubleSteps(hub, opener), { opener.file(it) }, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 24.dp))
+        FilesBrowser(state, look, nowMs, troubleSteps(hub, opener), { opener.document(it) }, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 24.dp))
     }
 }
 
@@ -128,10 +128,10 @@ private val TickedSaver = listSaver<List<Pair<String, Long>>, String>(
  */
 @Composable
 private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, onBack: () -> Unit) {
-    val opener = LocalOpener.current
-    val toast = LocalToast.current
+    val opener = LocalLauncher.current
+    val toast = LocalFlash.current
     val context = LocalContext.current
-    val haze = LocalHaze.current
+    val haze = LocalFrost.current
     val density = LocalDensity.current
     var saved by rememberSaveable(route.slot) { mutableStateOf(route.openAt) }
     val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
@@ -152,35 +152,35 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
     val nowMs = remember { System.currentTimeMillis() }
     val look = remember { phoneFilesLook() }
     var barPx by remember { mutableIntStateOf(0) }
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = route.slot,
         title = stringResource(R.string.attach_pick_title),
-        subtitle = tilde(state.path),
+        subtitle = shortHome(state.path),
         onBack = onBack,
-        actions = { if (!state.atRoot) GlyphButton(Glyph.Up, stringResource(R.string.up_one), { state.up() }) },
+        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.up_one), { state.up() }) },
     ) { top, source ->
         val pickedPaths = remember(ticked) { ticked.map { it.first }.toSet() }
         FilesBrowser(
             state, look, nowMs, troubleSteps(hub, opener), tick, Modifier.then(source),
             PaddingValues(top = top, bottom = with(density) { barPx.toDp() } + 16.dp),
             picked = pickedPaths,
-            pickMark = { on -> CheckBox(on) },
+            pickMark = { on -> TickBox(on) },
         )
-        BlurredBottom(haze, route.slot, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
+        FrostedFoot(haze, route.slot, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
             Column(
                 Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 16.dp, bottom = bottom + 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val count = if (ticked.isEmpty()) stringResource(R.string.attach_pick_none)
                 else pluralStringResource(R.plurals.attach_pick_count, ticked.size, ticked.size)
-                HText(count, style = Type.small, color = if (ticked.isEmpty()) HN.inkMuted else HN.ink)
+                Prose(count, style = Lettering.fine, color = if (ticked.isEmpty()) Hue.textMuted else Hue.text)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val share = Modifier.weight(1f).fillMaxHeight()
                     Button(stringResource(R.string.cancel), onBack, share, kind = ButtonKind.Quiet)
                     Button(
                         stringResource(R.string.attach_pick_add),
                         { ServerFiles.add(key, ticked); onBack() },
-                        share, kind = ButtonKind.Main, enabled = ticked.isNotEmpty(), glyph = Glyph.Clip,
+                        share, kind = ButtonKind.Main, enabled = ticked.isNotEmpty(), glyph = Mark.Paperclip,
                     )
                 }
             }
@@ -189,8 +189,8 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
 }
 
 @Composable
-fun FileViewer(hub: Station, path: String, onBack: () -> Unit) {
-    val opener = LocalOpener.current
+fun DocumentViewer(hub: Station, path: String, onBack: () -> Unit) {
+    val opener = LocalLauncher.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -207,7 +207,7 @@ fun FileViewer(hub: Station, path: String, onBack: () -> Unit) {
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);
-            { readingRows(document, chat, chatCalls, side = Spacing.side, tone = HN.inkMuted) }
+            { readingRows(document, chat, chatCalls, side = Spacing.side, tone = Hue.textMuted) }
         },
         transfer = transfer,
     )
@@ -217,10 +217,10 @@ fun FileViewer(hub: Station, path: String, onBack: () -> Unit) {
     val colourLine = remember(path, colours) { { line: String -> colourCode(line, path, colours) } }
     val storage = remember(context) { context.storage }
     val text by remember(storage) { ViewerTextStore.state(storage) }
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "file:$path",
         title = name,
-        subtitle = viewerSubtitle(path, stringResource(R.string.attach_subtitle), ::tilde),
+        subtitle = viewerSubtitle(path, stringResource(R.string.attach_subtitle), ::shortHome),
         onBack = onBack,
     ) { top, source ->
         FileView(
@@ -232,8 +232,8 @@ fun FileViewer(hub: Station, path: String, onBack: () -> Unit) {
             onHandOff = handOff::run,
             onOpenSaved = handOff::openSaved,
             onClearNote = handOff::clear,
-            onOpenAsPage = if (isWebPage(path)) ({ opener.preview(path, null, name) }) else null,
-            onOpenOther = { opener.files(it, it.substringAfterLast('/')) },
+            onOpenAsPage = if (looksLikeWeb(path)) ({ opener.peek(path, null, name) }) else null,
+            onOpenOther = { opener.documents(it, it.substringAfterLast('/')) },
             modifier = Modifier.then(source),
             contentPadding = PaddingValues(top = top, bottom = bottom),
             colourLine = colourLine,

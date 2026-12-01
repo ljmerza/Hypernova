@@ -6,17 +6,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 
 @Composable
-fun ProvideAmbientClock(clock: AmbientClock, content: @Composable () -> Unit) {
-    val motion = LocalMotion.current
+fun ProvideSceneClock(clock: SceneClock, content: @Composable () -> Unit) {
+    val motion = LocalMovement.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(clock, motion) {
-        if (motion.reduced) return@LaunchedEffect
+        if (motion.subdued) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            clock.run({ FrameBudget.fps(it, motion.heat, motion.powerSave) }, FrameBudget.grainFps(motion.heat, motion.powerSave))
+            clock.drive({ FrameAllowance.frameRate(it, motion.load, motion.lowPower) }, FrameAllowance.grainRate(motion.load, motion.lowPower))
         }
     }
-    CompositionLocalProvider(LocalAmbient provides clock, content = content)
+    CompositionLocalProvider(LocalScene provides clock, content = content)
 }

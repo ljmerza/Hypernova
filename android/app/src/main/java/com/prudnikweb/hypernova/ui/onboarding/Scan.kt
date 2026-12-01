@@ -56,9 +56,9 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -134,7 +134,7 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
     BackHandler(onBack = onClose)
     var failed by rememberSaveable { mutableStateOf(false) }
     // In the kit's look (docs/DESIGN.md, "The kit"): the viewfinder square, the buttons the kit's.
-    KitScreen { Box(Modifier.fillMaxSize().background(HN.bg).pointerBlock()) {
+    KitScreen { Box(Modifier.fillMaxSize().background(Hue.ground).touchShield()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -142,7 +142,7 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(top = 24.dp, bottom = 12.dp).screenSides(),
         ) {
-            HText(stringResource(R.string.scan_title), style = Type.display, color = HN.ink)
+            Prose(stringResource(R.string.scan_title), style = Lettering.hero, color = Hue.text)
             Spacer(Modifier.height(20.dp))
             Box(
                 Modifier
@@ -151,11 +151,11 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
-                if (failed) HText(stringResource(R.string.scan_failed), Modifier.padding(24.dp), style = Type.body, color = HN.inkMuted)
+                if (failed) Prose(stringResource(R.string.scan_failed), Modifier.padding(24.dp), style = Lettering.main, color = Hue.textMuted)
                 else camera.viewfinder(Modifier.fillMaxSize(), onCode) { failed = true }
             }
             Spacer(Modifier.height(16.dp))
-            if (!failed) HText(stringResource(R.string.scan_hint), style = Type.body, color = HN.inkMuted)
+            if (!failed) Prose(stringResource(R.string.scan_hint), style = Lettering.main, color = Hue.textMuted)
             Spacer(Modifier.weight(1f))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(stringResource(R.string.onb_paste), onPaste, Modifier.fillMaxWidth(), kind = if (failed) ButtonKind.Main else ButtonKind.Outline)

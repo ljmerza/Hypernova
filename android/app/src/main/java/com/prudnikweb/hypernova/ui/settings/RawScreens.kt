@@ -61,19 +61,19 @@ import com.prudnikweb.hypernova.data.RawFile
 import com.prudnikweb.hypernova.data.rawFile
 import com.prudnikweb.hypernova.data.rawSave
 import com.prudnikweb.hypernova.data.rawUndo
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
 import com.prudnikweb.hypernova.ui.components.AskBeforeTabs
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.components.NavigatorRow
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /** Between the settings as rows and the file as text. Each is a screen; this says which. */
@@ -94,8 +94,8 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
     val bottom = screenBottom()
     val server = hub.computer.name
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableIntStateOf(0) }
     var where by remember { mutableStateOf(Mcp.USER) }
@@ -199,7 +199,7 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
     BackHandler(enabled = dirty) { leaving(onBack) }
     // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
     KitScreen {
-    ScreenScaffold(sourceKey = "agent-raw:$agent", title = stringResource(R.string.raw_title), subtitle = server, onBack = { leaving(onBack) }) { top, source ->
+    ScreenFrame(sourceKey = "agent-raw:$agent", title = stringResource(R.string.raw_title), subtitle = server, onBack = { leaving(onBack) }) { top, source ->
         Column(
             Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp).screenSides(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -214,22 +214,22 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
             val data = r?.getOrNull()
             if (where != Mcp.USER) FolderCard(data?.folders?.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { leaving { picking = true } }
             when {
-                r == null -> LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp))
+                r == null -> BusyLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp))
                 r.isFailure -> McpFailure(r.exceptionOrNull(), R.string.raw_err) { attempt++ }
-                data?.text == null -> HText(rawStateWords(data), style = Type.small, color = HN.amber)
+                data?.text == null -> Prose(rawStateWords(data), style = Lettering.fine, color = Hue.caution)
                 else -> {
                     data.undo?.let {
                         ListRow(stringResource(R.string.as_undo_row), detail = stringResource(R.string.raw_undo_body), onClick = { if (!saving) undo() })
                     }
-                    HText(data.where, style = Type.monoSmall, color = HN.inkMuted)
-                    if (data.hidden > 0) HText(pluralStringResource(R.plurals.raw_hidden, data.hidden, data.hidden, data.placeholder), style = Type.small, color = HN.inkDim)
+                    Prose(data.where, style = Lettering.codeSmall, color = Hue.textMuted)
+                    if (data.hidden > 0) Prose(pluralStringResource(R.plurals.raw_hidden, data.hidden, data.hidden, data.placeholder), style = Lettering.fine, color = Hue.textDim)
                     FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(stringResource(R.string.raw_collapse_all), { refold(allRegions()) }, kind = ButtonKind.Quiet)
                         Button(stringResource(R.string.raw_expand_all), { refold(emptySet()) }, kind = ButtonKind.Quiet)
                     }
                     // Why folding is off, or, while typing, where it stops being JSON.
-                    plainBecause?.let { HText(stringResource(R.string.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber) }
-                        ?: stops?.let { HText(stringResource(R.string.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber) }
+                    plainBecause?.let { Prose(stringResource(R.string.raw_no_fold, it.line, it.column), style = Lettering.fine, color = Hue.caution) }
+                        ?: stops?.let { Prose(stringResource(R.string.raw_bad_at, it.line, it.column), style = Lettering.fine, color = Hue.caution) }
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             rows.forEachIndexed { i, row ->
@@ -249,13 +249,13 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
                             }
                         }
                     }
-                    trouble?.let { t -> HText(t, style = Type.small, color = HN.amber) }
-                    if (saving) LoadingLine(stringResource(R.string.as_saving), Modifier)
+                    trouble?.let { t -> Prose(t, style = Lettering.fine, color = Hue.caution) }
+                    if (saving) BusyLine(stringResource(R.string.as_saving), Modifier)
                     Row(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(stringResource(R.string.raw_save), { save(data.hash) }, kind = ButtonKind.Main, enabled = dirty && !saving)
                         Button(stringResource(R.string.raw_reopen), { leaving { attempt++ } }, kind = ButtonKind.Quiet)
                     }
-                    HText(stringResource(R.string.raw_note), style = Type.small, color = HN.inkDim)
+                    Prose(stringResource(R.string.raw_note), style = Lettering.fine, color = Hue.textDim)
                 }
             }
         }

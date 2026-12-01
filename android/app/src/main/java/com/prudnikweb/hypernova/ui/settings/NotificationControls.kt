@@ -18,9 +18,9 @@ import com.prudnikweb.hypernova.data.NotificationPrefs
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.NotifyGroup
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -33,7 +33,7 @@ import com.prudnikweb.hypernova.ui.components.kitLook
 @Composable
 private fun rememberNotifyChange(): (NotificationPrefs, String) -> Unit {
     val context = LocalContext.current
-    val confirm = LocalConfirm.current
+    val confirm = LocalAffirm.current
     val res = context.resources
     return remember(confirm) {
         { next, title ->
@@ -100,7 +100,7 @@ internal fun NotificationDefaults() {
             stringResource(R.string.nc_which),
             value = if (on == total) stringResource(R.string.nc_which_all) else stringResource(R.string.nc_which_some, on, total),
             onClick = { open = !open }, chevron = false,
-            trailing = { Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else 0f), size = 12.dp, color = kitLook().dim) },
+            trailing = { Emblem(Mark.Caret, Modifier.rotate(if (open) 90f else 0f), size = 12.dp, color = kitLook().dim) },
         )
         if (open) {
             GroupSwitches(prefs.off) { g, want ->

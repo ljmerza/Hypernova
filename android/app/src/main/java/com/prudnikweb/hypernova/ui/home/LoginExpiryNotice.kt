@@ -9,9 +9,9 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.LoginExpiry
 import com.prudnikweb.hypernova.data.ReadState
 import com.prudnikweb.hypernova.ui.components.CalloutAction
-import com.prudnikweb.hypernova.ui.components.AttentionCard
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.CalloutCard
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
 import java.util.Calendar
 import java.util.Date
 
@@ -60,11 +60,11 @@ internal fun LoginExpiryNotice(hub: Station, now: Long, onSignIn: () -> Unit, mo
     val tone = LoginExpiry.notice(a, now) ?: return
     val at = LoginExpiry.earliest(a) ?: return
     val context = LocalContext.current
-    AttentionCard(
+    CalloutCard(
         id = loginExpiryCard(hub),
         state = LoginExpiry.attention(at, tone, phoneDay(now)),
-        tone = if (tone == LoginExpiry.Tone.Amber) HN.amber else HN.accentDim,
-        glyph = Glyph.Person,
+        tone = if (tone == LoginExpiry.Tone.Amber) Hue.caution else Hue.highlightDim,
+        glyph = Mark.Figure,
         title = loginExpiryTitle(context, hub.computer.name, LoginExpiry.ends(at, now)),
         line = context.getString(R.string.login_expiry_body),
         action = CalloutAction(context.getString(R.string.account_sign_in_again), onSignIn),

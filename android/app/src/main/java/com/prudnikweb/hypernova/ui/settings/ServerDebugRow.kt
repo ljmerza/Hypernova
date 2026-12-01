@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerDebug
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
 
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ServerDebugRow(hub: Station, debug: ServerDebug) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     SwitchRow(context.getString(R.string.sd_title), debug.on, { want ->

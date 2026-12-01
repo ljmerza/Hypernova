@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.PopupSheet
-import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -22,14 +22,14 @@ import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
-import com.prudnikweb.hypernova.ui.components.ConnectionChip
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.StatusChip
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ReachChip
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.ConditionChip
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** What Home's chip needs for the switcher: the paired computers (the active one first), and what a row does. */
 class ServerChoice(
@@ -68,7 +68,7 @@ internal fun ServerSwitcher(
     onAll: () -> Unit = {},
 ) {
     PopupSheet(stringResource(R.string.servers_title), onDismiss) {
-        HText(consoleCase(stringResource(R.string.servers_title)), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(stringResource(R.string.servers_title)), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(8.dp))
         if (servers.size > 1) {
             // Its link the worst of theirs, its count all of theirs.
@@ -87,12 +87,12 @@ internal fun ServerSwitcher(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Hairline(Modifier.fillMaxWidth())
+        ThinRule(Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        PickRow(onClick = { onDismiss(); onPair() }, min = 56.dp) {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { Icon(Glyph.Plus, size = 16.dp, color = HN.accentDim) }
+        SelectRow(onClick = { onDismiss(); onPair() }, min = 56.dp) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { Emblem(Mark.Add, size = 16.dp, color = Hue.highlightDim) }
             Spacer(Modifier.width(12.dp))
-            HText(stringResource(R.string.servers_pair_another), style = Type.body, color = HN.ink, maxLines = 1, modifier = Modifier.weight(1f))
+            Prose(stringResource(R.string.servers_pair_another), style = Lettering.main, color = Hue.text, maxLines = 1, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -104,26 +104,26 @@ internal fun ServerSwitcher(
 private fun ServerRow(
     name: String, state: ReachState, needsYou: Int, ticked: Boolean, label: String? = null, problem: Issue? = null, onClick: () -> Unit,
 ) {
-    PickRow(
+    SelectRow(
         onClick = onClick,
         onClickLabel = if (ticked) stringResource(R.string.servers_on_screen) else label ?: stringResource(R.string.servers_switch_label, name),
         chosen = ticked,
         min = 56.dp,
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (ticked) Icon(Glyph.Check, size = 16.dp, color = HN.accent, stroke = 2.dp)
+            if (ticked) Emblem(Mark.Tick, size = 16.dp, color = Hue.highlight, stroke = 2.dp)
         }
         Spacer(Modifier.width(12.dp))
-        HText(name, style = Type.body, color = if (ticked) HN.ink else HN.inkMuted, maxLines = 2, modifier = Modifier.weight(1f))
+        Prose(name, style = Lettering.main, color = if (ticked) Hue.text else Hue.textMuted, maxLines = 2, modifier = Modifier.weight(1f))
         if (needsYou > 0) {
             // Only the number (owner, 2026-10-31: "4 NEED YOU" pushed the names out); TalkBack still hears the words.
             val words = pluralStringResource(R.plurals.notif_needs_you, needsYou, needsYou)
             Spacer(Modifier.width(8.dp))
-            StatusChip("$needsYou", HN.amber, Modifier.semantics { contentDescription = words }, filled = true)
+            ConditionChip("$needsYou", Hue.caution, Modifier.semantics { contentDescription = words }, filled = true)
         }
         Spacer(Modifier.width(8.dp))
         // The state in a word, as Settings' chip: the name is already the row's.
-        ConnectionChip(state, problem = problem)
+        ReachChip(state, problem = problem)
     }
 }
 
@@ -135,22 +135,22 @@ private fun ServerRow(
 @Composable
 internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     PopupSheet(stringResource(R.string.servers_new_on), onDismiss) {
-        HText(consoleCase(stringResource(R.string.servers_new_on)), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(stringResource(R.string.servers_new_on)), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(8.dp))
         for (p in picks) {
-            PickRow(
+            SelectRow(
                 onClick = { onDismiss(); onPick(p.id) },
                 onClickLabel = stringResource(R.string.servers_new_on_label, p.name),
                 enabled = p.enabled,
                 min = 56.dp,
             ) {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    Icon(Glyph.Plus, size = 16.dp, color = if (p.enabled) HN.accentDim else HN.inkDim)
+                    Emblem(Mark.Add, size = 16.dp, color = if (p.enabled) Hue.highlightDim else Hue.textDim)
                 }
                 Spacer(Modifier.width(12.dp))
-                HText(p.name, style = Type.body, color = if (p.enabled) HN.ink else HN.inkDim, maxLines = 1, modifier = Modifier.weight(1f))
+                Prose(p.name, style = Lettering.main, color = if (p.enabled) Hue.text else Hue.textDim, maxLines = 1, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                ConnectionChip(p.state, problem = p.problem)
+                ReachChip(p.state, problem = p.problem)
             }
         }
     }

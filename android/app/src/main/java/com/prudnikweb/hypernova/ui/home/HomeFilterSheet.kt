@@ -32,12 +32,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.glassChoice
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.frostChoice
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** A state's word in the filter sheet and on the chip: the owner's words, "Ready for review", "Needs you", "Working", "Completed". */
 @Composable
@@ -79,7 +79,7 @@ internal fun HomeFilterSheet(
 ) {
     val title = stringResource(R.string.filter_title)
     PopupSheet(title, onDismiss) {
-        HText(consoleCase(title), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(title), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(10.dp))
         FilterChoice(stringResource(R.string.filter_active), filter.active, check = true) { onChange(filter.toggleActive()) }
         FilterPart(stringResource(R.string.filter_state)) {
@@ -125,7 +125,7 @@ internal fun HomeFilterSheet(
 @Composable
 private fun ColumnScope.FilterPart(label: String, choices: @Composable () -> Unit) {
     Spacer(Modifier.height(14.dp))
-    HText(consoleCase(label), style = Type.label, color = HN.inkDim)
+    Prose(consoleCase(label), style = Lettering.caption, color = Hue.textDim)
     Spacer(Modifier.height(2.dp))
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
 }
@@ -152,14 +152,14 @@ private fun FilterChoice(text: String, on: Boolean, check: Boolean = false, onCl
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.choiceShape(null).glassChoice(on).heightIn(min = 36.dp).padding(horizontal = 14.dp),
+            Modifier.choiceShape(null).frostChoice(on).heightIn(min = 36.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (check && on) {
-                Icon(Glyph.Check, size = 12.dp, color = HN.accent, stroke = 1.6.dp)
+                Emblem(Mark.Tick, size = 12.dp, color = Hue.highlight, stroke = 1.6.dp)
                 Spacer(Modifier.width(6.dp))
             }
-            HText(text, style = Type.small, color = if (on) HN.accent else HN.inkMuted, maxLines = 1)
+            Prose(text, style = Lettering.fine, color = if (on) Hue.highlight else Hue.textMuted, maxLines = 1)
         }
     }
 }
