@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,18 +26,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * One thing that can be done to a message from its long-press sheet.
+ *
+ * [id] is handed back to `onAction` when the action is tapped; [label] is shown under the [icon], which draws itself
+ * in the colour it is given. A [caution] action (one that destroys or can't be undone) is drawn in the caution colour.
+ */
 data class MessageAction(
     val id: String,
     val label: String,
@@ -45,6 +50,14 @@ data class MessageAction(
     val caution: Boolean = false,
 )
 
+/**
+ * The host's colours and text styles for the message actions body.
+ *
+ * [ink], [muted] and [faint] are the text colours from strongest to weakest; [caution] tints caution actions; [rule]
+ * is the line above the actions; [pressed] fills an action's box while it is held. [title], [body] and [small] style
+ * the author, the preview, and the time and labels. [box] and [line] optionally fill and outline every action's box;
+ * [square] gives the boxes square corners and lets labels wrap freely; [gap] is the room between boxes and rows.
+ */
 data class MessageLook(
     val ink: Color,
     val muted: Color,
@@ -55,26 +68,49 @@ data class MessageLook(
     val title: TextStyle,
     val body: TextStyle,
     val small: TextStyle,
-    /** When given, every action is filled with it at rest; [pressed] replaces it while held. */
     val box: Color? = null,
-    /** When given, every action has a 1 dp outline in it. */
     val line: Color? = null,
-    /** Square corners on the fill, pressed fill and outline; labels wrap without a line limit. */
     val square: Boolean = false,
-    /** Clear room between neighbouring actions in a row and between rows. */
     val gap: Dp = 0.dp,
 )
 
-/** Maximum number of actions in one row; further actions wrap to following rows. */
+/** The most actions placed side by side in one row of the grid; more wrap onto further rows. */
 internal const val ActionsPerRow = 4
 
+/** Test tags that the app's tests use to find the parts of the message actions body. */
 internal object MessageActionsTags {
+    /** The header: author, time and preview, heard as one element. */
     const val Header = "message-actions-header"
+
+    /** The thin line between the header and the actions. */
     const val Rule = "message-actions-rule"
+
+    /** The grid holding every action's box. */
     const val Actions = "message-actions-actions"
-    fun action(id: String) = "message-action-$id"
+
+    /** The box of the action whose id is [id]. */
+    fun action(id: String): String = "message-action-$id"
 }
 
+private val HeaderGap = 12.dp
+private val PreviewGap = 4.dp
+private val RuleRoom = 14.dp
+private val RuleThickness = 1.dp
+private val MinBoxWidth = 48.dp
+private val MinBoxHeight = 72.dp
+private val BoxSidePadding = 6.dp
+private val BoxEndPadding = 12.dp
+private val IconLabelGap = 6.dp
+private val BoxCorner = 12.dp
+private val OutlineWidth = 1.dp
+private const val PreviewLines = 3
+private const val LabelLines = 2
+
+/**
+ * What appears when someone long-presses a message: who wrote it ([author]) and when ([time], left out when null or
+ * blank), a short [preview] of it, and below a rule a grid of [actions]. A tap on an action calls [onAction] with its
+ * id. The body takes the full width it is given, draws no background and doesn't scroll: the host's sheet does that.
+ */
 @Composable
 fun MessageActionsBody(
     author: String,
@@ -88,15 +124,11 @@ fun MessageActionsBody(
     Column(modifier.fillMaxWidth()) {
         Header(author, time, preview, look)
         if (actions.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(RuleRoom))
             Box(
-                Modifier
-                    .testTag(MessageActionsTags.Rule)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(look.rule)
+                Modifier.fillMaxWidth().height(RuleThickness).background(look.rule).testTag(MessageActionsTags.Rule),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(RuleRoom))
             ActionGrid(actions, look, onAction)
         }
     }
@@ -105,122 +137,105 @@ fun MessageActionsBody(
 @Composable
 private fun Header(author: String, time: String?, preview: String, look: MessageLook) {
     Column(
-        Modifier
-            .testTag(MessageActionsTags.Header)
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
+        Modifier.fillMaxWidth().testTag(MessageActionsTags.Header).semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
-                text = author,
-                style = look.title.merge(TextStyle(color = look.ink)),
+                author,
+                Modifier.weight(1f),
+                style = look.title.copy(color = look.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
             if (!time.isNullOrBlank()) {
-                BasicText(
-                    text = time,
-                    style = look.small.merge(TextStyle(color = look.faint)),
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
+                Spacer(Modifier.width(HeaderGap))
+                BasicText(time, style = look.small.copy(color = look.faint), maxLines = 1, softWrap = false)
             }
         }
         if (preview.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(PreviewGap))
             BasicText(
-                text = preview,
-                style = look.body.merge(TextStyle(color = look.muted)),
-                maxLines = 3,
+                preview,
+                style = look.body.copy(color = look.muted),
+                maxLines = PreviewLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
+/**
+ * Lays the boxes out in rows of at most [ActionsPerRow] equal columns, `look.gap` apart. Each row is as tall as its
+ * tallest box (and at least the floor height); leftover px of the width division stay at the end.
+ */
 @Composable
 private fun ActionGrid(actions: List<MessageAction>, look: MessageLook, onAction: (String) -> Unit) {
     Layout(
-        modifier = Modifier.testTag(MessageActionsTags.Actions).fillMaxWidth(),
-        content = {
-            actions.forEach { action ->
-                ActionButton(action = action, look = look, onClick = { onAction(action.id) })
-            }
-        },
+        content = { actions.forEach { ActionBox(it, look, onAction) } },
+        modifier = Modifier.fillMaxWidth().testTag(MessageActionsTags.Actions),
     ) { measurables, constraints ->
-        // Every row has as many equal slots as the first row, so a shorter trailing row
-        // keeps the first row's widths and sits at the left. Integer slot width keeps all
-        // cells pixel-identical; any remainder (< columns px) is left at the right edge.
-        // The gaps are taken out of the width first; the rest is shared equally.
-        val columns = measurables.size.coerceIn(1, ActionsPerRow)
-        val gap = look.gap.roundToPx().coerceAtLeast(0)
-        val gaps = gap * (columns - 1)
-        val total = if (constraints.hasBoundedWidth) constraints.maxWidth
-        else measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) } * columns + gaps
-        val minCell = 48.dp.roundToPx()
-        val cell = maxOf((total - gaps) / columns, minCell)
-        val step = cell + gap
-        val rows = measurables.chunked(columns)
-        // All cells in a row share the tallest cell's height so press fills line up.
-        val placeables = rows.map { row ->
-            val height = row.maxOf { it.maxIntrinsicHeight(cell) }
-            row.map { it.measure(Constraints.fixed(cell, height)) }
+        val columns = minOf(measurables.size, ActionsPerRow)
+        val gap = look.gap.roundToPx()
+        val minWidth = MinBoxWidth.roundToPx()
+        val floor = MinBoxHeight.roundToPx()
+        val boxWidth = if (constraints.hasBoundedWidth) {
+            ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(minWidth)
+        } else {
+            measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }.coerceAtLeast(minWidth)
         }
-        val width = constraints.constrainWidth(cell * columns + gaps)
-        val height = constraints.constrainHeight(
-            placeables.sumOf { row -> row.maxOf { it.height } } + gap * (placeables.size - 1)
-        )
-        layout(width, height) {
+        val rows = measurables.chunked(columns)
+        val placeableRows = rows.map { row ->
+            val height = row.maxOf { it.maxIntrinsicHeight(boxWidth) }.coerceAtLeast(floor)
+            row.map { it.measure(Constraints.fixed(boxWidth, height)) }
+        }
+        val contentWidth = boxWidth * columns + gap * (columns - 1)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else contentWidth
+        val height = placeableRows.sumOf { it.first().height } + gap * (placeableRows.size - 1)
+        layout(width, constraints.constrainHeight(height)) {
             var y = 0
-            placeables.forEach { row ->
-                row.forEachIndexed { i, p -> p.placeRelative(i * step, y) }
-                y += row.maxOf { it.height } + gap
+            placeableRows.forEach { row ->
+                row.forEachIndexed { i, p -> p.placeRelative(i * (boxWidth + gap), y) }
+                y += row.first().height + gap
             }
         }
     }
 }
 
 @Composable
-private fun ActionButton(
-    action: MessageAction,
-    look: MessageLook,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tint = if (action.caution) look.caution else look.ink
+private fun ActionBox(action: MessageAction, look: MessageLook, onAction: (String) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shape = if (look.square) RectangleShape else RoundedCornerShape(12.dp)
-    val fill = if (pressed) look.pressed else look.box ?: Color.Transparent
-    val outline = look.line?.let { Modifier.border(1.dp, it, shape) } ?: Modifier
-    Column(
-        modifier = modifier
+    val shape = if (look.square) RectangleShape else RoundedCornerShape(BoxCorner)
+    val tint = if (action.caution) look.caution else look.ink
+    val fill = if (pressed) look.pressed else look.box
+    val line = look.line
+    Box(
+        Modifier
             .testTag(MessageActionsTags.action(action.id))
-            .widthIn(min = 48.dp)
-            .heightIn(min = 76.dp)
-            .background(fill, shape)
-            .then(outline)
+            .heightIn(min = MinBoxHeight)
+            .then(if (line != null) Modifier.border(OutlineWidth, line, shape) else Modifier)
+            .then(if (fill != null) Modifier.background(fill, shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { onAction(action.id) },
             )
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = BoxSidePadding, vertical = BoxEndPadding),
+        contentAlignment = Alignment.Center,
     ) {
-        // The icon is decorative: the label already names the action.
-        Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            action.icon(tint)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.clearAndSetSemantics {}) { action.icon(tint) }
+            Spacer(Modifier.height(IconLabelGap))
+            BasicText(
+                action.label,
+                style = look.small.copy(color = tint, textAlign = TextAlign.Center),
+                maxLines = if (look.square) Int.MAX_VALUE else LabelLines,
+                overflow = if (look.square) TextOverflow.Clip else TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        BasicText(
-            text = action.label,
-            style = look.small.merge(TextStyle(color = tint, textAlign = TextAlign.Center)),
-            maxLines = if (look.square) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

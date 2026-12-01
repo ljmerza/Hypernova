@@ -6,108 +6,116 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 
-/** Under this many seconds left, a countdown shows minutes and seconds and changes every second. */
-private const val SECONDS_BAND = 600L
+/** Seconds in a minute, an hour and a day, and the edge of the minutes-and-seconds band. */
+private const val MINUTE_S = 60L
+private const val HOUR_S = 3_600L
+private const val DAY_S = 86_400L
+private const val SECONDS_BAND_S = 600L
 
-/** Under this many seconds left (and from [SECONDS_BAND] on), a countdown changes every whole minute. */
-private const val DAY = 86_400L
+/** Milliseconds in a second. */
+private const val SECOND_MS = 1_000L
 
-private const val HOUR = 3_600L
-private const val MINUTE = 60L
-
-/** How long after a countdown's change the clock is read again, so the new text is already true when drawn. */
-private const val SLACK_MS = 5L
+/** How long after a countdown's change the screen looks at the clock, so the new text is already true. */
+private const val SETTLE_MS = 5L
 
 /**
- * The rules every countdown on screen shares, so two countdowns to the same moment always read the same: how they
- * round, and when they next read differently. Times are milliseconds since the epoch.
+ * The rules every countdown on screen shares, so two countdowns to the same moment always read the same: how many
+ * whole seconds are left, and when the reading next changes. Times are milliseconds since the epoch.
  */
 object TimeLeft {
     /**
-     * Whole seconds left from [now] until [at], rounded up: any part of a second counts as a whole one, so it reads 1
-     * until the very moment and 0 from [at] on. Never negative.
+     * The whole seconds from [now] until [at], rounded up (any part of a second still to go counts as a whole one),
+     * and never below 0: 1 for the whole last second, 0 at [at] and after it.
      */
     fun remaining(at: Long, now: Long): Long {
-        if (at <= now) return 0
-        val left = at - now
-        return (left - 1) / 1_000 + 1
+        val left = msBetween(now, at)
+        if (left <= 0L) return 0L
+        return left / SECOND_MS + if (left % SECOND_MS != 0L) 1L else 0L
     }
 
     /**
-     * Milliseconds from [now] until the countdown to [at] first reads differently (seconds below ten minutes, whole
-     * minutes below a day, whole hours from a day on); `null` once it reads 0 for good.
+     * The milliseconds from [now] until the countdown to [at] first reads differently (always above 0), or null once
+     * it has reached 0 and reads 0:00 for good.
      */
     fun nextTick(at: Long, now: Long): Long? {
         val s = remaining(at, now)
         if (s == 0L) return null
-        // The lowest number of seconds that still reads the same as now.
-        val lowest = when {
-            s < SECONDS_BAND -> s
-            s < DAY -> s - s % MINUTE
-            else -> s - s % HOUR
-        }
-        // remaining(at, t) first reads lowest − 1 when at − t falls to (lowest − 1) seconds exactly.
-        return at - (lowest - 1) * 1_000 - now
+        val lowest = lowestSameReading(s)
+        // The reading changes when exactly (lowest − 1) whole seconds remain, i.e. when at − t = (lowest − 1)·1000.
+        return msBetween(now, at) - (lowest - 1L) * SECOND_MS
     }
 
     /**
-     * For a screen showing several countdowns: milliseconds from [now] until the first of the countdowns to [at]
-     * reads differently, ignoring nulls and countdowns already at 0; never more than [most] (so the screen looks
-     * at least that often, even with nothing to count) and never less than 1.
+     * For a screen showing countdowns to the moments [at]: the milliseconds from [now] until the first of them reads
+     * differently, ignoring nulls and finished ones; never more than [most] (also the answer when nothing is left to
+     * count) and never less than 1.
      */
     fun nextTick(now: Long, at: List<Long?>, most: Long = 60_000L): Long {
         var soonest = most
-        for (a in at) {
-            if (a == null) continue
-            val n = nextTick(a, now) ?: continue
-            if (n < soonest) soonest = n
+        for (moment in at) {
+            if (moment == null) continue
+            val tick = nextTick(moment, now) ?: continue
+            if (tick < soonest) soonest = tick
         }
         return soonest.coerceAtLeast(1L)
     }
 }
 
-/**
- * The wall clock (`System.currentTimeMillis()`) as Compose state, for a screen showing countdowns to the moments
- * [at] (nulls allowed). It is read when first composed and again just after each moment any of the countdowns
- * would read differently (and at least once a minute), starts over when the moments change, and stops when it
- * leaves the composition.
- */
-@Composable
-fun rememberTimeLeftNow(vararg at: Long?): Long = rememberCountdownNowWith(::wallClock, at.toList())
+/** `to − from`, held at the ends of `Long` instead of wrapping round. */
+private fun msBetween(from: Long, to: Long): Long {
+    val d = to - from
+    // Overflow happened when the operands have different signs and the result's sign differs from `to`'s.
+    return if (((to xor from) and (to xor d)) < 0L) (if (to > from) Long.MAX_VALUE else Long.MIN_VALUE) else d
+}
 
-private fun wallClock(): Long = System.currentTimeMillis()
-
-/** [rememberTimeLeftNow] reading [clock] instead of the wall clock. */
-@Composable
-internal fun rememberCountdownNowWith(clock: () -> Long, at: List<Long?>): Long {
-    val currentClock by rememberUpdatedState(clock)
-    var now by remember { mutableLongStateOf(clock()) }
-    LaunchedEffect(at) {
-        now = currentClock()
-        while (true) {
-            delay(TimeLeft.nextTick(now, at) + SLACK_MS)
-            now = currentClock()
-        }
-    }
-    return now
+/** The lowest number of whole seconds left that reads the same as [s] seconds left (`s` above 0). */
+private fun lowestSameReading(s: Long): Long = when {
+    s < SECONDS_BAND_S -> s
+    s < DAY_S -> s - s % MINUTE_S
+    else -> s - s % HOUR_S
 }
 
 /**
- * [ms] as a duration in words from [res], rounded up to whole seconds as every countdown is (a negative duration
- * reads as zero): minutes and seconds under ten minutes, whole minutes under an hour, hours and minutes under a
- * day, days and hours from then on.
+ * The clock for a screen showing countdowns to the moments [at] (nulls allowed), as Compose state: what the screen
+ * should treat as now. It reads the wall clock when first composed and again just after any of the countdowns would
+ * next read differently (and at least once a minute), recomposing whoever reads it.
+ */
+@Composable
+fun rememberTimeLeftNow(vararg at: Long?): Long =
+    rememberCountdownNowWith({ System.currentTimeMillis() }, at.toList())
+
+/**
+ * The same as [rememberTimeLeftNow], with a [clock] of the caller's. It reads [clock] when first composed, then again
+ * each time [TimeLeft.nextTick] (from the last reading) plus a few milliseconds has passed. A new list of moments
+ * (compared as lists) starts it over at once; a new [clock] alone does not, but is the one read next.
+ */
+@Composable
+internal fun rememberCountdownNowWith(clock: () -> Long, at: List<Long?>): Long {
+    val latestClock by rememberUpdatedState(clock)
+    val reading = remember(at) { mutableLongStateOf(clock()) }
+    LaunchedEffect(reading, at) {
+        while (true) {
+            delay(TimeLeft.nextTick(reading.longValue, at) + SETTLE_MS)
+            reading.longValue = latestClock()
+        }
+    }
+    return reading.longValue
+}
+
+/**
+ * [ms] in words, rounded up to whole seconds the way a countdown with [ms] to go reads: minutes and seconds under ten
+ * minutes, whole minutes under an hour, hours and minutes under a day, days and hours after that.
  */
 fun durationWords(res: Strings, ms: Long): String {
     val s = TimeLeft.remaining(ms, 0L)
     return when {
-        s < SECONDS_BAND -> res.getString(Str.dur_s, s / MINUTE, s % MINUTE)
-        s < HOUR -> res.getString(Str.dur_m, s / MINUTE)
-        s < DAY -> res.getString(Str.dur_hm, s / HOUR, s % HOUR / MINUTE)
-        else -> res.getString(Str.dur_dh, s / DAY, s % DAY / HOUR)
+        s < SECONDS_BAND_S -> res.getString(Str.dur_s, s / MINUTE_S, s % MINUTE_S)
+        s < HOUR_S -> res.getString(Str.dur_m, s / MINUTE_S)
+        s < DAY_S -> res.getString(Str.dur_hm, s / HOUR_S, s % HOUR_S / MINUTE_S)
+        else -> res.getString(Str.dur_dh, s / DAY_S, s % DAY_S / HOUR_S)
     }
 }
