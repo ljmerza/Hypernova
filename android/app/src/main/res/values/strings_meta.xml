@@ -1,5 +1,5 @@
 <resources>
-    <string name="meta_model_said">Model: %1$s.</string>
+    <string name="meta_model_said">Using %1$s.</string>
     <string name="meta_mode_said">The mode is %1$s.</string>
     <string name="meta_session_said">Active %1$s.</string>
     <!-- A Completed card: "Session c7, finished 5 minutes ago." (the time in meta_ago_*, or done_ago_yesterday). -->

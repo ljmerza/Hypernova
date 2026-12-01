@@ -59,6 +59,7 @@ class SettledWordsTest {
             Harness(spy) { TranscriptItem(DemoStation(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("Allowed in the terminal", substring = true, useUnmergedTree = true).assertExists()
+        val said = str(com.prudnikweb.hypernova.R.string.allowed) + " " + str(com.prudnikweb.hypernova.R.string.by_mac)
+        rule.onNodeWithText(said, substring = true, useUnmergedTree = true).assertExists()
     }
 }

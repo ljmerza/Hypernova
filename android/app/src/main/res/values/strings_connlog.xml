@@ -1,40 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="connlog_title">Connection log</string>
+    <string name="connlog_title">Connection history</string>
     <string name="connlog_desc">Every attempt to reach the server, latest first</string>
     <string name="connlog_subtitle">%1$d entries, latest first</string>
     <string name="connlog_empty">Nothing logged yet. Once the app tries to connect, you’ll see the network it was on, each route it tried and how it went, and the route it chose.</string>
-    <string name="connlog_copy">Copy</string>
+    <string name="connlog_copy">Copy log</string>
     <string name="connlog_copied">Log copied</string>
     <string name="connlog_header">Hypernova %1$s connection log, copied %2$s</string>
-    <string name="connlog_open">Connection log</string>
+    <string name="connlog_open">Connection history</string>
     <string name="connlog_row_said">%1$s ago. %2$s.</string>
 
-    <string name="connlog_kind_network">Network</string>
-    <string name="connlog_kind_probe">Probe</string>
-    <string name="connlog_kind_route">Route</string>
-    <string name="connlog_kind_link">Link</string>
-    <string name="connlog_kind_socket">Socket</string>
-    <string name="connlog_kind_wait">Wait</string>
+    <string name="connlog_kind_network">Device net</string>
+    <string name="connlog_kind_probe">Check</string>
+    <string name="connlog_kind_route">Path</string>
+    <string name="connlog_kind_link">Connection</string>
+    <string name="connlog_kind_socket">Stream</string>
+    <string name="connlog_kind_wait">Pause</string>
     <string name="connlog_kind_mac">Server</string>
 
-    <string name="connlog_route_local">Local</string>
+    <string name="connlog_route_local">LAN</string>
     <string name="connlog_route_base">Remote address</string>
 
-    <string name="connlog_result_ok">OK</string>
-    <string name="connlog_result_refused">Refused</string>
+    <string name="connlog_result_ok">Worked</string>
+    <string name="connlog_result_refused">Rejected</string>
     <string name="connlog_result_timeout">Timed out</string>
-    <string name="connlog_result_unreachable">Unreachable</string>
+    <string name="connlog_result_unreachable">No route</string>
     <string name="connlog_result_no_name">Name not found</string>
     <string name="connlog_result_pin_wrong">Different certificate</string>
-    <string name="connlog_result_pin_expired">Certificate expired</string>
-    <string name="connlog_result_tls">TLS failed</string>
-    <string name="connlog_result_http">Error</string>
-    <string name="connlog_result_closed">Closed</string>
-    <string name="connlog_result_failed">Failed</string>
-    <string name="connlog_result_skipped">Not tried</string>
+    <string name="connlog_result_pin_expired">Outdated certificate</string>
+    <string name="connlog_result_tls">TLS error</string>
+    <string name="connlog_result_http">Bad reply</string>
+    <string name="connlog_result_closed">Shut</string>
+    <string name="connlog_result_failed">Didn’t work</string>
+    <string name="connlog_result_skipped">Not attempted</string>
 
     <string name="problem_route_local">Your Mac doesn\'t answer on this network. Check that it\'s awake, that this phone is on its Wi‑Fi or your VPN into it, and that Hypernova runs there.</string>
     <string name="problem_route_wrong_mac">Another device answers at your Mac\'s address on this network. If the Mac was set up again, pair again.</string>
-    <string name="route_tried_said">Tried: %1$s.</string>
+    <string name="route_tried_said">Attempted: %1$s.</string>
 </resources>

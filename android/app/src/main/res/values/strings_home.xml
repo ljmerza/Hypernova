@@ -7,7 +7,7 @@
 
     <string name="notif_unlock_to_see">Unlock your phone to see the command.</string>
     <string name="notif_answer_failed">The server didn’t get that answer. Tap once more to retry.</string>
-    <string name="notif_reply">Reply</string>
+    <string name="notif_reply">Answer</string>
     <string name="notif_reply_hint">Tell %1$s what to do next</string>
     <string name="notif_reply_failed">The server never got that reply. You can resend it from inside the session.</string>
     <!-- The answers on a question's, a plan's or a terminal's notification (data/NotifyButtons.kt). -->
@@ -26,9 +26,9 @@
 
     <string name="empty_quiet_title">All sessions are idle</string>
     <string name="empty_quiet_body">Start a session, or resume one that ended.</string>
-    <string name="empty_open_history">Open History</string>
+    <string name="empty_open_history">Go to History</string>
 
-    <string name="history_search">Search ended sessions</string>
+    <string name="history_search">Find an ended session</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
     <string name="history_no_match">Nothing matches “%1$s”</string>
@@ -54,7 +54,7 @@
         <item quantity="one">%d session is waiting. Switch it to another provider to carry on.</item>
         <item quantity="other">%d sessions are waiting. Switch them to another provider to carry on.</item>
     </plurals>
-    <string name="open_session_short">Open</string>
+    <string name="open_session_short">View</string>
 
     <!-- A Home card whose session waits on an approval (ui/home/CardAsk.kt): answered right there. -->
     <string name="home_answer">Answer</string>

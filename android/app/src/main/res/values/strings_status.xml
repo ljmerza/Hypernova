@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="status_starting">Starting</string>
-    <string name="status_sending">Sending</string>
+    <string name="status_starting">Starting up</string>
+    <string name="status_sending">On its way</string>
     <string name="status_thinking">Thinking</string>
     <string name="status_writing">Writing the answer</string>
-    <string name="status_working">Working</string>
+    <string name="status_working">Busy</string>
     <string name="status_retrying">%1$s</string>
-    <string name="status_reading">Reading %1$s</string>
-    <string name="status_reading_many">Reading %1$d files</string>
-    <string name="status_searching">Searching %1$s</string>
-    <string name="status_editing">Editing %1$s</string>
-    <string name="status_creating">Creating %1$s</string>
-    <string name="status_running">Running %1$s</string>
-    <string name="status_fetching">Fetching %1$s</string>
-    <string name="status_searching_web">Searching the web for %1$s</string>
-    <string name="status_planning">Updating the to-do list</string>
-    <string name="status_tool">Using %1$s</string>
+    <string name="status_reading">Viewing %1$s</string>
+    <string name="status_reading_many">Going through %1$d files</string>
+    <string name="status_searching">Searching for %1$s</string>
+    <string name="status_editing">Changing %1$s</string>
+    <string name="status_creating">New file %1$s</string>
+    <string name="status_running">Executing %1$s</string>
+    <string name="status_fetching">Loading %1$s</string>
+    <string name="status_searching_web">Looking up %1$s online</string>
+    <string name="status_planning">Editing the to-dos</string>
+    <string name="status_tool">Calling %1$s</string>
     <!-- A running workflow, by its script's name: "review-changes", its tally beside it ("1/7"). -->
     <string name="status_workflow">%1$s</string>
     <plurals name="status_agents">
@@ -33,8 +33,8 @@
     <string name="status_fold_question">Fold the question</string>
     <string name="status_failed">Ended on an error</string>
 
-    <string name="status_stop">Stop</string>
-    <string name="status_stop_desc">Stop %1$s</string>
+    <string name="status_stop">Halt</string>
+    <string name="status_stop_desc">Halt %1$s</string>
     <string name="status_expand">Open the list of to-dos</string>
     <string name="status_fold">Close the list of to-dos</string>
     <string name="status_expand_agents">Show the workflow\'s agents</string>
@@ -49,10 +49,10 @@
         <item quantity="one">%1$d command</item>
         <item quantity="other">%1$d commands</item>
     </plurals>
-    <string name="status_open">Open</string>
-    <string name="status_folded">Folded</string>
+    <string name="status_open">Showing</string>
+    <string name="status_folded">Folded away</string>
     <string name="status_desc_todos">%1$s, %4$s in. To-dos finished: %2$d out of %3$d.</string>
-    <string name="status_desc_plain">%1$s. %2$s elapsed</string>
+    <string name="status_desc_plain">%1$s, for %2$s so far</string>
     <!-- While a workflow runs: its name, then its agents finished (done, failed or stopped) of those it has started so far. -->
     <!-- The last argument is the workflow's time and tokens: "19 minutes elapsed, 181 thousand tokens". -->
     <string name="status_desc_workflow_only">Workflow %1$s, %2$d of %3$d agents finished. %4$s</string>

@@ -1,7 +1,7 @@
 <resources>
     <string name="chat_err_mac">Can’t reach the server for usage. Is it online?</string>
     <string name="chat_err_old_mac">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
-    <string name="chat_close">Close</string>
+    <string name="chat_close">Hide this</string>
 
     <string name="chat_compact">Compact</string>
     <string name="chat_context_said">Context %1$d%% full</string>
@@ -10,8 +10,8 @@
     <string name="chat_tokens_said">%1$s tokens.</string>
     <string name="chat_plan_note">All your sessions share these windows from your plan.</string>
 
-    <string name="chat_todo_done">Done</string>
-    <string name="chat_todo_now">Now</string>
+    <string name="chat_todo_done">Finished</string>
+    <string name="chat_todo_now">In progress</string>
 
     <!-- The time over the chat, and on a message's menu (session/ChatTimeLabel.kt). -->
     <string name="chat_time_today">Today</string>
@@ -33,9 +33,9 @@
     <string name="chat_quiet_on">Last message %1$s</string>
 
     <string name="chat_message_actions">Message menu</string>
-    <string name="chat_menu_title">Message</string>
-    <string name="chat_copy">Copy</string>
-    <string name="chat_copied">Copied</string>
+    <string name="chat_menu_title">This message</string>
+    <string name="chat_copy">Copy text</string>
+    <string name="chat_copied">On the clipboard</string>
     <!-- A code block in the chat: long-press (or TalkBack's action) copies it whole. -->
     <string name="copy_code">Copy code</string>
     <!-- A link in the chat (data/Links.kt): a tap asks first, showing the whole address. -->
@@ -49,11 +49,11 @@
     <!-- Pasting into the prompt box: an image becomes an attachment, as the paperclip adds one. -->
     <string name="paste_failed">Couldn\'t read that image. Attach it with the paperclip instead.</string>
     <string name="paste_unusable">That can\'t be pasted here. If it\'s a file, attach it with the paperclip.</string>
-    <string name="chat_quote">Quote</string>
-    <string name="chat_select">Select text</string>
+    <string name="chat_quote">Quote it</string>
+    <string name="chat_select">Highlight text</string>
     <string name="chat_select_hint">Press and hold the text to pick what to copy</string>
     <string name="chat_save_prompt">Make it a quick prompt</string>
-    <string name="chat_rewind">Rewind to here</string>
+    <string name="chat_rewind">Rewind the chat here</string>
     <string name="chat_rewind_title">Rewind to this message?</string>
     <string name="chat_rewind_body">The conversation goes back to here, and later messages are gone from the app: %1$s. This message comes back to the prompt box, to change and send again.</string>
     <string name="chat_rewind_working">This session is still working. Rewinding stops it.</string>
@@ -75,8 +75,8 @@
     <string name="chat_rewound">Rewind done. The prompt box has your earlier message.</string>
     <string name="chat_rewound_older">Rewound. This server is older, so the earlier session stays on Home too. Your message is back in the box.</string>
 
-    <string name="chat_qp_continue">Continue</string>
-    <string name="chat_qp_tests">Run the tests</string>
+    <string name="chat_qp_continue">Keep going</string>
+    <string name="chat_qp_tests">Run all tests</string>
     <string name="chat_qp_explain">Explain the latest change</string>
     <string name="chat_qp_commit">Commit the work</string>
     <string name="chat_qp_edit">Edit prompt</string>

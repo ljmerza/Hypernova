@@ -32,7 +32,7 @@
         588,
         320
       ],
-      "sha256": "44e911345cd3e651ae9433324bd36db10c729dfe2e1dbc88604b3a4a94c4666a"
+      "sha256": "0070332185230dbb113f034a693f1e6df2b03e09b46cba4724c19dd8abe6974d"
     },
     {
       "name": "tip_history",
@@ -54,7 +54,7 @@
         378,
         205
       ],
-      "sha256": "4e5a32b2bffcf7a99e64272b529c044a31997080a1cf66706d98f4c9c27ea515"
+      "sha256": "61d520faf252d706ad359ab5c65980f584ba88a44e73d5999120a4049133d2ac"
     },
     {
       "name": "tip_chat_code",
@@ -76,7 +76,7 @@
         588,
         560
       ],
-      "sha256": "a87e24e03a54e5d64cb6db01f85d0673d415bc7b14031e3afa8cd737e8e583f6"
+      "sha256": "565a9c995effb7c5a2d79d1c0d6292154a229921a412747d3c9037f9eb612998"
     },
     {
       "name": "tip_box_typed",
@@ -109,7 +109,7 @@
         378,
         840
       ],
-      "sha256": "ef1dd94cdb3f41727366eabb013ef55925b69ff35e17dee235c6429d14b45e5f"
+      "sha256": "da703185ded0532d7e1dbf536252f9b84152cacdf142ddf0d5b4365e42bcfb93"
     },
     {
       "name": "tip_sheet_tabs",
@@ -120,7 +120,7 @@
         378,
         350
       ],
-      "sha256": "0c96e4b41c6f4e7705708112a6d42ca37f7ca347b67040300d06b6b24c3d5055"
+      "sha256": "003d7ceb4a482c0bc46f6639fa0f40aa85e89313fdb90e51280b33c2315f5a32"
     },
     {
       "name": "tip_sheet_top",
@@ -131,7 +131,7 @@
         588,
         1250
       ],
-      "sha256": "20d8ffe45b86e10ae453b1095bf84e57f9afce93016287dd524a594798a7aa02"
+      "sha256": "9479570d03d8a879a815aa61d979af330ea5352d96c0972e1b493b0ea084ec54"
     },
     {
       "name": "tip_new_session",
@@ -142,7 +142,7 @@
         588,
         1224
       ],
-      "sha256": "374e29da97f2dbc649ee7f8e5bbff61da0783a0c8535f4b73322bf6b14191e47"
+      "sha256": "ca0bef7d23a650b3828e5ffef8efb354752453feff9e65439eeb3db649c1e8a1"
     },
     {
       "name": "tip_viewer",
@@ -175,7 +175,7 @@
         588,
         174
       ],
-      "sha256": "e4c4e1fc3dc4ac679893aac4f551f20f8960ccd21c0031275cdabbdce8fd6e28"
+      "sha256": "96a6a83c605872c437434a99c510170cd0450acd6d26f42b652cb6b65b657a9f"
     },
     {
       "name": "tip_about",

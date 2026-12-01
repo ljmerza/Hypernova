@@ -75,7 +75,7 @@ class NewSessionSheetTest {
         chip(str(R.string.ns_project_said, "hypernova", "~/projects")).assertExists()
         chip(str(R.string.ns_mode_said, "").trimEnd('.')).assertExists()
         chip(str(R.string.ns_effort_said, str(R.string.effort_default))).assertExists()
-        chip("Model:").assertExists()
+        chip(str(R.string.ns_model_said, "").trimEnd('.')).assertExists()
         // Start waits for words.
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitForIdle()
@@ -106,7 +106,7 @@ class NewSessionSheetTest {
         rule.waitForIdle()
         chip(str(R.string.ns_effort_said, str(R.string.cx_effort_high))).assertExists()
         // The model picker opens on the subscription's models.
-        chip("Model:").performClick()
+        chip(str(R.string.ns_model_said, "").trimEnd('.')).performClick()
         rule.waitForIdle()
         rule.snap("new_session_model_picker")
         rule.onAllNodes(hasText("Sonnet", substring = true) or hasContentDescription("Sonnet", substring = true)).onFirst().performClick()
@@ -151,7 +151,7 @@ class NewSessionSheetTest {
         // Read afresh as the sheet opens: a /model in a session changes it with no word to the phone.
         assertTrue(hub.asked.toString(), "models(true)" in hub.asked && "codexModels(true)" in hub.asked)
         chip(str(R.string.ns_model_said, "Sonnet 5.5")).assertExists()
-        chip("Model:").performClick()
+        chip(str(R.string.ns_model_said, "").trimEnd('.')).performClick()
         rule.waitForIdle()
         // The Default row says it runs Sonnet 5.5, not Claude Code's own Opus.
         rule.onNode(hasContentDescription("Default", substring = true) and hasContentDescription("Sonnet 5.5", substring = true)).assertExists()

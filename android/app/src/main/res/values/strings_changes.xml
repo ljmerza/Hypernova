@@ -5,11 +5,11 @@
         <item quantity="other">%d files</item>
     </plurals>
 
-    <string name="share_title">Send to Claude</string>
+    <string name="share_title">Share with Claude</string>
     <string name="share_new_session">New session</string>
     <string name="share_new_session_body">Start new work with what you shared</string>
-    <string name="share_recent">Recent</string>
-    <string name="share_projects">Projects</string>
+    <string name="share_recent">Latest</string>
+    <string name="share_projects">All projects</string>
     <string name="share_not_paired">Hypernova isn’t paired yet. Pair with a server in the app, then repeat the share.</string>
     <string name="share_nothing">There’s nothing here that can be sent.</string>
     <string name="share_no_sessions">There aren’t any sessions yet. Begin one.</string>
@@ -19,6 +19,6 @@
     <string name="share_unreadable">Couldn’t open one of the files.</string>
 
     <string name="shortcut_new_short">New session</string>
-    <string name="shortcut_new_long">Start a new session</string>
-    <string name="shortcut_project_long">New session in %1$s</string>
+    <string name="shortcut_new_long">Begin a fresh session</string>
+    <string name="shortcut_project_long">Begin a session in %1$s</string>
 </resources>

@@ -4,12 +4,12 @@
     <string name="empty_body_codex">Begin a session from this screen, or launch codex from a server terminal and Home picks it up.</string>
     <string name="empty_body_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Hypernova; from then on, codex launched in a server terminal also appears on Home.</string>
 
-    <string name="share_title_codex">Send to Codex</string>
-    <string name="share_title_both">Send to Claude or Codex</string>
+    <string name="share_title_codex">Share with Codex</string>
+    <string name="share_title_both">Share with Claude or Codex</string>
 
 
     <string name="headline_signed_out_claude">No Claude Code sign-in on %1$s</string>
-    <string name="headline_on_hold_claude">Claude account on hold</string>
+    <string name="headline_on_hold_claude">Your Claude account is on hold</string>
     <string name="headline_no_credit_claude">No usage credits left for Claude</string>
     <string name="headline_limit_claude">%1$s pauses Claude until %2$s</string>
     <string name="notice_signed_out_both">Claude Code’s sessions can’t reply until it’s signed in again. Codex carries on.</string>

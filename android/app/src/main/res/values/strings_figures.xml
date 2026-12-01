@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Figures and durations in words, used by the chat, the status bar and the Statistics entry. -->
 <resources>
-    <string name="stats_title">Statistics</string>
+    <string name="stats_title">Usage over time</string>
     <string name="scheduled_title">Scheduled</string>
     <string name="stats_k">%1$sk</string>
     <string name="stats_mn">%1$sM</string>

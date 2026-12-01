@@ -8,9 +8,9 @@
         <item quantity="other">%d waiting on other servers</item>
     </plurals>
     <string name="a11y_filter_clear">Show every session</string>
-    <string name="a11y_filter_showing">Showing %1$s</string>
+    <string name="a11y_filter_showing">Filtered to %1$s</string>
 
-    <string name="provider_card_bad_key">%1$s key refused</string>
+    <string name="provider_card_bad_key">Bad key for %1$s</string>
     <string name="provider_card_bad_key_body">Its sessions wait here until a fresh key is pasted in.</string>
     <string name="provider_card_no_credit">%1$s is out of credit</string>
     <string name="provider_card_budget">%1$s hit your budget</string>
@@ -20,8 +20,8 @@
     <string name="provider_card_down">%1$s stopped responding</string>
     <string name="provider_card_other">%1$s isn\'t working</string>
     <plurals name="provider_card_paused">
-        <item quantity="one">%d session paused</item>
-        <item quantity="other">%d sessions paused</item>
+        <item quantity="one">%d paused session</item>
+        <item quantity="other">%d paused sessions</item>
     </plurals>
-    <string name="provider_fix">Fix</string>
+    <string name="provider_fix">Sort it out</string>
 </resources>

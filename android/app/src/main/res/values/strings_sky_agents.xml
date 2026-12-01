@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home's usage cards with two agents (data/AgentLead.kt).
-     A Mac with Claude Code alone shows none of these. -->
+<!-- Words for Codex beside Claude Code on Home's usage cards (data/AgentLead.kt).
+     They only appear on a server where Codex is set up too. -->
 <resources>
     <string name="notif_codex_signed_out">Codex isn’t signed in on %1$s</string>
     <string name="notif_codex_limited">Codex is paused: usage limit reached</string>
