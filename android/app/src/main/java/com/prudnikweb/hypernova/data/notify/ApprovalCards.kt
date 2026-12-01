@@ -59,7 +59,7 @@ object ApprovalCards {
         return Card(
             id = Ids.approval(a.ref),
             lane = Lane.Approvals,
-            hue = Hue.Ask,
+            hue = Tint.Ask,
             title = title,
             text = if (failed) failure else short,
             big = big,
@@ -67,7 +67,7 @@ object ApprovalCards {
             tap = open,
             tapCode = Ids.code(Purpose.Tap, subject),
             acts = acts,
-            locked = Locked(Lane.Approvals, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_see)),
+            locked = Locked(Lane.Approvals, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_see)),
             sort = Sort.Message,
             urgency = Urgency.High,
             alertOnce = failed,

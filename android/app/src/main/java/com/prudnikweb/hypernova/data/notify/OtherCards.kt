@@ -17,14 +17,14 @@ object AnswerCards {
             Card(
                 id = if (approval != null) Ids.approval(approval) else Ids.notice(server, session),
                 lane = lane,
-                hue = Hue.Ask,
+                hue = Tint.Ask,
                 title = title,
                 text = words,
                 big = words,
                 sub = ButtonActs.sub(label),
                 tap = ButtonActs.opening(session, server),
                 tapCode = Ids.code(Purpose.Tap, subject),
-                locked = Locked(lane, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_answer)),
+                locked = Locked(lane, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_answer)),
                 sort = Sort.Status,
                 urgency = if (approval != null) Urgency.High else Urgency.Default,
                 alertOnce = true,
@@ -40,7 +40,7 @@ object AnswerCards {
             Card(
                 id = Ids.notice(server, session),
                 lane = Lane.Sessions,
-                hue = Hue.Stop,
+                hue = Tint.Stop,
                 title = Say.Text(title),
                 text = Say.Text(why),
                 big = Say.Text(why),
@@ -60,7 +60,7 @@ object ConnectionCard {
     fun of(title: String, text: String): Card = Card(
         id = Ids.CONNECTION,
         lane = Lane.Connection,
-        hue = Hue.Live,
+        hue = Tint.Live,
         title = Say.Text(title),
         text = Say.Text(text),
         tap = Opening(Door.App, null, null),
@@ -85,7 +85,7 @@ object NoteCards {
             Card(
                 id = Ids.note(server, key),
                 lane = Lane.Notes,
-                hue = Hue.Live,
+                hue = Tint.Live,
                 title = Say.Text(title),
                 text = Say.Text(text),
                 big = Say.Text(text),

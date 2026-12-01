@@ -57,7 +57,7 @@ object NoticeCards {
         if (summary != null && menu != null && session != null) {
             acts = dialogActs(menu, session, server, subject, open)
             big = Say.Lines(listOfNotNull(failure.takeIf { failed }, short))
-            locked = Locked(Lane.Sessions, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_see))
+            locked = Locked(Lane.Sessions, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_see))
         } else if (menu != null && session != null) {
             val buttons = NotifyButtons.forMenu(menu, Wire.MAX_CHARS, Wire.MAX_LINES)
             acts = ButtonActs.of(buttons, session, null, server, subject, open)
@@ -68,7 +68,7 @@ object NoticeCards {
                     ButtonActs.listed(buttons),
                 ),
             )
-            locked = Locked(Lane.Sessions, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_answer))
+            locked = Locked(Lane.Sessions, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_answer))
         } else if (session != null && (n.category == Alert.Sort.Done || n.category == Alert.Sort.Pending)) {
             val reply = ButtonActs.reply(session, server, subject, codex)
             acts = if (n.category == Alert.Sort.Pending) {
@@ -82,7 +82,7 @@ object NoticeCards {
         return Card(
             id = Ids.notice(server, n),
             lane = Lane.Sessions,
-            hue = if (n.category == Alert.Sort.Broke || n.category == Alert.Sort.ServerUpdateFailed) Hue.Stop else Hue.Live,
+            hue = if (n.category == Alert.Sort.Broke || n.category == Alert.Sort.ServerUpdateFailed) Tint.Stop else Tint.Live,
             title = title,
             text = text,
             big = big,

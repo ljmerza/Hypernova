@@ -6,7 +6,7 @@ import com.prudnikweb.hypernova.data.Alert
 data class Card(
     val id: Int,
     val lane: Lane,
-    val hue: Hue,
+    val hue: Tint,
     val title: Say,
     val text: Say,
     /** The expanded text; null: none. */
@@ -31,7 +31,7 @@ data class Card(
 )
 
 /** The lock screen's version: who asks, not what. */
-data class Locked(val lane: Lane, val hue: Hue, val title: Say, val text: Say)
+data class Locked(val lane: Lane, val hue: Tint, val title: Say, val text: Say)
 
 /**
  * Opening the app through its command entrance (single top) at [door], with its session extra [session] and its

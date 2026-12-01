@@ -44,7 +44,7 @@ class ShadeNotesTest {
         val c = (NoteCards.move(Gate(true) { true }, "b7", "k1", "Build done", "All green") as Move.Show).card
         assertEquals(Ids.note("b7", "k1"), c.id)
         assertEquals(Lane.Notes, c.lane)
-        assertEquals(Hue.Live, c.hue)
+        assertEquals(Tint.Live, c.hue)
         assertEquals("Build done", c.title.read())
         assertEquals("All green", c.text.read())
         assertEquals("All green", c.big.read())

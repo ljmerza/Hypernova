@@ -6,26 +6,17 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.fx.SceneClock
 import androidx.lifecycle.AndroidViewModel
 import android.app.Application
-import com.prudnikweb.hypernova.ui.fx.LimitFeel
+import com.prudnikweb.hypernova.ui.fx.SceneClock
+import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
-import com.prudnikweb.hypernova.ui.settings.SettingsLink
+import com.prudnikweb.hypernova.ui.fx.LimitFeel
 
-private const val NOTICE_SHORT_MS = 6_000L
-private const val NOTICE_LONG_MS = 9_000L
-private const val TOAST_MS = 3_600L
-
-// The pairing refusal's error object: how long the server asks the person to wait, in whole seconds.
-private const val WAIT_SECONDS_KEY = "waitSeconds"
-
-/** The root state of the app's screens, above the process-wide [Kernel]. All calls on the main thread. */
+/** What the screens share, on top of the process-wide Kernel. */
 class StationViewModel(application: Application) : AndroidViewModel(application) {
     init {
         AndroidCore.init(application)
@@ -35,17 +26,20 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
     val scene: SceneClock = SceneClock()
     val navigator: Navigator = Navigator()
 
-    private val sink: (String) -> Unit = { showFlash(it) }
+    private val putAway = PutAway()
+    private var nextFlashRef = 0L
 
-    init {
-        Kernel.flashSink = sink
-    }
+    // A pairing's number; bumping it orphans whatever pairing was running.
+    private var pairingTurn = 0L
+    private var pairing: Job? = null
+
+    private val sink: (String) -> Unit = { showFlash(it) }
 
     override fun onCleared() {
         if (Kernel.flashSink === sink) Kernel.flashSink = null
     }
 
-    // ---- Read from Kernel each time ----
+    // ---- Straight from Kernel
 
     val enrolment: Enrolment? get() = Kernel.enrolment
     val running: NetStation? get() = Kernel.running
@@ -56,18 +50,28 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
     val agentUpdateWaiting: Boolean get() = Kernel.everyHub.any { it.second.agentUpdateWaiting }
     fun hubOf(server: String): Station? = Kernel.hub(server)
 
-    // ---- The computer on screen ----
+    val behind: Boolean get() = Kernel.behind
+    fun holdReach(on: Boolean) = Kernel.holdReach(on)
+    fun markInView(v: Boolean) = Kernel.markInView(v)
+    val jobs: CoroutineScope get() = Kernel.jobs
+    var alertsAsked: Boolean
+        get() = Kernel.pairings.askedForAlerts
+        set(value) { Kernel.pairings.askedForAlerts = value }
+
+    fun visit(server: String) = Kernel.visit(server)
+    fun backToPicked() = Kernel.backToPicked()
+
+    // ---- Which computer is on screen
 
     fun switchServer(id: String) {
-        if (id == Kernel.activeId && !Kernel.all) return
+        if (Kernel.activeId == id && !Kernel.all) return
         Kernel.switchTo(id)
         navigator.home()
         alert = null
     }
 
     fun nextServer() {
-        val next = Servers.nextAfter(Kernel.servers, Kernel.activeId, Kernel.all) ?: return
-        switchServer(next)
+        Servers.nextAfter(Kernel.servers, Kernel.activeId, Kernel.all)?.let { switchServer(it) }
     }
 
     fun showAll() {
@@ -76,10 +80,6 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
         navigator.home()
         alert = null
     }
-
-    fun visit(server: String) = Kernel.visit(server)
-
-    fun backToPicked() = Kernel.backToPicked()
 
     fun openServerSettings(server: String?) {
         navigator.home()
@@ -93,21 +93,18 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
         addingServer = on
     }
 
-    // ---- Pairing ----
+    // ---- Pairing
 
     var enrolSteps: EnrolSteps? by mutableStateOf(null)
         private set
     var offeredLink: EnrolUrl? by mutableStateOf(null)
         private set
 
-    private var pairJob: Job? = null
-
     fun offerLink(text: String?) {
         val link = EnrolUrls.read(text)
-        if (link != null) {
-            offeredLink = link
-        } else if (enrolSteps == null && offeredLink == null) {
-            enrolSteps = unreadable()
+        when {
+            link != null -> offeredLink = link
+            enrolSteps == null && offeredLink == null -> enrolSteps = UNREADABLE
         }
     }
 
@@ -125,7 +122,7 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
     fun takeLink(text: String?) {
         val link = EnrolUrls.read(text)
         if (link == null) {
-            enrolSteps = unreadable()
+            enrolSteps = UNREADABLE
             return
         }
         addingServer = false
@@ -133,63 +130,69 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun enrol(link: EnrolUrl) {
-        pairJob?.cancel()
-        pairJob = null
+        stopPairing()
         enrolSteps = EnrolSteps.Busy(link)
-        pairJob = viewModelScope.launch {
-            val p = try {
+        val turn = pairingTurn
+        pairing = viewModelScope.launch {
+            val result = try {
                 Enroller.enrol(Kernel.platform, link)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // Cancelled meanwhile (a pairer that finished anyway): this pairing is no longer the one shown.
-                currentCoroutineContext().ensureActive()
-                enrolSteps = failed(link, e)
+                if (turn == pairingTurn) enrolSteps = failed(link, e)
                 return@launch
             }
-            currentCoroutineContext().ensureActive()
-            Kernel.enrolled(p)
+            if (turn != pairingTurn) return@launch
+            Kernel.enrolled(result)
             navigator.home()
-            enrolSteps = EnrolSteps.Finished(p.computerName)
+            enrolSteps = EnrolSteps.Finished(result.computerName)
         }
     }
 
     fun closeEnrolSteps() {
-        pairJob?.cancel()
-        pairJob = null
+        stopPairing()
         enrolSteps = null
     }
 
-    private fun unreadable(): EnrolSteps = EnrolSteps.Broke(null, null, null)
-
-    private fun failed(link: EnrolUrl, e: Throwable): EnrolSteps {
-        val c = Http.problemOf(e)
-        val problem = if (c.issue != Issue.CodeSpent && !Kernel.platform.network.hasNetwork()) Issue.Offline else c.issue
-        return EnrolSteps.Broke(link, problem, c.sentence, c.causeWord, c.trouble?.optInt(WAIT_SECONDS_KEY) ?: 0)
+    private fun stopPairing() {
+        pairingTurn++
+        pairing?.cancel()
+        pairing = null
     }
 
-    // ---- Forgetting ----
+    private fun failed(link: EnrolUrl, error: Throwable): EnrolSteps.Broke {
+        val c = Http.problemOf(error)
+        val issue = when {
+            c.issue == Issue.CodeSpent -> c.issue
+            !Kernel.platform.network.hasNetwork() -> Issue.Offline
+            else -> c.issue
+        }
+        val wait = c.trouble?.optInt("waitSeconds") ?: 0
+        return EnrolSteps.Broke(link, issue, c.sentence, c.causeWord, wait)
+    }
+
+    // ---- Forgetting
 
     fun dropServer(server: String? = null, onDone: (reachedMac: Boolean) -> Unit = {}) {
         val id: String?
-        val target: NetStation?
+        val hub: NetStation?
         if (server == null) {
             id = Kernel.activeId
-            target = Kernel.running
+            hub = Kernel.running
         } else {
             if (Kernel.servers.none { it.id == server }) return
             id = server
-            target = Kernel.everyHub.firstOrNull { it.first.id == server }?.second
+            hub = Kernel.everyHub.firstOrNull { it.first.id == server }?.second
         }
         viewModelScope.launch {
-            val reached = if (target == null) true else try {
-                target.forget().isSuccess
+            val reached = hub == null || try {
+                hub.forget().isSuccess
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 false
             }
-            if (id != null) Kernel.forget(id)
+            id?.let { Kernel.forget(it) }
             navigator.home()
             onDone(reached)
         }
@@ -205,20 +208,15 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
         if (Kernel.servers.isNotEmpty()) addingServer = true
     }
 
-    // ---- Banners ----
+    // ---- Banners
 
     var alert: Alert? by mutableStateOf(null)
         private set
 
-    private val putAway = PutAway()
-
     fun showAlert(n: Alert): Boolean {
         if (putAway.quiet(n, SystemClock.elapsedRealtime())) return false
         alert = n
-        val lasts = when (n.category) {
-            Alert.Sort.Done, Alert.Sort.Upgrade -> NOTICE_SHORT_MS
-            else -> NOTICE_LONG_MS
-        }
+        val lasts = if (n.category == Alert.Sort.Done || n.category == Alert.Sort.Upgrade) SHORT_BANNER_MS else BANNER_MS
         viewModelScope.launch {
             delay(lasts)
             if (alert == n) alert = null
@@ -231,24 +229,22 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun putAwayNotice() {
-        val n = alert ?: return
-        putAway.put(n, SystemClock.elapsedRealtime())
+        val shown = alert ?: return
+        putAway.put(shown, SystemClock.elapsedRealtime())
         alert = null
     }
 
-    // ---- Toasts ----
+    // ---- Flashes
 
     var flash: Flash? by mutableStateOf(null)
         private set
 
-    private var nextToastId = 0L
-
     fun showFlash(text: String) {
-        val t = Flash(nextToastId++, text)
-        flash = t
+        val f = Flash(nextFlashRef++, text)
+        flash = f
         viewModelScope.launch {
-            delay(TOAST_MS)
-            if (flash?.ref == t.ref) flash = null
+            delay(FLASH_MS)
+            if (flash?.ref == f.ref) flash = null
         }
     }
 
@@ -256,21 +252,21 @@ class StationViewModel(application: Application) : AndroidViewModel(application)
         flash = null
     }
 
-    // ---- Plain state for the screens ----
+    // ---- Left to the screens
 
     var areYouSure: AreYouSure? by mutableStateOf(null)
     var openNext: String? by mutableStateOf(null)
     var pendingServer: String? by mutableStateOf(null)
 
-    // ---- The rest ----
+    // Last, so every state the sink touches already exists.
+    init {
+        Kernel.flashSink = sink
+    }
 
-    val behind: Boolean get() = Kernel.behind
-    fun holdReach(on: Boolean) = Kernel.holdReach(on)
-    fun markInView(v: Boolean) = Kernel.markInView(v)
-    val jobs: CoroutineScope get() = Kernel.jobs
-    var alertsAsked: Boolean
-        get() = Kernel.pairings.askedForAlerts
-        set(value) {
-            Kernel.pairings.askedForAlerts = value
-        }
+    private companion object {
+        val UNREADABLE = EnrolSteps.Broke(null, null, null)
+        const val SHORT_BANNER_MS = 6_000L
+        const val BANNER_MS = 9_000L
+        const val FLASH_MS = 3_600L
+    }
 }

@@ -1,56 +1,60 @@
 package com.prudnikweb.hypernova.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.BlurredBottomOverScreens
-import com.prudnikweb.hypernova.ui.components.LocalFrost
 import com.prudnikweb.hypernova.ui.console.ConsoleTabs
 import com.prudnikweb.hypernova.ui.theme.Easing
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import androidx.compose.ui.res.stringResource
 
-/**
- * The tabs with their words, where they stand at the bottom of the screen: Home's and Settings' pages' the same. The
- * Console look's (owner, 2026-11-10; ConsoleTabs): three equal boxes 48dp tall, 8dp apart, on the side margin, the chosen
- * one in reversed type. With [settingsDot], the tabs' own mark after Settings' word: an agent has a newer version.
- */
+private fun Pane.label(): Int = when (this) {
+    Pane.Chats -> R.string.sessions
+    Pane.Past -> R.string.history
+    Pane.Options -> R.string.settings
+}
+
 @Composable
 internal fun BottomTabs(selected: Pane, settingsDot: Boolean = false, onSelect: (Pane) -> Unit) {
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val labels = Pane.entries.map { t ->
-        when (t) {
-            Pane.Chats -> stringResource(R.string.sessions)
-            Pane.Past -> stringResource(R.string.history)
-            Pane.Options -> stringResource(R.string.settings)
-        }
-    }
-    val dot = stringResource(R.string.tab_update_dot)
+    val panes = Pane.entries
+    val labels = panes.map { stringResource(it.label()) }
+    val marks = if (settingsDot) mapOf(Pane.Options.ordinal to stringResource(R.string.tab_update_dot)) else emptyMap()
     ConsoleTabs(
-        labels, selected.ordinal, { i -> onSelect(Pane.entries[i]) }, atlasConsoleLook(),
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = bottom + 8.dp),
-        marks = if (settingsDot) mapOf(Pane.Options.ordinal to dot) else emptyMap(),
+        labels = labels,
+        selected = selected.ordinal,
+        onSelect = { i -> panes.getOrNull(i)?.let(onSelect) },
+        look = atlasConsoleLook(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .padding(bottom = 8.dp),
+        marks = marks,
     )
 }
 
-/**
- * The tabs over Settings' pages (owner, 2026-11-03), Settings selected. It stands outside the screens'
- * change, so it stays still between pages; arriving from Home it covers Home's own, in the same place,
- * and going back to Home it fades over the one coming in.
- */
 @Composable
 internal fun SettingsPageBar(visible: Boolean, onSelect: (Pane) -> Unit, modifier: Modifier = Modifier, settingsDot: Boolean = false) {
-    AnimatedVisibility(visible, modifier, enter = EnterTransition.None, exit = fadeOut(tween(Easing.UNVEIL, easing = Easing.Swift))) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = EnterTransition.None,
+        exit = fadeOut(tween(durationMillis = Easing.UNVEIL, easing = Easing.Swift)),
+    ) {
         BlurredBottomOverScreens(LocalFrost.current, Modifier.fillMaxWidth(), fade = 14.dp) {
             BottomTabs(Pane.Options, settingsDot, onSelect)
         }

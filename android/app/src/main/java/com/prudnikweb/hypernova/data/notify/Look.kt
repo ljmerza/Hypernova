@@ -4,7 +4,7 @@ import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 
 /** The small icon's colour, by role. */
-enum class Hue(val argb: Int) {
+enum class Tint(val argb: Int) {
     /** Something needs the owner (and every lock-screen version). */
     Ask(0xFFFFA63C.toInt()),
     /** News, the connection. */

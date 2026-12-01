@@ -1,205 +1,294 @@
 package com.prudnikweb.hypernova.ui.home
 
-import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.LocalMovement
-import com.prudnikweb.hypernova.ui.theme.Lettering
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.data.Chat
+import android.view.HapticFeedbackConstants
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import androidx.compose.ui.platform.LocalView
+import com.prudnikweb.hypernova.data.MenuOffer
+import com.prudnikweb.hypernova.R
+import androidx.compose.ui.res.stringResource
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sign
 
-/**
- * What a swipe on a Home card does. Each way is the owner's pick in Settings → Card swipes
- * ([SwipeChoice], CardSwipePref.kt); a pick that
- * doesn't fit the card leaves that way without a swipe. Stop, Delete, Rename and Restart only where
- * the long-press menu offers them ([MenuOffer]), so a swipe never does what the menu wouldn't.
- */
-internal enum class CardSwipe { Open, Stop, Delete, Rename, Restart, MarkRead;
+internal enum class CardSwipe {
+    Open, Stop, Delete, Rename, Restart, MarkRead;
+
     companion object {
-        /**
-         * [SwipeChoice.Smart], the swipe as first decided (docs/IDEAS.md, HM2): a Needs input card
-         * opens; a Completed `claude agents` job stops while its process still runs, else it goes from the
-         * list, and any other Completed card does, Codex's too (asked first, as the menu's Remove from
-         * list); a Ready for review card swipes as a Completed one; a Working card has none.
-         */
-        fun of(group: HomeGroup, s: Chat): CardSwipe? = when (group) {
-            HomeGroup.NeedsInput -> Open
-            HomeGroup.Working -> null
-            HomeGroup.ReadyForReview, HomeGroup.Completed -> {
-                val offer = MenuOffer.of(s)
-                when {
-                    offer.stop -> Stop
-                    offer.delete -> Delete
-                    else -> null
-                }
-            }
-        }
+        fun of(group: HomeGroup, s: Chat): CardSwipe? = smartSwipe(group, s) { MenuOffer.of(it) }
 
-        /**
-         * One way's swipe for [s] in [group] with [choice] picked for it, or none. [unread]: the card
-         * shows the unread mark (data/Unread.kt), the only time Mark read fits.
-         */
-        fun of(choice: SwipeChoice, group: HomeGroup, s: Chat, unread: Boolean): CardSwipe? {
-            val offer by lazy { MenuOffer.of(s) }
-            return when (choice) {
-                SwipeChoice.Smart -> of(group, s)
-                SwipeChoice.Open -> Open
-                SwipeChoice.Stop -> Stop.takeIf { offer.stop }
-                SwipeChoice.Delete -> Delete.takeIf { offer.delete }
-                SwipeChoice.Rename -> Rename.takeIf { offer.rename }
-                SwipeChoice.Restart -> Restart.takeIf { offer.restart }
-                SwipeChoice.MarkRead -> MarkRead.takeIf { unread }
-                SwipeChoice.Nothing -> null
-            }
+        fun of(choice: SwipeChoice, group: HomeGroup, s: Chat, unread: Boolean): CardSwipe? =
+            chosenSwipe(choice, group, s, unread) { MenuOffer.of(it) }
+    }
+}
+
+// The rules behind CardSwipe.of, with the menu passed in so tests can count how often it is asked.
+
+internal fun smartSwipe(group: HomeGroup, s: Chat, menu: (Chat) -> MenuOffer): CardSwipe? = when (group) {
+    HomeGroup.NeedsInput -> CardSwipe.Open
+    HomeGroup.Working -> null
+    HomeGroup.ReadyForReview, HomeGroup.Completed -> {
+        val m = menu(s)
+        when {
+            m.stop -> CardSwipe.Stop
+            m.delete -> CardSwipe.Delete
+            else -> null
         }
     }
 }
 
-/** The word drawn under the card as it slides. */
-private fun word(a: CardSwipe): Int = when (a) {
-    CardSwipe.Open -> R.string.swipe_open
-    CardSwipe.Stop -> R.string.session_stop
-    CardSwipe.Delete -> R.string.session_remove_short
-    CardSwipe.Rename -> R.string.session_rename
-    CardSwipe.Restart -> R.string.session_restart
-    CardSwipe.MarkRead -> R.string.swipe_mark_read
+internal fun chosenSwipe(
+    choice: SwipeChoice,
+    group: HomeGroup,
+    s: Chat,
+    unread: Boolean,
+    menu: (Chat) -> MenuOffer,
+): CardSwipe? = when (choice) {
+    SwipeChoice.Smart -> smartSwipe(group, s, menu)
+    SwipeChoice.Open -> CardSwipe.Open
+    SwipeChoice.Stop -> CardSwipe.Stop.takeIf { menu(s).stop }
+    SwipeChoice.Delete -> CardSwipe.Delete.takeIf { menu(s).delete }
+    SwipeChoice.Rename -> CardSwipe.Rename.takeIf { menu(s).rename }
+    SwipeChoice.Restart -> CardSwipe.Restart.takeIf { menu(s).restart }
+    SwipeChoice.MarkRead -> CardSwipe.MarkRead.takeIf { unread }
+    SwipeChoice.Nothing -> null
 }
 
-/** What TalkBack's action on the card says. */
-private fun said(a: CardSwipe): Int = if (a == CardSwipe.Open) R.string.open_session else word(a)
+private val CardSwipe.word: Int
+    get() = when (this) {
+        CardSwipe.Open -> R.string.swipe_open
+        CardSwipe.Stop -> R.string.session_stop
+        CardSwipe.Delete -> R.string.session_remove_short
+        CardSwipe.Rename -> R.string.session_rename
+        CardSwipe.Restart -> R.string.session_restart
+        CardSwipe.MarkRead -> R.string.swipe_mark_read
+    }
 
-private fun tone(a: CardSwipe): Color = when (a) {
-    CardSwipe.Open, CardSwipe.MarkRead -> Hue.highlight
-    CardSwipe.Stop, CardSwipe.Restart -> Hue.caution
-    CardSwipe.Delete -> Hue.alarm
-    CardSwipe.Rename -> Hue.text
+private val CardSwipe.spoken: Int
+    get() = if (this == CardSwipe.Open) R.string.open_session else word
+
+private val CardSwipe.hue: Color
+    get() = when (this) {
+        CardSwipe.Open, CardSwipe.MarkRead -> Hue.highlight
+        CardSwipe.Stop, CardSwipe.Restart -> Hue.caution
+        CardSwipe.Delete -> Hue.alarm
+        CardSwipe.Rename -> Hue.text
+    }
+
+// ─── The gesture's numbers ──────────────────────────────────────────────────
+
+/** How far, as a share of the card's width, the card must slide for letting go to act. */
+internal const val SWIPE_THRESHOLD = 0.36f
+
+/** Toward a way with no action the card follows this share of the finger, up to [GIVE_CAP]. */
+private const val GIVE_FRACTION = 0.12f
+private val GIVE_CAP = 24.dp
+
+/** A flick acts when the finger leaves this fast (per second) after the card has slid at least [FLING_MIN_SLIDE]. */
+private val FLING_SPEED = 900.dp
+private val FLING_MIN_SLIDE = 16.dp
+
+/** The uncovered strip's wash, the card's corners, and the word's inset from the uncovered edge. */
+private const val WASH = 1f / 7f
+private val CARD_CORNER = 16.dp
+private val WORD_INSET = 22.dp
+
+/** The word starts to show at this share of the threshold and is whole at the threshold. */
+private const val WORD_FADE_FROM = 0.3f
+
+/** Where the card sits for a finger that has travelled [raw] px (negative: left). */
+internal fun slideFor(raw: Float, width: Float, leftOn: Boolean, rightOn: Boolean, giveCap: Float): Float {
+    val toward = if (raw < 0f) leftOn else rightOn
+    val far = abs(raw)
+    val slid = if (toward) min(far, width) else min(far * GIVE_FRACTION, giveCap)
+    return slid * sign(raw)
 }
 
-/** How far a card slides before letting go does its swipe: the attention cards' share of its width. */
-private const val SWIPE_AT = 0.38f
+/** The finger travel that puts the card at [slide]: used to pick up a card that is still springing back. */
+private fun rawFor(slide: Float, leftOn: Boolean, rightOn: Boolean): Float {
+    val toward = if (slide < 0f) leftOn else rightOn
+    return if (toward) slide else slide / GIVE_FRACTION
+}
 
-/**
- * A reveal swipe for a Home card, as the modifier for the card itself: dragged toward a way with a
- * swipe ([left], [right]), the card slides off its action, drawn under it at the end it uncovers (its
- * word in tracked caps in its colour, on a faint wash of it); past [SWIPE_AT] of its width a haptic
- * tick says letting go will do it, and the card springs back either way. A way without one only
- * gives a little, so it reads as the wrong way. The drag takes over only past the touch slop
- * sideways, so the list still scrolls, a tap still opens, a long-press still opens the menu and the
- * card's own buttons keep their taps. TalkBack has each swipe as an action on the card. Neither way:
- * nothing.
- */
+private class Slide {
+    var offset by mutableFloatStateOf(0f)
+    var settling: Job? = null
+}
+
 @Composable
 internal fun cardSwipe(left: CardSwipe?, right: CardSwipe?, onSwipe: (CardSwipe) -> Unit): Modifier {
     if (left == null && right == null) return Modifier
-    val view = LocalView.current
+
+    val latestSwipe by rememberUpdatedState(onSwipe)
+    val latestLeft by rememberUpdatedState(left)
+    val latestRight by rememberUpdatedState(right)
+    val subdued by rememberUpdatedState(LocalMovement.current.subdued)
+    val view by rememberUpdatedState(LocalView.current)
     val scope = rememberCoroutineScope()
-    val reduced = LocalMovement.current.subdued
-    val offset = remember { Animatable(0f) }
-    val latest by rememberUpdatedState(onSwipe)
-    val leftLabel = left?.let { stringResource(word(it)) }
-    val rightLabel = right?.let { stringResource(word(it)) }
-    val leftSaid = left?.let { stringResource(said(it)) }
-    val rightSaid = right?.let { stringResource(said(it)) }
-    val measurer = rememberTextMeasurer(cacheSize = 4)
-    // Type.label is a key: the Font setting can change its face.
-    val label = Lettering.caption
-    val leftWord = remember(leftLabel, measurer, label) { leftLabel?.let { measurer.measure(it.uppercase(), label) } }
-    val rightWord = remember(rightLabel, measurer, label) { rightLabel?.let { measurer.measure(it.uppercase(), label) } }
+    val slide = remember { Slide() }
+
+    val leftWord = measuredWord(left)
+    val rightWord = measuredWord(right)
+
+    val leftLabel = left?.let { stringResource(it.spoken) }
+    val rightLabel = right?.let { stringResource(it.spoken) }
     val actions = buildList {
-        if (left != null && leftSaid != null) add(CustomAccessibilityAction(leftSaid) { latest(left); true })
-        if (right != null && rightSaid != null && right != left) add(CustomAccessibilityAction(rightSaid) { latest(right); true })
+        if (left != null && leftLabel != null) add(CustomAccessibilityAction(leftLabel) { latestSwipe(left); true })
+        if (right != null && rightLabel != null && right != left) {
+            add(CustomAccessibilityAction(rightLabel) { latestSwipe(right); true })
+        }
     }
+
     return Modifier
         .semantics { customActions = actions }
-        .pointerInput(left, right) {
+        .pointerInput(slide) {
             val tracker = VelocityTracker()
-            var crossed = false
-            fun back() = scope.launch { if (reduced) offset.snapTo(0f) else offset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 500f)) }
-            // The swipe a card slid to [x] does once let go: past the threshold toward a way that has one.
-            fun past(x: Float): CardSwipe? = when {
-                x < 0f && -x > size.width * SWIPE_AT -> left
-                x > 0f && x > size.width * SWIPE_AT -> right
-                else -> null
-            }
-            detectHorizontalDragGestures(
-                onDragStart = { tracker.resetTracking(); crossed = false },
-                onDragEnd = {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var overSlop = 0f
+                val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                    change.consume()
+                    overSlop = over
+                } ?: return@awaitEachGesture
+
+                slide.settling?.cancel()
+                val width = size.width.toFloat()
+                val giveCap = GIVE_CAP.toPx()
+                fun actionAt(o: Float): CardSwipe? = when {
+                    o < 0f -> latestLeft
+                    o > 0f -> latestRight
+                    else -> null
+                }
+                fun pastAt(o: Float) = width > 0f && abs(o) >= width * SWIPE_THRESHOLD && actionAt(o) != null
+
+                var raw = rawFor(slide.offset, latestLeft != null, latestRight != null)
+                var past = pastAt(slide.offset)
+                fun move(dx: Float) {
+                    raw += dx
+                    val o = slideFor(raw, width, latestLeft != null, latestRight != null, giveCap)
+                    slide.offset = o
+                    val now = pastAt(o)
+                    if (now != past) {
+                        past = now
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                }
+
+                tracker.resetTracking()
+                tracker.addPosition(start.uptimeMillis, start.position)
+                move(overSlop)
+                val lifted = try {
+                    horizontalDrag(start.id) { change ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        move(change.positionChange().x)
+                        change.consume()
+                    }
+                } catch (e: CancellationException) {
+                    slide.offset = 0f
+                    throw e
+                }
+
+                if (lifted) {
+                    currentEvent.changes.firstOrNull { it.changedToUp() }?.let {
+                        tracker.addPosition(it.uptimeMillis, it.position)
+                    }
+                    val o = slide.offset
                     val v = tracker.calculateVelocity().x
-                    val x = offset.value
-                    val nudge = 24.dp.toPx()
-                    val flung = when {
-                        v < -1400f && -x > nudge -> left
-                        v > 1400f && x > nudge -> right
-                        else -> null
+                    val flung = abs(o) >= FLING_MIN_SLIDE.toPx() && abs(v) >= FLING_SPEED.toPx() && sign(v) == sign(o)
+                    val chosen = actionAt(o).takeIf { past || flung }
+                    if (chosen != null) {
+                        if (!past) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        latestSwipe(chosen)
                     }
-                    val act = past(x) ?: flung
-                    if (act != null) {
-                        if (!crossed) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        latest(act)
-                    }
-                    back()
-                },
-                onDragCancel = { back() },
-            ) { change, dx ->
-                change.consume()
-                tracker.addPosition(change.uptimeMillis, change.position)
-                val next = offset.value + dx
-                val w = size.width.toFloat()
-                val give = 16.dp.toPx()
-                val shown = if (next <= 0f) {
-                    if (left != null) next.coerceAtLeast(-w) else (next * 0.3f).coerceAtLeast(-give)
-                } else {
-                    if (right != null) next.coerceAtMost(w) else (next * 0.3f).coerceAtMost(give)
                 }
-                val over = past(shown) != null
-                if (over != crossed) {
-                    crossed = over
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
-                scope.launch { offset.snapTo(shown) }
+                settle(slide, scope, subdued)
             }
         }
-        // Under the card, where it was: the wash over what it uncovers, and the word at that end.
-        // Read while drawing only, so a drag redraws, never recomposes.
         .drawBehind {
-            val x = offset.value
-            if (x == 0f) return@drawBehind
-            val toLeft = x < 0f
-            val act = (if (toLeft) left else right) ?: return@drawBehind
-            val word = (if (toLeft) leftWord else rightWord) ?: return@drawBehind
-            val tone = tone(act)
-            val shown = abs(x).coerceAtMost(size.width)
-            val from = if (toLeft) size.width - shown else 0f
-            drawRoundRect(tone.copy(alpha = 0.14f), Offset(from, 0f), Size(shown, size.height), CornerRadius(16.dp.toPx()))
-            val k = (shown / (size.width * SWIPE_AT)).coerceIn(0f, 1f)
-            val at = if (toLeft) size.width - 22.dp.toPx() - word.size.width else 22.dp.toPx()
-            drawText(word, color = tone, alpha = k, topLeft = Offset(at, (size.height - word.size.height) / 2f))
+            val o = slide.offset
+            if (o == 0f) return@drawBehind
+            val action = (if (o < 0f) left else right) ?: return@drawBehind
+            drawUncovered(o, action.hue, if (o < 0f) leftWord else rightWord)
         }
-        .graphicsLayer { translationX = offset.value }
+        .graphicsLayer { translationX = slide.offset }
+}
+
+private fun settle(slide: Slide, scope: CoroutineScope, subdued: Boolean) {
+    if (subdued || slide.offset == 0f) {
+        slide.offset = 0f
+        return
+    }
+    slide.settling = scope.launch {
+        animate(
+            initialValue = slide.offset,
+            targetValue = 0f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        ) { value, _ -> slide.offset = value }
+    }
+}
+
+/** The action's word, upper-cased and laid out once per word and text style. */
+@Composable
+private fun measuredWord(action: CardSwipe?): TextLayoutResult? {
+    if (action == null) return null
+    val word = stringResource(action.word).uppercase()
+    val style = Lettering.caption
+    val measurer = rememberTextMeasurer()
+    return remember(word, style, measurer) { measurer.measure(word, style) }
+}
+
+private fun DrawScope.drawUncovered(o: Float, hue: Color, word: TextLayoutResult?) {
+    val w = size.width
+    val span = min(abs(o), w)
+    val from = if (o < 0f) w - span else 0f
+    clipRect(left = from, right = from + span) {
+        drawRoundRect(hue.copy(alpha = hue.alpha * WASH), cornerRadius = CornerRadius(CARD_CORNER.toPx()))
+    }
+    if (word == null || w <= 0f) return
+    val reach = span / (w * SWIPE_THRESHOLD)
+    val alpha = ((reach - WORD_FADE_FROM) / (1f - WORD_FADE_FROM)).coerceIn(0f, 1f)
+    if (alpha <= 0f) return
+    val inset = WORD_INSET.toPx()
+    val x = if (o < 0f) w - inset - word.size.width else inset
+    val y = (size.height - word.size.height) / 2f
+    drawText(word, color = hue, topLeft = Offset(x, y), alpha = alpha)
 }
