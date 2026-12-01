@@ -184,22 +184,29 @@ private class PhoneShareHost(private val context: Context, private val screen: S
 
     override fun openSession(sessionId: String) {
         context.startActivity(
-            MainActivity.command(context)
-                .setAction(MainActivity.ACTION_OPEN_CHAT)
-                .putExtra(MainActivity.EXTRA_CHAT, sessionId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            MainActivity.command(context).apply {
+                action = MainActivity.ACTION_OPEN_CHAT
+                flags = startFlags
+                putExtra(MainActivity.EXTRA_CHAT, sessionId)
+            },
         )
     }
 
     override fun openApp() {
         context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .setAction(Intent.ACTION_MAIN)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                flags = startFlags
+            },
         )
     }
 
     override fun finish() {
         screen.finish()
+    }
+
+    private companion object {
+        /** How both intents start the app: in a task of its own, over whatever of it is already open. */
+        const val startFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
 }
