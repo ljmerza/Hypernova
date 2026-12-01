@@ -27,9 +27,9 @@ import java.nio.ByteBuffer
 val DraftDocument.thumbImage: ImageBitmap? get() = preview as? ImageBitmap
 
 object Chosen {
-    const val MAX_BYTES: Long = UploadRules.MAX_BYTES
+    const val BYTE_CAP: Long = UploadRules.MAX_BYTES
 
-    fun info(context: Context, uri: Uri): Pair<String, Long> {
+    fun nameAndSize(context: Context, uri: Uri): Pair<String, Long> {
         var display: String? = null
         var size: Long? = null
         try {
@@ -48,13 +48,13 @@ object Chosen {
         return PickedNames.name(display, uri.lastPathSegment, uri.authority) to PickedNames.size(size)
     }
 
-    fun mime(context: Context, uri: Uri): String? = try {
+    fun mediaType(context: Context, uri: Uri): String? = try {
         context.contentResolver.getType(uri)
     } catch (e: Exception) {
         null
     }
 
-    suspend fun read(context: Context, uri: Uri): Transfer = withContext(Dispatchers.IO) {
+    suspend fun load(context: Context, uri: Uri): Transfer = withContext(Dispatchers.IO) {
         UploadRules.prepare(
             PickedUri(context, uri),
             tooBig = { context.getString(R.string.attach_too_big) },
@@ -62,7 +62,7 @@ object Chosen {
         )
     }
 
-    suspend fun thumbnail(context: Context, uri: Uri, px: Int = 256): ImageBitmap? = withContext(Dispatchers.IO) {
+    suspend fun miniature(context: Context, uri: Uri, px: Int = 256): ImageBitmap? = withContext(Dispatchers.IO) {
         try {
             decodeUpright(ImageDecoder.createSource(context.contentResolver, uri), px).asImageBitmap()
         } catch (e: Exception) {
@@ -70,7 +70,7 @@ object Chosen {
         }
     }
 
-    fun thumbnail(bytes: ByteArray, px: Int = 320): ImageBitmap? = try {
+    fun miniature(bytes: ByteArray, px: Int = 320): ImageBitmap? = try {
         decodeUpright(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), px).asImageBitmap()
     } catch (e: Exception) {
         null
@@ -82,7 +82,7 @@ object Previews {
 
     fun get(path: String): ImageBitmap? = cache[path]
 
-    fun put(path: String, image: ImageBitmap) {
+    fun keep(path: String, image: ImageBitmap) {
         cache[path] = image
     }
 }
@@ -97,11 +97,11 @@ private fun decodeUpright(source: ImageDecoder.Source, maxSide: Int): Bitmap =
 
 private class PickedUri(context: Context, private val uri: Uri) : PickedFile {
     private val resolver: ContentResolver = context.contentResolver
-    private val info = Chosen.info(context, uri)
+    private val info = Chosen.nameAndSize(context, uri)
 
     override val name: String = info.first
     override val size: Long = info.second
-    override val type: String = UploadRules.type(Chosen.mime(context, uri))
+    override val type: String = UploadRules.type(Chosen.mediaType(context, uri))
 
     override fun bounds(): Pair<Int, Int>? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
