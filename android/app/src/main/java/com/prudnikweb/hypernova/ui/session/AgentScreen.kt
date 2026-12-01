@@ -3,368 +3,429 @@ package com.prudnikweb.hypernova.ui.session
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
-import com.prudnikweb.hypernova.ui.components.Liveliness
+import kotlin.time.ExperimentalTime
 import com.prudnikweb.hypernova.data.AgentStarting
-import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.ShrinkRow
-import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.ui.components.EmptyParts
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
-import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.ui.components.Imprint
 import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.lifecycle.Lifecycle
-import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.ui.theme.LocalMovement
-import com.prudnikweb.hypernova.ui.theme.Easing
-import com.prudnikweb.hypernova.ui.components.EmptyParts
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenFrame
-import com.prudnikweb.hypernova.ui.components.Ribbon
-import com.prudnikweb.hypernova.ui.components.Imprint
-import com.prudnikweb.hypernova.ui.theme.Lettering
-import com.prudnikweb.hypernova.data.WorkerRecord
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.PostRecord
-import com.prudnikweb.hypernova.data.workerState
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.ShrinkRow
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.WorkerRecord
+import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.ui.chat.clock
-import com.prudnikweb.hypernova.ui.components.shrinkVariants
 import com.prudnikweb.hypernova.ui.chat.kindName
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.components.screenPadding
+import com.prudnikweb.hypernova.ui.components.shrinkVariants
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.ui.chat.tokenTally
+import com.prudnikweb.hypernova.data.workerState
 
-// ─── The contract ───────────────────────────────────────────────────────────
+@Composable
+fun WorkerScreen(hub: Station, sessionId: String, agentId: String, onBack: () -> Unit) {
+    val leftFor = remember { LeftForMemo() }
+    LaunchedEffect(sessionId) { hub.viewed(sessionId) }
+
+    val chat = hub.chat(sessionId)
+    when {
+        // A fresh page for each pair: nothing of one agent's list or fetching carries over to the next.
+        chat != null -> key(sessionId, agentId) { AgentPage(hub, chat, sessionId, agentId, onBack) }
+        computerAway(hub) -> PendingForComputer(hub, onBack)
+        else -> {
+            val back by rememberUpdatedState(onBack)
+            LaunchedEffect(sessionId) {
+                if (leftFor.sessionId != sessionId) {
+                    leftFor.sessionId = sessionId
+                    back()
+                }
+            }
+        }
+    }
+}
 
 internal enum class AgentEmpty { Loading, Starting, Error, Nothing }
 
 internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): AgentEmpty = when {
-    starting && !loaded -> AgentEmpty.Starting
+    !loaded && starting -> AgentEmpty.Starting
     error != null -> AgentEmpty.Error
     !loaded -> AgentEmpty.Loading
     else -> AgentEmpty.Nothing
 }
 
-@Composable fun WorkerScreen(hub: Station, sessionId: String, agentId: String, onBack: () -> Unit) {
-    LaunchedEffect(hub, sessionId) { hub.viewed(sessionId) }
+// ─── State ──────────────────────────────────────────────────────────────────
 
-    val back by rememberUpdatedState(onBack)
-    val went = remember(sessionId) { WentBack() }
-    val session = hub.chat(sessionId)
-    if (session == null) {
-        if (computerAway(hub)) {
-            PendingForComputer(hub, onBack)
-        } else {
-            LaunchedEffect(sessionId) {
-                if (!went.done) { went.done = true; back() }
+/** Which session the screen has already gone back for; plain memory, not state, so writing it redraws nothing. */
+private class LeftForMemo { var sessionId: String? = null }
+
+/** What the fetches have brought for one (session, agent) pair. */
+private class WorkerFeed {
+    var events by mutableStateOf<List<PostRecord>?>(null)
+    var starting by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    /** Bumped by Try again: the fetching restarts with a fetch at once. */
+    var round by mutableIntStateOf(0)
+}
+
+private const val FEED_PACE_MS = 1_500L
+private const val TASK_FOLD_CHARS = 240
+private const val TASK_FOLD_LINES = 4
+private const val LIST_EMPTY_KEY = "\u0000worker-list:empty"
+private const val LIST_ASKS_KEY = "\u0000worker-list:asks"
+
+private fun isLongTask(text: String): Boolean = text.length > TASK_FOLD_CHARS || text.lines().size > TASK_FOLD_LINES
+
+private fun Station.agentRuns(sessionId: String, agentId: String): Boolean =
+    workers(sessionId).workers[agentId]?.inFlight == true
+
+/** Fetches the transcript for as long as the pace rules ask, forever; cancelled with the screen or the pair. */
+private suspend fun keepFetching(hub: Station, sessionId: String, agentId: String, feed: WorkerFeed, lifecycle: Lifecycle) {
+    while (true) {
+        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+        val result = try {
+            hub.workerPosts(sessionId, agentId)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        currentCoroutineContext().ensureActive()
+        val failure = result.exceptionOrNull()
+        if (failure is CancellationException) throw failure
+
+        var waitForLink = false
+        when (failure) {
+            null -> {
+                feed.events = result.getOrNull().orEmpty()
+                feed.starting = false
+                feed.error = null
+            }
+            is AgentStarting -> {
+                feed.starting = true
+                feed.error = null
+            }
+            else -> {
+                feed.starting = false
+                if (feed.events == null) feed.error = failure.message ?: failure.toString()
+                waitForLink = true
             }
         }
-        return
+
+        if (waitForLink) snapshotFlow { hub.reach.condition == ReachState.Open }.first { it }
+        if (feed.starting || hub.agentRuns(sessionId, agentId)) {
+            delay(FEED_PACE_MS)
+        } else {
+            snapshotFlow { hub.agentRuns(sessionId, agentId) }.first { it }
+        }
+    }
+}
+
+@OptIn(ExperimentalTime::class)
+private fun wallNow(): Long = Clock.System.now().toEpochMilliseconds()
+
+// ─── The page ───────────────────────────────────────────────────────────────
+
+@Composable
+private fun AgentPage(hub: Station, chat: Chat, sessionId: String, agentId: String, onBack: () -> Unit) {
+    val record = hub.workers(sessionId).workers[agentId]
+    val feed = remember(sessionId, agentId) { WorkerFeed() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    LaunchedEffect(hub, sessionId, agentId, feed, feed.round, lifecycle) {
+        keepFetching(hub, sessionId, agentId, feed, lifecycle)
     }
 
-    val feed = remember(hub, sessionId, agentId) { TranscriptFeed() }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    TranscriptLoop(hub, sessionId, agentId, feed, lifecycle)
-
-    val agent: WorkerRecord? = hub.workers(sessionId).workers[agentId]
     val events = feed.events
-    val rows: List<Post> = if (events == null) emptyList() else hub.workerTranscript(sessionId, agentId, events)
-    val (chat, asks) = remember(rows) { Asks.split(rows) }
+    val rows by remember(hub, sessionId, agentId, events) {
+        derivedStateOf { if (events == null) emptyList() else hub.workerTranscript(sessionId, agentId, events) }
+    }
+    val split = remember(rows) { Asks.split(rows) }
     val asking = rows.any { it is Post.Permit && it.settled == null }
-    val running = agent?.inFlight == true
-    val shownMs = rememberShownTime(agent)
-
-    val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
-    FollowTheEnd(listState, agentId, rows, chat.size, asks.isNotEmpty())
 
     ScreenFrame(
         sourceKey = "agent:$sessionId:$agentId",
-        title = agent?.caption ?: stringResource(R.string.agent_label),
+        title = record?.caption ?: stringResource(R.string.agent_label),
         onBack = onBack,
-        subtitleContent = { WorkerSubtitle(agent?.variety ?: "agent", session.name) },
-        below = { WorkerSeam(agent, asking, running, shownMs) },
+        subtitleContent = { KindLine(record, chat.name) },
+        below = { AgentStrip(record, asking) },
     ) { top, source ->
-        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().then(source),
-            state = listState,
-            contentPadding = screenPadding(top = top + 8.dp, bottom = navBottom + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (rows.isEmpty()) {
-                item(key = "empty") {
-                    WorkerEmpty(
-                        state = agentEmpty(events != null, feed.error, feed.starting),
-                        error = feed.error,
-                        onTryAgain = { feed.error = null; feed.retry++ },
-                    )
-                }
-            }
-            chat.forEachIndexed { i, row ->
-                item(key = row.rowId) {
-                    val m = Modifier.fillMaxWidth().animateItem()
-                    if (i == 0 && row is Post.Mine) WorkerTask(row, m) else TranscriptPost(hub, sessionId, row, m)
-                }
-            }
-            if (asks.isNotEmpty()) {
-                item(key = "asks") {
-                    AskStack(asks, Modifier.fillMaxWidth().animateItem()) { ask, m -> TranscriptPost(hub, sessionId, ask, m.fillMaxWidth()) }
-                }
-            }
-        }
+        AgentList(hub, sessionId, agentId, feed, split.first, split.second, top, source)
     }
 }
 
-// ─── Its transcript ─────────────────────────────────────────────────────────
-
-/** Whether the screen has already gone back for its session id. */
-private class WentBack { var done = false }
-
-/** What's kept per (session id, agent id): the events read, an error's words, whether it's starting, and Try again's count. */
-@Stable
-private class TranscriptFeed {
-    var events by mutableStateOf<List<PostRecord>?>(null)
-    var error by mutableStateOf<String?>(null)
-    var starting by mutableStateOf(false)
-    var retry by mutableIntStateOf(0)
-}
-
-private const val ASK_EVERY_MS = 1500L
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TranscriptLoop(hub: Station, sessionId: String, agentId: String, feed: TranscriptFeed, lifecycle: Lifecycle) {
-    val life by rememberUpdatedState(lifecycle)
-    LaunchedEffect(hub, sessionId, agentId, feed.retry) {
-        fun runningNow(): Boolean = hub.workers(sessionId).workers[agentId]?.inFlight == true
-        while (true) {
-            // 1. Only while the app is on screen.
-            life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
-
-            // 2. Ask.
-            val result = hub.workerPosts(sessionId, agentId)
-            val failure = result.exceptionOrNull()
-            if (failure is CancellationException) throw failure
-            when {
-                failure == null -> {
-                    feed.events = result.getOrThrow()
-                    feed.error = null
-                    feed.starting = false
-                }
-                failure is AgentStarting -> {
-                    feed.starting = true
-                    feed.error = null
-                }
-                else -> {
-                    feed.starting = false
-                    if (feed.events == null) feed.error = failure.message ?: failure.toString()
-                    snapshotFlow { hub.reach.condition }.first { it == ReachState.Open }
-                }
-            }
-
-            // 3. Wait for it to run again, or a moment.
-            if (!runningNow() && !feed.starting) snapshotFlow { runningNow() }.first { it } else delay(ASK_EVERY_MS)
-        }
-    }
-}
-
-// ─── Following the end ──────────────────────────────────────────────────────
-
-@Composable
-private fun FollowTheEnd(listState: LazyListState, agentId: String, rows: List<Post>, chatCount: Int, hasAsks: Boolean) {
-    var following by rememberSaveable(agentId) { mutableStateOf(true) }
-    LaunchedEffect(listState, agentId) {
-        var wasScrolling = false
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (wasScrolling && !scrolling) following = !listState.canScrollForward
-            wasScrolling = scrolling
-        }
-    }
-    val count = rows.size
-    val lastKey = rows.lastOrNull()?.rowId
-    LaunchedEffect(listState, count, lastKey) {
-        if (following && count > 0) {
-            val index = if (hasAsks) chatCount else chatCount - 1
-            if (index >= 0) listState.scrollToItem(index, END_OFFSET)
-        }
-    }
-}
-
-/** An offset past any item's end: the list stops at its end. */
-private const val END_OFFSET = 1_000_000
-
-// ─── Its time ───────────────────────────────────────────────────────────────
-
-private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
-
-@Composable
-private fun rememberShownTime(agent: WorkerRecord?): () -> Long {
-    val shown = remember { mutableLongStateOf(0L) }
-    val has = agent != null
-    val start = agent?.launchTime
-    val end = agent?.closeTime
-    val running = agent?.inFlight == true
-    LaunchedEffect(has, start, end, running) {
-        if (start == null) { shown.longValue = 0L; return@LaunchedEffect }
-        shown.longValue = ((end ?: nowMs()) - start).coerceAtLeast(0L)
-        while (running) {
-            delay(1000L)
-            shown.longValue = (nowMs() - start).coerceAtLeast(0L)
-        }
-    }
-    return { shown.longValue }
-}
-
-// ─── The bar ────────────────────────────────────────────────────────────────
-
-@Composable
-private fun WorkerSubtitle(type: String, sessionName: String) {
-    val kind = stringResource(R.string.agent_kind, kindName(type))
+private fun KindLine(record: WorkerRecord?, sessionName: String) {
+    val kind = stringResource(R.string.agent_kind, kindName(record?.variety ?: "agent"))
     val said = stringResource(R.string.agent_subtitle_said, kind, sessionName)
     FlowRow(
         modifier = Modifier.clearAndSetSemantics { contentDescription = said },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Prose(kind, style = Lettering.caption, color = Hue.textDim)
         Prose(sessionName, style = Lettering.codeSmall, color = Hue.textDim)
     }
 }
 
+// ─── The state strip ────────────────────────────────────────────────────────
+
+private class StripLook(val label: Int, val activity: Liveliness, val color: Color)
+
+private fun stripLook(record: WorkerRecord?, asking: Boolean): StripLook = when {
+    record == null -> StripLook(R.string.agent_label, Liveliness.Idle, Hue.textMuted)
+    record.inFlight && asking -> StripLook(R.string.state_needs_you, Liveliness.Urgent, Hue.caution)
+    record.inFlight -> StripLook(R.string.state_working, Liveliness.Busy, Hue.highlightDim)
+    else -> when (workerState(record.progress)) {
+        WorkerState.Finished -> StripLook(R.string.agent_state_done, Liveliness.Idle, Hue.textMuted)
+        WorkerState.Broke -> StripLook(R.string.agent_state_failed, Liveliness.Idle, Hue.alarm)
+        // InFlight can't be reached here: running is exactly the in-flight state.
+        WorkerState.Halted, WorkerState.InFlight -> StripLook(R.string.agent_state_stopped, Liveliness.Idle, Hue.textMuted)
+    }
+}
+
 @Composable
-private fun WorkerSeam(agent: WorkerRecord?, asking: Boolean, running: Boolean, shownMs: () -> Long) {
-    val resources = LocalContext.current.resources
-    val state: WorkerState? = agent?.let { workerState(it.progress) }
-    val label = when {
-        asking && running -> stringResource(R.string.state_needs_you)
-        state == WorkerState.InFlight -> stringResource(R.string.state_working)
-        state == WorkerState.Finished -> stringResource(R.string.agent_state_done)
-        state == WorkerState.Broke -> stringResource(R.string.agent_state_failed)
-        state == WorkerState.Halted -> stringResource(R.string.agent_state_stopped)
-        else -> stringResource(R.string.agent_label)
-    }
-    val activity = when {
-        asking && running -> Liveliness.Urgent
-        running -> Liveliness.Busy
-        else -> Liveliness.Idle
-    }
-    val color = when {
-        asking && running -> Hue.caution
-        running -> Hue.highlightDim
-        state == WorkerState.Broke -> Hue.alarm
-        else -> Hue.textMuted
-    }
-    val tokens = agent?.units ?: 0L
-    val tools = agent?.callCount ?: 0
+private fun AgentStrip(record: WorkerRecord?, asking: Boolean) {
+    val look = stripLook(record, asking)
+    val units = record?.units ?: 0L
+    val calls = record?.callCount ?: 0
     Ribbon(
-        label = label,
+        label = stringResource(look.label),
+        modifier = Modifier.fillMaxWidth(),
+        activity = look.activity,
+        color = look.color,
+        after = record?.let { runTimeText(it) },
         line = false,
-        after = if (agent != null) clock(resources, shownMs()) else null,
-        activity = activity,
-        color = color,
-        trailContent = if (agent != null && (tokens > 0 || tools > 0)) {
-            { WorkerFigures(tokens, tools) }
-        } else null,
+        trailContent = if (units > 0 || calls > 0) ({ AgentFigures(units, calls) }) else null,
     )
 }
 
 @Composable
-private fun WorkerFigures(tokens: Long, tools: Int) {
-    val phrases = buildList {
-        if (tokens > 0) add(stringResource(R.string.stats_day_tokens, tokenTally(tokens)))
-        if (tools > 0) add(pluralStringResource(R.plurals.agent_tool_calls, tools, tools))
-    }
-    val said = phrases.joinToString(", ")
-    val tokenPart = if (tokens > 0) shrinkVariants({ Imprint(Mark.Coin, tokenTally(tokens)) }) else EmptyParts
-    val toolPart = if (tools > 0) shrinkVariants({ Imprint(Mark.Wrench, tools.toString()) }) else EmptyParts
-    ShrinkRow(
-        parts = listOf(tokenPart, toolPart),
-        giveWay = intArrayOf(1, 0),
-        modifier = Modifier.clearAndSetSemantics { contentDescription = said },
-    )
-}
-
-// ─── The list's items ───────────────────────────────────────────────────────
-
-@Composable
-private fun WorkerEmpty(state: AgentEmpty, error: String?, onTryAgain: () -> Unit) {
-    when (state) {
-        AgentEmpty.Loading -> BusyLine(stringResource(R.string.loading_conversation))
-        AgentEmpty.Starting -> BusyLine(stringResource(R.string.agent_starting))
-        AgentEmpty.Error -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Prose(error.orEmpty(), style = Lettering.main, color = Hue.alarm)
-            Button(stringResource(R.string.try_again), onClick = onTryAgain)
+private fun runTimeText(record: WorkerRecord): String {
+    val resources = LocalContext.current.resources
+    val running = record.inFlight
+    val launch = record.launchTime
+    val now by produceState(wallNow(), running, launch) {
+        value = wallNow()
+        while (running) {
+            // Wake on the next whole second of run time so the figure turns over on time.
+            val intoSecond = (value - launch).mod(1_000L)
+            delay(1_000L - intoSecond)
+            value = wallNow()
         }
-        AgentEmpty.Nothing -> Prose(stringResource(R.string.agent_empty), Modifier.padding(vertical = 8.dp), style = Lettering.fine, color = Hue.textDim)
+    }
+    val ms = ((record.closeTime ?: now) - launch).coerceAtLeast(0L)
+    return clock(resources, ms)
+}
+
+@Composable
+private fun AgentFigures(units: Long, calls: Int) {
+    val tally = tokenTally(units)
+    val heard = listOfNotNull(
+        if (units > 0) stringResource(R.string.stats_day_tokens, tally) else null,
+        if (calls > 0) pluralStringResource(R.plurals.agent_tool_calls, calls, calls) else null,
+    ).joinToString(", ")
+    val tokens = if (units > 0) shrinkVariants({ Imprint(Mark.Coin, tally) }) else EmptyParts
+    val tools = if (calls > 0) shrinkVariants({ Imprint(Mark.Wrench, calls.toString()) }) else EmptyParts
+    ShrinkRow(
+        parts = listOf(tokens, tools),
+        giveWay = intArrayOf(1, 0),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = heard },
+    )
+}
+
+// ─── The list ───────────────────────────────────────────────────────────────
+
+@Composable
+private fun AgentList(
+    hub: Station,
+    sessionId: String,
+    agentId: String,
+    feed: WorkerFeed,
+    drawn: List<Post>,
+    asks: List<Post.Permit>,
+    top: Dp,
+    source: Modifier,
+) {
+    val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
+    val following = rememberSaveable(sessionId, agentId) { mutableStateOf(true) }
+    FollowTheEnd(listState, following, drawn, asks)
+
+    val subdued = LocalMovement.current.subdued
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().then(source),
+        state = listState,
+        contentPadding = screenPadding(top = top + 12.dp, bottom = navBottom + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (drawn.isEmpty()) {
+            item(key = LIST_EMPTY_KEY) {
+                EmptyItem(feed, Modifier.fillMaxWidth().moving(this, subdued))
+            }
+        }
+        itemsIndexed(drawn, key = { _, row -> row.rowId }) { index, row ->
+            val modifier = Modifier.fillMaxWidth().moving(this, subdued)
+            if (index == 0 && row is Post.Mine) TaskCard(row, modifier) else TranscriptPost(hub, sessionId, row, modifier)
+        }
+        if (asks.isNotEmpty()) {
+            item(key = LIST_ASKS_KEY) {
+                AskStack(asks, Modifier.fillMaxWidth().moving(this, subdued)) { ask, cardModifier ->
+                    TranscriptPost(hub, sessionId, ask, cardModifier.fillMaxWidth())
+                }
+            }
+        }
     }
 }
 
-private const val TASK_LONG_CHARS = 240
-private const val TASK_FOLDED_LINES = 4
+private fun Modifier.moving(scope: LazyItemScope, subdued: Boolean): Modifier = with(scope) {
+    if (subdued) this@moving.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    else this@moving.animateItem()
+}
+
+/** Keeps the end of the list in view while [following], like a terminal; letting go short of the end stops it. */
+@Composable
+private fun FollowTheEnd(listState: LazyListState, following: MutableState<Boolean>, drawn: List<Post>, asks: List<Post.Permit>) {
+    LaunchedEffect(listState, following) {
+        snapshotFlow { listState.isScrollInProgress }
+            .drop(1)
+            .filter { !it }
+            .collect { following.value = !listState.canScrollForward }
+    }
+
+    val itemCount = drawn.size.coerceAtLeast(1) + if (asks.isEmpty()) 0 else 1
+    val lastThing: Any? = if (asks.isNotEmpty()) asks else drawn.lastOrNull()
+    LaunchedEffect(listState, itemCount, lastThing, following.value) {
+        if (!following.value || listState.isScrollInProgress) return@LaunchedEffect
+        listState.scrollToItem(itemCount - 1)
+        // The last item may be taller than the view: bring its end in.
+        var tries = 0
+        while (listState.canScrollForward && tries++ < 4) listState.scrollBy(100_000f)
+    }
+}
 
 @Composable
-private fun WorkerTask(row: Post.Mine, modifier: Modifier) {
-    var open by rememberSaveable(row.rowId) { mutableStateOf(false) }
-    val long = row.content.length > TASK_LONG_CHARS || row.content.lines().size > TASK_FOLDED_LINES
-    val reduced = LocalMovement.current.subdued
+private fun EmptyItem(feed: WorkerFeed, modifier: Modifier) {
+    when (agentEmpty(feed.events != null, feed.error, feed.starting)) {
+        AgentEmpty.Loading -> BusyLine(stringResource(R.string.loading_conversation), modifier)
+        AgentEmpty.Starting -> BusyLine(stringResource(R.string.agent_starting), modifier)
+        AgentEmpty.Error -> Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Prose(feed.error.orEmpty(), style = Lettering.main, color = Hue.alarm)
+            Button(
+                text = stringResource(R.string.try_again),
+                onClick = {
+                    feed.error = null
+                    feed.round++
+                },
+            )
+        }
+        AgentEmpty.Nothing -> Prose(
+            stringResource(R.string.agent_empty),
+            modifier.padding(vertical = 16.dp),
+            style = Lettering.fine,
+            color = Hue.textDim,
+        )
+    }
+}
+
+// ─── The task ───────────────────────────────────────────────────────────────
+
+@Composable
+private fun TaskCard(row: Post.Mine, modifier: Modifier) {
+    val text = row.content
+    val long = isLongTask(text)
+    var folded by rememberSaveable(row.rowId) { mutableStateOf(true) }
+    val hint = stringResource(if (folded) R.string.show_all else R.string.collapse)
+    val subdued = LocalMovement.current.subdued
     KitScreen {
         Card(
-            modifier = modifier,
-            onClick = if (long) ({ open = !open }) else null,
-            onClickLabel = stringResource(if (open) R.string.collapse else R.string.show_all),
+            modifier = modifier
+                .heightIn(min = 48.dp)
+                .animateContentSize(if (subdued) snap() else tween(Easing.UNVEIL, easing = Easing.Swift)),
+            onClick = if (long) ({ folded = !folded }) else null,
+            onClickLabel = if (long) hint else null,
         ) {
-            Column(
-                Modifier.fillMaxWidth().animateContentSize(if (reduced) snap() else tween(Easing.UNVEIL, easing = Easing.Swift)),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Prose(stringResource(R.string.agent_task), style = Lettering.caption, color = Hue.textDim)
-                Prose(
-                    row.content,
-                    style = Lettering.main,
-                    color = Hue.textMuted,
-                    maxLines = if (open) Int.MAX_VALUE else TASK_FOLDED_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (long) {
-                    Prose(stringResource(if (open) R.string.collapse else R.string.show_all), style = Lettering.codeSmall, color = Hue.textDim)
-                }
+            Prose(stringResource(R.string.agent_task), style = Lettering.caption, color = Hue.textDim)
+            Spacer(Modifier.height(4.dp))
+            Prose(
+                text,
+                style = Lettering.main,
+                color = Hue.textMuted,
+                maxLines = if (long && folded) TASK_FOLD_LINES else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (long) {
+                Spacer(Modifier.height(6.dp))
+                Prose(hint, style = Lettering.codeSmall, color = Hue.textDim)
             }
         }
     }

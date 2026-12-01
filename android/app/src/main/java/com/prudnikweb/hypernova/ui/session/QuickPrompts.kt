@@ -1,18 +1,20 @@
 package com.prudnikweb.hypernova.ui.session
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,186 +22,199 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import android.content.Context
-import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.theme.Spacing
-import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.ui.res.stringResource
 import org.json.JSONArray
 
-private const val PREFS_FILE = "chat"
-private const val PREFS_KEY = "quick_prompts"
-
-/** The widest a chip grows before its words wrap. */
-private val CHIP_MAX_WIDTH: Dp = 240.dp
-
-/** The owner's quick prompts, kept on this phone. */
 object Canned {
     const val CAP = 12
 
-    /** Whether the saved list has been read in this process. */
-    private var readOnce = false
+    private const val FILE = "chat"
+    private const val KEY = "quick_prompts"
+    private val starters = intArrayOf(R.string.chat_qp_continue, R.string.chat_qp_tests, R.string.chat_qp_explain, R.string.chat_qp_commit)
 
-    /** The saved list, or null while the owner hasn't changed the defaults. Compose state, so screens follow it. */
-    private val saved = mutableStateOf<List<String>?>(null)
+    // The list itself lives in a plain field; [ticks] is the Compose state readers subscribe to, bumped on each change.
+    // Keeping the first read free of state writes lets entries() be called safely from composition.
+    private var looked = false
+    private var mine: List<String>? = null
+    private val ticks = mutableIntStateOf(0)
 
     fun entries(c: Context): List<String> {
-        if (!readOnce) {
-            readOnce = true
-            saved.value = readSaved(c)
-        }
-        return saved.value ?: defaults(c)
+        ticks.intValue
+        return listNow(c)
     }
 
+    @Synchronized
     fun append(c: Context, text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty()) return false
-        val rest = entries(c).filter { it != t }
+        val rest = listNow(c).filter { it != t }
         if (rest.size >= CAP) return false
-        store(c, listOf(t) + rest)
+        keep(c, listOf(t) + rest)
         return true
     }
 
+    @Synchronized
     fun swap(c: Context, index: Int, text: String) {
-        val now = entries(c)
-        if (index !in now.indices) return
+        val list = listNow(c)
+        if (index !in list.indices) return
         val t = text.trim()
-        val next = now.toMutableList()
+        val next = list.toMutableList()
         if (t.isEmpty()) next.removeAt(index) else next[index] = t
-        store(c, next.distinct())
+        keep(c, next.distinct())
     }
 
     fun drop(c: Context, index: Int) = swap(c, index, "")
 
-    private fun defaults(c: Context): List<String> = listOf(
-        c.getString(R.string.chat_qp_continue),
-        c.getString(R.string.chat_qp_tests),
-        c.getString(R.string.chat_qp_explain),
-        c.getString(R.string.chat_qp_commit),
-    )
+    @Synchronized
+    private fun listNow(c: Context): List<String> {
+        if (!looked) {
+            looked = true
+            mine = readSaved(c)
+        }
+        return mine ?: starters.map { c.getString(it) }
+    }
+
+    private fun keep(c: Context, list: List<String>) {
+        mine = list
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, JSONArray(list).toString()).apply()
+        ticks.intValue += 1
+    }
 
     private fun readSaved(c: Context): List<String>? {
-        val raw = c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getString(PREFS_KEY, null) ?: return null
+        val raw = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
         return try {
-            val a = JSONArray(raw)
-            List(a.length()) { i -> a.get(i) as? String ?: return null }
-        } catch (_: Exception) {
+            val arr = JSONArray(raw)
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) out += arr.get(i) as? String ?: return null
+            out
+        } catch (e: RuntimeException) {
             null
         }
     }
-
-    private fun store(c: Context, prompts: List<String>) {
-        saved.value = prompts
-        c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).edit()
-            .putString(PREFS_KEY, JSONArray(prompts).toString())
-            .apply()
-    }
 }
 
-/** Lets [this] reach [bleed] past its given width on both sides, while taking only its given width in the layout. */
-private fun Modifier.bleedSides(bleed: Dp): Modifier = layout { measurable, constraints ->
+private val CHIP_GAP = 8.dp
+private val CHIP_MAX = 240.dp
+private val SHEET_GAP = 12.dp
+
+/** Lets the row draw and scroll over the side margin on both sides while taking only the width it is given. */
+private fun Modifier.overMargins(): Modifier = layout { measurable, constraints ->
     if (!constraints.hasBoundedWidth) {
         val p = measurable.measure(constraints)
         return@layout layout(p.width, p.height) { p.place(0, 0) }
     }
-    val extra = bleed.roundToPx()
-    val wide = constraints.maxWidth + 2 * extra
+    val bleed = Spacing.side.roundToPx()
+    val wide = constraints.maxWidth + 2 * bleed
     val p = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
-    layout(constraints.maxWidth, p.height) { p.place(-extra, 0) }
+    layout(constraints.maxWidth, p.height) { p.place(-bleed, 0) }
 }
 
 @Composable
 internal fun CannedChips(onSend: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = LocalView.current
-    val prompts = Canned.entries(context)
-    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    val list = Canned.entries(context)
+    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    val editWord = stringResource(R.string.chat_qp_edit)
 
-    if (prompts.isNotEmpty()) {
-        val editWords = stringResource(R.string.chat_qp_edit)
-        LazyRow(
-            modifier.fillMaxWidth().bleedSides(Spacing.side),
-            contentPadding = PaddingValues(horizontal = Spacing.side),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    if (list.isNotEmpty()) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .overMargins()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.side),
+            horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            itemsIndexed(prompts, key = { _, p -> p }) { i, prompt ->
-                Button(
-                    prompt,
-                    { onSend(prompt) },
-                    Modifier.widthIn(max = CHIP_MAX_WIDTH),
-                    onLongClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        editing = i
-                    },
-                    longClickLabel = editWords,
-                )
+            list.forEachIndexed { i, prompt ->
+                key(prompt) {
+                    Button(
+                        text = prompt,
+                        onClick = { onSend(prompt) },
+                        modifier = Modifier.widthIn(max = CHIP_MAX),
+                        onLongClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            open = i
+                        },
+                        longClickLabel = editWord,
+                    )
+                }
             }
         }
     }
 
-    val index = editing
-    if (index != null && index in prompts.indices) {
-        PromptChipEditor(
-            index = index,
-            prompt = prompts[index],
-            onClose = { editing = null },
-        )
+    val at = open
+    if (at != null) {
+        if (at in list.indices) {
+            PromptSheet(at, list[at], onClose = { open = null })
+        } else {
+            LaunchedEffect(at, list.size) { open = null }
+        }
     }
 }
 
-/** The sheet that edits one quick prompt. */
 @Composable
-private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
+private fun PromptSheet(index: Int, prompt: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    var value by rememberSaveable(prompt) { mutableStateOf(prompt) }
+    val title = stringResource(R.string.chat_qp_edit)
+    var text by rememberSaveable(index, prompt) { mutableStateOf(prompt) }
     val save = {
-        Canned.swap(context, index, value)
+        Canned.swap(context, index, text)
         onClose()
     }
-    val title = stringResource(R.string.chat_qp_edit)
-    ChatDrawer(title, onDismiss = onClose) {
+
+    ChatDrawer(title = title, onDismiss = onClose) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.side, vertical = SHEET_GAP),
+            verticalArrangement = Arrangement.spacedBy(SHEET_GAP),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Prose(title, style = Lettering.banner, color = Hue.text)
-                Prose(stringResource(R.string.chat_qp_edit_body), style = Lettering.fine, color = Hue.textMuted)
+            Column(Modifier.fillMaxWidth()) {
+                Prose(title, Modifier.fillMaxWidth(), style = Lettering.banner, color = Hue.text)
+                Prose(stringResource(R.string.chat_qp_edit_body), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
             }
             MultiLineInput(
-                value = value,
-                onValueChange = { value = it },
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
                 minLines = 1,
                 maxLines = 5,
                 commands = true,
+                onSend = save,
+                canSend = text.isNotBlank(),
                 keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 said = title,
-                onSend = save,
-                canSend = value.isNotBlank(),
             )
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(CHIP_GAP),
             ) {
-                Button(stringResource(R.string.delete), {
-                    Canned.drop(context, index)
-                    onClose()
-                }, kind = ButtonKind.Danger)
-                Spacer(Modifier.weight(1f))
-                Button(stringResource(R.string.cancel), onClose, kind = ButtonKind.Quiet)
-                Button(stringResource(R.string.save), save, kind = ButtonKind.Main)
+                Button(
+                    text = stringResource(R.string.delete),
+                    onClick = {
+                        Canned.drop(context, index)
+                        onClose()
+                    },
+                    kind = ButtonKind.Danger,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
+                    Button(text = stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
+                    Button(text = stringResource(R.string.save), onClick = save, kind = ButtonKind.Main)
+                }
             }
         }
     }

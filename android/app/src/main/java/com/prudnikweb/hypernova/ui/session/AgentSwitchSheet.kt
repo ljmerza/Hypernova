@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -24,249 +25,198 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.home.CHOOSABLE
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.home.TagText
+import com.prudnikweb.hypernova.ui.home.ChooseTag
+import com.prudnikweb.hypernova.data.CodexDecode
 import com.prudnikweb.hypernova.data.CodexLlm
 import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
-import com.prudnikweb.hypernova.data.CodexDecode
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.EntryCaption
-import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
-import com.prudnikweb.hypernova.ui.components.Emblem
-import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalLauncher
-import com.prudnikweb.hypernova.ui.home.CHOOSABLE
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.home.ModeDrawer
+import com.prudnikweb.hypernova.data.MoveRefused
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.ui.home.ChooseTag
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Segments
-import com.prudnikweb.hypernova.data.MoveRefused
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.theme.Lettering
-import com.prudnikweb.hypernova.ui.components.engineName
+import com.prudnikweb.hypernova.ui.home.TagText
 import com.prudnikweb.hypernova.data.byValue
 import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.home.effortName
-import com.prudnikweb.hypernova.ui.components.modeMark
-import com.prudnikweb.hypernova.ui.home.modeWording
-import com.prudnikweb.hypernova.ui.home.modeName
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.home.modeColour
+import com.prudnikweb.hypernova.ui.components.modeMark
+import com.prudnikweb.hypernova.ui.home.modeName
+import com.prudnikweb.hypernova.ui.home.modeWording
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 
-// ─── Rules ──────────────────────────────────────────────────────────────────
-
-private const val CARRY_RECENT = "latest"
-private const val CARRY_ALL = "whole"
-private const val CARRY_NONE = "nothing"
-
-private const val PICKER_NONE = 0
-private const val PICKER_MODEL = 1
-private const val PICKER_MODE = 2
-
-/** How long a switch waits for an interrupted session to rest. */
-private const val HALT_WAIT_MS = 20_000L
-
-private const val KIB = 1024.0
-
-/** A session the switch must stop first. Ended is never at work. */
-private fun Chat.atWorkForSwitch(): Boolean =
-    stage != ChatStage.Over && (condition != ChatState.Resting || stage == ChatStage.Launching || waitingCount > 0)
-
-/** A size as the sheet writes it: "0 KB", "2.4 KB" under 10 KiB, else whole KiB rounded half up ("18 KB"). */
-private fun kilos(bytes: Int): String {
-    if (bytes <= 0) return "0 KB"
-    val k = bytes / KIB
-    return if (bytes < 10 * 1024) String.format(Locale.ROOT, "%.1f KB", k)
-    else String.format(Locale.ROOT, "%d KB", kotlin.math.floor(k + 0.5).toLong())
-}
-
-/**
- * [block]'s answer, or null when [ms] pass first. A race with [delay] rather than withTimeout, so the wait follows the
- * composition's own clock (withTimeout's timer can run on a separate real-time clock).
- */
-private suspend fun <T : Any> answerWithin(ms: Long, block: suspend () -> T): T? = coroutineScope {
-    val work = async { block() }
-    val timer = async { delay(ms) }
-    val answer: T? = select {
-        work.onAwait { it }
-        timer.onAwait { null }
-    }
-    work.cancel()
-    timer.cancel()
-    answer
-}
-
-private fun utf8Bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
-
-// ─── The line under a switched session's title ──────────────────────────────
+// ─── The moved line ─────────────────────────────────────────────────────────
 
 @Composable
 internal fun MoveLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
-    val forward = s.movedTo
-    val otherId = forward ?: s.movedFrom ?: return
-    val otherCodex = hub.chat(otherId)?.codex ?: !s.codex
-    val words = stringResource(
-        if (forward != null) R.string.cx_continued_in else R.string.cx_continued_from,
-        engineName(otherCodex),
-    )
-    val opener = LocalLauncher.current
-    val openLabel = stringResource(R.string.open_session)
-    val interactions = remember { MutableInteractionSource() }
+    val wentTo = s.movedTo
+    val other = wentTo ?: s.movedFrom ?: return
+    val otherCodex = hub.chat(other)?.codex ?: !s.codex
+    val words = stringResource(if (wentTo != null) R.string.cx_continued_in else R.string.cx_continued_from, engineName(otherCodex))
+    val launcher = LocalLauncher.current
     Row(
         modifier
             .heightIn(min = 48.dp)
             .clickable(
-                interactionSource = interactions,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                onClickLabel = stringResource(R.string.open_session),
                 role = Role.Button,
-                onClickLabel = openLabel,
-            ) { if (forward != null) opener.moveChat(forward) else opener.chat(otherId) }
+            ) { if (wentTo != null) launcher.moveChat(other) else launcher.chat(other) }
             .semantics(mergeDescendants = true) { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Prose(consoleCase(words), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.highlightDim)
-        Emblem(Mark.Caret, color = Hue.highlightDim)
+        Spacer(Modifier.width(4.dp))
+        Emblem(Mark.Caret, size = 10.dp, color = Hue.highlightDim)
     }
 }
 
-// ─── The sheet ─────────────────────────────────────────────────────────────
+// ─── The move sheet ─────────────────────────────────────────────────────────
 
 @Composable
 internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
     val toCodex = to == EngineKind.CODEX
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val memory = remember { ChatDefaults.recall(context.storage) }
+    val scope = rememberCoroutineScope()
+    val switched by rememberUpdatedState(onSwitched)
 
-    var carry by rememberSaveable { mutableStateOf(CARRY_RECENT) }
-    var text by remember { mutableStateOf("") }
-    var messages by remember { mutableIntStateOf(0) }
-    var maxBytes by remember { mutableIntStateOf(CodexDecode.MOVE_MAX_BYTES) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var switching by remember { mutableStateOf(false) }
-    var mustStop by remember { mutableStateOf(false) }
+    // The person's choices, kept across a configuration change.
+    var carry by rememberSaveable { mutableStateOf(CARRY_LATEST) }
     var model by rememberSaveable { mutableStateOf(if (toCodex) memory.codexLlm else null) }
     var effort by rememberSaveable { mutableStateOf(if (toCodex) memory.codexDepth else null) }
     var mode by rememberSaveable { mutableStateOf(ChatDefaults.startsIn(to, hub, memory)) }
-    var picker by rememberSaveable { mutableIntStateOf(PICKER_NONE) }
-    var models by remember(hub) { mutableStateOf<List<CodexLlm>?>(null) }
-    var modelsNote by remember(hub) { mutableStateOf<String?>(null) }
+    var openSheet by rememberSaveable { mutableIntStateOf(SHEET_SHUT) }
+    var refusedBusy by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(hub, s.ref, to, carry) {
-        loading = true
-        error = null
-        hub.moveDryRun(s.ref, to, carry)
-            .onSuccess { p -> text = p.content; messages = p.turnCount; maxBytes = p.byteCap }
-            .onFailure { e -> error = e.message ?: e.toString() }
-        loading = false
+    // What the server and the move answer.
+    var text by remember { mutableStateOf("") }
+    var drafting by remember { mutableStateOf(true) }
+    var turns by remember { mutableIntStateOf(0) }
+    var cap by remember { mutableIntStateOf(CodexDecode.MOVE_MAX_BYTES) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var moving by remember { mutableStateOf(false) }
+    var models by remember { mutableStateOf<List<CodexLlm>?>(null) }
+    var modelNote by remember { mutableStateOf<String?>(null) }
+
+    val live = hub.chat(s.ref) ?: s
+    val mustStop = refusedBusy || stillWorking(live)
+    val bytes = text.encodeToByteArray().size
+    val over = bytes > cap
+    val thisName = engineName(s.codex)
+    val otherName = engineName(toCodex)
+
+    LaunchedEffect(carry) {
+        drafting = true
+        callHub { hub.moveDryRun(s.ref, to, carry) }
+            .onSuccess { text = it.content; turns = it.turnCount; cap = it.byteCap; error = null }
+            .onFailure { error = it.message ?: it.toString() }
+        drafting = false
     }
 
     if (toCodex) LaunchedEffect(hub) {
-        val answer = hub.codexLlms()
-        val list = answer.getOrElse { emptyList() }
-        modelsNote = answer.exceptionOrNull()?.let { it.message ?: it.toString() }
-        models = list
-        // With no list to judge by (a failure), what was remembered stays.
-        if (list.isNotEmpty()) {
-            if (model != null && list.none { it.setTo == model }) model = null
-            val chosen = list.byValue(model)
-            if (effort != null && chosen != null && effort !in chosen.thinkingLevels) effort = null
-        }
+        callHub { hub.codexLlms() }
+            .onSuccess { list ->
+                models = list
+                if (list.isNotEmpty()) {
+                    if (model != null && list.none { it.setTo == model }) model = null
+                    val offered = list.byValue(model)?.thinkingLevels.orEmpty()
+                    if (effort != null && offered.none { it == effort }) effort = null
+                }
+            }
+            .onFailure { models = emptyList(); modelNote = it.message }
     }
 
-    val live = hub.chat(s.ref) ?: s
-    val bytes = utf8Bytes(text)
-    val over = bytes > maxBytes
-    val stopFirst = live.atWorkForSwitch() || mustStop
-    val thisName = engineName(s.codex)
-    val targetName = engineName(toCodex)
-    val stopTimeoutWords = stringResource(R.string.cx_stop_timeout, thisName)
-
-    fun go() {
-        if (switching || loading || over) return
-        switching = true
+    fun press() {
+        if (moving || drafting || over) return
+        val sent = text
+        val sentModel = if (toCodex) model else null
+        val sentEffort = if (toCodex) effort else null
+        val sentMode = mode
+        val sentCap = cap
+        val stopFirst = mustStop
         error = null
-        val sending = text
-        val stopping = stopFirst
-        val fallbackMax = maxBytes
+        moving = true
         scope.launch {
             try {
-                if (stopping) {
+                if (stopFirst) {
                     hub.halt(s.ref)
-                    val rested = answerWithin(HALT_WAIT_MS) {
-                        snapshotFlow { hub.chat(s.ref) }.first { it == null || !it.atWorkForSwitch() }
-                        true
-                    }
-                    if (rested == null) {
-                        error = stopTimeoutWords
+                    if (!restsInTime { hub.chat(s.ref)?.let(::stillWorking) ?: false }) {
+                        error = context.getString(R.string.cx_stop_timeout, thisName)
                         return@launch
                     }
                 }
-                hub.moveEngine(
-                    s.ref, to, sending,
-                    model = if (toCodex) model else null,
-                    effort = if (toCodex) effort else null,
-                    mode = mode,
-                ).onSuccess { id -> onSwitched(id) }
+                callHub { hub.moveEngine(s.ref, to, sent, sentModel, sentEffort, sentMode) }
+                    .onSuccess { switched(it) }
                     .onFailure { e ->
                         val refused = e as? MoveRefused
-                        when (refused?.causeWord) {
-                            "moved_on" -> {
-                                val there = refused.toward
-                                if (there != null) onSwitched(there) else error = refused.message
-                            }
-                            "occupied" -> { mustStop = true; error = refused.message }
-                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kilos(refused.byteCap ?: fallbackMax))
+                        val toward = refused?.toward
+                        when {
+                            refused?.causeWord == CAUSE_MOVED_ON && toward != null -> switched(toward)
+                            refused?.causeWord == CAUSE_OCCUPIED -> { refusedBusy = true; error = e.message ?: e.toString() }
+                            refused?.causeWord == CAUSE_OVERFLOW ->
+                                error = context.getString(R.string.cx_too_long, kilobytes(refused.byteCap ?: sentCap))
                             else -> error = e.message ?: e.toString()
                         }
                     }
             } finally {
-                switching = false
+                moving = false
             }
         }
     }
 
     val title = stringResource(if (toCodex) R.string.cx_switch_to_codex else R.string.cx_switch_to_claude)
-    ChatDrawer(title, onDismiss) {
+    ChatDrawer(title = title, onDismiss = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.side, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Prose(title, style = Lettering.banner, color = Hue.text)
-                Prose(stringResource(R.string.cx_switch_line, targetName), style = Lettering.fine, color = Hue.textMuted)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, color = Hue.text)
+                Prose(stringResource(R.string.cx_switch_line, otherName), style = Lettering.fine, color = Hue.textMuted)
             }
 
             Column {
                 EntryCaption(stringResource(R.string.cx_carry))
                 Segments(
                     options = listOf(
-                        CARRY_RECENT to stringResource(R.string.cx_carry_recent),
-                        CARRY_ALL to stringResource(R.string.cx_carry_all),
-                        CARRY_NONE to stringResource(R.string.cx_carry_none),
+                        CARRY_LATEST to stringResource(R.string.cx_carry_recent),
+                        CARRY_WHOLE to stringResource(R.string.cx_carry_all),
+                        CARRY_NOTHING to stringResource(R.string.cx_carry_none),
                     ),
                     value = carry,
                     onChange = { carry = it },
@@ -274,119 +224,143 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
                 )
             }
 
-            if (loading) {
+            if (drafting) {
                 BusyLine(stringResource(R.string.cx_reading))
             } else {
-                CarryDraftField(
-                    text = text,
-                    onText = { text = it; error = null },
-                    targetName = targetName,
-                    overWords = if (over) stringResource(R.string.cx_too_long, kilos(maxBytes)) else null,
-                    messages = if (messages > 0 && carry != CARRY_NONE) messages else 0,
-                    sizeWords = stringResource(R.string.cx_size, kilos(bytes), kilos(maxBytes)),
-                    over = over,
-                )
-            }
-
-            Column {
-                EntryCaption(stringResource(R.string.cx_starts_with, targetName))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (toCodex) {
-                        val chosen = models?.byValue(model)
-                        val name = codexLlmName(models, model, stringResource(R.string.model_label_default))
-                        val effortWord = (effort ?: chosen?.usualEffort)?.let { effortName(it) }
-                        val said = if (effortWord != null) stringResource(R.string.cx_model_effort_said, name, effortWord)
-                        else stringResource(R.string.ns_model_said, name)
-                        ChooseTag(said, onClick = { picker = PICKER_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
-                            TagText(name, modifier = Modifier.weight(1f, fill = false))
-                            if (effortWord != null) {
-                                Spacer(Modifier.width(6.dp))
-                                Prose(consoleCase(effortWord), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
-                            }
-                        }
-                    }
-                    val tone = modeColour(mode)
-                    ChooseTag(stringResource(R.string.ns_mode_said, modeWording(mode)), onClick = { picker = PICKER_MODE }, tint = tone) {
-                        Emblem(modeMark(mode), color = tone ?: Hue.textMuted)
-                        Spacer(Modifier.width(6.dp))
-                        TagText(modeName(mode), color = tone ?: Hue.text)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MultiLineInput(
+                        value = text,
+                        onValueChange = { text = it; error = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.cx_carry_empty, otherName),
+                        error = if (over) stringResource(R.string.cx_too_long, kilobytes(cap)) else null,
+                        minLines = 4,
+                        maxLines = 10,
+                        said = stringResource(R.string.cx_carry),
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val count = if (turns > 0 && carry != CARRY_NOTHING) pluralStringResource(R.plurals.cx_messages, turns, turns) else null
+                        Prose(count ?: "", Modifier.weight(1f), style = Lettering.fine, color = Hue.textDim)
+                        Spacer(Modifier.width(12.dp))
+                        Prose(
+                            stringResource(R.string.cx_size, kilobytes(bytes), kilobytes(cap)),
+                            style = Lettering.codeSmall,
+                            color = if (over) Hue.caution else Hue.textDim,
+                        )
                     }
                 }
             }
 
-            if (stopFirst) Prose(stringResource(R.string.cx_stop_first, thisName), style = Lettering.fine, color = Hue.caution)
+            Column {
+                EntryCaption(stringResource(R.string.cx_starts_with, otherName))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (toCodex) {
+                        val name = codexLlmName(models, model, stringResource(R.string.model_label_default))
+                        val shownEffort = effort ?: models?.byValue(model)?.usualEffort
+                        val effortWords = shownEffort?.let { effortName(it) }
+                        val said = if (effortWords != null) stringResource(R.string.cx_model_effort_said, name, effortWords)
+                        else stringResource(R.string.ns_model_said, name)
+                        ChooseTag(said = said, onClick = { openSheet = SHEET_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
+                            TagText(name, modifier = Modifier.weight(1f, fill = false).align(Alignment.CenterVertically))
+                            if (effortWords != null) {
+                                Spacer(Modifier.width(8.dp))
+                                Prose(
+                                    consoleCase(effortWords),
+                                    Modifier.align(Alignment.CenterVertically),
+                                    style = Lettering.caption,
+                                    color = Hue.textDim,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip,
+                                )
+                            }
+                        }
+                    }
+                    val tint = modeColour(mode)
+                    ChooseTag(said = stringResource(R.string.ns_mode_said, modeWording(mode)), onClick = { openSheet = SHEET_MODE }, tint = tint) {
+                        Emblem(modeMark(mode), Modifier.align(Alignment.CenterVertically), color = tint ?: Hue.textMuted)
+                        Spacer(Modifier.width(6.dp))
+                        TagText(modeName(mode), color = tint ?: Hue.text, modifier = Modifier.align(Alignment.CenterVertically))
+                    }
+                }
+            }
+
+            if (mustStop) Prose(stringResource(R.string.cx_stop_first, thisName), style = Lettering.fine, color = Hue.caution)
             error?.let { Prose(it, style = Lettering.fine, color = Hue.alarm) }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
                 Button(
                     text = stringResource(
                         when {
-                            switching -> R.string.cx_switching
-                            stopFirst -> R.string.cx_stop_and_switch
+                            moving -> R.string.cx_switching
+                            mustStop -> R.string.cx_stop_and_switch
                             else -> R.string.cx_switch
                         },
                     ),
-                    onClick = ::go,
+                    onClick = ::press,
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.Main,
-                    enabled = switching || (!loading && !over),
+                    enabled = moving || (!drafting && !over),
                 )
             }
         }
     }
 
-    when (picker) {
-        PICKER_MODEL -> CodexLlmSheet(
-            models = models,
-            note = modelsNote,
-            model = model,
-            effort = effort,
-            withEffort = true,
-            onDone = { m, e -> model = m; effort = e; picker = PICKER_NONE },
-            onDismiss = { picker = PICKER_NONE },
-        )
-        PICKER_MODE -> ModeDrawer(
+    when (openSheet) {
+        SHEET_MODEL -> CodexLlmSheet(models, modelNote, model, effort, true, { m, e ->
+            model = m
+            effort = e
+            openSheet = SHEET_SHUT
+        }) { openSheet = SHEET_SHUT }
+        SHEET_MODE -> ModeDrawer(
             mode = mode,
-            onPick = { picker = PICKER_NONE; mode = it },
-            onDismiss = { picker = PICKER_NONE },
+            onPick = { mode = it; openSheet = SHEET_SHUT },
+            onDismiss = { openSheet = SHEET_SHUT },
             modes = if (toCodex) EngineKind.CODEX_SANDBOXES else CHOOSABLE,
         )
     }
 }
 
-/** The text that goes over, with its message count and size under it. */
-@Composable
-private fun CarryDraftField(
-    text: String,
-    onText: (String) -> Unit,
-    targetName: String,
-    overWords: String?,
-    messages: Int,
-    sizeWords: String,
-    over: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val carryWords = stringResource(R.string.cx_carry)
-        MultiLineInput(
-            value = text,
-            onValueChange = onText,
-            placeholder = stringResource(R.string.cx_carry_empty, targetName),
-            minLines = 4,
-            maxLines = 10,
-            said = carryWords,
-            error = overWords,
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (messages > 0) {
-                Prose(pluralStringResource(R.plurals.cx_messages, messages, messages), Modifier.weight(1f, fill = false), style = Lettering.fine, color = Hue.textDim)
-            }
-            Spacer(Modifier.weight(1f))
-            Prose(sizeWords, Modifier.padding(start = 8.dp), style = Lettering.codeSmall, color = if (over) Hue.caution else Hue.textDim)
-        }
+/** At work: not ended, and busy, starting, or with prompts queued. */
+private fun stillWorking(c: Chat): Boolean =
+    c.stage != ChatStage.Over && (c.condition != ChatState.Resting || c.stage == ChatStage.Launching || c.waitingCount > 0)
+
+/** Bytes as kilobytes of 1024: tenths below 10 KB, whole ones above, rounded half up. */
+private fun kilobytes(bytes: Int): String = when {
+    bytes <= 0 -> "0 KB"
+    bytes < 10 * 1024 -> {
+        val tenths = (bytes.toLong() * 10 + 512) / 1024
+        "${tenths / 10}.${tenths % 10} KB"
     }
+    else -> "${(bytes.toLong() + 512) / 1024} KB"
 }
+
+/**
+ * Waits until [working] reads false, up to [HALT_WAIT_MS]; true when it did. The wait is a plain delay rather than
+ * withTimeout, whose timer doesn't follow the composition's (test) clock.
+ */
+private suspend fun restsInTime(working: () -> Boolean): Boolean = coroutineScope {
+    val rested = async { snapshotFlow(working).first { !it } }
+    val timer = launch { delay(HALT_WAIT_MS) }
+    select {
+        rested.onAwait { true }
+        timer.onJoin { false }
+    }.also { rested.cancel(); timer.cancel() }
+}
+
+private suspend fun <T> callHub(call: suspend () -> Result<T>): Result<T> =
+    try { call() } catch (c: CancellationException) { throw c } catch (e: Exception) { Result.failure(e) }
+
+private const val CARRY_LATEST = "latest"
+private const val CARRY_WHOLE = "whole"
+private const val CARRY_NOTHING = "nothing"
+
+private const val CAUSE_MOVED_ON = "moved_on"
+private const val CAUSE_OCCUPIED = "occupied"
+private const val CAUSE_OVERFLOW = "window_overflow"
+
+private const val SHEET_SHUT = 0
+private const val SHEET_MODEL = 1
+private const val SHEET_MODE = 2
+
+private const val HALT_WAIT_MS = 20_000L
