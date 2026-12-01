@@ -24,10 +24,10 @@ import com.prudnikweb.hypernova.data.ShortcutKind
 import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.ui.platform.DiagramBlock
 import com.prudnikweb.hypernova.ui.theme.Faces
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.ui.reply.NoteTone
 import com.prudnikweb.hypernova.ui.reply.OwnerLine
 import com.prudnikweb.hypernova.ui.reply.ReplyBody
@@ -39,7 +39,7 @@ import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.reply.ToolLine
 import com.prudnikweb.hypernova.ui.reply.ToolState
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.longPressCopies
 import com.prudnikweb.hypernova.data.reply.readReply
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
@@ -58,33 +58,33 @@ private val OWNER_GAP = 10.dp
 /** The chat's look ("Console, spaced"), made again only when Reduce Motion, the side or the words' face changes. */
 @Composable
 fun chatLook(): ChatLook {
-    val still = LocalMotion.current.reduced
+    val still = LocalMovement.current.subdued
     val side = LocalChatSide.current
     val words = Faces.words
     return remember(still, side, words) { consoleLook(still, side, words) }
 }
 
 private fun consoleLook(still: Boolean, side: Dp, words: FontFamily): ChatLook {
-    val wash = HN.ink.copy(alpha = 0.05f)
+    val wash = Hue.text.copy(alpha = 0.05f)
     return ChatLook(
-        ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim,
-        accent = HN.accent, link = HN.accentBright,
-        ownerMark = HN.amber, danger = HN.danger,
-        rule = HN.line, ruleSoft = HN.lineSoft,
+        ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim,
+        accent = Hue.highlight, link = Hue.highlightBright,
+        ownerMark = Hue.caution, danger = Hue.alarm,
+        rule = Hue.rule, ruleSoft = Hue.ruleSoft,
         ownerBand = wash, headerFill = wash,
-        codeFill = HN.bg950.copy(alpha = 0.6f),
+        codeFill = Hue.ground950.copy(alpha = 0.6f),
         text = wordsStyle(words, 13.sp, 19.sp),
         small = wordsStyle(words, 12.sp, 17.sp),
         heading = wordsStyle(words, 14.sp, 20.sp),
-        code = Type.mono.copy(fontSize = 12.sp, lineHeight = 17.sp, fontFamily = Faces.code),
+        code = Lettering.code.copy(fontSize = 12.sp, lineHeight = 17.sp, fontFamily = Faces.code),
         side = side,
         still = still,
     )
 }
 
-/** A words style: [Type.mono] at a size; in the words' own face (without the code face's features) when it differs. */
+/** A words style: [Lettering.code] at a size; in the words' own face (without the code face's features) when it differs. */
 private fun wordsStyle(words: FontFamily, size: TextUnit, line: TextUnit): TextStyle {
-    val sized = Type.mono.copy(fontSize = size, lineHeight = line)
+    val sized = Lettering.code.copy(fontSize = size, lineHeight = line)
     return if (words == Faces.code) sized else sized.copy(fontFamily = words, fontFeatureSettings = null)
 }
 
@@ -168,7 +168,7 @@ private fun waitWords(item: Post.Mine, codex: Boolean): Pair<Str?, Str?> = when 
 
 /** What the owner sent, on the owner's band. */
 @Composable
-fun UserMessage(
+fun MineBubble(
     item: Post.Mine,
     modifier: Modifier = Modifier,
     known: List<Shortcut>? = null,
@@ -191,9 +191,9 @@ fun UserMessage(
         {
             if (startNew != null) {
                 Spacer(Modifier.height(8.dp))
-                Button(words.getString(Str.waiting_start_new), onClick = startNew, glyph = Glyph.Plus)
+                Button(words.getString(Str.waiting_start_new), onClick = startNew, glyph = Mark.Add)
             }
-            if (printed) Outputs(item.printout, shape.tail)
+            if (printed) Emitted(item.printout, shape.tail)
         }
     }
     OwnerLine(
@@ -210,7 +210,7 @@ fun UserMessage(
         status = status,
         note = hint,
         spoken = heard,
-        selectable = LocalSelectableText.current,
+        selectable = LocalCopyableText.current,
         files = if (item.documents.isNotEmpty()) files else null,
         below = below,
     )
@@ -220,7 +220,7 @@ fun UserMessage(
 
 /** One of the agent's replies, with preview pills for any development server it mentions. */
 @Composable
-fun AssistantMessage(item: Post.Reply, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}, codex: Boolean = false) {
+fun ReplyBubble(item: Post.Reply, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}, codex: Boolean = false) {
     val ports = item.servesOn
     ReplyLine(
         text = item.content,
@@ -229,14 +229,14 @@ fun AssistantMessage(item: Post.Reply, modifier: Modifier = Modifier, onPreview:
         who = wordsNow().getString(if (codex) Str.cx_agent_codex else Str.claude),
         modifier = modifier,
         streaming = item.stillComing,
-        selectable = LocalSelectableText.current,
-        below = if (ports.isEmpty()) null else ({ PreviewPills(ports, onPreview) }),
+        selectable = LocalCopyableText.current,
+        below = if (ports.isEmpty()) null else ({ PreviewCapsules(ports, onPreview) }),
     )
 }
 
 /** One tool call on one line; a tap opens its path when it has one and [onOpen] is given. */
 @Composable
-fun ToolRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) -> Unit)? = null, onPreview: (Int) -> Unit = {}) {
+fun CallRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) -> Unit)? = null, onPreview: (Int) -> Unit = {}) {
     val state = when {
         item.inFlight -> ToolState.Running
         item.broke -> ToolState.Failed
@@ -256,7 +256,7 @@ fun ToolRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) ->
     val below: (@Composable () -> Unit)? = if (chart == null && ports.isEmpty()) null else {
         {
             if (chart != null) ToolChart(chart)
-            if (ports.isNotEmpty()) PreviewPills(ports, onPreview)
+            if (ports.isNotEmpty()) PreviewCapsules(ports, onPreview)
         }
     }
     ToolLine(
@@ -277,7 +277,7 @@ fun ToolRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) ->
 
 /** A reply's words without the reply's mark, in [color]. */
 @Composable
-fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = HN.inkMuted, streaming: Boolean = false) {
+fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = Hue.textMuted, streaming: Boolean = false) {
     ReplyBody(text, chatLook(), rememberChatCalls(), modifier, streaming = streaming, tone = color)
 }
 
