@@ -56,10 +56,10 @@ import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
 import com.prudnikweb.hypernova.ui.console.ConsoleButton
 import com.prudnikweb.hypernova.ui.console.ConsoleLine
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
@@ -68,15 +68,15 @@ import com.prudnikweb.hypernova.ui.console.strong
 import kotlin.math.abs
 
 /** The colour a notice's kind is drawn in: nothing to do, something failed, or the owner is wanted. */
-fun noticeColor(kind: Alert.Sort): Color = when (kind) {
-    Alert.Sort.Done, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Later -> HN.accent
-    Alert.Sort.Broke, Alert.Sort.ServerUpdateFailed -> HN.danger
-    Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity, Alert.Sort.Power -> HN.amber
+fun alertColor(kind: Alert.Sort): Color = when (kind) {
+    Alert.Sort.Done, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Later -> Hue.highlight
+    Alert.Sort.Broke, Alert.Sort.ServerUpdateFailed -> Hue.alarm
+    Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity, Alert.Sort.Power -> Hue.caution
 }
 
 /** The word a notice's tag shows. */
 @Composable
-fun noticeLabel(kind: Alert.Sort): String = stringResource(
+fun alertLabel(kind: Alert.Sort): String = stringResource(
     when (kind) {
         Alert.Sort.Permit, Alert.Sort.Power -> R.string.notice_kind_needs_you
         Alert.Sort.Inquiry -> R.string.notice_kind_question
@@ -111,7 +111,7 @@ private const val NbSideShare = 0.35f
 private const val NbMinAlpha = 0.25f
 
 @Composable
-fun NoticeHost(
+fun AlertHost(
     notice: Alert?, onOpen: (Alert) -> Unit, onDismiss: () -> Unit,
     modifier: Modifier = Modifier, ask: NoticeAsk? = null,
 ) {
@@ -125,11 +125,11 @@ fun NoticeHost(
     }
     val n = shown.notice
     val a = shown.ask
-    val reduced = LocalMotion.current.reduced
-    val enter: EnterTransition = fadeIn(tween(Motion.DIALOG)) +
-        if (reduced) EnterTransition.None else slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { -it }
-    val exit: ExitTransition = fadeOut(tween(Motion.DIALOG)) +
-        if (reduced) ExitTransition.None else slideOutVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { -it / 2 }
+    val reduced = LocalMovement.current.subdued
+    val enter: EnterTransition = fadeIn(tween(Easing.POPUP)) +
+        if (reduced) EnterTransition.None else slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { -it }
+    val exit: ExitTransition = fadeOut(tween(Easing.POPUP)) +
+        if (reduced) ExitTransition.None else slideOutVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { -it / 2 }
 
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -187,11 +187,11 @@ private fun NbBanner(
 ) {
     KitScreen {
         val look = kitLook()
-        val tone = noticeColor(notice.category)
+        val tone = alertColor(notice.category)
         val scope = rememberCoroutineScope()
         val drag = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
         val latestDismiss by rememberUpdatedState(onDismiss)
-        val reduced = LocalMotion.current.reduced
+        val reduced = LocalMovement.current.subdued
         val said = ask?.said
         Box(
             Modifier
@@ -219,7 +219,7 @@ private fun NbBanner(
                         },
                     )
                 }
-                .background(HN.bg)
+                .background(Hue.ground)
                 .background(look.panel)
                 .border(1.dp, tone.copy(alpha = 0.5f))
                 .clickable { onOpen(notice) }
@@ -245,13 +245,13 @@ private fun NbBanner(
 private fun NbPlain(notice: Alert, tone: Color, look: ConsoleLook) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Tag(noticeLabel(notice.category), tone = tone, filled = true)
+            Tag(alertLabel(notice.category), tone = tone, filled = true)
             if (notice.category != Alert.Sort.Upgrade) {
                 Spacer(Modifier.width(8.dp))
-                HText(notice.heading, Modifier.weight(1f), style = look.body, color = look.dim)
+                Prose(notice.heading, Modifier.weight(1f), style = look.body, color = look.dim)
             }
         }
-        HText(notice.content, style = look.body, color = look.ink)
+        Prose(notice.content, style = look.body, color = look.ink)
     }
 }
 
@@ -263,10 +263,10 @@ private fun NbAskWords(ask: NoticeAsk, tone: Color, look: ConsoleLook) {
             Tag(stringResource(R.string.notice_kind_needs_you), tone = tone, filled = true)
             if (ask.head.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
-                HText(ask.head, Modifier.weight(1f), style = look.body, color = look.dim)
+                Prose(ask.head, Modifier.weight(1f), style = look.body, color = look.dim)
             }
         }
-        if (ask.whole) HText(ask.line, style = look.body, color = look.ink)
+        if (ask.whole) Prose(ask.line, style = look.body, color = look.ink)
         else ConsoleLine(ask.line, look, tone = look.ink, maxLines = 2)
     }
 }
@@ -285,8 +285,8 @@ private fun NbAskButtons(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.CenterEnd,
         ) {
-            if (answering == NbAnswering.Allowing) HText(stringResource(R.string.widget_allowing), style = look.strong, color = look.live)
-            else HText(stringResource(R.string.widget_denying), style = look.strong, color = look.dim)
+            if (answering == NbAnswering.Allowing) Prose(stringResource(R.string.widget_allowing), style = look.strong, color = look.live)
+            else Prose(stringResource(R.string.widget_denying), style = look.strong, color = look.dim)
         }
         return
     }
@@ -320,6 +320,6 @@ private fun NbCross(onDismiss: () -> Unit, look: ConsoleLook) {
             .clickable(onClickLabel = label, role = Role.Button, onClick = onDismiss),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Glyph.Cross, size = 14.dp, color = look.dim)
+        Emblem(Mark.Close, size = 14.dp, color = look.dim)
     }
 }

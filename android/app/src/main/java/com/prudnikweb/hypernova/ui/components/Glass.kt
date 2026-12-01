@@ -38,10 +38,10 @@ import android.graphics.drawable.ColorDrawable
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import androidx.compose.ui.platform.LocalView
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.R
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -61,10 +61,10 @@ private val GlBlurRadius = 24.dp
 private val GlRoom = 12.dp
 
 @Composable
-internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) {
+internal fun FrostedPane(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) {
     val appDensity = LocalDensity.current
     val appView = LocalView.current
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = true, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -83,7 +83,7 @@ internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, cont
                     withFrameNanos { }
                     shown = true
                 }
-                fade.animateTo(1f, tween(Motion.DIALOG))
+                fade.animateTo(1f, tween(Easing.POPUP))
             }
 
             val blurs = Build.VERSION.SDK_INT >= 31
@@ -96,7 +96,7 @@ internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, cont
                         .fillMaxSize()
                         .drawBehind {
                             val f = fade.value
-                            drawRect(HN.bg.copy(alpha = scrim * f))
+                            drawRect(Hue.ground.copy(alpha = scrim * f))
                             if (tint != null) {
                                 drawRect(
                                     Brush.verticalGradient(
