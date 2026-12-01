@@ -9,20 +9,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
-import com.prudnikweb.hypernova.ui.home.codexLlmName
-import com.prudnikweb.hypernova.data.EngineKind
-import com.prudnikweb.hypernova.data.CodexLlm
-import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.LocalLifeScope
-import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.CodexLlm
+import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.LabelChip
-import com.prudnikweb.hypernova.ui.components.engineName
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.ui.components.consoleCase
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -38,6 +39,7 @@ internal fun EngineLine(codex: Boolean, onClick: () -> Unit) {
     val way = stringResource(if (codex) Str.cx_switch_to_claude else Str.cx_switch_to_codex)
     ListRow(
         title = consoleCase(stringResource(Str.cx_agent)),
+        // The row is one merged target; its description is what a screen reader speaks for it.
         modifier = Modifier.semantics { contentDescription = way },
         detail = way,
         onClick = onClick,
@@ -48,42 +50,38 @@ internal fun EngineLine(codex: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun CodexLlmPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
+    val life = LocalLifeScope.current
+    val flash = LocalFlash.current
     var models by remember { mutableStateOf<List<CodexLlm>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        hub.codexLlms().fold(
-            onSuccess = { models = it },
-            onFailure = { note = it.message; models = emptyList() },
-        )
-    }
-    val scope = LocalLifeScope.current
-    val toast = LocalFlash.current
+    val current = s.llm.ifEmpty { null }
+    // Words for the flash, read here in composition and kept for the coroutine below.
     val words = wordsNow()
-    // A session whose model isn't known yet runs Codex's default.
-    val running = s.llm.ifEmpty { null }
-    CodexLlmSheet(
-        models = models,
-        note = note,
-        model = running,
-        effort = null,
-        withEffort = true,
-        onDone = { model, effort ->
-            onDismiss()
-            if (model != running || effort != null) {
-                val list = models
-                scope.launch {
-                    hub.changeCodexLlm(s.ref, model, effort).fold(
-                        onSuccess = { answer ->
-                            if (answer.fromNextRound) {
-                                val name = codexLlmName(list, model, words.getString(Str.model_label_default))
-                                toast(words.getString(Str.model_next_turn, name))
-                            }
-                        },
-                        onFailure = { toast(it.message ?: "") },
-                    )
-                }
+
+    LaunchedEffect(hub) {
+        hubAnswer { hub.codexLlms() }
+            .onSuccess { models = it }
+            .onFailure { models = emptyList(); note = it.message }
+    }
+
+    CodexLlmSheet(models, note, current, null, true, { model, effort ->
+        onDismiss()
+        if (model != current || effort != null) {
+            val known = models
+            life.launch {
+                hubAnswer { hub.changeCodexLlm(s.ref, model, effort) }
+                    .onSuccess {
+                        if (it.fromNextRound) {
+                            val name = codexLlmName(known, model, words.getString(Str.model_label_default))
+                            flash(words.getString(Str.model_next_turn, name))
+                        }
+                    }
+                    .onFailure { flash(it.message ?: "") }
             }
-        },
-        onDismiss = onDismiss,
-    )
+        }
+    }, onDismiss)
 }
+
+/** Runs one call to the hub, turning a thrown failure into a failed result (cancellation still cancels). */
+private suspend fun <T> hubAnswer(call: suspend () -> Result<T>): Result<T> =
+    try { call() } catch (c: CancellationException) { throw c } catch (e: Exception) { Result.failure(e) }
