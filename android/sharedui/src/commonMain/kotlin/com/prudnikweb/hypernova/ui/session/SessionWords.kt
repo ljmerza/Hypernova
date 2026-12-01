@@ -17,14 +17,14 @@ import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 // ─── The link and what can be changed ───────────────────────────────────────
 
 /** Whether the computer is away: not linked yet, or not now (what's on screen may be stale). */
-internal fun macAway(hub: Station): Boolean = when (hub.reach.condition) {
+internal fun computerAway(hub: Station): Boolean = when (hub.reach.condition) {
     ReachState.Open, ReachState.Unenrolled -> false
     else -> true
 }
@@ -34,7 +34,7 @@ internal fun macAway(hub: Station): Boolean = when (hub.reach.condition) {
  * ([problem]), the word says which side to update instead; [problem] is ignored otherwise.
  */
 @Composable
-internal fun linkWord(state: ReachState, problem: Issue? = null): String = stringResource(
+internal fun reachWord(state: ReachState, problem: Issue? = null): String = stringResource(
     when (state) {
         ReachState.Opening -> Str.link_connecting
         ReachState.Reopening -> Str.link_reconnecting
@@ -54,20 +54,20 @@ private const val FROM_THE_APP = "this_app"
 private val Chat.ended: Boolean get() = stage == ChatStage.Over
 
 /** Whether the app can change [s]: Codex's, with a shared terminal, or started from the app; never once ended. */
-internal fun canChange(s: Chat): Boolean =
+internal fun canSwap(s: Chat): Boolean =
     !s.ended && (s.codex || s.tty != null || s.startedIn == FROM_THE_APP)
 
 /** Whether [s] is a `claude agents` background job whose mode, effort and model change through the job. */
 internal fun jobModeChangeable(s: Chat): Boolean = !s.ended && s.agentJob != null
 
-internal fun canChangeMode(s: Chat): Boolean = canChange(s) || jobModeChangeable(s)
+internal fun canChangeMode(s: Chat): Boolean = canSwap(s) || jobModeChangeable(s)
 
 internal fun canChangeModel(s: Chat): Boolean = canChangeMode(s)
 
 // ─── The state's word ───────────────────────────────────────────────────────
 
 @Composable
-internal fun phaseLabel(s: Chat): String = stringResource(
+internal fun stageLabel(s: Chat): String = stringResource(
     when (s.stage) {
         ChatStage.Launching -> Str.state_starting
         ChatStage.Broke -> Str.state_error
@@ -90,7 +90,7 @@ private const val LOOK_AGAIN_AFTER_RESET_MS = 500L
  * after the block's reset (when that is ahead), so a limit that resets stops showing without anything else changing.
  */
 @Composable
-internal fun activeBlock(hub: Station, s: Chat): HoldUp? {
+internal fun currentStall(hub: Station, s: Chat): HoldUp? {
     val blocked = s.heldUp
     // Read in composition, so a change of either is followed.
     val account = hub.identity
@@ -111,7 +111,7 @@ internal fun activeBlock(hub: Station, s: Chat): HoldUp? {
 
 /** The status line's word for [b]; [provider] is the health of the session's provider, for a provider's block. */
 @Composable
-internal fun blockLabel(b: HoldUp, provider: BackendStatus? = null): String = stringResource(
+internal fun stallLabel(b: HoldUp, provider: BackendStatus? = null): String = stringResource(
     when (b.cause) {
         HoldUp.SIGNED_OUT -> Str.state_signed_out
         HoldUp.PLAN_ABSENT -> Str.state_no_plan
@@ -132,7 +132,7 @@ private val finalLimitWord = Regex("""\s*\blimit$""", RegexOption.IGNORE_CASE)
 
 /** The name of the limit [b] waits out, without its final word "limit": "Opus limit" → "Opus". */
 @Composable
-internal fun restingModel(hub: Station, b: HoldUp): String =
+internal fun restingLlm(hub: Station, b: HoldUp): String =
     IdentityText.caption(wordsNow(), b, hub.identity).replace(finalLimitWord, "")
 
 /** A model this plan can't use, rather than a limit to wait out. */
@@ -140,22 +140,22 @@ internal fun HoldUp.unavailable(): Boolean = cause == HoldUp.LLM && refillTime =
 
 /** The everyday model to switch to while [b] holds: "opus" when the held one is Sonnet, else "sonnet". */
 @Composable
-internal fun otherModel(hub: Station, b: HoldUp): String {
-    val about = if (b.unavailable()) b.content else restingModel(hub, b)
+internal fun otherLlm(hub: Station, b: HoldUp): String {
+    val about = if (b.unavailable()) b.content else restingLlm(hub, b)
     val sonnetHeld = about.contains("sonnet", ignoreCase = true) && !about.contains("opus", ignoreCase = true)
     return if (sonnetHeld) "opus" else "sonnet"
 }
 
 /** The message box's hint while [b] stops Claude replying in [s]. */
 @Composable
-internal fun blockedHint(hub: Station, s: Chat, b: HoldUp): String {
+internal fun stalledHint(hub: Station, s: Chat, b: HoldUp): String {
     val reset = b.refillTime
     return when (b.cause) {
         HoldUp.CAP ->
             if (reset != null) stringResource(Str.hint_blocked_until, clock(reset))
             else stringResource(Str.hint_blocked_limit)
         HoldUp.LLM ->
-            if (reset != null) stringResource(Str.hint_blocked_model, restingModel(hub, b), clock(reset))
+            if (reset != null) stringResource(Str.hint_blocked_model, restingLlm(hub, b), clock(reset))
             else stringResource(Str.hint_blocked_model_any)
         HoldUp.SIGNED_OUT -> stringResource(Str.hint_blocked_sign_in)
         HoldUp.SIGNED_IN -> stringResource(Str.prompt_hint)
@@ -179,9 +179,9 @@ internal fun chatBoxHint(hub: Station, s: Chat, block: HoldUp?): String {
     val next = s.movedTo
     if (next != null) {
         val codex = hub.chat(next)?.codex ?: !s.codex
-        return stringResource(Str.cx_hint_went_on, agentName(codex))
+        return stringResource(Str.cx_hint_went_on, engineName(codex))
     }
-    if (block != null) return blockedHint(hub, s, block)
+    if (block != null) return stalledHint(hub, s, block)
     return stringResource(if (s.ended) Str.prompt_hint_ended else Str.prompt_hint)
 }
 
