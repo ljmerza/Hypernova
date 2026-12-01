@@ -1,12 +1,9 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
-import com.prudnikweb.hypernova.ui.platform.rememberHaptics
-
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,172 +17,284 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import com.prudnikweb.hypernova.ui.platform.stringResource
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.BlockedCall
-import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.LocalLifeScope
-import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.Lettering
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
-// A session's blocked calls (docs/PROTOCOL.md, "Blocked calls"; owner, 2026-10-29): calls refused
-// without him, auto mode's classifier or nobody answering for 10 minutes, each with Allow & retry
-// and Dismiss. They live in the session sheet's Permissions part (owner, 2026-10-30: no Chat |
-// Blocked switch over the chat); the strip's mark says while any wait (UsageStrip.kt).
+/** The gap between each two pieces of the list. */
+private val BlockedGap = 10.dp
 
-/** A blocked call's tag: "mcp__github__create_issue" → "create issue", as the approval card's band says it. */
-private fun toolTag(tool: String): String = tool.substringAfterLast("__").replace('_', ' ').ifBlank { tool }
+/** How far the intro and the empty words sit in from the side edges. */
+private val BlockedInset = 4.dp
+
+/** The corner rounding of the command's box in the older look. */
+private val TargetRadius = 6.dp
+
+/** How much wider Allow & retry is than Dismiss. */
+private const val RetryWeight = 1.25f
+
+/** How often the cards' ages are brought up to date. */
+private const val AgeTick = 30_000L
+
+/** The mark before a `Bash` command. */
+private const val BashTool = "Bash"
+private const val BashMark = "$ "
+private const val OtherMark = "› "
+private const val McpSplit = "__"
 
 /**
- * The calls, newest first, in the session sheet (a plain column: the sheet scrolls, and a lazy
- * list can't be measured inside it). [onRetried]: once an Allow & retry went out (Claude runs it
- * again in the chat). [onLoaded]: the first answer is in, so the sheet can bring them into view.
- * [onEmptied]: the last one was retried or dismissed (the sheet closes then, not before: owner, 2026-10-30).
+ * The session sheet's list of [session]'s tool calls that were refused while the owner was away, newest first, each
+ * with Dismiss and Allow & retry. Loads from [hub] when it first shows and whenever the session's blocked count
+ * changes; [onLoaded] once after the first answer, [onRetried] after a successful Allow & retry, and [onEmptied]
+ * whenever an action leaves the list empty.
  */
 @Composable
-internal fun BlockedCalls(hub: Station, session: Chat, onRetried: () -> Unit, onLoaded: () -> Unit = {}, onEmptied: () -> Unit = {}) {
-    val toast = LocalFlash.current
-    val appScope = LocalLifeScope.current
-    val calls = remember(session.ref) { mutableStateListOf<BlockedCall>() }
-    var loaded by remember(session.ref) { mutableStateOf(false) }
-    var error by remember(session.ref) { mutableStateOf<String?>(null) }
-    var busy by remember(session.ref) { mutableStateOf<String?>(null) }
-    var reload by remember(session.ref) { mutableLongStateOf(0L) }
-    val retried = stringResource(Str.blocked_retried)
-    val loadedNow by rememberUpdatedState(onLoaded)
-    fun show(list: List<BlockedCall>) {
-        calls.clear()
-        calls.addAll(list)
+internal fun BlockedCalls(
+    hub: Station,
+    session: Chat,
+    onRetried: () -> Unit,
+    onLoaded: () -> Unit = {},
+    onEmptied: () -> Unit = {},
+) {
+    key(session.ref) {
+        BlockedOfOne(hub, session, onRetried, onLoaded, onEmptied)
     }
-    // The count changes with every call that's refused, retried or dismissed (here or elsewhere): read again.
-    LaunchedEffect(session.ref, session.blockedCalls, reload) {
-        hub.blocked(session.ref)
-            .onSuccess { show(it); error = null }
-            .onFailure { error = it.message }
-        if (!loaded) {
-            loaded = true
-            loadedNow()
+}
+
+/** What happens after an answer: the failure's words, or none. */
+private fun failureWords(error: Throwable): String = error.message ?: ""
+
+/** Asks [ask], turning a thrown error into a failure (but letting cancellation through). */
+private suspend fun askSafely(ask: suspend () -> Result<List<BlockedCall>>): Result<List<BlockedCall>> =
+    try {
+        ask()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+/** [BlockedCalls] for one session: everything remembered here starts over with another session. */
+@Composable
+private fun BlockedOfOne(
+    hub: Station,
+    session: Chat,
+    onRetried: () -> Unit,
+    onLoaded: () -> Unit,
+    onEmptied: () -> Unit,
+) {
+    val ref = session.ref
+    var calls by remember { mutableStateOf(emptyList<BlockedCall>()) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var answered by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var asks by remember { mutableIntStateOf(0) }
+
+    val latestLoaded by rememberUpdatedState(onLoaded)
+    val latestRetried by rememberUpdatedState(onRetried)
+    val latestEmptied by rememberUpdatedState(onEmptied)
+    val latestHub by rememberUpdatedState(hub)
+
+    val life = LocalLifeScope.current
+    val flash by rememberUpdatedState(LocalFlash.current)
+    val haptics = rememberHaptics()
+    val retriedWords = stringResource(Str.blocked_retried)
+
+    LaunchedEffect(session.blockedCalls, asks) {
+        val answer = askSafely { latestHub.blocked(ref) }
+        answer.fold(
+            onSuccess = { calls = it; failure = null },
+            onFailure = { failure = failureWords(it) },
+        )
+        if (!answered) {
+            answered = true
+            latestLoaded()
         }
     }
+
     val now by produceState(System.currentTimeMillis()) {
-        while (true) { value = System.currentTimeMillis(); delay(30_000) }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when {
-            !loaded -> BusyLine(stringResource(Str.blocked_loading))
-            error != null && calls.isEmpty() -> Column {
-                Prose(error.orEmpty(), style = Lettering.main, color = Hue.alarm)
-                Spacer(Modifier.height(12.dp))
-                Button(stringResource(Str.try_again), { reload++ })
-            }
-            calls.isEmpty() -> Prose(stringResource(Str.blocked_empty), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp))
-            else -> Prose(stringResource(Str.blocked_intro), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(horizontal = 4.dp))
+        while (true) {
+            delay(AgeTick)
+            value = System.currentTimeMillis()
         }
-        for (call in calls) key(call.id) {
-            BlockedRow(
-                call, now, enabled = busy == null,
-                onRetry = {
-                    busy = call.id
-                    appScope.launch {
-                        try {
-                            hub.retryBlocked(session.ref, call.id)
-                                .onSuccess { show(it); toast(retried); onRetried(); if (it.isEmpty()) onEmptied() }
-                                .onFailure { toast(it.message.orEmpty()) }
-                        } finally {
-                            busy = null
+    }
+
+    fun act(retry: Boolean, call: BlockedCall) {
+        if (busy) return
+        busy = true
+        if (retry) haptics.confirm()
+        life.launch {
+            try {
+                val answer = askSafely {
+                    if (retry) latestHub.retryBlocked(ref, call.id) else latestHub.dismissBlocked(ref, call.id)
+                }
+                answer.fold(
+                    onSuccess = {
+                        calls = it
+                        failure = null
+                        if (retry) {
+                            flash(retriedWords)
+                            latestRetried()
                         }
-                    }
-                },
-                onDismiss = {
-                    busy = call.id
-                    appScope.launch {
-                        try {
-                            hub.dismissBlocked(session.ref, call.id)
-                                .onSuccess { show(it); if (it.isEmpty()) onEmptied() }
-                                .onFailure { toast(it.message.orEmpty()) }
-                        } finally {
-                            busy = null
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
+                        if (it.isEmpty()) latestEmptied()
+                    },
+                    onFailure = { flash(failureWords(it)) },
+                )
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BlockedGap)) {
+        val failed = failure
+        when {
+            !answered -> BusyLine(stringResource(Str.blocked_loading))
+            failed != null && calls.isEmpty() -> Column {
+                Prose(failed, style = Lettering.main, color = Hue.alarm)
+                Spacer(Modifier.height(8.dp))
+                Button(stringResource(Str.try_again), onClick = { asks++ })
+            }
+            calls.isEmpty() -> Prose(
+                stringResource(Str.blocked_empty),
+                Modifier.padding(start = BlockedInset),
+                style = Lettering.fine,
+                color = Hue.textDim,
+            )
+            else -> Prose(
+                stringResource(Str.blocked_intro),
+                Modifier.padding(horizontal = BlockedInset),
+                style = Lettering.fine,
+                color = Hue.textDim,
+            )
+        }
+        for (call in calls) {
+            key(call.id) {
+                BlockedCard(
+                    call = call,
+                    now = now,
+                    busy = busy,
+                    onDismiss = { act(retry = false, call) },
+                    onRetry = { act(retry = true, call) },
+                )
+            }
+        }
+    }
+}
+
+/** The short tag of a tool's name: an MCP tool's own name, its underscores as spaces, upper-cased. */
+private fun toolTag(tool: String): String {
+    val words = tool.substringAfterLast(McpSplit).replace('_', ' ')
+    return (if (words.isBlank()) tool else words).uppercase()
+}
+
+/** One blocked call as a card: its tag and age, why it was refused, what it would run, and its two buttons. */
+@Composable
+private fun BlockedCard(
+    call: BlockedCall,
+    now: Long,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth(), edge = kitLook().ask) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Prose(
+                toolTag(call.tool),
+                Modifier.weight(1f),
+                style = Lettering.caption,
+                color = Hue.caution,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(8.dp))
+            Prose(agoShort(call.at, now), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
+        }
+        Spacer(Modifier.height(4.dp))
+        val why = call.why
+        val reason = when {
+            call.reason == BlockedCall.AWAY -> stringResource(Str.blocked_reason_away)
+            !why.isNullOrBlank() -> stringResource(Str.blocked_reason_auto_why, why)
+            else -> stringResource(Str.blocked_reason_auto)
+        }
+        Prose(reason, style = Lettering.fine, color = Hue.textMuted)
+        if (call.target.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            BlockedTarget(call.tool, call.target)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                stringResource(Str.blocked_dismiss),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                kind = ButtonKind.Quiet,
+                enabled = !busy,
+            )
+            Button(
+                stringResource(Str.blocked_retry),
+                onClick = onRetry,
+                modifier = Modifier.weight(RetryWeight),
+                kind = ButtonKind.Main,
+                enabled = !busy,
             )
         }
     }
 }
 
-/** One blocked call: its tool, why and when, what it would run in mono, whole, then Dismiss and Allow & retry. */
+/** The whole of what the call would run, never cut, in a dark box, as the approval card draws a command. */
 @Composable
-private fun BlockedRow(call: BlockedCall, now: Long, enabled: Boolean, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    // The kit's card, outlined in the ask's colour as the approval card is.
-    Card(modifier, edge = kitLook().ask) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Prose(toolTag(call.tool).uppercase(), style = Lettering.caption, color = Hue.caution, maxLines = 1, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(10.dp))
-            Prose(agoShort(call.at, now), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
-        }
-        Spacer(Modifier.height(4.dp))
-        Prose(
-            when {
-                call.reason == BlockedCall.AWAY -> stringResource(Str.blocked_reason_away)
-                call.why != null -> stringResource(Str.blocked_reason_auto_why, call.why)
-                else -> stringResource(Str.blocked_reason_auto)
-            },
-            style = Lettering.fine, color = Hue.textMuted,
+private fun BlockedTarget(tool: String, target: String) {
+    val mark = if (tool == BashTool) BashMark else OtherMark
+    val text = buildAnnotatedString {
+        withStyle(SpanStyle(color = Hue.caution)) { append(mark) }
+        append(target)
+    }
+    val outline = if (LocalConsole.current == null) RoundedCornerShape(TargetRadius) else RectangleShape
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .choiceShape(TargetRadius)
+            .background(Hue.ground.copy(alpha = 0.92f), outline)
+            .border(1.dp, Hue.rule, outline)
+            .padding(10.dp),
+    ) {
+        BasicText(
+            text,
+            style = Lettering.code.copy(color = Hue.text),
+            overflow = TextOverflow.Clip,
+            softWrap = true,
         )
-        if (call.target.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            // As the approval card draws a command: "$ " before a shell command, "› " before the rest. Whole, never cut: Allow
-            // & retry is only ever beside the whole command ("Rules that stand").
-            val text = buildAnnotatedString {
-                withStyle(SpanStyle(color = Hue.caution)) { append(if (call.tool == "Bash") "$ " else "› ") }
-                withStyle(SpanStyle(color = Hue.text)) { append(call.target) }
-            }
-            BasicText(
-                text, style = Lettering.code,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .choiceShape(10.dp)
-                    .background(Hue.ground.copy(alpha = 0.9f))
-                    .border(1.dp, Hue.rule, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(stringResource(Str.blocked_dismiss), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet, enabled = enabled)
-            Button(
-                stringResource(Str.blocked_retry),
-                {
-                    haptics.confirm()
-                    onRetry()
-                },
-                Modifier.weight(1.2f), kind = ButtonKind.Main, enabled = enabled,
-            )
-        }
     }
 }
