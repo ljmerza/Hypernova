@@ -45,22 +45,22 @@ object Canned {
     private const val KEY = "quick_prompts"
     private val starters = intArrayOf(R.string.chat_qp_continue, R.string.chat_qp_tests, R.string.chat_qp_explain, R.string.chat_qp_commit)
 
-    // The list itself lives in a plain field; [version] is the Compose state readers subscribe to, bumped on each change.
+    // The list itself lives in a plain field; [ticks] is the Compose state readers subscribe to, bumped on each change.
     // Keeping the first read free of state writes lets entries() be called safely from composition.
     private var looked = false
     private var mine: List<String>? = null
-    private val version = mutableIntStateOf(0)
+    private val ticks = mutableIntStateOf(0)
 
     fun entries(c: Context): List<String> {
-        version.intValue
-        return current(c)
+        ticks.intValue
+        return listNow(c)
     }
 
     @Synchronized
     fun append(c: Context, text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty()) return false
-        val rest = current(c).filter { it != t }
+        val rest = listNow(c).filter { it != t }
         if (rest.size >= CAP) return false
         keep(c, listOf(t) + rest)
         return true
@@ -68,7 +68,7 @@ object Canned {
 
     @Synchronized
     fun swap(c: Context, index: Int, text: String) {
-        val list = current(c)
+        val list = listNow(c)
         if (index !in list.indices) return
         val t = text.trim()
         val next = list.toMutableList()
@@ -79,10 +79,10 @@ object Canned {
     fun drop(c: Context, index: Int) = swap(c, index, "")
 
     @Synchronized
-    private fun current(c: Context): List<String> {
+    private fun listNow(c: Context): List<String> {
         if (!looked) {
             looked = true
-            mine = load(c)
+            mine = readSaved(c)
         }
         return mine ?: starters.map { c.getString(it) }
     }
@@ -90,10 +90,10 @@ object Canned {
     private fun keep(c: Context, list: List<String>) {
         mine = list
         c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, JSONArray(list).toString()).apply()
-        version.intValue += 1
+        ticks.intValue += 1
     }
 
-    private fun load(c: Context): List<String>? {
+    private fun readSaved(c: Context): List<String>? {
         val raw = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
         return try {
             val arr = JSONArray(raw)

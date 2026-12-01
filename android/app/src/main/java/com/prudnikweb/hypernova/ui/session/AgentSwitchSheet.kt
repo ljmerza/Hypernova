@@ -336,12 +336,12 @@ private fun kilobytes(bytes: Int): String = when {
 }
 
 /**
- * Waits until [working] reads false, up to [STOP_WAIT_MS]; true when it did. The wait is a plain delay rather than
+ * Waits until [working] reads false, up to [HALT_WAIT_MS]; true when it did. The wait is a plain delay rather than
  * withTimeout, whose timer doesn't follow the composition's (test) clock.
  */
 private suspend fun restsInTime(working: () -> Boolean): Boolean = coroutineScope {
     val rested = async { snapshotFlow(working).first { !it } }
-    val timer = launch { delay(STOP_WAIT_MS) }
+    val timer = launch { delay(HALT_WAIT_MS) }
     select {
         rested.onAwait { true }
         timer.onJoin { false }
@@ -363,4 +363,4 @@ private const val SHEET_SHUT = 0
 private const val SHEET_MODEL = 1
 private const val SHEET_MODE = 2
 
-private const val STOP_WAIT_MS = 20_000L
+private const val HALT_WAIT_MS = 20_000L

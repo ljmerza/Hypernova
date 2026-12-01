@@ -50,22 +50,22 @@ internal fun HoldUp.takenByLimitCard(): Boolean = cause == HoldUp.BACKEND || pic
 
 /** Runs one kind of server call on a long-lived scope, refusing a second while the first is out. */
 private class Chore {
-    var busy by mutableStateOf(false)
+    var inFlight by mutableStateOf(false)
         private set
 
-    fun <T> start(scope: CoroutineScope, call: suspend () -> Result<T>, done: (T) -> Unit, failed: (Throwable) -> Unit) {
-        if (busy) return
-        busy = true
+    fun <T> launchOnce(scope: CoroutineScope, call: suspend () -> Result<T>, done: (T) -> Unit, failed: (Throwable) -> Unit) {
+        if (inFlight) return
+        inFlight = true
         scope.launch {
             val outcome = try {
                 call()
             } catch (e: CancellationException) {
-                busy = false
+                inFlight = false
                 throw e
             } catch (e: Throwable) {
                 Result.failure(e)
             }
-            busy = false
+            inFlight = false
             outcome.fold(done, failed)
         }
     }
@@ -119,15 +119,15 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
                     if (r.canAbort) {
                         Button(
-                            text = stringResource(if (switching.busy) R.string.resume_turning_off else R.string.resume_dont),
-                            onClick = { switching.start(scope, { hub.keepGoing(ref, false) }, {}, complain) },
+                            text = stringResource(if (switching.inFlight) R.string.resume_turning_off else R.string.resume_dont),
+                            onClick = { switching.launchOnce(scope, { hub.keepGoing(ref, false) }, {}, complain) },
                             modifier = Modifier.weight(1f, fill = false),
                             kind = ButtonKind.Quiet,
                         )
                     }
                     Button(
-                        text = stringResource(if (resuming.busy) R.string.resume_continuing else R.string.resume_continue_now),
-                        onClick = { resuming.start(scope, { hub.goOnAfterCap(ref) }, { id -> moved(id) }, complain) },
+                        text = stringResource(if (resuming.inFlight) R.string.resume_continuing else R.string.resume_continue_now),
+                        onClick = { resuming.launchOnce(scope, { hub.goOnAfterCap(ref) }, { id -> moved(id) }, complain) },
                         modifier = Modifier.weight(1f, fill = false),
                         glyph = Mark.Run,
                     )
@@ -141,13 +141,13 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
             sayWhy(r.because)?.let { Prose(stringResource(it), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim) }
             if (r.canSchedule) {
                 val label = when {
-                    switching.busy -> stringResource(R.string.resume_turning_on)
+                    switching.inFlight -> stringResource(R.string.resume_turning_on)
                     backText != null -> stringResource(R.string.resume_arm, backText)
                     else -> stringResource(R.string.resume_arm_plain)
                 }
                 Button(
                     text = label,
-                    onClick = { switching.start(scope, { hub.keepGoing(ref, true) }, {}, complain) },
+                    onClick = { switching.launchOnce(scope, { hub.keepGoing(ref, true) }, {}, complain) },
                     glyph = Mark.Refresh,
                 )
             }
@@ -160,7 +160,7 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
 private const val TOPUP_URL = "https://openrouter.ai/settings/credits"
 private val WHOLE_402 = Regex("""\b402\b""")
 
-private enum class Onward { Resume, TopUp, Keys, Shift }
+private enum class Onward { GoOn, TopUp, Keys, Shift }
 
 /** One button on the card; [word] is its words' id (unused for [Onward.Shift], which names the other provider). */
 private data class Way(val doing: Onward, val kind: ButtonKind, val glyph: Mark?, val word: Int)
@@ -191,15 +191,15 @@ private fun capFactsOf(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, st
 
     val ways = buildList {
         when {
-            ready -> add(Way(Onward.Resume, ButtonKind.Main, Mark.Run, R.string.resume_continue))
+            ready -> add(Way(Onward.GoOn, ButtonKind.Main, Mark.Run, R.string.resume_continue))
             state?.condition == BackendStatus.CREDIT_OUT -> {
                 if (provider?.category == "openrouter") add(Way(Onward.TopUp, ButtonKind.Outline, Mark.World, R.string.provider_add_credits))
-                add(Way(Onward.Resume, ButtonKind.Quiet, null, R.string.try_again))
+                add(Way(Onward.GoOn, ButtonKind.Quiet, null, R.string.try_again))
             }
             state?.condition == BackendStatus.KEY_REFUSED -> add(Way(Onward.Keys, ButtonKind.Outline, null, R.string.provider_fix_key))
             (state?.condition == BackendStatus.UNREACHABLE_NOW || state?.condition == BackendStatus.CAPPED) &&
                 (pick == null || pick.because == "no_refill") ->
-                add(Way(Onward.Resume, ButtonKind.Outline, Mark.Refresh, R.string.try_again))
+                add(Way(Onward.GoOn, ButtonKind.Outline, Mark.Refresh, R.string.try_again))
         }
         if (!ready && other != null) add(Way(Onward.Shift, if (needsYou) ButtonKind.Main else ButtonKind.Outline, null, 0))
     }
@@ -276,8 +276,8 @@ internal fun CapCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, onMo
                                 text = text,
                                 onClick = {
                                     when (way.doing) {
-                                        Onward.Resume -> chore.start(scope, { hub.goOnAfterCap(ref) }, handOn, complain)
-                                        Onward.Shift -> other?.let { o -> chore.start(scope, { hub.moveBackend(ref, o.ref) }, handOn, complain) }
+                                        Onward.GoOn -> chore.launchOnce(scope, { hub.goOnAfterCap(ref) }, handOn, complain)
+                                        Onward.Shift -> other?.let { o -> chore.launchOnce(scope, { hub.moveBackend(ref, o.ref) }, handOn, complain) }
                                         Onward.TopUp -> browseTo(context, TOPUP_URL)
                                         Onward.Keys -> launcher.providers()
                                     }
