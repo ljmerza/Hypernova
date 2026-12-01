@@ -40,7 +40,7 @@ android/app       the phone: a thin shell        android/desktop  the desktop: a
 | `android/shared` | Data and logic: the protocol, the hub, models, anything testable without a screen | `android.*`, `R`, `ui`, Compose drawing. What it needs from the system goes through `Seams.kt`, implemented in `app/.../data/AndroidPlatform.kt` and `desktop/.../DesktopPlatform.kt` |
 | `android/sharedui` | Every screen part and component: `ui.theme` (tokens), `ui.fx`, `ui.components` (the kit), `ui.chat`, `ui.platform` | `commonMain` only: no `android.*`, `java.awt`, `javax.swing`, `R` or `expect`. `theme`, `fx`, `components` and `platform` never import a feature such as `ui.chat`. What it needs from the system goes through `UiPlatform.kt`: `UiWords`, `UiFonts`, `UiDevice`, `UiInput`, `UiClock`, `UiDiagrams` |
 | `android/app` | What's truly Android's: notifications, the widget, voice, the camera, file picking, the manifest, and layouts that are the phone's alone | A copy of something `sharedui` has |
-| `android/desktop` | What's truly the desktop's: the window, the tray, the keychain, packaging, two-pane layouts | Its own `HN`, `Type`, `Pill`, `Seam` or any other copy of the kit |
+| `android/desktop` | What's truly the desktop's: the window, the tray, the keychain, packaging, two-pane layouts | Its own `Hue`, `Lettering`, `Capsule`, `Ribbon` or any other copy of the kit |
 | `daemon` | The server: run directly with no build step; `src/cli/` is the `hypernova` command | Anything a client should decide |
 
 - **New features go in `sharedui` and `shared` by default.** Only what can't be shared goes in a shell. When a phone screen is needed on the desktop, move it rather than copying it.
