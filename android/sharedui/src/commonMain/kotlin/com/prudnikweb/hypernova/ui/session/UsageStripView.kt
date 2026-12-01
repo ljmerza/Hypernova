@@ -59,20 +59,20 @@ import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphFigure
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkFigure
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.components.ModeTag
-import com.prudnikweb.hypernova.ui.components.ModelChip
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.components.ModeBadge
+import com.prudnikweb.hypernova.ui.components.LlmChip
 import com.prudnikweb.hypernova.data.LlmNames
-import com.prudnikweb.hypernova.ui.home.ModelWeekMeters
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.home.LlmWeekMeters
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatSpend
-import com.prudnikweb.hypernova.ui.components.StatusChip
+import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
@@ -82,7 +82,7 @@ import com.prudnikweb.hypernova.data.compactCount
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
-import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
+import com.prudnikweb.hypernova.ui.fx.rememberTimeLeftNow
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.components.usageSaid
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -107,7 +107,7 @@ private val DetailsNoteGap = 8.dp
  * enough, and the session isn't Codex, a Compact button ([onCompact]) follows the card.
  */
 @Composable
-internal fun UsageStrip(hub: Station, session: Chat, usage: ChatSpend, agents: Int, git: SheetGit?,
+internal fun AllowanceStrip(hub: Station, session: Chat, usage: ChatSpend, agents: Int, git: SheetGit?,
     onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, more: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     val facts = rememberStripFacts(hub, session, usage, agents, git, more)
@@ -115,7 +115,7 @@ internal fun UsageStrip(hub: Station, session: Chat, usage: ChatSpend, agents: I
     val agentsLabel = stringResource(Str.top_bar_agents_open)
     val withAgents = TopBarItem.AGENTS in facts.parts
     val pct = facts.pct
-    val compact = pct != null && pct >= COMPACT_AT && !session.codex
+    val compact = pct != null && pct >= SQUEEZE_AT && !session.codex
     val scroll = rememberScrollState()
 
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -177,13 +177,13 @@ private fun StripPart(
     val figures = consoleCodeLook(look).body
     when (part) {
         TopBarItem.CONTEXT -> StripRow {
-            ContextRing(facts.pct, size = StripRingSize)
+            ContextHalo(facts.pct, size = StripRingSize)
             Spacer(Modifier.width(StripInnerGap))
             val pct = facts.pct
             val share = if (pct == null) "—" else (if (usage.windowExact) "" else "≈") + stringResource(Str.percent, pct)
-            StripWord(share, figures, ringColor(pct))
+            StripWord(share, figures, haloColor(pct))
         }
-        TopBarItem.MODE -> Box(StripSilent) { ModeTag(session.permissionLevel, facts.mode, color = look.muted) }
+        TopBarItem.MODE -> Box(StripSilent) { ModeBadge(session.permissionLevel, facts.mode, color = look.muted) }
         TopBarItem.EFFORT -> facts.effort?.let { StripRow { StripWord(it.lowercase(), words, look.muted) } }
         TopBarItem.FIVE_HOUR -> Box(StripSilent) {
             UsageMeterCompact(stringResource(Str.usage_five_short), facts.five, barWidth = StripMeterBar)
@@ -191,11 +191,11 @@ private fun StripPart(
         TopBarItem.SEVEN_DAY -> Box(StripSilent) {
             UsageMeterCompact(stringResource(Str.usage_seven_short), facts.seven, barWidth = StripMeterBar)
         }
-        TopBarItem.MODEL -> Box(StripSilent) { ModelChip(LlmNames.short(facts.model)) }
-        TopBarItem.TOKENS -> Box(StripSilent) { GlyphFigure(Glyph.Token, compactCount(wordsNow(), usage.units)) }
+        TopBarItem.MODEL -> Box(StripSilent) { LlmChip(LlmNames.short(facts.model)) }
+        TopBarItem.TOKENS -> Box(StripSilent) { MarkFigure(Mark.Coin, compactCount(wordsNow(), usage.units)) }
         TopBarItem.COST -> StripRow { StripWord(costWords(usage), figures, look.muted) }
         TopBarItem.AGENTS -> StripAgentsKey(agents, facts.facts.shells, words, onAgents)
-        TopBarItem.TURN -> Box(StripSilent) { GlyphFigure(Glyph.Timer, turnShort(facts.turnMs)) }
+        TopBarItem.TURN -> Box(StripSilent) { MarkFigure(Mark.Hourglass, turnShort(facts.turnMs)) }
         TopBarItem.WEEK_PACE -> facts.facts.weekPace?.let { pace ->
             StripRow { StripWord(stringResource(Str.top_bar_week_pace, pace.day, pace.figure), words, look.muted) }
         }
@@ -238,7 +238,7 @@ private fun StripWord(text: String, style: TextStyle, color: Color) {
 private fun StripAgentsKey(agents: Int, shells: Int, style: TextStyle, onAgents: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
-    val tone = if (held) HN.accent else HN.accentDim
+    val tone = if (held) Hue.highlight else Hue.highlightDim
     Row(
         Modifier
             .heightIn(min = StripTarget)
@@ -332,17 +332,17 @@ private fun Modifier.stripEdgeFade(scroll: ScrollState): Modifier =
  * It has no semantics: whatever shows it says the share.
  */
 @Composable
-internal fun ContextRing(pct: Int?, size: Dp, stroke: Dp = 2.dp) {
+internal fun ContextHalo(pct: Int?, size: Dp, stroke: Dp = 2.dp) {
     val shown = pct != null && pct > 0
     val target = if (shown) (pct.coerceIn(0, 100) / 100f).coerceAtLeast(0.02f) else 0f
-    val spec = if (LocalMotion.current.reduced) snap() else tween<Float>(Motion.SECTION, easing = Motion.Expo)
+    val spec = if (LocalMovement.current.subdued) snap() else tween<Float>(Easing.PART, easing = Easing.Swift)
     val share by animateFloatAsState(target, spec, label = "context share")
-    val tone = ringColor(pct)
+    val tone = haloColor(pct)
     Canvas(Modifier.size(size)) {
         val w = stroke.toPx()
         val inset = w / 2f
         val box = Size(this.size.width - w, this.size.height - w)
-        drawArc(HN.lineStrong, 0f, 360f, false, Offset(inset, inset), box, style = Stroke(w))
+        drawArc(Hue.ruleStrong, 0f, 360f, false, Offset(inset, inset), box, style = Stroke(w))
         if (shown && share > 0f) {
             val sweep = share.coerceAtLeast(0.02f).coerceAtMost(1f) * 360f
             drawArc(tone, -90f, sweep, false, Offset(inset, inset), box, style = Stroke(w, cap = StrokeCap.Round))
@@ -368,7 +368,7 @@ internal fun BlockedMark(count: Int, onClick: () -> Unit, modifier: Modifier = M
             .semantics { contentDescription = said },
         contentAlignment = Alignment.Center,
     ) {
-        Box(StripSilent) { StatusChip(pluralStringResource(Plural.blocked_chip, count, count), HN.amber) }
+        Box(StripSilent) { ConditionChip(pluralStringResource(Plural.blocked_chip, count, count), Hue.caution) }
     }
 }
 
@@ -381,7 +381,7 @@ internal fun UsageDetails(hub: Station) {
     LaunchedEffect(Unit) { AllowanceRefresh.request() }
     val look = kitLook()
     val usage = hub.allowance
-    val now = rememberCountdownNow(usage.shortRefillTime, usage.weeklyRefillTime)
+    val now = rememberTimeLeftNow(usage.shortRefillTime, usage.weeklyRefillTime)
     Column(Modifier.fillMaxWidth()) {
         if (usage.fiveHourReported) {
             val five = UsageWindow.fiveHour(usage, now)
@@ -391,7 +391,7 @@ internal fun UsageDetails(hub: Station) {
         val seven = UsageWindow.sevenDay(usage, now)
         UsageMeter(stringResource(Str.seven_days), seven, usageSaid(stringResource(Str.usage_name_seven), seven))
         if (usage.perLlm.isNotEmpty()) Spacer(Modifier.height(DetailsGap))
-        ModelWeekMeters(usage.perLlm, now, gap = DetailsGap)
+        LlmWeekMeters(usage.perLlm, now, gap = DetailsGap)
         Spacer(Modifier.height(DetailsNoteGap))
         BasicText(AnnotatedString(stringResource(Str.chat_plan_note)), style = look.body.copy(color = look.dim), softWrap = true)
     }
