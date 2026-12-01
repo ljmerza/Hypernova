@@ -1,131 +1,205 @@
 package com.prudnikweb.hypernova.ui.share
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.graphics.Color
-import android.net.Uri
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.prudnikweb.hypernova.MainActivity
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.EncloseDrafts
-import com.prudnikweb.hypernova.data.Kernel
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import android.os.Bundle
 import com.prudnikweb.hypernova.data.Chosen
-import com.prudnikweb.hypernova.data.seemsPicture
+import android.graphics.Color
+import androidx.activity.ComponentActivity
+import android.content.Context
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.ui.session.EncloseState
+import android.content.Intent
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.MainActivity
+import com.prudnikweb.hypernova.ui.theme.PhoneTheme
+import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.share.ShareDelivery
 import com.prudnikweb.hypernova.data.share.ShareDeliveryHost
 import com.prudnikweb.hypernova.data.share.ShareStaged
 import com.prudnikweb.hypernova.data.share.ShareTarget
-import com.prudnikweb.hypernova.data.share.shareChoices
-import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.home.UNSENT_TEXT
 import com.prudnikweb.hypernova.ui.home.StageChip
-import com.prudnikweb.hypernova.ui.session.EncloseState
-import com.prudnikweb.hypernova.ui.theme.PhoneTheme
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
+import androidx.activity.SystemBarStyle
+import com.prudnikweb.hypernova.ui.home.UNSENT_TEXT
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.activity.enableEdgeToEdge
+import com.prudnikweb.hypernova.data.seemsPicture
+import androidx.activity.compose.setContent
+import com.prudnikweb.hypernova.data.share.shareChoices
+import androidx.lifecycle.viewModelScope
+import androidx.activity.viewModels
 
-/** Kept while the screen turns: the copies being made, and the delivery once a destination is tapped. */
+/**
+ * What the Share screen keeps while it turns: [copying], the copies of the shared files being made (null until
+ * started), and [delivery], which hands the share to the destination tapped.
+ */
 class ShareState : ViewModel() {
+    /** The copies of the shared files, being made while the sender still lends them; null until started. */
     var copying: Deferred<ShareStaged<Uri>>? = null
-    val delivery = ShareDelivery<Uri>(ShareStart.handOff)
+
+    /** The delivery, once a destination is tapped; it asks for the New session sheet through [ShareStart.handOff]. */
+    val delivery: ShareDelivery<Uri> = ShareDelivery(ShareStart.handOff)
 }
 
 /**
- * "Share" in another app lands here. The screen, the rules and the delivery are the share part's
- * (data/share, ui/share); this activity starts the copies while the sender lends the files and
- * answers what the delivery asks of the app.
+ * Where "Share" in another app lands: reads what was shared, starts copying its files at once, shows where it can
+ * go, and hands it to the session or New session chosen.
  */
 class ShareActivity : ComponentActivity() {
-    private val content by lazy { readShared(intent) }
+    private val shared: SharedContent by lazy { readShared(intent) }
 
+    /** Starts the screen edge to edge, tidies old copies, starts copying the shared files once, and shows the page. */
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         HandOffStage.tidy(this)
         val model: ShareState by viewModels()
-        if (model.copying == null && content.uris.isNotEmpty()) {
-            val app = applicationContext
-            val files = content.uris.take(EncloseDrafts.LIMIT)
-            model.copying = model.viewModelScope.async { HandOffStage.copyIn(app, files) }
+        val files = shared.uris
+        if (model.copying == null && files.isNotEmpty()) {
+            val owner = applicationContext
+            val first = files.take(EncloseDrafts.LIMIT)
+            model.copying = model.viewModelScope.async { HandOffStage.copyIn(owner, first) }
         }
-        setContent { PhoneTheme { KitScreen { Page(model) } } }
-    }
-
-    private fun send(model: ShareState, target: ShareTarget) {
-        val staging = model.copying
-        // In the app's scope: the copies' upload and the hand-over outlive this screen.
-        model.delivery.deliver(Kernel.jobs, target, content.text, staged = { staging?.await() }, host = PhoneShareHost(applicationContext, this))
+        setContent {
+            PhoneTheme {
+                KitScreen { SharePageHere(model) }
+            }
+        }
     }
 
     @Composable
-    private fun Page(model: ShareState) {
-        val context = LocalContext.current
+    private fun SharePageHere(model: ShareState) {
         val hub = Kernel.running
-        val shared = content
-        val names = remember(shared) { shared.uris.map { Chosen.nameAndSize(context, it).first } }
-        val thumbnails by produceState(emptyList<ImageBitmap>(), shared) {
-            value = shared.uris.filter { seemsPicture(Chosen.mediaType(context, it), Chosen.nameAndSize(context, it).first) }.take(4)
-                .mapNotNull { Chosen.miniature(context, it, 240) }
+        val content = shared
+        val names = remember(content) { content.uris.map { Chosen.nameAndSize(this, it).first } }
+        var thumbnails by remember(content) { mutableStateOf(emptyList<ImageBitmap>()) }
+        LaunchedEffect(content) {
+            thumbnails = withContext(Dispatchers.IO) { miniatures(content.uris, names) }
         }
-        val sessions = hub?.chats.orEmpty()
-        val projects = hub?.workspaces.orEmpty()
-        val choices = remember(sessions, projects) { shareChoices(sessions.map { it.forShare() }, projects.map { it.forShare() }) }
+        val chats = hub?.chats ?: emptyList()
+        val workspaces = hub?.workspaces ?: emptyList()
+        val choices = remember(chats, workspaces) {
+            shareChoices(chats.map { it.forShare() }, workspaces.map { it.forShare() })
+        }
+        val density = LocalDensity.current
+        val top = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val bottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+
         SharePage(
-            look = phoneShareLook(), words = phoneShareWords(hub),
-            shown = ShareShown(shared.text, names, thumbnails),
-            paired = hub != null, delivering = model.delivery.delivering, choices = choices,
-            onSession = { send(model, ShareTarget.Session(it)) },
-            onProject = { send(model, ShareTarget.NewSession(it)) },
-            onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
+            look = phoneShareLook(),
+            words = phoneShareWords(hub),
+            shown = ShareShown(content.text, names, thumbnails),
+            paired = hub != null,
+            delivering = model.delivery.delivering,
+            choices = choices,
+            onSession = { id -> deliverTo(model, ShareTarget.Session(id)) },
+            onProject = { path -> deliverTo(model, ShareTarget.NewSession(path)) },
+            onOpenApp = {
+                startActivity(Intent(this, MainActivity::class.java))
+                finish()
+            },
             onCancel = { finish() },
-            sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { StageChip(it) } },
-            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            sessionBadge = { s -> hub?.chats?.firstOrNull { it.ref == s.id }?.let { StageChip(it) } },
+            top = top,
+            bottom = bottom,
         )
+    }
+
+    /** Small pictures of the first few shared pictures; the ones that can't be made are left out. */
+    private suspend fun miniatures(uris: List<Uri>, names: List<String>): List<ImageBitmap> =
+        uris.indices
+            .filter { seemsPicture(Chosen.mediaType(this, uris[it]), names[it]) }
+            .take(thumbnailCount)
+            .mapNotNull { i ->
+                try {
+                    Chosen.miniature(this, uris[i], thumbnailPx)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+
+    /** Hands the share to [target], in the app's scope: the uploads and the hand-over outlive this screen. */
+    private fun deliverTo(model: ShareState, target: ShareTarget) {
+        val copying = model.copying
+        model.delivery.deliver(
+            Kernel.jobs,
+            target,
+            shared.text,
+            staged = {
+                try {
+                    copying?.await()
+                } catch (e: Exception) {
+                    // The copies failed: deliver what's left (the words). Our own cancellation still ends the work.
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            },
+            host = PhoneShareHost(applicationContext, this),
+        )
+    }
+
+    private companion object {
+        const val thumbnailCount = 4
+        const val thumbnailPx = 192
     }
 }
 
-/** What the delivery asks of the app: the composer's attachments and box, a note, and where to open. */
-private class PhoneShareHost(private val app: Context, private val screen: Activity) : ShareDeliveryHost<Uri> {
+/** What a delivery asks of the phone: the boxes' attachments, short notes, and opening the app. */
+private class PhoneShareHost(private val context: Context, private val screen: ShareActivity) : ShareDeliveryHost<Uri> {
     override fun attach(sessionId: String?, items: List<Uri>) {
         val hub = Kernel.running ?: return
-        EncloseState(sessionId ?: UNSENT_TEXT, hub, app, Kernel.jobs) { Kernel.flashSink?.invoke(it) }.take(items, temporary = true)
+        EncloseState(sessionId ?: UNSENT_TEXT, hub, context, Kernel.jobs, toast = { words -> Kernel.flashSink?.invoke(words) })
+            .take(items, temporary = true)
     }
 
     override fun warn(tooBig: Boolean) {
-        Kernel.flashSink?.invoke(app.getString(if (tooBig) R.string.attach_too_big else R.string.share_unreadable))
+        val sink = Kernel.flashSink ?: return
+        sink(context.getString(if (tooBig) R.string.attach_too_big else R.string.share_unreadable))
     }
 
-    override fun giveBack(sessionId: String, text: String) = EncloseDrafts.handBack(sessionId, text)
+    override fun giveBack(sessionId: String, text: String) {
+        EncloseDrafts.handBack(sessionId, text)
+    }
 
-    override fun openSession(sessionId: String) = app.startActivity(
-        MainActivity.command(app).setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_CHAT, sessionId).addFlags(OPEN),
-    )
+    override fun openSession(sessionId: String) {
+        context.startActivity(
+            MainActivity.command(context)
+                .setAction(MainActivity.ACTION_OPEN_CHAT)
+                .putExtra(MainActivity.EXTRA_CHAT, sessionId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
 
-    override fun openApp() = app.startActivity(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(OPEN))
+    override fun openApp() {
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
 
-    override fun finish() = screen.finish()
-
-    private companion object {
-        const val OPEN = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    override fun finish() {
+        screen.finish()
     }
 }

@@ -1,20 +1,35 @@
 package com.prudnikweb.hypernova.ui.components
 
-import android.content.res.Resources
 import com.prudnikweb.hypernova.R
+import android.content.res.Resources
 
-/** "Model: Opus. Permission mode: ask first." */
+/** A sentence for a screen reader naming a session's model and its mode. */
 fun llmModeSaid(res: Resources, model: String, mode: String): String =
     res.getString(R.string.meta_model_said, model) + " " + res.getString(R.string.meta_mode_said, mode)
 
-/** "Active 4 minutes ago." */
+/**
+ * A sentence for a screen reader saying how long ago a session was last active, from its last activity [updatedAt]
+ * and the time [now] (both epoch milliseconds). A time in the future counts as just now.
+ */
 fun chatSaid(res: Resources, updatedAt: Long, now: Long): String {
-    val s = ((now - updatedAt) / 1000).coerceAtLeast(0)
+    val seconds = ((now - updatedAt) / millisPerSecond).coerceAtLeast(0L)
     val ago = when {
-        s < 45 -> res.getString(R.string.meta_ago_now)
-        s < 3600 -> maxOf(1L, s / 60).toInt().let { res.getQuantityString(R.plurals.meta_ago_minutes, it, it) }
-        s < 86400 -> (s / 3600).toInt().let { res.getQuantityString(R.plurals.meta_ago_hours, it, it) }
-        else -> (s / 86400).toInt().let { res.getQuantityString(R.plurals.meta_ago_days, it, it) }
+        seconds < justNowSeconds -> res.getString(R.string.meta_ago_now)
+        seconds < secondsPerHour -> counted(res, R.plurals.meta_ago_minutes, (seconds / secondsPerMinute).coerceAtLeast(1L))
+        seconds < secondsPerDay -> counted(res, R.plurals.meta_ago_hours, seconds / secondsPerHour)
+        else -> counted(res, R.plurals.meta_ago_days, seconds / secondsPerDay)
     }
     return res.getString(R.string.meta_session_said, ago)
 }
+
+/** A plural's words for [count], the number written in. */
+private fun counted(res: Resources, id: Int, count: Long): String {
+    val n = count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return res.getQuantityString(id, n, n)
+}
+
+private const val millisPerSecond = 1_000L
+private const val justNowSeconds = 45L
+private const val secondsPerMinute = 60L
+private const val secondsPerHour = 60L * secondsPerMinute
+private const val secondsPerDay = 24L * secondsPerHour
