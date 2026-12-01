@@ -1,9 +1,5 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.ui.components.PopupSheet
-import com.prudnikweb.hypernova.ui.components.choiceShape
-import com.prudnikweb.hypernova.ui.components.consoleCase
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,26 +13,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.Emblem
+import android.view.HapticFeedbackConstants
 import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.Lettering
+import androidx.compose.ui.platform.LocalView
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
+import androidx.compose.ui.res.stringResource
 
-/** A sort in a few words, as the sheet's rows and the sort button's TalkBack say it ("Name, A to Z"). */
 @Composable
 internal fun sortWord(sort: HomeSort): String = stringResource(
     when (sort) {
@@ -47,51 +44,69 @@ internal fun sortWord(sort: HomeSort): String = stringResource(
     },
 )
 
-/**
- * Home's sort sheet (owner, 2026-11-01), from the sort
- * button beside the filter, in the switcher's glass and rows (ServerSwitcher.kt): one row per sort
- * [offered], the one in use ticked; a tap sorts and closes. A line under them says the groups stay.
- */
+private val SIDE = 6.dp
+private const val TINT = 0.06f
+
 @Composable
 internal fun HomeSortSheet(sort: HomeSort, offered: List<HomeSort>, onPick: (HomeSort) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.sort_title)
-    PopupSheet(title, onDismiss) {
-        Prose(consoleCase(title), style = Lettering.caption, color = Hue.textDim)
+    PopupSheet(title = title, onDismiss = onDismiss) {
+        Prose(
+            consoleCase(title),
+            style = Lettering.caption,
+            color = Hue.textDim,
+        )
         Spacer(Modifier.height(8.dp))
         for (s in offered) {
-            SortRow(sortWord(s), ticked = s == sort) {
+            SortRow(s, ticked = s == sort, onTap = {
                 onPick(s)
                 onDismiss()
-            }
+            })
         }
         Spacer(Modifier.height(8.dp))
-        Prose(stringResource(R.string.sort_within_groups), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(horizontal = 6.dp))
+        Prose(
+            stringResource(R.string.sort_within_groups),
+            Modifier.padding(horizontal = SIDE),
+            style = Lettering.fine,
+            color = Hue.textDim,
+        )
     }
 }
 
-/** A 56dp row: the tick (or room for it) and the sort's words, pressed as the switcher's rows are. */
 @Composable
-private fun SortRow(text: String, ticked: Boolean, onClick: () -> Unit) {
+private fun SortRow(sort: HomeSort, ticked: Boolean, onTap: () -> Unit) {
     val view = LocalView.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    val presses = remember { MutableInteractionSource() }
+    val pressed by presses.collectIsPressedAsState()
+    val ground = when {
+        pressed -> Hue.text.copy(alpha = TINT)
+        ticked -> Hue.highlight.copy(alpha = TINT)
+        else -> Color.Transparent
+    }
     Row(
+        // The tint and the touch target span the sheet's full content width; the 6 dp sits inside the row.
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .choiceShape(14.dp)
-            .background(if (pressed) Hue.text.copy(alpha = 0.06f) else if (ticked) Hue.highlight.copy(alpha = 0.06f) else Color.Transparent)
-            .selectable(ticked, interaction, indication = null, role = Role.RadioButton) {
+            .background(ground)
+            .selectable(selected = ticked, interactionSource = presses, indication = null, role = Role.RadioButton) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
+                onTap()
             }
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = SIDE),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             if (ticked) Emblem(Mark.Tick, size = 16.dp, color = Hue.highlight, stroke = 2.dp)
         }
         Spacer(Modifier.width(12.dp))
-        Prose(text, style = Lettering.main, color = if (ticked) Hue.text else Hue.textMuted, maxLines = 1, modifier = Modifier.weight(1f))
+        Prose(
+            sortWord(sort),
+            Modifier.weight(1f),
+            style = Lettering.main,
+            color = if (ticked) Hue.text else Hue.textMuted,
+            maxLines = 1,
+        )
     }
 }

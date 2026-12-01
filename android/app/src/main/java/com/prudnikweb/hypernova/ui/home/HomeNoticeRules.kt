@@ -1,30 +1,32 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.Identity
-import com.prudnikweb.hypernova.data.HoldUp
-import com.prudnikweb.hypernova.data.Reach
-import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.ChatStage
+import com.prudnikweb.hypernova.data.HoldUp
+import com.prudnikweb.hypernova.data.Identity
+import com.prudnikweb.hypernova.data.Reach
 
 internal const val IDENTITY_CARD = "account"
 internal const val DROPPED_CARD = "provider:removed"
 
-/**
- * A state text built from parts: each part is written with its length first (and null as a lone mark), so two different
- * lists of parts can never give the same text, whatever characters the parts hold.
- */
-private fun stateText(vararg parts: Any?): String = parts.joinToString("") { part ->
-    if (part == null) "~" else part.toString().let { "${it.length}:$it" }
+// A state text is its parts, each written either as "~" (null) or as "<length>:<chars>". Reading left to right, the
+// first character of a part says which form it is, and a length says exactly where the part ends, so no two lists of
+// parts can produce the same text, whatever characters the parts hold.
+private fun stateText(vararg parts: String?): String = buildString {
+    for (p in parts) {
+        if (p == null) append('~') else append(p.length).append(':').append(p)
+    }
 }
 
-internal fun unreachableCallout(link: Reach): String = stateText(link.issue?.name, link.fellBackTo?.name)
+internal fun unreachableCallout(link: Reach): String =
+    stateText(link.issue?.name, link.fellBackTo?.name)
 
 internal fun identityCallout(a: Identity, now: Long): String {
-    val limit = a.capNow(now)
-    return stateText(a.condition, a.cause, limit?.bucket, limit?.refillTime)
+    val c = a.capNow(now)
+    return stateText(a.condition, a.cause, c?.bucket, c?.refillTime?.toString())
 }
 
 internal fun identityCardShown(a: Identity, now: Long): Boolean = when (a.condition) {
@@ -34,22 +36,24 @@ internal fun identityCardShown(a: Identity, now: Long): Boolean = when (a.condit
     else -> true
 }
 
-internal fun backendCallout(st: BackendStatus): String = stateText(st.condition, st.spendCap)
+internal fun backendCallout(st: BackendStatus): String =
+    stateText(st.condition, st.spendCap.toString())
 
 internal class Struggling(val backend: BackendInfo, val chats: Int)
 
 internal fun troubledBackends(providers: List<BackendInfo>, sessions: List<Chat>): List<Struggling> =
     providers.mapNotNull { p ->
-        val st = p.standing ?: return@mapNotNull null
+        val trouble = p.standing ?: return@mapNotNull null
         if (p.shipped) return@mapNotNull null
-        val count = sessions.count { it.backendRef == p.ref && it.stage != ChatStage.Over }
-        if (BackendText.yourMove(st) || count > 0) Struggling(p, count) else null
+        val live = sessions.count { it.backendRef == p.ref && it.stage != ChatStage.Over }
+        if (BackendText.yourMove(trouble) || live > 0) Struggling(p, live) else null
     }
 
 internal fun removedBackendChats(providers: List<BackendInfo>, sessions: List<Chat>): List<Chat> {
     if (providers.isEmpty()) return emptyList()
-    val known = providers.mapTo(HashSet()) { it.ref }
+    val known = providers.map { it.ref }.toSet()
     return sessions.filter { s ->
-        s.stage != ChatStage.Over && s.heldUp?.cause == HoldUp.BACKEND && s.backendRef != null && s.backendRef !in known
+        val ref = s.backendRef
+        s.stage != ChatStage.Over && s.heldUp?.cause == HoldUp.BACKEND && ref != null && ref !in known
     }
 }
