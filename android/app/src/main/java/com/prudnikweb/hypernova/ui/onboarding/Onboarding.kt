@@ -47,42 +47,42 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import android.content.ActivityNotFoundException
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
-import com.prudnikweb.hypernova.ui.components.BlurredTop
+import com.prudnikweb.hypernova.ui.components.FrostedHead
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.prudnikweb.hypernova.data.Kernel
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.Emblem
 import android.content.Intent
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.components.LocalHaze
+import com.prudnikweb.hypernova.ui.components.LocalFrost
 import android.Manifest
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.ui.components.NovaMark
+import com.prudnikweb.hypernova.ui.components.StarMark
 import android.content.pm.PackageManager
 import com.prudnikweb.hypernova.data.EnrolSteps
 import com.prudnikweb.hypernova.data.EnrolUrl
 import com.prudnikweb.hypernova.data.EnrolUrls
-import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.ui.components.Orb
 import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import android.net.Uri
-import com.prudnikweb.hypernova.ui.components.Wordmark
-import com.prudnikweb.hypernova.ui.components.Z
-import com.prudnikweb.hypernova.ui.components.clipboardText
+import com.prudnikweb.hypernova.ui.components.Logotype
+import com.prudnikweb.hypernova.ui.components.Layer
+import com.prudnikweb.hypernova.ui.components.pasteboardText
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.issueText
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -96,7 +96,7 @@ import androidx.compose.ui.res.stringResource
 /** Where step 1's button goes. The one literal address the specification allows. */
 private const val OnbReleasesAddress = "https://github.com/ljmerza/Hypernova/releases/latest"
 
-/** The blur's key for the Onboarding page. */
+/** The blur's key for the Welcome page. */
 private const val OnbHazeKey = "onboarding"
 
 /** How long Add stays disabled after a link arrives (rule 3). */
@@ -130,11 +130,11 @@ private val OnbGapHuge = 40.dp
 private val OnbMarkBox = 64.dp
 private val OnbMarkInner = 30.dp
 
-// ─── Onboarding ─────────────────────────────────────────────────────────────
+// ─── Welcome ────────────────────────────────────────────────────────────────
 
 /** Not paired yet (or adding a server, with [onClose]): the steps, Scan and Paste. What's scanned or pasted goes to [onPaste]. */
 @Composable
-fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera: ScanCamera = PhoneCamera) {
+fun Welcome(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera: ScanCamera = PhoneCamera) {
     val context = LocalContext.current
     val adding = onClose != null
     val hasCamera = remember(camera) { camera.present(context) }
@@ -160,7 +160,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
         }
     }
     val paste: () -> Unit = {
-        val clip = clipboardText(context)
+        val clip = pasteboardText(context)
         if (clip != null && EnrolUrls.read(clip) != null) handOn(clip) else fieldOpen = true
     }
     val submit: () -> Unit = {
@@ -172,11 +172,11 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
     BackHandler(enabled = adding && !scanning) { onClose?.invoke() }
 
     KitScreen {
-        Box(Modifier.fillMaxSize().background(HN.bg.copy(alpha = OnbDimOnboarding))) {
+        Box(Modifier.fillMaxSize().background(Hue.ground.copy(alpha = OnbDimOnboarding))) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = OnbHazeKey)
+                    .hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = OnbHazeKey)
                     .then(if (scanning) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 Column(
@@ -190,16 +190,16 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
                 ) {
                     OnbBrandLine()
                     Spacer(Modifier.height(OnbGapHuge))
-                    HText(
+                    Prose(
                         stringResource(if (adding) R.string.onb_title_add else R.string.onb_title),
-                        style = Type.display,
-                        color = HN.ink,
+                        style = Lettering.hero,
+                        color = Hue.text,
                     )
                     Spacer(Modifier.height(OnbGap))
-                    HText(
+                    Prose(
                         stringResource(if (adding) R.string.onb_intro_add else R.string.onb_intro),
-                        style = Type.body,
-                        color = HN.inkMuted,
+                        style = Lettering.main,
+                        color = Hue.textMuted,
                     )
                     Spacer(Modifier.height(OnbGapLarge))
                     Column(verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
@@ -220,7 +220,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
                     if (!refused) {
                         Spacer(Modifier.height(OnbGap))
                         if (hasCamera) {
-                            Seam(stringResource(R.string.onb_or))
+                            Ribbon(stringResource(R.string.onb_or))
                             Spacer(Modifier.height(OnbGapSmall))
                         }
                         Button(stringResource(R.string.onb_paste), onClick = paste, modifier = Modifier.fillMaxWidth())
@@ -240,7 +240,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
                     onClose = onClose,
                 )
             }
-            BlurredTop(LocalHaze.current, OnbHazeKey, Modifier.fillMaxWidth(), fade = 16.dp) {
+            FrostedHead(LocalFrost.current, OnbHazeKey, Modifier.fillMaxWidth(), fade = 16.dp) {
                 Spacer(
                     Modifier
                         .fillMaxWidth()
@@ -274,8 +274,8 @@ private fun OnbBrandLine() {
         horizontalArrangement = Arrangement.spacedBy(OnbGapSmall, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NovaMark()
-        Wordmark()
+        StarMark()
+        Logotype()
     }
 }
 
@@ -284,9 +284,9 @@ private fun OnbBrandLine() {
 private fun OnbStepCard(number: Int, title: String, body: String, extra: (@Composable () -> Unit)? = null) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-            Seam(stringResource(R.string.onb_step, number))
-            HText(title, style = Type.heading, color = HN.ink)
-            HText(body, style = Type.small, color = HN.inkMuted)
+            Ribbon(stringResource(R.string.onb_step, number))
+            Prose(title, style = Lettering.headline, color = Hue.text)
+            Prose(body, style = Lettering.fine, color = Hue.textMuted)
             if (extra != null) {
                 Spacer(Modifier.height(OnbGapTiny))
                 extra()
@@ -300,15 +300,15 @@ private fun OnbStepCard(number: Int, title: String, body: String, extra: (@Compo
 private fun ColumnScope.OnbPasteField(open: Boolean, words: String, onWords: (String) -> Unit, onSubmit: () -> Unit) {
     AnimatedVisibility(
         visible = open,
-        enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
-        exit = fadeOut(tween(Motion.DIALOG)),
+        enter = fadeIn(tween(Easing.POPUP)) + expandVertically(tween(Easing.UNVEIL, easing = Easing.Swift)),
+        exit = fadeOut(tween(Easing.POPUP)),
     ) {
         val said = stringResource(R.string.onb_paste)
         Column(
             Modifier.fillMaxWidth().padding(top = OnbGap),
             verticalArrangement = Arrangement.spacedBy(OnbGapSmall),
         ) {
-            HText(stringResource(R.string.onb_paste_help), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.onb_paste_help), style = Lettering.fine, color = Hue.textMuted)
             MultiLineInput(
                 value = words,
                 onValueChange = onWords,
@@ -352,7 +352,7 @@ private fun OnbFoot(hasCamera: Boolean, refused: Boolean, onScan: () -> Unit, on
     ) {
         if (showScan) {
             if (refused) {
-                HText(stringResource(R.string.onb_scan_refused), style = Type.small, color = HN.inkMuted)
+                Prose(stringResource(R.string.onb_scan_refused), style = Lettering.fine, color = Hue.textMuted)
                 Button(stringResource(R.string.onb_paste), onClick = onPaste, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
             Button(
@@ -381,7 +381,7 @@ private fun openReleasesOnb(context: Context) {
 
 /** The pairing's own screen for [flow]. */
 @Composable
-fun PairScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Unit, onDone: () -> Unit) {
+fun EnrolScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Unit, onDone: () -> Unit) {
     val done by rememberUpdatedState(onDone)
     BackHandler { if (flow is EnrolSteps.Finished) onDone() else onClose() }
 
@@ -395,7 +395,7 @@ fun PairScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Uni
 
     when (flow) {
         is EnrolSteps.Busy -> OnbStatePage(
-            markColor = HN.accent,
+            markColor = Hue.highlight,
             glyph = null,
             label = stringResource(R.string.pair_label),
             live = true,
@@ -410,8 +410,8 @@ fun PairScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Uni
             val canPost = Kernel.alerts.mayAlert()
             val notif = stringResource(R.string.pair_done_notif)
             OnbStatePage(
-                markColor = HN.accent,
-                glyph = Glyph.Check,
+                markColor = Hue.highlight,
+                glyph = Mark.Tick,
                 label = stringResource(R.string.pair_label),
                 live = false,
                 title = stringResource(R.string.pair_done, flow.computerName),
@@ -425,8 +425,8 @@ fun PairScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Uni
             val (title, body) = failureWordsOnb(flow)
             val link = flow.url
             OnbStatePage(
-                markColor = HN.danger,
-                glyph = Glyph.Cross,
+                markColor = Hue.alarm,
+                glyph = Mark.Close,
                 label = stringResource(R.string.pair_label),
                 live = false,
                 title = title,
@@ -491,7 +491,7 @@ fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
     }
 
     OnbStatePage(
-        markColor = HN.accent,
+        markColor = Hue.highlight,
         glyph = null,
         label = stringResource(R.string.pair_label),
         live = false,
@@ -502,17 +502,17 @@ fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
         val places = link.places
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
-                HText(stringResource(R.string.pair_offer_name), style = Type.small, color = HN.inkMuted)
+                Prose(stringResource(R.string.pair_offer_name), style = Lettering.fine, color = Hue.textMuted)
                 Spacer(Modifier.height(OnbGapTiny))
-                HText(link.computerName, style = Type.heading, color = HN.ink)
+                Prose(link.computerName, style = Lettering.headline, color = Hue.text)
                 Spacer(Modifier.height(OnbGap))
-                HText(stringResource(R.string.pair_offer_address), style = Type.small, color = HN.inkMuted)
+                Prose(stringResource(R.string.pair_offer_address), style = Lettering.fine, color = Hue.textMuted)
                 Spacer(Modifier.height(OnbGapTiny))
                 for (place in places.take(4)) {
-                    HText(place, Modifier.fillMaxWidth(), style = Type.mono, color = HN.ink)
+                    Prose(place, Modifier.fillMaxWidth(), style = Lettering.code, color = Hue.text)
                 }
                 if (places.size > 4) {
-                    HText(stringResource(R.string.pair_offer_more, places.size - 4), style = Type.small, color = HN.inkMuted)
+                    Prose(stringResource(R.string.pair_offer_more, places.size - 4), style = Lettering.fine, color = Hue.textMuted)
                 }
             }
         }
@@ -532,10 +532,10 @@ fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
 
 /** The server called [macName] no longer accepts this phone. */
 @Composable
-fun UnpairedScreen(macName: String, onPairAgain: () -> Unit) {
+fun UnenrolledScreen(macName: String, onPairAgain: () -> Unit) {
     OnbStatePage(
-        markColor = HN.danger,
-        glyph = Glyph.Cross,
+        markColor = Hue.alarm,
+        glyph = Mark.Close,
         label = stringResource(R.string.link_unpaired),
         live = false,
         title = stringResource(R.string.unpaired_title),
@@ -554,7 +554,7 @@ fun UnpairedScreen(macName: String, onPairAgain: () -> Unit) {
 @Composable
 private fun OnbStatePage(
     markColor: Color,
-    glyph: Glyph?,
+    glyph: Mark?,
     label: String,
     live: Boolean,
     title: String,
@@ -566,9 +566,9 @@ private fun OnbStatePage(
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .pointerBlock()
-                .then(if (opaque) Modifier.background(HN.bg) else Modifier)
-                .background(HN.bg.copy(alpha = OnbDimState)),
+                .touchShield()
+                .then(if (opaque) Modifier.background(Hue.ground) else Modifier)
+                .background(Hue.ground.copy(alpha = OnbDimState)),
         ) {
             val top: Dp = maxHeight * 0.28f
             Column(
@@ -582,13 +582,13 @@ private fun OnbStatePage(
                 OnbMark(markColor, glyph)
                 Spacer(Modifier.height(OnbGapLarge))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-                    Planet(if (live) Activity.Live else Activity.Rest)
-                    HText(label, style = Type.label, color = HN.inkMuted)
+                    Orb(if (live) Liveliness.Busy else Liveliness.Idle)
+                    Prose(label, style = Lettering.caption, color = Hue.textMuted)
                 }
                 Spacer(Modifier.height(OnbGap))
-                HText(title, style = Type.display, color = HN.ink)
+                Prose(title, style = Lettering.hero, color = Hue.text)
                 Spacer(Modifier.height(OnbGap))
-                HText(body, style = Type.body, color = HN.inkMuted)
+                Prose(body, style = Lettering.main, color = Hue.textMuted)
                 Spacer(Modifier.height(OnbGapHuge))
                 actions()
             }
@@ -598,7 +598,7 @@ private fun OnbStatePage(
 
 /** A square box outlined in [color] holding [glyph] (or, with none, the app's mark). Silent to a screen reader. */
 @Composable
-private fun OnbMark(color: Color, glyph: Glyph?) {
+private fun OnbMark(color: Color, glyph: Mark?) {
     Box(
         Modifier
             .size(OnbMarkBox)
@@ -606,14 +606,14 @@ private fun OnbMark(color: Color, glyph: Glyph?) {
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        if (glyph != null) Icon(glyph, size = OnbMarkInner, color = color) else NovaMark(size = OnbMarkInner, color = color)
+        if (glyph != null) Emblem(glyph, size = OnbMarkInner, color = color) else StarMark(size = OnbMarkInner, color = color)
     }
 }
 
-// ─── pointerBlock ───────────────────────────────────────────────────────────
+// ─── touchShield ────────────────────────────────────────────────────────────
 
 /** Takes every touch, so nothing drawn underneath reacts to it. */
-internal fun Modifier.pointerBlock(): Modifier = pointerInput(Unit) {
+internal fun Modifier.touchShield(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             // The main pass reaches this after whatever it holds, so its own buttons still work; then it takes the rest.
