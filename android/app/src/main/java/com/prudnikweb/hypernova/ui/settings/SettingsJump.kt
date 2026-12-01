@@ -6,10 +6,10 @@ import androidx.compose.runtime.setValue
 
 /**
  * A one-shot "go to this part of Settings": another screen asks, Home switches to the Settings tab, the tab opens
- * the server's page, and the page scrolls to the part once ([shown]). An ask is fresh for 10 seconds.
+ * the server's page, and the page scrolls to the part once ([served]). An ask is fresh for 10 seconds.
  */
 object SettingsLink {
-    const val FILES = "files"
+    const val DOCUMENTS = "files"
     const val SERVER = "mac"
     /** A server's page › Claude Code, its /status (Home's notice opens it). */
     const val CLAUDE_CODE = "claude-code"
@@ -17,28 +17,28 @@ object SettingsLink {
     private const val FRESH_MS = 10_000L
 
     /** The part asked for; null once shown (or never asked). */
-    var asked: String? by mutableStateOf(null)
+    var prompted: String? by mutableStateOf(null)
         private set
 
-    /** The server the ask is for; null: the server on screen. Kept after [shown]. */
+    /** The server the ask is for; null: the server on screen. Kept after [served]. */
     var server: String? by mutableStateOf(null)
         private set
 
     private var askedAt: Long by mutableStateOf(0L)
 
-    fun show(key: String, server: String? = null, now: Long = System.currentTimeMillis()) {
+    fun request(key: String, server: String? = null, now: Long = System.currentTimeMillis()) {
         askedAt = now
         this.server = server
-        asked = key
+        prompted = key
     }
 
-    fun wanted(now: Long = System.currentTimeMillis()): String? {
-        val key = asked ?: return null
+    fun due(now: Long = System.currentTimeMillis()): String? {
+        val key = prompted ?: return null
         val age = now - askedAt
         return if (age in 0L..FRESH_MS) key else null
     }
 
-    fun shown() {
-        asked = null
+    fun served() {
+        prompted = null
     }
 }
