@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Identity
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.delay
 
 /**
@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SignInSheet(hub: Station, onDismiss: () -> Unit) {
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val done = stringResource(R.string.signin_done)
     val login = hub.identity.signinFlow
     var started by remember { mutableStateOf(login != null) }
@@ -51,15 +51,15 @@ fun SignInSheet(hub: Station, onDismiss: () -> Unit) {
     }
     PopupSheet(stringResource(R.string.signin_sheet_title), onDismiss, null, true) {
         said?.let {
-            HText(it, style = Type.small, color = HN.danger)
+            Prose(it, style = Lettering.fine, color = Hue.alarm)
             Spacer(Modifier.height(10.dp))
         }
         if (login == null && hub.identity.condition == Identity.FINE) {
-            HText(stringResource(R.string.signin_replaces, hub.computer.name), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.signin_replaces, hub.computer.name), style = Lettering.fine, color = Hue.textMuted)
             Spacer(Modifier.height(12.dp))
         }
-        CompositionLocalProvider(LocalToast provides { said = it }) {
-            SignInPanel(
+        CompositionLocalProvider(LocalFlash provides { said = it }) {
+            AuthPanel(
                 hub, hub.computer.name, choosing = true,
                 onCancel = {
                     cancelled = true

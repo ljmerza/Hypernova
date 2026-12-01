@@ -49,10 +49,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Flash
 import com.prudnikweb.hypernova.ui.console.body
@@ -68,14 +68,14 @@ private val KtOverlap = 8.dp
 private val KtBarGuess = 56.dp + KtFade
 
 @Composable
-fun ScreenScaffold(
+fun ScreenFrame(
     sourceKey: String, title: String, onBack: () -> Unit, subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {}, below: (@Composable ColumnScope.() -> Unit)? = null,
     subtitleContent: (@Composable () -> Unit)? = null, lead: (@Composable () -> Unit)? = null,
     endInset: Dp = TargetInset,
     content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit,
 ) {
-    val haze = LocalHaze.current
+    val haze = LocalFrost.current
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var barPx by remember { mutableIntStateOf(-1) }
@@ -84,11 +84,11 @@ fun ScreenScaffold(
     } else {
         (with(density) { barPx.toDp() } - KtOverlap).coerceAtLeast(1.dp)
     }
-    val source = remember(haze, sourceKey) { Modifier.hazeSource(haze, zIndex = Z.CONTENT, key = sourceKey) }
+    val source = remember(haze, sourceKey) { Modifier.hazeSource(haze, zIndex = Layer.BODY, key = sourceKey) }
 
     Box(Modifier.fillMaxSize()) {
         content(top, source)
-        BlurredTop(haze, sourceKey, Modifier.fillMaxWidth().onSizeChanged { barPx = it.height }, fade = KtFade) {
+        FrostedHead(haze, sourceKey, Modifier.fillMaxWidth().onSizeChanged { barPx = it.height }, fade = KtFade) {
             KitScreen {
                 val look = kitLook()
                 Column(
@@ -101,16 +101,16 @@ fun ScreenScaffold(
                         Modifier.fillMaxWidth().barSides(startInset = TargetInset, endInset = endInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        GlyphButton(Glyph.Back, stringResource(R.string.back), onBack)
+                        MarkButton(Mark.Return, stringResource(R.string.back), onBack)
                         if (lead != null) {
                             Spacer(Modifier.width(4.dp))
                             lead()
                         }
                         Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
-                            HText(title, style = look.title, color = look.ink)
+                            Prose(title, style = look.title, color = look.ink)
                             when {
                                 subtitleContent != null -> subtitleContent()
-                                subtitle != null -> HText(subtitle, style = look.body, color = HN.inkDim)
+                                subtitle != null -> Prose(subtitle, style = look.body, color = Hue.textDim)
                             }
                         }
                         actions()
@@ -162,18 +162,18 @@ private val KtToastTop = 12.dp
 private val KtToastTravel = 16.dp
 
 @Composable
-fun ToastHost(toast: Flash?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun FlashHost(toast: Flash?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val last = remember { arrayOfNulls<String>(1) }
     if (toast != null) last[0] = toast.content
     val words = last[0]
     val keyboard = WindowInsets.ime.getBottom(density) > 0
     val travel = with(density) { KtToastTravel.roundToPx() }
-    val enter: EnterTransition = fadeIn(tween(Motion.DIALOG)) +
-        if (reduced) EnterTransition.None else slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { travel }
-    val exit: ExitTransition = fadeOut(tween(Motion.DIALOG)) +
-        if (reduced) ExitTransition.None else slideOutVertically(tween(Motion.DIALOG)) { travel }
+    val enter: EnterTransition = fadeIn(tween(Easing.POPUP)) +
+        if (reduced) EnterTransition.None else slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { travel }
+    val exit: ExitTransition = fadeOut(tween(Easing.POPUP)) +
+        if (reduced) ExitTransition.None else slideOutVertically(tween(Easing.POPUP)) { travel }
     Box(modifier.fillMaxSize()) {
         val place = if (keyboard) {
             Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = KtToastTop)
@@ -186,14 +186,14 @@ fun ToastHost(toast: Flash?, onDismiss: () -> Unit, modifier: Modifier = Modifie
                     val look = kitLook()
                     Box(
                         Modifier
-                            .background(HN.bg)
+                            .background(Hue.ground)
                             .background(look.panel)
                             .border(1.dp, look.line)
                             .clickable(onClick = onDismiss)
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        HText(words, style = look.body, color = look.ink)
+                        Prose(words, style = look.body, color = look.ink)
                     }
                 }
             }

@@ -53,11 +53,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.platform.Haptics
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
@@ -69,31 +69,31 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * What Home's attention cards have put away, for as long as the process lives. Each call hands [gone] (and the wall clock,
+ * What Home's attention cards have put away, for as long as the process lives. Each call hands [hidden] (and the wall clock,
  * where the rule needs it) to the host's [Callout] rules and keeps their answer.
  */
 object CalloutStore {
-    var gone: Map<String, Callout.Hidden> by mutableStateOf(emptyMap())
+    var hidden: Map<String, Callout.Hidden> by mutableStateOf(emptyMap())
         private set
 
-    fun show(id: String, state: String): Callout.Display = Callout.display(gone, id, state, System.currentTimeMillis())
+    fun display(id: String, state: String): Callout.Display = Callout.display(hidden, id, state, System.currentTimeMillis())
 
-    fun dismiss(id: String, state: String) {
-        gone = Callout.wave(gone, id, state, System.currentTimeMillis())
+    fun hide(id: String, state: String) {
+        hidden = Callout.wave(hidden, id, state, System.currentTimeMillis())
     }
 
-    fun undo(id: String) {
-        gone = Callout.revert(gone, id)
+    fun restore(id: String) {
+        hidden = Callout.revert(hidden, id)
     }
 
-    fun settle(id: String) {
-        gone = Callout.fix(gone, id)
+    fun finalise(id: String) {
+        hidden = Callout.fix(hidden, id)
     }
 
-    fun forgetChanged(id: String, state: String) {
-        val before = gone
+    fun dropChanged(id: String, state: String) {
+        val before = hidden
         val after = Callout.dropChanged(before, id, state)
-        if (after !== before) gone = after
+        if (after !== before) hidden = after
     }
 }
 
@@ -101,7 +101,7 @@ object CalloutStore {
 val LocalAttentionFrom: ProvidableCompositionLocal<String?> = staticCompositionLocalOf { null }
 
 /** A way on from a card: its words, what a tap does, a glyph before the words, and what a screen reader says (null: the words). */
-class CalloutAction(val text: String, val onClick: () -> Unit, val glyph: Glyph? = null, val description: String? = null)
+class CalloutAction(val label: String, val onPress: () -> Unit, val mark: Mark? = null, val spoken: String? = null)
 
 // Sizes of the card (the Console look leaves them to us).
 private val AtnBadgeSize = 28.dp
@@ -124,13 +124,13 @@ private const val AtnMinAlpha = 0.3f
 private const val AtnOutMs = 220
 
 @Composable
-fun AttentionCard(
+fun CalloutCard(
     id: String, state: String, tone: Color, title: String, line: String?,
-    modifier: Modifier = Modifier, glyph: Glyph? = null, stamp: String? = null, stampGlyph: Glyph? = Glyph.Timer,
+    modifier: Modifier = Modifier, glyph: Mark? = null, stamp: String? = null, stampGlyph: Mark? = Mark.Hourglass,
     action: CalloutAction? = null, links: List<CalloutAction> = emptyList(), onClick: (() -> Unit)? = null,
     dismissible: Boolean = true, content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    when (CalloutStore.show(id, state)) {
+    when (CalloutStore.display(id, state)) {
         Callout.Display.Blank -> Unit
         Callout.Display.Revert -> KitScreen { AtnUndoRow(id, title, modifier) }
         Callout.Display.Panel -> {
@@ -139,14 +139,14 @@ fun AttentionCard(
                     AtnCardBody(tone, title, line, glyph, stamp, stampGlyph, action, links, onClick, content, swipeModifier)
                 }
             }
-            SideEffect { CalloutStore.forgetChanged(id, state) }
+            SideEffect { CalloutStore.dropChanged(id, state) }
         }
     }
 }
 
 /** The links under a card: words in the accent's dim shade, each its own 48dp button, wrapping onto further lines. */
 @Composable
-fun AttentionLinks(links: List<CalloutAction>, modifier: Modifier = Modifier) {
+fun CalloutLinks(links: List<CalloutAction>, modifier: Modifier = Modifier) {
     val look = kitLook()
     val haptics = rememberHaptics()
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -156,21 +156,21 @@ fun AttentionLinks(links: List<CalloutAction>, modifier: Modifier = Modifier) {
 
 @Composable
 private fun AtnLink(link: CalloutAction, look: ConsoleLook, haptics: Haptics) {
-    val said = link.description
+    val said = link.spoken
     Row(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
-            .clickable(role = Role.Button) { haptics.tick(); link.onClick() }
+            .clickable(role = Role.Button) { haptics.tick(); link.onPress() }
             .then(if (said != null) Modifier.semantics { contentDescription = said } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val words = Modifier.then(if (said != null) Modifier.clearAndSetSemantics { } else Modifier)
-        link.glyph?.let {
-            Icon(it, size = 14.dp, color = HN.accentDim)
+        link.mark?.let {
+            Emblem(it, size = 14.dp, color = Hue.highlightDim)
             Spacer(Modifier.width(6.dp))
         }
-        HText(link.text, words, style = look.strong, color = HN.accentDim)
+        Prose(link.label, words, style = look.strong, color = Hue.highlightDim)
     }
 }
 
@@ -184,7 +184,7 @@ private fun AtnSwipeable(
     card: @Composable (Modifier) -> Unit,
 ) {
     val haptics = rememberHaptics()
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val latestState by rememberUpdatedState(state)
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
@@ -195,7 +195,7 @@ private fun AtnSwipeable(
         val end = width.toFloat().coerceAtLeast(offset.value)
         if (reduced) offset.snapTo(end) else offset.animateTo(end, tween(AtnOutMs))
         haptics.tick()
-        CalloutStore.dismiss(id, latestState)
+        CalloutStore.hide(id, latestState)
     }
 
     val back: suspend () -> Unit = { if (reduced) offset.snapTo(0f) else offset.animateTo(0f, spring()) }
@@ -248,9 +248,9 @@ private fun AtnCardBody(
     tone: Color,
     title: String,
     line: String?,
-    glyph: Glyph?,
+    glyph: Mark?,
     stamp: String?,
-    stampGlyph: Glyph?,
+    stampGlyph: Mark?,
     action: CalloutAction?,
     links: List<CalloutAction>,
     onClick: (() -> Unit)?,
@@ -264,16 +264,16 @@ private fun AtnCardBody(
             badge = { AtnBadge(glyph, tone) },
             words = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (from != null) HText(from, style = look.tag, color = look.dim)
-                    HText(title, style = look.title, color = look.ink)
-                    if (line != null) HText(line, style = look.body, color = look.muted)
+                    if (from != null) Prose(from, style = look.tag, color = look.dim)
+                    Prose(title, style = look.title, color = look.ink)
+                    if (line != null) Prose(line, style = look.body, color = look.muted)
                     if (stamp != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (stampGlyph != null) {
-                                Icon(stampGlyph, size = 12.dp, color = look.dim)
+                                Emblem(stampGlyph, size = 12.dp, color = look.dim)
                                 Spacer(Modifier.width(6.dp))
                             }
-                            HText(stamp, Modifier.weight(1f, fill = false), style = look.body, color = look.dim)
+                            Prose(stamp, Modifier.weight(1f, fill = false), style = look.body, color = look.dim)
                         }
                     }
                 }
@@ -282,7 +282,7 @@ private fun AtnCardBody(
             extra = if (links.isEmpty() && content == null) null else {
                 {
                     Column(verticalArrangement = Arrangement.spacedBy(AtnRowGap)) {
-                        if (links.isNotEmpty()) AttentionLinks(links)
+                        if (links.isNotEmpty()) CalloutLinks(links)
                         if (content != null) Column(content = content)
                     }
                 }
@@ -293,21 +293,21 @@ private fun AtnCardBody(
 
 @Composable
 private fun AtnActionButton(a: CalloutAction) {
-    val said = a.description
+    val said = a.spoken
     Button(
-        a.text, a.onClick,
+        a.label, a.onPress,
         modifier = if (said != null) Modifier.semantics { contentDescription = said } else Modifier,
-        kind = ButtonKind.Main, glyph = a.glyph,
+        kind = ButtonKind.Main, glyph = a.mark,
     )
 }
 
 @Composable
-private fun AtnBadge(glyph: Glyph?, tone: Color) {
+private fun AtnBadge(glyph: Mark?, tone: Color) {
     Box(
         Modifier.size(AtnBadgeSize).border(1.dp, tone.copy(alpha = 0.6f)).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        if (glyph != null) Icon(glyph, size = 16.dp, color = tone) else EclipseMark(tone, size = 14.dp)
+        if (glyph != null) Emblem(glyph, size = 16.dp, color = tone) else ShadowMark(tone, size = 14.dp)
     }
 }
 
@@ -369,11 +369,11 @@ private fun AtnCardLayout(
 @Composable
 private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
     val look = kitLook()
-    val at = CalloutStore.gone[id]?.moment
+    val at = CalloutStore.hidden[id]?.moment
     LaunchedEffect(id, at) {
         val since = if (at == null) 0L else System.currentTimeMillis() - at
         delay((Callout.REVERT_MS - since).coerceIn(0L, Callout.REVERT_MS))
-        CalloutStore.settle(id)
+        CalloutStore.finalise(id)
     }
     Row(
         modifier
@@ -384,10 +384,10 @@ private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(R.string.attention_hidden), style = look.tag, color = look.dim)
+        Prose(stringResource(R.string.attention_hidden), style = look.tag, color = look.dim)
         Spacer(Modifier.width(AtnGap))
-        HText(title, Modifier.weight(1f).padding(vertical = 8.dp), style = look.body, color = look.muted)
+        Prose(title, Modifier.weight(1f).padding(vertical = 8.dp), style = look.body, color = look.muted)
         Spacer(Modifier.width(AtnGap))
-        Button(stringResource(R.string.attention_undo), { CalloutStore.undo(id) }, kind = ButtonKind.Quiet)
+        Button(stringResource(R.string.attention_undo), { CalloutStore.restore(id) }, kind = ButtonKind.Quiet)
     }
 }

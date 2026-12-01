@@ -32,22 +32,22 @@ import com.prudnikweb.hypernova.data.web.PageState
 import com.prudnikweb.hypernova.data.web.WebWords
 import com.prudnikweb.hypernova.data.web.headingFor
 import com.prudnikweb.hypernova.data.web.shownAddress
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.files.HandOff
 import com.prudnikweb.hypernova.ui.files.TransferBar
 import com.prudnikweb.hypernova.ui.files.downloadFolder
 import com.prudnikweb.hypernova.ui.files.phoneFilesLook
 import com.prudnikweb.hypernova.ui.files.rememberPhoneHandOff
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.CancellationException
 
 internal fun phoneWebLook() = WebLook(
-    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, rule = HN.line, pageBack = HN.bg,
-    heading = Type.body, body = Type.small, address = Type.monoSmall,
+    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, rule = Hue.rule, pageBack = Hue.ground,
+    heading = Lettering.main, body = Lettering.fine, address = Lettering.codeSmall,
     side = Spacing.side,
 )
 
@@ -109,14 +109,14 @@ fun WebPageHost(url: String, title: String, onBack: () -> Unit, preview: Boolean
     }
 
     val heading = headingFor(title, state.ownTitle, shownAddress(state.address), preview)
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "web:$url",
         title = heading.title,
         subtitleContent = { PageDetailLine(heading.detail?.takeIf { it.isNotEmpty() }, look) },
         onBack = onBack,
         actions = {
-            GlyphButton(Glyph.Reload, WebWords.refresh, { binding.refresh() })
-            GlyphButton(Glyph.Globe, WebWords.openOutside, { binding.openOutside() })
+            MarkButton(Mark.Refresh, WebWords.refresh, { binding.refresh() })
+            MarkButton(Mark.World, WebWords.openOutside, { binding.openOutside() })
         },
     ) { top, _ ->
         // Below the bar, as a native view can't be blurred under it, and above the gesture bar, so a page's fixed footer shows.
@@ -135,7 +135,7 @@ fun WebPageHost(url: String, title: String, onBack: () -> Unit, preview: Boolean
                 AndroidView(modifier = modifier, factory = { ctx ->
                     WebView(ctx).also {
                         view = it
-                        binding.bind(it, HN.bg.toArgb(), url)
+                        binding.bind(it, Hue.ground.toArgb(), url)
                     }
                 })
             },

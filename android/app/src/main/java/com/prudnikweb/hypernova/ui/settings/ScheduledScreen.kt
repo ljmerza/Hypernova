@@ -12,14 +12,14 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.later.ScheduledBody
 
 /** Scheduled on the phone: a page of Settings with the bar every page has. [every]: all servers; null, the one on screen. */
 @Composable
 fun ScheduledScreen(hub: Station, onBack: () -> Unit, every: List<Pair<ServerStatus, Station>>? = null, onHome: () -> Unit = {}, onOpenSession: (Station, String) -> Unit = { _, _ -> }) {
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "scheduled",
         title = stringResource(R.string.scheduled_title),
         onBack = onBack,

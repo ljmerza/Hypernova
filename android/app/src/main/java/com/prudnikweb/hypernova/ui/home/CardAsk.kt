@@ -43,7 +43,7 @@ sealed interface CardAsk {
     companion object {
         fun of(a: PermitRecord?): CardAsk? = when {
             a == null -> null
-            a.category == "call" -> WidgetState.answerable(a)?.let { Exact(a.ref, a.function, it) } ?: Partial(a.ref)
+            a.category == "call" -> WidgetState.decidable(a)?.let { Exact(a.ref, a.function, it) } ?: Partial(a.ref)
             else -> Open(a.ref)
         }
 

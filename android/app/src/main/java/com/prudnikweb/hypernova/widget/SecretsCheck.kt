@@ -11,16 +11,16 @@ internal interface SecretsCheckMasker {
 /**
  * A self-check of the credential masker. Five parts, run in order (see [SecretsCheckPlan]):
  * the table, the table through `shown`, exact long cases, leaks at the cut, and slow shapes.
- * Every check counts once in [Finding.cases]; a failed check adds exactly one line.
+ * Every check counts once in [Finding.checked]; a failed check adds exactly one line.
  */
 internal object SecretScan {
-    /** [cases]: how many checks ran. [failures]: one line per check that failed. [slowestMs]: the slowest shape's time. */
-    class Finding(val cases: Int, val failures: List<String>, val slowestMs: Long)
+    /** [checked]: how many checks ran. [misses]: one line per check that failed. [worstMs]: the slowest shape's time. */
+    class Finding(val checked: Int, val misses: List<String>, val worstMs: Long)
 
     /** Against the host's `Secrets`, with a 200 ms budget per shape. */
-    fun run(): Finding = run(SecretsCheckHostMasker)
+    fun audit(): Finding = audit(SecretsCheckHostMasker)
 
-    fun run(masker: SecretsCheckMasker, budgetMs: Long = 200): Finding {
+    fun audit(masker: SecretsCheckMasker, budgetMs: Long = 200): Finding {
         val failures = ArrayList<String>()
         var cases = 0
         var slowest = 0L

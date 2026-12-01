@@ -32,14 +32,14 @@ import com.prudnikweb.hypernova.data.share.ShortcutSession
 import com.prudnikweb.hypernova.data.share.followShortcutFolders
 import com.prudnikweb.hypernova.data.share.shareChoices
 import com.prudnikweb.hypernova.data.share.shortcutFolders
-import com.prudnikweb.hypernova.ui.components.byAgents
+import com.prudnikweb.hypernova.ui.components.byEngines
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.heading
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
-import com.prudnikweb.hypernova.ui.home.PhaseChip
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.home.StageChip
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,7 +54,7 @@ import java.io.File
 internal fun phoneShareLook(): ShareLook {
     val c = kitLook()
     return ShareLook(
-        ground = c.ground, panel = c.panel, line = c.line, ink = c.ink, muted = c.muted, dim = c.dim, accent = HN.accent,
+        ground = c.ground, panel = c.panel, line = c.line, ink = c.ink, muted = c.muted, dim = c.dim, accent = Hue.highlight,
         title = c.heading, body = c.body, small = c.tag.copy(fontWeight = FontWeight.Normal), strong = c.strong,
         side = Spacing.side,
     )
@@ -65,7 +65,7 @@ internal fun phoneShareLook(): ShareLook {
 internal fun phoneShareWords(hub: Station?): ShareWords {
     val res = LocalContext.current.resources
     return ShareWords(
-        title = stringResource(byAgents(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both)),
+        title = stringResource(byEngines(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both)),
         nothing = stringResource(R.string.share_nothing),
         notPaired = stringResource(R.string.share_not_paired),
         openApp = stringResource(R.string.app_name),
@@ -91,7 +91,7 @@ internal fun Destinations(sessions: List<Chat>, projects: List<Workspace>, onSes
     val choices = remember(sessions, projects) { shareChoices(sessions.map { it.forShare() }, projects.map { it.forShare() }) }
     ShareDestinations(
         phoneShareLook(), phoneShareWords(Kernel.running), choices, onSession, onProject,
-        sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { PhaseChip(it) } },
+        sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { StageChip(it) } },
         bottom = bottom,
     )
 }
@@ -103,16 +103,16 @@ internal fun readShared(intent: Intent): SharedContent = sharedContentOf(intent,
 object HandOffStage {
     private fun folder(context: Context) = File(context.cacheDir, "shared")
 
-    fun sweep(context: Context) = ShareCopier.sweep(folder(context), System.currentTimeMillis())
+    fun tidy(context: Context) = ShareCopier.sweep(folder(context), System.currentTimeMillis())
 
-    suspend fun stage(context: Context, sources: List<Uri>): ShareStaged<Uri> = withContext(Dispatchers.IO) {
+    suspend fun copyIn(context: Context, sources: List<Uri>): ShareStaged<Uri> = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val lent = sources.map { uri ->
-            val (name, size) = Chosen.info(app, uri)
-            val picture = Chosen.mime(app, uri)?.startsWith("image/") == true
+            val (name, size) = Chosen.nameAndSize(app, uri)
+            val picture = Chosen.mediaType(app, uri)?.startsWith("image/") == true
             ShareSource(name, size, picture) { app.contentResolver.openInputStream(uri) }
         }
-        val copies = ShareCopier.copy(folder(app), lent, Chosen.MAX_BYTES)
+        val copies = ShareCopier.copy(folder(app), lent, Chosen.BYTE_CAP)
         ShareStaged(copies.files.map { FileProvider.getUriForFile(app, "${app.packageName}.files", it) }, copies.failed, copies.tooBig)
     }
 }
@@ -121,7 +121,7 @@ object HandOffStage {
 object HomeShortcuts {
     private var following = false
 
-    fun start(app: Application) {
+    fun watch(app: Application) {
         if (following) return
         following = true
         Kernel.jobs.launch {
@@ -134,16 +134,16 @@ object HomeShortcuts {
                         hub.workspaces.map { ShortcutProject(it.location, it.name, it.recentTime ?: 0L) },
                     )
                 },
-                publish = { publish(app, it) },
+                publish = { pin(app, it) },
             )
         }
     }
 
     /** Each folder opens the New session sheet on it, through the app's own way in. */
-    fun publish(context: Context, folders: List<ShortcutFolder>) = ShortcutPublisher.publish(
+    fun pin(context: Context, folders: List<ShortcutFolder>) = ShortcutPublisher.publish(
         context, folders,
-        intentFor = { f -> MainActivity.command(context).setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, f.path) },
+        intentFor = { f -> MainActivity.command(context).setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, f.path) },
         longLabel = { name -> context.getString(R.string.shortcut_project_long, name) },
-        ground = HN.bg.toArgb(), mark = HN.accent.toArgb(),
+        ground = Hue.ground.toArgb(), mark = Hue.highlight.toArgb(),
     )
 }

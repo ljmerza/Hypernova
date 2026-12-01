@@ -13,12 +13,12 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.hasClaude
 import com.prudnikweb.hypernova.ui.components.CalloutAction
-import com.prudnikweb.hypernova.ui.components.AttentionCard
+import com.prudnikweb.hypernova.ui.components.CalloutCard
 import com.prudnikweb.hypernova.ui.components.CalloutStore
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.settings.ClaudeStatusClock
 import com.prudnikweb.hypernova.ui.settings.SettingsLink
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 
 /*
  * Home's notice that a server's Claude Code reports problems in its own /status, which HomeScreen places among its notices
@@ -48,7 +48,7 @@ internal fun claudeStatusHubs(hubs: List<Station>): List<Station> {
     }
     return hubs.filter { h ->
         val s = ClaudeStatusBook.of(h)?.status ?: return@filter false
-        s.installed && s.hasProblems && CalloutStore.show(claudeStatusCard(h), s.problemsKey) != Callout.Display.Blank
+        s.installed && s.hasProblems && CalloutStore.display(claudeStatusCard(h), s.problemsKey) != Callout.Display.Blank
     }
 }
 
@@ -61,12 +61,12 @@ internal fun ClaudeStatusNotice(hub: Station, modifier: Modifier = Modifier) {
     val s = ClaudeStatusBook.of(hub)?.status ?: return
     if (!s.hasProblems) return
     val server = ClaudeStatusBook.keyOf(hub)
-    val open = { SettingsLink.show(SettingsLink.CLAUDE_CODE, server) }
-    AttentionCard(
+    val open = { SettingsLink.request(SettingsLink.CLAUDE_CODE, server) }
+    CalloutCard(
         id = claudeStatusCard(hub),
         state = s.problemsKey,
-        tone = HN.amber,
-        glyph = Glyph.Tool,
+        tone = Hue.caution,
+        glyph = Mark.Wrench,
         title = pluralStringResource(R.plurals.ccs_notice_title, s.problemCount, s.problemCount, hub.computer.name),
         line = stringResource(R.string.ccs_notice_line),
         action = CalloutAction(stringResource(R.string.ccs_notice_open), open),

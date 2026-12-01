@@ -28,9 +28,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -95,10 +95,10 @@ private fun word(a: CardSwipe): Int = when (a) {
 private fun said(a: CardSwipe): Int = if (a == CardSwipe.Open) R.string.open_session else word(a)
 
 private fun tone(a: CardSwipe): Color = when (a) {
-    CardSwipe.Open, CardSwipe.MarkRead -> HN.accent
-    CardSwipe.Stop, CardSwipe.Restart -> HN.amber
-    CardSwipe.Delete -> HN.danger
-    CardSwipe.Rename -> HN.ink
+    CardSwipe.Open, CardSwipe.MarkRead -> Hue.highlight
+    CardSwipe.Stop, CardSwipe.Restart -> Hue.caution
+    CardSwipe.Delete -> Hue.alarm
+    CardSwipe.Rename -> Hue.text
 }
 
 /** How far a card slides before letting go does its swipe: the attention cards' share of its width. */
@@ -119,7 +119,7 @@ internal fun cardSwipe(left: CardSwipe?, right: CardSwipe?, onSwipe: (CardSwipe)
     if (left == null && right == null) return Modifier
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val offset = remember { Animatable(0f) }
     val latest by rememberUpdatedState(onSwipe)
     val leftLabel = left?.let { stringResource(word(it)) }
@@ -128,7 +128,7 @@ internal fun cardSwipe(left: CardSwipe?, right: CardSwipe?, onSwipe: (CardSwipe)
     val rightSaid = right?.let { stringResource(said(it)) }
     val measurer = rememberTextMeasurer(cacheSize = 4)
     // Type.label is a key: the Font setting can change its face.
-    val label = Type.label
+    val label = Lettering.caption
     val leftWord = remember(leftLabel, measurer, label) { leftLabel?.let { measurer.measure(it.uppercase(), label) } }
     val rightWord = remember(rightLabel, measurer, label) { rightLabel?.let { measurer.measure(it.uppercase(), label) } }
     val actions = buildList {

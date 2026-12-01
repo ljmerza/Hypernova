@@ -13,8 +13,8 @@ import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.data.Bucket
 import com.prudnikweb.hypernova.data.providers.BackendWords
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.usage.UsageClock
 import com.prudnikweb.hypernova.ui.usage.UsageLook
 import com.prudnikweb.hypernova.ui.usage.UsageSection
@@ -35,12 +35,11 @@ import java.util.TimeZone
  */
 internal data class AllowanceCards(val claude: Boolean, val codex: Boolean) {
     companion object {
-        fun of(claude: ClaudeFacts?, codex: CodexFacts?): AllowanceCards {
+        fun choose(claude: ClaudeFacts?, codex: CodexFacts?): AllowanceCards {
             val claudeHere = EngineLead.hasClaude(claude)
             // Codex's while it's in use; where Claude Code isn't installed, whenever Codex is
             // (it leads, and its first session turns it on).
             val codexCard = EngineLead.codexOn(codex) || (!claudeHere && codex != null)
-            // Claude's wherever it's installed, and on a computer with neither agent (as before Codex).
             return AllowanceCards(claude = claudeHere || !codexCard, codex = codexCard)
         }
     }
@@ -80,7 +79,7 @@ internal object AllUsage {
         hub: H, claude: ClaudeFacts?, codex: CodexFacts?,
         server: String? = null, name: String? = null, live: Boolean = true,
     ): List<UsageSlot<H>> {
-        val cards = AllowanceCards.of(claude, codex)
+        val cards = AllowanceCards.choose(claude, codex)
         return listOfNotNull(
             if (cards.claude) UsageSlot(server, name, hub, UsageAgent.Claude, live) else null,
             if (cards.codex && codex != null) UsageSlot(server, name, hub, UsageAgent.Codex, live) else null,
@@ -111,8 +110,7 @@ internal fun usageSection(u: UsageSlot<Station>, now: Long, res: Resources, cloc
 private fun claudeSection(hub: Station, id: String, place: String?, now: Long, res: Resources): UsageSection {
     val u = hub.allowance
     val title = res.getString(R.string.usage_agent_claude)
-    // Signed out or stopped: the last numbers would look live, so none, and why.
-    if (u.old) return UsageSection(id, title, place, plan = null, note = res.getString(staleNote(hub.identity)), rows = emptyList())
+    if (u.old) return UsageSection(id, title, place, plan = null, note = res.getString(ageNote(hub.identity)), rows = emptyList())
     val seven = res.getString(R.string.seven_days)
     val rows = buildList {
         // The 5-hour window only while Claude Code reports one (owner, 2026-10-31: Max has none).
@@ -156,7 +154,7 @@ private fun codexSection(c: CodexFacts, id: String, place: String?, offline: Boo
     return UsageSection(id, title, place, plan, note, rows)
 }
 
-private fun staleNote(a: Identity): Int = when (a.condition) {
+private fun ageNote(a: Identity): Int = when (a.condition) {
     Identity.SIGNED_OUT -> R.string.usage_stale_signed_out
     Identity.PLAN_ABSENT -> R.string.usage_stale_no_plan
     Identity.PAUSED_NOW -> R.string.usage_stale_on_hold
@@ -175,7 +173,7 @@ internal fun usageClock(style: ClockStyle, zone: ZoneId = ZoneId.systemDefault()
 
 /** The panel in Atlas's colours and type. */
 internal fun atlasUsageLook() = UsageLook(
-    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, bar = HN.accent, barTrack = HN.line,
-    warn = HN.amber, danger = HN.danger, rule = HN.line, band = HN.ink.copy(alpha = 0.09f),
-    title = Type.body, body = Type.small, small = Type.small, figure = Type.monoSmall,
+    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, bar = Hue.highlight, barTrack = Hue.rule,
+    warn = Hue.caution, danger = Hue.alarm, rule = Hue.rule, band = Hue.text.copy(alpha = 0.09f),
+    title = Lettering.main, body = Lettering.fine, small = Lettering.fine, figure = Lettering.codeSmall,
 )

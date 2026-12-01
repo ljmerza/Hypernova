@@ -24,24 +24,24 @@ import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.PickUp
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.home.continueLabel
-import com.prudnikweb.hypernova.data.openLink
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.home.proceedLabel
+import com.prudnikweb.hypernova.data.browseTo
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 
@@ -50,14 +50,14 @@ import com.prudnikweb.hypernova.data.strings
 internal fun HoldUp.takenByLimitCard(): Boolean = cause == HoldUp.BACKEND || pickUp?.due == true
 
 @Composable
-internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resetsAt: Long?, onMoved: (String) -> Unit = {}) {
+internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resetsAt: Long?, onMoved: (String) -> Unit = {}) {
     if (!r.scheduled && !r.inactive) return
     val res = LocalContext.current.strings
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val failed = stringResource(R.string.resume_failed)
     val moved by rememberUpdatedState(onMoved)
-    val tone = if (amber) HN.amber else HN.accentDim
+    val tone = if (amber) Hue.caution else Hue.highlightDim
     val now = System.currentTimeMillis()
     val watchOnly = r.claudeDoesIt && !r.canAbort && !r.canSchedule
 
@@ -88,7 +88,7 @@ internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resets
     @Composable
     fun TimeLine(line: String) {
         val words = if (watchOnly) stringResource(R.string.resume_in_terminal, line) else line
-        HText(words, Modifier.fillMaxWidth(), style = Type.monoSmall, color = tone)
+        Prose(words, Modifier.fillMaxWidth(), style = Lettering.codeSmall, color = tone)
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -112,7 +112,7 @@ internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resets
                         stringResource(if (continuing) R.string.resume_continuing else R.string.resume_continue_now),
                         onClick = ::continueNow,
                         modifier = Modifier.weight(1f, fill = false),
-                        glyph = Glyph.Play,
+                        glyph = Mark.Run,
                     )
                 }
             }
@@ -120,7 +120,7 @@ internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resets
             val back = (r.moment ?: resetsAt)?.takeIf { it > now }
             val backClock = back?.let { IdentityText.atTimeText(res, it, now) }
             if (backClock != null) TimeLine(stringResource(R.string.resume_back, backClock))
-            whyWords(r.because)?.let { HText(stringResource(it), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim) }
+            whyWords(r.because)?.let { Prose(stringResource(it), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim) }
             if (r.canSchedule) {
                 Button(
                     when {
@@ -129,7 +129,7 @@ internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resets
                         else -> stringResource(R.string.resume_arm_plain)
                     },
                     onClick = { ask(true) },
-                    glyph = Glyph.Reload,
+                    glyph = Mark.Refresh,
                 )
             }
         }
@@ -138,10 +138,10 @@ internal fun ResumeLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, resets
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LimitCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, onMoved: (String) -> Unit) {
+internal fun CapCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, onMoved: (String) -> Unit) {
     val res = LocalContext.current.strings
     val context = LocalContext.current
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val now = System.currentTimeMillis()
     val act = rememberLimitAct(onMoved)
 
@@ -179,14 +179,14 @@ internal fun LimitCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, on
     val ways = limitWays(ready, st?.condition, provider?.category == "openrouter", r, other != null, needsYou)
 
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = if (needsYou) HN.amber else HN.accent) {
+        Card(Modifier.fillMaxWidth(), edge = if (needsYou) Hue.caution else Hue.highlight) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HText(title, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
+                Prose(title, Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
                 if (line != null) {
-                    HText(line, Modifier.fillMaxWidth(), style = Type.monoSmall, color = if (needsYou) HN.amber else HN.accentDim)
+                    Prose(line, Modifier.fillMaxWidth(), style = Lettering.codeSmall, color = if (needsYou) Hue.caution else Hue.highlightDim)
                 }
                 if (!ready && r != null && resumeShown) {
-                    ResumeLine(hub, s, r, amber = needsYou, resetsAt = st?.refillTime ?: b.refillTime, onMoved = onMoved)
+                    CarryOnLine(hub, s, r, amber = needsYou, resetsAt = st?.refillTime ?: b.refillTime, onMoved = onMoved)
                 }
                 if (ways.isNotEmpty()) {
                     FlowRow(
@@ -195,13 +195,13 @@ internal fun LimitCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, on
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (way in ways) when (way) {
-                            LimitWay.Continue -> Button(stringResource(R.string.resume_continue), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, kind = ButtonKind.Main, glyph = Glyph.Play)
-                            LimitWay.AddCredits -> Button(stringResource(R.string.provider_add_credits), onClick = { openLink(context, OPENROUTER_CREDITS) }, glyph = Glyph.Globe)
+                            LimitWay.Continue -> Button(stringResource(R.string.resume_continue), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, kind = ButtonKind.Main, glyph = Mark.Run)
+                            LimitWay.AddCredits -> Button(stringResource(R.string.provider_add_credits), onClick = { browseTo(context, OPENROUTER_BALANCE) }, glyph = Mark.World)
                             LimitWay.TryAgainQuiet -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, kind = ButtonKind.Quiet)
                             LimitWay.FixKey -> Button(stringResource(R.string.provider_fix_key), onClick = { opener.providers() })
-                            LimitWay.TryAgain -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, glyph = Glyph.Reload)
+                            LimitWay.TryAgain -> Button(stringResource(R.string.try_again), onClick = { act.go { hub.goOnAfterCap(s.ref) } }, glyph = Mark.Refresh)
                             LimitWay.OtherMain, LimitWay.OtherOutline -> if (other != null) Button(
-                                continueLabel(other),
+                                proceedLabel(other),
                                 onClick = { act.go { hub.moveBackend(s.ref, other.ref) } },
                                 kind = if (way == LimitWay.OtherMain) ButtonKind.Main else ButtonKind.Outline,
                             )
@@ -216,7 +216,7 @@ internal fun LimitCard(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, on
 // ─── Inside ─────────────────────────────────────────────────────────────────
 
 private val CREDIT_402 = Regex("\\b402\\b")
-private const val OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits"
+private const val OPENROUTER_BALANCE = "https://openrouter.ai/settings/credits"
 
 /** The words for why a session won't carry on by itself, or null. */
 private fun whyWords(why: String?): Int? = when (why) {
@@ -268,8 +268,8 @@ private class LimitAct(private val scope: CoroutineScope, private val toast: (St
 
 @Composable
 private fun rememberLimitAct(onMoved: (String) -> Unit): LimitAct {
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val moved = rememberUpdatedState(onMoved)
     val toastNow = rememberUpdatedState(toast)
     return remember(scope) { LimitAct(scope, { toastNow.value(it) }, { moved.value }) }

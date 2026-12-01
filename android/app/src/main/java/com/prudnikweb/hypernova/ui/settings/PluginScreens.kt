@@ -43,18 +43,18 @@ import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.AreYouSure
 import android.content.Context
-import com.prudnikweb.hypernova.ui.components.FieldLabel
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Hairline
+import com.prudnikweb.hypernova.ui.components.EntryCaption
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.ThinRule
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalConfirm
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalAffirm
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Marketplace
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.McpFolder
@@ -65,10 +65,10 @@ import com.prudnikweb.hypernova.data.PluginRow
 import com.prudnikweb.hypernova.data.PluginsReply
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.data.marketplaceAdd
 import com.prudnikweb.hypernova.data.marketplaceRemove
@@ -106,10 +106,10 @@ internal fun codeCheck(context: Context, confirm: (AreYouSure) -> Unit, toast: (
 internal fun FolderCard(name: String, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HText(stringResource(R.string.mcp_folder), Modifier.weight(1f), style = Type.body, color = HN.ink)
+            Prose(stringResource(R.string.mcp_folder), Modifier.weight(1f), style = Lettering.main, color = Hue.text)
             // At most the other half, so the label keeps room; the name wraps whole in it.
-            HText(name, Modifier.weight(1f, fill = false), style = Type.monoSmall.copy(textAlign = TextAlign.End), color = HN.ink)
-            Icon(Glyph.Chevron, color = HN.inkDim)
+            Prose(name, Modifier.weight(1f, fill = false), style = Lettering.codeSmall.copy(textAlign = TextAlign.End), color = Hue.text)
+            Emblem(Mark.Caret, color = Hue.textDim)
         }
     }
 }
@@ -118,7 +118,7 @@ internal fun FolderCard(name: String, onClick: () -> Unit) {
 @Composable
 internal fun FolderSheet(folders: List<McpFolder>, chosen: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     PopupSheet(stringResource(R.string.mcp_folder_pick), onDismiss) {
-        HText(stringResource(R.string.mcp_folder_pick), style = Type.title, color = HN.ink)
+        Prose(stringResource(R.string.mcp_folder_pick), style = Lettering.banner, color = Hue.text)
         for (f in folders) {
             val isChosen = f.id == chosen
             Row(
@@ -135,15 +135,15 @@ internal fun FolderSheet(folders: List<McpFolder>, chosen: String, onDismiss: ()
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                HText(
+                Prose(
                     mcpFolderName(f),
                     Modifier.weight(1f),
-                    style = Type.body,
-                    color = if (isChosen) HN.ink else HN.inkMuted,
+                    style = Lettering.main,
+                    color = if (isChosen) Hue.text else Hue.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (isChosen) Icon(Glyph.Check, color = HN.accent)
+                if (isChosen) Emblem(Mark.Tick, color = Hue.highlight)
             }
         }
     }
@@ -156,8 +156,8 @@ internal fun FolderSheet(folders: List<McpFolder>, chosen: String, onDismiss: ()
 fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: String, scope: String, folder: String?, enabled: Boolean) -> Unit, onBrowse: (folder: String?) -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val server = hub.computer.name
 
@@ -233,8 +233,8 @@ fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: 
             if (adding) {
                 PopupSheet(stringResource(R.string.pl_market_add), { adding = false }) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HText(stringResource(R.string.pl_market_add), style = Type.title, color = HN.ink)
-                        HText(stringResource(R.string.pl_market_add_body), style = Type.small, color = HN.inkMuted)
+                        Prose(stringResource(R.string.pl_market_add), style = Lettering.banner, color = Hue.text)
+                        Prose(stringResource(R.string.pl_market_add_body), style = Lettering.fine, color = Hue.textMuted)
                         TextInput(source, { source = it }, Modifier.fillMaxWidth(), placeholder = "owner/repo", code = true, said = stringResource(R.string.pl_market_source))
                         Button(
                             stringResource(R.string.pl_market_add),
@@ -275,13 +275,13 @@ fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: 
                     }
                     item(key = "actions") {
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(stringResource(R.string.pl_browse), { onBrowse(sent) }, glyph = Glyph.Plus)
+                            Button(stringResource(R.string.pl_browse), { onBrowse(sent) }, glyph = Mark.Add)
                             Button(stringResource(R.string.pl_market_add), { adding = true }, kind = ButtonKind.Quiet)
                         }
                     }
                     plgTrouble(trouble)
                     plgBusy(busy)
-                    item(key = "installed-seam") { Seam(stringResource(R.string.pl_seam_installed)) }
+                    item(key = "installed-seam") { Ribbon(stringResource(R.string.pl_seam_installed)) }
                     val (builtin, installed) = d.plugins.partition { it.shipped }
                     item(key = "installed") {
                         Card(Modifier.fillMaxWidth()) {
@@ -290,7 +290,7 @@ fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: 
                                     PlgSmallDim(stringResource(R.string.pl_none))
                                 } else {
                                     installed.forEachIndexed { i, p ->
-                                        if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                        if (i > 0) ThinRule(Modifier.fillMaxWidth())
                                         PlgInstalledLine(p) { onOpen(p.id, p.scope, sent, p.enabled) }
                                     }
                                 }
@@ -298,19 +298,19 @@ fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: 
                         }
                     }
                     if (builtin.isNotEmpty()) {
-                        item(key = "builtin-seam") { Seam(stringResource(R.string.pl_seam_builtin)) }
+                        item(key = "builtin-seam") { Ribbon(stringResource(R.string.pl_seam_builtin)) }
                         item(key = "builtin") {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth()) {
                                     builtin.forEachIndexed { i, p ->
-                                        if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                        if (i > 0) ThinRule(Modifier.fillMaxWidth())
                                         PlgBuiltinLine(p) { builtinOpen = p.id }
                                     }
                                 }
                             }
                         }
                     }
-                    item(key = "markets-seam") { Seam(stringResource(R.string.pl_seam_markets)) }
+                    item(key = "markets-seam") { Ribbon(stringResource(R.string.pl_seam_markets)) }
                     item(key = "markets") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Card(Modifier.fillMaxWidth()) {
@@ -319,7 +319,7 @@ fun PluginsScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (id: 
                                         PlgSmallDim(stringResource(R.string.pl_no_markets))
                                     } else {
                                         d.marketplaces.forEachIndexed { i, m ->
-                                            if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                            if (i > 0) ThinRule(Modifier.fillMaxWidth())
                                             PlgMarketLine(m, onUpdate = { updateMarket(m.name) }, onRemove = { removeMarket(m.name) })
                                         }
                                     }
@@ -350,12 +350,12 @@ private fun PlgInstalledLine(p: PluginRow, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            HText(p.name, style = Type.body, color = HN.ink)
-            HText(plgJoined(stringResource(mcpScopeWord(p.scope).id), p.marketplace, p.version), style = Type.monoSmall, color = HN.inkMuted)
-            p.problem?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.amber) }
+            Prose(p.name, style = Lettering.main, color = Hue.text)
+            Prose(plgJoined(stringResource(mcpScopeWord(p.scope).id), p.marketplace, p.version), style = Lettering.codeSmall, color = Hue.textMuted)
+            p.problem?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.fine, color = Hue.caution) }
         }
         PlgOnOff(p.enabled)
-        Icon(Glyph.Chevron, color = HN.inkDim)
+        Emblem(Mark.Caret, color = Hue.textDim)
     }
 }
 
@@ -363,9 +363,9 @@ private fun PlgInstalledLine(p: PluginRow, onClick: () -> Unit) {
 @Composable
 private fun PlgOnOff(enabled: Boolean) {
     if (enabled) {
-        HText(stringResource(R.string.pl_on), style = Type.monoSmall, color = HN.accent)
+        Prose(stringResource(R.string.pl_on), style = Lettering.codeSmall, color = Hue.highlight)
     } else {
-        HText(stringResource(R.string.pl_off), style = Type.monoSmall, color = HN.inkDim)
+        Prose(stringResource(R.string.pl_off), style = Lettering.codeSmall, color = Hue.textDim)
     }
 }
 
@@ -382,11 +382,11 @@ private fun PlgBuiltinLine(p: PluginRow, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            HText(p.name, style = Type.body, color = HN.ink)
-            p.problem?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.amber) }
+            Prose(p.name, style = Lettering.main, color = Hue.text)
+            p.problem?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.fine, color = Hue.caution) }
         }
         PlgOnOff(p.enabled)
-        Icon(Glyph.Chevron, color = HN.inkDim)
+        Emblem(Mark.Caret, color = Hue.textDim)
     }
 }
 
@@ -405,24 +405,24 @@ private fun PlgBuiltinSheet(hub: Station, agent: String, p: PluginRow, folder: S
     PopupSheet(p.name, onClose) {
         // Closing from inside too, so a screen reader can close it from its words.
         Column(Modifier.fillMaxWidth().semantics { dismiss { onClose(); true } }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HText(p.name, style = Type.title, color = HN.ink)
-            HText(plgJoined(p.marketplace, stringResource(mcpScopeWord(p.scope).id)), style = Type.monoSmall, color = HN.inkMuted)
+            Prose(p.name, style = Lettering.banner, color = Hue.text)
+            Prose(plgJoined(p.marketplace, stringResource(mcpScopeWord(p.scope).id)), style = Lettering.codeSmall, color = Hue.textMuted)
             PlgOnOff(p.enabled)
-            HText(stringResource(R.string.pl_builtin_note), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.pl_builtin_note), style = Lettering.fine, color = Hue.textMuted)
             when (val read = detail) {
-                null -> LoadingLine(stringResource(R.string.loading))
+                null -> BusyLine(stringResource(R.string.loading))
                 else -> read.fold(
                     onFailure = { e -> McpFailure(e, R.string.pl_err) { attempt++ } },
                     onSuccess = { d ->
-                        d.description?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.body, color = HN.inkMuted) }
-                        Seam(stringResource(R.string.pl_seam_brings))
+                        d.description?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.main, color = Hue.textMuted) }
+                        Ribbon(stringResource(R.string.pl_seam_brings))
                         PlgBrings(d)
                         if (d.options.isNotEmpty()) {
-                            Seam(stringResource(R.string.pl_seam_options))
+                            Ribbon(stringResource(R.string.pl_seam_options))
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     d.options.forEachIndexed { i, o ->
-                                        if (i > 0) Hairline(Modifier.fillMaxWidth())
+                                        if (i > 0) ThinRule(Modifier.fillMaxWidth())
                                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             PlgOptionWords(o)
                                         }
@@ -441,8 +441,8 @@ private fun PlgBuiltinSheet(hub: Station, agent: String, p: PluginRow, folder: S
 @Composable
 private fun PlgMarketLine(m: Marketplace, onUpdate: () -> Unit, onRemove: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        HText(m.name, style = Type.body, color = HN.ink)
-        m.where?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.monoSmall, color = HN.inkMuted) }
+        Prose(m.name, style = Lettering.main, color = Hue.text)
+        m.where?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.codeSmall, color = Hue.textMuted) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(stringResource(R.string.pl_market_update), onUpdate, kind = ButtonKind.Quiet)
             Button(stringResource(R.string.pl_market_remove), onRemove, kind = ButtonKind.Quiet)
@@ -457,8 +457,8 @@ private fun PlgMarketLine(m: Marketplace, onUpdate: () -> Unit, onRemove: () -> 
 fun PluginScreen(hub: Station, agent: String, id: String, scopeWord: String, folder: String?, enabled: Boolean, onBack: () -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val server = hub.computer.name
 
@@ -505,7 +505,7 @@ fun PluginScreen(hub: Station, agent: String, id: String, scopeWord: String, fol
         onBack = onBack,
     ) {
         item(key = "where") {
-            HText(plgJoined(plgMarketOf(id), stringResource(mcpScopeWord(scopeWord).id)), style = Type.monoSmall, color = HN.inkMuted)
+            Prose(plgJoined(plgMarketOf(id), stringResource(mcpScopeWord(scopeWord).id)), style = Lettering.codeSmall, color = Hue.textMuted)
         }
         item(key = "actions") {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -550,12 +550,12 @@ fun PluginScreen(hub: Station, agent: String, id: String, scopeWord: String, fol
                 onFailure = { e -> plgFailure(e) { attempt++ } },
                 onSuccess = { d ->
                     d.description?.takeIf { it.isNotBlank() }?.let { words ->
-                        item(key = "description") { HText(words, style = Type.body, color = HN.inkMuted) }
+                        item(key = "description") { Prose(words, style = Lettering.main, color = Hue.textMuted) }
                     }
-                    item(key = "brings-seam") { Seam(stringResource(R.string.pl_seam_brings)) }
+                    item(key = "brings-seam") { Ribbon(stringResource(R.string.pl_seam_brings)) }
                     item(key = "brings") { PlgBrings(d) }
                     if (d.options.isNotEmpty()) {
-                        item(key = "options-seam") { Seam(stringResource(R.string.pl_seam_options)) }
+                        item(key = "options-seam") { Ribbon(stringResource(R.string.pl_seam_options)) }
                         item(key = "options") {
                             PlgOptions(
                                 options = d.options,
@@ -594,16 +594,16 @@ private fun PlgBrings(d: PluginDetail) {
                 PlgSmallDim(stringResource(R.string.pl_brings_nothing))
             } else {
                 kinds.forEachIndexed { i, (words, names) ->
-                    if (i > 0) Hairline(Modifier.fillMaxWidth())
+                    if (i > 0) ThinRule(Modifier.fillMaxWidth())
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PlgSmallDim(stringResource(words))
-                        for (n in names) HText(n, style = Type.monoSmall, color = HN.ink)
+                        for (n in names) Prose(n, style = Lettering.codeSmall, color = Hue.text)
                     }
                 }
             }
             d.alwaysOnTokens?.let { tokens ->
-                Hairline(Modifier.fillMaxWidth())
-                HText(stringResource(R.string.pl_tokens, tokens), style = Type.small, color = HN.inkMuted)
+                ThinRule(Modifier.fillMaxWidth())
+                Prose(stringResource(R.string.pl_tokens, tokens), style = Lettering.fine, color = Hue.textMuted)
             }
         }
     }
@@ -615,7 +615,7 @@ private fun PlgOptions(options: List<PluginOption>, typed: Map<String, String>, 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { i, o ->
-                if (i > 0) Hairline(Modifier.fillMaxWidth())
+                if (i > 0) ThinRule(Modifier.fillMaxWidth())
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PlgOptionWords(o)
                     TextInput(
@@ -640,15 +640,15 @@ private fun PlgOptions(options: List<PluginOption>, typed: Map<String, String>, 
 /** An option's title (else its key), its description, and its value line. */
 @Composable
 private fun PlgOptionWords(o: PluginOption) {
-    HText(o.title?.takeIf { it.isNotBlank() } ?: o.key, style = Type.body, color = HN.ink)
-    o.description?.takeIf { it.isNotBlank() }?.let { HText(it, style = Type.small, color = HN.inkMuted) }
+    Prose(o.title?.takeIf { it.isNotBlank() } ?: o.key, style = Lettering.main, color = Hue.text)
+    o.description?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.fine, color = Hue.textMuted) }
     val valueLine = when {
         o.sensitive && o.set -> stringResource(R.string.pl_option_set)
         !o.value.isNullOrEmpty() -> o.value
         o.set -> stringResource(R.string.pl_option_set)
         else -> stringResource(R.string.pl_option_unset)
     }
-    HText(valueLine, style = Type.monoSmall, color = HN.inkDim)
+    Prose(valueLine, style = Lettering.codeSmall, color = Hue.textDim)
 }
 
 // ─── Browsing ───────────────────────────────────────────────────────────────
@@ -661,8 +661,8 @@ private class PlgAsked(var query: String? = null)
 fun PluginBrowseScreen(hub: Station, agent: String, folder: String?, onBack: () -> Unit) {
     val codex = agent == AgentSettingsReply.CODEX
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val server = hub.computer.name
 
@@ -725,7 +725,7 @@ fun PluginBrowseScreen(hub: Station, agent: String, folder: String?, onBack: () 
         if (!codex) {
             item(key = "target") {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FieldLabel(stringResource(R.string.pl_install_for))
+                    EntryCaption(stringResource(R.string.pl_install_for))
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((s, words) in listOf(Mcp.USER to R.string.mcp_f_global, Mcp.PROJECT to R.string.mcp_f_project, Mcp.LOCAL to R.string.mcp_f_local)) {
                             Button(
@@ -747,7 +747,7 @@ fun PluginBrowseScreen(hub: Station, agent: String, folder: String?, onBack: () 
                 onFailure = { e -> plgFailure(e) { attempt++ } },
                 onSuccess = { a ->
                     if (a.plugins.isEmpty()) {
-                        item(key = "none") { HText(stringResource(R.string.pl_no_found), style = Type.body, color = HN.inkMuted) }
+                        item(key = "none") { Prose(stringResource(R.string.pl_no_found), style = Lettering.main, color = Hue.textMuted) }
                     }
                     for (p in a.plugins.distinctBy { it.id }) {
                         item(key = "plugin-" + p.id) { PlgAvailableCard(p) { ask(p) } }
@@ -766,11 +766,11 @@ fun PluginBrowseScreen(hub: Station, agent: String, folder: String?, onBack: () 
 private fun PlgAvailableCard(p: AvailablePlugin, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            HText(plgPlainName(p.id), style = Type.body, color = HN.ink)
+            Prose(plgPlainName(p.id), style = Lettering.main, color = Hue.text)
             val facts = plgJoined(p.marketplace, p.version)
-            if (facts.isNotEmpty()) HText(facts, style = Type.monoSmall, color = HN.inkMuted)
+            if (facts.isNotEmpty()) Prose(facts, style = Lettering.codeSmall, color = Hue.textMuted)
             p.description?.takeIf { it.isNotBlank() }?.let {
-                HText(it, style = Type.small, color = HN.inkDim, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Prose(it, style = Lettering.fine, color = Hue.textDim, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -782,7 +782,7 @@ private fun PlgAvailableCard(p: AvailablePlugin, onClick: () -> Unit) {
 @Composable
 private fun PlgFrame(hub: Station, sourceKey: String, title: String, onBack: () -> Unit, after: @Composable () -> Unit = {}, items: LazyListScope.() -> Unit) {
     KitScreen {
-        ScreenScaffold(sourceKey = sourceKey, title = title, onBack = onBack, subtitle = hub.computer.name) { top, source ->
+        ScreenFrame(sourceKey = sourceKey, title = title, onBack = onBack, subtitle = hub.computer.name) { top, source ->
             LazyColumn(
                 Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top, bottom = screenBottom() + 24.dp),
@@ -797,11 +797,11 @@ private fun PlgFrame(hub: Station, sourceKey: String, title: String, onBack: () 
 /** Small, dim words. */
 @Composable
 private fun PlgSmallDim(words: String) {
-    HText(words, style = Type.small, color = HN.inkDim)
+    Prose(words, style = Lettering.fine, color = Hue.textDim)
 }
 
 private fun LazyListScope.plgLoading() {
-    item(key = "loading") { LoadingLine(stringResource(R.string.loading)) }
+    item(key = "loading") { BusyLine(stringResource(R.string.loading)) }
 }
 
 private fun LazyListScope.plgFailure(e: Throwable, retry: () -> Unit) {
@@ -809,11 +809,11 @@ private fun LazyListScope.plgFailure(e: Throwable, retry: () -> Unit) {
 }
 
 private fun LazyListScope.plgTrouble(trouble: String?) {
-    if (trouble != null) item(key = "trouble") { HText(trouble, style = Type.small, color = HN.amber) }
+    if (trouble != null) item(key = "trouble") { Prose(trouble, style = Lettering.fine, color = Hue.caution) }
 }
 
 private fun LazyListScope.plgBusy(busy: Boolean) {
-    if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving)) }
+    if (busy) item(key = "busy") { BusyLine(stringResource(R.string.as_saving)) }
 }
 
 /** These words when there are some, else [fallback]. */

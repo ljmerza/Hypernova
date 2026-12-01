@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.NetStation
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
 import com.prudnikweb.hypernova.ui.components.SwitchRow
@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun LoginContinueRow(live: NetStation) {
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var asked by remember { mutableStateOf<Boolean?>(null) }

@@ -37,17 +37,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.voice.BoxVoice
-import com.prudnikweb.hypernova.ui.components.CommandHighlight
+import com.prudnikweb.hypernova.ui.components.ShortcutHighlight
 import com.prudnikweb.hypernova.data.ShortcutCall
 import com.prudnikweb.hypernova.ui.console.ConsoleMessageBox
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.data.EnterKeys
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.voice.KeyInput
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.voice.TalkWords
 import com.prudnikweb.hypernova.ui.voice.VoiceBox
 import com.prudnikweb.hypernova.ui.voice.VoiceKey
@@ -62,7 +62,7 @@ import com.prudnikweb.hypernova.ui.platform.enterKey
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Composer(
+internal fun PromptBox(
     text: String,
     hint: String,
     onText: (String) -> Unit,
@@ -92,23 +92,23 @@ internal fun Composer(
     val look = atlasConsoleLook()
     val base = look.body
     val words = base.copy(fontSize = base.fontSize * (13f / 12f), lineHeight = base.lineHeight * (19f / 17f))
-    val filesEmpty = attach.files.isEmpty()
+    val filesEmpty = attach.documents.isEmpty()
     val dimRange = v.dimRange
     val output = remember(dimRange, filesEmpty) { ComposerLook(dimRange, filesEmpty) }
     val hasContent = text.isNotBlank() || !filesEmpty
 
     ConsoleMessageBox(
         look,
-        modifier = modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+        modifier = modifier.fillMaxWidth().animateContentSize(tween(Easing.POPUP, easing = Easing.Swift)),
         top = if (filesEmpty) null else {
             {
                 CompositionLocalProvider(LocalConsole provides look) {
-                    DraftStrip(attach.files, attach::remove, Modifier.padding(top = 10.dp), onRetry = attach::retry)
+                    StagedStrip(attach.documents, attach::drop, Modifier.padding(top = 10.dp), onRetry = attach::tryAgain)
                 }
             }
         },
         start = if (onTray == null) null else {
-            { CompositionLocalProvider(LocalConsole provides look) { AttachButton(trayOpen, onTray) } }
+            { CompositionLocalProvider(LocalConsole provides look) { EncloseButton(trayOpen, onTray) } }
         },
         field = {
             Box(contentAlignment = Alignment.CenterStart) {
@@ -142,8 +142,8 @@ internal fun Composer(
             VoiceKey(
                 voiceBox,
                 send = hasContent,
-                canSend = hasContent && !attach.uploading,
-                uploading = attach.uploading,
+                canSend = hasContent && !attach.transferring,
+                uploading = attach.transferring,
                 onHold = onSendLater,
                 square = true,
             )
@@ -157,7 +157,7 @@ private class EnterMoves(private val v: BoxVoice, private val attach: EncloseSta
         v.openMic -> true
         v.micOpen -> false
         else -> v.hearing != null ||
-            ((text.value.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading)
+            ((text.value.isNotBlank() || attach.documents.isNotEmpty()) && !attach.transferring)
     }
 
     fun enter() {
@@ -199,13 +199,13 @@ internal data class ComposerLook(val tail: IntRange?, val commands: Boolean) : O
             ShortcutCall.nameRange(whole)?.let { lead ->
                 val start = lead.first.coerceIn(0, whole.length)
                 val end = (lead.last + 1).coerceIn(start, whole.length)
-                if (end > start) addStyle(CommandHighlight.Lead, start, end)
+                if (end > start) addStyle(ShortcutHighlight.Head, start, end)
             }
         }
         if (tail != null) {
             val start = tail.first.coerceIn(0, whole.length)
             val end = (tail.last + 1).coerceIn(0, whole.length)
-            if (end > start) addStyle(SpanStyle(color = HN.inkMuted), start, end)
+            if (end > start) addStyle(SpanStyle(color = Hue.textMuted), start, end)
         }
     }
 }

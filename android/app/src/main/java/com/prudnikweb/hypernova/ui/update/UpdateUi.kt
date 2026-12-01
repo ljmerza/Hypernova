@@ -58,12 +58,12 @@ import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import android.content.Context
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.UpgradeTrouble
 import com.prudnikweb.hypernova.data.UpgradeState
 import com.prudnikweb.hypernova.ui.components.screenSides
@@ -87,7 +87,7 @@ private const val UpdUiTrackAlpha = 0.16f
 
 /** The sentence for why an update stopped. */
 @Composable
-fun updateFailureText(f: UpgradeTrouble): String = stringResource(
+fun upgradeBreakdownText(f: UpgradeTrouble): String = stringResource(
     when (f) {
         UpgradeTrouble.Offline -> R.string.update_fail_network
         UpgradeTrouble.Absent -> R.string.update_fail_missing
@@ -110,7 +110,7 @@ private fun updUiStepLine(s: UpgradeState): String? = when (s) {
     is UpgradeState.AwaitingLeave -> stringResource(R.string.update_permission)
     is UpgradeState.AskingOwner ->
         stringResource(if (s.onScreen) R.string.update_confirming else R.string.update_ready)
-    is UpgradeState.Broke -> updateFailureText(s.trouble)
+    is UpgradeState.Broke -> upgradeBreakdownText(s.trouble)
 }
 
 /**
@@ -126,14 +126,14 @@ private fun updUiPercentText(f: Float): String = stringResource(R.string.update_
 
 /** A thin square-ended bar across the width it's given: the track, and [fraction] of it done from the left in [color]. */
 @Composable
-fun UpdateBar(fraction: Float?, modifier: Modifier = Modifier, color: Color = HN.accent) {
+fun UpgradeBar(fraction: Float?, modifier: Modifier = Modifier, color: Color = Hue.highlight) {
     val done = fraction?.takeIf { it > 0f }?.coerceAtMost(1f) ?: 0f
     Box(
         modifier
             .fillMaxWidth()
             .height(UpdUiBarHeight)
             .drawBehind {
-                drawRect(HN.ink.copy(alpha = UpdUiTrackAlpha))
+                drawRect(Hue.text.copy(alpha = UpdUiTrackAlpha))
                 if (done > 0f) drawRect(color, size = Size(size.width * done, size.height))
             },
     )
@@ -168,9 +168,9 @@ private class UpdUiBannerMemory {
 
 /** The update's banner at the top centre of the screen it fills, while an update is under way and not put away. */
 @Composable
-fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
-    val state = AppUpgrader.state
-    val target = AppUpgrader.target
+fun UpgradeBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
+    val state = AppUpgrader.step
+    val target = AppUpgrader.offer
     val kind = state.updUiKind
     // Put away for this kind only: the next kind of state starts with a fresh flag.
     var putAway by remember(kind) { mutableStateOf(false) }
@@ -185,9 +185,9 @@ fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = fadeIn(tween(Motion.DIALOG)) +
-                slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { -it },
-            exit = fadeOut(tween(Motion.DIALOG)) + slideOutVertically(tween(Motion.DIALOG)) { -it / 2 },
+            enter = fadeIn(tween(Easing.POPUP)) +
+                slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { -it },
+            exit = fadeOut(tween(Easing.POPUP)) + slideOutVertically(tween(Easing.POPUP)) { -it / 2 },
         ) {
             if (shownState != null && shownTarget != null) {
                 key(shownState.updUiKind) {
@@ -201,7 +201,7 @@ fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
 @Composable
 private fun UpdUiBannerBox(state: UpgradeState, target: AppOffer, onPutAway: (UpdUiStepKind) -> Unit) {
     val context = LocalContext.current
-    val color = if (state is UpgradeState.Broke) HN.amber else HN.accent
+    val color = if (state is UpgradeState.Broke) Hue.caution else Hue.highlight
     val threshold = with(LocalDensity.current) { UpdUiPutAwayDistance.toPx() }
     val putAway by rememberUpdatedState(onPutAway)
     val current by rememberUpdatedState(state)
@@ -222,12 +222,12 @@ private fun UpdUiBannerBox(state: UpgradeState, target: AppOffer, onPutAway: (Up
                     if (-lift >= threshold) {
                         val step = current
                         putAway(step.updUiKind)
-                        if (step is UpgradeState.Broke) AppUpgrader.dismiss(context)
+                        if (step is UpgradeState.Broke) AppUpgrader.setAside(context)
                     }
                     animate(lift, 0f, animationSpec = spring()) { v, _ -> lift = v }
                 },
             )
-            .background(HN.bg900.copy(alpha = 0.97f))
+            .background(Hue.ground900.copy(alpha = 0.97f))
             .border(1.dp, color.copy(alpha = 0.5f))
             .padding(UpdUiInnerRoom),
     ) {
@@ -246,19 +246,19 @@ private fun UpdUiBannerInside(state: UpgradeState, target: AppOffer, color: Colo
             Box(Modifier.size(UpdUiMarkSize).background(color))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HText(
+                    Prose(
                         stringResource(if (state is UpgradeState.Broke) R.string.update_failed else R.string.update_title),
-                        style = Type.label,
+                        style = Lettering.caption,
                         color = color,
                         overflow = TextOverflow.Visible,
                     )
                     if (target.release.isNotBlank()) {
-                        HText(target.release, style = Type.monoSmall, color = HN.inkDim, overflow = TextOverflow.Visible)
+                        Prose(target.release, style = Lettering.codeSmall, color = Hue.textDim, overflow = TextOverflow.Visible)
                     }
                 }
                 // Whole, as many lines as it takes: no line limit, nothing cut.
                 updUiStepLine(state)?.let {
-                    HText(it, style = Type.small, color = HN.ink, overflow = TextOverflow.Visible)
+                    Prose(it, style = Lettering.fine, color = Hue.text, overflow = TextOverflow.Visible)
                 }
             }
             UpdUiBannerEnd(state, target, context)
@@ -274,21 +274,21 @@ private fun UpdUiBannerInside(state: UpgradeState, target: AppOffer, color: Colo
 @Composable
 private fun UpdUiBannerBar(fraction: Float?, heard: Float) {
     Spacer(Modifier.height(UpdUiGap))
-    UpdateBar(fraction, Modifier.fillMaxWidth().updUiHeardProgress(heard))
+    UpgradeBar(fraction, Modifier.fillMaxWidth().updUiHeardProgress(heard))
 }
 
 @Composable
 private fun UpdUiBannerEnd(state: UpgradeState, target: AppOffer, context: Context) {
     when (state) {
         is UpgradeState.Fetching -> state.share?.let {
-            HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
+            Prose(updUiPercentText(it), style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1, overflow = TextOverflow.Visible)
         }
         is UpgradeState.AwaitingLeave ->
-            Button(stringResource(R.string.update_allow), { AppUpgrader.allowInstalls(context) }, kind = ButtonKind.Main)
+            Button(stringResource(R.string.update_allow), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main)
         is UpgradeState.AskingOwner ->
-            Button(stringResource(R.string.update_install), { AppUpgrader.start(context, target) }, kind = ButtonKind.Main)
+            Button(stringResource(R.string.update_install), { AppUpgrader.begin(context, target) }, kind = ButtonKind.Main)
         is UpgradeState.Broke ->
-            Button(stringResource(R.string.try_again), { AppUpgrader.start(context, target) })
+            Button(stringResource(R.string.try_again), { AppUpgrader.begin(context, target) })
         is UpgradeState.Verifying, UpgradeState.Quiet -> {}
     }
 }
@@ -300,7 +300,7 @@ private fun UpdUiBannerEnd(state: UpgradeState, target: AppOffer, context: Conte
 fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val failed = row.step == AboutUpdate.Step.Failed
-    val color = if (failed) HN.amber else HN.accent
+    val color = if (failed) Hue.caution else Hue.highlight
     val name = row.versionName ?: stringResource(R.string.about_update_build, row.update.build)
     val line: String? = when (row.step) {
         AboutUpdate.Step.Offered -> null
@@ -308,7 +308,7 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
         AboutUpdate.Step.Downloading -> stringResource(R.string.update_downloading)
         AboutUpdate.Step.Checking -> stringResource(R.string.update_checking)
         AboutUpdate.Step.Confirming -> stringResource(R.string.update_ready)
-        AboutUpdate.Step.Failed -> row.failure?.let { updateFailureText(it) }
+        AboutUpdate.Step.Failed -> row.failure?.let { upgradeBreakdownText(it) }
     }
     val working = row.step == AboutUpdate.Step.Downloading || row.step == AboutUpdate.Step.Checking
 
@@ -319,37 +319,37 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(UpdUiInnerRoom),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                HText(
+                Prose(
                     stringResource(R.string.about_update_available, name),
-                    style = Type.small,
+                    style = Lettering.fine,
                     color = color,
                     overflow = TextOverflow.Visible,
                 )
                 line?.let {
-                    HText(it, style = Type.small, color = if (failed) HN.amber else HN.inkMuted, overflow = TextOverflow.Visible)
+                    Prose(it, style = Lettering.fine, color = if (failed) Hue.caution else Hue.textMuted, overflow = TextOverflow.Visible)
                 }
             }
             when (row.action) {
                 AboutUpdate.Action.Update -> Button(
-                    stringResource(R.string.about_update_button), { AppUpgrader.start(context, row.update) }, kind = ButtonKind.Main,
+                    stringResource(R.string.about_update_button), { AppUpgrader.begin(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Allow -> Button(
-                    stringResource(R.string.update_allow), { AppUpgrader.allowInstalls(context) }, kind = ButtonKind.Main,
+                    stringResource(R.string.update_allow), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Install -> Button(
-                    stringResource(R.string.update_install), { AppUpgrader.start(context, row.update) }, kind = ButtonKind.Main,
+                    stringResource(R.string.update_install), { AppUpgrader.begin(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.TryAgain -> Button(
-                    stringResource(R.string.try_again), { AppUpgrader.start(context, row.update) },
+                    stringResource(R.string.try_again), { AppUpgrader.begin(context, row.update) },
                 )
                 null -> if (row.step == AboutUpdate.Step.Downloading) row.fraction?.let {
-                    HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
+                    Prose(updUiPercentText(it), style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1, overflow = TextOverflow.Visible)
                 }
             }
         }
         if (working) {
             Spacer(Modifier.height(UpdUiGap))
-            UpdateBar(row.fraction, Modifier.fillMaxWidth().updUiHeardProgress(row.fraction ?: 0f))
+            UpgradeBar(row.fraction, Modifier.fillMaxWidth().updUiHeardProgress(row.fraction ?: 0f))
         }
     }
 }

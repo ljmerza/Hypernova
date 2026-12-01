@@ -48,13 +48,13 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Aside
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.IconKey
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Easing
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -69,8 +69,8 @@ import kotlin.math.abs
 internal fun AsideCardHost(aside: Aside?, terminal: Boolean, onTerminal: () -> Unit, onDismiss: (Aside) -> Unit) {
     AnimatedVisibility(
         aside != null,
-        enter = fadeIn(tween(Motion.DIALOG)) + slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { it },
-        exit = fadeOut(tween(Motion.DIALOG)) + slideOutVertically(tween(Motion.DIALOG)) { it / 2 },
+        enter = fadeIn(tween(Easing.POPUP)) + slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { it },
+        exit = fadeOut(tween(Easing.POPUP)) + slideOutVertically(tween(Easing.POPUP)) { it / 2 },
     ) {
         // Keeps the last one on screen while the card goes.
         val last = remember { arrayOfNulls<Aside>(1) }
@@ -101,19 +101,19 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
     fun settleY(velocity: Float) {
         scope.launch {
             if (dy > pullPx || velocity > FLICK) {
-                animate(dy, height + pullPx, animationSpec = tween(Motion.DIALOG)) { v, _ -> dy = v }
+                animate(dy, height + pullPx, animationSpec = tween(Easing.POPUP)) { v, _ -> dy = v }
                 onDismiss()
-            } else animate(dy, 0f, animationSpec = tween(Motion.DIALOG, easing = Motion.Expo)) { v, _ -> dy = v }
+            } else animate(dy, 0f, animationSpec = tween(Easing.POPUP, easing = Easing.Swift)) { v, _ -> dy = v }
         }
     }
     fun settleX(velocity: Float) {
         scope.launch {
             if (abs(dx) > width * 0.3f || abs(velocity) > FLICK) {
                 val to = if ((if (dx != 0f) dx else velocity) > 0) width else -width
-                animate(dx, to, animationSpec = tween(Motion.DIALOG)) { v, _ -> dx = v }
+                animate(dx, to, animationSpec = tween(Easing.POPUP)) { v, _ -> dx = v }
                 gone = 1f
                 onDismiss()
-            } else animate(dx, 0f, animationSpec = tween(Motion.DIALOG, easing = Motion.Expo)) { v, _ -> dx = v }
+            } else animate(dx, 0f, animationSpec = tween(Easing.POPUP, easing = Easing.Swift)) { v, _ -> dx = v }
         }
     }
     // A pull down: what the answer's own scroll leaves (at its top, or when it all fits) moves the card.
@@ -152,8 +152,8 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
             .draggable(rememberDraggableState { dx += it }, Orientation.Horizontal, onDragStopped = { v -> settleX(v) })
             .semantics { customActions = listOf(CustomAccessibilityAction(dismissLabel) { onDismiss(); true }) },
         edge = when (a.state) {
-            Aside.FAILED -> HN.amber
-            else -> HN.accent
+            Aside.FAILED -> Hue.caution
+            else -> Hue.highlight
         },
     ) {
         Column(
@@ -163,29 +163,29 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
                 .verticalScroll(rememberScrollState()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(
-                    stringResource(R.string.aside_question, a.question), style = Type.monoSmall, color = HN.inkMuted,
+                Prose(
+                    stringResource(R.string.aside_question, a.question), style = Lettering.codeSmall, color = Hue.textMuted,
                     modifier = Modifier.weight(1f),
                 )
-                IconKey(Glyph.Cross, dismissLabel, onDismiss)
+                IconKey(Mark.Close, dismissLabel, onDismiss)
             }
             Column {
                 when (a.state) {
-                    Aside.ASKING -> LoadingLine(stringResource(R.string.aside_asking))
+                    Aside.ASKING -> BusyLine(stringResource(R.string.aside_asking))
                     Aside.ANSWERED -> {
-                        SelectionContainer { HText(a.answer.orEmpty(), style = Type.body, color = HN.ink) }
+                        SelectionContainer { Prose(a.answer.orEmpty(), style = Lettering.main, color = Hue.text) }
                         if (a.clipped) {
                             Spacer(Modifier.height(6.dp))
-                            HText(stringResource(R.string.aside_clipped), style = Type.small, color = HN.inkDim)
+                            Prose(stringResource(R.string.aside_clipped), style = Lettering.fine, color = Hue.textDim)
                         }
                     }
-                    Aside.FAILED -> HText(stringResource(R.string.aside_failed, a.error.orEmpty()), style = Type.small, color = HN.amber)
-                    else -> HText(stringResource(R.string.aside_unseen), style = Type.small, color = HN.inkDim)
+                    Aside.FAILED -> Prose(stringResource(R.string.aside_failed, a.error.orEmpty()), style = Lettering.fine, color = Hue.caution)
+                    else -> Prose(stringResource(R.string.aside_unseen), style = Lettering.fine, color = Hue.textDim)
                 }
                 val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
                 if (more && terminal) {
                     Spacer(Modifier.height(10.dp))
-                    Button(stringResource(R.string.open_terminal), onTerminal, kind = ButtonKind.Quiet, glyph = Glyph.Terminal)
+                    Button(stringResource(R.string.open_terminal), onTerminal, kind = ButtonKind.Quiet, glyph = Mark.Tty)
                 }
             }
         }

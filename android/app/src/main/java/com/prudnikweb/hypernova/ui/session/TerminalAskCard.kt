@@ -47,10 +47,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.TerminalAsk
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * Claude Code's own sign-in in the session's terminal (typed there, or in a job): its menus lead to an
@@ -58,15 +58,15 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 @Composable
 internal fun TerminalLoginCard(onSignIn: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    KitScreen { Card(modifier.fillMaxWidth(), edge = HN.amber) {
+    KitScreen { Card(modifier.fillMaxWidth(), edge = Hue.caution) {
         Column {
-            HText(stringResource(R.string.signin_terminal_title), style = Type.heading, color = HN.ink)
+            Prose(stringResource(R.string.signin_terminal_title), style = Lettering.headline, color = Hue.text)
             Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.signin_terminal_body), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.signin_terminal_body), style = Lettering.fine, color = Hue.textMuted)
             Spacer(Modifier.height(12.dp))
             Button(stringResource(R.string.signin_here), onSignIn, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             Spacer(Modifier.height(8.dp))
-            Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Glyph.Terminal)
+            Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
         }
     } }
 }
@@ -104,7 +104,7 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
         )
         Column {
             if (ask.lines.isNotEmpty()) {
-                HText(ask.lines.joinToString("\n"), style = Type.small, color = HN.inkMuted)
+                Prose(ask.lines.joinToString("\n"), style = Lettering.fine, color = Hue.textMuted)
                 Spacer(Modifier.height(10.dp))
             }
             val command = ask.command
@@ -119,12 +119,12 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                         .verticalScroll(rememberScrollState()),
                 ) {
                     SelectionContainer {
-                        HText(
+                        Prose(
                             buildAnnotatedString {
-                                withStyle(SpanStyle(color = HN.amber)) { append(if (ask.isBash) "$ " else "› ") }
+                                withStyle(SpanStyle(color = Hue.caution)) { append(if (ask.isBash) "$ " else "› ") }
                                 append(command)
                             },
-                            style = Type.monoSmall, color = HN.ink,
+                            style = Lettering.codeSmall, color = Hue.text,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         )
                     }
@@ -152,7 +152,7 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Button(stringResource(R.string.menu_open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Glyph.Terminal)
+            Button(stringResource(R.string.menu_open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
         }
       }
     }

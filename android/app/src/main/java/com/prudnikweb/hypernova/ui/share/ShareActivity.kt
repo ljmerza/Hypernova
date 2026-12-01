@@ -35,16 +35,16 @@ import com.prudnikweb.hypernova.data.share.ShareStaged
 import com.prudnikweb.hypernova.data.share.ShareTarget
 import com.prudnikweb.hypernova.data.share.shareChoices
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.home.DRAFT
-import com.prudnikweb.hypernova.ui.home.PhaseChip
+import com.prudnikweb.hypernova.ui.home.UNSENT_TEXT
+import com.prudnikweb.hypernova.ui.home.StageChip
 import com.prudnikweb.hypernova.ui.session.EncloseState
-import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
+import com.prudnikweb.hypernova.ui.theme.PhoneTheme
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 
 /** Kept while the screen turns: the copies being made, and the delivery once a destination is tapped. */
 class ShareState : ViewModel() {
-    var staging: Deferred<ShareStaged<Uri>>? = null
+    var copying: Deferred<ShareStaged<Uri>>? = null
     val delivery = ShareDelivery<Uri>(ShareStart.handOff)
 }
 
@@ -60,18 +60,18 @@ class ShareActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
-        HandOffStage.sweep(this)
+        HandOffStage.tidy(this)
         val model: ShareState by viewModels()
-        if (model.staging == null && content.uris.isNotEmpty()) {
+        if (model.copying == null && content.uris.isNotEmpty()) {
             val app = applicationContext
             val files = content.uris.take(EncloseDrafts.LIMIT)
-            model.staging = model.viewModelScope.async { HandOffStage.stage(app, files) }
+            model.copying = model.viewModelScope.async { HandOffStage.copyIn(app, files) }
         }
-        setContent { HypernovaTheme { KitScreen { Page(model) } } }
+        setContent { PhoneTheme { KitScreen { Page(model) } } }
     }
 
     private fun send(model: ShareState, target: ShareTarget) {
-        val staging = model.staging
+        val staging = model.copying
         // In the app's scope: the copies' upload and the hand-over outlive this screen.
         model.delivery.deliver(Kernel.jobs, target, content.text, staged = { staging?.await() }, host = PhoneShareHost(applicationContext, this))
     }
@@ -81,10 +81,10 @@ class ShareActivity : ComponentActivity() {
         val context = LocalContext.current
         val hub = Kernel.running
         val shared = content
-        val names = remember(shared) { shared.uris.map { Chosen.info(context, it).first } }
+        val names = remember(shared) { shared.uris.map { Chosen.nameAndSize(context, it).first } }
         val thumbnails by produceState(emptyList<ImageBitmap>(), shared) {
-            value = shared.uris.filter { seemsPicture(Chosen.mime(context, it), Chosen.info(context, it).first) }.take(4)
-                .mapNotNull { Chosen.thumbnail(context, it, 240) }
+            value = shared.uris.filter { seemsPicture(Chosen.mediaType(context, it), Chosen.nameAndSize(context, it).first) }.take(4)
+                .mapNotNull { Chosen.miniature(context, it, 240) }
         }
         val sessions = hub?.chats.orEmpty()
         val projects = hub?.workspaces.orEmpty()
@@ -97,7 +97,7 @@ class ShareActivity : ComponentActivity() {
             onProject = { send(model, ShareTarget.NewSession(it)) },
             onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
             onCancel = { finish() },
-            sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { PhaseChip(it) } },
+            sessionBadge = { s -> sessions.firstOrNull { it.ref == s.id }?.let { StageChip(it) } },
             top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         )
@@ -108,7 +108,7 @@ class ShareActivity : ComponentActivity() {
 private class PhoneShareHost(private val app: Context, private val screen: Activity) : ShareDeliveryHost<Uri> {
     override fun attach(sessionId: String?, items: List<Uri>) {
         val hub = Kernel.running ?: return
-        EncloseState(sessionId ?: DRAFT, hub, app, Kernel.jobs) { Kernel.flashSink?.invoke(it) }.add(items, temporary = true)
+        EncloseState(sessionId ?: UNSENT_TEXT, hub, app, Kernel.jobs) { Kernel.flashSink?.invoke(it) }.take(items, temporary = true)
     }
 
     override fun warn(tooBig: Boolean) {
@@ -118,7 +118,7 @@ private class PhoneShareHost(private val app: Context, private val screen: Activ
     override fun giveBack(sessionId: String, text: String) = EncloseDrafts.handBack(sessionId, text)
 
     override fun openSession(sessionId: String) = app.startActivity(
-        MainActivity.command(app).setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SESSION, sessionId).addFlags(OPEN),
+        MainActivity.command(app).setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_CHAT, sessionId).addFlags(OPEN),
     )
 
     override fun openApp() = app.startActivity(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(OPEN))

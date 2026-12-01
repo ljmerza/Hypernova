@@ -60,7 +60,7 @@ object SettingsPlan {
     /** What Claude Code's own /status says there: its problems first, then its facts (ClaudeCodeSection). */
     data class ClaudeCode(override val server: String) : ServerPart { override val key = SettingsLink.CLAUDE_CODE }
     data class Providers(override val server: String) : ServerPart { override val key = "providers" }
-    data class Files(override val server: String) : ServerPart { override val key = SettingsLink.FILES }
+    data class Files(override val server: String) : ServerPart { override val key = SettingsLink.DOCUMENTS }
     data class Checklist(override val server: String) : ServerPart { override val key = "qa" }
 
     /**

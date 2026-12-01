@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -158,9 +158,9 @@ internal class AtlasChart {
         draws++
         ensure(s.size.width, s.size.height, s.density)
         val c = s.drawContext.canvas.nativeCanvas
-        val ink = HN.ink.toArgb()
-        val stipple = HN.chartLight.toArgb()
-        c.drawColor(HN.bg.toArgb())
+        val ink = Hue.text.toArgb()
+        val stipple = Hue.chartLight.toArgb()
+        c.drawColor(Hue.ground.toArgb())
         // The grid: a hairline a pixel wide at the least, so it doesn't vanish on a low-density phone.
         val hairline = max(1f, 0.4f * dp)
         line.pathEffect = null

@@ -14,13 +14,13 @@ import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.OutdatedJobs
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.CalloutAction
-import com.prudnikweb.hypernova.ui.components.AttentionCard
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.CalloutCard
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlinx.coroutines.launch
 
 /** Home's notice about jobs on an older Claude Code: its key in the list and for its dismissal. */
@@ -35,17 +35,17 @@ internal const val OUTDATED_CARD = "jobs:outdated"
 @Composable
 internal fun OutdatedJobsCard(hub: Station, jobs: List<Chat>, modifier: Modifier = Modifier) {
     val res = LocalContext.current.resources
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
+    val confirm = LocalAffirm.current
     var busy by remember { mutableStateOf(false) }
     val n = jobs.size
     val ids = jobs.map { it.ref }
     val restart = stringResource(if (n == 1) R.string.session_restart else R.string.jobs_restart_all)
     val installed = jobs.firstNotNullOfOrNull { it.agentOutdated?.installed }
     val context = LocalContext.current
-    AttentionCard(
-        id = OUTDATED_CARD, state = OutdatedJobs.attention(jobs), tone = HN.accentDim, glyph = Glyph.Reload,
+    CalloutCard(
+        id = OUTDATED_CARD, state = OutdatedJobs.attention(jobs), tone = Hue.highlightDim, glyph = Mark.Refresh,
         title = pluralStringResource(R.plurals.jobs_outdated_title, n, n),
         line = installed?.let { stringResource(R.string.jobs_outdated_line, it) },
         // What the restart brings: straight to the browser, a row chosen on purpose ("Links out of Settings").

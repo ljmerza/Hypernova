@@ -43,34 +43,34 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.IdentityText
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.CheckRow
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.theme.CodeFont
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.Orb
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.home.SignInPanel
+import com.prudnikweb.hypernova.ui.home.AuthPanel
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.data.Dialog
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.ui.home.continueLabel
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.engineName
+import com.prudnikweb.hypernova.ui.home.proceedLabel
 import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.ui.components.kitLook
 import androidx.compose.ui.res.stringResource
@@ -80,16 +80,16 @@ import com.prudnikweb.hypernova.data.strings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> Unit) {
+internal fun StalledCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> Unit) {
     val res = LocalContext.current.strings
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val now = System.currentTimeMillis()
     val provider = hub.backends.firstOrNull { it.ref == s.backendRef }
     val name = provider?.name ?: s.llm
     val other = if (s.codex) null else hub.backends.sparePick(hub.identity, s.backendRef, now)
 
     if (!s.codex && b.takenByLimitCard()) {
-        LimitCard(hub, s, b, other, onMoved)
+        CapCard(hub, s, b, other, onMoved)
         return
     }
     val act = rememberBlockAct(onMoved)
@@ -116,20 +116,20 @@ internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
     val resume = if (s.codex) null else b.pickUp?.takeIf { it.scheduled || it.inactive }
 
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = if (b.yourMove) HN.amber else HN.accent) {
+        Card(Modifier.fillMaxWidth(), edge = if (b.yourMove) Hue.caution else Hue.highlight) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HText(title, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
+                Prose(title, Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
                 if (resume != null) {
-                    ResumeLine(hub, s, resume, amber = b.yourMove, resetsAt = b.refillTime, onMoved = onMoved)
+                    CarryOnLine(hub, s, resume, amber = b.yourMove, resetsAt = b.refillTime, onMoved = onMoved)
                 } else if (line != null) {
-                    HText(line, Modifier.fillMaxWidth(), style = Type.monoSmall, color = if (b.yourMove) HN.amber else HN.accentDim)
+                    Prose(line, Modifier.fillMaxWidth(), style = Lettering.codeSmall, color = if (b.yourMove) Hue.caution else Hue.highlightDim)
                 }
                 if (b.cause == HoldUp.SIGNED_OUT) {
-                    SignInPanel(hub, hub.computer.name, Modifier.fillMaxWidth(), more = {
+                    AuthPanel(hub, hub.computer.name, Modifier.fillMaxWidth(), more = {
                         if (other != null) {
-                            Button(continueLabel(other), onClick = { act.go { hub.moveBackend(s.ref, other.ref) } })
+                            Button(proceedLabel(other), onClick = { act.go { hub.moveBackend(s.ref, other.ref) } })
                         } else {
-                            Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Glyph.Plus)
+                            Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Mark.Add)
                         }
                     })
                 } else {
@@ -142,7 +142,7 @@ internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
                         ) {
                             for (way in ways) when (way) {
                                 BlockWay.SwitchModel -> {
-                                    val model = otherModel(hub, b)
+                                    val model = otherLlm(hub, b)
                                     val locale = res.locale
                                     Button(
                                         stringResource(R.string.account_switch_model, model.replaceFirstChar { it.uppercase(locale) }),
@@ -151,11 +151,11 @@ internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
                                     )
                                 }
                                 BlockWay.OtherMain, BlockWay.OtherOutline -> if (other != null) Button(
-                                    continueLabel(other),
+                                    proceedLabel(other),
                                     onClick = { act.go { hub.moveBackend(s.ref, other.ref) } },
                                     kind = if (way == BlockWay.OtherMain) ButtonKind.Main else ButtonKind.Outline,
                                 )
-                                BlockWay.AddProvider -> Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Glyph.Plus)
+                                BlockWay.AddProvider -> Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Mark.Add)
                             }
                         }
                     }
@@ -166,15 +166,15 @@ internal fun BlockedCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
 }
 
 @Composable
-internal fun PausedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
+internal fun HaltedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HText(stringResource(R.string.paused_title), Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
-                HText(stringResource(R.string.paused_body, agentName(codex)), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkMuted)
+                Prose(stringResource(R.string.paused_title), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
+                Prose(stringResource(R.string.paused_body, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
                 Button(
                     stringResource(R.string.continue_session), onContinue, Modifier.fillMaxWidth(),
-                    kind = ButtonKind.Main, enabled = !busy, glyph = Glyph.Play,
+                    kind = ButtonKind.Main, enabled = !busy, glyph = Mark.Run,
                 )
             }
         }
@@ -182,7 +182,7 @@ internal fun PausedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
 }
 
 @Composable
-internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () -> Unit, onStep: (move: Int?, step: Int?) -> Unit = { _, _ -> }) {
+internal fun ChoicesCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () -> Unit, onStep: (move: Int?, step: Int?) -> Unit = { _, _ -> }) {
     var alt by remember(menu.ref) { mutableStateOf(false) }
     val sentState: MutableState<Int?> = remember(menu.ref, if (menu.checklist) menu.alternatives else null) { mutableStateOf(null) }
     var sent by sentState
@@ -215,13 +215,13 @@ internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () 
     }
 
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Seam(stringResource(R.string.menu_in_terminal), activity = Activity.Alert, line = false)
+                Ribbon(stringResource(R.string.menu_in_terminal), activity = Liveliness.Urgent, line = false)
 
                 menu.steps?.let { steps -> MenuStepsRow(steps, free, ::stepTo) }
 
-                menu.heading?.let { HText(it, Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink) }
+                menu.heading?.let { Prose(it, Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text) }
 
                 if (menu.mainText.isNotEmpty()) MenuBodyText(menu.mainText.joinToString("\n"), expanded) { expanded = !expanded }
 
@@ -240,7 +240,7 @@ internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () 
                                 onChange = { press(i, check = true) },
                                 detail = option.subline,
                                 enabled = enabled,
-                                lead = if (onItsWay) { _ -> Planet(Activity.Live) } else null,
+                                lead = if (onItsWay) { _ -> Orb(Liveliness.Busy) } else null,
                             )
                         } else {
                             MenuNumberedRow(option, optionNumber(i, menu.checklist, submit), onItsWay, enabled) { press(i, check = false) }
@@ -255,7 +255,7 @@ internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () 
                     )
                 }
 
-                if (menu.beyondShown) HText(stringResource(R.string.menu_more), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkDim)
+                if (menu.beyondShown) Prose(stringResource(R.string.menu_more), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim)
 
                 menu.alternate?.let { a ->
                     SwitchRow(a.caption.replaceFirstChar { it.uppercase(LocalContext.current.strings.locale) }, checked = alt, onChange = { alt = it })
@@ -274,7 +274,7 @@ internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () 
                         stringResource(if (menu.backOut) R.string.menu_open_terminal else R.string.open_terminal),
                         onClick = onOpen,
                         Modifier.weight(1f),
-                        glyph = Glyph.Terminal,
+                        glyph = Mark.Tty,
                     )
                 }
             }
@@ -283,13 +283,13 @@ internal fun MenuCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: () 
 }
 
 @Composable
-internal fun WaitingCard(codex: Boolean, onOpen: () -> Unit) {
+internal fun PendingCard(codex: Boolean, onOpen: () -> Unit) {
     KitScreen {
-        Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HText(stringResource(R.string.waiting_terminal_title, agentName(codex)), Modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
-                HText(stringResource(R.string.waiting_terminal_body), Modifier.fillMaxWidth(), style = Type.small, color = HN.inkMuted)
-                Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Glyph.Terminal)
+                Prose(stringResource(R.string.waiting_terminal_title, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
+                Prose(stringResource(R.string.waiting_terminal_body), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
+                Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Mark.Tty)
             }
         }
     }
@@ -343,8 +343,8 @@ private class BlockAct(private val scope: CoroutineScope, private val toast: (St
 
 @Composable
 private fun rememberBlockAct(onMoved: (String) -> Unit): BlockAct {
-    val scope = LocalAppScope.current
-    val toast = rememberUpdatedState(LocalToast.current)
+    val scope = LocalLifeScope.current
+    val toast = rememberUpdatedState(LocalFlash.current)
     val moved = rememberUpdatedState(onMoved)
     return remember(scope) { BlockAct(scope, { toast.value(it) }, { moved.value }) }
 }
@@ -371,7 +371,7 @@ private fun thirdOfScreen(): Dp {
 /**
  * The menu's body, folded to [BODY_FOLDED_LINES] lines unless [expanded]. It is a tap target only when it is long
  * enough to fold (so never a short target that does nothing). The host's text draws in the Console look's face, which
- * HText doesn't let us measure, so the line count is measured in a monospaced face at a little less than the width:
+ * Prose doesn't let us measure, so the line count is measured in a monospaced face at a little less than the width:
  * it errs toward offering the fold, never toward hiding words that can't be unfolded.
  */
 @Composable
@@ -382,16 +382,16 @@ private fun MenuBodyText(text: String, expanded: Boolean, onToggle: () -> Unit) 
         val width = (constraints.maxWidth * 0.9f).toInt().coerceAtLeast(1)
         val foldable = remember(text, width, measurer) {
             text.lines().size > BODY_FOLDED_LINES ||
-                measurer.measure(text, Type.small.copy(fontFamily = JetBrainsMono), constraints = Constraints(maxWidth = width)).lineCount > BODY_FOLDED_LINES
+                measurer.measure(text, Lettering.fine.copy(fontFamily = CodeFont), constraints = Constraints(maxWidth = width)).lineCount > BODY_FOLDED_LINES
         }
-        HText(
+        Prose(
             text,
             Modifier
                 .fillMaxWidth()
                 .animateContentSize()
                 .then(if (foldable || expanded) Modifier.clickable(interactionSource = tap, indication = null, onClick = onToggle) else Modifier),
-            style = Type.small,
-            color = HN.inkMuted,
+            style = Lettering.fine,
+            color = Hue.textMuted,
             maxLines = if (expanded) Int.MAX_VALUE else BODY_FOLDED_LINES,
             overflow = TextOverflow.Ellipsis,
         )
@@ -408,9 +408,9 @@ private fun MenuNumberedRow(option: Dialog.Choice, number: Int, onItsWay: Boolea
         onClick = onPress,
         chevron = false,
         enabled = enabled,
-        trailing = if (option.selected) { { Icon(Glyph.Check, color = HN.accent) } } else null,
+        trailing = if (option.selected) { { Emblem(Mark.Tick, color = Hue.highlight) } } else null,
         lead = { _ ->
-            if (onItsWay) Planet(Activity.Live) else HText(number.toString(), style = Type.monoSmall, color = HN.amber)
+            if (onItsWay) Orb(Liveliness.Busy) else Prose(number.toString(), style = Lettering.codeSmall, color = Hue.caution)
         },
     )
 }
@@ -439,7 +439,7 @@ private fun MenuStepChip(name: String, answered: Boolean, free: Boolean, onTap: 
     Row(
         Modifier
             .heightIn(min = 48.dp)
-            .border(1.dp, if (answered) HN.amber.copy(alpha = 0.66f) else kitLook().line)
+            .border(1.dp, if (answered) Hue.caution.copy(alpha = 0.66f) else kitLook().line)
             .clickable(
                 interactionSource = tap,
                 indication = null,
@@ -452,7 +452,7 @@ private fun MenuStepChip(name: String, answered: Boolean, free: Boolean, onTap: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (answered) Icon(Glyph.Check, color = HN.amber)
-        HText(name, style = Type.small, color = if (answered) HN.ink else HN.inkMuted)
+        if (answered) Emblem(Mark.Tick, color = Hue.caution)
+        Prose(name, style = Lettering.fine, color = if (answered) Hue.text else Hue.textMuted)
     }
 }
