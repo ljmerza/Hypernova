@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.data.BlockedCall
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.LlmChange
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import org.junit.After
 import com.prudnikweb.hypernova.data.ChatState
@@ -171,7 +171,7 @@ class SheetMoreTest {
 
     @Test fun anAlwaysRuleIsSavedFromItsSheetAndCancelSendsNothing() {
         val hub = DemoStation()
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always)).performClick()
         rule.waitForIdle()
@@ -194,7 +194,7 @@ class SheetMoreTest {
                 listOf(com.prudnikweb.hypernova.data.Post.Permit("ap-x", function = "Bash", subline = "npm test -- --watch=false\nnpm run lint", cause = "", permitId = "ap-x", canRemember = true))
             override fun settle(sessionId: String, item: com.prudnikweb.hypernova.data.Post.Permit, answer: Ruling) { answers += answer }
         }
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always)).performClick()
         rule.waitForIdle()
@@ -216,7 +216,7 @@ class SheetMoreTest {
         val base = DemoStation()
         val hub = SheetHub(base)
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
         rule.waitForIdle()
@@ -232,7 +232,7 @@ class SheetMoreTest {
         val base = DemoStation()
         val hub = SheetHub(base).apply { asks = true }
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
         rule.waitForIdle()
@@ -274,7 +274,7 @@ class SheetMoreTest {
         val base = DemoStation()
         val hub = SheetHub(base).apply { this.asks = asks }
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-4-6", "Opus 4.6", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
         rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
         rule.waitForIdle()

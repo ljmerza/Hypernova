@@ -12,8 +12,8 @@ import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.MoveDryRun
 import com.prudnikweb.hypernova.data.MoveRefused
-import com.prudnikweb.hypernova.ui.session.AgentSwitchSheet
-import com.prudnikweb.hypernova.ui.session.CodexModelPicker
+import com.prudnikweb.hypernova.ui.session.EngineMoveSheet
+import com.prudnikweb.hypernova.ui.session.CodexLlmPicker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -40,7 +40,7 @@ class AgentSwitchSheetTest {
         rule.setContent {
             Harness(spy) {
                 val s = hub.chat(sessionId)!!
-                AgentSwitchSheet(hub, s, to, onSwitched = { switched += it }, onDismiss = { dismissed++ })
+                EngineMoveSheet(hub, s, to, onSwitched = { switched += it }, onDismiss = { dismissed++ })
             }
         }
         rule.waitForIdle()
@@ -150,7 +150,7 @@ class AgentSwitchSheetTest {
     @Test fun aCodexSessionsModelPickerSwitchesItsModelAndEffort() {
         val hub = FeatureHub()
         hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
-        rule.setContent { Harness(spy) { CodexModelPicker(hub, hub.chat(Samples.MID)!!, onDismiss = { dismissed++ }) } }
+        rule.setContent { Harness(spy) { CodexLlmPicker(hub, hub.chat(Samples.MID)!!, onDismiss = { dismissed++ }) } }
         rule.waitForIdle()
         rule.onNode(saidStartsWith(str(R.string.ns_row_said, "GPT-Other"))).performClick()
         rule.waitForIdle()

@@ -23,18 +23,18 @@ import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.settings.DisplaySection
 import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.FontPref
-import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
+import com.prudnikweb.hypernova.ui.theme.CodeFont
 import com.prudnikweb.hypernova.ui.theme.PlusJakartaSans
 import com.prudnikweb.hypernova.ui.theme.NotoSans
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -79,20 +79,20 @@ class FontSettingTest {
 
     @Test fun eachChoicesFacesAndCodeStaysMono() {
         // The three faces are real, different families: the app installed its fonts before this ran.
-        assertNotEquals(PlusJakartaSans, JetBrainsMono)
+        assertNotEquals(PlusJakartaSans, CodeFont)
         assertNotEquals(NotoSans, PlusJakartaSans)
         for ((choice, words, sans) in listOf(
-            Triple(FontChoice.Console, JetBrainsMono, PlusJakartaSans),
+            Triple(FontChoice.Console, CodeFont, PlusJakartaSans),
             Triple(FontChoice.Original, PlusJakartaSans, PlusJakartaSans),
             Triple(FontChoice.Noto, NotoSans, NotoSans),
         )) {
             Faces.choice = choice
             assertEquals("$choice: the Console pieces' and the chat's words", words, Faces.words)
-            assertEquals("$choice: Atlas's screens' words", sans, Type.body.fontFamily)
-            assertEquals(sans, Type.label.fontFamily)
-            assertEquals("$choice: code", JetBrainsMono, Faces.code)
-            assertEquals(JetBrainsMono, Type.mono.fontFamily)
-            assertEquals(JetBrainsMono, Type.monoSmall.fontFamily)
+            assertEquals("$choice: Atlas's screens' words", sans, Lettering.main.fontFamily)
+            assertEquals(sans, Lettering.caption.fontFamily)
+            assertEquals("$choice: code", CodeFont, Faces.code)
+            assertEquals(CodeFont, Lettering.code.fontFamily)
+            assertEquals(CodeFont, Lettering.codeSmall.fontFamily)
         }
     }
 
@@ -103,7 +103,7 @@ class FontSettingTest {
                 val look = atlasConsoleLook()
                 val chat = com.prudnikweb.hypernova.ui.chat.chatLook()
                 seen += Triple(look.mono, consoleCodeLook(look).mono, chat.text.fontFamily)
-                assertEquals(JetBrainsMono, chat.code.fontFamily)
+                assertEquals(CodeFont, chat.code.fontFamily)
             }
         }
         rule.waitForIdle()
@@ -113,10 +113,10 @@ class FontSettingTest {
         }
         assertEquals(
             listOf(
-                Triple(JetBrainsMono, JetBrainsMono, JetBrainsMono),
-                Triple(PlusJakartaSans, JetBrainsMono, PlusJakartaSans),
-                Triple(NotoSans, JetBrainsMono, NotoSans),
-                Triple(JetBrainsMono, JetBrainsMono, JetBrainsMono),
+                Triple(CodeFont, CodeFont, CodeFont),
+                Triple(PlusJakartaSans, CodeFont, PlusJakartaSans),
+                Triple(NotoSans, CodeFont, NotoSans),
+                Triple(CodeFont, CodeFont, CodeFont),
             ),
             // Each change as it was drawn, a redraw of the same one counted once.
             seen.filterIndexed { i, t -> i == 0 || seen[i - 1] != t },
@@ -128,7 +128,7 @@ class FontSettingTest {
         settings()
         rule.snap("settings_font_console")
         // Settings is in the kit (docs/DESIGN.md, "The kit"): its words are the Console pieces' face, JetBrains Mono with Console.
-        assertEquals(JetBrainsMono, rule.onNodeWithText(str(R.string.st_font)).family())
+        assertEquals(CodeFont, rule.onNodeWithText(str(R.string.st_font)).family())
         rule.onNodeWithText(str(R.string.st_font_noto)).performClick()
         rule.waitForIdle()
         assertEquals(FontChoice.Noto, Faces.choice)
@@ -181,7 +181,7 @@ class FontSettingTest {
                 Small {
                     Box(Modifier.fillMaxSize()) {
                         AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                        HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                        StartScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                     }
                 }
             }
@@ -222,7 +222,7 @@ class FontSettingTest {
                 Small {
                     Box(Modifier.fillMaxSize()) {
                         AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart(), clock = { FIXED_TIME })
-                        SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
+                        ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
                     }
                 }
             }

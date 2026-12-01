@@ -8,7 +8,7 @@ package com.prudnikweb.hypernova.data.notify
 sealed interface Say {
     data class Text(val text: String) : Say
     data class Res(val id: Int, val args: List<Say> = emptyList()) : Say
-    /** The agent's name as the app says it (`agentName`): Codex's when [codex], else Claude's. */
+    /** The agent's name as the app says it (`engineName`): Codex's when [codex], else Claude's. */
     data class AgentName(val codex: Boolean) : Say
     data class Lines(val lines: List<Say>) : Say
     data class Bullet(val item: Say) : Say

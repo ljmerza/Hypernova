@@ -173,12 +173,12 @@ object RowRule {
             null
         }
         val (note, noteTone) = when (f.note) {
-            AnswerNote.Allowing -> Say.Res(R.string.widget_allowing) to Tone.Accent
-            AnswerNote.Denying -> Say.Res(R.string.widget_denying) to Tone.Muted
-            AnswerNote.Failed -> Say.Res(R.string.widget_failed) to Tone.Danger
+            AnswerNote.Granting -> Say.Res(R.string.widget_allowing) to Tone.Accent
+            AnswerNote.Refusing -> Say.Res(R.string.widget_denying) to Tone.Muted
+            AnswerNote.Broke -> Say.Res(R.string.widget_failed) to Tone.Danger
             null -> null to Tone.Muted
         }
-        val onItsWay = f.note == AnswerNote.Allowing || f.note == AnswerNote.Denying
+        val onItsWay = f.note == AnswerNote.Granting || f.note == AnswerNote.Refusing
         return RowLook(
             title = title,
             titleTone = if (f.dimmed) Tone.Quiet else Tone.Ink,

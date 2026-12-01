@@ -58,7 +58,7 @@ import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.Allowance
 import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.Task
 import com.prudnikweb.hypernova.data.TaskStatus
@@ -96,7 +96,7 @@ class SessionScreenTest {
     private fun chat(hub: DemoStation, id: String, withUsage: Boolean = true, gitOf: suspend (String) -> Result<ChangeList> = { gitAsks++; gitAnswer }) {
         rule.setContent {
             Harness(spy) {
-                SessionScreen(hub, id, onBack = { backs++ }, usageOf = { _, _ -> if (withUsage) usage else null }, gitOf = gitOf)
+                ChatScreen(hub, id, onBack = { backs++ }, usageOf = { _, _ -> if (withUsage) usage else null }, gitOf = gitOf)
             }
         }
         rule.waitForIdle()
@@ -629,7 +629,7 @@ class SessionScreenTest {
             rootView = LocalView.current
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    SessionScreen(hub, BUSY, onBack = {}, usageOf = { _, _ -> usage }, todosOf = { Result.success(manyTodos) })
+                    ChatScreen(hub, BUSY, onBack = {}, usageOf = { _, _ -> usage }, todosOf = { Result.success(manyTodos) })
                 }
             }
         }
@@ -645,7 +645,7 @@ class SessionScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun jumpToLatestSitsAboveTheWorkingPanel() {
         val hub = busyHub()
-        rule.setContent { Harness(spy) { SessionScreen(hub, BUSY, onBack = {}, usageOf = { _, _ -> usage }, todosOf = { Result.success(manyTodos) }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, BUSY, onBack = {}, usageOf = { _, _ -> usage }, todosOf = { Result.success(manyTodos) }) } }
         rule.waitForIdle()
         repeat(2) { rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Answer number", substring = true))).performTouchInput { swipeDown() } }
         settle()

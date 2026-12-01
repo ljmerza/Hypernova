@@ -109,7 +109,7 @@ class SessionSheetTest {
             Harness(spy) {
                 val d = androidx.compose.ui.platform.LocalDensity.current
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
-                    com.prudnikweb.hypernova.ui.components.GlassSheet("A sheet", {}) {
+                    com.prudnikweb.hypernova.ui.components.FrostedSheet("A sheet", {}) {
                         seen = androidx.compose.ui.platform.LocalDensity.current.fontScale
                     }
                 }

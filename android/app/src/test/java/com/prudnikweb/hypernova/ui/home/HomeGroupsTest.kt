@@ -138,7 +138,7 @@ class HomeGroupsTest {
     }
 
     @Test fun theAccountCardFollowsWhatsOverIt() {
-        assertEquals(0, homeHeadIndex(filter = false, offline = false))
-        assertEquals(2, homeHeadIndex(filter = true, offline = true))
+        assertEquals(0, startHeadIndex(filter = false, offline = false))
+        assertEquals(2, startHeadIndex(filter = true, offline = true))
     }
 }

@@ -39,7 +39,7 @@ internal data class WidgetState(
     /** The names of the paired computers that can't be reached now. */
     val offline: List<String> = emptyList(),
     /** When this was last known to be current (wall clock ms; 0: never). */
-    val updatedAt: Long = 0L,
+    val drawnAt: Long = 0L,
 ) {
     /** The number of rows in all groups together. */
     val count: Int get() = groups.sumOf { it.rows.size }
@@ -59,8 +59,8 @@ internal data class WidgetState(
     data class Line(
         val server: String,
         val sessionId: String,
-        val title: String,
-        val project: String,
+        val heading: String,
+        val workspace: String,
         val kind: Kind,
         val tool: String,
         val detail: String,
@@ -76,7 +76,7 @@ internal data class WidgetState(
         val answering: Replying? = null,
     )
 
-    enum class Replying { Allowing, Denying, Failed }
+    enum class Replying { Granting, Refusing, Broke }
 
     /** One paired computer as its hub has it. */
     data class Source(
@@ -88,11 +88,11 @@ internal data class WidgetState(
         val approvals: List<PermitRecord>,
     )
 
-    /** [o] isn't null and shows the same: equal once [updatedAt] is left aside. */
-    fun sameContent(o: WidgetState?): Boolean = o != null && copy(updatedAt = 0L) == o.copy(updatedAt = 0L)
+    /** [o] isn't null and shows the same: equal once [drawnAt] is left aside. */
+    fun matches(o: WidgetState?): Boolean = o != null && copy(drawnAt = 0L) == o.copy(drawnAt = 0L)
 
     /** What's still true at [now]: a model that isn't live loses the rows whose approval has expired by then. */
-    fun at(now: Long): WidgetState {
+    fun asOf(now: Long): WidgetState {
         if (live) return this
         var removed = false
         val left = ArrayList<Group>(groups.size)
@@ -105,11 +105,11 @@ internal data class WidgetState(
         return if (removed) copy(groups = left) else this
     }
 
-    fun toJson(): JSONObject {
+    fun write(): JSONObject {
         val o = JSONObject()
         o.put(K_PAIRED, paired)
         o.put(K_KNOWN, known)
-        o.put(K_UPDATED, updatedAt)
+        o.put(K_UPDATED, drawnAt)
         o.put(K_OFFLINE, JSONArray(offline))
         val gs = JSONArray()
         for (g in groups) {
@@ -122,10 +122,10 @@ internal data class WidgetState(
     }
 
     companion object {
-        fun unpaired(): WidgetState = WidgetState(paired = false, live = false, known = false, groups = emptyList())
+        fun unenrolled(): WidgetState = WidgetState(paired = false, live = false, known = false, groups = emptyList())
 
         /** The stored form read back (every group kept), or null when [o] isn't that shape. */
-        fun fromJson(o: JSONObject): WidgetState? = try {
+        fun read(o: JSONObject): WidgetState? = try {
             readJson(o)
         } catch (_: JSONException) {
             null
@@ -133,7 +133,7 @@ internal data class WidgetState(
             null
         }
 
-        fun of(
+        fun build(
             sources: List<Source>,
             live: Boolean,
             answering: Map<String, Replying> = emptyMap(),
@@ -141,7 +141,7 @@ internal data class WidgetState(
             kept: WidgetState? = null,
         ): WidgetState {
             val counting = sources.filter { it.link != ReachState.Unenrolled }
-            if (counting.isEmpty()) return unpaired()
+            if (counting.isEmpty()) return unenrolled()
             var known = false
             val offline = ArrayList<String>()
             val groups = ArrayList<Group>()
@@ -166,13 +166,13 @@ internal data class WidgetState(
             return WidgetState(paired = true, live = live, known = known, groups = groups, offline = offline)
         }
 
-        internal const val DETAIL_MAX = AllowRule.DETAIL_MAX
+        internal const val DETAIL_CAP = AllowRule.DETAIL_MAX
 
-        fun answerable(a: PermitRecord, max: Int = DETAIL_MAX): String? = AllowRule.answerable(a, max)
+        fun decidable(a: PermitRecord, max: Int = DETAIL_CAP): String? = AllowRule.answerable(a, max)
 
-        internal fun exactText(text: String, max: Int = DETAIL_MAX): String? = AllowRule.exactText(text, max)
+        internal fun exactText(text: String, max: Int = DETAIL_CAP): String? = AllowRule.exactText(text, max)
 
-        fun oneLine(s: String): String = AllowRule.oneLine(s)
+        fun singleLine(s: String): String = AllowRule.oneLine(s)
 
         // ---- the server's kind words ----
 
@@ -232,8 +232,8 @@ internal data class WidgetState(
             return Line(
                 server = server,
                 sessionId = sessionId,
-                title = titleOf(session),
-                project = session?.workspace ?: "",
+                heading = titleOf(session),
+                workspace = session?.workspace ?: "",
                 kind = kind,
                 tool = if (kind == Kind.Tool) a.function else "",
                 detail = detail,
@@ -262,8 +262,8 @@ internal data class WidgetState(
             return Line(
                 server = server,
                 sessionId = x.ref,
-                title = titleOf(x),
-                project = x.workspace,
+                heading = titleOf(x),
+                workspace = x.workspace,
                 kind = Kind.Terminal,
                 tool = t.tool ?: "",
                 detail = detail,
@@ -285,8 +285,8 @@ internal data class WidgetState(
             return Line(
                 server = server,
                 sessionId = x.ref,
-                title = titleOf(x),
-                project = x.workspace,
+                heading = titleOf(x),
+                workspace = x.workspace,
                 kind = Kind.Waiting,
                 tool = "",
                 detail = cut(detail),
@@ -298,8 +298,8 @@ internal data class WidgetState(
 
         private fun titleOf(x: Chat?): String = if (x == null) "" else Secrets.mask(x.name).trim()
 
-        /** One line, at most [DETAIL_MAX] characters. */
-        private fun cut(s: String): String = oneLine(s).take(DETAIL_MAX)
+        /** One line, at most [DETAIL_CAP] characters. */
+        private fun cut(s: String): String = singleLine(s).take(DETAIL_CAP)
 
         // ---- the stored form ----
 
@@ -328,8 +328,8 @@ internal data class WidgetState(
         private fun rowJson(r: Line): JSONObject = JSONObject()
             .put(K_SERVER, r.server)
             .put(K_SESSION, r.sessionId)
-            .put(K_TITLE, r.title)
-            .put(K_PROJECT, r.project)
+            .put(K_TITLE, r.heading)
+            .put(K_PROJECT, r.workspace)
             .put(K_KIND, r.kind.name)
             .put(K_TOOL, r.tool)
             .put(K_DETAIL, r.detail)
@@ -364,7 +364,7 @@ internal data class WidgetState(
                 known = o.optBoolean(K_KNOWN, false),
                 groups = groups,
                 offline = offline,
-                updatedAt = o.optLong(K_UPDATED, 0L),
+                drawnAt = o.optLong(K_UPDATED, 0L),
             )
         }
 
@@ -376,8 +376,8 @@ internal data class WidgetState(
             return Line(
                 server = r.getString(K_SERVER),
                 sessionId = r.getString(K_SESSION),
-                title = r.optString(K_TITLE, ""),
-                project = r.optString(K_PROJECT, ""),
+                heading = r.optString(K_TITLE, ""),
+                workspace = r.optString(K_PROJECT, ""),
                 kind = kind,
                 tool = r.optString(K_TOOL, ""),
                 detail = r.optString(K_DETAIL, ""),
@@ -417,8 +417,8 @@ internal fun WidgetState.items(ids: StableIds): List<ListItem> {
 
 internal fun WidgetState.Line.look(dimmed: Boolean): RowLook = RowRule.look(
     RowFacts(
-        title = title,
-        project = project,
+        title = heading,
+        project = workspace,
         kind = AskKind.valueOf(kind.name),
         tool = tool,
         detail = detail,
@@ -443,7 +443,7 @@ internal fun WidgetState.Line.answerFill(allow: Boolean): Map<String, Any?> = Ta
 )
 
 internal fun WidgetState.header(now: Long, zone: TimeZone): HeaderLook =
-    HeaderRule.look(count = count, paired = paired, live = live, updatedAt = updatedAt, now = now, zone = zone)
+    HeaderRule.look(count = count, paired = paired, live = live, updatedAt = drawnAt, now = now, zone = zone)
 
 internal fun WidgetState.empty(): EmptyLook = EmptyRule.look(paired = paired, live = live, known = known, offline = offline)
 

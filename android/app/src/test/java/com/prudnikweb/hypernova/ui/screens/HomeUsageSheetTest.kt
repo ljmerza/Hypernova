@@ -38,10 +38,10 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Bucket
 import com.prudnikweb.hypernova.ui.home.AllUsage
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import com.prudnikweb.hypernova.ui.home.SettingsPageBar
-import com.prudnikweb.hypernova.ui.home.Tab
+import com.prudnikweb.hypernova.ui.home.Pane
 import com.prudnikweb.hypernova.ui.home.UsageSheetBody
 import com.prudnikweb.hypernova.ui.home.usageClock
 import com.prudnikweb.hypernova.ui.home.usageSection
@@ -78,7 +78,7 @@ class HomeUsageSheetTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale ?: d.fontScale)) {
-                    HomeScreen(
+                    StartScreen(
                         hub,
                         project = null, onClearProject = {},
                         onOpen = {}, onNewSession = {}, settings = {},
@@ -121,7 +121,7 @@ class HomeUsageSheetTest {
         val sections = AllUsage.of(hub, hub.claude, hub.codex).mapNotNull { usageSection(it, Samples.NOW, context.resources, clock) }
         rule.setContent {
             Harness(spy) {
-                HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                StartScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 UsageSheetBody(sections, Samples.NOW, clock, onDismiss = {})
             }
         }
@@ -442,14 +442,14 @@ class HomeUsageSheetTest {
     }
 
     @Test fun theBottomNavOverSettingsPagesHasSettingsSelectedAndPassesEveryTap() {
-        val picked = mutableListOf<Tab>()
+        val picked = mutableListOf<Pane>()
         rule.setContent { Harness(spy) { SettingsPageBar(visible = true, onSelect = { picked += it }) } }
         rule.waitForIdle()
         rule.onNode(tab(R.string.settings) and isSelected()).assertExists()
         rule.onNode(tab(R.string.sessions)).performClick()
         rule.onNode(tab(R.string.settings)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf(Tab.Sessions, Tab.Settings), picked)
+        assertEquals(listOf(Pane.Chats, Pane.Options), picked)
     }
 
     @Test fun theSettingsTabHasASmallDotBesideItsWordOnlyWhileAnAgentHasAnUpdate() {

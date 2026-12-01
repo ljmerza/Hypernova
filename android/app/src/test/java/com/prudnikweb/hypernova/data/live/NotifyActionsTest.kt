@@ -92,27 +92,27 @@ class NotifyActionsTest {
     private fun answers(action: String, decision: String) {
         showApproval()
         z2.ok("POST", "/api/permits/a1")
-        send(action) { putExtra(NotifyActions.EXTRA_APPROVAL, "a1") }
+        send(action) { putExtra(NotifyActions.EXTRA_PERMIT, "a1") }
         until("the $decision") { z2.count("POST", "/api/permits/a1") == 1 }
         assertEquals(decision, z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification("a1".hashCode()) == null }
     }
 
-    @Test fun allowAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_ALLOW, "grant")
+    @Test fun allowAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_GRANT, "grant")
 
-    @Test fun denyAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_DENY, "refuse")
+    @Test fun denyAnswersTheApprovalAndTheNotificationGoes() = answers(NotifyActions.ACTION_REFUSE, "refuse")
 
     @Test fun anAnswerThatDidntGetThroughSaysSoOnTheNotification() {
         showApproval()
         z2.on("POST", "/api/permits/a1") { refusal(500, "boom", "Something went wrong.") }
-        send(NotifyActions.ACTION_ALLOW) { putExtra(NotifyActions.EXTRA_APPROVAL, "a1") }
+        send(NotifyActions.ACTION_GRANT) { putExtra(NotifyActions.EXTRA_PERMIT, "a1") }
         until("said") { text("a1".hashCode()) == app.getString(R.string.notif_answer_failed) }
         assertEquals(1, z2.count("POST", "/api/permits/a1"))
     }
 
     @Test fun anAnswerWithoutItsApprovalIdDoesNothing() {
         showApproval()
-        send(NotifyActions.ACTION_ALLOW) {}
+        send(NotifyActions.ACTION_GRANT) {}
         assertEquals(0, z2.count("POST", "/api/permits/a1"))
         assertNotNull(nm.getNotification("a1".hashCode()))
     }
@@ -125,9 +125,9 @@ class NotifyActionsTest {
         return id
     }
 
-    private fun reply(text: String?) = send(NotifyActions.ACTION_REPLY) {
-        putExtra(NotifyActions.EXTRA_SESSION, "s1")
-        if (text != null) RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(NotifyActions.KEY_REPLY).build()), this, Bundle().apply { putCharSequence(NotifyActions.KEY_REPLY, text) })
+    private fun reply(text: String?) = send(NotifyActions.ACTION_RESPOND) {
+        putExtra(NotifyActions.EXTRA_CHAT, "s1")
+        if (text != null) RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(NotifyActions.KEY_RESPONSE).build()), this, Bundle().apply { putCharSequence(NotifyActions.KEY_RESPONSE, text) })
     }
 
     @Test fun aReplySendsThePromptAndTheNoticeGoes() {
@@ -259,8 +259,8 @@ class NotifyActionsTest {
         val open = nm.getNotification(id)!!.actions.single()
         assertTrue(open.isAuthenticationRequired)
         val sent = shadowOf(open.actionIntent).savedIntent
-        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_SESSION, sent.action)
-        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SESSION))
+        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_CHAT, sent.action)
+        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_CHAT))
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
     }
 
@@ -349,8 +349,8 @@ class NotifyActionsTest {
         assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
         // A tap on its body still opens the session on its server.
         val sent = shadowOf(n.contentIntent).savedIntent
-        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_SESSION, sent.action)
-        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SESSION))
+        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_CHAT, sent.action)
+        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_CHAT))
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
         z2.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.allow))

@@ -77,7 +77,7 @@ class WidgetSyncTest {
         // receiver must be its own. The shadow has no way to remove one but its map.
         val mgr = shadowOf(AppWidgetManager.getInstance(app))
         (mgr.javaClass.getDeclaredField("widgetInfos").apply { isAccessible = true }.get(mgr) as MutableMap<*, *>).clear()
-        WidgetPush.refreshPresence()
+        WidgetPush.pollScreen()
         settle()
         z2.close()
     }
@@ -114,11 +114,11 @@ class WidgetSyncTest {
         z2.snapshot = snapshot("z2", sessions = sessions, approvals = approvals)
         Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.synced == true }
-        shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetPush.component(app))
+        shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetPush.widgetClass(app))
         WidgetPush.drawn = { draws += it }
         // As the launcher's first onUpdate: drawn at once.
         var done = false
-        WidgetPush.redraw(app) { done = true }
+        WidgetPush.repaint(app) { done = true }
         until("the first picture") { done && draws.isNotEmpty() }
         settle()
         draws.clear()
@@ -127,7 +127,7 @@ class WidgetSyncTest {
     private val shown: WidgetState get() = WidgetPush.current()
 
     /** The header of the picture [m], as the launcher shows it. */
-    private fun header(m: WidgetState): View = WidgetDrawing.build(app, widget, m).apply(app, FrameLayout(app))
+    private fun header(m: WidgetState): View = WidgetDrawing.assemble(app, widget, m).apply(app, FrameLayout(app))
 
     private fun newApproval(id: String, sid: String) = msg("permit.opened") { put("permit", approval(id, sid)) }
 
@@ -237,7 +237,7 @@ class WidgetSyncTest {
         val r = row()
         assertEquals("a1", r.askId)
         z2.ok("POST", "/api/permits/a1")
-        tap(Presses.answer(r, allow = true))
+        tap(Presses.decide(r, allow = true))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         // Its Deny and Allow go once the computer has it, before its word arrives (drawn at once, past
@@ -246,16 +246,16 @@ class WidgetSyncTest {
         assertEquals(WidgetState.Kind.Waiting, row().kind)
         // What's shown changes just before its picture is told of (WidgetSync.push), so the second may not be counted yet.
         until("both pictures") { draws.size >= 2 }
-        assertEquals(WidgetState.Replying.Allowing, draws.first().groups.single().rows.single().answering)
+        assertEquals(WidgetState.Replying.Granting, draws.first().groups.single().rows.single().answering)
     }
 
     @Test fun denyThatDoesntGetThroughSaysSoThenTheButtonsComeBack() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         z2.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
-        tap(Presses.answer(row(), allow = false))
+        tap(Presses.decide(row(), allow = false))
         until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
         assertEquals("refuse", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
-        until("it failed") { row().answering == WidgetState.Replying.Failed }
+        until("it failed") { row().answering == WidgetState.Replying.Broke }
         assertEquals(1, shown.count)
         pass(8_500)
         until("the buttons back") { row().answering == null }
@@ -273,7 +273,7 @@ class WidgetSyncTest {
         val menuId = dialog.getJSONObject("dialog").getString("ref")
         assertEquals(menuId, r.askId)
         z2.ok("POST", "/api/chats/sess-dialog/dialog")
-        tap(Presses.answer(r, allow = false))
+        tap(Presses.decide(r, allow = false))
         until("the answer") { z2.count("POST", "/api/chats/sess-dialog/dialog") == 1 }
         val b = z2.calls("POST", "/api/chats/sess-dialog/dialog").single().json
         assertEquals(menuId, b.getString("dialogRef"))
@@ -285,11 +285,11 @@ class WidgetSyncTest {
     @Test fun onALockedPhoneATapOpensTheSessionAndAnswersNothing() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
-        tap(Presses.answer(row(), allow = true))
+        tap(Presses.decide(row(), allow = true))
         val opened = shadowOf(app).nextStartedActivity
         assertTrue("through the app's own way in", MainActivity.isCommand(opened, app.packageName))
-        assertEquals(MainActivity.ACTION_OPEN_SESSION, opened.action)
-        assertEquals("s1", opened.getStringExtra(MainActivity.EXTRA_SESSION))
+        assertEquals(MainActivity.ACTION_OPEN_CHAT, opened.action)
+        assertEquals("s1", opened.getStringExtra(MainActivity.EXTRA_CHAT))
         assertEquals(Kernel.activeId, opened.getStringExtra(MainActivity.EXTRA_SERVER))
         settle(400)
         assertEquals(0, z2.count("POST", "/api/permits/a1"))
@@ -301,14 +301,14 @@ class WidgetSyncTest {
         val server = Kernel.activeId!!
         tap(Presses.open(server, "s1"))
         val session = shadowOf(app).nextStartedActivity
-        assertEquals(MainActivity.ACTION_OPEN_SESSION, session.action)
-        assertEquals("s1", session.getStringExtra(MainActivity.EXTRA_SESSION))
+        assertEquals(MainActivity.ACTION_OPEN_CHAT, session.action)
+        assertEquals("s1", session.getStringExtra(MainActivity.EXTRA_CHAT))
         assertEquals(server, session.getStringExtra(MainActivity.EXTRA_SERVER))
         // A computer's name: the app on that computer, no session.
         tap(Presses.open(server, null))
         val home = shadowOf(app).nextStartedActivity
         assertNull(home.action)
-        assertFalse(home.hasExtra(MainActivity.EXTRA_SESSION))
+        assertFalse(home.hasExtra(MainActivity.EXTRA_CHAT))
         assertEquals(server, home.getStringExtra(MainActivity.EXTRA_SERVER))
         assertEquals(0, z2.count("POST", "/api/permits/a1"))
     }

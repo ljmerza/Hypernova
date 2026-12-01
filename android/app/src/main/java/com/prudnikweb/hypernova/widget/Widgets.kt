@@ -43,9 +43,9 @@ class SessionsWidget : AppWidgetProvider() {
             }
         }
         try {
-            WidgetPush.start(context.applicationContext as Application)
-            WidgetPush.refreshPresence()
-            WidgetPush.redraw(context, finish)
+            WidgetPush.begin(context.applicationContext as Application)
+            WidgetPush.pollScreen()
+            WidgetPush.repaint(context, finish)
         } catch (_: Throwable) {
             finish()
         }
@@ -53,9 +53,9 @@ class SessionsWidget : AppWidgetProvider() {
 
     private fun ask(context: Context) {
         try {
-            WidgetPush.start(context.applicationContext as Application)
-            WidgetPush.refreshPresence()
-            WidgetPush.redraw(context)
+            WidgetPush.begin(context.applicationContext as Application)
+            WidgetPush.pollScreen()
+            WidgetPush.repaint(context)
         } catch (_: Throwable) {
         }
     }
@@ -66,7 +66,7 @@ class WidgetActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val plan = ActionRoute.decide(
             action = intent.action,
-            approval = intent.getStringExtra(EXTRA_APPROVAL),
+            approval = intent.getStringExtra(EXTRA_PERMIT),
             locked = locked(context),
             menu = intent.getBooleanExtra(EXTRA_MENU, false),
             session = intent.getStringExtra(EXTRA_SESSION),
@@ -86,11 +86,11 @@ class WidgetActions : BroadcastReceiver() {
         }
         try {
             when (plan) {
-                ActionPlan.Tick -> WidgetPush.tick(context, finish)
+                ActionPlan.Tick -> WidgetPush.beat(context, finish)
                 is ActionPlan.Menu ->
                     WidgetPush.answerMenu(context, plan.server, plan.session, plan.menuId, plan.choice, plan.allow, finish)
                 is ActionPlan.Approval ->
-                    WidgetPush.answer(context, plan.id, plan.allow, server = plan.server, finished = finish)
+                    WidgetPush.decide(context, plan.id, plan.allow, server = plan.server, finished = finish)
                 ActionPlan.Ignore -> finish()
             }
         } catch (_: Throwable) {
@@ -99,10 +99,10 @@ class WidgetActions : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_ALLOW = IntentKeys.ALLOW_ACTION
-        const val ACTION_DENY = IntentKeys.DENY_ACTION
-        const val ACTION_TICK = IntentKeys.TICK_ACTION
-        const val EXTRA_APPROVAL = IntentKeys.APPROVAL
+        const val ACTION_GRANT = IntentKeys.ALLOW_ACTION
+        const val ACTION_REFUSE = IntentKeys.DENY_ACTION
+        const val ACTION_BEAT = IntentKeys.TICK_ACTION
+        const val EXTRA_PERMIT = IntentKeys.APPROVAL
         const val EXTRA_SERVER = IntentKeys.SERVER
         const val EXTRA_SESSION = IntentKeys.SESSION
         const val EXTRA_MENU = IntentKeys.MENU
@@ -133,8 +133,8 @@ class WidgetTap : Activity() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     plan.server?.let { o.putExtra(MainActivity.EXTRA_SERVER, it) }
                     if (plan.opensSession) {
-                        o.action = MainActivity.ACTION_OPEN_SESSION
-                        o.putExtra(MainActivity.EXTRA_SESSION, plan.session)
+                        o.action = MainActivity.ACTION_OPEN_CHAT
+                        o.putExtra(MainActivity.EXTRA_CHAT, plan.session)
                     } else {
                         o.action = null
                     }

@@ -49,14 +49,14 @@ class ClaudeStatusNoticeTest {
         ClaudeStatusBook.forget()
         ClaudeStatusBook.keyOf = { (it as? StatusHub)?.server ?: it.computer.name }
         ClaudeStatusClock.now = { clock }
-        SettingsLink.shown()
+        SettingsLink.served()
     }
 
     @After fun tearDown() {
-        for (s in listOf("z2", "gym")) CalloutStore.undo("claude-status:$s")
+        for (s in listOf("z2", "gym")) CalloutStore.restore("claude-status:$s")
         ClaudeStatusBook.forget()
         ClaudeStatusClock.now = { System.currentTimeMillis() }
-        SettingsLink.shown()
+        SettingsLink.served()
     }
 
     private val problems: ClaudeStatus get() = ClaudeStatus.wire(ScreenFixtures.json("rest-agent-status"))
@@ -78,7 +78,7 @@ class ClaudeStatusNoticeTest {
         rule.onNodeWithText(str(R.string.ccs_notice_line)).assertExists()
         rule.snap("claude_status_notice")
         rule.onNodeWithText(str(R.string.ccs_notice_open)).performClick()
-        assertEquals(SettingsLink.CLAUDE_CODE, SettingsLink.wanted())
+        assertEquals(SettingsLink.CLAUDE_CODE, SettingsLink.due())
         assertEquals("z2", SettingsLink.server)
     }
 
@@ -89,8 +89,8 @@ class ClaudeStatusNoticeTest {
         rule.setContent { Harness(spy) { shown = claudeStatusHubs(listOf(hub)) } }
         rule.waitForIdle()
         assertEquals(listOf(hub), shown)
-        CalloutStore.dismiss(claudeStatusCard(hub), problems.problemsKey)
-        CalloutStore.settle(claudeStatusCard(hub))
+        CalloutStore.hide(claudeStatusCard(hub), problems.problemsKey)
+        CalloutStore.finalise(claudeStatusCard(hub))
         rule.waitForIdle()
         assertEquals(emptyList<Station>(), shown)
         // The same problems read again: still away.

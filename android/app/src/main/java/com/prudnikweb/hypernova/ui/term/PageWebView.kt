@@ -39,11 +39,11 @@ fun configurePageWebView(
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
             if (url.host != assetHost) return null
-            val asset = assetFor(url.path) ?: return notFound()
+            val asset = assetFor(url.path) ?: return missingPage()
             return try {
                 WebResourceResponse(typeOf(asset), "utf-8", view.context.assets.open(asset))
             } catch (e: okio.IOException) {
-                notFound()
+                missingPage()
             }
         }
 
@@ -63,6 +63,6 @@ private fun typeOf(path: String): String = when (path.substringAfterLast('.', ""
     else -> "application/octet-stream"
 }
 
-private fun notFound() = WebResourceResponse(
+private fun missingPage() = WebResourceResponse(
     "text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArray(0).inputStream(),
 )

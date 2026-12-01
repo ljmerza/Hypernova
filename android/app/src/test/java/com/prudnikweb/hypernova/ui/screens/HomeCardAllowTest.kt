@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.ui.home.CardAsk
-import com.prudnikweb.hypernova.ui.home.SessionCard
+import com.prudnikweb.hypernova.ui.home.ChatCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -65,7 +65,7 @@ class HomeCardAllowTest {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Box(Modifier.padding(12.dp)) {
-                        SessionCard(
+                        ChatCard(
                             s, Samples.NOW, scramble = false, onClick = { opened += s.ref }, place = "z2", stateTag = false,
                             ask = CardAsk.of(a, s), onAnswer = { id, answer -> answered += id to answer; true },
                         )
@@ -123,7 +123,7 @@ class HomeCardAllowTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Column(Modifier.padding(12.dp)) {
                         for ((s, a) in listOf(short to Samples.bashAsk("ap-a", "s-a", SHORT), long to Samples.bashAsk("ap-b", "s-b", LONG))) {
-                            SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2", stateTag = false, ask = CardAsk.of(a, s))
+                            ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2", stateTag = false, ask = CardAsk.of(a, s))
                         }
                     }
                 }

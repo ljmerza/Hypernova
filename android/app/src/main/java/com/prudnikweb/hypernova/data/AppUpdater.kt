@@ -41,22 +41,22 @@ import java.io.OutputStream
 
 object AppUpgrader {
     /** Where the update stands. Compose state: screens read it and recompose; it changes on the main thread. Starts Quiet. */
-    val state: UpgradeState get() = updater.state
+    val step: UpgradeState get() = updater.state
 
-    /** The offer the update is for, or null. Compose state, like [state]. */
-    val target: AppOffer? get() = updater.target
+    /** The offer the update is for, or null. Compose state, like [step]. */
+    val offer: AppOffer? get() = updater.target
 
-    fun canInstall(c: Context): Boolean {
+    fun canSideload(c: Context): Boolean {
         bind(c)
         return updater.canInstall()
     }
 
-    fun start(c: Context, u: AppOffer) {
+    fun begin(c: Context, u: AppOffer) {
         bind(c)
         updater.start(u)
     }
 
-    fun allowInstalls(c: Context) {
+    fun allowSideload(c: Context) {
         bind(c)
         val data = Uri.parse("package:" + c.packageName)
         try {
@@ -72,17 +72,17 @@ object AppUpgrader {
         }
     }
 
-    fun resumed(c: Context) {
+    fun cameBack(c: Context) {
         bind(c)
         updater.resumed()
     }
 
-    fun dismiss(c: Context) {
+    fun setAside(c: Context) {
         bind(c)
         updater.dismiss()
     }
 
-    fun cleanUp(c: Context) {
+    fun sweep(c: Context) {
         bind(c)
         updater.cleanUp()
     }
@@ -93,7 +93,7 @@ class UpdateStatusReceiver : BroadcastReceiver() {
         bind(context)
         when (intent.action) {
             Intent.ACTION_MY_PACKAGE_REPLACED -> announceReplacement(AndroidMark, AndroidNotice, BuildConfig.VERSION_CODE)
-            ACTION -> {
+            SETUP_RESULT -> {
                 val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 val confirm = confirmationIn(intent)
@@ -102,7 +102,7 @@ class UpdateStatusReceiver : BroadcastReceiver() {
         }
     }
 
-    companion object { const val ACTION = "com.prudnikweb.hypernova.UPDATE_STATUS" }
+    companion object { const val SETUP_RESULT = "com.prudnikweb.hypernova.UPDATE_STATUS" }
 }
 
 // ---------------------------------------------------------------- everything below is private
@@ -206,7 +206,7 @@ private object AndroidInstaller : InstallerSessions {
     }
 
     private fun statusSender(): IntentSender {
-        val intent = Intent(app, UpdateStatusReceiver::class.java).setAction(UpdateStatusReceiver.ACTION)
+        val intent = Intent(app, UpdateStatusReceiver::class.java).setAction(UpdateStatusReceiver.SETUP_RESULT)
         val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         return PendingIntent.getBroadcast(app, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender
     }

@@ -41,18 +41,18 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.CheckRow
-import com.prudnikweb.hypernova.ui.components.DialogButton
+import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.ui.components.FactRow
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.Heading
 import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.NumberInput
 import com.prudnikweb.hypernova.ui.components.Panel
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.RadioRow
@@ -69,7 +69,7 @@ import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.FontChoice
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Prose
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -140,9 +140,9 @@ class KitGalleryTest {
             Harness(spy) {
                 KitScreen {
                     Column {
-                        PickRow({ taps++ }, chosen = true, radio = true, said = "Opus 5.5, runs it") { HText("Opus 5.5") }
-                        PickRow({ taps++ }, said = "Pair another", onClickLabel = "Pair") { HText("Pair another") }
-                        PickRow({ taps++ }, said = "z3", onClickLabel = "Start on z3", enabled = false) { HText("z3") }
+                        SelectRow({ taps++ }, chosen = true, radio = true, said = "Opus 5.5, runs it") { Prose("Opus 5.5") }
+                        SelectRow({ taps++ }, said = "Pair another", onClickLabel = "Pair") { Prose("Pair another") }
+                        SelectRow({ taps++ }, said = "z3", onClickLabel = "Start on z3", enabled = false) { Prose("z3") }
                     }
                 }
             }
@@ -180,7 +180,7 @@ class KitGalleryTest {
             Page.Dialog -> PopupDialog(
                 onDismiss = {}, title = "Turn on Bypass?", eyebrow = "Bypass",
                 line = "Every command runs without asking, until you turn it off. Words this long wrap onto further lines, never cut.",
-                secondary = DialogButton("Cancel", {}, PillKind.Ghost), primary = DialogButton("Turn on", {}, PillKind.Danger),
+                secondary = SheetButton("Cancel", {}, CapsuleKind.Faint), primary = SheetButton("Turn on", {}, CapsuleKind.Risky),
                 tint = kitLook().stop,
             )
             Page.Sheet -> PopupSheet("Swipe left", {}) {
@@ -207,7 +207,7 @@ class KitGalleryTest {
     @Composable
     private fun Caption(text: String) {
         val look = kitLook()
-        HText(text, style = look.body, color = look.dim, modifier = Modifier.padding(top = 6.dp))
+        Prose(text, style = look.body, color = look.dim, modifier = Modifier.padding(top = 6.dp))
     }
 
     @Composable
@@ -222,16 +222,16 @@ class KitGalleryTest {
             }
         }
         Caption("with a glyph, and words too long for one line")
-        Button("New session", {}, kind = ButtonKind.Main, glyph = Glyph.Plus)
+        Button("New session", {}, kind = ButtonKind.Main, glyph = Mark.Add)
         Button("Send the whole debug log to the server you pick, with every line it holds", {}, Modifier.fillMaxWidth())
         Caption("icon keys: default, pressed, lit, a point, disabled, small")
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconKey(Glyph.Search, "Search", {})
-            IconKey(Glyph.Search, "Search", {}, interactionSource = press())
-            IconKey(Glyph.Filter, "Filter", {}, lit = kitLook().live, dot = kitLook().live)
-            IconKey(Glyph.Plus, "New session", {}, tint = kitLook().live)
-            IconKey(Glyph.Usage, "Usage", {}, enabled = false)
-            IconKey(Glyph.Usage, "Usage", {}, small = true)
+            IconKey(Mark.Magnifier, "Search", {})
+            IconKey(Mark.Magnifier, "Search", {}, interactionSource = press())
+            IconKey(Mark.Filter, "Filter", {}, lit = kitLook().live, dot = kitLook().live)
+            IconKey(Mark.Add, "New session", {}, tint = kitLook().live)
+            IconKey(Mark.Usage, "Usage", {}, enabled = false)
+            IconKey(Mark.Usage, "Usage", {}, small = true)
         }
         Caption("Deny and Allow, and disabled")
         AnswerButtons("Deny", "Allow", {}, {})
@@ -267,9 +267,9 @@ class KitGalleryTest {
     private fun ColumnScope.Containers() {
         Heading("Containers", count = 3)
         Caption("card: default, pressed, one that needs a look")
-        Card(onClick = {}) { HText("A card is one thing, one tap") }
-        Card(onClick = {}, interactionSource = press()) { HText("Held down") }
-        Card(edge = kitLook().ask) { HText("Needs a look: its outline in amber") }
+        Card(onClick = {}) { Prose("A card is one thing, one tap") }
+        Card(onClick = {}, interactionSource = press()) { Prose("Held down") }
+        Card(edge = kitLook().ask) { Prose("Needs a look: its outline in amber") }
         Caption("panel, with facts and a button")
         Panel {
             FactRow("Address", "https://192.168.1.20:47323")
@@ -286,16 +286,16 @@ class KitGalleryTest {
         Banner(BannerKind.Warning, "z2 is offline", body = "Its sessions are as they were last seen, so a title or a state may have changed since.")
         Banner(BannerKind.Error, "Couldn't send the log", body = "The server didn't answer.", action = "Try again", onAction = {})
         Caption("an empty list")
-        EmptyState("Nothing ended yet", body = "Sessions that end show here, newest first.", glyph = Glyph.Clock, action = "New session", onAction = {})
+        EmptyState("Nothing ended yet", body = "Sessions that end show here, newest first.", glyph = Mark.Watch, action = "New session", onAction = {})
         Caption("pick rows, content of their own: chosen, not, disabled, long words")
-        PickRow({}, chosen = true, radio = true, said = "Opus 5.5", min = 56.dp) {
-            HText("Opus 5.5", Modifier.weight(1f))
+        SelectRow({}, chosen = true, radio = true, said = "Opus 5.5", min = 56.dp) {
+            Prose("Opus 5.5", Modifier.weight(1f))
             Tag("RUNS", tone = kitLook().ink)
         }
-        PickRow({}, radio = true, said = "Sonnet 5", min = 56.dp) { HText("Sonnet 5", Modifier.weight(1f)) }
-        PickRow({}, enabled = false, min = 56.dp) { HText("z3, not linked", Modifier.weight(1f)) }
-        PickRow({}, said = "Folder") {
-            HText("a-folder-whose-name-is-far-too-long-for-one-line-at-the-small-text-size", Modifier.weight(1f))
+        SelectRow({}, radio = true, said = "Sonnet 5", min = 56.dp) { Prose("Sonnet 5", Modifier.weight(1f)) }
+        SelectRow({}, enabled = false, min = 56.dp) { Prose("z3, not linked", Modifier.weight(1f)) }
+        SelectRow({}, said = "Folder") {
+            Prose("a-folder-whose-name-is-far-too-long-for-one-line-at-the-small-text-size", Modifier.weight(1f))
         }
     }
 
@@ -305,7 +305,7 @@ class KitGalleryTest {
         Caption("list rows: default, pressed, a glyph and a value, disabled, long words")
         ListRow("Notifications", detail = "Which ones you get", onClick = {})
         ListRow("Notifications", detail = "Which ones you get", onClick = {}, interactionSource = press())
-        ListRow("Server", glyph = Glyph.Laptop, value = "z2", onClick = {})
+        ListRow("Server", glyph = Mark.Notebook, value = "z2", onClick = {})
         ListRow("Logs", detail = "Not on this phone", onClick = {}, enabled = false)
         ListRow(
             "Draw terminals with Ghostty, the trial of its terminal core", detail = "The next terminal you open uses it, and the one open now stays as it is.",

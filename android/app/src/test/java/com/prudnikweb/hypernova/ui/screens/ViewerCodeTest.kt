@@ -25,9 +25,9 @@ import com.prudnikweb.hypernova.data.ViewerTextStore
 import com.prudnikweb.hypernova.data.files.FilesWords
 import com.prudnikweb.hypernova.data.files.OpenedFile
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.files.FileViewer
+import com.prudnikweb.hypernova.ui.files.DocumentViewer
 import com.prudnikweb.hypernova.ui.files.SourceListTag
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.viewer.READING_SIDEWAYS_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,7 +93,7 @@ class ViewerCodeTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    key(opening()) { FileViewer(hub, path, onBack = {}) }
+                    key(opening()) { DocumentViewer(hub, path, onBack = {}) }
                 }
             }
         }
@@ -117,13 +117,13 @@ class ViewerCodeTest {
         open(answering(PY, "text/x-python"), PY_PATH)
         waitForText(DEF)
         val def = shown(DEF)
-        assertEquals("def: a keyword", HN.accentBright, colourAt(def, 0))
-        assertEquals("None: a keyword", HN.accentBright, colourAt(def, DEF.indexOf("None")))
-        assertEquals("3: a number", HN.amber.copy(alpha = 0.7f), colourAt(def, DEF.indexOf("3")))
+        assertEquals("def: a keyword", Hue.highlightBright, colourAt(def, 0))
+        assertEquals("None: a keyword", Hue.highlightBright, colourAt(def, DEF.indexOf("None")))
+        assertEquals("3: a number", Hue.caution.copy(alpha = 0.7f), colourAt(def, DEF.indexOf("3")))
         assertEquals("a name has no colour of its own", null, colourAt(def, DEF.indexOf("greet")))
         val comment = shown("    # Say hello a few times, then stop.")
-        assertEquals(HN.inkDim, colourAt(comment, 4))
-        assertEquals(HN.amber, colourAt(shown(LONG), LONG.indexOf("f\"Hello") + 1))
+        assertEquals(Hue.textDim, colourAt(comment, 4))
+        assertEquals(Hue.caution, colourAt(shown(LONG), LONG.indexOf("f\"Hello") + 1))
         // Wrapped: the long line takes more than one line's height.
         rule.onNodeWithText(FilesWords.wrapOn).assertExists()
         assertTrue(boundsOf(LONG).height > boundsOf(DEF).height * 1.5f)

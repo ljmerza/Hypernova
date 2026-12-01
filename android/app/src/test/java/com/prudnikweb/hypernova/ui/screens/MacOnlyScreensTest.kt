@@ -21,7 +21,7 @@ import com.prudnikweb.hypernova.ui.settings.AutoUpdateRow
 import com.prudnikweb.hypernova.ui.settings.ServerDebugRow
 import com.prudnikweb.hypernova.ui.settings.serverDebugLine
 import com.prudnikweb.hypernova.ui.settings.autoUpdateLine
-import com.prudnikweb.hypernova.ui.term.TerminalScreen
+import com.prudnikweb.hypernova.ui.term.TtyScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -59,7 +59,7 @@ class MacOnlyScreensTest {
 
     private fun terminal(platform: String, unavailable: Map<String, String>): ServerHub {
         val hub = ServerHub(DemoStation(mac = Samples.mac().copy(os = platform, missingFeatures = unavailable)))
-        rule.setContent { Harness(spy) { TerminalScreen(hub, Samples.DEPLOY, onBack = {}) } }
+        rule.setContent { Harness(spy) { TtyScreen(hub, Samples.DEPLOY, onBack = {}) } }
         rule.waitForIdle()
         return hub
     }

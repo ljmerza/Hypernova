@@ -45,11 +45,11 @@ import com.prudnikweb.hypernova.ui.chat.scrolled
 import com.prudnikweb.hypernova.ui.chat.ChatTimeLabel
 import com.prudnikweb.hypernova.ui.chat.QUIET_AFTER_MS
 import com.prudnikweb.hypernova.ui.chat.QUIET_SHOW_MS
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.chat.TIME_HOLD_MS
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.MotionPrefs
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.MotionChoices
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -111,11 +111,11 @@ class ChatTimeLabelTest {
         approvals = emptyMap(),
     ).also { it.timesMap = mapOf(ID to ChatTimes.of(events)) }
 
-    private fun chat(hub: DemoStation, motion: MotionPrefs? = null) {
+    private fun chat(hub: DemoStation, motion: MotionChoices? = null) {
         rule.setContent {
             Harness(spy) {
-                if (motion == null) SessionScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null })
-                else CompositionLocalProvider(LocalMotion provides motion) { SessionScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null }) }
+                if (motion == null) ChatScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null })
+                else CompositionLocalProvider(LocalMovement provides motion) { ChatScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null }) }
             }
         }
         rule.waitForIdle()
@@ -231,7 +231,7 @@ class ChatTimeLabelTest {
     }
 
     @Test fun underReduceMotionItGoesAtOnceAndElseItFades() {
-        val fading = MotionPrefs(reduced = false)
+        val fading = MotionChoices(subdued = false)
         chat(hub(messages(30, long)), fading)
         settleOpening()
         dragAndHold()
@@ -332,7 +332,7 @@ class ChatTimeLabelTest {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
                         items((0 until 200).toList(), key = { "m$it" }) { i ->
                             SideEffect { rows[i] = (rows[i] ?: 0) + 1 }
-                            HText("Row $i", Modifier.height(90.dp))
+                            Prose("Row $i", Modifier.height(90.dp))
                         }
                     }
                     ChatTimeLabel(hub, ID, 0, list, following = { false }, top = { 0 }, modifier = Modifier.align(Alignment.TopCenter))
@@ -413,7 +413,7 @@ class ChatTimeLabelTest {
         val h = object : com.prudnikweb.hypernova.data.Station by base {
             override fun fetchingPosts(id: String) = loading
         }
-        rule.setContent { Harness(spy) { SessionScreen(h, ID, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(h, ID, onBack = {}, usageOf = { _, _ -> null }) } }
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertDoesNotExist()
         loading = false
@@ -463,7 +463,7 @@ class ChatTimeLabelTest {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides saved) {
                     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     if (shown) holder.SaveableStateProvider("chat") {
-                        SessionScreen(h, ID, onBack = {}, opening = opening, usageOf = { _, _ -> null })
+                        ChatScreen(h, ID, onBack = {}, opening = opening, usageOf = { _, _ -> null })
                     }
                 }
             }

@@ -34,9 +34,9 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.CardSwipes
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
-import com.prudnikweb.hypernova.ui.home.SessionCard
+import com.prudnikweb.hypernova.ui.home.ChatCard
 import com.prudnikweb.hypernova.ui.home.SwipeChoice
 import com.prudnikweb.hypernova.ui.home.HomeFoldPref
 import com.prudnikweb.hypernova.ui.home.HomeGroup
@@ -67,7 +67,7 @@ class HomeScreenTest {
     private fun home(hub: DemoStation, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
         rule.setContent {
             Harness(spy) {
-                HomeScreen(
+                StartScreen(
                     hub, 
                     project = null, onClearProject = {},
                     onOpen = { spy.opened += "session:$it" },
@@ -90,7 +90,7 @@ class HomeScreenTest {
                 val tab = com.prudnikweb.hypernova.ui.home.rememberHomeTab()
                 val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 holder.SaveableStateProvider(server.value) {
-                    HomeScreen(
+                    StartScreen(
                         DemoStation(sessions = Samples.sessions()), 
                         project = null, onClearProject = {},
                         onOpen = {}, onNewSession = {},
@@ -275,7 +275,7 @@ class HomeScreenTest {
     /** The first line is the tag, the title and `@server`, the age: no state words and no project drawn, all of it heard. */
     @Test fun theFirstLineIsTheTagTheTitleAndItsServer() {
         val s = Samples.session("s-one", "Tidy the parser", ChatState.Busy, 3, project = "pkgx")
-        rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
+        rule.setContent { Harness(spy) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
         rule.waitForIdle()
         // The line is one thing to TalkBack: its text the title, its words the state, the title, the project on its server, the age.
         val line = rule.onNode(hasText("Tidy the parser") and hasContentDescription(str(R.string.console_where_said, "pkgx", "z2"), substring = true), useUnmergedTree = true)
@@ -316,8 +316,8 @@ class HomeScreenTest {
                 val s = shown.value
                 val unread = s.ref == Samples.MID
                 androidx.compose.foundation.layout.Column {
-                    SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "z2", unread = unread)
-                    SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "z2", unread = unread, stateTag = false)
+                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "z2", unread = unread)
+                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "z2", unread = unread, stateTag = false)
                 }
             }
         }
@@ -338,7 +338,7 @@ class HomeScreenTest {
     /** `Opus 5.5 / high`, then the mode's words alone against the end, heard as "Model: … Effort: … Permission mode: …". */
     @Test fun theModelAndEffortReadAsAPairAndTheModeIsAtTheEnd() {
         val s = Samples.session("s-one", "Tidy the parser", ChatState.Resting, 3).copy(effort = "high")
-        rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
+        rule.setContent { Harness(spy) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}) } }
         rule.waitForIdle()
         // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
         // One piece, `Opus 5.5 / high`, no gap before the slash (owner, 2026-11-11).
@@ -359,7 +359,7 @@ class HomeScreenTest {
         val word = context.getString(R.string.model_default)
         val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         val hub = DemoStation(sessions = listOf(s))
-        hub.models = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
+        hub.offeredLlms = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
         home(hub)
         rule.waitUntil(3_000) { rule.onAllNodesWithText("Sonnet 5.5", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
@@ -381,7 +381,7 @@ class HomeScreenTest {
     @Test fun aLongCommandOnACardIsTwoLinesAtMost() {
         val command = (1..13).joinToString(" && ") { "echo step $it of a long script that keeps going" }
         val s = Samples.session("s-long", "A long script", ChatState.Busy, 0, activity = "Bash: $command")
-        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
+        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
         rule.waitForIdle()
         val line = rule.onNode(hasText("Bash: echo step 1", substring = true), useUnmergedTree = true)
         val lines = line.fetchSemanticsNode().let { n ->
@@ -432,8 +432,8 @@ class HomeScreenTest {
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {
-                    SessionCard(s, Samples.NOW, scramble = false, onClick = {}, completed = true, unread = true)
-                    SessionCard(s.copy(ref = "read", name = "Read one"), Samples.NOW, scramble = false, onClick = {}, completed = true, unread = false)
+                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, completed = true, unread = true)
+                    ChatCard(s.copy(ref = "read", name = "Read one"), Samples.NOW, scramble = false, onClick = {}, completed = true, unread = false)
                 }
             }
         }

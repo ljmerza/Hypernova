@@ -16,7 +16,7 @@ class AllowanceCardsTest {
     @Test fun claudeAloneIsClaudesOnly() {
         for (c in listOf(null, codex(enabled = false), codex(available = false, enabled = false))) {
             for (cl in listOf(null, claude)) {
-                val u = AllowanceCards.of(cl, c)
+                val u = AllowanceCards.choose(cl, c)
                 assertTrue(u.claude)
                 assertFalse(u.codex)
             }
@@ -24,22 +24,22 @@ class AllowanceCardsTest {
     }
 
     @Test fun bothInUseAreBoth() {
-        val u = AllowanceCards.of(claude, codex())
+        val u = AllowanceCards.choose(claude, codex())
         assertTrue(u.claude && u.codex)
         // An older Mac (no claude field) with Codex on is the same.
-        assertEquals(u, AllowanceCards.of(null, codex()))
+        assertEquals(u, AllowanceCards.choose(null, codex()))
     }
 
     @Test fun codexAloneIsCodexsAndClaudesGoes() {
         for (c in listOf(codex(), codex(enabled = false))) {
-            val u = AllowanceCards.of(noClaude, c)
+            val u = AllowanceCards.choose(noClaude, c)
             assertFalse(u.claude)
             assertTrue(u.codex)
         }
     }
 
     @Test fun neitherAgentKeepsClaudes() {
-        val u = AllowanceCards.of(noClaude, null)
+        val u = AllowanceCards.choose(noClaude, null)
         assertTrue(u.claude)
         assertFalse(u.codex)
     }

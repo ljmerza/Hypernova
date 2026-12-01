@@ -6,7 +6,7 @@ import androidx.compose.ui.res.stringResource
 
 /** A permission mode in plain words; a mode it doesn't know comes back as it is. */
 @Composable
-fun modeLabel(mode: String): String = when (mode) {
+fun modeWording(mode: String): String = when (mode) {
     "default" -> stringResource(R.string.mode_label_default)
     "acceptEdits" -> stringResource(R.string.mode_label_accept)
     "plan" -> stringResource(R.string.mode_label_plan)
@@ -20,7 +20,7 @@ fun modeLabel(mode: String): String = when (mode) {
 
 /** How long ago [t] was at [now], in short words (`now`, `5m`, `2h`, `3d`). */
 @Composable
-fun ago(t: Long, now: Long): String {
+fun sinceText(t: Long, now: Long): String {
     val s = maxOf(0L, (now - t) / 1000)
     return when {
         s < 45 -> stringResource(R.string.ago_now)

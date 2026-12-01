@@ -20,9 +20,9 @@ import java.util.TimeZone
 
 class NeedsModelViewsTest : NeedsModelBaseTest() {
     private val model = WidgetState(
-        paired = true, live = false, known = true, updatedAt = 1000,
+        paired = true, live = false, known = true, drawnAt = 1000,
         groups = listOf(
-            WidgetState.Group("a", "alpha", listOf(row(server = "a", sessionId = "s1", deny = true, allow = true, answering = Replying.Denying))),
+            WidgetState.Group("a", "alpha", listOf(row(server = "a", sessionId = "s1", deny = true, allow = true, answering = Replying.Refusing))),
             WidgetState.Group("b", "", listOf(row(server = "b", sessionId = "s1", kind = Kind.Waiting, askId = null), row(server = "b", sessionId = "s2")), kept = true),
         ),
     )
@@ -46,7 +46,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         assertEquals(Say.Res(R.string.console_tag_wait), dimmed.look.tag)
         // Ids are distinct and stable across pictures.
         assertEquals(5, items.map { it.id }.toSet().size)
-        assertEquals(items.map { it.id }, model.copy(updatedAt = 5).items(ids).map { it.id })
+        assertEquals(items.map { it.id }, model.copy(drawnAt = 5).items(ids).map { it.id })
         assertEquals(items[4].id, model.copy(groups = model.groups.drop(1)).items(ids)[2].id)
     }
 
@@ -54,18 +54,18 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         val h = model.header(now = 2000, zone = TimeZone.getTimeZone("UTC"))
         assertEquals("3", h.count)
         assertTrue(h.note is Say.Res)
-        assertEquals(R.string.widget_nothing, (WidgetState.unpaired().copy(paired = true, known = true, live = true).empty().first as Say.Res).id)
+        assertEquals(R.string.widget_nothing, (WidgetState.unenrolled().copy(paired = true, known = true, live = true).empty().first as Say.Res).id)
         assertNull(model.copy(live = true).header(2000, TimeZone.getTimeZone("UTC")).note)
     }
 
     @Test fun theExpiriesAndTheAnswersOnTheirWay() {
         assertEquals(listOf(0L, 0L, 0L), model.expiries())
-        assertEquals(mapOf("x" to Replying.Failed), mapOf("x" to AnswerNote.Failed).asAnswering())
+        assertEquals(mapOf("x" to Replying.Broke), mapOf("x" to AnswerNote.Broke).asAnswering())
     }
 
     // ---- Change 3: a tool's or terminal's row always offers Allow ----
 
-    private fun rowOf(s: WidgetState.Source): WidgetState.Line = WidgetState.of(listOf(s), live = true).groups.single().rows.single()
+    private fun rowOf(s: WidgetState.Source): WidgetState.Line = WidgetState.build(listOf(s), live = true).groups.single().rows.single()
 
     private fun lookOf(r: WidgetState.Line, dimmed: Boolean = false) = r.look(dimmed)
 
@@ -73,7 +73,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         val long = "rsync -av ./dist/ deploy@host:/srv/app/ && " + "touch stamp; ".repeat(40)
         val r = rowOf(source(sessions = listOf(session("s1", name = "Ship")), approvals = listOf(approval("ap-long", "s1", input = mapOf("command" to long)))))
         assertFalse(r.whole)
-        assertEquals(WidgetState.DETAIL_MAX, r.detail.length)
+        assertEquals(WidgetState.DETAIL_CAP, r.detail.length)
         assertTrue(long.startsWith(r.detail))
         assertTrue(r.deny)
         assertTrue(r.allow)
@@ -138,7 +138,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         assertTrue(l.allow)
         assertFalse(l.open)
         val keptModel = WidgetState(paired = true, live = false, known = true, groups = listOf(WidgetState.Group("srv", "studio", listOf(r))))
-        val g = WidgetState.of(listOf(source(synced = false)), live = false, kept = keptModel).groups.single()
+        val g = WidgetState.build(listOf(source(synced = false)), live = false, kept = keptModel).groups.single()
         val kept = g.rows.single()
         assertTrue(kept.whole)
         assertFalse(kept.allow)
@@ -150,7 +150,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
     }
 
     @Test fun questionsPlansWaitingAndOfflineRowsStillHaveNoAllow() {
-        val rows = WidgetState.of(
+        val rows = WidgetState.build(
             listOf(
                 source(
                     sessions = listOf(session("s3", state = ChatState.YourTurn)),

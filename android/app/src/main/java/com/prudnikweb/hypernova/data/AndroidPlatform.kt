@@ -362,9 +362,9 @@ object AndroidDeviceKeys : DeviceKeys {
 }
 
 class AndroidBackgroundLink(private val context: Context) : BackgroundLink {
-    override val running: Boolean get() = ConnectionService.running
-    override fun start() = ConnectionService.start(context)
-    override fun stop() = ConnectionService.stop(context)
+    override val running: Boolean get() = ConnectionService.alive
+    override fun start() = ConnectionService.switchOn(context)
+    override fun stop() = ConnectionService.switchOff(context)
 }
 
 // ---- The platform ----
@@ -388,10 +388,10 @@ class AndroidPlatform(context: Context) : Platform {
     override fun notes(server: String?): NoteNotifier = NoteNotifications(app, server)
     override fun notifier(): Alerter = AndroidNotifier(app)
     override fun thumbOf(path: String): Any? = Previews.get(path)
-    override fun started() = WidgetPush.start(app as Application)
+    override fun started() = WidgetPush.begin(app as Application)
 }
 
-fun openLink(context: Context, url: String) {
+fun browseTo(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: Exception) {

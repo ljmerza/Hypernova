@@ -25,9 +25,9 @@ import java.util.TimeZone
 /** The widget's views: each part as the rules say, translated into `RemoteViews` calls. */
 internal object WidgetDrawing {
     /** The whole widget [id] showing [m]. */
-    fun build(ctx: Context, id: Int, m: WidgetState): RemoteViews {
+    fun assemble(ctx: Context, id: Int, m: WidgetState): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_sessions)
-        val open = Presses.openApp(ctx)
+        val open = Presses.launchApp(ctx)
         v.setOnClickPendingIntent(android.R.id.background, open)
         v.setOnClickPendingIntent(R.id.w_header, open)
 
@@ -124,8 +124,8 @@ internal object WidgetDrawing {
         val open = Presses.open(r.server, r.sessionId)
         v.setOnClickFillInIntent(R.id.n_root, open)
         v.setOnClickFillInIntent(R.id.n_open, open)
-        v.setOnClickFillInIntent(R.id.n_deny, Presses.answer(r, false))
-        v.setOnClickFillInIntent(R.id.n_allow, Presses.answer(r, true))
+        v.setOnClickFillInIntent(R.id.n_deny, Presses.decide(r, false))
+        v.setOnClickFillInIntent(R.id.n_allow, Presses.decide(r, true))
         return v
     }
 
@@ -176,7 +176,7 @@ internal object Presses {
     fun open(server: String, session: String?): Intent = fill(TapRoute.openFill(server, session))
 
     /** A fill-in: Deny or Allow on [r]. */
-    fun answer(r: WidgetState.Line, allow: Boolean): Intent = fill(r.answerFill(allow))
+    fun decide(r: WidgetState.Line, allow: Boolean): Intent = fill(r.answerFill(allow))
 
     /** The list's rows for widget [id] (WidgetListService), with its own data so each widget gets its own. */
     fun list(ctx: Context, id: Int): Intent = Intent(ctx, WidgetListService::class.java)
@@ -184,7 +184,7 @@ internal object Presses {
         .setData(Uri.parse(TapRoute.listData(id)))
 
     /** The whole widget and its header: open the app's main activity. */
-    internal fun openApp(ctx: Context): PendingIntent {
+    internal fun launchApp(ctx: Context): PendingIntent {
         val i = Intent().setClassName(ctx.packageName, IntentKeys.MAIN_ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(ctx, IntentKeys.OPEN_REQUEST, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

@@ -24,12 +24,12 @@ object Faults {
     internal var loaded: List<Fault>? = null
 
     /** Every case in the file, read on first use and kept; empty when the file can't be read or parsed. */
-    fun all(context: Context): List<Fault> = loaded ?: readFile(context).also { loaded = it }
+    fun every(context: Context): List<Fault> = loaded ?: readFile(context).also { loaded = it }
 
     /** The case with [id], or null when there's none (or no id). */
-    fun byId(context: Context, id: String?): Fault? {
+    fun lookup(context: Context, id: String?): Fault? {
         if (id == null) return null
-        return all(context).firstOrNull { it.ref == id }
+        return every(context).firstOrNull { it.ref == id }
     }
 
     /**
@@ -37,7 +37,7 @@ object Faults {
      * there's nothing to tell. Remembers what it returns.
      */
     fun next(context: Context, random: Random = Random): Fault? {
-        val picked = IncidentList.pick(all(context), lastTold, random) ?: return null
+        val picked = IncidentList.pick(every(context), lastTold, random) ?: return null
         lastTold = picked.ref
         return picked
     }

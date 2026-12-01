@@ -26,7 +26,7 @@ import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.TtyLine
 import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.LoginExpiryClock
 import com.prudnikweb.hypernova.ui.home.loginExpiryCard
 import com.prudnikweb.hypernova.ui.home.phoneDate
@@ -34,7 +34,7 @@ import com.prudnikweb.hypernova.ui.home.phoneDay
 import com.prudnikweb.hypernova.ui.session.CommandPicks
 import com.prudnikweb.hypernova.ui.session.CommandPicksStore
 import com.prudnikweb.hypernova.ui.session.CommandsTab
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,7 +73,7 @@ class LoginExpiryScreensTest {
         resetPrefs()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         LoginExpiryClock.now = { NOW }
-        CalloutStore.undo(loginExpiryCard(DemoStation()))
+        CalloutStore.restore(loginExpiryCard(DemoStation()))
     }
 
     @After fun tearDown() {
@@ -100,7 +100,7 @@ class LoginExpiryScreensTest {
     }
 
     private fun home(hub: Station, everywhere: Everywhere? = null) =
-        small { HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}, everywhere = everywhere) }
+        small { StartScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}, everywhere = everywhere) }
 
     private fun title(server: String, at: Long) = str(R.string.login_expiry_title_on, server, phoneDate(context, at))
     private fun hoursTitle(server: String, n: Int) = context.resources.getQuantityString(R.plurals.login_expiry_title_hours, n, n, server)
@@ -167,8 +167,8 @@ class LoginExpiryScreensTest {
     @Test fun swipedAwayItStaysAwayUntilTheNextDay() {
         val hub = ending(NOW + 6 * DAY)
         val state = com.prudnikweb.hypernova.data.LoginExpiry.attention(NOW + 6 * DAY, com.prudnikweb.hypernova.data.LoginExpiry.Tone.Calm, phoneDay(NOW))
-        CalloutStore.dismiss(loginExpiryCard(hub), state)
-        CalloutStore.settle(loginExpiryCard(hub))
+        CalloutStore.hide(loginExpiryCard(hub), state)
+        CalloutStore.finalise(loginExpiryCard(hub))
         home(hub)
         rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertDoesNotExist()
         // Later the same day it stays away (the screen reads the account and the clock again).
@@ -181,7 +181,7 @@ class LoginExpiryScreensTest {
         hub.acc = hub.acc.copy(tier = "max")
         rule.waitForIdle()
         rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertIsDisplayed()
-        CalloutStore.undo(loginExpiryCard(hub))
+        CalloutStore.restore(loginExpiryCard(hub))
     }
 
     @Test fun signInAgainOpensTheSignInForThatServer() {
@@ -218,7 +218,7 @@ class LoginExpiryScreensTest {
 
     private fun chat(s: Chat): DemoStation {
         val hub = DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
-        small { SessionScreen(hub, id, onBack = {}) }
+        small { ChatScreen(hub, id, onBack = {}) }
         return hub
     }
 

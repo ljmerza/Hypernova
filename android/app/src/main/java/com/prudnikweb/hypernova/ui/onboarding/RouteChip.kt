@@ -20,10 +20,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
@@ -49,13 +49,13 @@ private const val NET_ARC_START = -90f - NET_ARC_SWEEP / 2f
  * [via] is [Computer.OVER_LOCAL], at a remote address otherwise. A screen reader hears it as one element saying the route.
  */
 @Composable
-fun RouteChip(via: String, modifier: Modifier = Modifier) {
+fun LaneChip(via: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     val local = via == Computer.OVER_LOCAL
     val word = stringResource(if (local) R.string.route_chip_local else R.string.route_chip_remote)
     val said = stringResource(if (local) R.string.route_said_local else R.string.route_said_remote)
-    val ink = if (local) HN.accent else look.dim
-    val outline = if (local) HN.accent else look.line
+    val ink = if (local) Hue.highlight else look.dim
+    val outline = if (local) Hue.highlight else look.line
 
     Row(
         modifier
@@ -65,25 +65,25 @@ fun RouteChip(via: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (local) HomeNetIcon(ink) else Icon(Glyph.Globe, size = netGlyphSide, color = ink)
-        HText(word.uppercase(), style = look.tag, color = ink)
+        if (local) HomeNetIcon(ink) else Emblem(Mark.World, size = netGlyphSide, color = ink)
+        Prose(word.uppercase(), style = look.tag, color = ink)
     }
 }
 
 /**
- * Settings' line for a computer's route: its name [key] in quiet small words at the start, the [RouteChip] for [via]
+ * Settings' line for a computer's route: its name [key] in quiet small words at the start, the [LaneChip] for [via]
  * at the end, across the full width and at least 48dp tall. A long key wraps and leaves the chip its room.
  */
 @Composable
-fun RouteRow(key: String, via: String, modifier: Modifier = Modifier) {
+fun LaneRow(key: String, via: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Weighted, so it's measured after the chip: it takes only what the chip leaves, and wraps in it.
-        HText(key, Modifier.weight(1f).padding(end = 12.dp), style = look.body, color = look.dim)
-        RouteChip(via)
+        Prose(key, Modifier.weight(1f).padding(end = 12.dp), style = look.body, color = look.dim)
+        LaneChip(via)
     }
 }
 

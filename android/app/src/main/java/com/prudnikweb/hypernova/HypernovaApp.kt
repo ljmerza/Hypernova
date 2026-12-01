@@ -25,6 +25,6 @@ class HypernovaApp : Application() {
         Kernel.applicationStarted()
         HostWords.recall(this.storage)
         AndroidCore.init(this)
-        HomeShortcuts.start(this)
+        HomeShortcuts.watch(this)
     }
 }

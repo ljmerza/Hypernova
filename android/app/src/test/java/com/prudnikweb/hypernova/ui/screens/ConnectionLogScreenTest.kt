@@ -11,7 +11,7 @@ import com.prudnikweb.hypernova.data.DialKind
 import com.prudnikweb.hypernova.data.DialLog
 import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.LaneKind
-import com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen
+import com.prudnikweb.hypernova.ui.settings.DialLogScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,7 +45,7 @@ class ConnectionLogScreenTest {
     }
 
     private fun screen() {
-        rule.setContent { Harness(spy) { ConnectionLogScreen(onBack = { backs++ }) } }
+        rule.setContent { Harness(spy) { DialLogScreen(onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 

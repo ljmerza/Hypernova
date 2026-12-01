@@ -15,7 +15,7 @@ import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.TtyLine
 import com.prudnikweb.hypernova.data.Dialog
 import com.prudnikweb.hypernova.ui.session.CommandsTab
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.session.isSignInCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +53,7 @@ class SignInRoutesTest {
 
     private fun chat(s: Chat): DemoStation {
         val hub = DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = emptyMap())
-        rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, id, onBack = {}) } }
         rule.waitForIdle()
         return hub
     }

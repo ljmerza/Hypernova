@@ -30,25 +30,25 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.ui.viewinterop.AndroidView
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Station
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.prudnikweb.hypernova.data.reply.LinkRules
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.term.TermKey
 import com.prudnikweb.hypernova.data.TtyPass
 import com.prudnikweb.hypernova.data.term.TermWords
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.prudnikweb.hypernova.data.term.linkToOpen
@@ -196,7 +196,7 @@ private fun makeWebView(
     }
     view.onKey = { key -> view.evaluateJavascript(PageScripts.key(key), null) }
     val debuggable = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    configurePageWebView(view, bridge, "HN", pageUrl, TERM_HOST, ::termAsset, HN.bg.toArgb(), debuggable)
+    configurePageWebView(view, bridge, "HN", pageUrl, TERM_HOST, ::termAsset, Hue.ground.toArgb(), debuggable)
     holder.web = view
     return view
 }
@@ -216,10 +216,10 @@ private fun firstVisit(context: Context): Boolean {
 
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
-fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
+fun TtyScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val scope = rememberCoroutineScope()
     val latestView = rememberUpdatedState(view)
     val latestUri = rememberUpdatedState(LocalUriHandler.current)
@@ -229,16 +229,16 @@ fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
 
     val look = remember {
         TermLook(
-            background = HN.bg,
-            keyFill = HN.ink.copy(alpha = 0.14f),
-            keyFillAccent = HN.accent.copy(alpha = 0.18f),
-            ink = HN.ink,
-            inkMuted = HN.inkDim,
-            inkDisabled = HN.inkGhost,
-            accent = HN.accent,
-            scrim = HN.bg.copy(alpha = 0.72f),
-            body = Type.body,
-            keyLabel = Type.monoSmall,
+            background = Hue.ground,
+            keyFill = Hue.text.copy(alpha = 0.14f),
+            keyFillAccent = Hue.highlight.copy(alpha = 0.18f),
+            ink = Hue.text,
+            inkMuted = Hue.textDim,
+            inkDisabled = Hue.textFaint,
+            accent = Hue.highlight,
+            scrim = Hue.ground.copy(alpha = 0.72f),
+            body = Lettering.main,
+            keyLabel = Lettering.codeSmall,
             side = Spacing.side,
         )
     }
@@ -302,7 +302,7 @@ fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
     }
 
     val info = state.info
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "terminal:$sessionId",
         title = session?.name ?: context.getString(R.string.terminal),
         subtitle = terminalSubtitle(
@@ -311,7 +311,7 @@ fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
         onBack = onBack,
         actions = {
             if (term != null && hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                GlyphButton(Glyph.Laptop, context.getString(R.string.open_on_mac), onClick = {
+                MarkButton(Mark.Notebook, context.getString(R.string.open_on_mac), onClick = {
                     scope.launch {
                         hub.openOnComputer(sessionId).fold(
                             onSuccess = { (app, already) ->
@@ -327,7 +327,7 @@ fun TerminalScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(HN.bg)
+                .background(Hue.ground)
                 .padding(top = top + 10.dp)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
         ) {

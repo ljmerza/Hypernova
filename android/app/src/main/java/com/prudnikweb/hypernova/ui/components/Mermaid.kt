@@ -76,12 +76,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.prudnikweb.hypernova.ui.chat.CodeBlock
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkButton
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import org.json.JSONObject
 
 // Mermaid diagrams in the chat. The file reads top to bottom as:
@@ -289,7 +289,7 @@ private object MmdWebParts {
         val app = context.applicationContext
         val page = viewerPage(svg)
         val view = WebView(context)
-        view.setBackgroundColor(HN.bg.toArgb())
+        view.setBackgroundColor(Hue.ground.toArgb())
         view.settings.run {
             javaScriptEnabled = false
             allowFileAccess = false
@@ -498,7 +498,7 @@ private object MmdStage {
 private val SWITCH_SIZE = 48.dp
 private val BOX_PADDING = 12.dp
 private val FADE_HEIGHT = 56.dp
-private val BOX_GROUND = HN.bg950.copy(alpha = 0.85f)
+private val BOX_GROUND = Hue.ground950.copy(alpha = 0.85f)
 private const val PICTURE_TAG = "mermaid-picture"
 
 /** A closed ```mermaid block in the chat. */
@@ -537,7 +537,7 @@ private const val PICTURE_TAG = "mermaid-picture"
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, HN.line, RectangleShape)
+            .border(1.dp, Hue.rule, RectangleShape)
             .background(BOX_GROUND, RectangleShape)
             .mmdQuickTap { latestOpen() }
             .semantics {
@@ -564,11 +564,11 @@ private const val PICTURE_TAG = "mermaid-picture"
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FADE_HEIGHT)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, BOX_GROUND))),
             )
-            HText(
+            Prose(
                 stringResource(R.string.mermaid_tap_expand).uppercase(),
                 Modifier.align(Alignment.BottomCenter),
-                style = Type.label,
-                color = HN.inkDim,
+                style = Lettering.caption,
+                color = Hue.textDim,
                 maxLines = 1,
             )
         }
@@ -608,8 +608,8 @@ private fun Modifier.mmdQuickTap(onTap: () -> Unit): Modifier = pointerInput(Uni
             .semantics { contentDescription = word },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.glassChoice(on).padding(horizontal = 6.dp, vertical = 2.dp)) {
-            HText("</>", style = Type.monoSmall, color = if (on) HN.accent else HN.inkMuted, maxLines = 1)
+        Box(Modifier.frostChoice(on).padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Prose("</>", style = Lettering.codeSmall, color = if (on) Hue.highlight else Hue.textMuted, maxLines = 1)
         }
     }
 }
@@ -622,14 +622,14 @@ private fun Modifier.mmdQuickTap(onTap: () -> Unit): Modifier = pointerInput(Uni
         onDismissRequest = { close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().background(HN.bg)) {
+        Box(Modifier.fillMaxSize().background(Hue.ground)) {
             AndroidView(
                 factory = factory,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars),
                 onRelease = MmdWebParts.release,
             )
-            GlyphButton(
-                Glyph.Cross,
+            MarkButton(
+                Mark.Close,
                 stringResource(R.string.mermaid_close),
                 { close() },
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 4.dp, end = 4.dp),

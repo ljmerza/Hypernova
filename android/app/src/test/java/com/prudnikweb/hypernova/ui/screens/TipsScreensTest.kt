@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.components.CalloutStore
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.home.TIPS_CARD
 import com.prudnikweb.hypernova.ui.tips.Tips
 import com.prudnikweb.hypernova.ui.home.TipsNoteCard
@@ -55,11 +55,11 @@ class TipsScreensTest {
 
     @Before fun setUp() {
         resetPrefs()
-        CalloutStore.undo(TIPS_CARD)
+        CalloutStore.restore(TIPS_CARD)
     }
 
     @After fun tearDown() {
-        CalloutStore.undo(TIPS_CARD)
+        CalloutStore.restore(TIPS_CARD)
         TipsSeen.set(context, Tips.ids)
     }
 
@@ -78,7 +78,7 @@ class TipsScreensTest {
         val shown = tipsNoteShown()
         LazyColumn {
             if (shown) item(key = TIPS_CARD) { TipsNoteCard() }
-            item(key = "sessions") { com.prudnikweb.hypernova.ui.theme.HText("Sessions") }
+            item(key = "sessions") { com.prudnikweb.hypernova.ui.theme.Prose("Sessions") }
         }
     }
 
@@ -143,7 +143,7 @@ class TipsScreensTest {
 
         // A restart: what's in memory goes, what's stored stays.
         TipsSeen.forgetKept()
-        CalloutStore.undo(TIPS_CARD)
+        CalloutStore.restore(TIPS_CARD)
         assertTrue(TipsSeen.unseen(context).isEmpty())
 
         // An update that adds a tip: the note is back, for that one.
@@ -168,7 +168,7 @@ class TipsScreensTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    com.prudnikweb.hypernova.ui.home.HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    com.prudnikweb.hypernova.ui.home.StartScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -184,7 +184,7 @@ class TipsScreensTest {
     // ─── A screenshot for tips that had none: words typed (Send) and a session with a terminal (its key) ───
 
     @Test fun aChatWithWordsTypedAndATerminal() {
-        show { SessionScreen(DemoStation(), Samples.DEPLOY, onBack = { backs++ }) }
+        show { ChatScreen(DemoStation(), Samples.DEPLOY, onBack = { backs++ }) }
         rule.onNode(hasSetTextAction()).performTextInput("Ship it")
         rule.waitForIdle()
         rule.snap("tips_chat_typed")

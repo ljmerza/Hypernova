@@ -54,9 +54,9 @@ class CommandsTabTest {
     }
 
     @Test fun theLineSentIsTheCommandAndWhatWasTypedAfterIt() {
-        assertEquals("/context", commandLine(cmd("context")))
-        assertEquals("/clear", commandLine(cmd("clear", "[name]"), "   "))
-        assertEquals("/compact keep the API notes", commandLine(cmd("compact"), "  keep the API notes \n"))
+        assertEquals("/context", shortcutLine(cmd("context")))
+        assertEquals("/clear", shortcutLine(cmd("clear", "[name]"), "   "))
+        assertEquals("/compact keep the API notes", shortcutLine(cmd("compact"), "  keep the API notes \n"))
     }
 
     @Test fun effortModelRenameAndCompactOpenTheirHelpersWhereTheirRoutesReach() {

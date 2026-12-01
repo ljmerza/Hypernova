@@ -10,7 +10,7 @@ import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
 import com.prudnikweb.hypernova.ui.components.usageSaid
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.session.UsageDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +50,7 @@ class UsageMeterTest {
     @Test fun theSentenceIsUsedAndResetAtRestAndAtWork() {
         val at = Samples.NOW
         val w = UsageWindow.sevenDay(working(), at)
-        assertEquals(str(R.string.usage_said_reset, "Weekly window", 12, formatDuration(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
+        assertEquals(str(R.string.usage_said_reset, "Weekly window", 12, durationWords(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
         assertEquals(usageSaid(res, "Weekly window", UsageWindow.sevenDay(working().copy(pace = null), at)), usageSaid(res, "Weekly window", w))
         assertNoEstimate(usageSaid(res, "Weekly window", w))
     }
@@ -58,14 +58,14 @@ class UsageMeterTest {
     @Test fun aUsedUpWindowSaysSoUntilItsReset() {
         val at = Samples.NOW
         val w = UsageWindow.sevenDay(working().copy(weeklyWindow = 1f, weekCappedAt = at), at)
-        assertEquals(str(R.string.usage_said_full, "Weekly window", formatDuration(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
+        assertEquals(str(R.string.usage_said_full, "Weekly window", durationWords(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
     }
 
     @Test fun theCompactMeterShowsTheNumberAndTheResetAndNothingElse() {
         val w = UsageWindow.sevenDay(working(), Samples.NOW)
         rule.setContent { Harness(spy) { UsageMeterCompact("7d", w) } }
         rule.onNodeWithText("12%").assertExists()
-        rule.onNodeWithText(formatDuration(res, w.resetIn)).assertExists()
+        rule.onNodeWithText(durationWords(res, w.resetIn)).assertExists()
         rule.onNodeWithText("2d 2h").assertDoesNotExist()
     }
 

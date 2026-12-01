@@ -32,7 +32,7 @@ import com.prudnikweb.hypernova.data.CodexFacts
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatOrder
-import com.prudnikweb.hypernova.ui.home.NewSessionSheet
+import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import com.prudnikweb.hypernova.data.storage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,7 +63,7 @@ class NewSessionSheetTest {
     }
 
     private fun sheet(hub: Station, project: String? = null) {
-        rule.setContent { Harness(spy) { NewSessionSheet(hub, initialProject = project, onStarted = { started += it }) } }
+        rule.setContent { Harness(spy) { NewChatSheet(hub, initialProject = project, onStarted = { started += it }) } }
         rule.waitForIdle()
     }
 
@@ -231,7 +231,7 @@ class NewSessionSheetTest {
         val z2 = ServerHub("auto", EngineKind.READ_ONLY)
         val shed = ServerHub("acceptEdits", EngineKind.WORKSPACE_WRITE)
         var on by mutableStateOf(z2)
-        rule.setContent { Harness(spy) { NewSessionSheet(on, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
+        rule.setContent { Harness(spy) { NewChatSheet(on, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.waitForIdle()
         modeChip(R.string.mode_label_auto).assertExists()
         // Changed in the sheet: this session's only.
@@ -377,7 +377,7 @@ class NewSessionSheetTest {
     }
 
     private fun startSlowly(hub: SlowStart, shown: () -> Boolean) {
-        rule.setContent { Harness(spy) { if (shown()) NewSessionSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
+        rule.setContent { Harness(spy) { if (shown()) NewChatSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.onNode(hasSetTextAction()).performTextInput("Go")
         rule.onNodeWithText(str(R.string.start)).performClick()
         rule.waitUntil(3_000) { hub.asked }

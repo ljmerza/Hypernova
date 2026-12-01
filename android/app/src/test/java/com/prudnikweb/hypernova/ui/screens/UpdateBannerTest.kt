@@ -11,7 +11,7 @@ import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.UpgradeTrouble
 import com.prudnikweb.hypernova.data.UpgradeState
-import com.prudnikweb.hypernova.ui.update.UpdateBannerHost
+import com.prudnikweb.hypernova.ui.update.UpgradeBannerHost
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -41,8 +41,8 @@ class UpdateBannerTest {
     }
 
     @After fun tearDown() {
-        AppUpgrader.dismiss(app)
-        AppUpgrader.cleanUp(app)
+        AppUpgrader.setAside(app)
+        AppUpgrader.sweep(app)
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -51,20 +51,20 @@ class UpdateBannerTest {
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
-            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpgrader.state})")
+            if (System.nanoTime() > deadline) fail("timed out waiting for: $what (${AppUpgrader.step})")
             Thread.sleep(3)
         }
     }
 
     private fun banner(covered: Boolean = false) {
-        rule.setContent { Harness(spy) { UpdateBannerHost(covered = covered) } }
+        rule.setContent { Harness(spy) { UpgradeBannerHost(covered = covered) } }
         rule.waitForIdle()
     }
 
     @Test fun thePermissionStepAsksForItWithAllow() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
-        AppUpgrader.start(app, offer)
-        assertEquals(UpgradeState.AwaitingLeave(offer.build), AppUpgrader.state)
+        AppUpgrader.begin(app, offer)
+        assertEquals(UpgradeState.AwaitingLeave(offer.build), AppUpgrader.step)
         banner()
         rule.onNodeWithText(str(R.string.update_permission)).assertExists()
         rule.onNodeWithText(str(R.string.update_allow)).assertExists()
@@ -74,9 +74,9 @@ class UpdateBannerTest {
 
     @Test fun aFailureSaysWhatStoppedItWithTryAgain() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-        AppUpgrader.start(app, offer)
-        until("the download fails") { AppUpgrader.state is UpgradeState.Broke }
-        assertEquals(UpgradeTrouble.Offline, (AppUpgrader.state as UpgradeState.Broke).trouble)
+        AppUpgrader.begin(app, offer)
+        until("the download fails") { AppUpgrader.step is UpgradeState.Broke }
+        assertEquals(UpgradeTrouble.Offline, (AppUpgrader.step as UpgradeState.Broke).trouble)
         banner()
         rule.onNodeWithText(str(R.string.update_failed)).assertExists()
         rule.onNodeWithText(str(R.string.update_fail_network)).assertExists()
@@ -86,7 +86,7 @@ class UpdateBannerTest {
 
     @Test fun aNoticeCoversIt() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
-        AppUpgrader.start(app, offer)
+        AppUpgrader.begin(app, offer)
         banner(covered = true)
         rule.onNodeWithText(str(R.string.update_permission)).assertDoesNotExist()
     }

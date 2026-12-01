@@ -55,32 +55,32 @@ import com.prudnikweb.hypernova.ui.settings.AgentFormScreen
 import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.ui.settings.AgentRawScreen
 import com.prudnikweb.hypernova.ui.settings.AgentRulesScreen
-import com.prudnikweb.hypernova.ui.session.AgentScreen
+import com.prudnikweb.hypernova.ui.session.WorkerScreen
 import com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen
 import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import androidx.activity.compose.BackHandler
 import android.os.Build
 import com.prudnikweb.hypernova.data.AreYouSure
-import com.prudnikweb.hypernova.ui.components.ConfirmDialog
-import com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen
+import com.prudnikweb.hypernova.ui.components.AffirmDialog
+import com.prudnikweb.hypernova.ui.settings.DialLogScreen
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.files.FileViewer
-import com.prudnikweb.hypernova.ui.files.FilesScreen
-import com.prudnikweb.hypernova.ui.fx.Grain
+import com.prudnikweb.hypernova.ui.files.DocumentViewer
+import com.prudnikweb.hypernova.ui.files.DocumentsScreen
+import com.prudnikweb.hypernova.ui.fx.FilmNoise
 import android.view.HapticFeedbackConstants
 import dev.chrisbanes.haze.HazeState
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.StationViewModel
 import com.prudnikweb.hypernova.ui.components.LinkConfirmHost
 import com.prudnikweb.hypernova.ui.chat.LinkHandler
 import com.prudnikweb.hypernova.data.ReachState
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.ui.components.LocalTabsAsk
 import com.prudnikweb.hypernova.ui.components.LocalTabsRoom
 import com.prudnikweb.hypernova.ui.components.LocalToastNow
@@ -89,46 +89,46 @@ import com.prudnikweb.hypernova.data.MarkReadOnScreen
 import com.prudnikweb.hypernova.ui.settings.McpEditScreen
 import com.prudnikweb.hypernova.ui.settings.McpServerScreen
 import com.prudnikweb.hypernova.ui.settings.McpServersScreen
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.Navigator
-import com.prudnikweb.hypernova.ui.home.NewSessionSheet
+import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import com.prudnikweb.hypernova.data.Alert
-import com.prudnikweb.hypernova.ui.components.NoticeHost
+import com.prudnikweb.hypernova.ui.components.AlertHost
 import com.prudnikweb.hypernova.ui.onboarding.OfferScreen
-import com.prudnikweb.hypernova.ui.onboarding.Onboarding
-import com.prudnikweb.hypernova.ui.onboarding.PairScreen
+import com.prudnikweb.hypernova.ui.onboarding.Welcome
+import com.prudnikweb.hypernova.ui.onboarding.EnrolScreen
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping
 import com.prudnikweb.hypernova.ui.settings.PluginBrowseScreen
 import com.prudnikweb.hypernova.ui.settings.PluginScreen
 import com.prudnikweb.hypernova.ui.settings.PluginsScreen
-import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
-import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
-import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
+import com.prudnikweb.hypernova.ui.fx.ProvideSceneClock
+import com.prudnikweb.hypernova.ui.settings.BackendEditScreen
+import com.prudnikweb.hypernova.ui.settings.BackendsScreen
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.home.SettingsPageBar
 import com.prudnikweb.hypernova.ui.settings.SettingsSubPage
-import com.prudnikweb.hypernova.ui.settings.SettingsTab
+import com.prudnikweb.hypernova.ui.settings.OptionsTab
 import com.prudnikweb.hypernova.ui.share.ShareStart
-import com.prudnikweb.hypernova.ui.home.SheetScrim
+import com.prudnikweb.hypernova.ui.home.DrawerShade
 import com.prudnikweb.hypernova.ui.home.SignInSheet
 import com.prudnikweb.hypernova.ui.settings.SkillsScreen
 import com.prudnikweb.hypernova.ui.settings.StatisticsScreen
-import com.prudnikweb.hypernova.ui.home.Tab
-import com.prudnikweb.hypernova.ui.term.TerminalScreen
+import com.prudnikweb.hypernova.ui.home.Pane
+import com.prudnikweb.hypernova.ui.term.TtyScreen
 import com.prudnikweb.hypernova.ui.tips.TipsScreen
-import com.prudnikweb.hypernova.ui.components.ToastHost
+import com.prudnikweb.hypernova.ui.components.FlashHost
 import com.prudnikweb.hypernova.ui.components.ToastNow
-import com.prudnikweb.hypernova.ui.onboarding.UnpairedScreen
-import com.prudnikweb.hypernova.ui.update.UpdateBannerHost
+import com.prudnikweb.hypernova.ui.onboarding.UnenrolledScreen
+import com.prudnikweb.hypernova.ui.update.UpgradeBannerHost
 import com.prudnikweb.hypernova.data.Allowance
 import com.prudnikweb.hypernova.ui.web.WebPageHost
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.data.codexFirst
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.data.inSettings
@@ -141,18 +141,18 @@ import com.prudnikweb.hypernova.data.upgradeAlerted
 import java.security.MessageDigest
 
 /** How any screen asks for the notification permission (or opens its settings page once refused). */
-val LocalAskNotifications: ProvidableCompositionLocal<() -> Unit> = staticCompositionLocalOf { {} }
+val LocalAlertPrompt: ProvidableCompositionLocal<() -> Unit> = staticCompositionLocalOf { {} }
 
 /** The root of the app's screens: the chart, the screen the stack says, the sheet, pairing, dialogs and banners. */
 @Composable
-fun App(vm: StationViewModel, askNotifications: () -> Unit) {
+fun RootScreen(vm: StationViewModel, askNotifications: () -> Unit) {
     val ui = rememberRootUi()
-    val hub = vm.hub
-    val nav = vm.nav
+    val hub = vm.station
+    val nav = vm.navigator
     val route = nav.current
-    val unpaired = vm.live?.reach?.condition == ReachState.Unenrolled
-    val adding = vm.addingServer && vm.pairFlow == null
-    val covered = vm.pairFlow != null || unpaired || adding
+    val unpaired = vm.running?.reach?.condition == ReachState.Unenrolled
+    val adding = vm.addingServer && vm.enrolSteps == null
+    val covered = vm.enrolSteps != null || unpaired || adding
 
     // The two rules that hold at every composition.
     val focus = ui.focus
@@ -163,9 +163,9 @@ fun App(vm: StationViewModel, askNotifications: () -> Unit) {
     val haze = remember { HazeState() }
     val opener = remember(hub, nav) { rootOpener(vm, hub, nav, ui, scope) }
     val links = remember(opener) { LinkHandler(opener) }
-    val toast = remember(vm) { { text: String -> vm.showToast(text) } }
-    val toastNow = remember(vm) { ToastNow({ vm.toast?.content }, vm::dismissToast) }
-    val confirm = remember(vm) { { c: AreYouSure -> vm.confirm = c } }
+    val toast = remember(vm) { { text: String -> vm.showFlash(text) } }
+    val toastNow = remember(vm) { ToastNow({ vm.flash?.content }, vm::dismissFlash) }
+    val confirm = remember(vm) { { c: AreYouSure -> vm.areYouSure = c } }
 
     val leads = hub?.codexFirst == true
     val codex = hub?.codex
@@ -178,16 +178,16 @@ fun App(vm: StationViewModel, askNotifications: () -> Unit) {
         }
     }
 
-    ProvideAmbientClock(vm.clock) {
+    ProvideSceneClock(vm.scene) {
         CompositionLocalProvider(
             LocalUriHandler provides links,
-            LocalHaze provides haze,
-            LocalToast provides toast,
-            LocalOpener provides opener,
+            LocalFrost provides haze,
+            LocalFlash provides toast,
+            LocalLauncher provides opener,
             LocalToastNow provides toastNow,
-            LocalConfirm provides confirm,
-            LocalAppScope provides vm.appScope,
-            LocalAskNotifications provides askNotifications,
+            LocalAffirm provides confirm,
+            LocalLifeScope provides vm.jobs,
+            LocalAlertPrompt provides askNotifications,
             LocalVoiceTyping provides PhoneVoiceTyping,
         ) {
             RootByItself(vm, hub, ui, lead)
@@ -207,7 +207,7 @@ fun App(vm: StationViewModel, askNotifications: () -> Unit) {
                 // 2. The screen.
                 when {
                     adding || (!covered && hub == null) -> if (vm.offeredLink == null) {
-                        Onboarding(onPaste = vm::handleLink, onClose = if (adding && hub != null) ({ vm.addServer(false) }) else null)
+                        Welcome(onPaste = vm::takeLink, onClose = if (adding && hub != null) ({ vm.addServer(false) }) else null)
                     }
                     !covered && hub != null -> RootScreens(vm, hub, ui, opener)
                     else -> Unit
@@ -220,16 +220,16 @@ fun App(vm: StationViewModel, askNotifications: () -> Unit) {
                 if (ui.signingIn && hub != null) SignInSheet(hub, onDismiss = { ui.signingIn = false })
 
                 // 5. Unpaired.
-                val live = vm.live
-                if (unpaired && live != null && !adding) UnpairedScreen(macName = live.computer.name, onPairAgain = vm::pairAgain)
+                val live = vm.running
+                if (unpaired && live != null && !adding) UnenrolledScreen(macName = live.computer.name, onPairAgain = vm::pairAgain)
 
                 // 6. The pairing steps.
-                vm.pairFlow?.let { flow ->
-                    PairScreen(
+                vm.enrolSteps?.let { flow ->
+                    EnrolScreen(
                         flow,
-                        onRetry = vm::pair,
-                        onClose = vm::closePairFlow,
-                        onDone = { vm.closePairFlow(); askNotifications() },
+                        onRetry = vm::enrol,
+                        onClose = vm::closeEnrolSteps,
+                        onDone = { vm.closeEnrolSteps(); askNotifications() },
                     )
                 }
 
@@ -238,17 +238,17 @@ fun App(vm: StationViewModel, askNotifications: () -> Unit) {
 
                 // 8, 9.
                 LinkConfirmHost(links, toast)
-                ToastHost(vm.toast, onDismiss = vm::dismissToast)
+                FlashHost(vm.flash, onDismiss = vm::dismissFlash)
 
                 // 10, 11. Banners.
                 RootBanners(vm, hub, ui, opener)
-                UpdateBannerHost(covered = vm.notice != null)
+                UpgradeBannerHost(covered = vm.alert != null)
 
                 // 12. "Add this server?" over everything.
                 vm.offeredLink?.let { OfferScreen(it, onAdd = vm::acceptOffer, onCancel = vm::declineOffer) }
 
                 // 13.
-                Grain(Modifier.fillMaxSize())
+                FilmNoise(Modifier.fillMaxSize())
             }
         }
     }
@@ -275,7 +275,7 @@ private class RootUi(
     sheetServer: MutableState<String?>,
     focus: MutableState<String?>,
     tabTaps: MutableState<Int>,
-    val homeTab: MutableState<Tab>,
+    val homeTab: MutableState<Pane>,
 ) {
     var sheetOpen by sheetOpen
     var sheetProject by sheetProject
@@ -346,14 +346,14 @@ private fun homeKeyOf(token: String?): String {
 
 // ---- the opener ----
 
-private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: RootUi, scope: CoroutineScope): Opener = Opener(
-    session = { nav.openSession(it) },
-    switchSession = { nav.switchSession(it) },
-    files = { root, title -> nav.open(Screen.Documents(root, title)) },
-    file = { nav.open(Screen.Document(it)) },
-    preview = preview@{ path, port, title ->
+private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: RootUi, scope: CoroutineScope): Launcher = Launcher(
+    chat = { nav.openSession(it) },
+    moveChat = { nav.switchSession(it) },
+    documents = { root, title -> nav.open(Screen.Documents(root, title)) },
+    document = { nav.open(Screen.Document(it)) },
+    peek = preview@{ path, port, title ->
         // The hub on screen as the preview is asked (the opener is made again with it, but a screen may hold an older one).
-        val hub = vm.hub
+        val hub = vm.station
         if (hub == null || ui.previewAsking) return@preview
         ui.previewAsking = true
         scope.launch {
@@ -367,15 +367,15 @@ private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: 
                 }
                 answer.fold(
                     onSuccess = { url -> nav.open(Screen.Page(url, title, preview = true, port = port)) },
-                    onFailure = { e -> vm.showToast(e.message ?: "") },
+                    onFailure = { e -> vm.showFlash(e.message ?: "") },
                 )
             } finally {
                 ui.previewAsking = false
             }
         }
     },
-    web = { url, title -> nav.open(Screen.Page(url, title)) },
-    terminal = { nav.open(Screen.Tty(it)) },
+    browse = { url, title -> nav.open(Screen.Page(url, title)) },
+    tty = { nav.open(Screen.Tty(it)) },
     agent = { sessionId, agentId ->
         val r = Screen.Worker(sessionId, agentId)
         if (nav.current is Screen.Worker) nav.swapTop(r) else nav.open(r)
@@ -393,7 +393,7 @@ private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: 
         val server = Kernel.activeId
         ui.sheetOpen = false
         nav.home()
-        SettingsLink.show(key, server)
+        SettingsLink.request(key, server)
     },
     signIn = { ui.signingIn = true },
     mcpServers = { nav.open(Screen.McpServers(it)) },
@@ -409,7 +409,7 @@ private fun rootOpener(vm: StationViewModel, hub: Station?, nav: Navigator, ui: 
 private fun RootChart(week: Float, full: Boolean, haze: HazeState) {
     val strength = animateFloatAsState(
         targetValue = if (full) 1f else CHART_DIMMED,
-        animationSpec = tween(Motion.SECTION, easing = Motion.Expo),
+        animationSpec = tween(Easing.PART, easing = Easing.Swift),
         label = "chart",
     )
     val read = remember(strength) { { strength.value } }
@@ -417,7 +417,7 @@ private fun RootChart(week: Float, full: Boolean, haze: HazeState) {
         week = week,
         modifier = Modifier.fillMaxSize(),
         strength = read,
-        backdrop = Modifier.hazeSource(haze, zIndex = Z.COSMOS),
+        backdrop = Modifier.hazeSource(haze, zIndex = Layer.SKY),
     )
 }
 
@@ -425,11 +425,11 @@ private fun RootChart(week: Float, full: Boolean, haze: HazeState) {
 
 @Composable
 private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: Allowance?) {
-    val nav = vm.nav
+    val nav = vm.navigator
     val route = nav.current
     val view by rememberUpdatedState(LocalView.current)
     val context = LocalContext.current
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
 
     LaunchedEffect(route.slot) { DebugLog.screen(route) }
 
@@ -448,7 +448,7 @@ private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: 
     }
 
     // A tapped notification's session: opened once its computer has it, given up on after a while.
-    val pending = vm.pendingOpen
+    val pending = vm.openNext
     val pendingServer = vm.pendingServer
     val target = pendingServer?.let { vm.hubOf(it) } ?: hub
     if (pending != null && target != null) {
@@ -458,7 +458,7 @@ private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: 
                 ui.sheetOpen = false
                 if (pendingServer != null) vm.visit(pendingServer)
                 nav.openSession(pending, fresh = true)
-                vm.pendingOpen = null
+                vm.openNext = null
                 vm.pendingServer = null
             }
             // Raced with a plain delay (not withTimeout) so the wait runs on the composition's clock.
@@ -468,24 +468,24 @@ private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: 
                 select { timeUp.onAwait { it }; link.onAwait { it } }.also { timeUp.cancel(); link.cancel() }
             }
             if (connected) delay(ARRIVE_WAIT_MS)
-            if (vm.pendingOpen == pending && target.chat(pending) == null) {
+            if (vm.openNext == pending && target.chat(pending) == null) {
                 arrival.cancel()
-                vm.pendingOpen = null
+                vm.openNext = null
                 vm.pendingServer = null
-                vm.showToast(context.getString(if (connected) R.string.open_gone else R.string.open_unreachable))
+                vm.showFlash(context.getString(if (connected) R.string.open_gone else R.string.open_unreachable))
             }
         }
     }
 
     // A launcher shortcut or Share asks for the sheet.
-    val launchAsk = ShareStart.newSession
+    val launchAsk = ShareStart.newChat
     LaunchedEffect(launchAsk, hub) {
         if (launchAsk == null || hub == null) return@LaunchedEffect
         nav.home()
         ui.focus = launchAsk.workspacePath?.let { path -> hub.workspaces.firstOrNull { it.location == path }?.name }
         ui.sheetLaunch = launchAsk.ref
         ui.openSheet(project = launchAsk.workspacePath, server = null)
-        ShareStart.newSession = null
+        ShareStart.newChat = null
     }
 
     // Home again: the picked computer's History, Settings and Statistics.
@@ -501,22 +501,22 @@ private fun RootByItself(vm: StationViewModel, hub: Station?, ui: RootUi, lead: 
 private fun RootSheet(vm: StationViewModel, hub: Station, ui: RootUi) {
     AnimatedVisibility(
         visible = ui.sheetOpen,
-        enter = fadeIn(tween(Motion.DIALOG)),
-        exit = fadeOut(tween(Motion.DIALOG)),
+        enter = fadeIn(tween(Easing.POPUP)),
+        exit = fadeOut(tween(Easing.POPUP)),
     ) {
-        SheetScrim(onDismiss = { ui.sheetOpen = false })
+        DrawerShade(onDismiss = { ui.sheetOpen = false })
     }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = ui.sheetOpen,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(Motion.REVEAL, easing = Motion.Expo)) +
-                slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { (it * 0.08f).toInt() },
-            exit = fadeOut(tween(Motion.DIALOG)) + slideOutVertically(tween(Motion.DIALOG)) { (it * 0.04f).toInt() },
+            enter = fadeIn(tween(Easing.UNVEIL, easing = Easing.Swift)) +
+                slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { (it * 0.08f).toInt() },
+            exit = fadeOut(tween(Easing.POPUP)) + slideOutVertically(tween(Easing.POPUP)) { (it * 0.04f).toInt() },
         ) {
             val server = ui.sheetServer
             key(server) {
-                NewSessionSheet(
+                NewChatSheet(
                     hub = server?.let { vm.hubOf(it) } ?: hub,
                     initialProject = ui.sheetProject,
                     onStarted = started@{ id ->
@@ -524,7 +524,7 @@ private fun RootSheet(vm: StationViewModel, hub: Station, ui: RootUi) {
                         ui.sheetOpen = false
                         ui.focus = null
                         ui.sheetServer?.let { vm.visit(it) }
-                        vm.nav.openSession(id)
+                        vm.navigator.openSession(id)
                     },
                     launch = ui.sheetLaunch,
                     onScheduled = {
@@ -548,20 +548,20 @@ private class RootConfirmMemo {
 
 @Composable
 private fun RootConfirm(vm: StationViewModel) {
-    val current = vm.confirm
+    val current = vm.areYouSure
     val memo = remember { RootConfirmMemo() }
     if (current != null) memo.last = current
     val c = memo.last ?: return
-    ConfirmDialog(
+    AffirmDialog(
         visible = current != null,
         title = c.heading,
         body = c.mainText,
         confirm = c.intent,
         onConfirm = {
-            vm.confirm = null
+            vm.areYouSure = null
             c.onYes()
         },
-        onDismiss = { vm.confirm = null },
+        onDismiss = { vm.areYouSure = null },
         danger = c.risky,
     )
 }
@@ -569,8 +569,8 @@ private fun RootConfirm(vm: StationViewModel) {
 // ---- layer 10: banners ----
 
 @Composable
-private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener: Opener) {
-    val nav = vm.nav
+private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener: Launcher) {
+    val nav = vm.navigator
     val view by rememberUpdatedState(LocalView.current)
     val context = LocalContext.current
 
@@ -580,7 +580,7 @@ private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener:
             // As things are now, not as they were when collecting began.
             val top = nav.current
             val show = n.chatId == null || (n.chatId != sessionOnScreen(top) && top != Screen.Front)
-            if (show && vm.showNotice(n) && n.category != Alert.Sort.Done && n.category != Alert.Sort.Upgrade) {
+            if (show && vm.showAlert(n) && n.category != Alert.Sort.Done && n.category != Alert.Sort.Upgrade) {
                 view.performHapticFeedback(
                     if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP,
                 )
@@ -591,28 +591,28 @@ private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener:
     val update = hub?.appUpgrade
     LaunchedEffect(update?.build) {
         if (update != null && upgradeAlerted(context.storage, update.build)) {
-            vm.showNotice(upgradeAlert(context.strings, update))
+            vm.showAlert(upgradeAlert(context.strings, update))
         }
     }
 
     val onScreen = sessionOnScreen(nav.current)
     LaunchedEffect(onScreen) {
-        if (onScreen != null && vm.notice?.chatId == onScreen) vm.dismissNotice()
+        if (onScreen != null && vm.alert?.chatId == onScreen) vm.dismissAlert()
     }
     val atHome = nav.current == Screen.Front
     LaunchedEffect(atHome) {
-        if (atHome && vm.notice?.chatId != null) vm.dismissNotice()
+        if (atHome && vm.alert?.chatId != null) vm.dismissAlert()
     }
 
     MarkReadOnScreen(hub, (nav.current as? Screen.Chat)?.ref)
 
-    NoticeHost(
-        vm.notice,
+    AlertHost(
+        vm.alert,
         onOpen = { n ->
-            vm.dismissNotice()
+            vm.dismissAlert()
             val id = n.chatId
             when {
-                n.category == Alert.Sort.Upgrade -> hub?.appUpgrade?.let { AppUpgrader.start(context, it) }
+                n.category == Alert.Sort.Upgrade -> hub?.appUpgrade?.let { AppUpgrader.begin(context, it) }
                 n.category == Alert.Sort.ServerUpdateFailed -> opener.settings(SettingsLink.SERVER)
                 n.category == Alert.Sort.Cap || n.category == Alert.Sort.Identity -> {
                     ui.sheetOpen = false
@@ -628,7 +628,7 @@ private fun RootBanners(vm: StationViewModel, hub: Station?, ui: RootUi, opener:
         },
         onDismiss = vm::putAwayNotice,
         // The ask's summary for the notice shown, on the hub on screen; an answer from the banner just clears it.
-        ask = needsYouAsk(vm.notice, hub, onAnswered = { vm.dismissNotice() }),
+        ask = needsYouAsk(vm.alert, hub, onAnswered = { vm.dismissAlert() }),
     )
 }
 
@@ -654,14 +654,14 @@ private class RootOpenings {
 }
 
 @Composable
-private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: Opener) {
-    val nav = vm.nav
+private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: Launcher) {
+    val nav = vm.navigator
     val route = nav.current
     val onPages = inSettings(nav.screens)
     val holder = rememberSaveableStateHolder()
     val openings = remember { RootOpenings() }
     val stage = RootStage(route, nav.count, openings.of(route))
-    val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.pairing?.secret)
+    val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.enrolment?.secret)
     val density = LocalDensity.current
     val inset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val barRoom = if (ui.tabBarHeight > 0.dp) ui.tabBarHeight else inset + TAB_BAR_GUESS
@@ -672,8 +672,8 @@ private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: 
         contentKey = { it.route.slot },
         label = "screens",
         transitionSpec = {
-            val enter = tween<Float>(Motion.REVEAL, easing = Motion.Expo)
-            val exit = tween<Float>(Motion.DIALOG)
+            val enter = tween<Float>(Easing.UNVEIL, easing = Easing.Swift)
+            val exit = tween<Float>(Easing.POPUP)
             if (targetState.depth >= initialState.depth) {
                 (fadeIn(enter) + scaleIn(enter, initialScale = 0.96f)) togetherWith
                     (fadeOut(exit) + scaleOut(exit, targetScale = 1.03f))
@@ -722,24 +722,24 @@ private fun RootScreens(vm: StationViewModel, hub: Station, ui: RootUi, opener: 
 }
 
 @Composable
-private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: RootUi, opener: Opener) {
-    val nav = vm.nav
+private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: RootUi, opener: Launcher) {
+    val nav = vm.navigator
     val pop: () -> Unit = { nav.back() }
     val every = vm.everyHub.takeIf { it.size > 1 }
     val goHome: () -> Unit = {
         nav.home()
-        ui.homeTab.value = Tab.Sessions
+        ui.homeTab.value = Pane.Chats
         ui.toTop.value = true
     }
     when (val r = s.route) {
         Screen.Front -> {
             val taps = ui.tabTaps
-            val settings: @Composable (Dp) -> Unit = remember(taps) { { top -> key(taps) { SettingsTab(vm, top) } } }
-            HomeScreen(
+            val settings: @Composable (Dp) -> Unit = remember(taps) { { top -> key(taps) { OptionsTab(vm, top) } } }
+            StartScreen(
                 hub = shown,
                 project = ui.focus,
                 onClearProject = { ui.focus = null },
-                onOpen = opener.session,
+                onOpen = opener.chat,
                 onNewSession = { ui.openSheet(project = ui.focus, server = null) },
                 settings = settings,
                 tabState = ui.homeTab,
@@ -769,7 +769,7 @@ private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: Ro
                 settingsDot = vm.agentUpdateWaiting,
             )
         }
-        is Screen.Chat -> SessionScreen(shown, r.ref, onBack = pop, opening = s.opening)
+        is Screen.Chat -> ChatScreen(shown, r.ref, onBack = pop, opening = s.opening)
         Screen.Statistics -> StatisticsScreen(shown, onBack = pop, every = every, onHome = goHome)
         Screen.Scheduled -> ScheduledScreen(
             shown,
@@ -778,16 +778,16 @@ private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: Ro
             onHome = goHome,
             onOpenSession = { server, id ->
                 val entry = vm.everyHub.firstOrNull { it.second === server }
-                if (entry != null && entry.first.id != vm.live?.serverId) vm.visit(entry.first.id)
+                if (entry != null && entry.first.id != vm.running?.serverId) vm.visit(entry.first.id)
                 nav.openSession(id)
             },
         )
-        is Screen.Documents -> FilesScreen(shown, r, pop)
-        is Screen.Document -> FileViewer(shown, r.location, pop)
+        is Screen.Documents -> DocumentsScreen(shown, r, pop)
+        is Screen.Document -> DocumentViewer(shown, r.location, pop)
         is Screen.Page -> WebPageHost(r.link, r.heading, pop, preview = r.preview, port = r.port)
-        is Screen.Tty -> TerminalScreen(shown, r.chatId, pop)
-        is Screen.Worker -> AgentScreen(shown, r.chatId, r.workerId, pop)
-        Screen.Backends -> ProvidersScreen(
+        is Screen.Tty -> TtyScreen(shown, r.chatId, pop)
+        is Screen.Worker -> WorkerScreen(shown, r.chatId, r.workerId, pop)
+        Screen.Backends -> BackendsScreen(
             shown,
             pop,
             onEdit = { id, kind -> nav.open(Screen.BackendEdit(id, kind)) },
@@ -844,11 +844,11 @@ private fun RootRoute(vm: StationViewModel, s: RootStage, shown: Station, ui: Ro
             onEdit = { nav.open(Screen.McpEdit(r.agent, r.name, r.scope, r.folder)) },
         )
         is Screen.McpEdit -> McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, pop)
-        Screen.DialLog -> ConnectionLogScreen(pop)
+        Screen.DialLog -> DialLogScreen(pop)
         is Screen.ServerSettings, Screen.NotificationSettings, Screen.TopBarSettings, Screen.CardSwipeSettings,
         Screen.TypingVoiceSettings, Screen.LogSettings,
         -> SettingsSubPage(r, vm, pop)
-        is Screen.BackendEdit -> ProviderEditScreen(shown, r.ref, r.category, pop)
+        is Screen.BackendEdit -> BackendEditScreen(shown, r.ref, r.category, pop)
         Screen.Tips -> TipsScreen(pop)
     }
 }

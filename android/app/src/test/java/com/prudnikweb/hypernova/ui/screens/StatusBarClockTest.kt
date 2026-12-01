@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TurnNow
 import com.prudnikweb.hypernova.data.TurnStep
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -52,7 +52,7 @@ class StatusBarClockTest {
     private fun show(hub: FeatureHub = hub()) {
         rule.setContent {
             Harness(spy) {
-                if (route == ID) SessionScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) })
+                if (route == ID) ChatScreen(hub, ID, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) })
             }
         }
         rule.waitForIdle()

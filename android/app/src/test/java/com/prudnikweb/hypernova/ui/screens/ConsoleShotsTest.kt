@@ -9,8 +9,8 @@ import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +42,7 @@ class ConsoleShotsTest {
             Harness(spy) {
                 Box(Modifier.fillMaxSize()) {
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                    HomeScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    StartScreen(DemoStation(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -63,7 +63,7 @@ class ConsoleShotsTest {
                     // A mix of modes, so the picture shows each one's glyph.
                     val modes = mapOf(Samples.PARSER to "acceptEdits", Samples.WIDGETS to "auto", Samples.ALPHA to "plan", Samples.MID to "bypassPermissions")
                     val sessions = (Samples.sessions() + long).map { s -> modes[s.ref]?.let { s.copy(permissionLevel = it) } ?: s }
-                    HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    StartScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -94,7 +94,7 @@ class ConsoleShotsTest {
                 Box(Modifier.fillMaxSize()) {
                     // Behind a screen of text the chart steps back to 45%, as App.kt draws it.
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart(), clock = { FIXED_TIME })
-                    SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
+                    ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
                 }
             }
         }

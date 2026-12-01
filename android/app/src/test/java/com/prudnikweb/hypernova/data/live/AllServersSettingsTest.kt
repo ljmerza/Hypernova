@@ -88,17 +88,17 @@ class AllServersSettingsTest {
             val offer = AboutUpdate.newest(Kernel.everyHub.sortedBy { it.first.id != z2Id }.map { it.second.appUpgrade })!!
             assertEquals(shedId, offer.server)
             shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-            AppUpgrader.start(app, offer)
-            until("the download's answer") { AppUpgrader.state is UpgradeState.Broke }
+            AppUpgrader.begin(app, offer)
+            until("the download's answer") { AppUpgrader.step is UpgradeState.Broke }
             assertEquals(1, shed.count("GET", UpgradeRules.DOWNLOAD_FILE))
             assertEquals(0, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
-            AppUpgrader.dismiss(app)
+            AppUpgrader.setAside(app)
 
             // Forget on shed's page: shed is told and forgotten; z2 stays paired and on screen.
             shed.ok("DELETE", "/api/phones/self")
             val vm = StationViewModel(app)
             var reached: Boolean? = null
-            vm.forget(shedId) { reached = it }
+            vm.dropServer(shedId) { reached = it }
             until("forgotten") { reached != null }
             assertEquals(true, reached)
             assertEquals(1, shed.count("DELETE", "/api/phones/self"))
@@ -106,7 +106,7 @@ class AllServersSettingsTest {
             assertEquals(listOf(z2Id), Kernel.servers.map { it.id })
             assertEquals(z2Id, Kernel.activeId)
         } finally {
-            AppUpgrader.cleanUp(app)
+            AppUpgrader.sweep(app)
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
             z2.close()

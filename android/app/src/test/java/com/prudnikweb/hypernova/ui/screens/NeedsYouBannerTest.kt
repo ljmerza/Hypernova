@@ -22,7 +22,7 @@ import com.prudnikweb.hypernova.data.Alert
 import com.prudnikweb.hypernova.data.Inquiry
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.PermitRecord
-import com.prudnikweb.hypernova.ui.components.NoticeHost
+import com.prudnikweb.hypernova.ui.components.AlertHost
 import com.prudnikweb.hypernova.ui.needsYouAsk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,7 +91,7 @@ class NeedsYouBannerTest {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     val shown = notice
-                    NoticeHost(
+                    AlertHost(
                         shown,
                         onOpen = { opened += it; notice = null },
                         onDismiss = { notice = null },

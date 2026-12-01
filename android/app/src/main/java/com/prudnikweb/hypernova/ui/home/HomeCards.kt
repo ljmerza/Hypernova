@@ -70,14 +70,14 @@ import com.prudnikweb.hypernova.ui.console.title
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.HoldUp
 import android.os.Build
-import com.prudnikweb.hypernova.ui.components.EclipseMark
+import com.prudnikweb.hypernova.ui.components.ShadowMark
 import com.prudnikweb.hypernova.data.Finished
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.data.ChatStage
@@ -85,15 +85,15 @@ import com.prudnikweb.hypernova.R
 import android.content.res.Resources
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.components.StatusChip
+import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
-import com.prudnikweb.hypernova.ui.components.modeGlyph
+import com.prudnikweb.hypernova.ui.components.modeMark
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
-import com.prudnikweb.hypernova.ui.fx.rememberScrambled
-import com.prudnikweb.hypernova.ui.components.sessionSaid
+import com.prudnikweb.hypernova.ui.fx.rememberGarbled
+import com.prudnikweb.hypernova.ui.components.chatSaid
 import androidx.compose.ui.res.stringResource
 
 // ─── The completed card's stamp ─────────────────────────────────────────────
@@ -170,7 +170,7 @@ private fun cardState(res: Resources, L: ConsoleLook, s: Chat, block: HoldUp?, a
 
 /** A session's card on Home: its state and name, two lines of what it's doing, Deny and Allow when it asks, and its facts. */
 @Composable
-fun SessionCard(
+fun ChatCard(
     s: Chat, now: Long, scramble: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, block: HoldUp? = null, waiting: Int = 0, codex: Boolean = false,
     ask: CardAsk? = null, onAnswer: suspend (id: String, answer: Ruling) -> Boolean = { _, _ -> false },
     menu: (@Composable (onDismiss: () -> Unit) -> Unit)? = null,
@@ -230,7 +230,7 @@ fun SessionCard(
             contentDescription = spokenTitle
             text = AnnotatedString(s.name)
         }
-        val title = rememberScrambled(s.name, scramble)
+        val title = rememberGarbled(s.name, scramble)
         val point = if (unread) L.live else null
         if (stateTag) {
             ConsoleTitleLine(
@@ -399,7 +399,7 @@ private fun TwoLines(L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, ans
             block != null -> {
                 val tone = if (block.cause == HoldUp.CAP || block.cause == HoldUp.LLM) L.muted else L.ask
                 Row(verticalAlignment = Alignment.Top) {
-                    EclipseMark(tone, Modifier.padding(top = 3.dp), size = 11.dp)
+                    ShadowMark(tone, Modifier.padding(top = 3.dp), size = 11.dp)
                     Spacer(Modifier.width(7.dp))
                     ConsoleLine(s.busyWith, L, tone = tone, maxLines = 2)
                 }
@@ -423,7 +423,7 @@ private fun Answers(
     L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Ruling) -> Boolean, onOpen: () -> Unit,
 ) {
     val res = LocalContext.current.resources
-    val scope = LocalAppScope.current
+    val scope = LocalLifeScope.current
     val view = LocalView.current
     var going by remember(ask.id) { mutableStateOf<Ruling?>(null) }
     val send: (Ruling) -> Unit = send@{ answer ->
@@ -438,7 +438,7 @@ private fun Answers(
     if (now != null) {
         val allow = now == Ruling.Grant
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
-            HText(
+            Prose(
                 res.getString(if (allow) R.string.widget_allowing else R.string.widget_denying),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = L.strong,
@@ -466,8 +466,8 @@ private fun Answers(
                 send(Ruling.Grant)
             },
             look = L,
-            denyMark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
-            allowMark = { tint -> Icon(Glyph.Check, size = 13.dp, color = tint, stroke = 1.8.dp) },
+            denyMark = { tint -> Emblem(Mark.Close, size = 13.dp, color = tint, stroke = 1.8.dp) },
+            allowMark = { tint -> Emblem(Mark.Tick, size = 13.dp, color = tint, stroke = 1.8.dp) },
         )
     }
 }
@@ -485,7 +485,7 @@ private fun DenyAndOpen(L: ConsoleLook, deny: String, open: String, allow: Strin
         ConsoleButton(
             word = deny, onClick = onDeny, tone = L.stop, look = L,
             modifier = Modifier.weight(2f).fillMaxHeight(),
-            filled = false, mark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
+            filled = false, mark = { tint -> Emblem(Mark.Close, size = 13.dp, color = tint, stroke = 1.8.dp) },
         )
         Spacer(Modifier.width(28.dp))
         Layout(
@@ -571,7 +571,7 @@ private fun LastLine(
         pairs += ConsolePair(res.getString(R.string.console_shells), s.plainShells.toString())
         said += res.getQuantityString(R.plurals.session_sheet_shells_said, s.plainShells, s.plainShells)
     }
-    said += res.getString(R.string.meta_mode_said, modeLabel(s.permissionLevel))
+    said += res.getString(R.string.meta_mode_said, modeWording(s.permissionLevel))
     val age: String
     val ageSaid: String
     if (completed) {
@@ -579,8 +579,8 @@ private fun LastLine(
         age = finishedStamp(res, f)
         ageSaid = finishedSaid(res, f)
     } else {
-        age = ago(s.touchedTime, now)
-        ageSaid = sessionSaid(res, s.touchedTime, now)
+        age = sinceText(s.touchedTime, now)
+        ageSaid = chatSaid(res, s.touchedTime, now)
     }
     said += "$ageSaid."
     val spoken = said.joinToString(" ")
@@ -590,8 +590,8 @@ private fun LastLine(
     ) {
         ConsolePairs(pairs, L, Modifier.weight(1f), end = ConsolePair("", age, L.dim), oneLine = true)
         Spacer(Modifier.width(8.dp))
-        Icon(
-            modeGlyph(s.permissionLevel), size = 14.dp, stroke = 1.3.dp,
+        Emblem(
+            modeMark(s.permissionLevel), size = 14.dp, stroke = 1.3.dp,
             color = when (s.permissionLevel) {
                 "auto" -> L.ask
                 "bypassPermissions" -> L.stop
@@ -633,32 +633,32 @@ internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Mod
 
 /** A session's state as the older look's chip. */
 @Composable
-fun PhaseChip(s: Chat, block: HoldUp? = null) {
+fun StageChip(s: Chat, block: HoldUp? = null) {
     if (block != null) {
         when (block.cause) {
-            HoldUp.CAP, HoldUp.LLM -> StatusChip(stringResource(R.string.state_paused), HN.inkDim)
-            HoldUp.SIGNED_OUT -> StatusChip(stringResource(R.string.state_signed_out), HN.amber)
-            HoldUp.PLAN_ABSENT -> StatusChip(stringResource(R.string.state_no_plan), HN.amber)
-            HoldUp.PAUSED_NOW -> StatusChip(stringResource(R.string.state_on_hold), HN.amber)
-            HoldUp.CREDIT_OUT -> StatusChip(stringResource(R.string.state_no_credit), HN.amber)
-            else -> StatusChip(
+            HoldUp.CAP, HoldUp.LLM -> ConditionChip(stringResource(R.string.state_paused), Hue.textDim)
+            HoldUp.SIGNED_OUT -> ConditionChip(stringResource(R.string.state_signed_out), Hue.caution)
+            HoldUp.PLAN_ABSENT -> ConditionChip(stringResource(R.string.state_no_plan), Hue.caution)
+            HoldUp.PAUSED_NOW -> ConditionChip(stringResource(R.string.state_on_hold), Hue.caution)
+            HoldUp.CREDIT_OUT -> ConditionChip(stringResource(R.string.state_no_credit), Hue.caution)
+            else -> ConditionChip(
                 stringResource(R.string.state_paused),
-                if (block.pickUp?.let { it.scheduled || it.due } == true) HN.inkDim else HN.amber,
+                if (block.pickUp?.let { it.scheduled || it.due } == true) Hue.textDim else Hue.caution,
             )
         }
         return
     }
     when {
-        s.stage == ChatStage.Launching -> StatusChip(stringResource(R.string.state_starting), HN.accent, live = true)
-        s.stage == ChatStage.Broke -> StatusChip(stringResource(R.string.state_error), HN.danger)
-        s.stage == ChatStage.Over && s.endedByRestart -> StatusChip(stringResource(R.string.state_mac_restarted), HN.inkMuted, glyph = Glyph.Reload)
-        s.stage == ChatStage.Over -> StatusChip(stringResource(R.string.state_ended), HN.inkDim, hollow = true)
+        s.stage == ChatStage.Launching -> ConditionChip(stringResource(R.string.state_starting), Hue.highlight, live = true)
+        s.stage == ChatStage.Broke -> ConditionChip(stringResource(R.string.state_error), Hue.alarm)
+        s.stage == ChatStage.Over && s.endedByRestart -> ConditionChip(stringResource(R.string.state_mac_restarted), Hue.textMuted, glyph = Mark.Refresh)
+        s.stage == ChatStage.Over -> ConditionChip(stringResource(R.string.state_ended), Hue.textDim, hollow = true)
         else -> when (s.condition) {
-            ChatState.Busy -> StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
-            ChatState.YourTurn -> StatusChip(stringResource(R.string.state_needs_you), HN.amber, filled = true)
+            ChatState.Busy -> ConditionChip(stringResource(R.string.state_working), Hue.highlight, live = true)
+            ChatState.YourTurn -> ConditionChip(stringResource(R.string.state_needs_you), Hue.caution, filled = true)
             ChatState.Resting ->
-                if (s.occupied) StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
-                else StatusChip(stringResource(R.string.state_idle), HN.inkDim)
+                if (s.occupied) ConditionChip(stringResource(R.string.state_working), Hue.highlight, live = true)
+                else ConditionChip(stringResource(R.string.state_idle), Hue.textDim)
         }
     }
 }

@@ -29,7 +29,7 @@ import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeFoldPref
 import com.prudnikweb.hypernova.ui.home.HomeGroup
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import com.prudnikweb.hypernova.ui.theme.TextSize
 import org.junit.After
@@ -86,7 +86,7 @@ class HomeReviewGroupTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, TextSize.SMALL)) {
-                    HomeScreen(
+                    StartScreen(
                         hub, project = null, onClearProject = {}, onOpen = { spy.opened += "session:$it" }, onNewSession = {},
                         settings = {}, servers = servers, everywhere = everywhere,
                     )

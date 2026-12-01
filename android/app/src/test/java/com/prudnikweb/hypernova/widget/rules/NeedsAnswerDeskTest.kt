@@ -45,7 +45,7 @@ class NeedsAnswerDeskTest {
         val reply = CompletableDeferred<Boolean>()
         r.desk.approval("a1", allow = true, send = { reply.await() }, onResult = { r.results += it }, finished = { r.finished++ })
         runCurrent()
-        assertEquals(mapOf("a1" to AnswerNote.Allowing), r.book.notes)
+        assertEquals(mapOf("a1" to AnswerNote.Granting), r.book.notes)
         assertEquals(1, r.shown.size)
         assertEquals(0, r.finished)
         until(1000)
@@ -68,7 +68,7 @@ class NeedsAnswerDeskTest {
         val r = Rig(this)
         r.desk.approval("a1", allow = false, send = { CompletableDeferred<Boolean>().await() }, onResult = {}, finished = {})
         runCurrent()
-        assertEquals(mapOf("a1" to AnswerNote.Denying), r.book.notes)
+        assertEquals(mapOf("a1" to AnswerNote.Refusing), r.book.notes)
     }
 
     @Test fun notTakenSaysFailedAndTheNoteGoesAfterEightSeconds() = runTest {
@@ -76,13 +76,13 @@ class NeedsAnswerDeskTest {
         r.desk.approval("a1", allow = true, send = { delay(500); false }, onResult = { r.results += it }, finished = { r.finished++ })
         until(500)
         assertEquals(listOf(false), r.results)
-        assertEquals(mapOf("a1" to AnswerNote.Failed), r.book.notes)
+        assertEquals(mapOf("a1" to AnswerNote.Broke), r.book.notes)
         assertEquals(emptySet<String>(), r.book.done)
         assertEquals(2, r.shown.size)
         until(600)
         assertEquals(1, r.finished)
         until(8499)
-        assertEquals(AnswerNote.Failed, r.book.notes["a1"])
+        assertEquals(AnswerNote.Broke, r.book.notes["a1"])
         until(8500)
         assertNull(r.book.notes["a1"])
         // The note going redraws as any other change: no picture asked at once.
@@ -95,7 +95,7 @@ class NeedsAnswerDeskTest {
         r.desk.approval("a1", allow = true, send = { error("boom") }, onResult = { r.results += it }, finished = { r.finished++ })
         until(200)
         assertEquals(listOf(false), r.results)
-        assertEquals(AnswerNote.Failed, r.book.notes["a1"])
+        assertEquals(AnswerNote.Broke, r.book.notes["a1"])
         assertEquals(1, r.finished)
     }
 
@@ -103,17 +103,17 @@ class NeedsAnswerDeskTest {
         val r = Rig(this)
         r.desk.approval("a1", allow = true, send = { false }, onResult = {}, finished = {})
         until(3000)
-        assertEquals(AnswerNote.Failed, r.book.notes["a1"])
+        assertEquals(AnswerNote.Broke, r.book.notes["a1"])
         val again = CompletableDeferred<Boolean>()
         r.desk.approval("a1", allow = false, send = { again.await() }, onResult = {}, finished = {})
         until(9000)
-        assertEquals(AnswerNote.Denying, r.book.notes["a1"])
+        assertEquals(AnswerNote.Refusing, r.book.notes["a1"])
         // And a second failure keeps its own eight seconds.
         again.complete(false)
         until(10_000)
-        assertEquals(AnswerNote.Failed, r.book.notes["a1"])
+        assertEquals(AnswerNote.Broke, r.book.notes["a1"])
         until(16_999)
-        assertEquals(AnswerNote.Failed, r.book.notes["a1"])
+        assertEquals(AnswerNote.Broke, r.book.notes["a1"])
         until(17_000)
         assertNull(r.book.notes["a1"])
     }
@@ -127,7 +127,7 @@ class NeedsAnswerDeskTest {
         until(8000)
         assertEquals(1, r.finished)
         // Not given up: the row keeps saying Allowing… until it settles.
-        assertEquals(AnswerNote.Allowing, r.book.notes["a1"])
+        assertEquals(AnswerNote.Granting, r.book.notes["a1"])
         reply.complete(true)
         until(9000)
         assertEquals(listOf(true), r.results)

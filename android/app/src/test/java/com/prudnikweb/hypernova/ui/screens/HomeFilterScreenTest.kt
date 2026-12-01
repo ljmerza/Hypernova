@@ -33,7 +33,7 @@ import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeFilter
 import com.prudnikweb.hypernova.ui.home.HomeFilterPref
 import com.prudnikweb.hypernova.ui.home.HomeGroup
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,7 +63,7 @@ class HomeFilterScreenTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale ?: d.fontScale)) {
-                    HomeScreen(
+                    StartScreen(
                         hub, 
                         project = null, onClearProject = {},
                         onOpen = { spy.opened += "session:$it" },

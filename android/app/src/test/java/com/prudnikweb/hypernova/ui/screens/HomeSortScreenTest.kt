@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import com.prudnikweb.hypernova.ui.home.HomeSort
 import com.prudnikweb.hypernova.ui.home.HomeSortPref
 import com.prudnikweb.hypernova.ui.home.ServerChoice
@@ -47,7 +47,7 @@ class HomeSortScreenTest {
     private fun home(hub: DemoStation, everywhere: Everywhere? = null, servers: ServerChoice? = null) {
         rule.setContent {
             Harness(spy) {
-                HomeScreen(
+                StartScreen(
                     hub, 
                     project = null, onClearProject = {},
                     onOpen = { spy.opened += "session:$it" },

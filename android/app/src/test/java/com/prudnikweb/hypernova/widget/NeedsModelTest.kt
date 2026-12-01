@@ -17,7 +17,7 @@ import org.junit.Test
 
 class NeedsModelTest : NeedsModelBaseTest() {
     private fun one(vararg sources: WidgetState.Source, live: Boolean = true, answering: Map<String, Replying> = emptyMap(), done: Set<String> = emptySet(), kept: WidgetState? = null) =
-        WidgetState.of(sources.toList(), live, answering, done, kept)
+        WidgetState.build(sources.toList(), live, answering, done, kept)
 
     private fun rowsOf(s: WidgetState.Source, answering: Map<String, Replying> = emptyMap(), done: Set<String> = emptySet()) =
         one(s, answering = answering, done = done).groups.flatMap { it.rows }
@@ -39,7 +39,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertEquals(listOf("b", "a"), m.groups.map { it.server })
         assertEquals(listOf("beta", "alpha"), m.groups.map { it.name })
         assertEquals(3, m.count)
-        assertEquals(0L, m.updatedAt)
+        assertEquals(0L, m.drawnAt)
     }
 
     @Test fun anUnpairedSourceDoesntCount() {
@@ -52,12 +52,12 @@ class NeedsModelTest : NeedsModelBaseTest() {
 
     @Test fun noneCountingIsUnpaired() {
         val m = one(source(link = ReachState.Unenrolled, approvals = listOf(approval("a1", "s1"))))
-        assertEquals(WidgetState.unpaired(), m)
+        assertEquals(WidgetState.unenrolled(), m)
         assertFalse(m.paired)
         assertFalse(m.live)
         assertFalse(m.known)
         assertTrue(m.groups.isEmpty())
-        assertEquals(WidgetState.unpaired(), one())
+        assertEquals(WidgetState.unenrolled(), one())
     }
 
     @Test fun knownOnlyOnceSomethingSyncedOrWasKept() {
@@ -128,8 +128,8 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertEquals("ls", r.detail)
         assertEquals(2, r.more)
         assertEquals(10L, r.since)
-        assertEquals("Fix it", r.title)
-        assertEquals("api", r.project)
+        assertEquals("Fix it", r.heading)
+        assertEquals("api", r.workspace)
     }
 
     @Test fun aSessionWhoseEveryApprovalIsDoneHasNoRow() {
@@ -142,8 +142,8 @@ class NeedsModelTest : NeedsModelBaseTest() {
 
     @Test fun anApprovalWhoseSessionIsMissing() {
         val r = only(source(approvals = listOf(approval("a1", "gone"))))
-        assertEquals("", r.title)
-        assertEquals("", r.project)
+        assertEquals("", r.heading)
+        assertEquals("", r.workspace)
         assertEquals("gone", r.sessionId)
     }
 
@@ -159,10 +159,10 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertTrue(r.deny)
         assertTrue(r.allow)
         assertNull(r.answering)
-        assertEquals("Deploy", r.title)
+        assertEquals("Deploy", r.heading)
         assertEquals(-1, r.allowChoice)
         assertEquals(-1, r.denyChoice)
-        assertEquals(WidgetState.answerable(approval("a1", "s1", input = mapOf("command" to "  git push  "))), r.detail)
+        assertEquals(WidgetState.decidable(approval("a1", "s1", input = mapOf("command" to "  git push  "))), r.detail)
     }
 
     @Test fun aToolThatIsntWholeStillOffersDenyAndAllow() {
@@ -250,10 +250,10 @@ class NeedsModelTest : NeedsModelBaseTest() {
     }
 
     @Test fun answerableReadsTheNewWords() {
-        assertEquals("ls", WidgetState.answerable(approval("a1", "s1", kind = "call", input = mapOf("command" to "ls"))))
-        assertNull(WidgetState.answerable(approval("a1", "s1", kind = "tool", input = mapOf("command" to "ls"))))
-        assertNull(WidgetState.answerable(approval("a1", "s1", kind = "proposal", input = mapOf("command" to "ls"))))
-        assertNull(WidgetState.answerable(approval("a1", "s1", kind = "inquiry", input = mapOf("command" to "ls"))))
+        assertEquals("ls", WidgetState.decidable(approval("a1", "s1", kind = "call", input = mapOf("command" to "ls"))))
+        assertNull(WidgetState.decidable(approval("a1", "s1", kind = "tool", input = mapOf("command" to "ls"))))
+        assertNull(WidgetState.decidable(approval("a1", "s1", kind = "proposal", input = mapOf("command" to "ls"))))
+        assertNull(WidgetState.decidable(approval("a1", "s1", kind = "inquiry", input = mapOf("command" to "ls"))))
     }
 
     // ---- the host reads the new words too (Change 5) ----
@@ -268,8 +268,8 @@ class NeedsModelTest : NeedsModelBaseTest() {
                 approval("a1", "s1", kind = word, toolName = "WebFetch", input = mapOf("url" to "https://example.org/a"), summary = "WebFetch: example"),
                 approval("a1", "s1", kind = word, toolName = "Read", input = mapOf("file_path" to "/srv/app.log")),
             )) {
-                assertEquals(word, AllowRule.answerable(a), WidgetState.answerable(a))
-                assertEquals(word, AllowRule.answerable(a, 5), WidgetState.answerable(a, 5))
+                assertEquals(word, AllowRule.answerable(a), WidgetState.decidable(a))
+                assertEquals(word, AllowRule.answerable(a, 5), WidgetState.decidable(a, 5))
             }
         }
     }
@@ -290,13 +290,13 @@ class NeedsModelTest : NeedsModelBaseTest() {
         val r = only(source(approvals = listOf(call)))
         assertTrue(r.whole)
         assertEquals("kotlin flows", r.detail)
-        assertEquals("kotlin flows", WidgetState.answerable(call))
+        assertEquals("kotlin flows", WidgetState.decidable(call))
         for (old in listOf("tool", "question", "plan")) {
             val o = call.copy(category = old)
             val ro = only(source(approvals = listOf(o)))
             assertEquals(Kind.Tool, ro.kind)
             assertFalse(ro.whole)
-            assertNull(WidgetState.answerable(o))
+            assertNull(WidgetState.decidable(o))
             assertEquals(unknownWordRow(o), ro)
         }
     }
@@ -327,8 +327,8 @@ class NeedsModelTest : NeedsModelBaseTest() {
 
     @Test fun aMaskedTitle() {
         val r = only(source(sessions = listOf(session("s1", name = "use token=abc123def456 ")), approvals = listOf(approval("a1", "s1"))))
-        assertFalse(r.title.contains("abc123def456"))
-        assertTrue(r.title.endsWith("•••"))
+        assertFalse(r.heading.contains("abc123def456"))
+        assertTrue(r.heading.endsWith("•••"))
     }
 
     @Test fun aMultiLineWholeCommandKeepsItsLines() {
@@ -344,7 +344,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertFalse(r.whole)
         assertTrue(r.allow)
         assertTrue(r.deny)
-        assertTrue(r.detail.length <= WidgetState.DETAIL_MAX)
+        assertTrue(r.detail.length <= WidgetState.DETAIL_CAP)
         assertFalse(r.detail.contains("\n"))
     }
 
@@ -465,9 +465,9 @@ class NeedsModelTest : NeedsModelBaseTest() {
 
     @Test fun answeringIsOnTheRow() {
         val s = source(sessions = listOf(session("s2", term = term, menu = dialog(id = "m1"))), approvals = listOf(approval("a1", "s1")))
-        val rows = rowsOf(s, answering = mapOf("a1" to Replying.Allowing, "m1" to Replying.Failed))
-        assertEquals(Replying.Allowing, rows[0].answering)
-        assertEquals(Replying.Failed, rows[1].answering)
+        val rows = rowsOf(s, answering = mapOf("a1" to Replying.Granting, "m1" to Replying.Broke))
+        assertEquals(Replying.Granting, rows[0].answering)
+        assertEquals(Replying.Broke, rows[1].answering)
     }
 
     @Test fun doneHidesApprovalsAndDialogs() {
@@ -478,7 +478,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
     // ---- kept ----
 
     private val keptModel = WidgetState(
-        paired = true, live = false, known = true, updatedAt = 500,
+        paired = true, live = false, known = true, drawnAt = 500,
         groups = listOf(
             WidgetState.Group("srv", "stored name", listOf(row(sessionId = "s1", askId = "a1"), row(sessionId = "s2", askId = "a2"), row(sessionId = "s3", askId = null, kind = Kind.Waiting))),
             WidgetState.Group("other", "elsewhere", listOf(row(server = "other"))),
@@ -486,7 +486,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
     )
 
     @Test fun keptRowsOnlyOpenWithoutTheDoneOnes() {
-        val m = one(source(name = "studio", synced = false), done = setOf("a2"), answering = mapOf("a1" to Replying.Allowing), kept = keptModel)
+        val m = one(source(name = "studio", synced = false), done = setOf("a2"), answering = mapOf("a1" to Replying.Granting), kept = keptModel)
         val g = m.groups.single()
         assertTrue(g.kept)
         assertFalse(g.offline)
@@ -514,7 +514,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
     // ---- at ----
 
     private val timed = WidgetState(
-        paired = true, live = false, known = true, updatedAt = 10,
+        paired = true, live = false, known = true, drawnAt = 10,
         groups = listOf(
             WidgetState.Group("a", "A", listOf(row(sessionId = "s1", expiresAt = 100), row(sessionId = "s2", expiresAt = 0))),
             WidgetState.Group("b", "B", listOf(row(server = "b", expiresAt = 100))),
@@ -523,46 +523,46 @@ class NeedsModelTest : NeedsModelBaseTest() {
     )
 
     @Test fun atRemovesWhatExpiredIncludingAtNow() {
-        val m = timed.at(100)
+        val m = timed.asOf(100)
         assertEquals(listOf("a", "c"), m.groups.map { it.server })
         assertEquals(listOf("s2"), m.groups[0].rows.map { it.sessionId })
-        assertEquals(10L, m.updatedAt)
+        assertEquals(10L, m.drawnAt)
     }
 
     @Test fun atWithNothingRemovedIsTheSameModel() {
-        assertSame(timed, timed.at(99))
+        assertSame(timed, timed.asOf(99))
     }
 
     @Test fun aLiveModelIsReturnedAsItIs() {
         val live = timed.copy(live = true)
-        assertSame(live, live.at(1_000))
+        assertSame(live, live.asOf(1_000))
     }
 
-    // ---- sameContent ----
+    // ---- matches ----
 
     @Test fun sameContentLeavesTheTimeAside() {
-        assertTrue(timed.sameContent(timed.copy(updatedAt = 999)))
-        assertFalse(timed.sameContent(timed.copy(live = true)))
-        assertFalse(timed.sameContent(null))
-        assertFalse(timed.sameContent(timed.at(100)))
+        assertTrue(timed.matches(timed.copy(drawnAt = 999)))
+        assertFalse(timed.matches(timed.copy(live = true)))
+        assertFalse(timed.matches(null))
+        assertFalse(timed.matches(timed.asOf(100)))
     }
 
     // ---- the host's rules, unchanged ----
 
     @Test fun theHostsRules() {
-        assertEquals(400, WidgetState.DETAIL_MAX)
-        assertEquals("a b", WidgetState.oneLine("  a \n\t b "))
+        assertEquals(400, WidgetState.DETAIL_CAP)
+        assertEquals("a b", WidgetState.singleLine("  a \n\t b "))
         assertNull(WidgetState.exactText(""))
         assertEquals("ls", WidgetState.exactText("ls"))
-        assertNull(WidgetState.answerable(approval("a1", "s1", kind = "inquiry", questions = listOf(question("q")))))
-        assertEquals("ls", WidgetState.answerable(approval("a1", "s1", input = mapOf("command" to " ls "))))
+        assertNull(WidgetState.decidable(approval("a1", "s1", kind = "inquiry", questions = listOf(question("q")))))
+        assertEquals("ls", WidgetState.decidable(approval("a1", "s1", input = mapOf("command" to " ls "))))
     }
 
     @Test fun anUnpairedModel() {
-        val u = WidgetState.unpaired()
+        val u = WidgetState.unenrolled()
         assertEquals(WidgetState(paired = false, live = false, known = false, groups = emptyList()), u)
         assertEquals(0, u.count)
         assertTrue(u.offline.isEmpty())
-        assertEquals(0L, u.updatedAt)
+        assertEquals(0L, u.drawnAt)
     }
 }

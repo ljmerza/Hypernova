@@ -31,8 +31,8 @@ import com.prudnikweb.hypernova.data.EnrolUrl
 import com.prudnikweb.hypernova.data.EnrolUrls
 import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.ui.onboarding.OfferScreen
-import com.prudnikweb.hypernova.ui.onboarding.Onboarding
-import com.prudnikweb.hypernova.ui.onboarding.PairScreen
+import com.prudnikweb.hypernova.ui.onboarding.Welcome
+import com.prudnikweb.hypernova.ui.onboarding.EnrolScreen
 import com.prudnikweb.hypernova.ui.onboarding.ScanCamera
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -106,7 +106,7 @@ class PairingScreensTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides permissions) {
-                    Onboarding(onPaste = { pasted += it }, onClose = onClose, camera = cam)
+                    Welcome(onPaste = { pasted += it }, onClose = onClose, camera = cam)
                 }
             }
         }
@@ -330,7 +330,7 @@ class PairingScreensTest {
 
     private fun pairScreen(flow: EnrolSteps) {
         var f by mutableStateOf(flow)
-        rule.setContent { Harness(spy) { PairScreen(f, onRetry = { retried += it }, onClose = { closes++ }, onDone = { dones++ }) } }
+        rule.setContent { Harness(spy) { EnrolScreen(f, onRetry = { retried += it }, onClose = { closes++ }, onDone = { dones++ }) } }
         rule.waitForIdle()
     }
 

@@ -31,11 +31,11 @@ sealed interface ArrivalStep {
     data class SwitchServer(val server: String) : ArrivalStep
     /** `vm.offerLink(text)`: "Add this server?". */
     data class OfferLink(val text: String?) : ArrivalStep
-    /** `vm.pendingOpen = session`. */
+    /** `vm.openNext = session`. */
     data class OpenSession(val session: String?) : ArrivalStep
-    /** `ShareStart.handle(intent)`. */
+    /** `ShareStart.accept(intent)`. */
     data object HandOverShare : ArrivalStep
-    /** `AppUpgrader.start(context, update)`. */
+    /** `AppUpgrader.begin(context, update)`. */
     data class StartUpdate(val update: AppOffer) : ArrivalStep
     /** `vm.openServerSettings(server)`. */
     data class OpenServerSettings(val server: String?) : ArrivalStep
@@ -49,7 +49,7 @@ object Arrival {
     private val NOTHING = ArrivalPlan(emptyList(), consumed = false)
 
     /**
-     * The plan for [intent]. [sharedOwns] (`ShareStart.owns`) and [updateOffer] (`Kernel.running?.appUpgrade`) are asked
+     * The plan for [intent]. [sharedOwns] (`ShareStart.claims`) and [updateOffer] (`Kernel.running?.appUpgrade`) are asked
      * only when the rules reach them; [linkKind] reads pairing links ([EnrolUrls.sortOf]).
      */
     fun plan(

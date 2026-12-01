@@ -86,7 +86,7 @@ class SettingsPlanTest {
     }
 
     @Test fun whatAJumpAsksForIsAPartOfAServersPage() {
-        assertTrue(SettingsLink.FILES in page(z2))
+        assertTrue(SettingsLink.DOCUMENTS in page(z2))
         assertTrue(SettingsLink.SERVER in page(z2))
         assertTrue("a server that isn't connected still has its card", SettingsLink.SERVER in page(z2.copy(link = ReachState.Cut), all = true))
     }

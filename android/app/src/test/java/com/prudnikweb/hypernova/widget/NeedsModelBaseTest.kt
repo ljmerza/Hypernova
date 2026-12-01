@@ -99,7 +99,7 @@ abstract class NeedsModelBaseTest {
         allow: Boolean = false,
         answering: WidgetState.Replying? = null,
     ) = WidgetState.Line(
-        server = server, sessionId = sessionId, title = title, project = project, kind = kind, tool = tool,
+        server = server, sessionId = sessionId, heading = title, workspace = project, kind = kind, tool = tool,
         detail = detail, whole = whole, askId = askId, allowChoice = allowChoice, denyChoice = denyChoice,
         more = more, since = since, expiresAt = expiresAt, deny = deny, allow = allow, answering = answering,
     )

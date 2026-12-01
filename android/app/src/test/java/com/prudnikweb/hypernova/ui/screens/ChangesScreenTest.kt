@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.changes.ChangesWords
 import com.prudnikweb.hypernova.data.changes.readChangeList
 import com.prudnikweb.hypernova.data.live.FakeDaemon
-import com.prudnikweb.hypernova.ui.changes.ChangesDialog
+import com.prudnikweb.hypernova.ui.changes.EditsDialog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,7 +69,7 @@ class ChangesScreenTest {
     private val listAnswer get() = readChangeList(ScreenFixtures.json("rest-changes").getJSONObject("gitStatus"))
 
     private fun open(hub: DemoStation, s: Chat = session) {
-        rule.setContent { Harness(spy) { ChangesDialog(hub, s, onDismiss = { closed++ }) } }
+        rule.setContent { Harness(spy) { EditsDialog(hub, s, onDismiss = { closed++ }) } }
         waitFor("the list") { mac.count("GET", "/api/chats/${Samples.ZETA}/git-status") >= 1 }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("parser.ts", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()

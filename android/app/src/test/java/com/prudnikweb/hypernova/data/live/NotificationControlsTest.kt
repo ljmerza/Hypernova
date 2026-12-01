@@ -201,7 +201,7 @@ class NotificationControlsTest {
     private fun allowFromTheNotification(id: String, server: String) {
         val pictures = AtomicInteger()
         WidgetPush.drawn = { pictures.incrementAndGet() }
-        app.sendBroadcast(Intent(app, NotifyActions::class.java).setAction(NotifyActions.ACTION_ALLOW).putExtra(NotifyActions.EXTRA_SERVER, server).putExtra(NotifyActions.EXTRA_APPROVAL, id))
+        app.sendBroadcast(Intent(app, NotifyActions::class.java).setAction(NotifyActions.ACTION_GRANT).putExtra(NotifyActions.EXTRA_SERVER, server).putExtra(NotifyActions.EXTRA_PERMIT, id))
         until("the answer's two pictures") { pictures.get() >= 2 }
         WidgetPush.drawn = null
         // The lock let go, and a failed answer's note, 8 s on the app's clock, gone.

@@ -29,7 +29,7 @@ import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.data.TtyLine
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -100,7 +100,7 @@ class HomeMenuChangeTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}, everywhere = everywhere)
+                    StartScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}, everywhere = everywhere)
                 }
             }
         }

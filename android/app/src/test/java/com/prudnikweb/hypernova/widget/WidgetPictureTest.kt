@@ -97,7 +97,7 @@ class WidgetPictureTest {
             listOf(session("s9", "Resize the thumbnails", "photos", 9)),
             listOf(tool("b1", "s9", 9, "Bash", mapOf("command" to "npm run thumbs"), "Bash: npm run thumbs")),
         )
-        return WidgetState.of(listOf(lab, away), live = true, answering = mapOf("a3" to WidgetState.Replying.Denying))
+        return WidgetState.build(listOf(lab, away), live = true, answering = mapOf("a3" to WidgetState.Replying.Refusing))
     }
 
     /** The card with [children] stacked in it, as wide as a 4-cell widget. */
@@ -151,7 +151,7 @@ class WidgetPictureTest {
                 tool("a2", "s2", 2, "Bash", mapOf("command" to "DB_PASSWORD=Zq9xLm2Pw8Kd ./migrate.sh --up"), "Bash: ./migrate.sh"),
             ),
         )
-        val m = WidgetState.of(listOf(lab), live = true)
+        val m = WidgetState.build(listOf(lab), live = true)
         val rows = m.groups.single().rows.associateBy { it.sessionId }
         for (id in listOf("s1", "s2", "s3")) {
             val r = rows.getValue(id)
@@ -187,9 +187,9 @@ class WidgetPictureTest {
     }
 
     @Test fun emptyStates() {
-        val nothing = WidgetState(paired = true, live = false, known = true, groups = emptyList(), offline = listOf("studio"), updatedAt = MARCH_14)
-        sized("widget_empty_offline") { WidgetDrawing.build(ctx, 1, nothing).apply(ctx, it) }
-        sized("widget_empty_unpaired") { WidgetDrawing.build(ctx, 1, WidgetState.unpaired()).apply(ctx, it) }
+        val nothing = WidgetState(paired = true, live = false, known = true, groups = emptyList(), offline = listOf("studio"), drawnAt = MARCH_14)
+        sized("widget_empty_offline") { WidgetDrawing.assemble(ctx, 1, nothing).apply(ctx, it) }
+        sized("widget_empty_unpaired") { WidgetDrawing.assemble(ctx, 1, WidgetState.unenrolled()).apply(ctx, it) }
     }
 
     private companion object {

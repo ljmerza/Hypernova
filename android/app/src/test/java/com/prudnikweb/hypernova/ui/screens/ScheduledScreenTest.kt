@@ -14,7 +14,7 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ServerStatus
-import com.prudnikweb.hypernova.ui.home.NewSessionSheet
+import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
 import org.json.JSONArray
 import org.json.JSONObject
@@ -188,7 +188,7 @@ class ScheduledScreenTest {
     // ── A held Start ──
 
     private fun sheet(onScheduled: () -> Unit = {}) {
-        rule.setContent { Harness(spy) { NewSessionSheet(hub, initialProject = project, onStarted = {}, onScheduled = onScheduled) } }
+        rule.setContent { Harness(spy) { NewChatSheet(hub, initialProject = project, onStarted = {}, onScheduled = onScheduled) } }
         rule.waitForIdle()
     }
 

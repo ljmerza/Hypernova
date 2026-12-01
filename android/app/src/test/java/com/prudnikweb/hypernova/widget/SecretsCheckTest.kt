@@ -8,15 +8,15 @@ import kotlin.test.fail
 class SecretsCheckTest {
     private val plan = SecretsCheckPlan(600)
 
-    private fun describe(o: SecretScan.Finding) = o.failures.take(20).joinToString("\n")
+    private fun describe(o: SecretScan.Finding) = o.misses.take(20).joinToString("\n")
 
     @Test
     fun tableFakePassesAndCountsEveryPart() {
-        val o = SecretScan.run(SecretsCheckTableFake(), budgetMs = 2_000)
-        assertEquals(emptyList(), o.failures, describe(o))
+        val o = SecretScan.audit(SecretsCheckTableFake(), budgetMs = 2_000)
+        assertEquals(emptyList(), o.misses, describe(o))
         val expected = plan.table.size + plan.shownTable.size + plan.long.size + plan.leaks.size + plan.shapes.size
-        assertEquals(expected, o.cases)
-        assertEquals(plan.total, o.cases)
+        assertEquals(expected, o.checked)
+        assertEquals(plan.total, o.checked)
     }
 
     @Test
@@ -30,18 +30,18 @@ class SecretsCheckTest {
 
     @Test
     fun referenceMaskerPassesTheWholeRun() {
-        val o = SecretScan.run(SecretsCheckReference, budgetMs = 2_000)
-        assertEquals(emptyList(), o.failures, describe(o))
-        assertEquals(plan.total, o.cases)
+        val o = SecretScan.audit(SecretsCheckReference, budgetMs = 2_000)
+        assertEquals(emptyList(), o.misses, describe(o))
+        assertEquals(plan.total, o.checked)
     }
 
     @Test
     fun identityFakeFailsExactlyTheTableCasesThatWantAChange() {
-        val o = SecretScan.run(SecretsCheckIdentityFake(), budgetMs = 2_000)
+        val o = SecretScan.audit(SecretsCheckIdentityFake(), budgetMs = 2_000)
         val changing = plan.table.filter { it.want != it.input }
         val changingShown = plan.shownTable.filter { it.want != it.input }
-        val tableFailures = o.failures.filter { it.startsWith("table ") }
-        val shownFailures = o.failures.filter { it.startsWith("shown ") }
+        val tableFailures = o.misses.filter { it.startsWith("table ") }
+        val shownFailures = o.misses.filter { it.startsWith("shown ") }
         assertEquals(changing.size, tableFailures.size, tableFailures.joinToString("\n"))
         assertEquals(changingShown.size, shownFailures.size, shownFailures.joinToString("\n"))
         assertTrue(changing.size >= 60, "the table wants ${changing.size} changes")
@@ -50,13 +50,13 @@ class SecretsCheckTest {
             val shownInput = SecretsCheckReport.clip(c.input)
             assertTrue(tableFailures.none { it.contains("in $shownInput got") }, "unchanged case failed: ${c.input}")
         }
-        assertEquals(plan.total, o.cases)
+        assertEquals(plan.total, o.checked)
     }
 
     @Test
     fun shownThatReturnsTheInputLeaks() {
-        val o = SecretScan.run(SecretsCheckShownFake { s, _ -> s }, budgetMs = 2_000)
-        val leaks = o.failures.filter { it.startsWith("leak ") }
+        val o = SecretScan.audit(SecretsCheckShownFake { s, _ -> s }, budgetMs = 2_000)
+        val leaks = o.misses.filter { it.startsWith("leak ") }
         assertEquals(plan.leaks.size, leaks.size)
         assertTrue(leaks.all { it.contains("leaked") && it.contains("> window") }, leaks.first())
     }
@@ -64,11 +64,11 @@ class SecretsCheckTest {
     @Test
     fun shownLongerThanTheWindowFails() {
         // Masks properly but never cuts.
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckShownFake { s, command -> SecretsCheckReference.mask(s, command) },
             budgetMs = 2_000,
         )
-        val leaks = o.failures.filter { it.startsWith("leak ") }
+        val leaks = o.misses.filter { it.startsWith("leak ") }
         assertEquals(plan.leaks.size, leaks.size)
         assertTrue(leaks.all { it.contains("> window") && !it.contains("leaked") }, leaks.first())
     }
@@ -76,59 +76,59 @@ class SecretsCheckTest {
     @Test
     fun shownThatMasksOnlyAfterCuttingLeaks() {
         // The careless order: cut to the window, then mask. A credential cut in half shows.
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckShownFake { s, command -> SecretsCheckReference.mask(s.take(600), command) },
             budgetMs = 2_000,
         )
-        val leaks = o.failures.filter { it.startsWith("leak ") && it.contains("leaked") }
+        val leaks = o.misses.filter { it.startsWith("leak ") && it.contains("leaked") }
         assertTrue(leaks.isNotEmpty(), "cut-then-mask should leak somewhere")
     }
 
     @Test
     fun aThrowIsOneFailureAndTheRestRun() {
         val target = plan.table.first { !it.command && it.want != it.input }
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckHookFake { s, command -> if (!command && s == target.input) throw IllegalStateException("boom\nsecond line") },
             budgetMs = 2_000,
         )
-        assertEquals(1, o.failures.size, describe(o))
-        assertTrue(o.failures[0].contains("IllegalStateException"))
-        assertEquals(plan.total, o.cases)
+        assertEquals(1, o.misses.size, describe(o))
+        assertTrue(o.misses[0].contains("IllegalStateException"))
+        assertEquals(plan.total, o.checked)
     }
 
     @Test
     fun aStackOverflowIsOneFailureAndTheRestRun() {
         val target = plan.table.first { it.command && it.want != it.input }
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckHookFake { s, command -> if (command && s == target.input) SecretsCheckOverflow.deep(0) },
             budgetMs = 2_000,
         )
-        assertEquals(1, o.failures.size, describe(o))
-        assertTrue(o.failures[0].contains("StackOverflowError"))
-        assertEquals(plan.total, o.cases)
+        assertEquals(1, o.misses.size, describe(o))
+        assertTrue(o.misses[0].contains("StackOverflowError"))
+        assertEquals(plan.total, o.checked)
     }
 
     @Test
     fun aThrowOnAShapeIsOneFailure() {
         val shape = plan.shapes[7]
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckHookFake { s, _ -> if (s == shape.input) SecretsCheckOverflow.deep(0) },
             budgetMs = 2_000,
         )
-        assertEquals(1, o.failures.size, describe(o))
-        assertTrue(o.failures[0].startsWith("slow shape") && o.failures[0].contains("StackOverflowError"))
+        assertEquals(1, o.misses.size, describe(o))
+        assertTrue(o.misses[0].startsWith("slow shape") && o.misses[0].contains("StackOverflowError"))
     }
 
     @Test
     fun aSlowShapeFails() {
         val shape = plan.shapes[3]
-        val o = SecretScan.run(
+        val o = SecretScan.audit(
             SecretsCheckHookFake { s, command -> if (command && s == shape.input) SecretsCheckBusy.waitMs(150) },
             budgetMs = 100,
         )
-        val slow = o.failures.filter { it.startsWith("slow shape") }
+        val slow = o.misses.filter { it.startsWith("slow shape") }
         assertTrue(slow.any { it.contains(shape.note) && it.contains("ms > 100 ms") }, describe(o))
-        assertTrue(o.slowestMs >= 150, "slowest ${o.slowestMs}")
+        assertTrue(o.worstMs >= 150, "slowest ${o.worstMs}")
     }
 
     @Test
@@ -142,8 +142,8 @@ class SecretsCheckTest {
             }
             override fun shown(s: String, command: Boolean) = "\n" + s
         }
-        val lines = SecretScan.run(noisy, budgetMs = 2_000).failures +
-            SecretScan.run(SecretsCheckIdentityFake(), budgetMs = 2_000).failures
+        val lines = SecretScan.audit(noisy, budgetMs = 2_000).misses +
+            SecretScan.audit(SecretsCheckIdentityFake(), budgetMs = 2_000).misses
         assertTrue(lines.size > 100)
         lines.forEach(::assertOneShortLine)
 
@@ -206,8 +206,8 @@ class SecretsCheckTest {
 
     @Test
     fun runReturnsWithoutThrowingAndCountsThePlan() {
-        val o = SecretScan.run()
-        assertEquals(SecretsCheckPlan(SecretsCheckHostMasker.window).total, o.cases)
+        val o = SecretScan.audit()
+        assertEquals(SecretsCheckPlan(SecretsCheckHostMasker.window).total, o.checked)
     }
 
     @Test
@@ -218,9 +218,9 @@ class SecretsCheckTest {
             override fun command(s: String) = s
             override fun shown(s: String, command: Boolean) = s
         }
-        val o = SecretScan.run(broken)
-        assertEquals(1, o.cases)
-        assertEquals(1, o.failures.size)
-        assertEquals(1, SecretScan.run(SecretsCheckIdentityFake(window = 0)).failures.size)
+        val o = SecretScan.audit(broken)
+        assertEquals(1, o.checked)
+        assertEquals(1, o.misses.size)
+        assertEquals(1, SecretScan.audit(SecretsCheckIdentityFake(window = 0)).misses.size)
     }
 }
