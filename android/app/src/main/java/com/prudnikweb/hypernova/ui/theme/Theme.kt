@@ -19,126 +19,130 @@ import android.os.Build
 import android.database.ContentObserver
 import android.content.Context
 import android.os.Handler
-import com.prudnikweb.hypernova.ui.fx.Load
-import com.prudnikweb.hypernova.ui.fx.LoadRules
+import com.prudnikweb.hypernova.ui.theme.Hue
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.lifecycle.Lifecycle
+import com.prudnikweb.hypernova.ui.fx.Load
+import com.prudnikweb.hypernova.ui.fx.LoadRules
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import android.os.Looper
+import com.prudnikweb.hypernova.ui.theme.MotionChoices
 import android.os.PowerManager
 import android.provider.Settings
+import com.prudnikweb.hypernova.ui.theme.TextSize
 import androidx.lifecycle.repeatOnLifecycle
 
-/** How far ahead the thermal forecast looks, and how often it may be asked (it reads NaN when asked oftener). */
+private const val ANDROID_10 = 29
+private const val ANDROID_11 = 30
 private const val FORECAST_SECONDS = 10
 private const val FORECAST_EVERY_MS = 10_000L
 
-/** First API level with a thermal status (Android 10), and with a thermal forecast (Android 11). */
-private const val API_THERMAL_STATUS = 29
-private const val API_THERMAL_FORECAST = 30
-
-/** The accent's share in the selected text's background. */
-private const val SELECTION_ALPHA = 0.3f
-
-private val hnSelectionColors = TextSelectionColors(
+private val AccentSelection = TextSelectionColors(
     handleColor = Hue.highlight,
-    backgroundColor = Hue.highlight.copy(alpha = SELECTION_ALPHA),
+    backgroundColor = Hue.highlight.copy(alpha = 0.3f),
 )
 
-/**
- * The theme every screen of the phone app is drawn inside. It works out how much motion the phone can afford now
- * (Reduce Motion, battery saver, how warm it is) and keeps that current in [LocalMovement]; it scales every `sp` by the
- * owner's own text size; and it colours text selection in the accent. Then it draws [content] inside all that.
- */
 @Composable
 fun PhoneTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val motion = remember(context) { mutableStateOf(readSystemMotion(context, Load.EASY)) }
+    val motion = remember(context) { mutableStateOf(MotionChoices(context.subdued(), context.lowPower(), Load.EASY)) }
 
-    DisposableEffect(context) {
-        // Neither change recreates the activity, so watch both. Re-reading keeps the current heat.
-        val refresh = { motion.value = readSystemMotion(context, motion.value.load) }
-        val saverReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refresh()
-        }
-        val scaleObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = refresh()
-        }
-        context.registerReceiver(saverReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
-        context.contentResolver.registerContentObserver(
-            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, scaleObserver,
-        )
-        // Battery saver may have moved between the first read and registering.
-        refresh()
-        onDispose {
-            context.unregisterReceiver(saverReceiver)
-            context.contentResolver.unregisterContentObserver(scaleObserver)
-        }
+    DisposableEffect(context, motion) {
+        val stop = watchSystem(context, motion)
+        onDispose { stop() }
     }
 
-    LaunchedEffect(context, lifecycle) {
-        if (Build.VERSION.SDK_INT < API_THERMAL_STATUS) return@LaunchedEffect
-        val power = context.getSystemService(PowerManager::class.java) ?: return@LaunchedEffect
+    LaunchedEffect(context, motion, lifecycle) {
+        val power = context.powerManager() ?: return@LaunchedEffect
+        if (Build.VERSION.SDK_INT < ANDROID_10) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { followHeat(context, power, motion) }
     }
 
     val textSize by TextSize.state(context)
-    val density = LocalDensity.current
-    val scaledDensity = remember(density.density, density.fontScale, textSize) {
-        Density(density.density, density.fontScale * textSize)
+    val outer = LocalDensity.current
+    val density = remember(outer.density, outer.fontScale, textSize) {
+        Density(outer.density, outer.fontScale * textSize)
     }
 
     CompositionLocalProvider(
         LocalMovement provides motion.value,
-        LocalDensity provides scaledDensity,
-        LocalTextSelectionColors provides hnSelectionColors,
-    ) {
-        content()
+        LocalDensity provides density,
+        LocalTextSelectionColors provides AccentSelection,
+        content = content,
+    )
+}
+
+private fun Context.powerManager(): PowerManager? = getSystemService(PowerManager::class.java)
+
+private fun Context.subdued(): Boolean =
+    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+private fun Context.lowPower(): Boolean = powerManager()?.isPowerSaveMode == true
+
+/** Re-reads `subdued` and `lowPower` into [motion]; `load` is left alone. */
+private fun reread(context: Context, motion: MutableState<MotionChoices>) {
+    val now = motion.value
+    val next = now.copy(subdued = context.subdued(), lowPower = context.lowPower())
+    if (next != now) motion.value = next
+}
+
+/** Starts watching battery saver and the animator scale; the returned function stops it. */
+private fun watchSystem(context: Context, motion: MutableState<MotionChoices>): () -> Unit {
+    val ours = context
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = reread(ours, motion)
+    }
+    val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = reread(context, motion)
+    }
+    context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+    context.contentResolver.registerContentObserver(
+        Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+        false,
+        observer,
+    )
+    // Something may have changed between the first read and registering.
+    reread(context, motion)
+    return {
+        context.unregisterReceiver(receiver)
+        context.contentResolver.unregisterContentObserver(observer)
     }
 }
 
-/** Reduce Motion and battery saver as the system says now, with [heat] kept as it is. */
-private fun readSystemMotion(context: Context, heat: Int): MotionChoices {
-    val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-    val saver = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode ?: false
-    return MotionChoices(subdued = scale == 0f, lowPower = saver, load = heat)
-}
-
-/**
- * Follows the phone's warmth while the app is in front: the thermal status as it changes and, from Android 11, the
- * forecast every [FORECAST_EVERY_MS]. Only a different level is written into [motion]. Returns only by cancellation,
- * removing its listener however it ends.
- */
+/** One started stretch of following the phone's warmth; returns only by cancellation. */
 private suspend fun followHeat(context: Context, power: PowerManager, motion: MutableState<MotionChoices>) {
     var status = power.currentThermalStatus
     var headroom = Float.NaN
 
-    fun settle() {
+    fun regrade() {
         val now = motion.value
         val level = LoadRules.grade(status, headroom, now.load)
         if (level != now.load) motion.value = now.copy(load = level)
     }
 
-    settle()
-    val listener = PowerManager.OnThermalStatusChangedListener { changed ->
-        if (changed != status) {
-            status = changed
-            settle()
+    val listener = PowerManager.OnThermalStatusChangedListener { next ->
+        if (next != status) {
+            status = next
+            regrade()
         }
     }
+
     power.addThermalStatusListener(context.mainExecutor, listener)
     try {
-        if (Build.VERSION.SDK_INT >= API_THERMAL_FORECAST) {
-            while (true) {
-                headroom = power.getThermalHeadroom(FORECAST_SECONDS)
-                settle()
-                delay(FORECAST_EVERY_MS)
+        regrade()
+        if (Build.VERSION.SDK_INT < ANDROID_11) awaitCancellation()
+        while (true) {
+            val answer = power.getThermalHeadroom(FORECAST_SECONDS)
+            // NaN means the system has nothing new to say: keep the last real forecast.
+            if (!answer.isNaN() && answer != headroom) {
+                headroom = answer
+                regrade()
             }
-        } else {
-            awaitCancellation()
+            delay(FORECAST_EVERY_MS)
         }
     } finally {
         power.removeThermalStatusListener(listener)

@@ -4,55 +4,57 @@ import com.prudnikweb.hypernova.data.Allowance
 import kotlin.math.abs
 
 /**
- * When the phone thuds for a 5-hour limit: only for one hit as you watch. It came with the sky, which
- * drew the limit; the owner's phone still felt it after the sky
- * was hidden, so it stayed when the sky went. Pure, unit-tested. Keep one per app, in the ViewModel.
- *
- * - A limit found later (a reading over [FRESH_MS] old) isn't felt. Nor under Reduce Motion.
- * - A lifted limit only counts at its reset time or after holding for [HOLD_MS], so a glitch in the
- *   readings doesn't end it. A stale reading of the window that just reset isn't a limit at all.
- * - The same limit coming back (its start time, or its reset still ahead and within [SAME_WINDOW_MS]
- *   of the last one) is never felt twice.
- * - The week's limit outranks the window's: nothing is felt while it holds.
+ * Decides, reading by reading, whether the phone should buzz because the 5-hour limit was just hit.
+ * Keeps the current limit (if any), when it started lifting, and the start and reset of the limit before.
  */
-internal class LimitFeel {
-    private var limited = false
-    private var lastLimitAt = -1L
-    private var limitReset = 0L
-    private var lastReset = 0L
-    private var lift = -1L
+internal class LimitFeel() {
+    private var current = false
+    private var currentReset = 0L
+    private var liftingSince: Long? = null
+    private var lastStart: Long? = null
+    private var lastReset: Long? = null
 
-    /** A reading of [usage] at [now]: true when this is the moment to feel the limit. */
     fun see(usage: Allowance, now: Long, reduced: Boolean): Boolean {
         if (usage.weekCapped) return false
-        val at = usage.cappedAt ?: now
-        val stale = !limited && lastReset > 0L && now >= lastReset - RESET_SLACK_MS &&
-            (at == lastLimitAt || abs(usage.shortRefillTime - lastReset) < STALE_WINDOW_MS)
-        if (usage.capped && !stale) {
-            lift = -1L
-            limitReset = usage.shortRefillTime
-            if (limited) return false
-            val same = at == lastLimitAt || (lastReset > now && abs(usage.shortRefillTime - lastReset) < SAME_WINDOW_MS)
-            limited = true
-            lastLimitAt = at
-            return now - at < FRESH_MS && !reduced && !same
-        }
-        if (limited) {
-            if (lift < 0) lift = now
-            if (now >= limitReset - RESET_SLACK_MS || now - lift >= HOLD_MS) {
-                limited = false
-                lift = -1L
-                lastReset = limitReset
-            }
+        val start = usage.cappedAt ?: now
+        return if (usage.capped && !isStale(usage, start, now)) limited(usage, start, now, reduced) else free(now)
+    }
+
+    private fun isStale(usage: Allowance, start: Long, now: Long): Boolean {
+        val reset = lastReset ?: return false
+        if (current || now < reset - SLACK) return false
+        return start == lastStart || abs(usage.shortRefillTime - reset) <= STALE_MATCH
+    }
+
+    private fun limited(usage: Allowance, start: Long, now: Long, reduced: Boolean): Boolean {
+        liftingSince = null
+        currentReset = usage.shortRefillTime
+        if (current) return false
+        current = true
+        val previousStart = lastStart
+        lastStart = start
+        val justHit = now - start < FRESH
+        val sameWindow = lastReset?.let { it > now && abs(usage.shortRefillTime - it) <= SAME_WINDOW } ?: false
+        val comingBack = start == previousStart || sameWindow
+        return justHit && !reduced && !comingBack
+    }
+
+    private fun free(now: Long): Boolean {
+        if (!current) return false
+        val since = liftingSince ?: now.also { liftingSince = it }
+        if (now >= currentReset - SLACK || now - since >= HOLD) {
+            current = false
+            liftingSince = null
+            lastReset = currentReset
         }
         return false
     }
 
     private companion object {
-        const val FRESH_MS = 3_000L
-        const val HOLD_MS = 20_000L
-        const val SAME_WINDOW_MS = 120_000L
-        const val STALE_WINDOW_MS = 5_000L
-        const val RESET_SLACK_MS = 1_500L
+        const val FRESH = 4_000L
+        const val HOLD = 15_000L
+        const val SAME_WINDOW = 3 * 60_000L
+        const val STALE_MATCH = 10_000L
+        const val SLACK = 2_000L
     }
 }
