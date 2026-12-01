@@ -169,7 +169,7 @@ internal fun HistoryList(
                             color = Hue.textDim,
                             maxLines = 1,
                         )
-                        is HistoryLine.Row -> PastRow(
+                        is HistoryLine.Row -> EndedSessionCard(
                             hub = hub,
                             line = line,
                             chosen = line.entry.chat.ref == chosen,
@@ -274,7 +274,7 @@ private fun ClearMark(onClear: () -> Unit) {
 
 /** A History row: the project with (when it must say so) the agent and the age, the name, and a find or its last line. */
 @Composable
-private fun PastRow(
+private fun EndedSessionCard(
     hub: Station,
     line: HistoryLine.Row,
     chosen: Boolean,
