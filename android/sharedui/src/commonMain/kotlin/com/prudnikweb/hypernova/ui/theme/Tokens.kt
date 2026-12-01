@@ -14,7 +14,7 @@ import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.UiFonts
 
 /**
- * The colours a theme chooses, as few as they can be: everything else derives from them ([HN]). Only
+ * The colours a theme chooses, as few as they can be: everything else derives from them ([Hue]). Only
  * Atlas's own set exists today; a theme selector would swap this one value.
  */
 @Immutable

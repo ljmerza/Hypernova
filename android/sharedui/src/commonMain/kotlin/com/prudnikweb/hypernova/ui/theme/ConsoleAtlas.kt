@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.ui.console.ConsoleLook
  *
  * The boxes are bg900 at 90%: dark enough that the chart's stipple and lines don't show through under words (they show
  * faintly at the edges and between the cards), light enough to be seen as a box on the page's near-black. Their outline is
- * a line a little stronger than [HN.line], which on its own all but vanished over the chart's grid.
+ * a line a little stronger than [Hue.rule], which on its own all but vanished over the chart's grid.
  */
 @Composable
 fun atlasConsoleLook(): ConsoleLook {

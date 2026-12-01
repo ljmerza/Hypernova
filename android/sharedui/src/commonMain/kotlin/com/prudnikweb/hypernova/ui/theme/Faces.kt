@@ -27,7 +27,7 @@ enum class FontChoice(val key: String) {
 
 /**
  * The faces the app draws in, by what they're for, from the one [FontChoice]. Everything that draws words reads them from
- * here, through [Type], the Console pieces' look (`atlasConsoleLook()`) and the chat's (`chatLook()`), never a face of its
+ * here, through [Lettering], the Console pieces' look (`atlasConsoleLook()`) and the chat's (`chatLook()`), never a face of its
  * own. The choice is one snapshot state for the whole app, so what read it draws again when it changes: a pick shows at once.
  * Each app sets it from where it keeps it (the phone: `ui/theme/FontPref.kt`); untouched, it's [FontChoice.Console].
  */
@@ -40,7 +40,7 @@ object Faces {
             chosen.value = value
         }
 
-    /** Words on the screens still in Atlas's look ([Type]): Plus Jakarta Sans, or Noto Sans with that choice. */
+    /** Words on the screens still in Atlas's look ([Lettering]): Plus Jakarta Sans, or Noto Sans with that choice. */
     val sans: FontFamily
         get() = if (choice == FontChoice.Noto) NotoSans else PlusJakartaSans
 
