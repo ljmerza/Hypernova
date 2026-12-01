@@ -131,7 +131,7 @@ private fun QuietButton(text: String, look: ChangesLook, enabled: Boolean = true
 
 /** +a and −d, 8 dp apart; nothing when either is null. */
 @Composable
-private fun Counts(added: Int?, removed: Int?, look: ChangesLook) {
+private fun Tallies(added: Int?, removed: Int?, look: ChangesLook) {
     if (added == null || removed == null) return
     Phrase(ChangesWords.added(added), look.code, look.accent)
     Spacer(Modifier.width(gap))
@@ -142,7 +142,7 @@ private fun Counts(added: Int?, removed: Int?, look: ChangesLook) {
 private fun FileCounts(file: ChangedPath, look: ChangesLook) {
     if (file.binary) Phrase(ChangesWords.binary, look.small, look.faint)
     else if (file.added != null && file.removed != null) {
-        Row { Counts(file.added, file.removed, look) }
+        Row { Tallies(file.added, file.removed, look) }
     }
 }
 
@@ -222,7 +222,7 @@ private fun LazyListScope.fullList(state: ChangesState, list: ChangeList, look: 
     itemsIndexed(list.files, key = { index, file -> "file:$index:${file.path}" }) { index, file ->
         Column {
             if (index > 0) Divider(look)
-            FileRow(file, look) { state.open(file.path) }
+            DocumentRow(file, look) { state.open(file.path) }
         }
     }
     if (list.cutShort) note("cut", ChangesWords.cutShort, look, look.small, look.faint)
@@ -260,7 +260,7 @@ private fun LazyListScope.fullList(state: ChangesState, list: ChangeList, look: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FileRow(file: ChangedPath, look: ChangesLook, onOpen: () -> Unit) {
+private fun DocumentRow(file: ChangedPath, look: ChangesLook, onOpen: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
