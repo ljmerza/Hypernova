@@ -79,13 +79,13 @@ import com.prudnikweb.hypernova.data.PermitKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.CheckRow
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.data.Plural
@@ -95,7 +95,7 @@ import com.prudnikweb.hypernova.ui.platform.SelectableOutput
 import com.prudnikweb.hypernova.ui.components.StateLine
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
@@ -110,14 +110,14 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
  * cross-fading between the two. Every answer goes to [onAnswer] in one tap. Fills the width it's given by [modifier].
  */
 @Composable
-fun ApprovalBlock(item: Post.Permit, onAnswer: (Ruling) -> Unit, modifier: Modifier = Modifier) {
-    val still = LocalMotion.current.reduced
+fun PermitBlock(item: Post.Permit, onAnswer: (Ruling) -> Unit, modifier: Modifier = Modifier) {
+    val still = LocalMovement.current.subdued
     AnimatedContent(
         targetState = item,
         modifier = modifier.fillMaxWidth(),
         contentKey = { it.settled == null },
         transitionSpec = {
-            fadeIn(tween(if (still) 0 else Motion.REVEAL)) togetherWith fadeOut(tween(if (still) 0 else Motion.FAST))
+            fadeIn(tween(if (still) 0 else Easing.UNVEIL)) togetherWith fadeOut(tween(if (still) 0 else Easing.QUICK))
         },
         label = "approval",
     ) { shown ->
@@ -215,7 +215,7 @@ private fun ApprovalBand(item: Post.Permit) {
         }
     }
     val left = item.autoDenyIn(now)
-    val countdown = left?.let { stringResource(Str.auto_deny_in, formatDuration(wordsNow(), it)) }
+    val countdown = left?.let { stringResource(Str.auto_deny_in, durationWords(wordsNow(), it)) }
     val agent = item.worker?.let { name -> name.ifBlank { stringResource(Str.agent_label) } }
     val end = listOfNotNull(countdown, agent).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     StateLine(
@@ -270,7 +270,7 @@ private fun ApprovalToolPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) {
         }
         BasicText(path, style = look.smallOf(code.body).copy(color = look.ink), softWrap = true)
         ApprovalCodeBox(reading) {
-            CompositionLocalProvider(LocalConsole provides code) { DiffLines(change, side = 0.dp) }
+            CompositionLocalProvider(LocalConsole provides code) { PatchLines(change, side = 0.dp) }
         }
     }
     if (long || reading) {
@@ -570,10 +570,10 @@ private fun ApprovalFolded(item: Post.Permit, resolved: Settlement) {
     val code = approvalCode()
     val (glyph, tone) = when (resolved) {
         Settlement.Granted, Settlement.GrantedForChat, Settlement.Remembered, Settlement.Replied, Settlement.WentAhead ->
-            Glyph.Check to look.live
-        Settlement.Refused, Settlement.Lapsed -> Glyph.Cross to look.stop
-        Settlement.KeptDrafting -> Glyph.Cross to look.muted
-        Settlement.RepliedOnComputer, Settlement.RepliedElsewhere, Settlement.Shut -> Glyph.Chevron to look.muted
+            Mark.Tick to look.live
+        Settlement.Refused, Settlement.Lapsed -> Mark.Close to look.stop
+        Settlement.KeptDrafting -> Mark.Close to look.muted
+        Settlement.RepliedOnComputer, Settlement.RepliedElsewhere, Settlement.Shut -> Mark.Caret to look.muted
     }
     val base = when (resolved) {
         Settlement.Granted -> stringResource(Str.allowed)
@@ -604,7 +604,7 @@ private fun ApprovalFolded(item: Post.Permit, resolved: Settlement) {
         PermitKind.Call -> item.subline
     }.takeIf { it.isNotBlank() }
 
-    val markContent: @Composable () -> Unit = { Icon(glyph, size = 14.dp, color = tone) }
+    val markContent: @Composable () -> Unit = { Emblem(glyph, size = 14.dp, color = tone) }
     val wordsContent: @Composable () -> Unit = { ApprovalText(words, look.strong, tone) }
     val detailContent: @Composable () -> Unit = { if (detail != null) ApprovalText(detail, code.body, look.dim) }
     Layout(
