@@ -29,22 +29,22 @@ import java.time.LocalDate
 import java.time.ZoneId
 import com.prudnikweb.hypernova.data.EngineLead
 import com.prudnikweb.hypernova.ui.components.EmptyState
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.Heading
 import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ReachState
 import androidx.compose.ui.platform.LocalConfiguration
-import com.prudnikweb.hypernova.ui.components.LocalHaze
+import com.prudnikweb.hypernova.ui.components.LocalFrost
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Reopen
 import com.prudnikweb.hypernova.ui.components.SearchInput
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.data.TextHit
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.ui.console.body
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -57,7 +57,7 @@ import androidx.compose.ui.res.stringResource
 
 /** One server's History: [hub]'s ended sessions under the days they ended on; a tap opens one through [onOpen]. */
 @Composable
-internal fun HistoryTab(hub: Station, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
+internal fun PastTab(hub: Station, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
     val sources = listOf(PastSource(id = "", name = "", state = hub.reach.condition, hub = hub))
     PastList(sources, tagged = false, top = top, bottom = bottom, now = now) { item -> onOpen(item.session.ref) }
 }
@@ -75,7 +75,7 @@ internal fun AllHistoryTab(everywhere: Everywhere, top: Dp, bottom: Dp, now: Lon
 @Composable
 internal fun HitSnippet(hit: TextHit, maxLines: Int = 3) {
     val marked = remember(hit) { pastMarked(hit) }
-    HText(marked, style = Type.monoSmall, color = HN.inkMuted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Prose(marked, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 // ─── The list ───────────────────────────────────────────────────────────────────
@@ -158,20 +158,20 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
     }
     val none = if (ended > 0 && !searching && rows.isEmpty()) {
         val (id, arg) = pastEmpty(words, project)
-        stringResource(id, arg) to (if (words.isBlank()) Glyph.Clock else Glyph.Search)
+        stringResource(id, arg) to (if (words.isBlank()) Mark.Watch else Mark.Magnifier)
     } else null
     val placeholder = stringResource(R.string.history_search)
     val sides = Modifier.screenSides().fillMaxWidth()
 
     LazyColumn(
-        Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
+        Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
         contentPadding = PaddingValues(top = top, bottom = bottom + PastFootRoom),
         verticalArrangement = Arrangement.spacedBy(PastGap),
     ) {
         item(key = "head") { Heading(title, sides, count = ended, said = said) }
         if (offlineWords != null) item(key = "offline") { PastQuiet(offlineWords, sides, polite = false) }
         if (ended == 0) {
-            item(key = "empty") { EmptyState(stringResource(R.string.history_empty), sides, glyph = Glyph.Clock) }
+            item(key = "empty") { EmptyState(stringResource(R.string.history_empty), sides, glyph = Mark.Watch) }
             return@LazyColumn
         }
         item(key = "search") { SearchInput(words, { words = it }, placeholder = placeholder, modifier = sides) }
@@ -196,7 +196,7 @@ private fun PastRow(entry: PastLine.Row, now: Long, modifier: Modifier, open: (H
     val s = item.session
     val menu: (@Composable (() -> Unit) -> Unit)? =
         if (entry.linked && Reopen.offered(s)) { dismiss -> HistoryMenu(item.hub, s, dismiss) } else null
-    SessionCard(
+    ChatCard(
         s, now = now, scramble = false, onClick = { open(item) },
         modifier = if (item.offline) modifier.alpha(OFFLINE_ALPHA) else modifier,
         codex = s.codex && EngineLead.twoEngines(item.hub.claude, item.hub.codex),
@@ -209,7 +209,7 @@ private fun PastRow(entry: PastLine.Row, now: Long, modifier: Modifier, open: (H
 private fun PastQuiet(words: String, modifier: Modifier, polite: Boolean) {
     val look = kitLook()
     val m = if (polite) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier
-    HText(words, m, style = look.body, color = look.muted)
+    Prose(words, m, style = look.body, color = look.muted)
 }
 
 // ─── Pure helpers ───────────────────────────────────────────────────────────────
@@ -226,6 +226,6 @@ private fun pastMarked(hit: TextHit): AnnotatedString = buildAnnotatedString {
     for (mark in hit.marks) {
         val start = mark.first.coerceAtLeast(0)
         val end = (mark.last + 1).coerceAtMost(text.length)
-        if (start < end) addStyle(SpanStyle(color = HN.accent), start, end)
+        if (start < end) addStyle(SpanStyle(color = Hue.highlight), start, end)
     }
 }
