@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 /** One meter per model with a weekly limit of its own, each after [gap] of space; nothing at all when there are none. */
 @Composable
-internal fun ModelWeekMeters(weeks: List<LlmWeek>, now: Long, gap: Dp = 12.dp) {
+internal fun LlmWeekMeters(weeks: List<LlmWeek>, now: Long, gap: Dp = 12.dp) {
     if (weeks.isEmpty()) return
     val is24 = SharedUi.platform.clock.style().is24Hour
     val words = wordsNow()
