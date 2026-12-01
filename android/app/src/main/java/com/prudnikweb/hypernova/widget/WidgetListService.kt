@@ -17,7 +17,7 @@ class WidgetListService : RemoteViewsService() {
 
         override fun onCreate() {
             try {
-                WidgetPush.start(ctx as Application)
+                WidgetPush.begin(ctx as Application)
             } catch (_: Throwable) {
             }
         }

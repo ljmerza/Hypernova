@@ -13,13 +13,13 @@ import org.junit.Test
 
 class NeedsModelJsonTest : NeedsModelBaseTest() {
     private val model = WidgetState(
-        paired = true, live = true, known = true, updatedAt = 1234,
+        paired = true, live = true, known = true, drawnAt = 1234,
         offline = listOf("attic"),
         groups = listOf(
             WidgetState.Group(
                 "srv", "studio",
                 listOf(
-                    row(title = "T", detail = "a\nb", deny = true, allow = true, answering = Replying.Allowing, since = 5, expiresAt = 9, more = 2),
+                    row(title = "T", detail = "a\nb", deny = true, allow = true, answering = Replying.Granting, since = 5, expiresAt = 9, more = 2),
                     row(sessionId = "s2", kind = Kind.Terminal, tool = "Bash command", askId = "m1", allowChoice = 0, denyChoice = 2, whole = false),
                     row(sessionId = "s3", kind = Kind.Waiting, tool = "", askId = null, whole = false),
                 ),
@@ -29,7 +29,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
     )
 
     @Test fun writesTheStoredShape() {
-        val o = model.toJson()
+        val o = model.write()
         assertTrue(o.getBoolean("paired"))
         assertTrue(o.getBoolean("known"))
         assertEquals(1234L, o.getLong("updatedAt"))
@@ -56,22 +56,22 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
     }
 
     @Test fun readsBackAsKept() {
-        val back = WidgetState.fromJson(JSONObject(model.toJson().toString()))!!
+        val back = WidgetState.read(JSONObject(model.write().toString()))!!
         val expected = model.copy(
             live = false,
             groups = model.groups.map { g -> g.copy(kept = true, offline = false, rows = g.rows.map { it.copy(deny = false, allow = false, answering = null) }) },
         )
         assertEquals(expected, back)
-        assertEquals(back, WidgetState.fromJson(back.toJson()))
+        assertEquals(back, WidgetState.read(back.write()))
     }
 
     @Test fun theUnpairedModelRoundTrips() {
-        assertEquals(WidgetState.unpaired(), WidgetState.fromJson(WidgetState.unpaired().toJson()))
+        assertEquals(WidgetState.unenrolled(), WidgetState.read(WidgetState.unenrolled().write()))
     }
 
     @Test fun aBadShapeIsNull() {
-        val good = model.toJson().toString()
-        fun without(edit: (JSONObject) -> Unit): WidgetState? = WidgetState.fromJson(JSONObject(good).also(edit))
+        val good = model.write().toString()
+        fun without(edit: (JSONObject) -> Unit): WidgetState? = WidgetState.read(JSONObject(good).also(edit))
         fun row(o: JSONObject) = o.getJSONArray("groups").getJSONObject(0).getJSONArray("rows").getJSONObject(0)
         assertNotNull(without { })
         assertNull(without { it.remove("paired") })
@@ -84,7 +84,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
         assertNull(without { row(it).put("kind", "Banana") })
         assertNull(without { it.put("groups", "nope") })
         assertNull(without { it.put("paired", "maybe") })
-        assertNull(WidgetState.fromJson(JSONObject()))
+        assertNull(WidgetState.read(JSONObject()))
     }
 
     @Test fun missingKeysTakeTheirDefaults() {
@@ -101,11 +101,11 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
                     ),
                 ),
             )
-        val m = WidgetState.fromJson(o)!!
+        val m = WidgetState.read(o)!!
         assertTrue(m.paired)
         assertFalse(m.live)
         assertFalse(m.known)
-        assertEquals(0L, m.updatedAt)
+        assertEquals(0L, m.drawnAt)
         assertTrue(m.offline.isEmpty())
         val g = m.groups.single()
         assertEquals("", g.name)
@@ -114,7 +114,7 @@ class NeedsModelJsonTest : NeedsModelBaseTest() {
         val r = g.rows[0]
         assertEquals(
             WidgetState.Line(
-                server = "srv", sessionId = "s1", title = "", project = "", kind = Kind.Question, tool = "", detail = "",
+                server = "srv", sessionId = "s1", heading = "", workspace = "", kind = Kind.Question, tool = "", detail = "",
                 whole = false, askId = null, allowChoice = -1, denyChoice = -1, more = 0, since = 0, expiresAt = 0,
             ),
             r,

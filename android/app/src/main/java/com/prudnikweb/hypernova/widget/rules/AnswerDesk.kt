@@ -5,8 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** An answer from this phone on its way ([Allowing], [Denying]), or the last one that didn't get through. */
-enum class AnswerNote { Allowing, Denying, Failed }
+/** An answer from this phone on its way ([Granting], [Refusing]), or the last one that didn't get through. */
+enum class AnswerNote { Granting, Refusing, Broke }
 
 /** Where the answers on their way and the answers done live (Compose state in the app, so a change redraws). */
 interface NoteBook {
@@ -55,7 +55,7 @@ class AnswerDesk(
         scope.launch {
             val attempt = (attempts[id] ?: 0) + 1
             attempts[id] = attempt
-            book.notes = book.notes + (id to if (allow) AnswerNote.Allowing else AnswerNote.Denying)
+            book.notes = book.notes + (id to if (allow) AnswerNote.Granting else AnswerNote.Refusing)
             show(null)
             // Android gives a receiver's held broadcast about ten seconds: let go at eight, answer or not.
             val hold = launch {
@@ -74,10 +74,10 @@ class AnswerDesk(
                 book.done = book.done + id
                 book.notes = book.notes - id
             } else {
-                book.notes = book.notes + (id to AnswerNote.Failed)
+                book.notes = book.notes + (id to AnswerNote.Broke)
                 launch {
                     delay(failedMs)
-                    if (attempts[id] == attempt && book.notes[id] == AnswerNote.Failed) book.notes = book.notes - id
+                    if (attempts[id] == attempt && book.notes[id] == AnswerNote.Broke) book.notes = book.notes - id
                 }
             }
             show {

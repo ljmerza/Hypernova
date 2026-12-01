@@ -83,7 +83,7 @@ internal object WidgetPush {
 
         override fun same(a: WidgetState, b: WidgetState): Boolean {
             val now = clock()
-            return a.at(now).sameContent(b.at(now))
+            return a.asOf(now).matches(b.asOf(now))
         }
 
         override fun staleOnWake(): Boolean = AlarmRule.staleOnWake(shown?.live, alarm, clock())
@@ -96,21 +96,21 @@ internal object WidgetPush {
 
     // ---- starting ----
 
-    fun start(a: Application) {
+    fun begin(a: Application) {
         synchronized(this) {
             if (app != null) return
             app = a
         }
         kept = readKept(a)
-        refreshPresence()
+        pollScreen()
         debugCheck(a)
     }
 
     /** Whether any widget is placed; follows the computers while one is, and nothing (no alarm either) otherwise. */
-    fun refreshPresence() {
+    fun pollScreen() {
         val a = app ?: return
         val now = try {
-            AppWidgetManager.getInstance(a).getAppWidgetIds(component(a)).isNotEmpty()
+            AppWidgetManager.getInstance(a).getAppWidgetIds(widgetClass(a)).isNotEmpty()
         } catch (_: Throwable) {
             false
         }
@@ -157,7 +157,7 @@ internal object WidgetPush {
     // ---- the current model ----
 
     private fun model(): WidgetState {
-        if (Kernel.servers.isEmpty()) return WidgetState.unpaired()
+        if (Kernel.servers.isEmpty()) return WidgetState.unenrolled()
         val sources = Kernel.allHubs.map { h ->
             WidgetState.Source(
                 id = h.serverId,
@@ -168,9 +168,9 @@ internal object WidgetPush {
                 approvals = h.pendingApprovals.toList(),
             )
         }
-        return WidgetState.of(
+        return WidgetState.build(
             sources = sources,
-            live = Kernel.inView || ConnectionService.running,
+            live = Kernel.inView || ConnectionService.alive,
             answering = notes.value.asAnswering(),
             done = done.value,
             kept = kept,
@@ -178,32 +178,32 @@ internal object WidgetPush {
     }
 
     /** The last picture as drawn; before any, the kept model as it is now; else unpaired. */
-    fun current(): WidgetState = shown ?: kept?.at(clock()) ?: WidgetState.unpaired()
+    fun current(): WidgetState = shown ?: kept?.asOf(clock()) ?: WidgetState.unenrolled()
 
     // ---- drawing ----
 
     /**
-     * The platform asks: which widgets are placed is checked first (a widget placed after [start] is followed from
+     * The platform asks: which widgets are placed is checked first (a widget placed after [begin] is followed from
      * here), then whatever waits is dropped and the current model drawn now; then [finished].
      */
-    fun redraw(ctx: Context, finished: () -> Unit = {}) {
+    fun repaint(ctx: Context, finished: () -> Unit = {}) {
         val f = once(finished)
         try {
-            start(ctx.applicationContext as Application)
-            refreshPresence()
+            begin(ctx.applicationContext as Application)
+            pollScreen()
             pacer.now(f)
         } catch (_: Throwable) {
             f()
         }
     }
 
-    /** The alarm went off: which widgets are placed is checked first, as in [redraw]. */
-    fun tick(ctx: Context, finished: () -> Unit) {
+    /** The alarm went off: which widgets are placed is checked first, as in [repaint]. */
+    fun beat(ctx: Context, finished: () -> Unit) {
         val f = once(finished)
         try {
             val a = ctx.applicationContext as Application
-            start(a)
-            refreshPresence()
+            begin(a)
+            pollScreen()
             Kernel.jobs.launch {
                 try {
                     val last = shown
@@ -228,10 +228,10 @@ internal object WidgetPush {
         val now = clock()
         val heard = Kernel.allHubs.maxOfOrNull { it.lastHeardAt } ?: 0L
         val time = PictureStamp.of(
-            paired = m.paired, has = m.updatedAt, live = m.live, now = now, lastHeard = heard,
-            lastPicture = shown?.updatedAt ?: 0L, kept = kept?.updatedAt ?: 0L,
+            paired = m.paired, has = m.drawnAt, live = m.live, now = now, lastHeard = heard,
+            lastPicture = shown?.drawnAt ?: 0L, kept = kept?.drawnAt ?: 0L,
         )
-        val pic = m.copy(updatedAt = time).at(now)
+        val pic = m.copy(drawnAt = time).asOf(now)
         shown = pic
         kept = pic
         store(a, pic)
@@ -247,14 +247,14 @@ internal object WidgetPush {
     private fun push(a: Application, pic: WidgetState) {
         val mgr = AppWidgetManager.getInstance(a)
         val ids = try {
-            mgr.getAppWidgetIds(component(a))
+            mgr.getAppWidgetIds(widgetClass(a))
         } catch (_: Throwable) {
             IntArray(0)
         }
         if (ids.isEmpty()) return
         for (id in ids) {
             try {
-                mgr.updateAppWidget(id, WidgetDrawing.build(a, id, pic))
+                mgr.updateAppWidget(id, WidgetDrawing.assemble(a, id, pic))
             } catch (_: Throwable) {
                 // Android refused this one: skipped.
             }
@@ -283,7 +283,7 @@ internal object WidgetPush {
 
     private fun setAlarmFor(a: Application, pic: WidgetState) {
         val step = AlarmRule.plan(
-            previous = alarm, paired = pic.paired, placed = placed, live = pic.live, updatedAt = pic.updatedAt,
+            previous = alarm, paired = pic.paired, placed = placed, live = pic.live, updatedAt = pic.drawnAt,
             expiries = pic.expiries(), now = clock(), zone = TimeZone.getDefault(),
         )
         applyAlarm(a, step)
@@ -313,11 +313,11 @@ internal object WidgetPush {
         alarm = AlarmRule.after(alarm, step)
     }
 
-    private fun tickIntent(a: Context): Intent = Intent(a, WidgetActions::class.java).setAction(WidgetActions.ACTION_TICK)
+    private fun tickIntent(a: Context): Intent = Intent(a, WidgetActions::class.java).setAction(WidgetActions.ACTION_BEAT)
 
     // ---- answering ----
 
-    fun answer(
+    fun decide(
         ctx: Context,
         approvalId: String,
         allow: Boolean,
@@ -327,7 +327,7 @@ internal object WidgetPush {
     ) {
         val f = once(finished)
         try {
-            start(ctx.applicationContext as Application)
+            begin(ctx.applicationContext as Application)
             Kernel.jobs.launch {
                 val hub = try {
                     Kernel.hubForApproval(server, approvalId)
@@ -348,7 +348,7 @@ internal object WidgetPush {
     fun answerMenu(ctx: Context, server: String?, sessionId: String, menuId: String, choice: Int, allow: Boolean, finished: () -> Unit) {
         val f = once(finished)
         try {
-            start(ctx.applicationContext as Application)
+            begin(ctx.applicationContext as Application)
             Kernel.jobs.launch {
                 val hub = try {
                     Kernel.hub(server)
@@ -366,7 +366,7 @@ internal object WidgetPush {
     }
 
     /** SessionsWidget's component. */
-    fun component(ctx: Context): ComponentName = ComponentName(ctx, SessionsWidget::class.java)
+    fun widgetClass(ctx: Context): ComponentName = ComponentName(ctx, SessionsWidget::class.java)
 
     // ---- kept ----
 
@@ -375,14 +375,14 @@ internal object WidgetPush {
     private fun readKept(a: Application): WidgetState? = try {
         val p = prefs(a)
         if (p.contains(IntentKeys.PREF_OLD_MODEL)) p.edit().remove(IntentKeys.PREF_OLD_MODEL).apply()
-        p.getString(IntentKeys.PREF_MODEL, null)?.let { WidgetState.fromJson(JSONObject(it)) }
+        p.getString(IntentKeys.PREF_MODEL, null)?.let { WidgetState.read(JSONObject(it)) }
     } catch (_: Throwable) {
         null
     }
 
     private fun store(a: Application, pic: WidgetState) {
         try {
-            prefs(a).edit().putString(IntentKeys.PREF_MODEL, pic.toJson().toString()).apply()
+            prefs(a).edit().putString(IntentKeys.PREF_MODEL, pic.write().toString()).apply()
         } catch (_: Throwable) {
         }
     }
@@ -403,11 +403,11 @@ internal object WidgetPush {
         if (!DebugCheck.due(BuildConfig.DEBUG, checked, BuildConfig.VERSION_CODE)) return
         Thread {
             try {
-                val o = SecretScan.run()
-                if (o.failures.isEmpty()) {
-                    Log.i(IntentKeys.LOG_TAG, DebugCheck.summary(o.cases, o.slowestMs))
+                val o = SecretScan.audit()
+                if (o.misses.isEmpty()) {
+                    Log.i(IntentKeys.LOG_TAG, DebugCheck.summary(o.checked, o.worstMs))
                 } else {
-                    for (failure in o.failures) Log.e(IntentKeys.LOG_TAG, failure)
+                    for (failure in o.misses) Log.e(IntentKeys.LOG_TAG, failure)
                 }
                 p.edit().putInt(IntentKeys.PREF_SECRETS_CHECKED, BuildConfig.VERSION_CODE).apply()
             } catch (_: Throwable) {

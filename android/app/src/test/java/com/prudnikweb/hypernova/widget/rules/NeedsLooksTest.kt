@@ -192,15 +192,15 @@ class NeedsLooksTest {
 
     @Test fun theNotes() {
         assertNull(RowRule.look(facts()).note)
-        RowRule.look(facts(note = AnswerNote.Allowing)).let {
+        RowRule.look(facts(note = AnswerNote.Granting)).let {
             assertEquals(Say.Res(R.string.widget_allowing), it.note)
             assertEquals(Tone.Accent, it.noteTone)
         }
-        RowRule.look(facts(note = AnswerNote.Denying)).let {
+        RowRule.look(facts(note = AnswerNote.Refusing)).let {
             assertEquals(Say.Res(R.string.widget_denying), it.note)
             assertEquals(Tone.Muted, it.noteTone)
         }
-        RowRule.look(facts(note = AnswerNote.Failed)).let {
+        RowRule.look(facts(note = AnswerNote.Broke)).let {
             assertEquals(Say.Res(R.string.widget_failed), it.note)
             assertEquals(Tone.Danger, it.noteTone)
         }
@@ -212,11 +212,11 @@ class NeedsLooksTest {
         assertEquals(Triple(true, false, true), buttons(facts(allow = false)))
         assertEquals(Triple(false, false, true), buttons(facts(allow = false, deny = false)))
         // An answer on its way hides all three.
-        assertEquals(Triple(false, false, false), buttons(facts(note = AnswerNote.Allowing)))
-        assertEquals(Triple(false, false, false), buttons(facts(note = AnswerNote.Denying, allow = false)))
+        assertEquals(Triple(false, false, false), buttons(facts(note = AnswerNote.Granting)))
+        assertEquals(Triple(false, false, false), buttons(facts(note = AnswerNote.Refusing, allow = false)))
         // One that didn't get through isn't on its way: the buttons are back beside the note.
-        assertEquals(Triple(true, true, false), buttons(facts(note = AnswerNote.Failed)))
-        assertEquals(Triple(true, false, true), buttons(facts(note = AnswerNote.Failed, allow = false)))
+        assertEquals(Triple(true, true, false), buttons(facts(note = AnswerNote.Broke)))
+        assertEquals(Triple(true, false, true), buttons(facts(note = AnswerNote.Broke, allow = false)))
     }
 
     @Test fun whatTalkBackHears() {
