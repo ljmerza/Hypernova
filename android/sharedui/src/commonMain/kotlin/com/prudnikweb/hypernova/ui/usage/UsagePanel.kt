@@ -185,9 +185,9 @@ private fun RowBlock(
         }
         Spacer(Modifier.height(8.dp))
         val tone = when (barTone(row)) {
-            BarTone.Normal -> look.bar
-            BarTone.Warn -> look.warn
-            BarTone.Danger -> look.danger
+            BarMood.Normal -> look.bar
+            BarMood.Warn -> look.warn
+            BarMood.Danger -> look.danger
         }
         val shape = RoundedCornerShape(3.dp)
         Box(
