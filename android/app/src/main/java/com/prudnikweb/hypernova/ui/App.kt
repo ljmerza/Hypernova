@@ -270,7 +270,7 @@ fun RootScreen(vm: StationViewModel, askNotifications: () -> Unit) {
                     ScreenStack(vm, s, hub, opener)
                 }
 
-                if (hub != null && !covered) SessionSheet(vm, s, hub)
+                if (hub != null && !covered) NewSessionLayer(vm, s, hub)
 
                 if (s.signingIn && hub != null) SignInSheet(hub, onDismiss = { s.signingIn = false })
 
@@ -484,7 +484,7 @@ private fun Chart(week: Float, full: Boolean, haze: HazeState) {
 // ---- the New session sheet ----
 
 @Composable
-private fun SessionSheet(vm: StationViewModel, s: RootState, hub: Station) {
+private fun NewSessionLayer(vm: StationViewModel, s: RootState, hub: Station) {
     val nav = vm.navigator
     AnimatedVisibility(
         visible = s.sheetOpen,
