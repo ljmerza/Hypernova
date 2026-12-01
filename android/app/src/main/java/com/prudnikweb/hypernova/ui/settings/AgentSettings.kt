@@ -39,30 +39,30 @@ import com.prudnikweb.hypernova.data.ClaudeSettingsSummary
 import com.prudnikweb.hypernova.data.CodexSettingsSummary
 import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EffortTable
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Hairline
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.ThinRule
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalConfirm
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalAffirm
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.LoginExpiry
 import com.prudnikweb.hypernova.ui.home.LoginExpiryClock
-import com.prudnikweb.hypernova.ui.components.NavRow
+import com.prudnikweb.hypernova.ui.components.NavigatorRow
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.data.SettingChoice
 import com.prudnikweb.hypernova.data.SettingUndo
 import com.prudnikweb.hypernova.data.ShownSetting
 import androidx.annotation.StringRes
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.home.loginExpiryLine
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.components.screenBottom
@@ -223,9 +223,9 @@ private fun asShown(v: ShownSetting): String = when {
 
 /** A value's colour. */
 private fun shownColor(v: ShownSetting): Color = when (v.state) {
-    ShownSetting.UNRECOGNISED -> HN.amber
-    ShownSetting.UNSET -> HN.inkDim
-    else -> HN.ink
+    ShownSetting.UNRECOGNISED -> Hue.caution
+    ShownSetting.UNSET -> Hue.textDim
+    else -> Hue.text
 }
 
 /** A key's label: its own words; else for a per-model effort key, the effort of [name] (or the key's model); else the key. */
@@ -269,8 +269,8 @@ fun AgentSettingsScreen(
     val codex = agent == AgentSettingsReply.CODEX
     val server = hub.computer.name
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
 
     var attempt by remember { mutableIntStateOf(0) }
@@ -365,7 +365,7 @@ fun AgentSettingsScreen(
     }
 
     KitScreen {
-        ScreenScaffold(
+        ScreenFrame(
             sourceKey = "agent-settings:" + agent,
             title = stringResource(if (codex) R.string.as_title_codex else R.string.as_title_claude),
             subtitle = server,
@@ -401,16 +401,16 @@ fun AgentSettingsScreen(
                         viewOnly -> R.string.as_intro_claude_view
                         else -> R.string.as_intro_claude
                     }
-                    HText(stringResource(id, server), Modifier.padding(top = 12.dp, bottom = 4.dp), Type.small, HN.inkMuted)
+                    Prose(stringResource(id, server), Modifier.padding(top = 12.dp, bottom = 4.dp), Lettering.fine, Hue.textMuted)
                 }
 
                 if (answer == null) {
-                    item(key = "loading") { LoadingLine(stringResource(R.string.loading)) }
+                    item(key = "loading") { BusyLine(stringResource(R.string.loading)) }
                 } else if (failure != null) {
                     item(key = "failure") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val message = failure.message
-                            HText(if (!message.isNullOrBlank()) message else stringResource(R.string.as_err), style = Type.small, color = HN.amber)
+                            Prose(if (!message.isNullOrBlank()) message else stringResource(R.string.as_err), style = Lettering.fine, color = Hue.caution)
                             // Trying again can't make a server newer.
                             if (failure !is AgentSettingsTooOld) Button(stringResource(R.string.try_again), onClick = { readAgain() })
                         }
@@ -424,7 +424,7 @@ fun AgentSettingsScreen(
                         AgentSettingsFile.NO_FOLDER -> R.string.as_why_no_folder
                         else -> null
                     }
-                    if (why != null) item(key = "why-not") { HText(stringResource(why, server), style = Type.small, color = HN.amber) }
+                    if (why != null) item(key = "why-not") { Prose(stringResource(why, server), style = Lettering.fine, color = Hue.caution) }
 
                     if (file.state != AgentSettingsFile.OK) item(key = "state") {
                         val (id, troubled) = when (file.state) {
@@ -433,7 +433,7 @@ fun AgentSettingsScreen(
                             else -> (if (codex) R.string.as_unreadable_codex else R.string.as_unreadable_claude) to true
                         }
                         Card(Modifier.fillMaxWidth()) {
-                            HText(stringResource(id, server), style = Type.small, color = if (troubled) HN.amber else HN.inkMuted)
+                            Prose(stringResource(id, server), style = Lettering.fine, color = if (troubled) Hue.caution else Hue.textMuted)
                         }
                     }
 
@@ -506,7 +506,7 @@ fun AgentSettingsScreen(
 /** A section's heading, with a little more room above it than between the items. */
 @Composable
 private fun AsHeading(words: String) {
-    Seam(words, Modifier.padding(top = 12.dp))
+    Ribbon(words, Modifier.padding(top = 12.dp))
 }
 
 // ─── The account box ────────────────────────────────────────────────────────
@@ -518,11 +518,11 @@ private fun AsAccountBox(hub: Station, codex: Boolean, server: String) {
             if (!codex) {
                 val account = hub.identity
                 val summary = claudeAccountSummary(account, server)
-                HText(summary.text, Modifier.padding(bottom = 6.dp), Type.small, if (summary.needsOwner) HN.amber else HN.inkMuted)
+                Prose(summary.text, Modifier.padding(bottom = 6.dp), Lettering.fine, if (summary.needsOwner) Hue.caution else Hue.textMuted)
                 val now = LoginExpiryClock.now()
                 LoginExpiry.line(account, now)?.let { ends ->
                     val amber = LoginExpiry.notice(account, now) == LoginExpiry.Tone.Amber
-                    HText(loginExpiryLine(LocalContext.current, ends), Modifier.padding(bottom = 6.dp), Type.small, if (amber) HN.amber else HN.inkMuted)
+                    Prose(loginExpiryLine(LocalContext.current, ends), Modifier.padding(bottom = 6.dp), Lettering.fine, if (amber) Hue.caution else Hue.textMuted)
                 }
                 val usage = hub.allowance
                 if (usage.heard) {
@@ -539,7 +539,7 @@ private fun AsAccountBox(hub: Station, codex: Boolean, server: String) {
                     else -> stringResource(R.string.as_account_unknown)
                 }
                 val signedOut = account != null && !account.loggedIn
-                HText(line, Modifier.padding(bottom = 6.dp), Type.small, if (signedOut) HN.amber else HN.inkMuted)
+                Prose(line, Modifier.padding(bottom = 6.dp), Lettering.fine, if (signedOut) Hue.caution else Hue.textMuted)
                 state?.allowance?.shortWindow?.let { AsUsedRow(R.string.as_account_five, it.percentUsed.toInt()) }
                 state?.allowance?.weeklyWindow?.let { AsUsedRow(R.string.as_account_week, it.percentUsed.toInt()) }
             }
@@ -549,8 +549,8 @@ private fun AsAccountBox(hub: Station, codex: Boolean, server: String) {
 
 @Composable
 private fun AsUsedRow(@StringRes label: Int, percent: Int) {
-    Hairline(Modifier.fillMaxWidth())
-    ReadOnlyRow(stringResource(label), stringResource(R.string.as_account_used, percent), HN.ink, null)
+    ThinRule(Modifier.fillMaxWidth())
+    ReadOnlyRow(stringResource(label), stringResource(R.string.as_account_used, percent), Hue.text, null)
 }
 
 // ─── The values box and the effort box ──────────────────────────────────────
@@ -569,7 +569,7 @@ private fun AsValuesBox(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             rows.forEachIndexed { i, v ->
-                if (i > 0) Hairline(Modifier.fillMaxWidth())
+                if (i > 0) ThinRule(Modifier.fillMaxWidth())
                 val key = v.key
                 val color = shownColor(v)
                 when {
@@ -611,7 +611,7 @@ private fun AsEffortBox(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             table.rows.forEachIndexed { i, row ->
-                if (i > 0) Hairline(Modifier.fillMaxWidth())
+                if (i > 0) ThinRule(Modifier.fillMaxWidth())
                 val v = row.shown
                 val key = v.key
                 val value = when {
@@ -626,15 +626,15 @@ private fun AsEffortBox(
                 }
                 if (trouble != null && trouble.first == key) AsTroubleLine(trouble.second)
             }
-            Hairline(Modifier.fillMaxWidth())
-            HText(stringResource(R.string.as_effort_body), Modifier.padding(top = 8.dp, bottom = 4.dp), Type.small, HN.inkDim)
+            ThinRule(Modifier.fillMaxWidth())
+            Prose(stringResource(R.string.as_effort_body), Modifier.padding(top = 8.dp, bottom = 4.dp), Lettering.fine, Hue.textDim)
         }
     }
 }
 
 @Composable
 private fun AsTroubleLine(words: String) {
-    HText(words, Modifier.fillMaxWidth().padding(bottom = 8.dp), Type.small, HN.amber)
+    Prose(words, Modifier.fillMaxWidth().padding(bottom = 8.dp), Lettering.fine, Hue.caution)
 }
 
 // ─── Rows ───────────────────────────────────────────────────────────────────
@@ -644,13 +644,13 @@ private fun AsTroubleLine(words: String) {
 internal fun ReadOnlyRow(label: String, value: String, valueColor: Color, body: String?) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), Type.body, HN.ink)
-            HText(
-                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Type.monoSmall, valueColor,
+            Prose(label, Modifier.weight(1f), Lettering.main, Hue.text)
+            Prose(
+                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Lettering.codeSmall, valueColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (body != null) HText(body, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
+        if (body != null) Prose(body, Modifier.padding(top = 4.dp), Lettering.fine, Hue.textDim)
     }
 }
 
@@ -683,15 +683,15 @@ private fun AsEditRow(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), Type.body, HN.ink)
-            HText(
-                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Type.monoSmall, color,
+            Prose(label, Modifier.weight(1f), Lettering.main, Hue.text)
+            Prose(
+                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Lettering.codeSmall, color,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Icon(Glyph.Chevron, Modifier.padding(start = 6.dp), color = HN.inkDim)
+            Emblem(Mark.Caret, Modifier.padding(start = 6.dp), color = Hue.textDim)
         }
-        if (line != null) HText(line, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
-        if (whenSaid != null) HText(whenSaid, Modifier.padding(top = 4.dp), Type.small, HN.inkMuted)
+        if (line != null) Prose(line, Modifier.padding(top = 4.dp), Lettering.fine, Hue.textDim)
+        if (whenSaid != null) Prose(whenSaid, Modifier.padding(top = 4.dp), Lettering.fine, Hue.textMuted)
     }
 }
 
@@ -733,13 +733,13 @@ private fun AsPickerSheet(
     val label = if (key == MODEL) stringResource(R.string.as_dm_title) else asLabel(key, effortName)
     val whenId = if (key == MODEL) modelWhenWords(codex) else whenWords(key)
     PopupSheet(label, onClose) {
-        HText(label, Modifier.padding(bottom = 6.dp), Type.title, HN.ink)
-        if (whenId != null) HText(stringResource(whenId), Modifier.padding(bottom = 6.dp), Type.small, HN.inkMuted)
+        Prose(label, Modifier.padding(bottom = 6.dp), Lettering.banner, Hue.text)
+        if (whenId != null) Prose(stringResource(whenId), Modifier.padding(bottom = 6.dp), Lettering.fine, Hue.textMuted)
         // A permissive value in the file that isn't offered: it can only be moved off.
         if (now != null && now.state == ShownSetting.SET && key != MODEL && choices.none { it.isCurrent(now) }) {
-            HText(stringResource(R.string.as_now_off_list, asShown(now)), Modifier.padding(bottom = 6.dp), Type.small, HN.amber)
+            Prose(stringResource(R.string.as_now_off_list, asShown(now)), Modifier.padding(bottom = 6.dp), Lettering.fine, Hue.caution)
         }
-        if (key == APPROVAL) HText(stringResource(R.string.as_approval_note), Modifier.padding(bottom = 6.dp), Type.small, HN.inkDim)
+        if (key == APPROVAL) Prose(stringResource(R.string.as_approval_note), Modifier.padding(bottom = 6.dp), Lettering.fine, Hue.textDim)
         for (choice in choices) {
             val words = asChoiceWords(key, choice, codex)
             val line = asChoiceLine(key, choice, words, codex)
@@ -781,10 +781,10 @@ private fun AsChoiceRow(words: String, line: String?, current: Boolean, onTap: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            HText(words, style = Type.body, color = if (current) HN.ink else HN.inkMuted)
-            if (line != null) HText(line, Modifier.padding(top = 2.dp), Type.small, HN.inkDim)
+            Prose(words, style = Lettering.main, color = if (current) Hue.text else Hue.textMuted)
+            if (line != null) Prose(line, Modifier.padding(top = 2.dp), Lettering.fine, Hue.textDim)
         }
-        if (current) Icon(Glyph.Check, Modifier.padding(start = 12.dp), color = HN.accent)
+        if (current) Emblem(Mark.Tick, Modifier.padding(start = 12.dp), color = Hue.highlight)
     }
 }
 
@@ -795,18 +795,18 @@ private fun AsClaudeSummaryBox(summary: ClaudeSettingsSummary, onRules: () -> Un
     fun count(n: Int?): String = n?.toString() ?: "?"
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
-            NavRow(
+            NavigatorRow(
                 stringResource(R.string.as_rules),
                 stringResource(R.string.as_rules_value, count(summary.allow), count(summary.ask), count(summary.deny)),
                 onRules,
             )
-            Hairline(Modifier.fillMaxWidth())
+            ThinRule(Modifier.fillMaxWidth())
             AsNamesRow(stringResource(R.string.as_hooks), summary.hookEvents, stringResource(R.string.as_hooks_body))
             if (summary.hiddenHooks > 0) {
-                Hairline(Modifier.fillMaxWidth())
-                HText(
+                ThinRule(Modifier.fillMaxWidth())
+                Prose(
                     pluralStringResource(R.plurals.as_hidden, summary.hiddenHooks, summary.hiddenHooks),
-                    Modifier.padding(top = 8.dp, bottom = 4.dp), Type.small, HN.inkDim,
+                    Modifier.padding(top = 8.dp, bottom = 4.dp), Lettering.fine, Hue.textDim,
                 )
             }
         }
@@ -821,11 +821,11 @@ private fun AsCodexSummaryBox(summary: CodexSettingsSummary, onRules: () -> Unit
             ReadOnlyRow(
                 stringResource(R.string.as_projects),
                 projects?.toString() ?: stringResource(R.string.as_unrecognised),
-                if (projects == null) HN.amber else HN.ink,
+                if (projects == null) Hue.caution else Hue.text,
                 stringResource(R.string.as_projects_body),
             )
-            Hairline(Modifier.fillMaxWidth())
-            NavRow(stringResource(R.string.as_rules), stringResource(R.string.pr_row_codex), onRules)
+            ThinRule(Modifier.fillMaxWidth())
+            NavigatorRow(stringResource(R.string.as_rules), stringResource(R.string.pr_row_codex), onRules)
         }
     }
 }
@@ -835,18 +835,18 @@ private fun AsCodexSummaryBox(summary: CodexSettingsSummary, onRules: () -> Unit
 private fun AsNamesRow(label: String, names: List<String>?, line: String) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), Type.body, HN.ink)
+            Prose(label, Modifier.weight(1f), Lettering.main, Hue.text)
             val (count, color) = when {
-                names == null -> stringResource(R.string.as_unrecognised) to HN.amber
-                names.isEmpty() -> stringResource(R.string.as_none) to HN.inkDim
-                else -> names.size.toString() to HN.ink
+                names == null -> stringResource(R.string.as_unrecognised) to Hue.caution
+                names.isEmpty() -> stringResource(R.string.as_none) to Hue.textDim
+                else -> names.size.toString() to Hue.text
             }
-            HText(count, Modifier.padding(start = 12.dp), Type.monoSmall, color)
+            Prose(count, Modifier.padding(start = 12.dp), Lettering.codeSmall, color)
         }
-        HText(line, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
+        Prose(line, Modifier.padding(top = 4.dp), Lettering.fine, Hue.textDim)
         if (!names.isNullOrEmpty()) {
             Column(Modifier.padding(top = 4.dp)) {
-                for (name in names) HText(name, style = Type.monoSmall, color = HN.inkMuted)
+                for (name in names) Prose(name, style = Lettering.codeSmall, color = Hue.textMuted)
             }
         }
     }
