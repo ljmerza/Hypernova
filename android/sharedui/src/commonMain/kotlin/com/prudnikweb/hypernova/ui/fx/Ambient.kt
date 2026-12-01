@@ -25,7 +25,7 @@ private const val WAKE_EARLY_NANOS = 4_000_000L
 /** "No frame yet" for the frame timestamps below. */
 private const val NO_FRAME = Long.MIN_VALUE
 
-private val paceList = Pace.entries
+private val paceList = Tempo.entries
 
 /** The fraction of [x] above its floor, in 0 until 1, also for negative values. */
 private fun fractionOf(x: Double): Double = x - floor(x)
@@ -35,11 +35,11 @@ private fun intervalNanos(rate: Int): Long = NANOS_PER_SECOND / rate
 
 /**
  * The one animation clock every small looping animation reads. Read it only while drawing; each read says how fast
- * that reader moves (its [Pace]) and the reader is drawn again at that pace's rate and no faster. While nothing reads
- * it, [run] draws no frames. A clock made with [initial] starts its time there.
+ * that reader moves (its [Tempo]) and the reader is drawn again at that pace's rate and no faster. While nothing reads
+ * it, [drive] draws no frames. A clock made with [initial] starts its time there.
  */
 @Stable
-class AmbientClock(initial: Float = 0f) {
+class SceneClock(initial: Float = 0f) {
     private val startSeconds = initial.toDouble()
 
     /** Animation time since [startSeconds], kept in whole nanoseconds so it never drifts. */
@@ -66,7 +66,7 @@ class AmbientClock(initial: Float = 0f) {
     private fun timeSeconds(): Double = startSeconds + elapsedNanos.toDouble() / NANOS_PER_SECOND
 
     /** Records the read of [pace] and returns the time, as a Double for the waves' precision. */
-    private fun readPace(pace: Pace): Double {
+    private fun readPace(pace: Tempo): Double {
         val i = pace.ordinal
         paceTicks[i].intValue
         paceWanted[i] = true
@@ -80,17 +80,17 @@ class AmbientClock(initial: Float = 0f) {
         if (waiting.isActive) waiting.resume(Unit)
     }
 
-    /** The animation time in seconds, the same as `seconds(Pace.Live)`. */
-    val seconds: Float get() = seconds(Pace.Live)
+    /** The animation time in seconds, the same as `elapsed(Tempo.Brisk)`. */
+    val elapsed: Float get() = elapsed(Tempo.Brisk)
 
     /**
      * The animation time in seconds, the same for every pace. Reading it while drawing has the reader drawn again on
      * [pace]'s next frame, and wakes the clock if it was idle.
      */
-    fun seconds(pace: Pace): Float = readPace(pace).toFloat()
+    fun elapsed(pace: Tempo): Float = readPace(pace).toFloat()
 
     /** The film grain's pattern number: 0 at first, one more each time the grain moves on. */
-    val grain: Int
+    val noise: Int
         get() {
             val number = grainNumber.intValue
             grainWanted = true
@@ -102,7 +102,7 @@ class AmbientClock(initial: Float = 0f) {
      * A triangle wave: 0 at the start of each [period] seconds, 1 at its middle, 0 again at its end, moving evenly.
      * [phase] shifts it by that fraction of a period. Reads the clock at [pace].
      */
-    fun tri(period: Float, phase: Float = 0f, pace: Pace = Pace.Live): Float {
+    fun zigzag(period: Float, phase: Float = 0f, pace: Tempo = Tempo.Brisk): Float {
         val t = readPace(pace)
         if (period <= 0f) return 0f
         val x = fractionOf(t / period + phase)
@@ -113,16 +113,16 @@ class AmbientClock(initial: Float = 0f) {
      * A cosine-shaped pulse: 0 at the start of each [period] seconds, 1 at its middle, 0 again at its end, eased at
      * both ends. [phase] shifts it by that fraction of a period. Reads the clock at [pace].
      */
-    fun pulse(period: Float, phase: Float = 0f, pace: Pace = Pace.Live): Float {
+    fun throb(period: Float, phase: Float = 0f, pace: Tempo = Tempo.Brisk): Float {
         val t = readPace(pace)
         if (period <= 0f) return 0f
         val x = fractionOf(t / period + phase)
         return (0.5 - 0.5 * cos(2.0 * PI * x)).toFloat().coerceIn(0f, 1f)
     }
 
-    /** A cursor's on/off at the Calm pace: true for the first half of each [period] seconds, false for the second. */
-    fun blink(period: Float): Boolean {
-        val t = readPace(Pace.Calm)
+    /** A cursor's on/off at the Gentle pace: true for the first half of each [period] seconds, false for the second. */
+    fun flicker(period: Float): Boolean {
+        val t = readPace(Tempo.Gentle)
         if (period <= 0f) return true
         return fractionOf(t / period) < 0.5
     }
@@ -178,7 +178,7 @@ class AmbientClock(initial: Float = 0f) {
      * [grainFps] the grain's (0 holds it still); both are read once, at the start. Asks for no frames while
      * nothing reads it.
      */
-    internal suspend fun run(fps: (Pace) -> Int, grainFps: Int) {
+    internal suspend fun drive(fps: (Tempo) -> Int, grainFps: Int) {
         for (i in paceList.indices) runRates[i] = fps(paceList[i]).coerceAtLeast(0)
         runGrainRate = grainFps.coerceAtLeast(0)
         // The timestamp of the previous frame; NO_FRAME after an idle wait, so the wait itself is not counted.
@@ -212,4 +212,4 @@ class AmbientClock(initial: Float = 0f) {
 }
 
 /** The clock the drawing reads. Its default is a clock that never runs: its time stays put and reading it is safe. */
-val LocalAmbient: ProvidableCompositionLocal<AmbientClock> = staticCompositionLocalOf { AmbientClock() }
+val LocalScene: ProvidableCompositionLocal<SceneClock> = staticCompositionLocalOf { SceneClock() }
