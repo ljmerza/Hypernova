@@ -14,7 +14,7 @@ import android.view.WindowManager
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.App
+import com.prudnikweb.hypernova.ui.RootScreen
 import com.prudnikweb.hypernova.data.AppUpgrader
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -23,7 +23,7 @@ import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.StationViewModel
-import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
+import com.prudnikweb.hypernova.ui.theme.PhoneTheme
 import com.prudnikweb.hypernova.ui.share.ShareStart
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -62,10 +62,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) {
-            if (Arrival.cleansUpOldUpdate(AppUpgrader.state)) AppUpgrader.cleanUp(this)
+            if (Arrival.cleansUpOldUpdate(AppUpgrader.step)) AppUpgrader.sweep(this)
             handle(intent)
         }
-        setContent { HypernovaTheme { App(vm, askNotifications = ::askNotifications) } }
+        setContent { PhoneTheme { RootScreen(vm, askNotifications = ::askNotifications) } }
         lifecycleScope.launch {
             snapshotFlow { HostWords.os }.changesAfterFirst().collect { recreate() }
         }
@@ -81,12 +81,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        vm.setVisible(true)
-        AppUpgrader.resumed(this)
+        vm.markInView(true)
+        AppUpgrader.cameBack(this)
     }
 
     override fun onStop() {
-        vm.setVisible(false)
+        vm.markInView(false)
         super.onStop()
     }
 
@@ -103,13 +103,13 @@ class MainActivity : ComponentActivity() {
             isView = intent.action == Intent.ACTION_VIEW,
             fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
             isCommand = isCommand(intent, packageName),
-            session = intent.getStringExtra(EXTRA_SESSION),
+            session = intent.getStringExtra(EXTRA_CHAT),
             server = intent.getStringExtra(EXTRA_SERVER),
         )
         val plan = Arrival.plan(
             form,
             allServers = vm.allServers,
-            sharedOwns = { ShareStart.owns(intent) },
+            sharedOwns = { ShareStart.claims(intent) },
             updateOffer = { Kernel.running?.appUpgrade },
         )
         for (step in plan.steps) {
@@ -118,9 +118,9 @@ class MainActivity : ComponentActivity() {
                 is ArrivalStep.SetPendingServer -> vm.pendingServer = step.server
                 is ArrivalStep.SwitchServer -> vm.switchServer(step.server)
                 is ArrivalStep.OfferLink -> vm.offerLink(step.text)
-                is ArrivalStep.OpenSession -> vm.pendingOpen = step.session
-                ArrivalStep.HandOverShare -> ShareStart.handle(intent)
-                is ArrivalStep.StartUpdate -> AppUpgrader.start(this, step.update)
+                is ArrivalStep.OpenSession -> vm.openNext = step.session
+                ArrivalStep.HandOverShare -> ShareStart.accept(intent)
+                is ArrivalStep.StartUpdate -> AppUpgrader.begin(this, step.update)
                 is ArrivalStep.OpenServerSettings -> vm.openServerSettings(step.server)
             }
         }
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             val left = Arrival.consume(form, Intent.ACTION_MAIN)
             intent.action = left.action
             intent.data = null
-            if (left.session == null) intent.removeExtra(EXTRA_SESSION)
+            if (left.session == null) intent.removeExtra(EXTRA_CHAT)
             if (left.server == null) intent.removeExtra(EXTRA_SERVER)
             setIntent(intent)
         }
@@ -139,13 +139,13 @@ class MainActivity : ComponentActivity() {
         val ask = NotificationAsking.decide(
             Build.VERSION.SDK_INT,
             granted = { ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED },
-            askedBefore = vm.askedNotifications,
+            askedBefore = vm.alertsAsked,
             rationale = { shouldShowRequestPermissionRationale(permission) },
         )
         when (ask) {
             NotificationAsk.Nothing -> {}
             NotificationAsk.Ask -> {
-                vm.askedNotifications = true
+                vm.alertsAsked = true
                 notificationPermission.launch(permission)
             }
             NotificationAsk.OpenSettings -> try {
@@ -159,10 +159,10 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val ACTION_OPEN_SESSION = EntryNames.ACTION_OPEN_SESSION
-        const val ACTION_UPDATE = EntryNames.ACTION_UPDATE
+        const val ACTION_OPEN_CHAT = EntryNames.ACTION_OPEN_SESSION
+        const val ACTION_UPGRADE = EntryNames.ACTION_UPDATE
         const val ACTION_SERVER_UPDATE = EntryNames.ACTION_SERVER_UPDATE
-        const val EXTRA_SESSION = EntryNames.EXTRA_SESSION
+        const val EXTRA_CHAT = EntryNames.EXTRA_SESSION
         const val EXTRA_SERVER = EntryNames.EXTRA_SERVER
 
         /** A new intent through the app's command alias; notifications, the widget and shortcuts build on it. */

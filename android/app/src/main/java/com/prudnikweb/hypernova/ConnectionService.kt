@@ -47,7 +47,7 @@ class ConnectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         AndroidCore.init(application)
-        running = true
+        alive = true
         val first = NotificationSummary.initial(wording)
         val notification = notification(first)
         if (Build.VERSION.SDK_INT >= 34) {
@@ -86,7 +86,7 @@ class ConnectionService : Service() {
     private fun disconnectIntent(): PendingIntent = PendingIntent.getService(
         this,
         DISCONNECT_REQUEST,
-        Intent(this, ConnectionService::class.java).setAction(ACTION_DISCONNECT),
+        Intent(this, ConnectionService::class.java).setAction(ACTION_HANG_UP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -103,19 +103,19 @@ class ConnectionService : Service() {
     override fun onDestroy() {
         following?.cancel()
         following = null
-        running = false
+        alive = false
         super.onDestroy()
     }
 
     companion object {
-        const val ACTION_DISCONNECT = EntryNames.ACTION_DISCONNECT
+        const val ACTION_HANG_UP = EntryNames.ACTION_DISCONNECT
 
         private const val DISCONNECT_REQUEST = 1
 
-        var running: Boolean by mutableStateOf(false)
+        var alive: Boolean by mutableStateOf(false)
             private set
 
-        fun start(context: Context) {
+        fun switchOn(context: Context) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, ConnectionService::class.java))
             } catch (_: Exception) {
@@ -123,7 +123,7 @@ class ConnectionService : Service() {
             }
         }
 
-        fun stop(context: Context) {
+        fun switchOff(context: Context) {
             try {
                 context.stopService(Intent(context, ConnectionService::class.java))
             } catch (_: Exception) {

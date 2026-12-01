@@ -4,7 +4,7 @@ package com.prudnikweb.hypernova.entry
 enum class NotificationAsk {
     /** No runtime permission there, or it's granted already. */
     Nothing,
-    /** `vm.askedNotifications = true`, then Android's own question. */
+    /** `vm.alertsAsked = true`, then Android's own question. */
     Ask,
     /** Asked before and refused: the app's notification settings page. */
     OpenSettings,
@@ -16,7 +16,7 @@ object NotificationAsking {
 
     /**
      * [sdk] is the phone's API level; [granted] (`checkSelfPermission`) and [rationale]
-     * (`shouldShowRequestPermissionRationale`) are asked only when needed; [askedBefore] is `vm.askedNotifications`.
+     * (`shouldShowRequestPermissionRationale`) are asked only when needed; [askedBefore] is `vm.alertsAsked`.
      */
     fun decide(sdk: Int, granted: () -> Boolean, askedBefore: Boolean, rationale: () -> Boolean): NotificationAsk = when {
         sdk < FIRST_API -> NotificationAsk.Nothing

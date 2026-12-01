@@ -15,7 +15,7 @@ class BootReceiver : BroadcastReceiver() {
             BootRules.broadcast(intent.action, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED),
             startCore = { AndroidCore.init(context.applicationContext as Application) },
             wantsService = { Kernel.needsService() },
-            startService = { ConnectionService.start(context) },
+            startService = { ConnectionService.switchOn(context) },
         )
     }
 }
