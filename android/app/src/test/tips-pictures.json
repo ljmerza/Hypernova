@@ -54,7 +54,7 @@
         378,
         205
       ],
-      "sha256": "61d520faf252d706ad359ab5c65980f584ba88a44e73d5999120a4049133d2ac"
+      "sha256": "db125d54d4f467d4a70cd3ed39e3870b73db35f426060a9448207b1fbd2f811f"
     },
     {
       "name": "tip_chat_code",
@@ -87,7 +87,7 @@
         378,
         840
       ],
-      "sha256": "261fc4539afb412b4e888d4fdda49183622b4057e4d058f83b95620526c0c7d4"
+      "sha256": "9c8c1c059e4116e2ac4ad2b5376cccd54ffc2ff7f9e3e13843bf0dcb023e8533"
     },
     {
       "name": "tip_box_empty",
@@ -98,7 +98,7 @@
         378,
         840
       ],
-      "sha256": "64236629c67cc40b08b433a74ed58046b5e8c6f106b11b092138d4f043cbccdc"
+      "sha256": "ddecdf656d313af72e7b887d2ecac62d2cb548d82e634a016577cef9a9365b08"
     },
     {
       "name": "tip_attach",
@@ -109,7 +109,7 @@
         378,
         840
       ],
-      "sha256": "da703185ded0532d7e1dbf536252f9b84152cacdf142ddf0d5b4365e42bcfb93"
+      "sha256": "d5e949f07d079f1f2401743d75eb39e1e5f4c07edebb26fbdf6123d77f6a0442"
     },
     {
       "name": "tip_sheet_tabs",
