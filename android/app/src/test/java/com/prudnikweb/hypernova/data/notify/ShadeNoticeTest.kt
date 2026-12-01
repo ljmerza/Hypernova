@@ -41,7 +41,7 @@ class ShadeNoticeTest {
 
     @Test fun colours() {
         for (k in Alert.Sort.values()) {
-            val want = if (k == Alert.Sort.Broke || k == Alert.Sort.ServerUpdateFailed) Hue.Stop else Hue.Live
+            val want = if (k == Alert.Sort.Broke || k == Alert.Sort.ServerUpdateFailed) Tint.Stop else Tint.Live
             assertEquals(k.name, want, post(aNotice(k)).hue)
         }
     }
@@ -116,8 +116,8 @@ class ShadeNoticeTest {
             c.acts[1].fire,
         )
         assertEquals("Pick a colour\n• Red\n• Blue", c.big.read())
-        assertEquals(Locked(Lane.Sessions, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
-        assertEquals(Hue.Live, c.hue)
+        assertEquals(Locked(Lane.Sessions, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
+        assertEquals(Tint.Live, c.hue)
     }
 
     @Test fun menuWithoutShowingSendsNoShown() {
@@ -250,7 +250,7 @@ class ShadeNoticeTest {
     @Test fun dialogOnTheLockScreen() {
         for (command in listOf("git status", deploy, null)) {
             val c = post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu(command)), "b7")
-            assertEquals(Locked(Lane.Sessions, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
+            assertEquals(Locked(Lane.Sessions, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
             assertEquals("notif_unlock_to_see", c.locked!!.text.read())
         }
     }
@@ -259,7 +259,7 @@ class ShadeNoticeTest {
         val c = post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu("git status")), "b7", FakeEnv(labels = mapOf<String?, String>("b7" to "Desk")))
         assertEquals(Lane.Sessions, c.lane)
         assertEquals(Ids.notice("b7", "s1"), c.id)
-        assertEquals(Hue.Live, c.hue)
+        assertEquals(Tint.Live, c.hue)
         assertEquals("Desk", c.sub.read())
         assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
         assertEquals(Sort.Status, c.sort)

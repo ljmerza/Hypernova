@@ -17,7 +17,7 @@ class ShadeRestTest {
         val c = t.tray.posted.single()
         assertEquals(Ids.approval("a1"), c.id)
         assertEquals(Lane.Approvals, c.lane)
-        assertEquals(Hue.Ask, c.hue)
+        assertEquals(Tint.Ask, c.hue)
         assertEquals("notice_title_needs_you(Fixer)", c.title.read())
         assertEquals("notif_moved_on", c.text.read())
         assertEquals("notif_moved_on", c.big.read())
@@ -27,7 +27,7 @@ class ShadeRestTest {
         assertTrue(c.autoCancel)
         assertNull(c.kind)
         assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
-        assertEquals(Locked(Lane.Approvals, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
+        assertEquals(Locked(Lane.Approvals, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
     }
 
     @Test fun movedForgetsTheApproval() {
@@ -47,7 +47,7 @@ class ShadeRestTest {
         assertEquals(Ids.notice("b7", "s1"), c.id)
         assertEquals(Lane.Sessions, c.lane)
         assertEquals("app_name", c.title.read())
-        assertEquals(Locked(Lane.Sessions, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
+        assertEquals(Locked(Lane.Sessions, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_answer)), c.locked)
     }
 
     @Test fun movedTitleFallsBackOnABlankName() {
@@ -70,7 +70,7 @@ class ShadeRestTest {
         val c = t.tray.posted.single()
         assertEquals(Ids.notice("b7", "s1"), c.id)
         assertEquals(Lane.Sessions, c.lane)
-        assertEquals(Hue.Stop, c.hue)
+        assertEquals(Tint.Stop, c.hue)
         assertEquals("Fixer", c.title.read())
         assertEquals("Unsent text in its terminal", c.text.read())
         assertEquals("Unsent text in its terminal", c.big.read())
@@ -169,7 +169,7 @@ class ShadeRestTest {
         val c = ConnectionCard.of("Connected", "To Desk")
         assertEquals(Ids.CONNECTION, c.id)
         assertEquals(Lane.Connection, c.lane)
-        assertEquals(Hue.Live, c.hue)
+        assertEquals(Tint.Live, c.hue)
         assertEquals("Connected", c.title.read())
         assertEquals("To Desk", c.text.read())
         assertTrue(c.ongoing && c.silent && c.alertOnce && c.immediate)
@@ -201,9 +201,9 @@ class ShadeRestTest {
     }
 
     @Test fun huesAreTheRoles() {
-        assertEquals(0xFFFFA63C.toInt(), Hue.Ask.argb)
-        assertEquals(0xFF6FE0C2.toInt(), Hue.Live.argb)
-        assertEquals(0xFFEE4468.toInt(), Hue.Stop.argb)
+        assertEquals(0xFFFFA63C.toInt(), Tint.Ask.argb)
+        assertEquals(0xFF6FE0C2.toInt(), Tint.Live.argb)
+        assertEquals(0xFFEE4468.toInt(), Tint.Stop.argb)
     }
 
     @Test fun kindTag() {

@@ -258,7 +258,7 @@ class ShadeApprovalTest {
         val c = post(server = "b7")
         assertEquals(Ids.approval("a1"), c.id)
         assertEquals(Lane.Approvals, c.lane)
-        assertEquals(Hue.Ask, c.hue)
+        assertEquals(Tint.Ask, c.hue)
         assertEquals(Sort.Message, c.sort)
         assertEquals(Urgency.High, c.urgency)
         assertTrue(c.autoCancel)
@@ -266,7 +266,7 @@ class ShadeApprovalTest {
         assertTrue(post(failed = true).alertOnce)
         assertEquals(Alert.Sort.Permit, c.kind)
         assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
-        assertEquals(Locked(Lane.Approvals, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
+        assertEquals(Locked(Lane.Approvals, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
     }
 
     @Test fun notPostedWhenSwitchedOffOrUnable() {
