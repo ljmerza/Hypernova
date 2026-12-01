@@ -35,43 +35,43 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.data.AgentStarting
 import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.FitRow
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.ShrinkRow
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.lifecycle.Lifecycle
 import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.components.NoPart
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
+import com.prudnikweb.hypernova.ui.components.EmptyParts
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.Stamp
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.components.Imprint
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.data.PostRecord
 import com.prudnikweb.hypernova.data.workerState
 import com.prudnikweb.hypernova.ui.chat.clock
-import com.prudnikweb.hypernova.ui.components.fitPart
-import com.prudnikweb.hypernova.ui.chat.kindLabel
+import com.prudnikweb.hypernova.ui.components.shrinkVariants
+import com.prudnikweb.hypernova.ui.chat.kindName
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
-import com.prudnikweb.hypernova.ui.chat.tokensFigure
+import com.prudnikweb.hypernova.ui.chat.tokenTally
 
 // ─── The contract ───────────────────────────────────────────────────────────
 
@@ -84,15 +84,15 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
     else -> AgentEmpty.Nothing
 }
 
-@Composable fun AgentScreen(hub: Station, sessionId: String, agentId: String, onBack: () -> Unit) {
+@Composable fun WorkerScreen(hub: Station, sessionId: String, agentId: String, onBack: () -> Unit) {
     LaunchedEffect(hub, sessionId) { hub.viewed(sessionId) }
 
     val back by rememberUpdatedState(onBack)
     val went = remember(sessionId) { WentBack() }
     val session = hub.chat(sessionId)
     if (session == null) {
-        if (macAway(hub)) {
-            WaitingForMac(hub, onBack)
+        if (computerAway(hub)) {
+            PendingForComputer(hub, onBack)
         } else {
             LaunchedEffect(sessionId) {
                 if (!went.done) { went.done = true; back() }
@@ -116,7 +116,7 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
     val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
     FollowTheEnd(listState, agentId, rows, chat.size, asks.isNotEmpty())
 
-    ScreenScaffold(
+    ScreenFrame(
         sourceKey = "agent:$sessionId:$agentId",
         title = agent?.caption ?: stringResource(R.string.agent_label),
         onBack = onBack,
@@ -142,12 +142,12 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
             chat.forEachIndexed { i, row ->
                 item(key = row.rowId) {
                     val m = Modifier.fillMaxWidth().animateItem()
-                    if (i == 0 && row is Post.Mine) WorkerTask(row, m) else TranscriptItem(hub, sessionId, row, m)
+                    if (i == 0 && row is Post.Mine) WorkerTask(row, m) else TranscriptPost(hub, sessionId, row, m)
                 }
             }
             if (asks.isNotEmpty()) {
                 item(key = "asks") {
-                    AskStack(asks, Modifier.fillMaxWidth().animateItem()) { ask, m -> TranscriptItem(hub, sessionId, ask, m.fillMaxWidth()) }
+                    AskStack(asks, Modifier.fillMaxWidth().animateItem()) { ask, m -> TranscriptPost(hub, sessionId, ask, m.fillMaxWidth()) }
                 }
             }
         }
@@ -257,14 +257,14 @@ private fun rememberShownTime(agent: WorkerRecord?): () -> Long {
 
 @Composable
 private fun WorkerSubtitle(type: String, sessionName: String) {
-    val kind = stringResource(R.string.agent_kind, kindLabel(type))
+    val kind = stringResource(R.string.agent_kind, kindName(type))
     val said = stringResource(R.string.agent_subtitle_said, kind, sessionName)
     FlowRow(
         modifier = Modifier.clearAndSetSemantics { contentDescription = said },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HText(kind, style = Type.label, color = HN.inkDim)
-        HText(sessionName, style = Type.monoSmall, color = HN.inkDim)
+        Prose(kind, style = Lettering.caption, color = Hue.textDim)
+        Prose(sessionName, style = Lettering.codeSmall, color = Hue.textDim)
     }
 }
 
@@ -281,19 +281,19 @@ private fun WorkerSeam(agent: WorkerRecord?, asking: Boolean, running: Boolean, 
         else -> stringResource(R.string.agent_label)
     }
     val activity = when {
-        asking && running -> Activity.Alert
-        running -> Activity.Live
-        else -> Activity.Rest
+        asking && running -> Liveliness.Urgent
+        running -> Liveliness.Busy
+        else -> Liveliness.Idle
     }
     val color = when {
-        asking && running -> HN.amber
-        running -> HN.accentDim
-        state == WorkerState.Broke -> HN.danger
-        else -> HN.inkMuted
+        asking && running -> Hue.caution
+        running -> Hue.highlightDim
+        state == WorkerState.Broke -> Hue.alarm
+        else -> Hue.textMuted
     }
     val tokens = agent?.units ?: 0L
     val tools = agent?.callCount ?: 0
-    Seam(
+    Ribbon(
         label = label,
         line = false,
         after = if (agent != null) clock(resources, shownMs()) else null,
@@ -308,13 +308,13 @@ private fun WorkerSeam(agent: WorkerRecord?, asking: Boolean, running: Boolean, 
 @Composable
 private fun WorkerFigures(tokens: Long, tools: Int) {
     val phrases = buildList {
-        if (tokens > 0) add(stringResource(R.string.stats_day_tokens, tokensFigure(tokens)))
+        if (tokens > 0) add(stringResource(R.string.stats_day_tokens, tokenTally(tokens)))
         if (tools > 0) add(pluralStringResource(R.plurals.agent_tool_calls, tools, tools))
     }
     val said = phrases.joinToString(", ")
-    val tokenPart = if (tokens > 0) fitPart({ Stamp(Glyph.Token, tokensFigure(tokens)) }) else NoPart
-    val toolPart = if (tools > 0) fitPart({ Stamp(Glyph.Tool, tools.toString()) }) else NoPart
-    FitRow(
+    val tokenPart = if (tokens > 0) shrinkVariants({ Imprint(Mark.Coin, tokenTally(tokens)) }) else EmptyParts
+    val toolPart = if (tools > 0) shrinkVariants({ Imprint(Mark.Wrench, tools.toString()) }) else EmptyParts
+    ShrinkRow(
         parts = listOf(tokenPart, toolPart),
         giveWay = intArrayOf(1, 0),
         modifier = Modifier.clearAndSetSemantics { contentDescription = said },
@@ -326,13 +326,13 @@ private fun WorkerFigures(tokens: Long, tools: Int) {
 @Composable
 private fun WorkerEmpty(state: AgentEmpty, error: String?, onTryAgain: () -> Unit) {
     when (state) {
-        AgentEmpty.Loading -> LoadingLine(stringResource(R.string.loading_conversation))
-        AgentEmpty.Starting -> LoadingLine(stringResource(R.string.agent_starting))
+        AgentEmpty.Loading -> BusyLine(stringResource(R.string.loading_conversation))
+        AgentEmpty.Starting -> BusyLine(stringResource(R.string.agent_starting))
         AgentEmpty.Error -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HText(error.orEmpty(), style = Type.body, color = HN.danger)
+            Prose(error.orEmpty(), style = Lettering.main, color = Hue.alarm)
             Button(stringResource(R.string.try_again), onClick = onTryAgain)
         }
-        AgentEmpty.Nothing -> HText(stringResource(R.string.agent_empty), Modifier.padding(vertical = 8.dp), style = Type.small, color = HN.inkDim)
+        AgentEmpty.Nothing -> Prose(stringResource(R.string.agent_empty), Modifier.padding(vertical = 8.dp), style = Lettering.fine, color = Hue.textDim)
     }
 }
 
@@ -343,7 +343,7 @@ private const val TASK_FOLDED_LINES = 4
 private fun WorkerTask(row: Post.Mine, modifier: Modifier) {
     var open by rememberSaveable(row.rowId) { mutableStateOf(false) }
     val long = row.content.length > TASK_LONG_CHARS || row.content.lines().size > TASK_FOLDED_LINES
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     KitScreen {
         Card(
             modifier = modifier,
@@ -351,19 +351,19 @@ private fun WorkerTask(row: Post.Mine, modifier: Modifier) {
             onClickLabel = stringResource(if (open) R.string.collapse else R.string.show_all),
         ) {
             Column(
-                Modifier.fillMaxWidth().animateContentSize(if (reduced) snap() else tween(Motion.REVEAL, easing = Motion.Expo)),
+                Modifier.fillMaxWidth().animateContentSize(if (reduced) snap() else tween(Easing.UNVEIL, easing = Easing.Swift)),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                HText(stringResource(R.string.agent_task), style = Type.label, color = HN.inkDim)
-                HText(
+                Prose(stringResource(R.string.agent_task), style = Lettering.caption, color = Hue.textDim)
+                Prose(
                     row.content,
-                    style = Type.body,
-                    color = HN.inkMuted,
+                    style = Lettering.main,
+                    color = Hue.textMuted,
                     maxLines = if (open) Int.MAX_VALUE else TASK_FOLDED_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (long) {
-                    HText(stringResource(if (open) R.string.collapse else R.string.show_all), style = Type.monoSmall, color = HN.inkDim)
+                    Prose(stringResource(if (open) R.string.collapse else R.string.show_all), style = Lettering.codeSmall, color = Hue.textDim)
                 }
             }
         }
