@@ -63,28 +63,28 @@ import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.components.CalloutStore
 import androidx.activity.compose.BackHandler
-import com.prudnikweb.hypernova.ui.components.BlurredBottom
-import com.prudnikweb.hypernova.ui.components.BlurredTop
+import com.prudnikweb.hypernova.ui.components.FrostedFoot
+import com.prudnikweb.hypernova.ui.components.FrostedHead
 import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ConnectionChip
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.ReachChip
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
 import com.prudnikweb.hypernova.data.HomeFolds
 import com.prudnikweb.hypernova.ui.components.HomeMark
 import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.link.VersionGap
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.components.LocalAttentionFrom
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.data.LoginExpiry
 import com.prudnikweb.hypernova.data.LlmCatalog
@@ -99,14 +99,14 @@ import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import com.prudnikweb.hypernova.data.bothEngines
 import com.prudnikweb.hypernova.data.hasClaude
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
+import com.prudnikweb.hypernova.ui.fx.rememberTimeLeftNow
 import com.prudnikweb.hypernova.data.rememberFullText
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.components.screenSides
@@ -114,14 +114,14 @@ import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 
 /** Home's bottom bar's tabs. */
-enum class Tab { Sessions, History, Settings }
+enum class Pane { Chats, Past, Options }
 
 /** Home's tab, kept across the switcher and the screen being rebuilt (saveable), starting on Sessions. */
 @Composable
-fun rememberHomeTab(): MutableState<Tab> = rememberSaveable { mutableStateOf(Tab.Sessions) }
+fun rememberHomeTab(): MutableState<Pane> = rememberSaveable { mutableStateOf(Pane.Chats) }
 
 /** The key of Home's list as the source the blurred bars blur (the History tab and Settings use it too). */
-const val HOME_SOURCE = "home"
+const val HOME_ORIGIN = "home"
 
 /** "All servers": every paired server with its hub, in the order paired; [pickedName] the one picked last; where a card opens and a new session goes. */
 class Everywhere(
@@ -132,7 +132,7 @@ class Everywhere(
 )
 
 /** Where the account notice sits in Home's list: after the filter chip's item and the offline notice's, when they're there. */
-internal fun homeHeadIndex(filter: Boolean, offline: Boolean): Int = (if (filter) 1 else 0) + (if (offline) 1 else 0)
+internal fun startHeadIndex(filter: Boolean, offline: Boolean): Int = (if (filter) 1 else 0) + (if (offline) 1 else 0)
 
 /** The narrowest phone width on which the top bar keeps to one line. */
 private const val ONE_LINE_WIDTH_DP = 378
@@ -144,7 +144,7 @@ private const val CLOCK_STEP_MS = 30_000L
 private const val BACK_AGAIN_MS = 2_000L
 
 @Composable
-fun HomeScreen(
+fun StartScreen(
     hub: Station,
     project: String?,
     onClearProject: () -> Unit,
@@ -154,12 +154,12 @@ fun HomeScreen(
     toAccount: MutableState<Boolean>? = null,
     servers: ServerChoice? = null,
     everywhere: Everywhere? = null,
-    tabState: MutableState<Tab> = rememberSaveable { mutableStateOf(Tab.Sessions) },
+    tabState: MutableState<Pane> = rememberSaveable { mutableStateOf(Pane.Chats) },
     toTop: MutableState<Boolean> = remember { mutableStateOf(false) },
     settingsDot: Boolean = false,
 ) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val density = LocalDensity.current
     var tab by tabState
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -183,7 +183,7 @@ fun HomeScreen(
     }
     val typed = searchOpen && words.isNotBlank()
     val listState = rememberLazyListState()
-    LaunchedEffect(tab) { if (tab != Tab.Sessions) closeSearch() }
+    LaunchedEffect(tab) { if (tab != Pane.Chats) closeSearch() }
     LaunchedEffect(searchOpen, words) { if (searchOpen) listState.scrollToItem(0) }
 
     // ── The filter and the sort ──
@@ -217,9 +217,9 @@ fun HomeScreen(
             backArmed = false
         }
     }
-    BackHandler(enabled = tab != Tab.Sessions || searchOpen || !backArmed) {
+    BackHandler(enabled = tab != Pane.Chats || searchOpen || !backArmed) {
         when {
-            tab != Tab.Sessions -> tab = Tab.Sessions
+            tab != Pane.Chats -> tab = Pane.Chats
             searchOpen -> closeSearch()
             else -> {
                 toast(context.getString(R.string.home_back_again))
@@ -229,8 +229,8 @@ fun HomeScreen(
     }
 
     // ── Settings asked for elsewhere ──
-    val jumpAsked = SettingsLink.asked
-    LaunchedEffect(jumpAsked) { if (SettingsLink.wanted() != null) tab = Tab.Settings }
+    val jumpAsked = SettingsLink.prompted
+    LaunchedEffect(jumpAsked) { if (SettingsLink.due() != null) tab = Pane.Options }
 
     // ── What the list holds ──
     val all = remember(hub.chats) { AllHome.homeSessions(hub.chats) }
@@ -280,17 +280,17 @@ fun HomeScreen(
     // Nor is the empty card drawn under it: nothing is known about that server's sessions.
     val outOfStep = hub.reach.condition == ReachState.Cut && VersionGap.of(hub.reach.issue) != null
     val offlineShown = hub.reach.condition == ReachState.Cut && (outOfStep ||
-        CalloutStore.show("offline", offlineAttention(hub.reach)) != Callout.Display.Blank)
-    val accountShown = hub.hasClaude && accountCardShown(hub.identity, now) &&
-        CalloutStore.show(ACCOUNT_CARD, accountAttention(hub.identity, now)) != Callout.Display.Blank
-    val removed = remember(hub.backends, all) { removedProviderSessions(hub.backends, all) }
+        CalloutStore.display("offline", unreachableCallout(hub.reach)) != Callout.Display.Blank)
+    val accountShown = hub.hasClaude && identityCardShown(hub.identity, now) &&
+        CalloutStore.display(IDENTITY_CARD, identityCallout(hub.identity, now)) != Callout.Display.Blank
+    val removed = remember(hub.backends, all) { removedBackendChats(hub.backends, all) }
     val removedShown = removed.isNotEmpty() &&
-        CalloutStore.show(REMOVED_CARD, removed.size.toString()) != Callout.Display.Blank
-    val gone = CalloutStore.gone
+        CalloutStore.display(DROPPED_CARD, removed.size.toString()) != Callout.Display.Blank
+    val gone = CalloutStore.hidden
     val troubled = remember(hub.backends, hub.chats, gone) {
-        troubledProviders(hub.backends, hub.chats).filter { t ->
-            val st = t.provider.standing ?: return@filter true
-            CalloutStore.show("provider:" + t.provider.ref, providerAttention(st)) != Callout.Display.Blank
+        troubledBackends(hub.backends, hub.chats).filter { t ->
+            val st = t.backend.standing ?: return@filter true
+            CalloutStore.display("provider:" + t.backend.ref, backendCallout(st)) != Callout.Display.Blank
         }
     }
     // Read afresh on every composition, whatever caused it; never kept from an earlier one.
@@ -318,10 +318,10 @@ fun HomeScreen(
     // ── The mark and toTop ──
     val onMark: () -> Unit = {
         toTop.value = true
-        tab = Tab.Sessions
+        tab = Pane.Chats
     }
     LaunchedEffect(toTop.value, tab) {
-        if (toTop.value && tab == Tab.Sessions) {
+        if (toTop.value && tab == Pane.Chats) {
             closeSearch()
             withFrameNanos { }
             listState.scrollToItem(0)
@@ -334,18 +334,18 @@ fun HomeScreen(
     val latestTyped by rememberUpdatedState(typed)
     val latestAccount by rememberUpdatedState(hub.identity)
     val latestNow by rememberUpdatedState(now)
-    val latestHead by rememberUpdatedState(homeHeadIndex(narrowing, offlineShown))
+    val latestHead by rememberUpdatedState(startHeadIndex(narrowing, offlineShown))
     val accountOffset = with(density) { (statusTop + 72.dp).roundToPx() }
     if (toAccount != null) {
         LaunchedEffect(toAccount) {
             snapshotFlow { toAccount.value }.collectLatest { asked ->
                 if (!asked) return@collectLatest
                 toAccount.value = false
-                val stale = latestTab != Tab.Sessions || latestTyped
-                tab = Tab.Sessions
+                val stale = latestTab != Pane.Chats || latestTyped
+                tab = Pane.Chats
                 closeSearch()
-                if (!accountCardShown(latestAccount, latestNow)) return@collectLatest
-                CalloutStore.undo(ACCOUNT_CARD)
+                if (!identityCardShown(latestAccount, latestNow)) return@collectLatest
+                CalloutStore.restore(IDENTITY_CARD)
                 if (stale) snapshotFlow { listState.layoutInfo }.drop(1).first()
                 snapshotFlow { listState.layoutInfo.totalItemsCount > latestHead }.first { it }
                 listState.animateScrollToItem(latestHead, -accountOffset)
@@ -373,24 +373,24 @@ fun HomeScreen(
 
     // ── The bar's measured height ──
     var barHeight by remember { mutableStateOf(0.dp) }
-    val searchShows = tab == Tab.Sessions && searchOpen
+    val searchShows = tab == Pane.Chats && searchOpen
     // Where every tab's content starts: the bottom of the room kept for the bar (the Sessions list adds the search's 52 dp).
     val contentTop = maxOf(barHeight, statusTop + 80.dp)
     val look = atlasConsoleLook()
 
     Box(Modifier.fillMaxSize()) {
         when (tab) {
-            Tab.Sessions -> CompositionLocalProvider(LocalAttentionFrom provides everywhere?.pickedName) {
+            Pane.Chats -> CompositionLocalProvider(LocalAttentionFrom provides everywhere?.pickedName) {
                 val view = if (everywhere != null) HomeFolds.ALL else ReadState.server(hub) ?: HomeFolds.ONE
                 val folds = HomeFoldPref.folded(context, view)
                 val groups = if (everywhere != null) AllHome.groups(cards, sort)
                 else homeGroupsOf(cards, { it.session }, sort = sort)
                 val topPad = contentTop + (if (searchShows) 52.dp else 0.dp)
                 val chipWords = filterChipWords(filter, project, everywhere)
-                val opener = LocalOpener.current
+                val opener = LocalLauncher.current
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
+                    modifier = Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
                     contentPadding = PaddingValues(top = topPad, bottom = navBottom + 84.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -401,7 +401,7 @@ fun HomeScreen(
                         )
                     }
                     if (offlineShown) item(key = "offline") {
-                        OfflineCard(hub, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                        UnreachableCard(hub, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (typed && (searching || partial)) item(key = "search-note") {
                         HomeNote(
@@ -412,8 +412,8 @@ fun HomeScreen(
                     if (typed && cards.isEmpty() && !searching) item(key = "search-none") {
                         HomeNote(stringResource(R.string.home_no_match), Modifier.animateItem().screenSides().padding(vertical = 10.dp))
                     }
-                    if (accountShown && !typed) item(key = ACCOUNT_CARD) {
-                        AccountCard(hub, onOpen, onNewSession, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                    if (accountShown && !typed) item(key = IDENTITY_CARD) {
+                        IdentityCard(hub, onOpen, onNewSession, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (!typed) for (h in expiryHubs) item(key = loginExpiryCard(h)) {
                         LoginExpiryNotice(
@@ -424,14 +424,14 @@ fun HomeScreen(
                     if (!typed) for (h in statusHubs) item(key = claudeStatusCard(h)) {
                         ClaudeStatusNotice(h, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
-                    if (removedShown && !typed) item(key = REMOVED_CARD) {
-                        RemovedProviderCard(removed, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                    if (removedShown && !typed) item(key = DROPPED_CARD) {
+                        RemovedBackendCard(removed, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (!typed) for (w in orphaned) item(key = "gone:" + w.pendingId) {
-                        GonePromptCard(hub, w, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                        LostPromptCard(hub, w, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
-                    if (!typed) for (t in troubled) item(key = "provider:" + t.provider.ref) {
-                        ProviderCard(t, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                    if (!typed) for (t in troubled) item(key = "provider:" + t.backend.ref) {
+                        BackendCard(t, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (outdated.isNotEmpty() && !typed) item(key = OUTDATED_CARD) {
                         OutdatedJobsCard(hub, outdated, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
@@ -443,13 +443,13 @@ fun HomeScreen(
                         Row(Modifier.animateItem().screenSides().padding(bottom = 4.dp)) {
                             Button(
                                 stringResource(R.string.browse_files),
-                                onClick = { opener.files(browsePath, project) },
-                                glyph = Glyph.Folder,
+                                onClick = { opener.documents(browsePath, project) },
+                                glyph = Mark.Directory,
                             )
                         }
                     }
                     if (nothing && project == null && !typed && !outOfStep) item(key = "empty") {
-                        EmptyCard(hub, onHistory = { tab = Tab.History }, modifier = Modifier.animateItem().screenSides())
+                        BlankCard(hub, onHistory = { tab = Pane.Past }, modifier = Modifier.animateItem().screenSides())
                     }
                     if (!nothing && narrowing && cards.isEmpty() && !typed) item(key = "filter-none") {
                         Column(Modifier.animateItem().screenSides().padding(vertical = 10.dp)) {
@@ -478,14 +478,14 @@ fun HomeScreen(
                     }
                 }
             }
-            Tab.History -> {
+            Pane.Past -> {
                 if (everywhere != null) AllHistoryTab(everywhere, contentTop, navBottom, now)
-                else HistoryTab(hub, contentTop, navBottom, now, onOpen)
+                else PastTab(hub, contentTop, navBottom, now, onOpen)
             }
-            Tab.Settings -> settings(contentTop)
+            Pane.Options -> settings(contentTop)
         }
 
-        BlurredTop(LocalHaze.current, HOME_SOURCE, Modifier.fillMaxWidth()) {
+        FrostedHead(LocalFrost.current, HOME_ORIGIN, Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 HomeBar(
                     look = look,
@@ -512,8 +512,8 @@ fun HomeScreen(
                 if (searchShows) HomeSearchBox(words, { words = it }, closeSearch)
             }
         }
-        BlurredBottom(
-            LocalHaze.current, HOME_SOURCE,
+        FrostedFoot(
+            LocalFrost.current, HOME_ORIGIN,
             Modifier.fillMaxWidth().align(Alignment.BottomCenter),
             fade = 14.dp,
         ) {
@@ -522,7 +522,7 @@ fun HomeScreen(
     }
 
     // ── The sheets ──
-    if (filterSheet && tab == Tab.Sessions) {
+    if (filterSheet && tab == Pane.Chats) {
         val listed = parts?.flatMap { AllHome.homeSessions(it.sessions) } ?: all
         val agents = (parts?.any { it.hub.bothEngines } ?: hub.bothEngines) || listed.any { it.codex }
         HomeFilterSheet(
@@ -535,10 +535,10 @@ fun HomeScreen(
             onDismiss = { filterSheet = false },
         )
     }
-    if (sortSheet && tab == Tab.Sessions) {
+    if (sortSheet && tab == Pane.Chats) {
         HomeSortSheet(sort, HomeSort.offered(everywhere != null), onPick = { HomeSortPref.set(context, it) }, onDismiss = { sortSheet = false })
     }
-    if (usageSheet && tab == Tab.Sessions) {
+    if (usageSheet && tab == Pane.Chats) {
         val slots = if (parts != null) AllUsage.all(parts, { it.claude }, { it.codex }) else AllUsage.of(hub, hub.claude, hub.codex)
         UsagePopup(slots, onDismiss = { usageSheet = false })
     }
@@ -556,7 +556,7 @@ fun HomeScreen(
 /** A quiet line in the list: small, dim, said politely when it changes. */
 @Composable
 private fun HomeNote(text: String, modifier: Modifier = Modifier) {
-    HText(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = HN.inkDim)
+    Prose(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Lettering.fine, color = Hue.textDim)
 }
 
 /** One card in the list, with its ask, swipes, menu and read state. */
@@ -572,8 +572,8 @@ private fun LazyItemScope.CardItem(
     onOpen: () -> Unit,
 ) {
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val s = c.session
     val h = c.hub
     val approval = h.approval(s.ref)
@@ -607,7 +607,7 @@ private fun LazyItemScope.CardItem(
         .then(if (c.offline) Modifier.alpha(OFFLINE_ALPHA) else Modifier)
     val menu: (@Composable (onDismiss: () -> Unit) -> Unit)? =
         if (!c.offline && MenuOffer.of(s).any) { dismiss -> SessionMenu(h, s, dismiss) } else null
-    SessionCard(
+    ChatCard(
         s, now,
         scramble = scramble,
         onClick = onOpen,
@@ -662,13 +662,13 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
     val said = if (homeFilter) words else stringResource(R.string.a11y_filter_showing, words)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Button(
-            words, onClick = clearTap, glyph = Glyph.Cross,
+            words, onClick = clearTap, glyph = Mark.Close,
             modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = said },
         )
         if (elsewhere > 0) {
             Spacer(Modifier.width(12.dp))
-            val label = Type.label
-            HText(
+            val label = Lettering.caption
+            Prose(
                 pluralStringResource(
                     if (homeFilter) R.plurals.filter_waiting_hidden else R.plurals.filter_waiting_elsewhere,
                     elsewhere, elsewhere,
@@ -683,7 +683,7 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
                     )
                     .padding(vertical = 14.dp),
                 style = label.copy(letterSpacing = label.letterSpacing * 0.5f),
-                color = HN.amber,
+                color = Hue.caution,
             )
         }
     }
@@ -693,7 +693,7 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
 @Composable
 private fun HomeSearchBox(words: String, onChange: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
-    SearchField(
+    FindBox(
         words, onChange,
         placeholder = stringResource(R.string.home_search),
         modifier = Modifier.screenSides().padding(bottom = 28.dp).focusRequester(focus),
@@ -709,7 +709,7 @@ private fun HomeSearchBox(words: String, onChange: (String) -> Unit, onClose: ()
 @Composable
 private fun HomeBar(
     look: ConsoleLook,
-    tab: Tab,
+    tab: Pane,
     hub: Station,
     servers: ServerChoice?,
     everywhere: Everywhere?,
@@ -727,30 +727,30 @@ private fun HomeBar(
     onSwitcher: () -> Unit,
 ) {
     val keys = mutableListOf<@Composable () -> Unit>()
-    if (tab == Tab.Sessions) {
-        keys += { SquareKey(stringResource(R.string.usage), Glyph.Usage, look, onUsage) }
+    if (tab == Pane.Chats) {
+        keys += { SquareKey(stringResource(R.string.usage), Mark.Usage, look, onUsage) }
         keys += {
             SquareKey(
-                stringResource(if (filterOn) R.string.filter_button_on else R.string.filter_title), Glyph.Filter, look, onFilter,
+                stringResource(if (filterOn) R.string.filter_button_on else R.string.filter_title), Mark.Filter, look, onFilter,
                 lit = filterOn, dot = filterOn, clickLabel = stringResource(R.string.filter_title),
             )
         }
         keys += {
             val label = if (sort.changed) stringResource(R.string.sort_button_on, sortWord(sort)) else stringResource(R.string.sort_title)
             SquareKey(
-                label, Glyph.Sort, look, onSort,
+                label, Mark.Sort, look, onSort,
                 lit = sort.changed, dot = sort.changed, clickLabel = stringResource(R.string.sort_title),
             )
         }
         keys += {
             SquareKey(
-                stringResource(if (searchOpen) R.string.home_search_close else R.string.home_search), Glyph.Search, look, onSearch,
+                stringResource(if (searchOpen) R.string.home_search_close else R.string.home_search), Mark.Magnifier, look, onSearch,
                 lit = searchOpen,
             )
         }
-        keys += { SquareKey(stringResource(R.string.new_session), Glyph.Plus, look, onNewSession, tint = look.live) }
+        keys += { SquareKey(stringResource(R.string.new_session), Mark.Add, look, onNewSession, tint = look.live) }
     }
-    if (tab != Tab.Settings) keys += { ServerKey(look, hub, servers, everywhere, onSwitcher) }
+    if (tab != Pane.Options) keys += { ServerKey(look, hub, servers, everywhere, onSwitcher) }
     ConsoleBar(look = look, lead = { HomeMark(onMark) }, keys = keys, oneLine = oneLine, modifier = modifier)
 }
 
@@ -758,7 +758,7 @@ private fun HomeBar(
 @Composable
 private fun SquareKey(
     label: String,
-    glyph: Glyph,
+    glyph: Mark,
     look: ConsoleLook,
     onClick: () -> Unit,
     lit: Boolean = false,
@@ -779,7 +779,7 @@ private fun SquareKey(
         clickLabel = clickLabel,
         small = true,
     ) { keyTint ->
-        Icon(glyph, size = 14.dp, color = tint ?: keyTint, stroke = 1.4.dp)
+        Emblem(glyph, size = 14.dp, color = tint ?: keyTint, stroke = 1.4.dp)
     }
 }
 
@@ -805,7 +805,7 @@ private fun ServerKey(look: ConsoleLook, hub: Station, servers: ServerChoice?, e
         if (everywhere != null) {
             val states = everywhere.servers.map { it.first.state }
             val down = Servers.notLinked(states)
-            ConnectionChip(
+            ReachChip(
                 Servers.worst(states),
                 name = stringResource(R.string.servers_all_chip),
                 named = true,
@@ -814,7 +814,7 @@ private fun ServerKey(look: ConsoleLook, hub: Station, servers: ServerChoice?, e
                 glass = false,
             )
         } else {
-            ConnectionChip(
+            ReachChip(
                 hub.reach.condition,
                 name = hub.computer.name,
                 battery = hub.computer.power,
@@ -834,7 +834,7 @@ private fun ServerKey(look: ConsoleLook, hub: Station, servers: ServerChoice?, e
 /** The usage pop-up: each slot's section at the countdown's clock, in the phone's clock style. */
 @Composable
 private fun UsagePopup(slots: List<UsageSlot<Station>>, onDismiss: () -> Unit) {
-    val now = rememberCountdownNow()
+    val now = rememberTimeLeftNow()
     val style = SharedUi.platform.clock.style()
     val clock = remember(style) { usageClock(style) }
     val resources = LocalContext.current.resources
