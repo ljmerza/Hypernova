@@ -157,7 +157,7 @@ private fun heardDuration(ms: Long): String = "$ms ms"
 // ─── Rounds ─────────────────────────────────────────────────────────────────
 
 /** Splits newest-first entries into rounds, each closed by (and including) its Net line; leftovers form the last. */
-private fun roundsOf(entries: List<DialEntry>): List<List<DialEntry>> {
+private fun splitIntoRounds(entries: List<DialEntry>): List<List<DialEntry>> {
     val rounds = mutableListOf<List<DialEntry>>()
     var current = mutableListOf<DialEntry>()
     for (e in entries) {
@@ -179,7 +179,7 @@ private fun String?.orNullIfBlank(): String? = this?.takeIf { it.isNotBlank() }
 fun DialLogScreen(onBack: () -> Unit) {
     val version = DialLog.layoutNo
     val entries = remember(version) { DialLog.entries() }
-    val rounds = remember(entries) { roundsOf(entries) }
+    val rounds = remember(entries) { splitIntoRounds(entries) }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {

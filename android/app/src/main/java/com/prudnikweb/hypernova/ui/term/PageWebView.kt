@@ -112,7 +112,7 @@ internal class AssetAnswer(
     val body: InputStream,
 )
 
-private fun notFound() = AssetAnswer(
+private fun missingAsset() = AssetAnswer(
     "text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)),
 )
 
@@ -127,11 +127,11 @@ internal fun answerAssetRequest(
     open: (String) -> InputStream,
 ): AssetAnswer? {
     if (host != assetHost) return null
-    val name = assetFor(path) ?: return notFound()
+    val name = assetFor(path) ?: return missingAsset()
     val body = try {
         open(name)
     } catch (_: IOException) {
-        return notFound()
+        return missingAsset()
     }
     return AssetAnswer(mimeTypeFor(name), "utf-8", 200, "OK", emptyMap(), body)
 }
