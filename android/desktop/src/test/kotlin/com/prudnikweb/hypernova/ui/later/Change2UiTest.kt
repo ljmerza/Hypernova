@@ -65,7 +65,7 @@ class SideMarginTest {
     fun waitingRowWordsUseSideAndRowSpansFullWidth() {
         for (side in sides) ui2 {
             val i = item(SendWhen.At(nov(3, 21))).copy(text = "Check the build")
-            show2 { Box(Modifier.width(width).testTag("host")) { WaitingRow(i, look(side = side), MON_10AM, onOpen = {}) } }
+            show2 { Box(Modifier.width(width).testTag("host")) { PendingRow(i, look(side = side), MON_10AM, onOpen = {}) } }
             val host = onNodeWithTag("host").box()
             assertInset(host, onNodeWithText("Check the build", useUnmergedTree = true).box(), side, "title at $side")
             assertInset(host, onNodeWithText("Today at 9:00 PM", useUnmergedTree = true).box(), side, "when at $side")
@@ -77,7 +77,7 @@ class SideMarginTest {
     fun newSessionRowWordsUseSide() {
         for (side in sides) ui2 {
             val i = newItem(SendWhen.At(nov(3, 21)), title = "Nightly tidy")
-            show2 { Box(Modifier.width(width).testTag("host")) { WaitingRow(i, look(side = side), MON_10AM, onOpen = {}) } }
+            show2 { Box(Modifier.width(width).testTag("host")) { PendingRow(i, look(side = side), MON_10AM, onOpen = {}) } }
             val host = onNodeWithTag("host").box()
             assertInset(host, onNodeWithText("Nightly tidy", useUnmergedTree = true).box(), side, "title at $side")
             assertInset(host, onNodeWithText("dashboard, today at 9:00 PM", useUnmergedTree = true).box(), side, "place at $side")
@@ -147,7 +147,7 @@ class SideMarginTest {
     @Test
     fun longWordsStillEllipsiseWithAWideSide() = ui2 {
         val long = "word ".repeat(60).trim()
-        show2 { Box(Modifier.width(width).testTag("host")) { WaitingRow(item().copy(text = long), look(side = 48.dp), MON_10AM, onOpen = {}) } }
+        show2 { Box(Modifier.width(width).testTag("host")) { PendingRow(item().copy(text = long), look(side = 48.dp), MON_10AM, onOpen = {}) } }
         val host = onNodeWithTag("host").box()
         val title = onNodeWithText(long, useUnmergedTree = true).box()
         assertInset(host, title, 48.dp, "long title")
