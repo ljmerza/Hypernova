@@ -35,8 +35,10 @@ class Allowed(NamedTuple):
 ALLOWED = [
     Allowed("phone-desktop-same-name", DESK_UI + "AtlasPlate.kt", ("AtlasChart", "AtlasBackground"),
             "The chart, the one part of Atlas still copied: the phone's fx/Atlas.kt draws on android.graphics."),
-    Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("OfflineCard",),
-            "Written after HomeScreen's private ones, which still take the phone's HomeGroup and strings."),
+    Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("UnreachableCard",),
+            "Written after StartScreen's private ones, which still take the phone's HomeGroup and strings."),
+    Allowed("one-hue", A + "app/src/main/java/com/prudnikweb/hypernova/data/notify/Look.kt", ("Hue",),
+            "Another thing with the kit's name: the notification icon's tint by role, as Android's ARGB ints, not a palette."),
 ]
 
 # :shared may hold state for the screens to read, but not draw them (docs/PLATFORMS.md, "The shared module": JetBrains'
@@ -294,12 +296,12 @@ def check_desktop_kit(desktop: List[Source], kit: Dict[str, Tuple[str, str]], ou
                                   "Use sharedui's. If it's really another thing, give it another name."))
 
 
-def check_one_hn(others: List[Source], out: List[Breach]) -> None:
-    pattern = re.compile(r"\b(?:object|class|interface|typealias)\s+HN\b")
+def check_one_hue(others: List[Source], out: List[Breach]) -> None:
+    pattern = re.compile(r"\b(?:object|class|interface|typealias)\s+Hue\b")
     for s in others:
         for number, line in enumerate(s.lines, 1):
             if pattern.search(line):
-                out.append(Breach(s.rel, number, "one-hn", "HN", "defines HN outside sharedui", "Use sharedui's: ui.theme.HN."))
+                out.append(Breach(s.rel, number, "one-hue", "Hue", "defines Hue outside sharedui", "Use sharedui's: ui.theme.Hue."))
 
 
 def named(sources: List[Source], kinds: Tuple[str, ...]) -> Dict[str, Tuple[Source, Decl]]:
@@ -383,7 +385,7 @@ MARGIN_ALLOWED = [
 # A screen's outermost edges, on the one side margin (docs/DESIGN.md, "Spacing"; owner, 2026-11-09): through the pieces in
 # sharedui's components/ScreenEdges.kt, never a number. A padding with a number at its sides breaks it where it's a screen's
 # edge: a list's content padding, a list's item (animateItem), a column that scrolls (verticalScroll), a screen's content
-# (fillMaxSize, hazeSource, then(source)), a bar under the status bar (top = top or status), a section's label (Seam) or a
+# (fillMaxSize, hazeSource, then(source)), a bar under the status bar (top = top or status), a section's label (Ribbon) or a
 # card's outer edge (a call named ...Card). Padding inside a card, a sheet or a row has none of these, and stays a number.
 # The phone's ui/ and sharedui's ui/; not the desktop's, whose window is its own layout with no status bar to line up with.
 MARGIN_SIDE = re.compile(r"\b(?:horizontal|start|end)\s*=\s*(\d+(?:\.\d+)?)\.dp")
@@ -473,7 +475,7 @@ def check_screen_margin(screens: List[Source], out: List[Breach]) -> None:
             elif MARGIN_SURFACE.search(code, first, m.start()):
                 edge = False
             else:
-                edge = callee == "Seam" or callee.endswith("Card") or MARGIN_MARKS.search(chain) is not None
+                edge = callee == "Ribbon" or callee.endswith("Card") or MARGIN_MARKS.search(chain) is not None
             if edge:
                 said = re.sub(r"\s+", " ", f"{'padding' if m.group(1) else 'PaddingValues'}({args.strip()})")
                 line = code.count("\n", 0, m.start()) + 1
@@ -503,16 +505,16 @@ KIT_OWN = tuple(SHAREDUI_UI + p + "/" for p in ("components", "console", "theme"
 KIT_SEALED = tuple(SHAREDUI_UI + p + "/" for p in ("activity", "changes", "files", "later", "message", "nav", "providers", "reply", "share", "term", "usage", "voice", "web"))
 # What's hand-built, and the kit's piece for it.
 KIT_CALLS = [
-    ("Pill", "Button (ButtonKind) or IconKey"),
-    ("GlassCard", "Card or Panel"),
-    ("GlassSheet", "PopupSheet"),
-    ("GlassDialog", "PopupDialog or ConfirmDialog"),
-    ("GlassWindow", "PopupSheet or PopupDialog"),
-    ("Field", "TextInput, MultiLineInput, SearchInput or NumberInput"),
+    ("Capsule", "Button (ButtonKind) or IconKey"),
+    ("FrostedCard", "Card or Panel"),
+    ("FrostedSheet", "PopupSheet"),
+    ("FrostedDialog", "PopupDialog or AffirmDialog"),
+    ("FrostedPane", "PopupSheet or PopupDialog"),
+    ("EntryBox", "TextInput, MultiLineInput, SearchInput or NumberInput"),
     ("BasicTextField", "TextInput, MultiLineInput, SearchInput or NumberInput"),
 ]
 KIT_TOUCH = re.compile(r"\.(?:clickable|combinedClickable|selectable|toggleable)\s*[({]")
-KIT_GLASS = re.compile(r"\.(?:glassChoice|frostedGlass|popupGlass)\s*\(")
+KIT_GLASS = re.compile(r"\.(?:frostChoice|frostLayer|popupFrost)\s*\(")
 HAND_BOX = "clickable box"
 HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 
@@ -521,7 +523,7 @@ HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 # kit lowers these; a file that reaches none leaves the list.
 KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     # The window under PopupSheet and PopupDialog themselves: the kit's pop-ups stand on it, so it can't be one of them.
-    PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
+    PHONE_UI + "AndroidUiPlatform.kt": {"FrostedPane": 1},
     # The New session prompt: a TextFieldState field for pasted files and voice, which the kit's text boxes don't take.
     PHONE_UI + "home/NewSessionSheet.kt": {"BasicTextField": 1},
     # The chat's message box: a TextFieldState field for pasted files, images from the keyboard and voice's Edit.
@@ -634,7 +636,7 @@ def check(root: Path) -> Tuple[List[Breach], int, int]:
     check_sharedui_layers(sharedui, out)
     check_shared(root, shared, out)
     check_desktop_kit(desktop_all, kit_of(sharedui), out)
-    check_one_hn(app_all + shared + desktop_all, out)
+    check_one_hue(app_all + shared + desktop_all, out)
     move = "Move it into sharedui and use it from both. If it's really another thing, give it another name."
     check_same_names("phone-sharedui-same-name", phone_ui, sharedui, move, None, out)
     check_same_names("desktop-sharedui-same-name", desk_ui, sharedui, move, None, out)
