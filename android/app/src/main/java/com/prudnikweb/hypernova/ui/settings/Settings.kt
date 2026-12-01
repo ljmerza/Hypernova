@@ -41,13 +41,13 @@ import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
-import com.prudnikweb.hypernova.ui.components.BatteryMark
-import com.prudnikweb.hypernova.ui.components.Bolt
+import com.prudnikweb.hypernova.ui.components.PowerMark
+import com.prudnikweb.hypernova.ui.components.Spark
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.Computer
-import com.prudnikweb.hypernova.ui.components.ConnectionChip
+import com.prudnikweb.hypernova.ui.components.ReachChip
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.data.EngineLead
@@ -58,32 +58,32 @@ import com.prudnikweb.hypernova.ui.components.FactRow
 import com.prudnikweb.hypernova.ui.components.FactRows
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.FontPref
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.home.HOME_SOURCE
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.home.HOME_ORIGIN
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.Heading
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import android.content.Intent
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.LocalAskNotifications
-import com.prudnikweb.hypernova.ui.LocalConfirm
+import com.prudnikweb.hypernova.ui.LocalAlertPrompt
+import com.prudnikweb.hypernova.ui.LocalAffirm
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.MoreToggle
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.ExtraToggle
 import com.prudnikweb.hypernova.data.NetStation
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.data.Power
 import android.os.PowerManager
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.onboarding.RouteRow
+import com.prudnikweb.hypernova.ui.onboarding.LaneRow
 import com.prudnikweb.hypernova.data.Screen
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.data.ServerStatus
@@ -91,18 +91,18 @@ import android.provider.Settings
 import com.prudnikweb.hypernova.data.StationViewModel
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.theme.TextSize
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import android.net.Uri
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.link.VersionGapNote
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.ui.console.body
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.ui.components.kitLook
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
-import com.prudnikweb.hypernova.ui.components.routeWord
+import com.prudnikweb.hypernova.ui.components.laneWord
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
@@ -121,10 +121,10 @@ internal object AboutBuild {
 
 /** The testing tools' switch on this phone, kept in the app's preferences. */
 object QaTools {
-    fun unlocked(context: Context): Boolean =
+    fun isOpen(context: Context): Boolean =
         context.getSharedPreferences(SX_PREFS, Context.MODE_PRIVATE).getBoolean(SX_TESTING_KEY, false)
 
-    fun unlock(context: Context) {
+    fun open(context: Context) {
         context.getSharedPreferences(SX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(SX_TESTING_KEY, true).apply()
     }
 }
@@ -159,17 +159,17 @@ private val SxBottomRoom = 24.dp
 private val SxMarkGap = 6.dp
 
 /** The testing tools are on: a debug build, or unlocked on this phone. */
-private fun sxTestingOn(context: Context): Boolean = BuildConfig.DEBUG || QaTools.unlocked(context)
+private fun sxTestingOn(context: Context): Boolean = BuildConfig.DEBUG || QaTools.isOpen(context)
 
 // ─── The tab ────────────────────────────────────────────────────────────────
 
 @Composable
-fun SettingsTab(vm: StationViewModel, top: Dp) {
+fun OptionsTab(vm: StationViewModel, top: Dp) {
     val context = LocalContext.current
     var testing by remember { mutableStateOf(sxTestingOn(context)) }
 
     val every = vm.everyHub
-    val live = vm.live
+    val live = vm.running
     val all = every.size > 1
     val listed: List<ServerStatus> =
         if (all) every.map { it.first } else every.map { it.first }.filter { live != null && it.id == live.serverId }
@@ -189,7 +189,7 @@ fun SettingsTab(vm: StationViewModel, top: Dp) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     KitScreen {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
+            modifier = Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
             contentPadding = screenPadding(top = top, bottom = navBottom + SxBottomRoom),
             verticalArrangement = Arrangement.spacedBy(SxPartGap),
         ) {
@@ -201,13 +201,13 @@ fun SettingsTab(vm: StationViewModel, top: Dp) {
                             title = stringResource(R.string.stats_title),
                             detail = if (all) stringResource(R.string.st_stats_desc_all)
                             else stringResource(R.string.st_stats_desc, listed.firstOrNull()?.name.orEmpty()),
-                            onClick = { vm.nav.open(Screen.Statistics) },
+                            onClick = { vm.navigator.open(Screen.Statistics) },
                         )
                         SettingsPlan.Scheduled -> ListRow(
                             title = stringResource(R.string.scheduled_title),
                             detail = if (all) stringResource(R.string.st_scheduled_desc_all)
                             else stringResource(R.string.st_scheduled_desc, listed.firstOrNull()?.name.orEmpty()),
-                            onClick = { vm.nav.open(Screen.Scheduled) },
+                            onClick = { vm.navigator.open(Screen.Scheduled) },
                         )
                         is SettingsPlan.Phone -> SxPhonePart(vm, part.pages)
                         SettingsPlan.Display -> DisplaySection()
@@ -223,13 +223,13 @@ fun SettingsTab(vm: StationViewModel, top: Dp) {
 /** Another screen asked for a part of Settings: the parts it can ask for live on a server's page, so open that page. */
 @Composable
 private fun SxTabJump(vm: StationViewModel) {
-    val asked = SettingsLink.asked
-    val hasHub = vm.hub != null
+    val asked = SettingsLink.prompted
+    val hasHub = vm.station != null
     LaunchedEffect(asked, hasHub) {
-        if (SettingsLink.wanted() == null || vm.hub == null) return@LaunchedEffect
+        if (SettingsLink.due() == null || vm.station == null) return@LaunchedEffect
         val ids = vm.everyHub.map { it.first.id }
-        val target = SettingsLink.server?.takeIf { it in ids } ?: vm.live?.serverId
-        if (target != null) vm.nav.open(Screen.ServerSettings(target)) else SettingsLink.shown()
+        val target = SettingsLink.server?.takeIf { it in ids } ?: vm.running?.serverId
+        if (target != null) vm.navigator.open(Screen.ServerSettings(target)) else SettingsLink.served()
     }
 }
 
@@ -239,15 +239,15 @@ private fun SxServersPart(vm: StationViewModel, listed: List<ServerStatus>, all:
         // The tab's first heading: the kit's heading with nothing added above it.
         Heading(stringResource(if (all) R.string.st_servers else R.string.mac))
         if (listed.isEmpty()) {
-            EmptyState(stringResource(R.string.not_paired), glyph = Glyph.Laptop)
+            EmptyState(stringResource(R.string.not_paired), glyph = Mark.Notebook)
         } else {
             val rowDetail = stringResource(R.string.st_server_row_desc)
             for (s in listed) {
                 ListRow(
                     title = s.name,
                     detail = rowDetail,
-                    trailing = { ConnectionChip(s.state, problem = s.problem) },
-                    onClick = { vm.nav.open(Screen.ServerSettings(s.id)) },
+                    trailing = { ReachChip(s.state, problem = s.problem) },
+                    onClick = { vm.navigator.open(Screen.ServerSettings(s.id)) },
                 )
             }
         }
@@ -274,7 +274,7 @@ private fun SxPhonePart(vm: StationViewModel, pages: List<SettingsPlan.PhonePage
             ListRow(
                 title = stringResource(row.title),
                 detail = stringResource(row.detail),
-                onClick = { vm.nav.open(row.route) },
+                onClick = { vm.navigator.open(row.route) },
             )
         }
     }
@@ -285,14 +285,14 @@ private fun SxPhonePart(vm: StationViewModel, pages: List<SettingsPlan.PhonePage
 @Composable
 private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
     val context = LocalContext.current
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val copier = rememberCopier()
     val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
     val unlockedWords = stringResource(R.string.st_checklist_unlocked)
     val copiedWords = stringResource(R.string.chat_copied)
     val noBrowserWords = stringResource(R.string.about_github_no_browser)
     var taps by remember { mutableIntStateOf(0) }
-    val row = AboutUpdate.of(offer, AppUpgrader.state, AppUpgrader.target)
+    val row = AboutUpdate.of(offer, AppUpgrader.step, AppUpgrader.offer)
 
     Section(stringResource(R.string.about)) {
         Panel {
@@ -305,7 +305,7 @@ private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
                     taps += 1
                     if (taps == SX_UNLOCK_TAPS) {
                         onUnlock()
-                        QaTools.unlock(context)
+                        QaTools.open(context)
                         toast(unlockedWords)
                     }
                 },
@@ -337,8 +337,8 @@ private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
 internal fun ChoiceWords(title: String, body: String) {
     val look = kitLook()
     Column {
-        HText(title, style = look.strong, color = look.ink)
-        HText(body, style = look.body, color = look.muted)
+        Prose(title, style = look.strong, color = look.ink)
+        Prose(body, style = look.body, color = look.muted)
     }
 }
 
@@ -410,7 +410,7 @@ internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit
             ListRow(
                 title = stringResource(R.string.connlog_title),
                 detail = stringResource(R.string.connlog_desc),
-                onClick = { vm.nav.open(Screen.DialLog) },
+                onClick = { vm.navigator.open(Screen.DialLog) },
             )
             DebugLogSection()
         }
@@ -422,7 +422,7 @@ internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit
 @Composable
 private fun SxPhonePage(r: Screen, title: String, onBack: () -> Unit, parts: @Composable ColumnScope.() -> Unit) {
     KitScreen {
-        ScreenScaffold(sourceKey = r.slot, title = title, onBack = onBack) { top, source ->
+        ScreenFrame(sourceKey = r.slot, title = title, onBack = onBack) { top, source ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top + SxTopRoom, bottom = screenBottom() + SxBottomRoom),
@@ -452,7 +452,7 @@ private fun <T> sxPolled(read: () -> T): T {
 @Composable
 private fun SxNotifications(vm: StationViewModel) {
     val context = LocalContext.current
-    val ask = LocalAskNotifications.current
+    val ask = LocalAlertPrompt.current
     val canPost = sxPolled { Kernel.alerts.mayAlert() }
     val exempt = sxPolled {
         val power = context.getSystemService(PowerManager::class.java)
@@ -462,14 +462,14 @@ private fun SxNotifications(vm: StationViewModel) {
     NotificationDefaults()
     SwitchRow(
         title = stringResource(R.string.bg_title),
-        checked = vm.background,
-        onChange = { vm.stayConnected(it) },
+        checked = vm.behind,
+        onChange = { vm.holdReach(it) },
         detail = stringResource(R.string.bg_desc),
     )
     if (!canPost) {
         Banner(BannerKind.Warning, stringResource(R.string.notif_off), action = stringResource(R.string.notif_allow), onAction = ask)
     }
-    if (vm.background && !exempt) {
+    if (vm.behind && !exempt) {
         Banner(
             BannerKind.Warning,
             stringResource(R.string.st_battery_line),
@@ -504,7 +504,7 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
         // Forgotten: draw nothing, and leave once if this page is still the one showing.
         val back by rememberUpdatedState(onBack)
         LaunchedEffect(Unit) {
-            if (!wentBack && vm.nav.current == Screen.ServerSettings(server)) {
+            if (!wentBack && vm.navigator.current == Screen.ServerSettings(server)) {
                 wentBack = true
                 back()
             }
@@ -526,24 +526,24 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
     val work = remember(scope) { SxPageWork(scope) }
 
     val currentParts by rememberUpdatedState(parts)
-    val asked = SettingsLink.asked
+    val asked = SettingsLink.prompted
     LaunchedEffect(asked) {
-        val began = SettingsLink.asked
-        val key = SettingsLink.wanted() ?: return@LaunchedEffect
+        val began = SettingsLink.prompted
+        val key = SettingsLink.due() ?: return@LaunchedEffect
         try {
             val index = currentParts.indexOfFirst { it.key == key }
             if (index >= 0) listState.animateScrollToItem(index)
         } finally {
-            if (SettingsLink.asked == began) SettingsLink.shown()
+            if (SettingsLink.prompted == began) SettingsLink.served()
         }
     }
 
     KitScreen {
-        ScreenScaffold(
+        ScreenFrame(
             sourceKey = SX_SERVER_SOURCE,
             title = s.name,
             onBack = onBack,
-            actions = { ConnectionChip(s.state, problem = h.reach.issue) },
+            actions = { ReachChip(s.state, problem = h.reach.issue) },
             // The chip is drawn to the bar's edge; it isn't a button with room of its own.
             endInset = 0.dp,
         ) { top, source ->
@@ -572,15 +572,15 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
 @Composable
 private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, waiting: Boolean) {
     val context = LocalContext.current
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val connected = h.reach.condition == ReachState.Open
     val unknown = stringResource(R.string.unknown)
 
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         // The Connection box.
         Panel {
-            if (connected && routeWord(h.computer.over) != null) RouteRow(stringResource(R.string.mac_route), h.computer.over)
+            if (connected && laneWord(h.computer.over) != null) LaneRow(stringResource(R.string.mac_route), h.computer.over)
             val address = h.computer.link ?: h.enrolment.address
             val addressKey = stringResource(R.string.mac_address)
             val daemonKey = stringResource(R.string.about_daemon)
@@ -593,7 +593,7 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
             FactRows(code = true) {
                 fact(addressKey, address)
                 if (waiting) {
-                    HText(waitingWords, style = Type.small, color = HN.inkMuted)
+                    Prose(waitingWords, style = Lettering.fine, color = Hue.textMuted)
                 } else {
                     fact(daemonKey, h.computer.release ?: unknown)
                     fact(claudeKey, claudeValue)
@@ -612,14 +612,14 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
             val link = h.reach
             when (val gap = VersionGap.of(link.issue)) {
                 null -> Panel {
-                    HText(reachIssueText(context.resources.strings, link), style = Type.small, color = HN.inkMuted)
-                    link.attempts?.let { RouteTriedRow(it, showBase = h.computer.over == Computer.OVER_REMOTE) }
+                    Prose(reachIssueText(context.resources.strings, link), style = Lettering.fine, color = Hue.textMuted)
+                    link.attempts?.let { LaneTriedRow(it, showBase = h.computer.over == Computer.OVER_REMOTE) }
                     Button(stringResource(R.string.retry_now), onClick = { h.tryAgain() })
                 }
                 VersionGap.ServerBehind -> VersionGapNote(gap, s.name)
                 VersionGap.AppBehind -> {
                     val offer = link.offer
-                    VersionGapNote(gap, s.name, onUpdate = offer?.let { { AppUpgrader.start(context, it) } })
+                    VersionGapNote(gap, s.name, onUpdate = offer?.let { { AppUpgrader.begin(context, it) } })
                 }
             }
         }
@@ -634,7 +634,7 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
             onClick = {
                 confirm(
                     AreYouSure(heading = question, mainText = questionBody, intent = forgetWord, risky = true) {
-                        vm.forget(id) { reached -> if (!reached) toast(offlineWords) }
+                        vm.dropServer(id) { reached -> if (!reached) toast(offlineWords) }
                     },
                 )
             },
@@ -662,30 +662,30 @@ private fun sxBatteryWords(b: Power): String {
 private fun SxBatteryRow(b: Power) {
     val words = sxBatteryWords(b)
     val tone = when {
-        b.nearlyEmpty -> HN.danger
-        b.weak -> HN.amber
-        else -> HN.inkMuted
+        b.nearlyEmpty -> Hue.alarm
+        b.weak -> Hue.caution
+        else -> Hue.textMuted
     }
     val said = stringResource(R.string.mac_battery_said, b.charge, words)
     Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(R.string.mac_battery), style = Type.small, color = HN.inkDim)
+        Prose(stringResource(R.string.mac_battery), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.weight(1f))
         when {
-            b.plugged -> Bolt(HN.accent.copy(alpha = 0.7f))
-            b.onMains -> Icon(Glyph.Plug, color = HN.inkDim)
-            b.runtimeLeft != null -> Icon(Glyph.Timer, color = HN.inkDim)
+            b.plugged -> Spark(Hue.highlight.copy(alpha = 0.7f))
+            b.onMains -> Emblem(Mark.Connector, color = Hue.textDim)
+            b.runtimeLeft != null -> Emblem(Mark.Hourglass, color = Hue.textDim)
             else -> Unit
         }
         Spacer(Modifier.width(SxMarkGap))
         // Whole and wrapping: it may take more than one line on a narrow phone, never cut.
-        HText(words, modifier = Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkDim)
+        Prose(words, modifier = Modifier.weight(1f, fill = false), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.width(SxMarkGap))
-        BatteryMark(b.charge, tone)
+        PowerMark(b.charge, tone)
         Spacer(Modifier.width(SxMarkGap))
-        HText(b.charge.toString() + SX_PERCENT, style = Type.monoSmall, color = tone, maxLines = 1)
+        Prose(b.charge.toString() + SX_PERCENT, style = Lettering.codeSmall, color = tone, maxLines = 1)
     }
 }
 
@@ -697,15 +697,15 @@ private fun SxProvidersRow(vm: StationViewModel, h: NetStation, server: String, 
         detail = if (h.codex != null) pluralStringResource(R.plurals.ag_settings_desc, n, n) else stringResource(R.string.providers_desc, n),
         onClick = {
             if (all) vm.visit(server)
-            vm.nav.open(Screen.Backends)
+            vm.navigator.open(Screen.Backends)
         },
     )
 }
 
 @Composable
 private fun SxChecklistRow(h: NetStation, work: SxPageWork) {
-    val opener = LocalOpener.current
-    val toast = LocalToast.current
+    val opener = LocalLauncher.current
+    val toast = LocalFlash.current
     val title = stringResource(R.string.testing_checklist)
     ListRow(
         title = title,
@@ -716,7 +716,7 @@ private fun SxChecklistRow(h: NetStation, work: SxPageWork) {
                 work.scope.launch {
                     try {
                         h.qaList().fold(
-                            onSuccess = { opener.web(it, title) },
+                            onSuccess = { opener.browse(it, title) },
                             onFailure = { toast(it.message.orEmpty()) },
                         )
                     } finally {
@@ -730,8 +730,8 @@ private fun SxChecklistRow(h: NetStation, work: SxPageWork) {
 
 @Composable
 private fun SxFiles(h: NetStation, work: SxPageWork) {
-    val toast = LocalToast.current
-    val confirm = LocalConfirm.current
+    val toast = LocalFlash.current
+    val confirm = LocalAffirm.current
     val on = h.computer.browseOutsideWorkspaces == true
     var open by rememberSaveable { mutableStateOf(false) }
     val checkTitle = stringResource(R.string.st_browse_check_title)
@@ -760,9 +760,9 @@ private fun SxFiles(h: NetStation, work: SxPageWork) {
             },
             detail = stringResource(R.string.st_browse_desc),
         )
-        MoreToggle(stringResource(R.string.why_it_matters), open) { open = !open }
+        ExtraToggle(stringResource(R.string.why_it_matters), open) { open = !open }
         AnimatedVisibility(open) {
-            HText(stringResource(R.string.st_browse_why), style = Type.small, color = HN.inkMuted)
+            Prose(stringResource(R.string.st_browse_why), style = Lettering.fine, color = Hue.textMuted)
         }
     }
 }
