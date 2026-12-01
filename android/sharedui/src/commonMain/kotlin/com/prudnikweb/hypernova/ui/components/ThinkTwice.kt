@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Fault
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
@@ -34,7 +34,7 @@ private const val BypassMode = "bypassPermissions"
  * Whether picking [mode] first shows the think-twice card: true for Auto (`"auto"`) and Bypass
  * (`"bypassPermissions"`), the modes where the agent acts without asking.
  */
-fun needsThinkTwice(mode: String): Boolean = mode == AutoMode || mode == BypassMode
+fun needsDoubleCheck(mode: String): Boolean = mode == AutoMode || mode == BypassMode
 
 /**
  * The think-twice card, shown before the owner lets the agent act without asking: it tells one real [incident] of an
@@ -42,17 +42,17 @@ fun needsThinkTwice(mode: String): Boolean = mode == AutoMode || mode == BypassM
  * using [mode] anyway ([onGoOn]). Bypass (`"bypassPermissions"`) is warned of in red; anything else is treated as Auto.
  */
 @Composable
-fun ThinkTwiceCard(mode: String, incident: Fault, onKeep: () -> Unit, onGoOn: () -> Unit) {
+fun DoubleCheckCard(mode: String, incident: Fault, onKeep: () -> Unit, onGoOn: () -> Unit) {
     val bypass = mode == BypassMode
     PopupDialog(
         onDismiss = onKeep,
         title = incident.heading,
-        primary = DialogButton(stringResource(Str.think_keep), onKeep, PillKind.Primary),
+        primary = SheetButton(stringResource(Str.think_keep), onKeep, CapsuleKind.Main),
         eyebrow = stringResource(if (bypass) Str.think_kicker_bypass else Str.think_kicker_auto),
         line = stringResource(Str.think_ai_mistakes),
-        secondary = if (bypass) DialogButton(stringResource(Str.think_use_bypass), onGoOn, PillKind.Danger)
-        else DialogButton(stringResource(Str.think_use_auto), onGoOn, PillKind.Ghost),
-        tint = if (bypass) HN.danger else HN.amber,
+        secondary = if (bypass) SheetButton(stringResource(Str.think_use_bypass), onGoOn, CapsuleKind.Risky)
+        else SheetButton(stringResource(Str.think_use_auto), onGoOn, CapsuleKind.Faint),
+        tint = if (bypass) Hue.alarm else Hue.caution,
         warm = bypass,
         moreLabel = stringResource(Str.why_it_matters),
         more = { IncidentStory(incident) },
@@ -66,8 +66,8 @@ private fun IncidentStory(incident: Fault) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicText(incident.happened, style = look.body.copy(color = look.muted))
         FactsFlow {
-            QuietFact(Glyph.Terminal, incident.product, look)
-            QuietFact(Glyph.Clock, incident.period(), look)
+            QuietFact(Mark.Tty, incident.product, look)
+            QuietFact(Mark.Watch, incident.period(), look)
         }
         val source = incident.links.firstOrNull()
         if (source != null) {
@@ -78,7 +78,7 @@ private fun IncidentStory(incident: Fault) {
                 onClick = { browser.open(source.link) {} },
                 modifier = Modifier.semantics { contentDescription = described },
                 kind = ButtonKind.Quiet,
-                glyph = Glyph.Globe,
+                glyph = Mark.World,
             )
         }
     }
@@ -86,9 +86,9 @@ private fun IncidentStory(incident: Fault) {
 
 /** A glyph and its fact's words, in the quiet colour. */
 @Composable
-private fun QuietFact(glyph: Glyph, words: String, look: ConsoleLook) {
+private fun QuietFact(glyph: Mark, words: String, look: ConsoleLook) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(glyph, size = 12.dp, color = look.dim)
+        Emblem(glyph, size = 12.dp, color = look.dim)
         BasicText(words, style = look.body.copy(color = look.dim))
     }
 }
@@ -126,7 +126,7 @@ private fun FactsFlow(content: @Composable () -> Unit) {
  * card being asked survives the screen being made again.
  */
 @Composable
-fun ModePicker(mode: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, bypassAvailable: Boolean = true) {
+fun ModeChooser(mode: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, bypassAvailable: Boolean = true) {
     val look = kitLook()
     val incidents = SharedUi.platform.device.incidents()
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -145,7 +145,7 @@ fun ModePicker(mode: String, onChange: (String) -> Unit, modifier: Modifier = Mo
             onChange = { picked ->
                 when {
                     picked == BypassMode && !bypassAvailable -> Unit
-                    needsThinkTwice(picked) && picked != mode -> {
+                    needsDoubleCheck(picked) && picked != mode -> {
                         val case = incidents.next()
                         when {
                             case != null -> { asking = picked; caseId = case.ref }
@@ -166,7 +166,7 @@ fun ModePicker(mode: String, onChange: (String) -> Unit, modifier: Modifier = Mo
         val case = if (asked != null) incidents.byId(caseId) else null
         if (asked != null && case != null) {
             val close = { asking = null; caseId = null }
-            ThinkTwiceCard(
+            DoubleCheckCard(
                 mode = asked,
                 incident = case,
                 onKeep = close,
