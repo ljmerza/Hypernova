@@ -54,11 +54,11 @@ import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.ui.platform.AttachSource
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.PasteKind
 import com.prudnikweb.hypernova.data.PasteTo
 import com.prudnikweb.hypernova.data.Pasted
@@ -79,15 +79,15 @@ fun EncloseState(key: String, hub: Station, context: Context, scope: CoroutineSc
 
 /** The shared state's view of this phone's files: every source is a content address (`Uri`). */
 private class PhoneFiles(private val context: Context) : AttachSource {
-    override fun nameAndSize(source: Any): Pair<String, Long> = Chosen.info(context, source as Uri)
+    override fun nameAndSize(source: Any): Pair<String, Long> = Chosen.nameAndSize(context, source as Uri)
 
-    override fun isImage(source: Any, name: String): Boolean = isImageFile(Chosen.mime(context, source as Uri), name)
+    override fun isImage(source: Any, name: String): Boolean = isImageFile(Chosen.mediaType(context, source as Uri), name)
 
     override fun fits(image: Boolean, size: Long): Boolean = AttachRules.fits(image, size)
 
-    override suspend fun thumbnail(source: Any) = Chosen.thumbnail(context, source as Uri)
+    override suspend fun thumbnail(source: Any) = Chosen.miniature(context, source as Uri)
 
-    override suspend fun read(source: Any) = Chosen.read(context, source as Uri)
+    override suspend fun read(source: Any) = Chosen.load(context, source as Uri)
 
     override suspend fun discard(source: Any) {
         val uri = source as? Uri ?: return
@@ -191,16 +191,16 @@ internal fun rememberPasteReceiver(attach: EncloseState, field: TextFieldState):
             context.contentResolver,
             onImages = { images ->
                 val at = Date()
-                attach.scope.launch {
+                attach.jobs.launch {
                     val kept = images.mapIndexed { i, image -> Pasted.keep(app, image, i + 1, at) }
                     DebugLog.i("paste") { AttachRules.keptLine(kept) }
                     when (AttachRules.keptReply(kept)) {
-                        KeptReply.Failed -> attach.toast(failed)
+                        KeptReply.Failed -> attach.flash(failed)
                         KeptReply.Refused -> attach.pasteRefused()
                         KeptReply.Fine -> Unit
                     }
                     val saved = kept.filterIsInstance<Pasted.Kept.Saved>().map { it.uri }
-                    if (saved.isNotEmpty()) attach.add(saved, temporary = true)
+                    if (saved.isNotEmpty()) attach.take(saved, temporary = true)
                 }
             },
             onText = { AttachRules.insertWords(field, it) },
@@ -211,27 +211,27 @@ internal fun rememberPasteReceiver(attach: EncloseState, field: TextFieldState):
 
 // ─── 4. The pickers ──────────────────────────────────────────────────────────
 
-class EnclosePickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit, val serverFiles: (() -> Unit)? = null)
+class EnclosePickers(val gallery: () -> Unit, val photo: () -> Unit, val documents: () -> Unit, val serverFiles: (() -> Unit)? = null)
 
 @Composable
-fun rememberAttach(key: String, hub: Station): Pair<EncloseState, EnclosePickers> {
+fun rememberEnclose(key: String, hub: Station): Pair<EncloseState, EnclosePickers> {
     val context = LocalContext.current
     val app = context.applicationContext
-    val scope = LocalAppScope.current
-    val toastNow by rememberUpdatedState(LocalToast.current)
+    val scope = LocalLifeScope.current
+    val toastNow by rememberUpdatedState(LocalFlash.current)
     val state = remember(key, hub) { EncloseState(key, hub, app, scope) { toastNow(it) } }
     val noCamera by rememberUpdatedState(stringResource(R.string.attach_no_camera))
     val cameraRefused by rememberUpdatedState(stringResource(R.string.attach_camera_refused))
 
-    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(EncloseDrafts.LIMIT)) { state.add(it) }
-    val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { state.add(it) }
+    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(EncloseDrafts.LIMIT)) { state.take(it) }
+    val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { state.take(it) }
 
     // The photo's address outlives the activity, which may be made again while the camera app is in front.
     val shot = rememberSaveable { mutableStateOf<String?>(null) }
     val take = rememberLauncherForActivityResult(TakePicture()) { saved ->
         val address = shot.value
         shot.value = null
-        if (saved && address != null) state.add(listOf(Uri.parse(address)), temporary = true)
+        if (saved && address != null) state.take(listOf(Uri.parse(address)), temporary = true)
     }
     val camera = remember(app, take) {
         PhoneCamera(app, launch = { take.launch(it) }, shot = shot, toast = { toastNow(it) }, noCamera = { noCamera }, refused = { cameraRefused })
@@ -243,14 +243,14 @@ fun rememberAttach(key: String, hub: Station): Pair<EncloseState, EnclosePickers
     val session = hub.chat(key)
     val cwd = session?.takeIf { it.canOpenFolder }?.workFolder
     val project = session?.workspace.orEmpty()
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val pickers = remember(state, cwd, project, opener) {
         EnclosePickers(
-            photos = { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-            camera = {
+            gallery = { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+            photo = {
                 if (camera.allowed()) camera.take() else permission.launch(Manifest.permission.CAMERA)
             },
-            files = { files.launch(arrayOf("*/*")) },
+            documents = { files.launch(arrayOf("*/*")) },
             serverFiles = cwd?.let { root -> { opener.pickFiles(root, project, key) } },
         )
     }
@@ -294,7 +294,7 @@ private class PhoneCamera(
 // ─── 5. The tray ─────────────────────────────────────────────────────────────
 
 @Composable
-fun AttachTray(pickers: EnclosePickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
+fun EncloseTray(pickers: EnclosePickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
     // Hidden each time the tray appears: not saveable, so it starts again with the tray.
     val where = remember { mutableStateOf(false) }
     TrayLook.Body(TrayTaps(pickers, onPicked, where), modifier)
@@ -306,18 +306,18 @@ private class TrayTaps(val pickers: EnclosePickers, val onPicked: () -> Unit, va
 
     fun photos() {
         onPicked()
-        pickers.photos()
+        pickers.gallery()
     }
 
     fun camera() {
         onPicked()
-        pickers.camera()
+        pickers.photo()
     }
 
     fun files() {
         if (pickers.serverFiles == null) {
             onPicked()
-            pickers.files()
+            pickers.documents()
         } else {
             where.value = !where.value
         }
@@ -325,7 +325,7 @@ private class TrayTaps(val pickers: EnclosePickers, val onPicked: () -> Unit, va
 
     fun onPhone() {
         onPicked()
-        pickers.files()
+        pickers.documents()
     }
 
     fun onServer() {
@@ -344,15 +344,15 @@ private object TrayLook {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 val share = Modifier.weight(1f).fillMaxHeight()
-                Button(stringResource(R.string.attach_photos), taps::photos, share, glyph = Glyph.Image)
-                Button(stringResource(R.string.attach_camera), taps::camera, share, glyph = Glyph.Camera)
-                Button(stringResource(R.string.attach_files), taps::files, share, glyph = Glyph.File)
+                Button(stringResource(R.string.attach_photos), taps::photos, share, glyph = Mark.Picture)
+                Button(stringResource(R.string.attach_camera), taps::camera, share, glyph = Mark.Photo)
+                Button(stringResource(R.string.attach_files), taps::files, share, glyph = Mark.Document)
             }
             if (taps.showsWhere) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     val share = Modifier.weight(1f).fillMaxHeight()
-                    Button(stringResource(R.string.attach_on_phone), taps::onPhone, share, glyph = Glyph.File)
-                    Button(stringResource(R.string.attach_on_server), taps::onServer, share, glyph = Glyph.Laptop)
+                    Button(stringResource(R.string.attach_on_phone), taps::onPhone, share, glyph = Mark.Document)
+                    Button(stringResource(R.string.attach_on_server), taps::onServer, share, glyph = Mark.Notebook)
                 }
             }
         }
@@ -367,8 +367,8 @@ private enum class KeptReply { Failed, Refused, Fine }
 private object AttachRules {
     private const val DAY_MS = 24L * 60 * 60 * 1000
 
-    /** A picture always fits (it's made smaller on the way); anything else up to [Chosen.MAX_BYTES]. */
-    fun fits(image: Boolean, size: Long): Boolean = image || size <= Chosen.MAX_BYTES
+    /** A picture always fits (it's made smaller on the way); anything else up to [Chosen.BYTE_CAP]. */
+    fun fits(image: Boolean, size: Long): Boolean = image || size <= Chosen.BYTE_CAP
 
     /**
      * The camera's next file in [dir] at [now]: the folder is made if missing, every file there last changed more than
