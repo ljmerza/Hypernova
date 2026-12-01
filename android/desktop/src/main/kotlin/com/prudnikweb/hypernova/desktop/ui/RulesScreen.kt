@@ -26,13 +26,13 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.settings.RulesHost
 import com.prudnikweb.hypernova.ui.settings.agentRulesItems
 import com.prudnikweb.hypernova.ui.settings.rememberAgentRulesState
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 private class Asked(val title: String, val body: String, val action: String, val go: () -> Unit)
 
@@ -54,8 +54,8 @@ fun RulesScreen(hub: Station, agent: String, shell: Shell) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val who = if (agent == AgentSettingsReply.CODEX) Ui.desk_rules_codex.format(server) else Ui.desk_rules_claude.format(server)
-                HText(who, Modifier.weight(1f).semantics { heading() }, style = Type.title)
-                Pill(Ui.back.text(), { shell.rulesAgent = null }, kind = PillKind.Ghost, height = 32.dp)
+                Prose(who, Modifier.weight(1f).semantics { heading() }, style = Lettering.banner)
+                Capsule(Ui.back.text(), { shell.rulesAgent = null }, kind = CapsuleKind.Faint, height = 32.dp)
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

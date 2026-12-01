@@ -1,12 +1,12 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,23 +42,23 @@ import com.prudnikweb.hypernova.desktop.WaitingServer
 @Composable
 fun Root(shell: Shell, tokens: DesktopTokens, reduced: Boolean = false) {
     when {
-        tokens.waiting.isEmpty() -> App(shell, reduced)
+        tokens.waiting.isEmpty() -> RootScreen(shell, reduced)
         Kernel.running == null && !shell.settings -> AtlasTheme(reduced) {
-            Box(Modifier.fillMaxSize().background(HN.bg)) {
+            Box(Modifier.fillMaxSize().background(Hue.ground)) {
                 AtlasBackground(week = 0f, strength = 0.45f)
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Pill(Ui.desk_settings.text(), { shell.settings = true }, Modifier.align(Alignment.BottomCenter), kind = PillKind.Ghost, height = 32.dp)
+                    Capsule(Ui.desk_settings.text(), { shell.settings = true }, Modifier.align(Alignment.BottomCenter), kind = CapsuleKind.Faint, height = 32.dp)
                     WaitCard(tokens, Modifier.padding(bottom = 40.dp).verticalScroll(rememberScrollState()))
                 }
             }
         }
         else -> Column(Modifier.fillMaxSize()) {
             AtlasTheme(reduced) {
-                Box(Modifier.fillMaxWidth().background(HN.bg).padding(12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().background(Hue.ground).padding(12.dp), contentAlignment = Alignment.Center) {
                     WaitCard(tokens)
                 }
             }
-            Box(Modifier.weight(1f)) { App(shell, reduced) }
+            Box(Modifier.weight(1f)) { RootScreen(shell, reduced) }
         }
     }
 }
@@ -67,23 +67,23 @@ fun Root(shell: Shell, tokens: DesktopTokens, reduced: Boolean = false) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WaitCard(tokens: DesktopTokens, modifier: Modifier = Modifier) {
-    GlassCard(Modifier.widthIn(max = 560.dp).fillMaxWidth().then(modifier), edge = HN.amber) {
+    FrostedCard(Modifier.widthIn(max = 560.dp).fillMaxWidth().then(modifier), edge = Hue.caution) {
         Column(Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            Seam(Ui.desk_wait_title.text(), color = HN.amber)
+            Ribbon(Ui.desk_wait_title.text(), color = Hue.caution)
             Spacer(Modifier.height(12.dp))
             for (w in tokens.waiting) {
-                HText(waitWords(w), style = Type.small)
+                Prose(waitWords(w), style = Lettering.fine)
                 Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TryAgain(tokens)
                 for (w in tokens.waiting) {
-                    Pill(Ui.desk_wait_forget.format(w.name), { tokens.forget(w.id) }, kind = PillKind.Ghost, height = 36.dp)
+                    Capsule(Ui.desk_wait_forget.format(w.name), { tokens.forget(w.id) }, kind = CapsuleKind.Faint, height = 36.dp)
                 }
             }
             Spacer(Modifier.height(10.dp))
-            HText(Ui.desk_wait_forget_note.text(), style = Type.small, color = HN.inkMuted)
+            Prose(Ui.desk_wait_forget_note.text(), style = Lettering.fine, color = Hue.textMuted)
         }
     }
 }
@@ -91,7 +91,7 @@ private fun WaitCard(tokens: DesktopTokens, modifier: Modifier = Modifier) {
 @Composable
 internal fun TryAgain(tokens: DesktopTokens) {
     val busy = tokens.retrying
-    Pill(if (busy) Ui.desk_token_retrying.text() else Ui.desk_token_retry.text(), tokens::retry, kind = PillKind.Primary, height = 36.dp, enabled = !busy)
+    Capsule(if (busy) Ui.desk_token_retrying.text() else Ui.desk_token_retry.text(), tokens::retry, kind = CapsuleKind.Main, height = 36.dp, enabled = !busy)
 }
 
 internal fun waitWords(w: WaitingServer): String = when (w.why) {

@@ -39,7 +39,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import com.prudnikweb.hypernova.desktop.ui.Scaled
 import org.json.JSONObject
@@ -85,7 +85,7 @@ class PanesTest {
     }
 
     private fun ComposeUiTest.up(scale: Float? = null) {
-        setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
+        setContent { if (scale != null) Scaled(scale) { RootScreen(shell, reduced = true) } else RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 3 }
         waitForIdle()
@@ -381,7 +381,7 @@ class PanesTest {
     }
 
     private fun ComposeUiTest.up0() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the session") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
@@ -389,7 +389,7 @@ class PanesTest {
 
     @Test fun noSessionsAtAllIsOnePlainCardWithNoPane() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot("z2")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         onNodeWithText(Ui.desk_no_sessions.text()).assertIsDisplayed()

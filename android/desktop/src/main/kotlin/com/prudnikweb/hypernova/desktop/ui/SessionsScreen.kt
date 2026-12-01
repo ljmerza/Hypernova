@@ -1,19 +1,19 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.link.VersionGapNote
-import com.prudnikweb.hypernova.ui.components.CountMark
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.MacMoon
+import com.prudnikweb.hypernova.ui.components.TallyDots
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.ComputerMoon
 import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.StatusChip
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.components.ConditionChip
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalScrollbarStyle
@@ -236,7 +236,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                         link.condition == ReachState.Unenrolled -> UnpairedCard(hub, shell, m)
                         // An old or a newer server: what to update, in place of "can't reach" (door-spec.md 2.2, 2.3).
                         gap != null -> VersionGapNote(gap, hub.computer.name, m, appStep = Ui.desk_gap_app_step.text())
-                        else -> OfflineCard(hub, hasSessions = order.isNotEmpty(), m)
+                        else -> UnreachableCard(hub, hasSessions = order.isNotEmpty(), m)
                     }
                 }
             }
@@ -306,7 +306,7 @@ private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, sta
         VerticalScrollbar(
             rememberScrollbarAdapter(state),
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
-            style = LocalScrollbarStyle.current.copy(unhoverColor = HN.ink.copy(alpha = 0.12f), hoverColor = HN.ink.copy(alpha = 0.3f)),
+            style = LocalScrollbarStyle.current.copy(unhoverColor = Hue.text.copy(alpha = 0.12f), hoverColor = Hue.text.copy(alpha = 0.3f)),
         )
     }
 }
@@ -321,18 +321,18 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         val oneLine = maxWidth >= TOP_BAR_ONE_LINE
         val buttons = @Composable {
-            Pill(
+            Capsule(
                 Ui.new_session.text(),
                 {
                     // Over Statistics and Scheduled it has no pane to go in.
                     if (shell.page == Page.Statistics || shell.page == Page.Scheduled) shell.page = Page.Sessions
                     shell.newSession = true
                 },
-                kind = PillKind.Outline, height = 32.dp,
+                kind = CapsuleKind.Neutral, height = 32.dp,
             )
             for (page in Page.entries) {
                 val on = shell.page == page
-                Pill(
+                Capsule(
                     when (page) {
                         Page.Sessions -> Ui.sessions
                         Page.History -> Ui.history
@@ -340,11 +340,11 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                         Page.Scheduled -> Ui.scheduled_title
                     }.text(),
                     { shell.page = page },
-                    Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp,
+                    Modifier.semantics { selected = on }, kind = if (on) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp,
                 )
             }
-            Pill(Ui.desk_settings.text(), { shell.settings = true }, kind = PillKind.Ghost, height = 32.dp)
-            Pill(Ui.desk_pair_another.text(), { shell.adding = true }, kind = PillKind.Ghost, height = 32.dp)
+            Capsule(Ui.desk_settings.text(), { shell.settings = true }, kind = CapsuleKind.Faint, height = 32.dp)
+            Capsule(Ui.desk_pair_another.text(), { shell.adding = true }, kind = CapsuleKind.Faint, height = 32.dp)
         }
         Column(Modifier.fillMaxWidth()) {
             if (oneLine) {
@@ -370,7 +370,7 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
 private fun Identity(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         HomeMark(shell::goHome, target = 32.dp)
-        HText(APP_NAME, style = Type.wordmark, maxLines = 1)
+        Prose(APP_NAME, style = Lettering.logotype, maxLines = 1)
         ServerLink(hub, Modifier.weight(1f))
     }
 }
@@ -384,18 +384,18 @@ private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
         val everyServerPage = shell.page == Page.Statistics || shell.page == Page.Scheduled
         val adding = everyServerPage && shell.statsAll
         if (everyServerPage) {
-            Pill(Ui.servers_all.text(), { shell.statsAll = true }, Modifier.semantics { selected = adding }, kind = if (adding) PillKind.Primary else PillKind.Ghost, height = 32.dp)
+            Capsule(Ui.servers_all.text(), { shell.statsAll = true }, Modifier.semantics { selected = adding }, kind = if (adding) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp)
         }
         // In the order they were paired, so a pill doesn't jump when it's picked.
         for (s in statuses.sortedBy { it.name.lowercase() }) {
             val word = if (s.needsYou > 0) "${s.name}  ${s.needsYou}" else s.name
-            Pill(
+            Capsule(
                 word,
                 {
                     shell.statsAll = false
                     Kernel.switchTo(s.id)
                 },
-                kind = if (s.active && !adding) PillKind.Primary else if (s.needsYou > 0) PillKind.Outline else PillKind.Ghost,
+                kind = if (s.active && !adding) CapsuleKind.Main else if (s.needsYou > 0) CapsuleKind.Neutral else CapsuleKind.Faint,
                 height = 32.dp,
             )
         }
@@ -406,15 +406,15 @@ private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
 private data class LinkWords(val word: String, val color: Color)
 
 private fun linkWords(link: Reach): LinkWords = when (link.condition) {
-    ReachState.Open -> LinkWords(Ui.desk_link_linked.text(), HN.accent)
-    ReachState.Opening -> LinkWords(Ui.desk_link_connecting.text(), HN.inkMuted)
-    ReachState.Reopening -> LinkWords(Ui.desk_link_reconnecting.text(), HN.amber)
+    ReachState.Open -> LinkWords(Ui.desk_link_linked.text(), Hue.highlight)
+    ReachState.Opening -> LinkWords(Ui.desk_link_connecting.text(), Hue.textMuted)
+    ReachState.Reopening -> LinkWords(Ui.desk_link_reconnecting.text(), Hue.caution)
     ReachState.Cut -> when (VersionGap.of(link.issue)) {
-        VersionGap.ServerBehind -> LinkWords(Ui.desk_link_gap_server.text(), HN.amber)
-        VersionGap.AppBehind -> LinkWords(Ui.desk_link_gap_app.text(), HN.amber)
-        null -> LinkWords(Ui.desk_link_offline.text(), HN.danger)
+        VersionGap.ServerBehind -> LinkWords(Ui.desk_link_gap_server.text(), Hue.caution)
+        VersionGap.AppBehind -> LinkWords(Ui.desk_link_gap_app.text(), Hue.caution)
+        null -> LinkWords(Ui.desk_link_offline.text(), Hue.alarm)
     }
-    ReachState.Unenrolled -> LinkWords(Ui.desk_link_unpaired.text(), HN.danger)
+    ReachState.Unenrolled -> LinkWords(Ui.desk_link_unpaired.text(), Hue.alarm)
 }
 
 /** The server's name and its link: `◆ z2  LINKED  LOCAL`. */
@@ -423,23 +423,23 @@ private fun ServerLink(hub: Station, modifier: Modifier = Modifier) {
     val link = hub.reach
     val words = linkWords(link)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        MacMoon(link.condition, animateColorAsState(words.color, tween(800), label = "link"))
+        ComputerMoon(link.condition, animateColorAsState(words.color, tween(800), label = "link"))
         Spacer(Modifier.width(6.dp))
         // A long name gives way, not the link's word.
-        HText(hub.computer.name, Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkMuted, maxLines = 1)
+        Prose(hub.computer.name, Modifier.weight(1f, fill = false), style = Lettering.fine, color = Hue.textMuted, maxLines = 1)
         Spacer(Modifier.width(8.dp))
-        HText(words.word.uppercase(), style = Type.label, color = words.color, maxLines = 1)
+        Prose(words.word.uppercase(), style = Lettering.caption, color = words.color, maxLines = 1)
         if (link.condition == ReachState.Open) {
             Spacer(Modifier.width(8.dp))
             val route = if (hub.computer.over == Computer.OVER_REMOTE) Ui.connlog_route_base else Ui.connlog_route_local
-            HText(route.text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+            Prose(route.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
         }
     }
 }
 
 /** Offline, and why: the server's silence as the link says it, when it tries again, what it tried. */
 @Composable
-private fun OfflineCard(hub: Station, hasSessions: Boolean, modifier: Modifier = Modifier) {
+private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifier = Modifier) {
     val link = hub.reach
     val now by produceState(System.currentTimeMillis(), link) {
         while (true) {
@@ -447,11 +447,11 @@ private fun OfflineCard(hub: Station, hasSessions: Boolean, modifier: Modifier =
             delay(1_000)
         }
     }
-    GlassCard(modifier, edge = HN.danger) {
+    FrostedCard(modifier, edge = Hue.alarm) {
         Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            HText(Ui.cant_reach.format(hub.computer.name), style = Type.heading)
+            Prose(Ui.cant_reach.format(hub.computer.name), style = Lettering.headline)
             Spacer(Modifier.height(4.dp))
-            HText(reachIssueText(Kernel.platform.strings, link), style = Type.small, color = HN.inkMuted)
+            Prose(reachIssueText(Kernel.platform.strings, link), style = Lettering.fine, color = Hue.textMuted)
             link.attempts?.let { tried ->
                 val shown = tried.attempts.groupBy { it.lane }.mapNotNull { (_, list) -> list.lastOrNull() }.sortedBy { it.lane.ordinal }
                 if (shown.isNotEmpty()) {
@@ -459,10 +459,10 @@ private fun OfflineCard(hub: Station, hasSessions: Boolean, modifier: Modifier =
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         for (t in shown) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                HText((if (t.lane == LaneKind.Near) Ui.connlog_route_local else Ui.connlog_route_base).text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
-                                resultWord(t.outcome)?.let {
+                                Prose((if (t.lane == LaneKind.Near) Ui.connlog_route_local else Ui.connlog_route_base).text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
+                                outcomeWord(t.outcome)?.let {
                                     Spacer(Modifier.width(6.dp))
-                                    HText(it.uppercase(), style = Type.label, color = if (t.outcome == DialResult.Passed) HN.inkDim else HN.danger, maxLines = 1)
+                                    Prose(it.uppercase(), style = Lettering.caption, color = if (t.outcome == DialResult.Passed) Hue.textDim else Hue.alarm, maxLines = 1)
                                 }
                             }
                         }
@@ -477,18 +477,18 @@ private fun OfflineCard(hub: Station, hasSessions: Boolean, modifier: Modifier =
                     link.nextTryTime != null -> Ui.retrying_now.text()
                     else -> null
                 }
-                HText(retry.orEmpty(), Modifier.weight(1f), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                Pill(Ui.retry_now.text(), hub::tryAgain, kind = PillKind.Outline, height = 36.dp)
+                Prose(retry.orEmpty(), Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
+                Capsule(Ui.retry_now.text(), hub::tryAgain, kind = CapsuleKind.Neutral, height = 36.dp)
             }
             if (hasSessions) {
                 Spacer(Modifier.height(8.dp))
-                HText(Ui.desk_stale.text(), style = Type.small, color = HN.inkDim)
+                Prose(Ui.desk_stale.text(), style = Lettering.fine, color = Hue.textDim)
             }
         }
     }
 }
 
-private fun resultWord(r: DialResult): String? = when (r) {
+private fun outcomeWord(r: DialResult): String? = when (r) {
     DialResult.Fine -> Ui.connlog_result_ok.text()
     DialResult.Rejected -> Ui.connlog_result_refused.text()
     DialResult.TooSlow -> Ui.connlog_result_timeout.text()
@@ -506,24 +506,24 @@ private fun resultWord(r: DialResult): String? = when (r) {
 
 @Composable
 private fun UnpairedCard(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
-    GlassCard(modifier, edge = HN.danger) {
+    FrostedCard(modifier, edge = Hue.alarm) {
         Column(Modifier.padding(16.dp)) {
-            HText(Ui.desk_unpaired_title.format(hub.computer.name), style = Type.heading)
+            Prose(Ui.desk_unpaired_title.format(hub.computer.name), style = Lettering.headline)
             Spacer(Modifier.height(4.dp))
-            HText(Ui.desk_unpaired_body.text(), style = Type.small, color = HN.inkMuted)
+            Prose(Ui.desk_unpaired_body.text(), style = Lettering.fine, color = Hue.textMuted)
             Spacer(Modifier.height(10.dp))
-            Pill(Ui.desk_pair_again.text(), shell::pairAgain, kind = PillKind.Primary, height = 36.dp)
+            Capsule(Ui.desk_pair_again.text(), shell::pairAgain, kind = CapsuleKind.Main, height = 36.dp)
         }
     }
 }
 
 @Composable
 private fun NoSessions(modifier: Modifier = Modifier) {
-    GlassCard(modifier) {
+    FrostedCard(modifier) {
         Column(Modifier.padding(16.dp)) {
-            HText(Ui.desk_no_sessions.text(), style = Type.heading)
+            Prose(Ui.desk_no_sessions.text(), style = Lettering.headline)
             Spacer(Modifier.height(4.dp))
-            HText(Ui.desk_no_sessions_body.text(), style = Type.small, color = HN.inkMuted)
+            Prose(Ui.desk_no_sessions_body.text(), style = Lettering.fine, color = Hue.textMuted)
         }
     }
 }
@@ -531,14 +531,14 @@ private fun NoSessions(modifier: Modifier = Modifier) {
 @Composable
 private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
     val (label, color, mark) = when (group) {
-        Group.ReadyForReview -> Triple(Ui.group_review.text(), HN.accent, Activity.Rest)
-        Group.NeedsInput -> Triple(Ui.group_needs.text(), HN.amber, Activity.Alert)
-        Group.Working -> Triple(Ui.group_working.text(), HN.accent, Activity.Live)
-        Group.Completed -> Triple(Ui.group_done.text(), HN.inkDim, Activity.Rest)
+        Group.ReadyForReview -> Triple(Ui.group_review.text(), Hue.highlight, Liveliness.Idle)
+        Group.NeedsInput -> Triple(Ui.group_needs.text(), Hue.caution, Liveliness.Urgent)
+        Group.Working -> Triple(Ui.group_working.text(), Hue.highlight, Liveliness.Busy)
+        Group.Completed -> Triple(Ui.group_done.text(), Hue.textDim, Liveliness.Idle)
     }
-    Seam(
-        label, modifier.semantics { heading() }, activity = mark, color = if (group == Group.Completed) HN.inkMuted else color,
-        trailContent = { CountMark(count.toString(), color) },
+    Ribbon(
+        label, modifier.semantics { heading() }, activity = mark, color = if (group == Group.Completed) Hue.textMuted else color,
+        trailContent = { TallyDots(count.toString(), color) },
     )
 }
 
@@ -553,36 +553,36 @@ private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, 
     val line = rowLine(offer, s)
     val block = s.stopNow(hub.identity, hub.backends, System.currentTimeMillis())
     val needs = s.condition == ChatState.YourTurn
-    RowCard(chosen, marked, onChoose, modifier, edge = if (needs) HN.amber else null) {
+    RowCard(chosen, marked, onChoose, modifier, edge = if (needs) Hue.caution else null) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Seam(
-                s.workspace, activity = if (needs) Activity.Alert else if (s.occupied) Activity.Live else Activity.Rest,
-                color = if (needs) HN.amber else HN.inkMuted,
+            Ribbon(
+                s.workspace, activity = if (needs) Liveliness.Urgent else if (s.occupied) Liveliness.Busy else Liveliness.Idle,
+                color = if (needs) Hue.caution else Hue.textMuted,
                 trailContent = {
                     // On the line that's always there, so a row is no taller with it.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         reviewMark(s)?.let {
-                            HText(it, style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                            Prose(it, style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
                         shellMark(s)?.let {
-                            HText(it, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                            Prose(it, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
-                        HText(s.tag, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                        Prose(s.tag, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
                     }
                 },
             )
             Spacer(Modifier.height(6.dp))
-            HText(s.name, style = Type.heading, maxLines = 2)
+            Prose(s.name, style = Lettering.headline, maxLines = 2)
             if (line.text.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 val color = when (line.tone) {
-                    RowLine.Tone.Ask -> HN.amber
-                    RowLine.Tone.Danger -> HN.danger
-                    RowLine.Tone.Quiet -> HN.inkMuted
+                    RowLine.Tone.Ask -> Hue.caution
+                    RowLine.Tone.Danger -> Hue.alarm
+                    RowLine.Tone.Quiet -> Hue.textMuted
                 }
-                HText(line.text, style = Type.monoSmall, color = color, maxLines = 1)
+                Prose(line.text, style = Lettering.codeSmall, color = color, maxLines = 1)
             }
             if (rowHasChip(s, block)) {
                 Spacer(Modifier.height(8.dp))
@@ -599,15 +599,15 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val ring = when {
-        marked -> HN.ink
-        chosen -> HN.accent
-        hovered -> HN.ink.copy(alpha = 0.3f)
+        marked -> Hue.text
+        chosen -> Hue.highlight
+        hovered -> Hue.text.copy(alpha = 0.3f)
         else -> Color.Transparent
     }
-    GlassCard(
+    FrostedCard(
         modifier
             .border(1.5.dp, ring, shape)
-            .then(if (chosen) Modifier.background(HN.accent.copy(alpha = 0.08f), shape) else Modifier)
+            .then(if (chosen) Modifier.background(Hue.highlight.copy(alpha = 0.08f), shape) else Modifier)
             .pointerHoverIcon(PointerIcon.Hand)
             .hoverable(hover)
             .focusProperties { canFocus = false }
@@ -623,23 +623,23 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
 internal fun StateChip(s: Chat, block: HoldUp?) {
     if (block != null) {
         when (block.cause) {
-            HoldUp.CAP, HoldUp.LLM -> StatusChip(Ui.state_paused.text(), HN.inkMuted)
-            HoldUp.SIGNED_OUT -> StatusChip(Ui.state_signed_out.text(), HN.amber)
-            HoldUp.PLAN_ABSENT -> StatusChip(Ui.state_no_plan.text(), HN.amber)
-            HoldUp.PAUSED_NOW -> StatusChip(Ui.state_on_hold.text(), HN.amber)
-            HoldUp.CREDIT_OUT -> StatusChip(Ui.state_no_credit.text(), HN.amber)
-            else -> StatusChip(Ui.state_paused.text(), if (block.pickUp?.scheduled == true) HN.inkMuted else HN.amber)
+            HoldUp.CAP, HoldUp.LLM -> ConditionChip(Ui.state_paused.text(), Hue.textMuted)
+            HoldUp.SIGNED_OUT -> ConditionChip(Ui.state_signed_out.text(), Hue.caution)
+            HoldUp.PLAN_ABSENT -> ConditionChip(Ui.state_no_plan.text(), Hue.caution)
+            HoldUp.PAUSED_NOW -> ConditionChip(Ui.state_on_hold.text(), Hue.caution)
+            HoldUp.CREDIT_OUT -> ConditionChip(Ui.state_no_credit.text(), Hue.caution)
+            else -> ConditionChip(Ui.state_paused.text(), if (block.pickUp?.scheduled == true) Hue.textMuted else Hue.caution)
         }
         return
     }
     when (s.stage) {
-        ChatStage.Launching -> StatusChip(Ui.state_starting.text(), HN.accent, live = true)
-        ChatStage.Broke -> StatusChip(Ui.state_error.text(), HN.danger)
-        ChatStage.Over -> if (s.endedByRestart) StatusChip(Ui.state_mac_restarted.text(), HN.inkMuted) else StatusChip(Ui.state_ended.text(), HN.inkDim, hollow = true)
+        ChatStage.Launching -> ConditionChip(Ui.state_starting.text(), Hue.highlight, live = true)
+        ChatStage.Broke -> ConditionChip(Ui.state_error.text(), Hue.alarm)
+        ChatStage.Over -> if (s.endedByRestart) ConditionChip(Ui.state_mac_restarted.text(), Hue.textMuted) else ConditionChip(Ui.state_ended.text(), Hue.textDim, hollow = true)
         else -> when (s.condition) {
-            ChatState.Busy -> StatusChip(Ui.state_working.text(), HN.accent, live = true)
-            ChatState.YourTurn -> StatusChip(Ui.state_needs_you.text(), HN.amber, filled = true)
-            ChatState.Resting -> if (s.occupied) StatusChip(Ui.state_working.text(), HN.accent, live = true) else StatusChip(Ui.state_idle.text(), HN.inkDim)
+            ChatState.Busy -> ConditionChip(Ui.state_working.text(), Hue.highlight, live = true)
+            ChatState.YourTurn -> ConditionChip(Ui.state_needs_you.text(), Hue.caution, filled = true)
+            ChatState.Resting -> if (s.occupied) ConditionChip(Ui.state_working.text(), Hue.highlight, live = true) else ConditionChip(Ui.state_idle.text(), Hue.textDim)
         }
     }
 }

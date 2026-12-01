@@ -36,7 +36,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import com.prudnikweb.hypernova.desktop.ui.PANE_TAG
 import com.prudnikweb.hypernova.desktop.ui.Scaled
@@ -84,7 +84,7 @@ class NewSessionTest {
     }
 
     private fun ComposeUiTest.up(scale: Float? = null) {
-        setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
+        setContent { if (scale != null) Scaled(scale) { RootScreen(shell, reduced = true) } else RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()

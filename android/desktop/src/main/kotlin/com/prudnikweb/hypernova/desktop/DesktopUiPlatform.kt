@@ -56,9 +56,9 @@ import com.prudnikweb.hypernova.ui.platform.UiFonts
 import com.prudnikweb.hypernova.ui.platform.UiInput
 import com.prudnikweb.hypernova.ui.platform.UiPlatform
 import com.prudnikweb.hypernova.ui.platform.UiWords
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.text.DateFormat
@@ -70,7 +70,7 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.prudnikweb.hypernova.ui.platform.Browser
@@ -258,7 +258,7 @@ private object DeskInput : UiInput {
     @Composable
     override fun focusRing(interaction: MutableInteractionSource, shape: Shape): Modifier {
         val focused by interaction.collectIsFocusedAsState()
-        return if (focused) Modifier.border(1.5.dp, HN.ink, shape) else Modifier
+        return if (focused) Modifier.border(1.5.dp, Hue.text, shape) else Modifier
     }
 
     /** A mouse selects: a held press is the start of a selection, not a copy. Selecting and Ctrl+C copy a block here. */
@@ -329,7 +329,7 @@ private object DeskDiagrams : UiDiagrams {
     @Composable
     override fun Diagram(source: String) {
         Column {
-            HText(Ui.desk_diagram_note.text(), style = Type.small, color = HN.inkDim)
+            Prose(Ui.desk_diagram_note.text(), style = Lettering.fine, color = Hue.textDim)
             Spacer(Modifier.height(6.dp))
             CodeBlock(source)
         }
@@ -365,7 +365,7 @@ private object DeskImages : UiImages {
 private object DeskScreens : UiScreens {
     @Composable
     override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) {
-        val toast = LocalToast.current
+        val toast = LocalFlash.current
         LaunchedEffect(Unit) {
             toast(Ui.desk_changes_on_phone.text())
             onDismiss()

@@ -76,7 +76,7 @@ class KeychainPairingTest {
         val logger = DebugLog.logger!!
         logger.turnOn()
         try {
-            setContent { com.prudnikweb.hypernova.desktop.ui.App(shell, reduced = true) }
+            setContent { com.prudnikweb.hypernova.desktop.ui.RootScreen(shell, reduced = true) }
             main { shell.settings = true }
             waitForIdle()
             onNodeWithText(Ui.desk_key_none.text()).assertExists()

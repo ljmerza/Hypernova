@@ -24,7 +24,7 @@ import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -276,7 +276,7 @@ fun clockWords(at: Long, now: Long, zone: ZoneId): String {
 }
 
 /** How long, in the phone's own words for it. */
-fun cardDuration(ms: Long): String = formatDuration(DesktopStrings, ms)
+fun cardDuration(ms: Long): String = durationWords(DesktopStrings, ms)
 
 /** How long ago, as a phone's Completed card says it. */
 fun agoWords(ms: Long): String {

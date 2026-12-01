@@ -30,7 +30,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.choose
 import com.prudnikweb.hypernova.desktop.DesktopRig.inPane
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
 import com.prudnikweb.hypernova.desktop.ui.ChatDrafts
 import kotlinx.coroutines.runBlocking
@@ -97,7 +97,7 @@ class ChatBoxExtrasTest {
     }
 
     private fun ComposeUiTest.up() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
@@ -173,7 +173,7 @@ class ChatBoxExtrasTest {
         // The owner's small text.
         setContent {
             val dens = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(dens.density, 0.85f)) { App(shell, reduced = true) }
+            CompositionLocalProvider(LocalDensity provides Density(dens.density, 0.85f)) { RootScreen(shell, reduced = true) }
         }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }

@@ -15,7 +15,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.main
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.ui.activity.ActivityTags
 import org.json.JSONObject
 import org.junit.After
@@ -44,7 +44,7 @@ class ActivityPaneTest {
     }
 
     private fun ComposeUiTest.opened() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         main { shell.page = Page.Statistics }
@@ -74,7 +74,7 @@ class ActivityPaneTest {
         val e = FakeDaemon("gym", lan = true).also { second = it }
         e.snapshot = snapshot("gym", sessions = emptyList())
         e.on("GET", "/api/stats") { json(200, Samples.full()) }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
         until("two servers") { Kernel.statuses.size == 2 }

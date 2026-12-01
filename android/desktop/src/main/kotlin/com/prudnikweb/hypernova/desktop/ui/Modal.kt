@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -72,15 +72,15 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
         },
     ) {
         Box(
-            Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.6f))
+            Modifier.fillMaxSize().background(Hue.ground.copy(alpha = 0.6f))
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             // Swallows a click, so one on the card isn't one outside it.
-            GlassCard(
+            FrostedCard(
                 Modifier.padding(24.dp).widthIn(max = 480.dp).fillMaxWidth()
                     // A card's glass is for over the chart: what's under this one would show through its words.
-                    .background(HN.bg900, RoundedCornerShape(16.dp))
+                    .background(Hue.ground900, RoundedCornerShape(16.dp))
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
             ) {
                 Column(Modifier.padding(20.dp), content = content)
@@ -96,15 +96,15 @@ internal fun ConfirmModal(title: String, body: String, confirm: String, onConfir
     Modal(onDismiss) {
         // In here: the popup's own content, not yet there when this composes.
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        HText(title, Modifier.semantics { heading() }, style = Type.title)
+        Prose(title, Modifier.semantics { heading() }, style = Lettering.banner)
         Spacer(Modifier.height(10.dp))
-        HText(body, style = Type.small, color = HN.inkMuted)
+        Prose(body, style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            if (cancel != null) Pill(cancel, onDismiss, Modifier.focusRequester(focus), kind = PillKind.Ghost)
-            Pill(
+            if (cancel != null) Capsule(cancel, onDismiss, Modifier.focusRequester(focus), kind = CapsuleKind.Faint)
+            Capsule(
                 confirm, onConfirm, if (cancel == null) Modifier.focusRequester(focus) else Modifier,
-                kind = if (danger) PillKind.Danger else PillKind.Primary,
+                kind = if (danger) CapsuleKind.Risky else CapsuleKind.Main,
             )
         }
     }
@@ -129,7 +129,7 @@ internal object DeskOverlays : UiOverlays {
             },
         ) {
             Box(
-                Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.6f)).then(if (tint != null) Modifier.background(tint.copy(alpha = 0.05f)) else Modifier)
+                Modifier.fillMaxSize().background(Hue.ground.copy(alpha = 0.6f)).then(if (tint != null) Modifier.background(tint.copy(alpha = 0.05f)) else Modifier)
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } }
                     .semantics { paneTitle = pane }
                     .padding(24.dp),

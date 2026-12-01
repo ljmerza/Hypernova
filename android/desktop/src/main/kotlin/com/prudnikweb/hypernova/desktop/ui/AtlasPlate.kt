@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -68,9 +68,9 @@ internal class AtlasChart {
 
     fun draw(s: DrawScope, thin: Float) = with(s) {
         ensure(size.width, size.height, density)
-        drawRect(HN.bg)
+        drawRect(Hue.ground)
         val hairline = max(1f, 0.4f * dp)
-        val grid = HN.ink.copy(alpha = GRID)
+        val grid = Hue.text.copy(alpha = GRID)
         val pole = Offset(w * 0.3f, -420f * dp)
         var r = 360f * dp
         val stroke = Stroke(hairline)
@@ -87,17 +87,17 @@ internal class AtlasChart {
             a += 7.5f
         }
         drawPath(
-            edge, HN.ink.copy(alpha = EDGE),
+            edge, Hue.text.copy(alpha = EDGE),
             style = Stroke(max(1f, 0.45f * dp), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f * dp, 2.2f * dp))),
         )
         for (si in SIZES.indices) for (ti in TONES.indices) {
             val pts = buckets[si * TONES.size + ti]
             if (pts.isEmpty()) continue
-            drawPoints(pts, PointMode.Points, HN.chartLight.copy(alpha = TONES[ti]), SIZES[si] * dp, StrokeCap.Square)
+            drawPoints(pts, PointMode.Points, Hue.chartLight.copy(alpha = TONES[ti]), SIZES[si] * dp, StrokeCap.Square)
         }
         for (i in stars.indices step 5) {
             if (stars[i + 4] > thin + 0.1f) continue
-            drawCircle(HN.ink.copy(alpha = stars[i + 2]), stars[i + 3] * dp, Offset(stars[i] * dp, stars[i + 1] * dp))
+            drawCircle(Hue.text.copy(alpha = stars[i + 2]), stars[i + 3] * dp, Offset(stars[i] * dp, stars[i + 1] * dp))
         }
     }
 

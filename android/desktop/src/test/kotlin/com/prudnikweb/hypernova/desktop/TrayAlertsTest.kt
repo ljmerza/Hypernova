@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.platform
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -73,7 +73,7 @@ class TrayAlertsTest {
 
     @Test fun anApprovalWithTheWindowAwayAlertsOnceSayingWhoAndNeverWhat() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         looking(false)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
@@ -100,7 +100,7 @@ class TrayAlertsTest {
 
     @Test fun withTheWindowInFrontThereIsNoAlertAndWhatItShowedStaysSeen() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
         until("it's on the list") { Kernel.running?.pendingApprovals?.any { it.ref == "a1" } == true }
@@ -117,7 +117,7 @@ class TrayAlertsTest {
 
     @Test fun aQuestionAndAPlanSayWhatTheyAreAndAClickOpensTheWindowOnThatServer() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         looking(false)
         d.push(msg("permit.opened") { put("permit", ask("q1", kind = "inquiry")) })
@@ -136,7 +136,7 @@ class TrayAlertsTest {
 
     @Test fun theOwnersSwitchesHoldAndTheCardsDontCare() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         NotificationPrefsStore.set(platform.storage, NotificationPrefs(master = false))
         looking(false)
@@ -148,7 +148,7 @@ class TrayAlertsTest {
 
     @Test fun settingsSaysWhichItIsAndThatAlertsStopWithTheApp() = runDesktopComposeUiTest(900, 900) {
         alerts.available = true
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.desk_alerts_tray.text()).assertExists()

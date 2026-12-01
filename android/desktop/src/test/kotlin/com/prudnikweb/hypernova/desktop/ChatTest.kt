@@ -46,7 +46,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.inPane
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
 import com.prudnikweb.hypernova.desktop.ui.ChatDrafts
 import com.prudnikweb.hypernova.desktop.ui.CHAT_TAG
@@ -106,7 +106,7 @@ class ConversationTest {
     }
 
     private fun ComposeUiTest.up(scale: Float? = null) {
-        setContent { if (scale != null) Scaled(scale) { App(shell, reduced = true) } else App(shell, reduced = true) }
+        setContent { if (scale != null) Scaled(scale) { RootScreen(shell, reduced = true) } else RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
@@ -453,7 +453,7 @@ class ConversationTest {
         d.snapshot = snapshot("z2", sessions = listOf(session("s2", state = "resting", title = "Still here"), ended("s1", name)))
         history(user("u1", "What was said"), reply("r1", "And its answer"))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 2 }
         waitForIdle()

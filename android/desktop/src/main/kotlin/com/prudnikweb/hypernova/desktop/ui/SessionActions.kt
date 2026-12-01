@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +82,7 @@ internal fun SessionActions(hub: Station, s: Chat, shell: Shell, modifier: Modif
     if (!rename && !offer.stop && !offer.delete && !reopen) return
     var renaming by remember(s.ref) { mutableStateOf(false) }
     var removing by remember(s.ref) { mutableStateOf(false) }
-    GlassCard(modifier.testTag(ACTIONS_TAG)) {
+    FrostedCard(modifier.testTag(ACTIONS_TAG)) {
         Column(Modifier.padding(16.dp)) {
             if (reopen) {
                 val run = rememberReopen(hub, s.ref)
@@ -92,13 +92,13 @@ internal fun SessionActions(hub: Station, s: Chat, shell: Shell, modifier: Modif
             }
             if (renaming) RenameForm(hub, s) { renaming = false }
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (rename) Pill(Ui.session_rename.text(), { renaming = true }, kind = PillKind.Outline, height = 36.dp)
+                if (rename) Capsule(Ui.session_rename.text(), { renaming = true }, kind = CapsuleKind.Neutral, height = 36.dp)
                 if (offer.stop) {
-                    Pill(Ui.session_stop.text(), {
+                    Capsule(Ui.session_stop.text(), {
                         Kernel.jobs.launch { hub.stopSession(s.ref).onFailure { shell.say(it.message ?: Ui.err_stop_session.text()) } }
-                    }, kind = PillKind.Outline, height = 36.dp)
+                    }, kind = CapsuleKind.Neutral, height = 36.dp)
                 }
-                if (offer.delete) Pill(Ui.session_remove.text(), { removing = true }, kind = PillKind.Danger, height = 36.dp)
+                if (offer.delete) Capsule(Ui.session_remove.text(), { removing = true }, kind = CapsuleKind.Risky, height = 36.dp)
             }
         }
     }
@@ -148,14 +148,14 @@ private fun RenameForm(hub: Station, s: Chat, onDone: () -> Unit) {
     }
     val shape = RoundedCornerShape(10.dp)
     val label = Ui.session_name.text()
-    HText(label.uppercase(), style = Type.label, color = HN.inkDim)
+    Prose(label.uppercase(), style = Lettering.caption, color = Hue.textDim)
     Spacer(Modifier.height(8.dp))
     BasicTextField(
         value,
         { value = it.copy(text = it.text.take(SESSION_NAME_MAX)); error = null },
         singleLine = true,
-        textStyle = Type.body.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
+        textStyle = Lettering.main.copy(color = Hue.text),
+        cursorBrush = SolidColor(Hue.highlight),
         modifier = Modifier.fillMaxWidth().focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = label }
@@ -169,19 +169,19 @@ private fun RenameForm(hub: Station, s: Chat, onDone: () -> Unit) {
             },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().background(HN.bg900.copy(alpha = 0.9f), shape)
-                    .border(1.dp, if (error != null) HN.danger else if (focused) HN.accentDim else HN.line, shape)
+                Modifier.fillMaxWidth().background(Hue.ground900.copy(alpha = 0.9f), shape)
+                    .border(1.dp, if (error != null) Hue.alarm else if (focused) Hue.highlightDim else Hue.rule, shape)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
             ) { inner() }
         },
     )
     error?.let {
         Spacer(Modifier.height(8.dp))
-        HText(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Type.small, color = HN.danger)
+        Prose(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Lettering.fine, color = Hue.alarm)
     }
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-        Pill(Ui.cancel.text(), onDone, kind = PillKind.Ghost, height = 36.dp)
-        Pill(Ui.save.text(), ::save, kind = PillKind.Primary, height = 36.dp, enabled = canSave)
+        Capsule(Ui.cancel.text(), onDone, kind = CapsuleKind.Faint, height = 36.dp)
+        Capsule(Ui.save.text(), ::save, kind = CapsuleKind.Main, height = 36.dp, enabled = canSave)
     }
 }

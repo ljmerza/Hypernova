@@ -17,7 +17,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.takesCode
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,7 +56,7 @@ class VersionGapLinkTest {
     }
 
     @Test fun aServerUpdatedBackwardsSaysUpdateThisServerThenComesBackByItself() = runDesktopComposeUiTest(1100, 800) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         serverBecomes(wire = 1, problem = Issue.ServerOutdated)
         // The link word and the note's title.
@@ -83,7 +83,7 @@ class VersionGapLinkTest {
     @Test fun anOpenChatsStatusSaysWhichToUpdateNotOffline() = runDesktopComposeUiTest(1400, 900) {
         // At work, so the chat's status line is up and says where the link is.
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         DesktopRig.run { choose("Tune the encoder") }
         serverBecomes(wire = 1, problem = Issue.ServerOutdated)
@@ -97,7 +97,7 @@ class VersionGapLinkTest {
     }
 
     @Test fun aNewerServerSaysUpdateTheAppWithGetClient() = runDesktopComposeUiTest(1100, 800) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         d.latestApk = 2_000_000_000 to "9.9.9"
         serverBecomes(wire = 3, problem = Issue.AppOutdated)
@@ -112,7 +112,7 @@ class VersionGapLinkTest {
     @Test fun pairingAnOldServerPairsNothingAndSaysUpdateThisServer() = runDesktopComposeUiTest(1100, 800) {
         d.wire = 1
         d.takesCode()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
@@ -127,7 +127,7 @@ class VersionGapLinkTest {
     @Test fun pairingANewerServerPairsNothingAndSaysUpdateTheApp() = runDesktopComposeUiTest(1100, 800) {
         d.wire = 3
         d.takesCode()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
