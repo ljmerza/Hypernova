@@ -59,8 +59,8 @@ import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.Asides
 import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.HoldUp
-import com.prudnikweb.hypernova.ui.components.BlurredBottom
-import com.prudnikweb.hypernova.ui.components.BlurredTop
+import com.prudnikweb.hypernova.ui.components.FrostedFoot
+import com.prudnikweb.hypernova.ui.components.FrostedHead
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.data.EditsRepo
@@ -71,24 +71,24 @@ import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.ConsoleTitle
 import com.prudnikweb.hypernova.ui.console.ConsoleWhere
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionCarry
 import com.prudnikweb.hypernova.data.ChatState
@@ -98,10 +98,10 @@ import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.ui.chat.TIME_LABEL_GAP
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.Task
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.later.WaitingLaterSheet
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
-import com.prudnikweb.hypernova.ui.chat.followTail
+import com.prudnikweb.hypernova.ui.chat.trackEnd
 import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.data.knownShortcuts
 import com.prudnikweb.hypernova.data.reachIssueText
@@ -113,7 +113,7 @@ import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.voice.VoiceNote
 import com.prudnikweb.hypernova.ui.voice.VoicePanelAbove
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.components.Layer
 import kotlin.math.max
 
 // ─── Sizes (the owner's two, then the screen's own) ─────────────────────────
@@ -135,50 +135,50 @@ private const val LOCAL_ASIDE = "local:"
 /** The quick send the band and the sheet hand Compact to. */
 private const val COMPACT = "/compact"
 
-private val CARD_IN: EnterTransition = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo))
-private val CARD_OUT: ExitTransition = fadeOut(tween(Motion.DIALOG)) + shrinkVertically(tween(Motion.DIALOG))
-private val PILL_IN: EnterTransition = fadeIn(tween(Motion.FAST)) + expandVertically(tween(Motion.DIALOG, easing = Motion.Expo))
-private val PILL_OUT: ExitTransition = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo))
+private val CARD_IN: EnterTransition = fadeIn(tween(Easing.POPUP)) + expandVertically(tween(Easing.UNVEIL, easing = Easing.Swift))
+private val CARD_OUT: ExitTransition = fadeOut(tween(Easing.POPUP)) + shrinkVertically(tween(Easing.POPUP))
+private val PILL_IN: EnterTransition = fadeIn(tween(Easing.QUICK)) + expandVertically(tween(Easing.POPUP, easing = Easing.Swift))
+private val PILL_OUT: ExitTransition = fadeOut(tween(Easing.QUICK)) + shrinkVertically(tween(Easing.POPUP, easing = Easing.Swift))
 
 // ─── The contract ───────────────────────────────────────────────────────────
 
-@Composable internal fun WaitingForMac(hub: Station, onBack: () -> Unit) {
-    ScreenScaffold(sourceKey = "waiting", title = stringResource(R.string.waiting_mac_title), onBack = onBack) { top, source ->
+@Composable internal fun PendingForComputer(hub: Station, onBack: () -> Unit) {
+    ScreenFrame(sourceKey = "waiting", title = stringResource(R.string.waiting_mac_title), onBack = onBack) { top, source ->
         Column(Modifier.fillMaxSize().then(source).padding(top = top + CARD_ROOM).screenSides()) {
             val link = hub.reach
             val trying = link.condition == ReachState.Opening ||
                 (link.condition == ReachState.Reopening && link.issue == null) ||
                 link.tryingAgain
             if (trying) {
-                LoadingLine(stringResource(R.string.waiting_mac_body))
+                BusyLine(stringResource(R.string.waiting_mac_body))
             } else {
-                HText(reachIssueText(LocalContext.current.resources.strings, link), style = Type.body, color = HN.inkMuted)
+                Prose(reachIssueText(LocalContext.current.resources.strings, link), style = Lettering.main, color = Hue.textMuted)
                 Spacer(Modifier.height(CARD_ROOM))
-                Button(stringResource(R.string.waiting_mac_retry), { hub.tryAgain() }, glyph = Glyph.Reload)
+                Button(stringResource(R.string.waiting_mac_retry), { hub.tryAgain() }, glyph = Mark.Refresh)
             }
         }
     }
 }
 
-@Composable fun SessionScreen(
+@Composable fun ChatScreen(
     hub: Station, sessionId: String, onBack: () -> Unit, opening: Int = 0,
-    usageOf: @Composable (sessionId: String, key: String) -> ChatSpend? = { id, key -> rememberSessionUsage(id, key) },
+    usageOf: @Composable (sessionId: String, key: String) -> ChatSpend? = { id, key -> rememberChatAllowance(id, key) },
     todosOf: suspend (String) -> Result<List<Task>> = ChatCalls::tasks,
     gitOf: suspend (String) -> Result<ChangeList> = { EditsRepo.fetch(it) },
 ) {
     // First, always: a photo the camera hands back after a restart arrives here before the sessions do.
-    val (attach, pickers) = rememberAttach(sessionId, hub)
+    val (attach, pickers) = rememberEnclose(sessionId, hub)
     val told = remember { SsnTold() }
     val session = hub.chat(sessionId)
     if (session == null) {
-        val opener = LocalOpener.current
+        val opener = LocalLauncher.current
         val next = hub.replacedBy(sessionId)?.takeIf { hub.chat(it) != null }
         when {
             next != null -> LaunchedEffect(sessionId, next) {
                 val pair = sessionId to next
-                if (told.switched != pair) { told.switched = pair; opener.switchSession(next) }
+                if (told.switched != pair) { told.switched = pair; opener.moveChat(next) }
             }
-            macAway(hub) -> WaitingForMac(hub, onBack)
+            computerAway(hub) -> PendingForComputer(hub, onBack)
             else -> LaunchedEffect(sessionId) {
                 if (told.back != sessionId) { told.back = sessionId; onBack() }
             }
@@ -208,9 +208,9 @@ private fun SsnChat(
     gitOf: suspend (String) -> Result<ChangeList>,
     told: SsnTold,
 ) {
-    val opener = LocalOpener.current
-    val appScope = LocalAppScope.current
-    val toast = LocalToast.current
+    val opener = LocalLauncher.current
+    val appScope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val sourceKey = "session:$sessionId"
@@ -258,25 +258,25 @@ private fun SsnChat(
     val sending = hub.delivering(sessionId)
     val linked = hub.reach.condition == ReachState.Open
     val working = chatWorking(hub, session, items)
-    val linkWords = linkWord(hub.reach.condition, hub.reach.issue)
-    val panel = rememberStatusBar(hub, session, items, sending, away = if (linked) null else linkWords, todosOf = todosOf)
+    val linkWords = reachWord(hub.reach.condition, hub.reach.issue)
+    val panel = rememberTopLine(hub, session, items, sending, away = if (linked) null else linkWords, todosOf = todosOf)
     val workingSince = remember(sessionId, working) { System.currentTimeMillis() }
     val termAsk = TerminalAsk.of(session)
     val model = remember(items, termAsk) { chatListRows(items, termAsk) }
     val usage = usageOf(sessionId, "${model.tailKey}|$working|${session.llm}")
     val edits = remember(items) { fileEdits(items) }
     val git = rememberTopBarGit(session, edits, linked, gitOf)
-    val block = activeBlock(hub, session)
+    val block = currentStall(hub, session)
     val quick = rememberQuickSend(hub, sessionId, onBusy = { busy = it })
     val later = rememberWaitingLater(hub, sessionId)
     val fps = rememberGlideFps()
-    val motion = LocalMotion.current
+    val motion = LocalMovement.current
     val noFiles = stringResource(R.string.aside_no_files)
 
     // ─── What a send does ───────────────────────────────────────────────────
     fun askAside(words: String, question: String) {
         draft = ""; busy = null; tray = false
-        if (attach.files.isNotEmpty()) toast(noFiles)
+        if (attach.documents.isNotEmpty()) toast(noFiles)
         val local = Aside(LOCAL_ASIDE + System.nanoTime(), question, Aside.ASKING, null, null, false, System.currentTimeMillis())
         Asides.note(sessionId, local, chat = true)
         appScope.launch {
@@ -294,7 +294,7 @@ private fun SsnChat(
     fun send(replace: Boolean) {
         val now = hub.chat(sessionId) ?: session
         val words = draft
-        if (!now.codex && attach.files.isEmpty() && isSignInCommand(words)) {
+        if (!now.codex && attach.documents.isEmpty() && isSignInCommand(words)) {
             draft = ""; busy = null
             opener.signIn()
             return
@@ -308,7 +308,7 @@ private fun SsnChat(
         if (words.isBlank() && files.isEmpty()) return
         draft = ""; busy = null; tray = false
         appScope.launch {
-            sendPrompt(hub, sessionId, words, files, replace, onSwitch = opener.switchSession, onBusy = { busy = it }, onFail = toast)
+            sendPrompt(hub, sessionId, words, files, replace, onSwitch = opener.moveChat, onBusy = { busy = it }, onFail = toast)
         }
     }
 
@@ -365,12 +365,12 @@ private fun SsnChat(
     )
     val pad = remember(density, status, ime, nav) { SsnListPad(density, status, ime, nav, headPx, barPx) }
 
-    val band = ssnBand(hub, session, linked, working, sending, panel.visible, block, workingSince)
-    val moved: (String) -> Unit = { id -> follow = true; if (id != sessionId) opener.switchSession(id) }
+    val band = ssnBand(hub, session, linked, working, sending, panel.shown, block, workingSince)
+    val moved: (String) -> Unit = { id -> follow = true; if (id != sessionId) opener.moveChat(id) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = sourceKey),
+            Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = sourceKey),
             state = list,
             contentPadding = pad,
         ) {
@@ -384,7 +384,7 @@ private fun SsnChat(
                         onPick = { choice ->
                             appScope.launch { hub.pickInDialog(sessionId, row.ask.menuId, choice).onFailure { toast(it.message ?: "") } }
                         },
-                        onOpen = { opener.terminal(sessionId) },
+                        onOpen = { opener.tty(sessionId) },
                         modifier = rowModifier,
                     )
                 },
@@ -410,8 +410,8 @@ private fun SsnChat(
         // keyboard padding consumes insets, so an inner navigation-bar inset padding would shrink to nothing
         // with the keyboard up and drop the box under it (CHANGE-1).
         val navFoot = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-        BlurredBottom(
-            LocalHaze.current, sourceKey,
+        FrostedFoot(
+            LocalFrost.current, sourceKey,
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
                 .onSizeChanged { barPx.intValue = it.height },
@@ -425,7 +425,7 @@ private fun SsnChat(
 
                 // 1. Claude Code's own sign-in on its terminal.
                 if (signInThere) {
-                    TerminalLoginCard(onSignIn = { hub.halt(sessionId); opener.signIn() }, onOpen = { opener.terminal(sessionId) })
+                    TerminalLoginCard(onSignIn = { hub.halt(sessionId); opener.signIn() }, onOpen = { opener.tty(sessionId) })
                     SsnRoom()
                 }
 
@@ -433,12 +433,12 @@ private fun SsnChat(
                 val menu = session.dialog?.takeIf { noCard && !signInThere && hasTerm && !session.codex && TerminalAsk.of(it) == null }
                 SsnFold(menu, CARD_IN, CARD_OUT) { m ->
                     Column(Modifier.padding(bottom = CARD_ROOM)) {
-                        MenuCard(
+                        ChoicesCard(
                             m,
                             onPick = { choice, alt ->
                                 appScope.launch { hub.pickInDialog(sessionId, m.ref, choice, alt).onFailure { toast(it.message ?: "") } }
                             },
-                            onOpen = { opener.terminal(sessionId) },
+                            onOpen = { opener.tty(sessionId) },
                             onStep = { move, step ->
                                 appScope.launch { hub.menuStep(sessionId, m.ref, move, step).onFailure { toast(it.message ?: "") } }
                             },
@@ -450,16 +450,16 @@ private fun SsnChat(
                 if (hasTerm && session.condition == ChatState.YourTurn && noCard && !signInThere && menu == null &&
                     model.termAsk == null && session.question == null
                 ) {
-                    WaitingCard(codex = session.codex, onOpen = { opener.terminal(sessionId) })
+                    PendingCard(codex = session.codex, onOpen = { opener.tty(sessionId) })
                     SsnRoom()
                 }
 
                 // 4. Words left in the terminal.
                 busy?.let { words ->
-                    TerminalTextCard(
+                    TtyTextCard(
                         words,
                         onReplace = { send(true) },
-                        onOpen = { busy = null; opener.terminal(sessionId) },
+                        onOpen = { busy = null; opener.tty(sessionId) },
                         onDismiss = { busy = null },
                     )
                     SsnRoom()
@@ -467,19 +467,19 @@ private fun SsnChat(
 
                 // 5. A block.
                 SsnFold(block, CARD_IN, CARD_OUT) { b ->
-                    Column(Modifier.padding(bottom = CARD_ROOM)) { BlockedCard(hub, session, b, onMoved = moved) }
+                    Column(Modifier.padding(bottom = CARD_ROOM)) { StalledCard(hub, session, b, onMoved = moved) }
                 }
 
                 // 6. Stopped while away.
                 if (session.pausedAway) {
-                    PausedCard(busy = continuing, codex = session.codex, onContinue = {
+                    HaltedCard(busy = continuing, codex = session.codex, onContinue = {
                         if (!continuing) {
                             continuing = true
                             follow = true
                             appScope.launch {
                                 try {
                                     hub.carryOn(sessionId)
-                                        .onSuccess { id -> if (id != sessionId) opener.switchSession(id) }
+                                        .onSuccess { id -> if (id != sessionId) opener.moveChat(id) }
                                         .onFailure { toast(it.message ?: "") }
                                 } finally {
                                     continuing = false
@@ -492,7 +492,7 @@ private fun SsnChat(
 
                 // 7. A side question's answer.
                 val aside = Asides.card(sessionId)
-                AsideCardHost(aside, terminal = terminalReach(session), onTerminal = { opener.terminal(sessionId) }, onDismiss = { Asides.dismiss(sessionId, it.id) })
+                AsideCardHost(aside, terminal = terminalReach(session), onTerminal = { opener.tty(sessionId) }, onDismiss = { Asides.dismiss(sessionId, it.id) })
                 if (aside != null) SsnRoom()
 
                 // 8. Jump to latest, above the working panel.
@@ -501,23 +501,23 @@ private fun SsnChat(
                     AnimatedVisibility(!follow && list.canScrollForward, enter = PILL_IN, exit = PILL_OUT) {
                         Button(
                             stringResource(R.string.jump_latest),
-                            { follow = true; scope.launch { followTail(list, fps.value, motion.reduced) } },
+                            { follow = true; scope.launch { trackEnd(list, fps.value, motion.subdued) } },
                             Modifier.padding(bottom = CARD_ROOM),
                         )
                     }
                 }
 
                 // 9. The working panel: measured last, the box wins.
-                ChatStatusBar(hub, session, panel, Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { headPx.intValue })
+                ChatTopLine(hub, session, panel, Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { headPx.intValue })
 
                 // 10. The terminal-session note.
                 val noteShows = !hasTerm && draft.isNotBlank() && session.startedIn == "tty" && session.stage != ChatStage.Over
                 if (noteShows) {
-                    HText(stringResource(R.string.terminal_session_note), Modifier.padding(top = CARD_ROOM / 2), style = Type.small, color = HN.inkDim)
+                    Prose(stringResource(R.string.terminal_session_note), Modifier.padding(top = CARD_ROOM / 2), style = Lettering.fine, color = Hue.textDim)
                 }
 
                 // 11. The owner's 2dp, under the panel (and the note) when they show.
-                if (panel.visible || noteShows) Spacer(Modifier.height(BOX_GAP))
+                if (panel.shown || noteShows) Spacer(Modifier.height(BOX_GAP))
 
                 // 11a. Resume an ended session with nothing sent.
                 if (reopenOffered(session)) {
@@ -526,10 +526,10 @@ private fun SsnChat(
                 }
 
                 // 12. The `/` commands (Claude Code's only).
-                val query = if (session.codex) null else commandQuery(draft)
-                val commands = rememberCommands(hub, session.workFolder, wanted = query != null)
+                val query = if (session.codex) null else shortcutQuery(draft)
+                val commands = rememberShortcuts(hub, session.workFolder, wanted = query != null)
                 SsnFold(query, PILL_IN, PILL_OUT) { q ->
-                    CommandSuggestions(
+                    ShortcutSuggestions(
                         commands, q,
                         onPick = { c ->
                             if (sendsAtOnce(c)) { draft = ""; quick("/${c.name}") } else draft = "/${c.name} "
@@ -539,13 +539,13 @@ private fun SsnChat(
                 }
                 if (!session.codex) {
                     commands.picked(draft)?.takeIf { it.argsHint.isNotBlank() }?.let {
-                        CommandHint(it, Modifier.padding(vertical = CARD_ROOM / 2))
+                        ShortcutHint(it, Modifier.padding(vertical = CARD_ROOM / 2))
                     }
                 }
 
                 // 13. The tray.
                 AnimatedVisibility(tray, enter = PILL_IN, exit = PILL_OUT) {
-                    AttachTray(pickers, Modifier.padding(bottom = CARD_ROOM), onPicked = { tray = false })
+                    EncloseTray(pickers, Modifier.padding(bottom = CARD_ROOM), onPicked = { tray = false })
                 }
 
                 // 14. Voice, above the box so it never moves under the finger.
@@ -553,7 +553,7 @@ private fun SsnChat(
                 VoicePanelAbove(voice)
 
                 // 15. The box.
-                Composer(
+                PromptBox(
                     text = draft,
                     hint = chatBoxHint(hub, session, block),
                     onText = { draft = it },
@@ -571,7 +571,7 @@ private fun SsnChat(
             SendLaterSheet(hub, session, words, attach, onSent = { draft = ""; scheduling = null }, onDismiss = { scheduling = null })
         }
         laterOpen?.let { id -> WaitingLaterSheet(hub, session, later, id, onClose = { laterOpen = null }) }
-        ChatMenuHost(hub, session, items, menuKey, onQuote = { q -> draft = q + draft }, onDismiss = { menuKey = null })
+        ChatMenuFrame(hub, session, items, menuKey, onQuote = { q -> draft = q + draft }, onDismiss = { menuKey = null })
         if (sheet) {
             SessionSheet(
                 hub, session, usage,
@@ -587,7 +587,7 @@ private fun SsnChat(
         }
         ModelPickerHost(hub, session, picker, onDismiss = { picker = false })
         switchTo?.let { to ->
-            AgentSwitchSheet(hub, session, to, onSwitched = { id -> switchTo = null; opener.switchSession(id) }, onDismiss = { switchTo = null })
+            EngineMoveSheet(hub, session, to, onSwitched = { id -> switchTo = null; opener.moveChat(id) }, onDismiss = { switchTo = null })
         }
         logoutWait?.let { replace ->
             LogoutConfirm(
@@ -607,25 +607,25 @@ private fun SsnHeader(
     headPx: MutableIntState, onSheet: (atBlocked: Boolean, atAgents: Boolean) -> Unit, onCompact: () -> Unit,
 ) {
     val look = atlasConsoleLook()
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val backWord = stringResource(R.string.back)
     val terminalWord = stringResource(R.string.open_terminal)
-    BlurredTop(
-        LocalHaze.current, "session:$sessionId",
+    FrostedHead(
+        LocalFrost.current, "session:$sessionId",
         Modifier.fillMaxWidth().onSizeChanged { headPx.intValue = it.height },
         fade = 24.dp,
     ) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))) {
             val keys = buildList<@Composable () -> Unit> {
                 if (session.tty != null || session.codex) add {
-                    ConsoleKey(terminalWord, { opener.terminal(sessionId) }, look) { tint ->
-                        Icon(Glyph.Terminal, color = if ((session.tty?.computerCols ?: 0) > 0) look.live else tint)
+                    ConsoleKey(terminalWord, { opener.tty(sessionId) }, look) { tint ->
+                        Emblem(Mark.Tty, color = if ((session.tty?.computerCols ?: 0) > 0) look.live else tint)
                     }
                 }
             }
             ConsoleBar(
                 look,
-                lead = { ConsoleKey(backWord, onBack, look) { tint -> Icon(Glyph.Back, color = tint) } },
+                lead = { ConsoleKey(backWord, onBack, look) { tint -> Emblem(Mark.Return, color = tint) } },
                 keys = keys,
                 leadIsKey = true,
                 middle = {
@@ -635,7 +635,7 @@ private fun SsnHeader(
                     }
                 },
             )
-            SwitchLine(hub, session, Modifier.screenSides())
+            MoveLine(hub, session, Modifier.screenSides())
             ChatStatusBand(
                 hub, session, usage, agentsAtWork(session, sheetAgents(hub.workers(sessionId))), git, band,
                 onCompact = onCompact,
@@ -661,10 +661,10 @@ private fun ssnBand(
     val startingWord = stringResource(R.string.state_starting)
     val workingWord = stringResource(R.string.state_working)
     val agentsWord = stringResource(R.string.agents_label)
-    val linkWords = linkWord(hub.reach.condition, hub.reach.issue)
-    val phaseWords = phaseLabel(session)
+    val linkWords = reachWord(hub.reach.condition, hub.reach.issue)
+    val phaseWords = stageLabel(session)
     val provider = hub.backends.firstOrNull { it.ref == session.backendRef }?.standing
-    val blockWords = block?.let { blockLabel(it, provider) }
+    val blockWords = block?.let { stallLabel(it, provider) }
 
     val doing = when {
         sending && phase != ChatStage.Busy -> sendingWord
