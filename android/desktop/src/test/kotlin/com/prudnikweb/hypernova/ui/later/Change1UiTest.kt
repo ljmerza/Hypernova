@@ -100,7 +100,7 @@ class NewSessionChooserTest {
 @OptIn(ExperimentalTestApi::class)
 class NewSessionRowTest {
     private fun ComposeUiTest.rowTexts(i: WaitingItem): List<String> {
-        show1 { WaitingRow(i, look(), MON_10AM, onOpen = {}) }
+        show1 { PendingRow(i, look(), MON_10AM, onOpen = {}) }
         val row = onNode(hasClickAction())
         row.assert(isButton1).assertHeightIsAtLeast(48.dp)
         return row.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }

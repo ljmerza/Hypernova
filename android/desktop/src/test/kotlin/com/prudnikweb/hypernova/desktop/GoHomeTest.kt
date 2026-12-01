@@ -21,7 +21,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,7 +48,7 @@ class GoHomeTest {
     }
 
     private fun ComposeUiTest.up() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 30 }
         waitForIdle()

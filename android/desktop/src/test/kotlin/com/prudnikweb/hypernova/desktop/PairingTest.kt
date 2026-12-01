@@ -25,7 +25,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.platform
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.takesCode
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,7 +57,7 @@ class PairingTest {
         val d = daemon()
         d.takesCode()
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
 
         onNodeWithText(Ui.onb_pair.text()).assertIsNotEnabled()
         onNodeWithContentDescription(Ui.desk_pair_field.text()).performTextInput(linkOf(d))
@@ -106,7 +106,7 @@ class PairingTest {
     @Test fun aListenerWithAnotherCertificateGetsNothing() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
         d.takesCode()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         // A link that names some other certificate: this listener isn't that server.
         val wrongPin = Anchor.sha256Text(byteArrayOf(1, 2, 3))
         main { shell.link = linkOf(d, fp = wrongPin); shell.submit() }
@@ -120,7 +120,7 @@ class PairingTest {
     @Test fun plainHttpIsRefusedAsAPhonesConfigRefusesItAndNothingIsSent() = runDesktopComposeUiTest(900, 700) {
         val d = FakeDaemon("z2").also { daemons += it }
         d.takesCode()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = "hypernova://pair?v=1&u=${d.base}&c=c0de&n=z2"; shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
@@ -137,7 +137,7 @@ class PairingTest {
         val fp = d.fingerprint
         val port = d.lanPort
         d.close()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = "hypernova://pair?v=1&u=${plain.base}&c=c0de&n=z2&fp=$fp&lan=127.0.0.1&lp=$port"; shell.submit() }
         until("it to fail", timeoutMs = 30_000) { shell.pair is PairState.Failed }
         assertTrue(plain.requests.isEmpty())
@@ -147,7 +147,7 @@ class PairingTest {
     @Test fun aSpentCodeSaysSoAndHowToGetAnother() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
         d.on("POST", "/api/link-phone") { refusal(403, "pairing_code_spent", "This pairing code has expired or was already used.") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
@@ -162,7 +162,7 @@ class PairingTest {
     @Test fun aServerNotShowingACodeSaysSo() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
         d.on("POST", "/api/link-phone") { refusal(403, "linking_off", "No code is being shown.") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
@@ -170,7 +170,7 @@ class PairingTest {
     }
 
     @Test fun wordsThatArentALinkAreSaidToBeThat() = runDesktopComposeUiTest(900, 700) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = "good morning"; shell.submit() }
         waitForIdle()
         onNodeWithText(Ui.pair_bad_link.text()).assertExists()
@@ -179,7 +179,7 @@ class PairingTest {
     }
 
     @Test fun aPastedFileIsntRunThroughTheLinkParser() = runDesktopComposeUiTest(900, 700) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = "x".repeat(5_000); shell.submit() }
         waitForIdle()
         onNodeWithText(Ui.desk_pair_too_long.text()).assertExists()
@@ -190,7 +190,7 @@ class PairingTest {
         val b = daemon("beta")
         a.snapshot = snapshot("alpha", sessions = listOf(session("a1", state = "busy", title = "On alpha")))
         b.snapshot = snapshot("beta", sessions = listOf(session("b1", state = "busy", title = "On beta")))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         with(DesktopRig) { pairedWith(a) }
         waitForIdle()
         onNodeWithText(Ui.desk_pair_another.text()).performClick()

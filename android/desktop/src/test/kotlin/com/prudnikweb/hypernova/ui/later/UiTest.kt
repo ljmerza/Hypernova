@@ -301,7 +301,7 @@ class RowTest {
     fun rowIsOneButtonReadingBoth() = ui {
         var opened = 0
         val i = item(SendWhen.At(nov(3, 21)))
-        show { WaitingRow(i, look(), MON_10AM, onOpen = { opened++ }) }
+        show { PendingRow(i, look(), MON_10AM, onOpen = { opened++ }) }
         val row = onNode(hasClickAction())
         row.assert(isButton).assertHeightIsAtLeast(48.dp)
         val texts = row.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
@@ -313,7 +313,7 @@ class RowTest {
     @Test
     fun rowShowsStatusWords() = ui {
         val i = item(status = LaterStatus.Failed, why = LaterWhy.SessionGone)
-        show { WaitingRow(i, look(), MON_10AM, onOpen = {}) }
+        show { PendingRow(i, look(), MON_10AM, onOpen = {}) }
         onNode(hasText("That session has ended")).assertExists()
     }
 }

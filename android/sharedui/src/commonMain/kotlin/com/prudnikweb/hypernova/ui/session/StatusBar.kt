@@ -84,24 +84,24 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Task
 import com.prudnikweb.hypernova.data.TaskStatus
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.Orb
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.fx.LocalScene
+import com.prudnikweb.hypernova.ui.fx.Tempo
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.windowHeightDp
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -145,10 +145,10 @@ internal class WpBarMemory {
 
 /**
  * The panel's state for one session: what it says now ([wpStatus], from [wpInput]), whether it's open, and whether it shows
- * at all ([visible]). Made by [rememberStatusBar] only.
+ * at all ([shown]). Made by [rememberTopLine] only.
  */
 @Stable
-internal class StatusBarState(
+internal class TopLineState(
     private val sessionId: String,
     internal val wpInput: WpInput,
     internal val wpStatus: WpStatus,
@@ -156,7 +156,7 @@ internal class StatusBarState(
     private val memory: WpBarMemory,
 ) {
     /** Whether the panel shows: shown by the rules, and not an error that has folded by itself. */
-    val visible: Boolean
+    val shown: Boolean
         get() = wpStatus.shown && !(wpStatus.tone == WpTone.Error && memory.wpAutoFolded)
 
     /** Whether the panel is open (per session, for the whole process). */
@@ -176,12 +176,12 @@ internal class StatusBarState(
  * whether it's open and whether an error has folded by itself.
  */
 @Composable
-internal fun rememberStatusBar(
+internal fun rememberTopLine(
     hub: Station, session: Chat, items: List<Post>, sending: Boolean, away: String? = null,
     todosOf: suspend (String) -> Result<List<Task>> = ChatCalls::tasks,
-): StatusBarState {
+): TopLineState {
     val res = wordsNow()
-    val todos = rememberTodos(session.ref, items, todosOf)
+    val todos = rememberTasks(session.ref, items, todosOf)
     val input = wpGather(res, session, items, sending, todos, hub.workers(session.ref))
     val status = wpStatusOf(res, input)
     val memory = remember(session.ref) { WpBarMemory() }
@@ -205,26 +205,26 @@ internal fun rememberStatusBar(
         val id = session.ref
         onDispose { if (!stillRecreating()) wpOpenSessions.remove(id) }
     }
-    return StatusBarState(session.ref, input, status, away, memory)
+    return TopLineState(session.ref, input, status, away, memory)
 }
 
 /** The last state the panel showed, so it keeps saying it while it leaves. */
-private class WpShown(var bar: StatusBarState? = null)
+private class WpShown(var bar: TopLineState? = null)
 
 /**
  * The chat's working panel for [session], just above the message box, as [bar] says: what the agent is doing, how long, how
  * far, Stop, and a tap to open more. It appears and leaves animated, keeping what it last said while it leaves.
  */
 @Composable
-internal fun ChatStatusBar(hub: Station, session: Chat, bar: StatusBarState, modifier: Modifier = Modifier) {
+internal fun ChatTopLine(hub: Station, session: Chat, bar: TopLineState, modifier: Modifier = Modifier) {
     val last = remember { WpShown() }
-    if (bar.visible) last.bar = bar
+    if (bar.shown) last.bar = bar
     val drawn = last.bar ?: bar
     AnimatedVisibility(
-        visible = bar.visible,
+        visible = bar.shown,
         modifier = modifier,
-        enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
-        exit = fadeOut(tween(Motion.DIALOG)) + shrinkVertically(tween(Motion.DIALOG)),
+        enter = fadeIn(tween(Easing.POPUP)) + expandVertically(tween(Easing.UNVEIL, easing = Easing.Swift)),
+        exit = fadeOut(tween(Easing.POPUP)) + shrinkVertically(tween(Easing.POPUP)),
     ) {
         Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             WpPanel(hub, session, drawn)
@@ -255,7 +255,7 @@ internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modif
 // The panel
 
 @Composable
-private fun WpPanel(hub: Station, session: Chat, bar: StatusBarState) {
+private fun WpPanel(hub: Station, session: Chat, bar: TopLineState) {
     val look = kitLook()
     val res = wordsNow()
     val input = bar.wpInput
@@ -308,7 +308,7 @@ private fun WpPanel(hub: Station, session: Chat, bar: StatusBarState) {
     // CHANGE-7: the progress line is drawn over the card (after it), at its bottom edge, inside the side outlines.
     Box(Modifier.fillMaxWidth()) {
     Card(
-        modifier = Modifier.fillMaxWidth().testTag(wpCardTag).animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+        modifier = Modifier.fillMaxWidth().testTag(wpCardTag).animateContentSize(tween(Easing.POPUP, easing = Easing.Swift)),
         edge = edge,
     ) {
         WpBody(
@@ -409,7 +409,7 @@ private fun WpText(
 
 @Composable
 private fun WpHeadLine(
-    look: ConsoleLook, res: Strings, session: Chat, bar: StatusBarState, kind: WpOpen, open: Boolean, tone: Color,
+    look: ConsoleLook, res: Strings, session: Chat, bar: TopLineState, kind: WpOpen, open: Boolean, tone: Color,
     says: String, time: String, sentence: String, working: Boolean, canStop: Boolean, stopping: Boolean, onStop: () -> Unit,
 ) {
     val input = bar.wpInput
@@ -464,14 +464,14 @@ private fun WpHeadLine(
             if (opens || open) {
                 Spacer(Modifier.width(8.dp))
                 // The kit's chevron points to the end (">"): turned down while open, up while folded.
-                Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f).clearAndSetSemantics {}, size = 12.dp, color = look.dim)
+                Emblem(Mark.Caret, Modifier.rotate(if (open) 90f else -90f).clearAndSetSemantics {}, size = 12.dp, color = look.dim)
             }
         }
         if (canStop) {
             Spacer(Modifier.width(8.dp))
             val words = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop)
             val heard = if (stopping) res.getString(Str.status_stopping)
-            else res.getString(Str.status_stop_desc, agentName(res, session.codex))
+            else res.getString(Str.status_stop_desc, engineName(res, session.codex))
             WpStop(look, words, heard, enabled = !stopping, onClick = onStop)
         }
     }
@@ -626,7 +626,7 @@ private suspend fun wpBringIntoView(list: LazyListState, index: Int) {
 private fun WpChecklist(todos: List<Task>, modifier: Modifier) {
     val scroll = rememberScrollState()
     WpFollowScroll(scroll, todos)
-    Column(modifier.verticalScroll(scroll)) { TodoChecklist(todos) }
+    Column(modifier.verticalScroll(scroll)) { TaskChecklist(todos) }
 }
 
 /**
@@ -740,7 +740,7 @@ private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: WorkerView, a
     }
     val stateColour = when {
         asks -> look.ask
-        a.condition == WorkerState.Finished -> HN.accentDim
+        a.condition == WorkerState.Finished -> Hue.highlightDim
         a.condition == WorkerState.Broke -> look.stop
         else -> look.dim
     }
@@ -756,9 +756,9 @@ private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: WorkerView, a
     ) {
         Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             when (a.condition) {
-                WorkerState.InFlight -> Planet(if (asks) Activity.Alert else Activity.Live)
-                WorkerState.Finished -> Icon(Glyph.Check, size = 12.dp, color = HN.accentDim)
-                WorkerState.Broke -> Icon(Glyph.Cross, size = 10.dp, color = look.stop)
+                WorkerState.InFlight -> Orb(if (asks) Liveliness.Urgent else Liveliness.Busy)
+                WorkerState.Finished -> Emblem(Mark.Tick, size = 12.dp, color = Hue.highlightDim)
+                WorkerState.Broke -> Emblem(Mark.Close, size = 10.dp, color = look.stop)
                 WorkerState.Halted -> Canvas(Modifier.size(8.dp)) {
                     drawCircle(look.dim, radius = size.minDimension / 2f - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
                 }
@@ -776,9 +776,9 @@ private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: WorkerView, a
 private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs: Long) {
     val needs = status.tone == WpTone.NeedsYou
     val mark = when {
-        needs -> Activity.Alert
-        status.tone == WpTone.Working && status.mainBusy -> Activity.Live
-        else -> Activity.Rest
+        needs -> Liveliness.Urgent
+        status.tone == WpTone.Working && status.mainBusy -> Liveliness.Busy
+        else -> Liveliness.Idle
     }
     val main = res.getString(Str.status_main)
     val heard = listOf(main, status.mainDoing, wpSpokenDuration(res, turnMs)).joinToString(", ")
@@ -787,7 +787,7 @@ private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs:
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { Planet(mark) }
+        Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { Orb(mark) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -803,7 +803,7 @@ private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs:
 /** One agent at work: one target that opens the agent. */
 @Composable
 private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgent, now: Long) {
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val ms = (now - a.startedAt).coerceAtLeast(0L)
     val waitYou = res.getString(Str.status_wait_you)
     val under = a.doing ?: (if (a.asks) waitYou else a.kind)
@@ -827,7 +827,7 @@ private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgen
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            Planet(if (a.asks) Activity.Alert else Activity.Live)
+            Orb(if (a.asks) Liveliness.Urgent else Liveliness.Busy)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -841,7 +841,7 @@ private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgen
             }
         }
         Spacer(Modifier.width(8.dp))
-        Icon(Glyph.Chevron, Modifier.clearAndSetSemantics {}, size = 10.dp, color = look.dim)
+        Emblem(Mark.Caret, Modifier.clearAndSetSemantics {}, size = 10.dp, color = look.dim)
     }
 }
 
@@ -856,9 +856,9 @@ private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgen
  */
 @Composable
 private fun WpProgressLine(tone: Color, track: Color, working: Boolean, done: Int, total: Int, modifier: Modifier) {
-    val clock = LocalAmbient.current
-    val motion = LocalMotion.current
-    val moves = !motion.reduced && !motion.powerSave
+    val clock = LocalScene.current
+    val motion = LocalMovement.current
+    val moves = !motion.subdued && !motion.lowPower
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -869,7 +869,7 @@ private fun WpProgressLine(tone: Color, track: Color, working: Boolean, done: In
         if (total <= 0) {
             drawRect(track)
             if (moves) {
-                val t = clock.seconds(Pace.Live) / 1.7f
+                val t = clock.elapsed(Tempo.Brisk) / 1.7f
                 val f = t - kotlin.math.floor(t)
                 val piece = w * 0.24f
                 drawRect(tone, topLeft = Offset(-piece + (w + piece) * f, 0f), size = Size(piece, h))
@@ -880,7 +880,7 @@ private fun WpProgressLine(tone: Color, track: Color, working: Boolean, done: In
             return@Canvas
         }
         val doneN = done.coerceIn(0, total)
-        fun breath(): Float = if (moves) 0.2f + 0.5f * clock.pulse(2.4f, pace = Pace.Calm) else 0.45f
+        fun breath(): Float = if (moves) 0.2f + 0.5f * clock.throb(2.4f, pace = Tempo.Gentle) else 0.45f
         val gap = 2.dp.toPx()
         val each = (w - gap * (total - 1)) / total
         if (total >= 2 && each >= 3 * gap) {

@@ -24,16 +24,16 @@ import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.settings.SettingsFormList
 import com.prudnikweb.hypernova.ui.settings.rememberSettingsForm
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * Every one of an agent's settings on the desktop: the phone's form, in this window's frame. What runs code or loosens something asks
@@ -48,16 +48,16 @@ internal fun AgentFormPane(hub: Station, agent: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HText(
+                Prose(
                     stringResource(if (agent == AgentSettingsReply.CODEX) Str.sf_title_codex else Str.sf_title_claude),
                     Modifier.weight(1f).semantics { heading() },
-                    style = Type.title,
+                    style = Lettering.banner,
                 )
-                Pill(Ui.back.text(), onBack, kind = PillKind.Ghost, height = 32.dp)
+                Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
             }
             notice?.let {
                 Spacer(Modifier.height(6.dp))
-                HText(it, style = Type.small, color = HN.inkMuted)
+                Prose(it, style = Lettering.fine, color = Hue.textMuted)
             }
             Spacer(Modifier.height(12.dp))
             SettingsFormList(form, onScreen = {}, modifier = Modifier.fillMaxWidth())
@@ -81,15 +81,15 @@ internal fun AgentFormPane(hub: Station, agent: String, onBack: () -> Unit) {
 /** Settings' way in: one for each agent. */
 @Composable
 internal fun AgentFormLinks(onOpen: (String) -> Unit) {
-    Seam(stringResource(Str.sf_row))
+    Ribbon(stringResource(Str.sf_row))
     Spacer(Modifier.height(10.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
+    FrostedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            HText(stringResource(Str.sf_row_body), style = Type.small)
+            Prose(stringResource(Str.sf_row_body), style = Lettering.fine)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(Str.sf_title_claude), { onOpen(AgentSettingsReply.CLAUDE) }, kind = PillKind.Outline, height = 36.dp)
-                Pill(stringResource(Str.sf_title_codex), { onOpen(AgentSettingsReply.CODEX) }, kind = PillKind.Outline, height = 36.dp)
+                Capsule(stringResource(Str.sf_title_claude), { onOpen(AgentSettingsReply.CLAUDE) }, kind = CapsuleKind.Neutral, height = 36.dp)
+                Capsule(stringResource(Str.sf_title_codex), { onOpen(AgentSettingsReply.CODEX) }, kind = CapsuleKind.Neutral, height = 36.dp)
             }
         }
     }

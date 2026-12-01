@@ -80,7 +80,7 @@ fun whenLine(item: WaitingItem, nowMs: Long, t: LaterTime): String {
             }
         }
         LaterStatus.Ready -> LaterWords.goingNext()
-        LaterStatus.Held, LaterStatus.Failed -> problemWords(item)
+        LaterStatus.Held, LaterStatus.Failed -> troubleWords(item)
         LaterStatus.Sent -> sentWords(item, nowMs, t)
     }
 }
@@ -95,7 +95,7 @@ private fun nextDayPhrase(d: LocalDate, today: LocalDate): String {
     }
 }
 
-private fun problemWords(item: WaitingItem): String {
+private fun troubleWords(item: WaitingItem): String {
     val starts = item.isNewSession
     return when (item.why) {
         LaterWhy.NeedsPerson -> LaterWords.waitingForYou()

@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,7 +55,7 @@ internal val WholeWindow = object : PopupPositionProvider {
 }
 
 /**
- * A card over a dimmed window, as the phone's GlassDialog: a click outside or Escape puts it away. It has the keys and
+ * A card over a dimmed window, as the phone's FrostedDialog: a click outside or Escape puts it away. It has the keys and
  * the pointer while it's up, so nothing behind it can be pressed.
  */
 @Composable
@@ -72,15 +72,15 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
         },
     ) {
         Box(
-            Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.6f))
+            Modifier.fillMaxSize().background(Hue.ground.copy(alpha = 0.6f))
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             // Swallows a click, so one on the card isn't one outside it.
-            GlassCard(
+            FrostedCard(
                 Modifier.padding(24.dp).widthIn(max = 480.dp).fillMaxWidth()
                     // A card's glass is for over the chart: what's under this one would show through its words.
-                    .background(HN.bg900, RoundedCornerShape(16.dp))
+                    .background(Hue.ground900, RoundedCornerShape(16.dp))
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
             ) {
                 Column(Modifier.padding(20.dp), content = content)
@@ -89,22 +89,22 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
     }
 }
 
-/** Asks first: the phone's ConfirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
+/** Asks first: the phone's AffirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
 @Composable
 internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, cancel: String? = Ui.cancel.text()) {
     val focus = remember { FocusRequester() }
     Modal(onDismiss) {
         // In here: the popup's own content, not yet there when this composes.
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        HText(title, Modifier.semantics { heading() }, style = Type.title)
+        Prose(title, Modifier.semantics { heading() }, style = Lettering.banner)
         Spacer(Modifier.height(10.dp))
-        HText(body, style = Type.small, color = HN.inkMuted)
+        Prose(body, style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            if (cancel != null) Pill(cancel, onDismiss, Modifier.focusRequester(focus), kind = PillKind.Ghost)
-            Pill(
+            if (cancel != null) Capsule(cancel, onDismiss, Modifier.focusRequester(focus), kind = CapsuleKind.Faint)
+            Capsule(
                 confirm, onConfirm, if (cancel == null) Modifier.focusRequester(focus) else Modifier,
-                kind = if (danger) PillKind.Danger else PillKind.Primary,
+                kind = if (danger) CapsuleKind.Risky else CapsuleKind.Main,
             )
         }
     }
@@ -112,7 +112,7 @@ internal fun ConfirmModal(title: String, body: String, confirm: String, onConfir
 
 /**
  * A floating card's window ([UiOverlays]): over the whole window, dimmed, as [Modal]. Outside the card or Escape puts it away, and it has the keys and the pointer while
- * it's up. The card is the phone's own (GlassDialog, GlassSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
+ * it's up. The card is the phone's own (FrostedDialog, FrostedSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
  */
 internal object DeskOverlays : UiOverlays {
     @Composable
@@ -129,7 +129,7 @@ internal object DeskOverlays : UiOverlays {
             },
         ) {
             Box(
-                Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.6f)).then(if (tint != null) Modifier.background(tint.copy(alpha = 0.05f)) else Modifier)
+                Modifier.fillMaxSize().background(Hue.ground.copy(alpha = 0.6f)).then(if (tint != null) Modifier.background(tint.copy(alpha = 0.05f)) else Modifier)
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } }
                     .semantics { paneTitle = pane }
                     .padding(24.dp),

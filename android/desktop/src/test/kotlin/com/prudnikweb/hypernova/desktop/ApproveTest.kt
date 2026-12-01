@@ -29,7 +29,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.platform
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,7 +72,7 @@ class ApproveTest {
     @Test fun allowSendsAllowOverMutualTls() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -96,7 +96,7 @@ class ApproveTest {
             },
         )
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -122,7 +122,7 @@ class ApproveTest {
     @Test fun alwaysWithNoRuleSaysWhatItMeansAndSendsPlainAlways() = runDesktopComposeUiTest(900, 700) {
         onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test")).put("canRemember", true) })
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -138,7 +138,7 @@ class ApproveTest {
 
     @Test fun noAlwaysWhereTheServerDoesntOfferIt() = runDesktopComposeUiTest(900, 700) {
         onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test")).put("canRemember", false) })
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -148,7 +148,7 @@ class ApproveTest {
 
     @Test fun noAlwaysWhereAllowIsntOffered() = runDesktopComposeUiTest(900, 700) {
         onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt").put("canRemember", true))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -159,7 +159,7 @@ class ApproveTest {
     @Test fun denySendsDeny() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -175,7 +175,7 @@ class ApproveTest {
             release.await()
             FakeDaemon.json(200, JSONObject())
         }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -188,7 +188,7 @@ class ApproveTest {
     @Test fun whatCantBeReadWholeHasNoAllowAndDenyStillWorks() = runDesktopComposeUiTest(900, 700) {
         onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt"))
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -202,7 +202,7 @@ class ApproveTest {
     @Test fun aMaskedCommandHasNoAllowAndShowsNoSecret() = runDesktopComposeUiTest(900, 700) {
         val secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
         onlySession(tool("a1", "s1", "Bash", JSONObject().put("command", "curl -H 'Authorization: Bearer $secret' https://x")))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -221,7 +221,7 @@ class ApproveTest {
                 approval("p1", "s2", kind = "proposal") { put("function", "ExitPlanMode") },
             ),
         )
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         onNodeWithText(Ui.desk_ask_question.text()).assertExists()
@@ -237,7 +237,7 @@ class ApproveTest {
     @Test fun aRefusalSaysSoOnScreenAndThePillsComeBack() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.on("POST", "/api/permits/a1") { refusal(500, "boom", "The hook is gone") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -253,7 +253,7 @@ class ApproveTest {
     @Test fun someoneElseAnsweringFirstSaysSo() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.on("POST", "/api/permits/a1") { refusal(409, "already_resolved", "Already resolved") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -267,7 +267,7 @@ class ApproveTest {
     @Test fun aLostLinkSaysSoOnTheCardAndTheChip() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -286,7 +286,7 @@ class ApproveTest {
 
     @Test fun offlineIsOnScreenHoweverFarTheListWasScrolledAndCanBeRetried() = runDesktopComposeUiTest(900, 500) {
         d.snapshot = snapshot("z2", sessions = (1..30).map { session("s$it", state = "busy", title = "Session number $it") })
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 30 }
         waitForIdle()
@@ -309,7 +309,7 @@ class ApproveTest {
 
     @Test fun anAnswerComingBackFromElsewhereTakesTheCardsAskAway() = runDesktopComposeUiTest(900, 700) {
         whole()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -323,7 +323,7 @@ class ApproveTest {
     @Test fun theKeyboardReachesThePillsAndPressesThem() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.ok("POST", "/api/permits/a1")
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
@@ -355,7 +355,7 @@ class ApproveTest {
     @Test fun aServerThatForgetsThisComputerSaysSoAndPairAgainGoesBackToTheField() = runDesktopComposeUiTest(900, 700) {
         whole()
         d.on("POST", "/api/permits/a1") { refusal(401, "not_signed", "Not paired.") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")

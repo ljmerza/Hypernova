@@ -11,15 +11,15 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A row of short figures side by side that never clips or cuts one: when the row lacks room, figures are swapped
- * for shorter forms of themselves, or left out, in the order [giveWay] names them (see [RowFit.choose]).
+ * for shorter forms of themselves, or left out, in the order [giveWay] names them (see [LineFit.pick]).
  *
- * Each entry of [parts] is one part's variants, widest first (build them with [fitPart], or [NoPart] for nothing).
+ * Each entry of [parts] is one part's variants, widest first (build them with [shrinkVariants], or [EmptyParts] for nothing).
  * Every variant is composed and measured at its natural width; only the chosen ones are placed, side by side in
  * the parts' order, [gap] apart and centred on the row's height. With [end] and a bounded width, the row fills its
  * width and the parts sit against its end edge. Right-to-left layouts mirror it.
  */
 @Composable
-fun FitRow(
+fun ShrinkRow(
     parts: List<List<@Composable () -> Unit>>,
     giveWay: IntArray,
     modifier: Modifier = Modifier,
@@ -42,7 +42,7 @@ fun FitRow(
         val gapPx = gap.roundToPx().coerceAtLeast(0)
         val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         val widths = placeables.map { row -> IntArray(row.size) { row[it].width } }
-        val chosen = RowFit.choose(widths, gapPx, room, giveWay)
+        val chosen = LineFit.pick(widths, gapPx, room, giveWay)
 
         val shown = ArrayList<Placeable>(parts.size)
         for (p in chosen.indices) if (chosen[p] >= 0) shown += placeables[p][chosen[p]]
@@ -74,8 +74,8 @@ private fun widthOf(widths: List<Int>, gap: Int): Long {
     return sum
 }
 
-/** The rule [FitRow] uses to pick which form of each part shows. */
-object RowFit {
+/** The rule [ShrinkRow] uses to pick which form of each part shows. */
+object LineFit {
     /**
      * Which variant of each part shows, given each part's variants' [widths] (px, widest first, possibly empty),
      * the [gap] between shown parts, and the [room] the row has. The answer has one entry per part: the index of
@@ -86,7 +86,7 @@ object RowFit {
      * part at all, is used up without effect. It stops once the row fits or [giveWay] runs out (the row may then
      * still be too wide).
      */
-    fun choose(widths: List<IntArray>, gap: Int, room: Int, giveWay: IntArray): IntArray {
+    fun pick(widths: List<IntArray>, gap: Int, room: Int, giveWay: IntArray): IntArray {
         val chosen = IntArray(widths.size) { if (widths[it].isEmpty()) -1 else 0 }
         fun total(): Long {
             var sum = 0L
@@ -109,8 +109,8 @@ object RowFit {
     }
 }
 
-/** One part of a [FitRow]: its [variants] in the order given, widest first. */
-fun fitPart(vararg variants: @Composable () -> Unit): List<@Composable () -> Unit> = variants.toList()
+/** One part of a [ShrinkRow]: its [variants] in the order given, widest first. */
+fun shrinkVariants(vararg variants: @Composable () -> Unit): List<@Composable () -> Unit> = variants.toList()
 
-/** A part of a [FitRow] with nothing to show: it takes no room and no gap. */
-val NoPart: List<@Composable () -> Unit> = emptyList()
+/** A part of a [ShrinkRow] with nothing to show: it takes no room and no gap. */
+val EmptyParts: List<@Composable () -> Unit> = emptyList()

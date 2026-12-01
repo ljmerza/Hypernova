@@ -24,7 +24,7 @@ import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -276,7 +276,7 @@ fun clockWords(at: Long, now: Long, zone: ZoneId): String {
 }
 
 /** How long, in the phone's own words for it. */
-fun cardDuration(ms: Long): String = formatDuration(DesktopStrings, ms)
+fun cardDuration(ms: Long): String = durationWords(DesktopStrings, ms)
 
 /** How long ago, as a phone's Completed card says it. */
 fun agoWords(ms: Long): String {
@@ -305,7 +305,7 @@ sealed interface CardOffer {
     /** A tool whose command can't be read whole here: masked and on one line ([detail]), Deny only. */
     data class NotWhole(override val id: String, val tool: String, val detail: String, val terminal: TerminalAsk? = null) : CardOffer
 
-    /** A question or a plan: nothing to press here, and the chat under the card has it to answer (ApprovalBlock, as on the phone). */
+    /** A question or a plan: nothing to press here, and the chat under the card has it to answer (PermitBlock, as on the phone). */
     data class InChat(override val id: String, val plan: Boolean) : CardOffer
 
     companion object {

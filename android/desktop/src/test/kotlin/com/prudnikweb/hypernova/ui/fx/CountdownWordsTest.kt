@@ -22,7 +22,7 @@ class CountdownWordsTest {
         override fun timePattern(withDay: Boolean): String = "HH:mm"
     }
 
-    private fun f(ms: Long) = formatDuration(res, ms)
+    private fun f(ms: Long) = durationWords(res, ms)
 
     @Test
     fun secondsBand() {

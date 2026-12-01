@@ -25,8 +25,8 @@ import com.prudnikweb.hypernova.ui.activity.ActivityReportBody
 import com.prudnikweb.hypernova.ui.activity.ActivityTitle
 import com.prudnikweb.hypernova.ui.activity.activitySources
 import com.prudnikweb.hypernova.ui.activity.rememberActivityLook
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** The tag of Statistics' page, for the tests. */
 const val STATS_TAG = "statistics"
@@ -40,7 +40,7 @@ internal fun ActivityPane(hub: Station, shell: Shell, modifier: Modifier = Modif
     Column(modifier.fillMaxSize().testTag(STATS_TAG), horizontalAlignment = Alignment.CenterHorizontally) {
         // In line with the report under it, which is at most this wide and centred.
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 1200.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(ActivityTitle(state), Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1)
+            Prose(ActivityTitle(state), Modifier.weight(1f).semantics { heading() }, style = Lettering.banner, maxLines = 1)
             Spacer(Modifier.width(12.dp))
             ActivityPeriodMenu(state, look)
         }

@@ -58,7 +58,7 @@ fun TextInput(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null,
     placeholder: String = "", help: String? = null, error: String? = null, enabled: Boolean = true, secret: Boolean = false,
     code: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, onDone: (() -> Unit)? = null,
-    said: String? = label, glyph: Glyph? = null, clearable: Boolean = false, clearLabel: String? = null,
+    said: String? = label, glyph: Mark? = null, clearable: Boolean = false, clearLabel: String? = null,
 ) {
     val closeWord = stringResource(Str.close)
     val done: (() -> Unit)? = onDone
@@ -82,7 +82,7 @@ fun TextInput(
 /**
  * A box of several lines in the kit's frame: a prompt, a description, JSON. It grows from [minLines] to [maxLines], then
  * scrolls inside. [label], [placeholder], [help], [error], [enabled], [code] and [said] as for [TextInput]. [commands]
- * marks a leading command ([CommandHighlight]). With [onSend] the box sends as a whole: with the Enter key setting on Send,
+ * marks a leading command ([ShortcutHighlight]). With [onSend] the box sends as a whole: with the Enter key setting on Send,
  * Enter (a hardware one, the keyboard's Send, or a soft keyboard's typed new line) calls it while [canSend], and a
  * hardware Shift+Enter puts a new line in. [onDone] answers Done where [keyboard] asks for it.
  */
@@ -102,7 +102,7 @@ fun MultiLineInput(
         keyboard = if (sends) keyboard.copy(imeAction = ImeAction.Send) else keyboard,
         actions = if (done != null) KeyboardActions(onDone = { done() }) else KeyboardActions.Default,
         said = said,
-        transform = if (commands) CommandHighlight else VisualTransformation.None,
+        transform = if (commands) ShortcutHighlight else VisualTransformation.None,
         onSend = onSend, canSend = canSend,
     )
 }
@@ -130,7 +130,7 @@ fun SearchInput(
         actions = if (search != null) KeyboardActions(onSearch = { search() }) else KeyboardActions.Default,
         said = label ?: placeholder,
         transform = VisualTransformation.None,
-        glyph = Glyph.Search,
+        glyph = Mark.Magnifier,
         end = when {
             close != null -> { { CrossKey(crossWord) { close() } } }
             value.isNotEmpty() -> { { CrossKey(crossWord) { onValueChange("") } } }
@@ -202,7 +202,7 @@ private fun KitTextBox(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier, label: String?, placeholder: String,
     help: String?, error: String?, enabled: Boolean, code: Boolean, singleLine: Boolean, minLines: Int, maxLines: Int,
     keyboard: KeyboardOptions, actions: KeyboardActions, said: String?, transform: VisualTransformation,
-    glyph: Glyph? = null, end: (@Composable () -> Unit)? = null,
+    glyph: Mark? = null, end: (@Composable () -> Unit)? = null,
     onSend: (() -> Unit)? = null, canSend: Boolean = true, only: ((TextFieldValue) -> TextFieldValue)? = null,
 ) {
     val look = kitLook()
@@ -232,7 +232,7 @@ private fun KitTextBox(
         enabled = enabled,
         focused = focused && enabled,
         multiLine = !singleLine,
-        lead = if (glyph != null) { { tint -> Icon(glyph, size = 16.dp, color = tint) } } else null,
+        lead = if (glyph != null) { { tint -> Emblem(glyph, size = 16.dp, color = tint) } } else null,
         end = end,
         field = {
             BasicTextField(
@@ -314,6 +314,6 @@ private fun CrossKey(said: String, onClick: () -> Unit) {
             .semantics { contentDescription = said },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Glyph.Cross, size = 14.dp, color = look.dim)
+        Emblem(Mark.Close, size = 14.dp, color = look.dim)
     }
 }

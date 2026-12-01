@@ -1,11 +1,11 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
@@ -85,12 +85,12 @@ internal fun HistoryList(
 ) {
     Column(modifier.testTag(LIST_TAG)) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Seam(
+            Ribbon(
                 Ui.history.text(), Modifier.semantics { heading() },
-                trailContent = { HText(Ui.history_trail.format(model.endedCount), style = Type.label, color = HN.inkDim, maxLines = 1) },
+                trailContent = { Prose(Ui.history_trail.format(model.endedCount), style = Lettering.caption, color = Hue.textDim, maxLines = 1) },
             )
             if (model.endedCount == 0) {
-                HText(Ui.history_empty.text(), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Type.title, color = HN.inkMuted)
+                Prose(Ui.history_empty.text(), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = Lettering.banner, color = Hue.textMuted)
                 return@Column
             }
             SearchBox(view.query, { view.query = it }, Ui.history_search.text(), onArrow)
@@ -98,7 +98,7 @@ internal fun HistoryList(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (p in model.projects) {
                         val on = p == model.narrowed
-                        Pill(p, { view.project = if (on) null else p }, Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 30.dp)
+                        Capsule(p, { view.project = if (on) null else p }, Modifier.semantics { selected = on }, kind = if (on) CapsuleKind.Main else CapsuleKind.Faint, height = 30.dp)
                     }
                 }
             }
@@ -108,10 +108,10 @@ internal fun HistoryList(
                 full.hits?.partial == true -> Ui.history_partial.text()
                 else -> null
             }
-            if (note != null) HText(note, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = HN.inkDim)
+            if (note != null) Prose(note, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Lettering.fine, color = Hue.textDim)
             if (model.lines.isEmpty() && !full.searching) {
                 val none = if (view.query.isBlank()) Ui.history_none_in.format(model.narrowed.orEmpty()) else Ui.history_no_match.format(view.query.trim())
-                HText(none, Modifier.padding(horizontal = 4.dp, vertical = 4.dp), style = Type.small, color = HN.inkDim)
+                Prose(none, Modifier.padding(horizontal = 4.dp, vertical = 4.dp), style = Lettering.fine, color = Hue.textDim)
             }
         }
         if (model.endedCount == 0) return@Column
@@ -126,7 +126,7 @@ internal fun HistoryList(
                 items(model.lines, key = { it.key }) { line ->
                     val width = Modifier.widthIn(max = 720.dp).fillMaxWidth()
                     when (line) {
-                        is HistoryLine.Day -> HText(line.label.uppercase(), width.padding(start = 8.dp, end = 8.dp, top = 8.dp).semantics { heading() }, style = Type.label, color = HN.inkDim, maxLines = 1)
+                        is HistoryLine.Day -> Prose(line.label.uppercase(), width.padding(start = 8.dp, end = 8.dp, top = 8.dp).semantics { heading() }, style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                         is HistoryLine.Row -> {
                             val id = line.entry.chat.ref
                             HistoryRow(hub, line, now, id == chosen, id == cursor, { onChoose(id) }, width.graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f })
@@ -137,7 +137,7 @@ internal fun HistoryList(
             VerticalScrollbar(
                 rememberScrollbarAdapter(view.list),
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
-                style = LocalScrollbarStyle.current.copy(unhoverColor = HN.ink.copy(alpha = 0.12f), hoverColor = HN.ink.copy(alpha = 0.3f)),
+                style = LocalScrollbarStyle.current.copy(unhoverColor = Hue.text.copy(alpha = 0.12f), hoverColor = Hue.text.copy(alpha = 0.3f)),
             )
         }
     }
@@ -152,24 +152,24 @@ private fun HistoryRow(hub: Station, line: HistoryLine.Row, now: Long, chosen: B
     val trail = @Composable {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (s.codex && EngineLead.twoEngines(hub.claude, hub.codex)) {
-                HText(Ui.cx_agent_codex.text().uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                Prose(Ui.cx_agent_codex.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
-            HText(age, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+            Prose(age, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
         }
     }
     RowCard(chosen, marked, onChoose, modifier) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Seam(s.workspace, trailContent = trail)
+            Ribbon(s.workspace, trailContent = trail)
             Spacer(Modifier.height(6.dp))
-            HText(s.name, style = Type.heading, maxLines = 2)
+            Prose(s.name, style = Lettering.headline, maxLines = 2)
             val hit = line.hit
             if (hit != null) {
                 Spacer(Modifier.height(4.dp))
                 Snippet(hit)
             } else if (s.busyWith.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                HText(s.busyWith, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+                Prose(s.busyWith, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1)
             }
         }
     }
@@ -178,14 +178,14 @@ private fun HistoryRow(hub: Station, line: HistoryLine.Row, now: Long, chosen: B
 /** The words found inside it, in the accent. */
 @Composable
 private fun Snippet(hit: TextHit) {
-    val accent = HN.accent
+    val accent = Hue.highlight
     val text = remember(hit, accent) {
         buildAnnotatedString {
             append(hit.snippet)
             for (m in hit.marks) addStyle(SpanStyle(color = accent), m.first, m.last + 1)
         }
     }
-    BasicText(text, style = Type.monoSmall.copy(color = HN.inkMuted), maxLines = 3)
+    BasicText(text, style = Lettering.codeSmall.copy(color = Hue.textMuted), maxLines = 3)
 }
 
 /** A one-line box to search by: the arrows walk the list from here, so typing and choosing need no click between. Escape empties it first. */
@@ -196,8 +196,8 @@ internal fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: S
     BasicTextField(
         value, onChange,
         singleLine = true,
-        textStyle = Type.body.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
+        textStyle = Lettering.main.copy(color = Hue.text),
+        cursorBrush = SolidColor(Hue.highlight),
         modifier = modifier.fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = placeholder }
@@ -213,13 +213,13 @@ internal fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: S
         decorationBox = { inner ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .background(HN.bg800.copy(alpha = 0.6f), shape)
-                    .border(1.dp, if (focused) HN.accentDim else HN.ink.copy(alpha = 0.10f), shape)
+                    .background(Hue.ground800.copy(alpha = 0.6f), shape)
+                    .border(1.dp, if (focused) Hue.highlightDim else Hue.text.copy(alpha = 0.10f), shape)
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f).padding(vertical = 9.dp)) {
-                    if (value.isEmpty()) HText(placeholder, style = Type.body, color = HN.inkDim, maxLines = 1)
+                    if (value.isEmpty()) Prose(placeholder, style = Lettering.main, color = Hue.textDim, maxLines = 1)
                     inner()
                 }
                 if (value.isNotEmpty()) {
@@ -228,7 +228,7 @@ internal fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: S
                         Modifier.size(28.dp).clickable(role = Role.Button, onClickLabel = close) { onChange("") }.semantics { contentDescription = close },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val ink = HN.inkMuted
+                        val ink = Hue.textMuted
                         Canvas(Modifier.size(10.dp)) {
                             val w = 1.2.dp.toPx()
                             drawLine(ink, Offset.Zero, Offset(size.width, size.height), w)

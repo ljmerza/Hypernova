@@ -78,24 +78,24 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Folders
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatOrder
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.data.Workspace
 import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.data.BackendInfo
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.ui.later.StartLaterSheet
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.desktop.paneModeLine
@@ -270,10 +270,10 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (onBack != null) Pill(Ui.back.text(), onBack, kind = PillKind.Ghost, height = 32.dp)
-                GlassCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
+                if (onBack != null) Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
+                FrostedCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Seam(Ui.new_session.text(), Modifier.semantics { heading() })
+                        Ribbon(Ui.new_session.text(), Modifier.semantics { heading() })
                         AskArea(
                             value = box,
                             onChange = { box = it },
@@ -307,10 +307,10 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             }
                         }
                         for (reason in ready.reasons(subscriptionSays = subscriptionStops)) {
-                            HText(ready.words(DesktopStrings, reason, hub.computer.name), style = Type.small, color = HN.inkMuted)
+                            Prose(ready.words(DesktopStrings, reason, hub.computer.name), style = Lettering.fine, color = Hue.textMuted)
                         }
                         if (!ready.any) {
-                            HText(Ui.ns_no_agent_ready.format(hub.computer.name), style = Type.small, color = HN.amber)
+                            Prose(Ui.ns_no_agent_ready.format(hub.computer.name), style = Lettering.fine, color = Hue.caution)
                         }
                         Titled(Ui.project.text()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,15 +319,15 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                     newName.isNotBlank() -> newName
                                     else -> Ui.ns_no_project.text()
                                 }
-                                HText(shown, Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 2)
+                                Prose(shown, Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.text, maxLines = 2)
                                 Spacer(Modifier.width(8.dp))
-                                Pill(Ui.ns_change.text(), { pageOpen = true }, kind = PillKind.Ghost, height = 30.dp)
+                                Capsule(Ui.ns_change.text(), { pageOpen = true }, kind = CapsuleKind.Faint, height = 30.dp)
                             }
                             if (project == NEW && newName.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
-                                HText(
+                                Prose(
                                     Ui.new_project_creates.format(rootShort(hub.workspacesRoot) + "/" + newName.trim()),
-                                    style = Type.monoSmall, color = HN.inkDim, maxLines = 2,
+                                    style = Lettering.codeSmall, color = Hue.textDim, maxLines = 2,
                                 )
                             }
                         }
@@ -337,16 +337,16 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 for (m in modes) WordPill(paneModeTitle(m), chosen = m == mode, enabled = true) { pickMode(m) }
                             }
                             Spacer(Modifier.height(6.dp))
-                            HText(
-                                paneModeLine(mode), style = Type.small,
+                            Prose(
+                                paneModeLine(mode), style = Lettering.fine,
                                 color = when (mode) {
-                                    BYPASS -> HN.danger
-                                    AUTO -> HN.amber
-                                    else -> HN.inkMuted
+                                    BYPASS -> Hue.alarm
+                                    AUTO -> Hue.caution
+                                    else -> Hue.textMuted
                                 },
                             )
                         }
-                        HText(Ui.desk_new_defaults.text(), style = Type.small, color = HN.inkDim)
+                        Prose(Ui.desk_new_defaults.text(), style = Lettering.fine, color = Hue.textDim)
                         if (subscriptionStops) {
                             val inUse = provider()
                             val why = whyWords(account, hub.computer.name, opened)
@@ -357,20 +357,20 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 !onSubscription -> Ui.new_session_runs_on.format(why, inUse?.name ?: healthy.name)
                                 else -> Ui.new_session_why.format(why)
                             }
-                            HText(words, style = Type.small, color = if (onSubscription) HN.amber else HN.inkMuted)
+                            Prose(words, style = Lettering.fine, color = if (onSubscription) Hue.caution else Hue.textMuted)
                         }
-                        if (away()) HText(Ui.start_mac_away.text(), style = Type.small, color = HN.inkMuted)
+                        if (away()) Prose(Ui.start_mac_away.text(), style = Lettering.fine, color = Hue.textMuted)
                         error?.takeIf { it.isNotEmpty() }?.let {
-                            HText(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Type.small, color = HN.danger)
+                            Prose(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Lettering.fine, color = Hue.alarm)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                            Pill(Ui.cancel.text(), { shell.newSession = false }, kind = PillKind.Ghost)
-                            Pill(
+                            Capsule(Ui.cancel.text(), { shell.newSession = false }, kind = CapsuleKind.Faint)
+                            Capsule(
                                 (if (busy) Ui.starting else Ui.start).text(),
                                 { start() },
                                 modifier = if (can) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
                                 else Modifier,
-                                kind = PillKind.Primary,
+                                kind = CapsuleKind.Main,
                                 enabled = can || busy,
                             )
                         }
@@ -429,7 +429,7 @@ private fun Flow(content: @Composable () -> Unit) {
 @Composable
 private fun Titled(label: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        HText(label.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+        Prose(label.uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
         Spacer(Modifier.height(6.dp))
         content()
     }
@@ -437,9 +437,9 @@ private fun Titled(label: String, content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun WordPill(word: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Pill(
+    Capsule(
         word, onClick, Modifier.semantics { selected = chosen },
-        kind = if (chosen) PillKind.Primary else PillKind.Ghost, height = 32.dp, enabled = enabled,
+        kind = if (chosen) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp, enabled = enabled,
     )
 }
 
@@ -460,17 +460,17 @@ private fun AskArea(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, p
                 true
             }
             .semantics { contentDescription = description },
-        textStyle = Type.body.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
+        textStyle = Lettering.main.copy(color = Hue.text),
+        cursorBrush = SolidColor(Hue.highlight),
         minLines = 3,
         maxLines = 8,
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(shape).background(HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, if (focused) HN.accentDim else HN.ink.copy(alpha = 0.1f), shape)
+                Modifier.fillMaxWidth().clip(shape).background(Hue.ground800.copy(alpha = 0.6f))
+                    .border(1.dp, if (focused) Hue.highlightDim else Hue.text.copy(alpha = 0.1f), shape)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                if (value.text.isEmpty()) HText(placeholder, style = Type.body, color = HN.inkDim, maxLines = 2)
+                if (value.text.isEmpty()) Prose(placeholder, style = Lettering.main, color = Hue.textDim, maxLines = 2)
                 inner()
             }
         },
@@ -482,20 +482,20 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
     val keep = remember { FocusRequester() }
     val bypass = a.mode == BYPASS
     Modal(onKeep) {
-        HText(
+        Prose(
             (if (bypass) Ui.think_kicker_bypass else Ui.think_kicker_auto).text().uppercase(),
-            style = Type.label, color = if (bypass) HN.danger else HN.amber,
+            style = Lettering.caption, color = if (bypass) Hue.alarm else Hue.caution,
         )
         Spacer(Modifier.height(8.dp))
-        HText(a.incident.heading, Modifier.semantics { heading() }, style = Type.title)
+        Prose(a.incident.heading, Modifier.semantics { heading() }, style = Lettering.banner)
         Spacer(Modifier.height(8.dp))
-        HText(a.incident.happened, style = Type.small, color = HN.inkMuted)
+        Prose(a.incident.happened, style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(8.dp))
-        HText(Ui.think_ai_mistakes.text(), style = Type.small, color = HN.ink)
+        Prose(Ui.think_ai_mistakes.text(), style = Lettering.fine, color = Hue.text)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Pill((if (bypass) Ui.think_use_bypass else Ui.think_use_auto).text(), onUse, kind = PillKind.Ghost)
-            Pill(Ui.think_keep.text(), onKeep, Modifier.focusRequester(keep), kind = PillKind.Primary)
+            Capsule((if (bypass) Ui.think_use_bypass else Ui.think_use_auto).text(), onUse, kind = CapsuleKind.Faint)
+            Capsule(Ui.think_keep.text(), onKeep, Modifier.focusRequester(keep), kind = CapsuleKind.Main)
         }
     }
     LaunchedEffect(a) { runCatching { keep.requestFocus() } }
@@ -511,7 +511,7 @@ private fun FolderPage(hub: Station, project: String, newName: String, onPick: (
         val at = browserAt
         when {
             at != null -> FolderBrowser(hub, at, project, onPick, onBack = { browserAt = null })
-            naming -> NewProjectForm(hub.workspacesRoot, newName, onName, onBack = { naming = false })
+            naming -> NewWorkspaceForm(hub.workspacesRoot, newName, onName, onBack = { naming = false })
             else -> ProjectList(
                 hub, project, onPick, onName,
                 onNaming = { naming = true },
@@ -525,9 +525,9 @@ private fun FolderPage(hub: Station, project: String, newName: String, onPick: (
 @Composable
 private fun PageTop(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Pill(Ui.back.text(), onBack, kind = PillKind.Ghost, height = 32.dp)
+        Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
         Spacer(Modifier.width(10.dp))
-        HText(title, Modifier.semantics { heading() }, style = Type.title, maxLines = 1)
+        Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, maxLines = 1)
     }
     Spacer(Modifier.height(10.dp))
 }
@@ -604,10 +604,10 @@ private fun ColumnScope.ProjectList(
                         WorkspacePick.Sort.Checkouts -> Ui.ns_worktrees.format(g.caption ?: "")
                         else -> g.caption ?: ""
                     }
-                    HText(
+                    Prose(
                         label.uppercase(),
                         Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
-                        style = Type.label, color = HN.inkMuted, maxLines = 1,
+                        style = Lettering.caption, color = Hue.textMuted, maxLines = 1,
                     )
                 }
                 for (p in g.workspaces) {
@@ -619,10 +619,10 @@ private fun ColumnScope.ProjectList(
         } else {
             if (hits.isEmpty()) {
                 item(key = "nomatch") {
-                    HText(
+                    Prose(
                         Ui.ns_no_match.format(query.trim()),
                         Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
-                        style = Type.small, color = HN.inkDim,
+                        style = Lettering.fine, color = Hue.textDim,
                     )
                 }
             }
@@ -649,12 +649,12 @@ private fun ListEntry(name: String, sub: String?, chosen: Boolean, onClick: () -
             .clip(shape)
             .background(
                 when {
-                    chosen -> HN.accent.copy(alpha = 0.1f)
-                    hovered -> HN.ink.copy(alpha = 0.05f)
+                    chosen -> Hue.highlight.copy(alpha = 0.1f)
+                    hovered -> Hue.text.copy(alpha = 0.05f)
                     else -> Color.Transparent
                 },
             )
-            .then(if (focused) Modifier.border(1.dp, HN.ink, shape) else Modifier)
+            .then(if (focused) Modifier.border(1.dp, Hue.text, shape) else Modifier)
             .pointerHoverIcon(PointerIcon.Hand)
             .semantics { selected = chosen }
             .onFocusChanged { focused = it.isFocused }
@@ -668,8 +668,8 @@ private fun ListEntry(name: String, sub: String?, chosen: Boolean, onClick: () -
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        HText(name, style = Type.body, color = if (chosen) HN.accent else HN.ink, maxLines = 1)
-        if (sub != null) HText(sub, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+        Prose(name, style = Lettering.main, color = if (chosen) Hue.highlight else Hue.text, maxLines = 1)
+        if (sub != null) Prose(sub, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
     }
 }
 
@@ -692,15 +692,15 @@ private fun ShortBox(
             }
             .semantics { contentDescription = label },
         singleLine = true,
-        textStyle = Type.mono.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
+        textStyle = Lettering.code.copy(color = Hue.text),
+        cursorBrush = SolidColor(Hue.highlight),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(shape).background(HN.bg900.copy(alpha = 0.9f))
-                    .border(1.dp, if (error) HN.danger else if (focused) HN.accentDim else HN.line, shape)
+                Modifier.fillMaxWidth().clip(shape).background(Hue.ground900.copy(alpha = 0.9f))
+                    .border(1.dp, if (error) Hue.alarm else if (focused) Hue.highlightDim else Hue.rule, shape)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
             ) {
-                if (value.isEmpty()) HText(label, style = Type.mono, color = HN.inkDim, maxLines = 1)
+                if (value.isEmpty()) Prose(label, style = Lettering.code, color = Hue.textDim, maxLines = 1)
                 inner()
             }
         },
@@ -708,13 +708,13 @@ private fun ShortBox(
 }
 
 @Composable
-private fun NewProjectForm(root: String?, earlierName: String, onName: (String) -> Unit, onBack: () -> Unit) {
+private fun NewWorkspaceForm(root: String?, earlierName: String, onName: (String) -> Unit, onBack: () -> Unit) {
     var name by remember { mutableStateOf(earlierName) }
     val focus = remember { FocusRequester() }
     val valid = WorkspacePick.nameAllowed(name)
     val inError = name.isNotEmpty() && !valid
     PageTop(Ui.new_project.text(), onBack)
-    HText(Ui.ns_name_it.text(), style = Type.small, color = HN.inkMuted)
+    Prose(Ui.ns_name_it.text(), style = Lettering.fine, color = Hue.textMuted)
     Spacer(Modifier.height(8.dp))
     ShortBox(
         name, { name = it.replace(' ', '-') }, Ui.new_project_hint.text(), inError,
@@ -723,13 +723,13 @@ private fun NewProjectForm(root: String?, earlierName: String, onName: (String) 
     )
     Spacer(Modifier.height(8.dp))
     if (inError) {
-        HText(Ui.new_project_invalid.text(), style = Type.monoSmall, color = HN.danger)
+        Prose(Ui.new_project_invalid.text(), style = Lettering.codeSmall, color = Hue.alarm)
     } else {
         val shown = name.trim().ifEmpty { Ui.new_project_hint.text() }
-        HText(Ui.new_project_creates.format(rootShort(root) + "/" + shown), style = Type.monoSmall, color = HN.inkDim)
+        Prose(Ui.new_project_creates.format(rootShort(root) + "/" + shown), style = Lettering.codeSmall, color = Hue.textDim)
     }
     Spacer(Modifier.height(14.dp))
-    Pill(Ui.ns_use_name.text(), { if (WorkspacePick.nameAllowed(name)) onName(name.trim()) }, kind = PillKind.Primary, enabled = valid)
+    Capsule(Ui.ns_use_name.text(), { if (WorkspacePick.nameAllowed(name)) onName(name.trim()) }, kind = CapsuleKind.Main, enabled = valid)
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
@@ -791,7 +791,7 @@ private fun ColumnScope.FolderBrowser(hub: Station, openedAt: String, project: S
     ShortBox(pathWords, ::typeInto, Ui.ns_folder_path.text(), error = false, onEnter = { use?.let(onPick) })
     failure?.let {
         Spacer(Modifier.height(6.dp))
-        HText(it, style = Type.small, color = HN.danger)
+        Prose(it, style = Lettering.fine, color = Hue.alarm)
     }
     Spacer(Modifier.height(6.dp))
     WordPill(Ui.ns_folder_hidden.text(), chosen = ask.withHidden, enabled = true, onClick = ::flipHidden)
@@ -816,18 +816,18 @@ private fun ColumnScope.FolderBrowser(hub: Station, openedAt: String, project: S
         }
     }
     Spacer(Modifier.height(6.dp))
-    HText(use?.let { FolderPick.tilde(it, userDir) } ?: " ", style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+    Prose(use?.let { FolderPick.tilde(it, userDir) } ?: " ", style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
     Spacer(Modifier.height(6.dp))
-    Pill(
+    Capsule(
         use?.let { Ui.ns_use_folder.format(FolderPick.name(it)) } ?: Ui.ns_use_this_folder.text(),
         { use?.let(onPick) },
-        kind = PillKind.Primary,
+        kind = CapsuleKind.Main,
         enabled = use != null,
     )
 }
 
 @Composable
 private fun DimNote(words: String) {
-    HText(words, Modifier.padding(10.dp), style = Type.small, color = HN.inkDim)
+    Prose(words, Modifier.padding(10.dp), style = Lettering.fine, color = Hue.textDim)
 }
 

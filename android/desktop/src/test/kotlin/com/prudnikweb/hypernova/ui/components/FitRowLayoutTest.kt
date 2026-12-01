@@ -38,10 +38,10 @@ class FitRowLayoutTest {
     // Part A: 50 or 30 wide; part B: 40; part C: 60 or 20; gap 10. An empty part between B and C.
     // At their widest: 50 + 10 + 40 + 10 + 60 = 170.
     private val parts: List<List<@Composable () -> Unit>> = listOf(
-        fitPart({ Px("a0", 50, 20) }, { Px("a1", 30, 20) }),
-        fitPart({ Px("b0", 40, 10) }),
-        NoPart,
-        fitPart({ Px("c0", 60, 30) }, { Px("c1", 20, 30) }),
+        shrinkVariants({ Px("a0", 50, 20) }, { Px("a1", 30, 20) }),
+        shrinkVariants({ Px("b0", 40, 10) }),
+        EmptyParts,
+        shrinkVariants({ Px("c0", 60, 30) }, { Px("c1", 20, 30) }),
     )
     private val giveWay = intArrayOf(3, 0, 3, 1)
 
@@ -55,7 +55,7 @@ class FitRowLayoutTest {
                 Box(Modifier.width(with(d) { room.toDp() })) {
                     val m = (if (unbounded) Modifier.wrapContentWidth(Alignment.Start, unbounded = true) else Modifier)
                         .testTag("row")
-                    FitRow(parts, giveWay, m, gap = with(d) { 10.toDp() }, end = end)
+                    ShrinkRow(parts, giveWay, m, gap = with(d) { 10.toDp() }, end = end)
                 }
             }
         }

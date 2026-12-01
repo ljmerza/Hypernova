@@ -60,19 +60,19 @@ import com.prudnikweb.hypernova.desktop.DesktopTokens
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.desktop.EnterKeyPref
 import com.prudnikweb.hypernova.desktop.FileWhy
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.HomeMark
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.KeyPlace
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.TokenPlace
 import com.prudnikweb.hypernova.ui.settings.TopBarSection
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.desktop.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -108,7 +108,7 @@ fun SettingsScreen(shell: Shell) {
             SettingsGap(16.dp)
             EnterKeySection()
             SettingsGap(16.dp)
-            Seam(Ui.st_top_bar.text())
+            Ribbon(Ui.st_top_bar.text())
             SettingsGap(8.dp)
             TopBarSection()
             if (hub != null) {
@@ -129,22 +129,22 @@ fun SettingsScreen(shell: Shell) {
 private fun SettingsGap(height: Dp) = Spacer(Modifier.height(height))
 
 @Composable
-private fun Small(text: String, color: Color = HN.ink) = HText(text, style = Type.small, color = color)
+private fun Small(text: String, color: Color = Hue.text) = Prose(text, style = Lettering.fine, color = color)
 
 @Composable
 private fun SmallPill(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    kind: PillKind = PillKind.Outline,
+    kind: CapsuleKind = CapsuleKind.Neutral,
     enabled: Boolean = true,
-) = Pill(text, onClick = onClick, modifier = modifier, kind = kind, height = 36.dp, enabled = enabled)
+) = Capsule(text, onClick = onClick, modifier = modifier, kind = kind, height = 36.dp, enabled = enabled)
 
 @Composable
 private fun SettingsSection(title: String, live: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Seam(title)
+    Ribbon(title)
     SettingsGap(10.dp)
-    GlassCard(Modifier.fillMaxWidth()) {
+    FrostedCard(Modifier.fillMaxWidth()) {
         val inner = Modifier.fillMaxWidth().padding(16.dp)
         Column(if (live) inner.semantics { liveRegion = LiveRegionMode.Polite } else inner, content = content)
     }
@@ -155,8 +155,8 @@ private fun SettingsHeader(shell: Shell) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HomeMark(onClick = { shell.goHome() }, target = 32.dp)
         Spacer(Modifier.width(12.dp))
-        HText(Ui.desk_settings.text(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
-        Pill(Ui.back.text(), onClick = { shell.settings = false }, kind = PillKind.Ghost, height = 32.dp)
+        Prose(Ui.desk_settings.text(), Modifier.weight(1f).semantics { heading() }, style = Lettering.banner)
+        Capsule(Ui.back.text(), onClick = { shell.settings = false }, kind = CapsuleKind.Faint, height = 32.dp)
     }
 }
 
@@ -167,7 +167,7 @@ private fun AlertsSection() {
     SettingsSection(Ui.desk_alerts_title.text()) {
         Small(if (Kernel.alerts.mayAlert()) Ui.desk_alerts_tray.text() else Ui.desk_alerts_no_tray.text())
         SettingsGap(8.dp)
-        Small(Ui.desk_alerts_only_open.text(), HN.inkMuted)
+        Small(Ui.desk_alerts_only_open.text(), Hue.textMuted)
     }
 }
 
@@ -203,16 +203,16 @@ private fun KeySection(platform: DesktopPlatform) {
         var any = false
         if (!(key == KeyPlace.Nowhere && waiting.isNotEmpty())) {
             val inFile = key as? KeyPlace.InFile
-            Small(keyWords(key).text(), if (inFile != null && inFile.why != FileWhy.TurnedOff) HN.amber else HN.ink)
+            Small(keyWords(key).text(), if (inFile != null && inFile.why != FileWhy.TurnedOff) Hue.caution else Hue.text)
             if (inFile != null) {
                 SettingsGap(8.dp)
-                Small(Ui.desk_key_file_note.text(), HN.inkMuted)
+                Small(Ui.desk_key_file_note.text(), Hue.textMuted)
             }
             any = true
         }
         for (w in waiting) {
             if (any) SettingsGap(8.dp)
-            Small(waitWords(w), HN.amber)
+            Small(waitWords(w), Hue.caution)
             any = true
         }
         when (token) {
@@ -224,9 +224,9 @@ private fun KeySection(platform: DesktopPlatform) {
             }
             is TokenPlace.InFile -> {
                 if (any) SettingsGap(8.dp)
-                Small(tokenWords(token.why).text(), if (token.why == FileWhy.TurnedOff) HN.ink else HN.amber)
+                Small(tokenWords(token.why).text(), if (token.why == FileWhy.TurnedOff) Hue.text else Hue.caution)
                 SettingsGap(8.dp)
-                Small(Ui.desk_token_file_note.text(), HN.inkMuted)
+                Small(Ui.desk_token_file_note.text(), Hue.textMuted)
                 any = true
             }
         }
@@ -266,7 +266,7 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                HText(Ui.debuglog_switch.text(), style = Type.body)
+                Prose(Ui.debuglog_switch.text(), style = Lettering.main)
                 SettingsGap(2.dp)
                 val detail = if (on) {
                     val time = SimpleDateFormat(DesktopStrings.timePattern(withDay = true), DesktopStrings.locale).format(Date(logger.until))
@@ -274,17 +274,17 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
                 } else {
                     Ui.debuglog_off.text()
                 }
-                Small(detail, HN.inkDim)
+                Small(detail, Hue.textDim)
             }
             Spacer(Modifier.width(12.dp))
             SwitchDrawing(on)
         }
         SettingsGap(8.dp)
-        Small(Ui.debuglog_holds.text(), HN.inkMuted)
+        Small(Ui.debuglog_holds.text(), Hue.textMuted)
         SettingsGap(8.dp)
-        Small(Ui.debuglog_crash_note.text(), HN.inkMuted)
+        Small(Ui.debuglog_crash_note.text(), Hue.textMuted)
         SettingsGap(12.dp)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HN.line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hue.rule))
         SettingsGap(12.dp)
         val size = when {
             empty -> Ui.debuglog_none.text()
@@ -301,7 +301,7 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
                 SmallPill(
                     Ui.debuglog_send.text(),
                     onClick = { flow.send() },
-                    kind = PillKind.Primary,
+                    kind = CapsuleKind.Main,
                     enabled = !empty && state !is DebugSendState.Sending,
                 )
             }
@@ -318,16 +318,16 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
                 shell.desk.copy(logger.folder.path)
                 shell.say(Ui.desk_folder_copied.text())
             })
-            SmallPill(Ui.debuglog_clear.text(), kind = PillKind.Ghost, enabled = !empty, onClick = { asking = true })
+            SmallPill(Ui.debuglog_clear.text(), kind = CapsuleKind.Faint, enabled = !empty, onClick = { asking = true })
         }
         if (asking) {
             SettingsGap(12.dp)
             Small(Ui.debuglog_clear_q.text())
             SettingsGap(4.dp)
-            Small(Ui.debuglog_clear_body.text(), HN.inkMuted)
+            Small(Ui.debuglog_clear_body.text(), Hue.textMuted)
             SettingsGap(8.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallPill(Ui.debuglog_clear.text(), kind = PillKind.Danger, onClick = {
+                SmallPill(Ui.debuglog_clear.text(), kind = CapsuleKind.Risky, onClick = {
                     asking = false
                     scope.launch {
                         withContext(Dispatchers.IO) { logger.clear() }
@@ -335,7 +335,7 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
                         shell.say(Ui.debuglog_cleared.text())
                     }
                 })
-                SmallPill(Ui.cancel.text(), kind = PillKind.Ghost, onClick = { asking = false })
+                SmallPill(Ui.cancel.text(), kind = CapsuleKind.Faint, onClick = { asking = false })
             }
         }
         if (state !is DebugSendState.Idle) {
@@ -360,22 +360,22 @@ private fun SendStateView(shell: Shell, flow: DebugSendFlow, state: DebugSendSta
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (s in state.servers) SmallPill(s.name, onClick = { flow.sendTo(s.id) })
-                SmallPill(Ui.cancel.text(), kind = PillKind.Ghost, onClick = { flow.dismiss() })
+                SmallPill(Ui.cancel.text(), kind = CapsuleKind.Faint, onClick = { flow.dismiss() })
             }
         }
-        is DebugSendState.Sending -> Small(Ui.debuglog_sending.format(state.server), HN.inkMuted)
+        is DebugSendState.Sending -> Small(Ui.debuglog_sending.format(state.server), Hue.textMuted)
         is DebugSendState.Sent -> {
-            Small(Ui.debuglog_sent.format(state.server), HN.accent)
+            Small(Ui.debuglog_sent.format(state.server), Hue.highlight)
             SettingsGap(4.dp)
-            SelectionContainer { HText(state.saved.path, style = Type.monoSmall) }
+            SelectionContainer { Prose(state.saved.path, style = Lettering.codeSmall) }
             SettingsGap(8.dp)
             SmallPill(Ui.debuglog_copy_path.text(), onClick = {
                 shell.desk.copy(state.saved.path)
                 shell.say(Ui.debuglog_copied.text())
             })
         }
-        is DebugSendState.TooOld -> Small(Ui.debuglog_too_old.format(state.server), HN.amber)
-        is DebugSendState.Failed -> Small(state.why.ifBlank { Ui.debuglog_send_failed.text() }, HN.danger)
+        is DebugSendState.TooOld -> Small(Ui.debuglog_too_old.format(state.server), Hue.caution)
+        is DebugSendState.Failed -> Small(state.why.ifBlank { Ui.debuglog_send_failed.text() }, Hue.alarm)
     }
 }
 
@@ -384,13 +384,13 @@ private fun SwitchDrawing(on: Boolean) {
     Canvas(Modifier.size(36.dp, 20.dp)) {
         val half = size.height / 2f
         drawRoundRect(
-            color = if (on) HN.accent.copy(alpha = 0.55f) else HN.ink.copy(alpha = 0.16f),
+            color = if (on) Hue.highlight.copy(alpha = 0.55f) else Hue.text.copy(alpha = 0.16f),
             cornerRadius = CornerRadius(half, half),
         )
         val atEnd = on == (layoutDirection == LayoutDirection.Ltr)
         val x = if (atEnd) size.width - half else half
         drawCircle(
-            color = if (on) HN.accent else HN.inkMuted,
+            color = if (on) Hue.highlight else Hue.textMuted,
             radius = half * 0.72f,
             center = Offset(x, half),
         )
@@ -412,7 +412,7 @@ private fun EnterKeySection() {
                     words.text(),
                     onClick = { EnterKeyPref.set(key) },
                     modifier = Modifier.semantics { selected = isCurrent },
-                    kind = if (isCurrent) PillKind.Primary else PillKind.Ghost,
+                    kind = if (isCurrent) CapsuleKind.Main else CapsuleKind.Faint,
                 )
             }
         }
@@ -427,8 +427,8 @@ private fun RulesSection(shell: Shell, hub: Station) {
         Small(Ui.desk_rules_row.format(hub.computer.name))
         SettingsGap(10.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallPill(Ui.desk_rules_for_claude.text(), kind = PillKind.Outline, onClick = { shell.rulesAgent = AgentSettingsReply.CLAUDE })
-            SmallPill(Ui.desk_rules_for_codex.text(), kind = PillKind.Ghost, onClick = { shell.rulesAgent = AgentSettingsReply.CODEX })
+            SmallPill(Ui.desk_rules_for_claude.text(), kind = CapsuleKind.Neutral, onClick = { shell.rulesAgent = AgentSettingsReply.CLAUDE })
+            SmallPill(Ui.desk_rules_for_codex.text(), kind = CapsuleKind.Faint, onClick = { shell.rulesAgent = AgentSettingsReply.CODEX })
         }
     }
 }

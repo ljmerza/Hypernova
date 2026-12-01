@@ -29,7 +29,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.takesCode
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.Scaled
 import org.json.JSONObject
 import org.junit.After
@@ -87,13 +87,13 @@ class RendersTest {
     }
 
     @Test fun thePairScreen() = runDesktopComposeUiTest(960, 720) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         ok(render("01-pair"))
     }
 
     @Test fun thePairScreenWithALink() = runDesktopComposeUiTest(960, 720) {
         val d = daemon()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d) }
         ok(render("02-pair-link"))
     }
@@ -101,7 +101,7 @@ class RendersTest {
     @Test fun aPairingThatFailed() = runDesktopComposeUiTest(960, 720) {
         val d = daemon()
         d.on("POST", "/api/link-phone") { refusal(403, "pairing_code_spent", "This pairing code has expired or was already used.") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         ok(render("03-pair-failed"))
@@ -110,7 +110,7 @@ class RendersTest {
     @Test fun theListWithAnApproval() = runDesktopComposeUiTest(960, 1240) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("04-list-approval"))
@@ -119,7 +119,7 @@ class RendersTest {
     @Test fun theListAtTheSmallestWindow() = runDesktopComposeUiTest(520, 420) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("05-list-smallest"))
@@ -128,7 +128,7 @@ class RendersTest {
     @Test fun theListWide() = runDesktopComposeUiTest(1600, 900) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("06-list-wide"))
@@ -154,7 +154,7 @@ class RendersTest {
         setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 0.85f),
-            ) { App(shell, reduced = true) }
+            ) { RootScreen(shell, reduced = true) }
         }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 9 }
@@ -165,19 +165,19 @@ class RendersTest {
     }
 
     @Test fun thePairScreenOnAWhole4kScreenAt2x() = runDesktopComposeUiTest(3840, 2160) {
-        setContent { Scaled(2f) { App(shell, reduced = true) } }
+        setContent { Scaled(2f) { RootScreen(shell, reduced = true) } }
         ok(render("11-pair-4k-2x"))
     }
 
     @Test fun thePairScreenOnAWhole1080pScreen() = runDesktopComposeUiTest(1920, 1080) {
-        setContent { Scaled(1f) { App(shell, reduced = true) } }
+        setContent { Scaled(1f) { RootScreen(shell, reduced = true) } }
         ok(render("12-pair-1080p-1x"))
     }
 
     @Test fun theListOnAWhole4kScreenAt2x() = runDesktopComposeUiTest(3840, 2160) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { Scaled(2f) { App(shell, reduced = true) } }
+        setContent { Scaled(2f) { RootScreen(shell, reduced = true) } }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("13-list-4k-2x"))
@@ -186,7 +186,7 @@ class RendersTest {
     @Test fun theListOnAWhole1080pScreen() = runDesktopComposeUiTest(1920, 1080) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { Scaled(1f) { App(shell, reduced = true) } }
+        setContent { Scaled(1f) { RootScreen(shell, reduced = true) } }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         ok(render("14-list-1080p-1x"))
@@ -196,7 +196,7 @@ class RendersTest {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions().take(1), approvals = approvals().take(1))
         d.on("POST", "/api/permits/a1") { refusal(500, "boom", "The hook is gone: this session stopped waiting.") }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Add idempotency keys to the payments webhook")
@@ -208,7 +208,7 @@ class RendersTest {
     @Test fun offlineAndWhy() = runDesktopComposeUiTest(960, 900) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         d.down = true
@@ -220,7 +220,7 @@ class RendersTest {
     @Test fun theFocusShows() = runDesktopComposeUiTest(960, 420) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions().take(1), approvals = approvals().take(1))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Add idempotency keys to the payments webhook")
@@ -237,7 +237,7 @@ class RendersTest {
     private fun androidx.compose.ui.test.ComposeUiTest.panesWith(name: String?, shot: String, scale: Float = 1f) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions(), approvals = approvals())
-        setContent { Scaled(scale) { App(shell, reduced = true) } }
+        setContent { Scaled(scale) { RootScreen(shell, reduced = true) } }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 7 }
         waitForIdle()
@@ -276,7 +276,7 @@ class RendersTest {
         val d = daemon("atlas")
         d.snapshot = snapshot("atlas", sessions = sessions())
         d.on("GET", "/api/stats") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
-        setContent { Scaled(scale) { App(shell, reduced = true) } }
+        setContent { Scaled(scale) { RootScreen(shell, reduced = true) } }
         pairedWith(d)
         if (all) {
             val e = daemon("juniper")
@@ -314,7 +314,7 @@ class RendersTest {
         a.snapshot = snapshot("atlas", sessions = sessions().take(2), approvals = approvals().take(2))
         b.snapshot = snapshot("juniper", sessions = sessions().drop(3).take(2))
         a.takesCode()
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(a)
         waitForIdle()
         pairedWith(b)

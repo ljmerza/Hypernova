@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,10 +27,10 @@ import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.desktop.LocalShell
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.Opener
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.Launcher
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -40,18 +40,18 @@ import androidx.compose.runtime.getValue
  * screen's sessions. [reduced]: nothing turns (a test's screen, or a later setting).
  */
 @Composable
-fun App(shell: Shell, reduced: Boolean = false) {
+fun RootScreen(shell: Shell, reduced: Boolean = false) {
     val opener = remember(shell) { deskOpener(shell) }
     var asking by remember { androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.AreYouSure?>(null) }
     AtlasTheme(reduced) {
-        CompositionLocalProvider(com.prudnikweb.hypernova.ui.LocalConfirm provides { asking = it }, LocalToast provides shell::say, com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(shell) { com.prudnikweb.hypernova.ui.components.ToastNow({ shell.toast }, shell::dismissToast) }, LocalOpener provides opener, LocalAppScope provides Kernel.jobs, LocalShell provides shell) {
+        CompositionLocalProvider(com.prudnikweb.hypernova.ui.LocalAffirm provides { asking = it }, LocalFlash provides shell::say, com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(shell) { com.prudnikweb.hypernova.ui.components.ToastNow({ shell.toast }, shell::dismissToast) }, LocalLauncher provides opener, LocalLifeScope provides Kernel.jobs, LocalShell provides shell) {
         asking?.let { c ->
-            com.prudnikweb.hypernova.ui.components.ConfirmDialog(
+            com.prudnikweb.hypernova.ui.components.AffirmDialog(
                 visible = true, title = c.heading, body = c.mainText, confirm = c.intent, danger = c.risky,
                 onConfirm = { asking = null; c.onYes() }, onDismiss = { asking = null },
             )
         }
-        Box(Modifier.fillMaxSize().background(HN.bg)) {
+        Box(Modifier.fillMaxSize().background(Hue.ground)) {
             val hub = Kernel.running
             val pairing = hub == null || shell.adding
             AtlasBackground(week = hub?.allowance?.weeklyWindow ?: 0f, strength = if (pairing) 0.45f else 1f)
@@ -61,7 +61,7 @@ fun App(shell: Shell, reduced: Boolean = false) {
             val rules = shell.rulesAgent
             if (shell.settings && rules != null && hub != null) RulesScreen(hub, rules, shell)
             else if (shell.settings) SettingsScreen(shell)
-            else if (hub == null || shell.adding) PairScreen(shell, canCancel = hub != null)
+            else if (hub == null || shell.adding) EnrolScreen(shell, canCancel = hub != null)
             else SessionsScreen(hub, Kernel.statuses, shell)
             // Above the bottom's message box, so it doesn't cover what's being typed.
             shell.toast?.let { Toast(it, shell, Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp)) }
@@ -75,17 +75,17 @@ fun App(shell: Shell, reduced: Boolean = false) {
  * Where the shared drawing's ways out go in this window: a session it can show; what it has no screen for yet says it's on the phone, rather than doing nothing.
  * A file isn't one of those: a row with nothing to open just doesn't open ([Opener.opensFiles]).
  */
-private fun deskOpener(shell: Shell): Opener {
+private fun deskOpener(shell: Shell): Launcher {
     val onPhone = { words: Ui -> shell.say(words.text()) }
     val here = { id: String -> shell.choose(Kernel.activeId.orEmpty(), id) }
-    return Opener(
-        session = here,
-        switchSession = here,
-        files = { _, _ -> onPhone(Ui.desk_files_on_phone) },
-        file = { onPhone(Ui.desk_files_on_phone) },
-        preview = { _, _, _ -> onPhone(Ui.desk_preview_on_phone) },
-        web = { _, _ -> onPhone(Ui.desk_preview_on_phone) },
-        terminal = { onPhone(Ui.desk_terminal_on_phone) },
+    return Launcher(
+        chat = here,
+        moveChat = here,
+        documents = { _, _ -> onPhone(Ui.desk_files_on_phone) },
+        document = { onPhone(Ui.desk_files_on_phone) },
+        peek = { _, _, _ -> onPhone(Ui.desk_preview_on_phone) },
+        browse = { _, _ -> onPhone(Ui.desk_preview_on_phone) },
+        tty = { onPhone(Ui.desk_terminal_on_phone) },
         agent = { _, _ -> onPhone(Ui.desk_agent_on_phone) },
         providers = { onPhone(Ui.desk_settings_on_phone) },
         provider = { _, _ -> onPhone(Ui.desk_settings_on_phone) },
@@ -114,12 +114,12 @@ private fun ZoomNote(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier
             .padding(12.dp)
-            .background(HN.bg900.copy(alpha = 0.97f), shape)
-            .border(1.dp, HN.lineStrong, shape)
+            .background(Hue.ground900.copy(alpha = 0.97f), shape)
+            .border(1.dp, Hue.ruleStrong, shape)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        HText(text, style = Type.small, maxLines = 1)
+        Prose(text, style = Lettering.fine, maxLines = 1)
     }
 }
 
@@ -131,12 +131,12 @@ private fun Toast(text: String, shell: Shell, modifier: Modifier = Modifier) {
         modifier
             .padding(16.dp)
             .widthIn(max = 560.dp)
-            .background(HN.bg900.copy(alpha = 0.97f), shape)
-            .border(1.dp, HN.danger.copy(alpha = 0.35f), shape)
+            .background(Hue.ground900.copy(alpha = 0.97f), shape)
+            .border(1.dp, Hue.alarm.copy(alpha = 0.35f), shape)
             .clickable(onClick = shell::dismissToast)
             .semantics { liveRegion = LiveRegionMode.Assertive }
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        HText(text, style = Type.small)
+        Prose(text, style = Lettering.fine)
     }
 }

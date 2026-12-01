@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.components.Capsule
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.theme.Hue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -71,25 +71,25 @@ import com.prudnikweb.hypernova.data.sendPrompt
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.prudnikweb.hypernova.desktop.DeskAttach
-import com.prudnikweb.hypernova.ui.session.AttachButton
+import com.prudnikweb.hypernova.ui.session.EncloseButton
 import com.prudnikweb.hypernova.ui.session.EncloseState
-import com.prudnikweb.hypernova.ui.session.ChatMenuHost
-import com.prudnikweb.hypernova.ui.session.CommandHint
-import com.prudnikweb.hypernova.ui.session.CommandSuggestions
-import com.prudnikweb.hypernova.ui.session.DraftStrip
+import com.prudnikweb.hypernova.ui.session.ChatMenuFrame
+import com.prudnikweb.hypernova.ui.session.ShortcutHint
+import com.prudnikweb.hypernova.ui.session.ShortcutSuggestions
+import com.prudnikweb.hypernova.ui.session.StagedStrip
 import com.prudnikweb.hypernova.ui.session.FilesFirstEffect
 import com.prudnikweb.hypernova.ui.session.LogoutConfirm
 import com.prudnikweb.hypernova.ui.session.isSignOutCommand
-import com.prudnikweb.hypernova.ui.session.commandQuery
-import com.prudnikweb.hypernova.ui.session.matching
+import com.prudnikweb.hypernova.ui.session.shortcutQuery
+import com.prudnikweb.hypernova.ui.session.filtered
 import com.prudnikweb.hypernova.ui.session.picked
-import com.prudnikweb.hypernova.ui.session.rememberCommands
+import com.prudnikweb.hypernova.ui.session.rememberShortcuts
 import com.prudnikweb.hypernova.ui.session.rememberFilesFirst
 import com.prudnikweb.hypernova.ui.session.FollowChatTail
 import com.prudnikweb.hypernova.ui.session.FollowWithTheList
 import com.prudnikweb.hypernova.ui.session.KeepPlaceOverEarlier
-import com.prudnikweb.hypernova.ui.session.TerminalTextCard
-import com.prudnikweb.hypernova.ui.session.activeBlock
+import com.prudnikweb.hypernova.ui.session.TtyTextCard
+import com.prudnikweb.hypernova.ui.session.currentStall
 import com.prudnikweb.hypernova.ui.session.chatBoxHint
 import com.prudnikweb.hypernova.ui.session.chatListRows
 import com.prudnikweb.hypernova.ui.session.chatRows
@@ -101,17 +101,17 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.SessionCarry
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.ui.components.Field
+import com.prudnikweb.hypernova.ui.components.EntryBox
 import com.prudnikweb.hypernova.ui.chat.ChatTimeLabel
 import com.prudnikweb.hypernova.ui.chat.TIME_LABEL_GAP
-import com.prudnikweb.hypernova.ui.chat.followTail
+import com.prudnikweb.hypernova.ui.chat.trackEnd
 import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.ui.later.SendLaterSheet
 import com.prudnikweb.hypernova.ui.later.WaitingLaterSheet
 import com.prudnikweb.hypernova.ui.later.rememberWaitingLater
 import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import kotlinx.coroutines.launch
 
 /*
@@ -170,14 +170,14 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
     val items = hub.posts(sessionId)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (items.size - 1).coerceAtLeast(0))
     val scope = rememberCoroutineScope()
-    val motion = LocalMotion.current
+    val motion = LocalMovement.current
     FollowWithTheList(list) { following.on = it }
     DisposableEffect(list) {
         val page = { down: Boolean ->
             if (!down) following.on = false
             scope.launch {
                 val by = list.layoutInfo.viewportSize.height * PAGE * if (down) 1f else -1f
-                if (motion.reduced) list.scrollBy(by) else list.animateScrollBy(by)
+                if (motion.subdued) list.scrollBy(by) else list.animateScrollBy(by)
             }
             Unit
         }
@@ -227,7 +227,7 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
             item(key = "head") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { head() } }
             chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownShortcuts(s.workFolder), onMenu = { menuKey = it.rowId }, later = later, onOpenLater = { laterOpen = it })
         } }
-        ChatMenuHost(hub, s, items, menuKey, onQuote = { q -> ChatDrafts.set(sessionId, q + ChatDrafts.of(sessionId)) }, onDismiss = { menuKey = null })
+        ChatMenuFrame(hub, s, items, menuKey, onQuote = { q -> ChatDrafts.set(sessionId, q + ChatDrafts.of(sessionId)) }, onDismiss = { menuKey = null })
         laterOpen?.let { id -> WaitingLaterSheet(hub, s, later, id, onClose = { laterOpen = null }) }
         // Over the list and beside it, so nothing in the chat moves for it, and no pointer input, so a click goes through.
         val gap = with(androidx.compose.ui.platform.LocalDensity.current) { TIME_LABEL_GAP.roundToPx() }
@@ -235,22 +235,22 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
         AnimatedVisibility(
             !following.on && list.canScrollForward,
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
-            enter = fadeIn(tween(Motion.FAST)),
-            exit = fadeOut(tween(Motion.FAST)),
+            enter = fadeIn(tween(Easing.QUICK)),
+            exit = fadeOut(tween(Easing.QUICK)),
         ) {
-            Pill(
+            Capsule(
                 Ui.jump_latest.text(),
                 {
                     following.on = true
-                    scope.launch { followTail(list, glideFps, motion.reduced) }
+                    scope.launch { trackEnd(list, glideFps, motion.subdued) }
                 },
-                kind = PillKind.Outline, height = 32.dp,
+                kind = CapsuleKind.Neutral, height = 32.dp,
             )
         }
         VerticalScrollbar(
             rememberScrollbarAdapter(list),
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
-            style = LocalScrollbarStyle.current.copy(unhoverColor = HN.ink.copy(alpha = 0.12f), hoverColor = HN.ink.copy(alpha = 0.3f)),
+            style = LocalScrollbarStyle.current.copy(unhoverColor = Hue.text.copy(alpha = 0.12f), hoverColor = Hue.text.copy(alpha = 0.3f)),
         )
     }
 }
@@ -326,35 +326,35 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
     val sessionNow by rememberUpdatedState(sessionId)
     val focus = LocalFocusManager.current
     // "/" opens the commands and skills Claude Code has in this project, as on the phone. (Claude Code's: a Codex session has none of them.)
-    val query = if (s.codex) null else commandQuery(draft)
-    val commands = rememberCommands(hub, s.workFolder, query != null)
+    val query = if (s.codex) null else shortcutQuery(draft)
+    val commands = rememberShortcuts(hub, s.workFolder, query != null)
     val pickFiles = {
         val title = Ui.attach.text()
         // The dialog holds the window until it's put away, as a system's file dialog does.
-        attach.add(shell.desk.pickFiles(title))
+        attach.take(shell.desk.pickFiles(title))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        busy?.let { pending -> TerminalTextCard(pending, onReplace = { send(true) }, onOpen = null, onDismiss = { busy = null }) }
-        if (query != null) CommandSuggestions(commands, query, onPick = { c ->
+        busy?.let { pending -> TtyTextCard(pending, onReplace = { send(true) }, onOpen = null, onDismiss = { busy = null }) }
+        if (query != null) ShortcutSuggestions(commands, query, onPick = { c ->
             if (com.prudnikweb.hypernova.ui.session.sendsAtOnce(c)) {
                 ChatDrafts.set(sessionId, "/${c.name}")
                 send(false)
             } else ChatDrafts.set(sessionId, "/${c.name} ")
         })
-        commands.picked(draft)?.takeIf { it.argsHint.isNotBlank() }?.let { CommandHint(it, Modifier.padding(horizontal = 18.dp)) }
-        if (attach.files.isNotEmpty()) DraftStrip(attach.files, attach::remove, side = 0.dp, onRetry = attach::retry)
+        commands.picked(draft)?.takeIf { it.argsHint.isNotBlank() }?.let { ShortcutHint(it, Modifier.padding(horizontal = 18.dp)) }
+        if (attach.documents.isNotEmpty()) StagedStrip(attach.documents, attach::drop, side = 0.dp, onRetry = attach::tryAgain)
         Row(verticalAlignment = Alignment.Bottom) {
-            AttachButton(false, pickFiles)
-            Field(
+            EncloseButton(false, pickFiles)
+            EntryBox(
                 draft, { ChatDrafts.set(sessionId, it) },
                 // The arrows and Escape stop here: going through to the screen, they'd choose another session under the words being typed.
                 Modifier.weight(1f).testTag(BOX_TAG).focusRequester(box).onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when {
                         // A picture on the clipboard attaches, as on the phone; anything else is the box's own paste.
-                        e.isCtrlPressed && e.key == Key.V -> shell.desk.clipboardImage()?.let { attach.add(listOf(it), temporary = true) } != null
+                        e.isCtrlPressed && e.key == Key.V -> shell.desk.clipboardImage()?.let { attach.take(listOf(it), temporary = true) } != null
                         // The best match of the "/" list goes in.
-                        e.key == Key.Tab && query != null -> commands.list?.let { matching(it, query).firstOrNull() }?.let { ChatDrafts.set(sessionId, "/${it.name} ") } != null
+                        e.key == Key.Tab && query != null -> commands.entries?.let { filtered(it, query).firstOrNull() }?.let { ChatDrafts.set(sessionId, "/${it.name} ") } != null
                         else -> false
                     }
                 }.onKeyEvent { e ->
@@ -367,19 +367,19 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
                         else -> false
                     }
                 },
-                placeholder = chatBoxHint(hub, s, activeBlock(hub, s)),
+                placeholder = chatBoxHint(hub, s, currentStall(hub, s)),
                 singleLine = false, maxLines = BOX_LINES,
                 commands = !s.codex,
                 label = Ui.prompt_hint.text(),
                 onSend = { send(false) },
-                canSend = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading,
+                canSend = (draft.isNotBlank() || attach.documents.isNotEmpty()) && !attach.transferring,
             )
             Spacer(Modifier.width(8.dp))
             val canWait = attach.canWait(draft)
-            Pill(
+            Capsule(
                 Ui.send.text(), { send(false) },
                 if (canWait) SharedUi.platform.input.messageMenu(Modifier, LaterWords.sendLater(), {}, { scheduling = ChatDrafts.of(sessionNow) }) else Modifier,
-                kind = PillKind.Primary, height = 48.dp, enabled = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading,
+                kind = CapsuleKind.Main, height = 48.dp, enabled = (draft.isNotBlank() || attach.documents.isNotEmpty()) && !attach.transferring,
             )
         }
     }

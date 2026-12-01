@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,7 +75,7 @@ class RulesScreenTest {
     }
 
     private fun ComposeUiTest.openClaude(d: FakeDaemon) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
@@ -126,7 +126,7 @@ class RulesScreenTest {
     @Test fun codexSaysWhatItHasAndBackReturnsToSettings() = runDesktopComposeUiTest(900, 1100) {
         val d = daemon()
         d.on("GET", "/api/engines/rule-lists") { json(200, JSONObject("""{"engine":"codex","canEdit":false,"rulesFiles":1}""")) }
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()

@@ -15,7 +15,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.platform
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,7 +40,7 @@ class DemoServerTest {
         assumeTrue("no demo server given", !linkFile.isNullOrBlank())
         val link = File(linkFile!!).readText().trim()
         runDesktopComposeUiTest(960, 1240) {
-            setContent { App(shell, reduced = true) }
+            setContent { RootScreen(shell, reduced = true) }
             render("20-demo-pair")
             main {
                 shell.link = link

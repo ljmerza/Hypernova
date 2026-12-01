@@ -17,7 +17,7 @@ class CountdownNowTest {
     fun givesTheWallClockAtFirstComposition() {
         val before = System.currentTimeMillis()
         var seen = -1L
-        rule.setContent { seen = rememberCountdownNow(before + 60_000) }
+        rule.setContent { seen = rememberTimeLeftNow(before + 60_000) }
         rule.waitForIdle()
         val after = System.currentTimeMillis()
         assertTrue("$before <= $seen <= $after", seen in before..after)
@@ -28,7 +28,7 @@ class CountdownNowTest {
         val start = System.currentTimeMillis()
         var seen = -1L
         // 300 ms to the moment: it changes (to 0:00) within half a second
-        rule.setContent { seen = rememberCountdownNow(null, start + 300) }
+        rule.setContent { seen = rememberTimeLeftNow(null, start + 300) }
         rule.waitForIdle()
         val first = seen
         rule.waitUntil(timeoutMillis = 2_000) { seen > first }
@@ -76,7 +76,7 @@ class CountdownNowTest {
     fun startsAgainWithTheWallClock() {
         var moments by mutableStateOf(listOf<Long?>(null))
         var seen = -1L
-        rule.setContent { seen = rememberCountdownNow(*moments.toTypedArray()) }
+        rule.setContent { seen = rememberTimeLeftNow(*moments.toTypedArray()) }
         rule.waitForIdle()
         val first = seen
         Thread.sleep(20)

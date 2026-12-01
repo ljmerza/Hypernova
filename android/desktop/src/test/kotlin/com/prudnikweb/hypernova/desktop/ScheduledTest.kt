@@ -23,7 +23,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.main
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -70,7 +70,7 @@ class ScheduledTest {
     }
 
     private fun ComposeUiTest.up() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the session") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()
@@ -108,7 +108,7 @@ class ScheduledTest {
         val e = FakeDaemon("gym", lan = true).also { second = it }
         e.snapshot = snapshot("gym", sessions = emptyList())
         answers(e, item("b", "From gym", folder = "/srv/gym"))
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
         until("two servers") { Kernel.statuses.size == 2 }

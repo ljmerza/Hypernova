@@ -21,7 +21,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.choose
 import com.prudnikweb.hypernova.desktop.DesktopRig.inPane
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
 import com.prudnikweb.hypernova.desktop.ui.ChatDrafts
 import org.json.JSONArray
@@ -70,7 +70,7 @@ class MessageMenuTest {
     }
 
     private fun ComposeUiTest.up() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 1 }
         waitForIdle()

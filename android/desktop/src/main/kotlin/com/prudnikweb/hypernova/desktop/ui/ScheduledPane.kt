@@ -19,8 +19,8 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.ui.later.ScheduledBody
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** The tag of the Scheduled page, for the tests. */
 const val SCHEDULED_TAG = "scheduled"
@@ -31,7 +31,7 @@ internal fun ScheduledPane(hub: Station, shell: Shell, modifier: Modifier = Modi
     val every = if (shell.statsAll) Kernel.everyHub else null
     Column(modifier.fillMaxSize().testTag(SCHEDULED_TAG), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 800.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(Ui.scheduled_title.text(), Modifier.semantics { heading() }, style = Type.title, maxLines = 1)
+            Prose(Ui.scheduled_title.text(), Modifier.semantics { heading() }, style = Lettering.banner, maxLines = 1)
         }
         ScheduledBody(
             hub, every,

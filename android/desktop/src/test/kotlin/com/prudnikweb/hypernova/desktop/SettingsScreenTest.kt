@@ -20,7 +20,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.platform
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
-import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -74,7 +74,7 @@ class SettingsScreenTest {
     }
 
     private fun ComposeUiTest.open() {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
     }
@@ -147,7 +147,7 @@ class SettingsScreenTest {
     }
 
     @Test fun sendGoesOverMutualTlsAndSaysWhere() = runDesktopComposeUiTest(900, 900) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         val d = daemon()
         pairedWith(d)
         d.ok("POST", "/api/phone-logs", saved)
@@ -172,7 +172,7 @@ class SettingsScreenTest {
     }
 
     @Test fun anOlderServerSaysItNeedsUpdatingAndTheFolderStillOpens() = runDesktopComposeUiTest(900, 900) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         val d = daemon()
         pairedWith(d)
         onNodeWithText(Ui.desk_settings.text()).performClick()
@@ -185,7 +185,7 @@ class SettingsScreenTest {
     }
 
     @Test fun twoServersItAsksWhich() = runDesktopComposeUiTest(900, 900) {
-        setContent { App(shell, reduced = true) }
+        setContent { RootScreen(shell, reduced = true) }
         val a = daemon("atlas")
         val b = daemon("juniper")
         pairedWith(a)

@@ -9,89 +9,89 @@ class PaceHeatTest {
 
     @Test
     fun eachStatusOnItsOwn() {
-        assertEquals(Heat.COOL, HeatPolicy.level(0, nan, Heat.COOL))
-        assertEquals(Heat.COOL, HeatPolicy.level(1, nan, Heat.COOL))
-        assertEquals(Heat.WARM, HeatPolicy.level(2, nan, Heat.COOL))
-        assertEquals(Heat.HOT, HeatPolicy.level(3, nan, Heat.COOL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(4, nan, Heat.COOL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(5, nan, Heat.COOL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(6, nan, Heat.COOL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(40, nan, Heat.COOL))
-        assertEquals(Heat.COOL, HeatPolicy.level(-1, nan, Heat.COOL))
+        assertEquals(Load.EASY, LoadRules.grade(0, nan, Load.EASY))
+        assertEquals(Load.EASY, LoadRules.grade(1, nan, Load.EASY))
+        assertEquals(Load.BUSY, LoadRules.grade(2, nan, Load.EASY))
+        assertEquals(Load.HEAVY, LoadRules.grade(3, nan, Load.EASY))
+        assertEquals(Load.MAXED, LoadRules.grade(4, nan, Load.EASY))
+        assertEquals(Load.MAXED, LoadRules.grade(5, nan, Load.EASY))
+        assertEquals(Load.MAXED, LoadRules.grade(6, nan, Load.EASY))
+        assertEquals(Load.MAXED, LoadRules.grade(40, nan, Load.EASY))
+        assertEquals(Load.EASY, LoadRules.grade(-1, nan, Load.EASY))
     }
 
     @Test
     fun statusHasNoMemory() {
         // A negative headroom leaves the status alone, so a falling status brings the level down at once.
-        assertEquals(Heat.COOL, HeatPolicy.level(HeatPolicy.STATUS_NONE, -1f, Heat.CRITICAL))
-        assertEquals(Heat.WARM, HeatPolicy.level(HeatPolicy.STATUS_MODERATE, -1f, Heat.CRITICAL))
+        assertEquals(Load.EASY, LoadRules.grade(LoadRules.THERMAL_CLEAR, -1f, Load.MAXED))
+        assertEquals(Load.BUSY, LoadRules.grade(LoadRules.THERMAL_MEDIUM, -1f, Load.MAXED))
     }
 
     @Test
     fun nanHeadroomKeepsPrevious() {
-        for (prev in Heat.COOL..Heat.CRITICAL) {
-            assertEquals(prev, HeatPolicy.level(HeatPolicy.STATUS_NONE, nan, prev))
+        for (prev in Load.EASY..Load.MAXED) {
+            assertEquals(prev, LoadRules.grade(LoadRules.THERMAL_CLEAR, nan, prev))
         }
         // ...but the status still wins when it is warmer
-        assertEquals(Heat.HOT, HeatPolicy.level(HeatPolicy.STATUS_SEVERE, nan, Heat.WARM))
+        assertEquals(Load.HEAVY, LoadRules.grade(LoadRules.THERMAL_HIGH, nan, Load.BUSY))
     }
 
     @Test
     fun negativeHeadroomGivesWayToStatus() {
-        assertEquals(Heat.COOL, HeatPolicy.level(HeatPolicy.STATUS_LIGHT, -1f, Heat.HOT))
-        assertEquals(Heat.WARM, HeatPolicy.level(HeatPolicy.STATUS_MODERATE, -0.5f, Heat.HOT))
-        assertEquals(Heat.HOT, HeatPolicy.level(HeatPolicy.STATUS_SEVERE, -1f, Heat.COOL))
+        assertEquals(Load.EASY, LoadRules.grade(LoadRules.THERMAL_MILD, -1f, Load.HEAVY))
+        assertEquals(Load.BUSY, LoadRules.grade(LoadRules.THERMAL_MEDIUM, -0.5f, Load.HEAVY))
+        assertEquals(Load.HEAVY, LoadRules.grade(LoadRules.THERMAL_HIGH, -1f, Load.EASY))
     }
 
     @Test
     fun risingThresholdsReachedFromTheLevelUnder() {
-        // WARM at 0.85
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.85f, Heat.COOL))
-        assertEquals(Heat.COOL, HeatPolicy.level(0, 0.849f, Heat.COOL))
-        // HOT at 0.95
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.95f, Heat.WARM))
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.949f, Heat.WARM))
-        // CRITICAL at 1.0
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(0, 1.0f, Heat.HOT))
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.999f, Heat.HOT))
+        // BUSY at 0.85
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.85f, Load.EASY))
+        assertEquals(Load.EASY, LoadRules.grade(0, 0.849f, Load.EASY))
+        // HEAVY at 0.95
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.95f, Load.BUSY))
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.949f, Load.BUSY))
+        // MAXED at 1.0
+        assertEquals(Load.MAXED, LoadRules.grade(0, 1.0f, Load.HEAVY))
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.999f, Load.HEAVY))
     }
 
     @Test
     fun risingSeveralLevelsAtOnce() {
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(0, 1.2f, Heat.COOL))
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.97f, Heat.COOL))
+        assertEquals(Load.MAXED, LoadRules.grade(0, 1.2f, Load.EASY))
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.97f, Load.EASY))
     }
 
     @Test
     fun fallingALittleUnderARisingThresholdKeepsTheLevel() {
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.80f, Heat.WARM))
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.78f, Heat.WARM))
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.90f, Heat.HOT))
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.88f, Heat.HOT))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(0, 0.95f, Heat.CRITICAL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(0, 0.93f, Heat.CRITICAL))
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.80f, Load.BUSY))
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.78f, Load.BUSY))
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.90f, Load.HEAVY))
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.88f, Load.HEAVY))
+        assertEquals(Load.MAXED, LoadRules.grade(0, 0.95f, Load.MAXED))
+        assertEquals(Load.MAXED, LoadRules.grade(0, 0.93f, Load.MAXED))
     }
 
     @Test
     fun fallingUnderTheFallingThresholdLetsGo() {
         // by one level
-        assertEquals(Heat.COOL, HeatPolicy.level(0, 0.779f, Heat.WARM))
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.879f, Heat.HOT))
-        assertEquals(Heat.HOT, HeatPolicy.level(0, 0.929f, Heat.CRITICAL))
+        assertEquals(Load.EASY, LoadRules.grade(0, 0.779f, Load.BUSY))
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.879f, Load.HEAVY))
+        assertEquals(Load.HEAVY, LoadRules.grade(0, 0.929f, Load.MAXED))
         // by several
-        assertEquals(Heat.WARM, HeatPolicy.level(0, 0.80f, Heat.CRITICAL))
-        assertEquals(Heat.COOL, HeatPolicy.level(0, 0.5f, Heat.CRITICAL))
-        assertEquals(Heat.COOL, HeatPolicy.level(0, 0f, Heat.HOT))
+        assertEquals(Load.BUSY, LoadRules.grade(0, 0.80f, Load.MAXED))
+        assertEquals(Load.EASY, LoadRules.grade(0, 0.5f, Load.MAXED))
+        assertEquals(Load.EASY, LoadRules.grade(0, 0f, Load.HEAVY))
     }
 
     @Test
     fun warmerOfStatusAndHeadroomWins() {
         // headroom warmer
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(HeatPolicy.STATUS_MODERATE, 1.1f, Heat.COOL))
-        assertEquals(Heat.HOT, HeatPolicy.level(HeatPolicy.STATUS_LIGHT, 0.9f, Heat.HOT))
+        assertEquals(Load.MAXED, LoadRules.grade(LoadRules.THERMAL_MEDIUM, 1.1f, Load.EASY))
+        assertEquals(Load.HEAVY, LoadRules.grade(LoadRules.THERMAL_MILD, 0.9f, Load.HEAVY))
         // status warmer
-        assertEquals(Heat.HOT, HeatPolicy.level(HeatPolicy.STATUS_SEVERE, 0.86f, Heat.COOL))
-        assertEquals(Heat.CRITICAL, HeatPolicy.level(4, 0.1f, Heat.WARM))
+        assertEquals(Load.HEAVY, LoadRules.grade(LoadRules.THERMAL_HIGH, 0.86f, Load.EASY))
+        assertEquals(Load.MAXED, LoadRules.grade(4, 0.1f, Load.BUSY))
     }
 
     @Test
@@ -103,8 +103,8 @@ class PaceHeatTest {
         )
         val prevs = listOf(Int.MIN_VALUE, -1, 0, 1, 2, 3, 4, 50, Int.MAX_VALUE)
         for (s in statuses) for (h in heads) for (p in prevs) {
-            val l = HeatPolicy.level(s, h, p)
-            assertTrue("$s $h $p -> $l", l in Heat.COOL..Heat.CRITICAL)
+            val l = LoadRules.grade(s, h, p)
+            assertTrue("$s $h $p -> $l", l in Load.EASY..Load.MAXED)
         }
     }
 }

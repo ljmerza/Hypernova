@@ -38,7 +38,7 @@ import com.prudnikweb.hypernova.data.later.whenTone
 
 /** One compact row in the chat's list of waiting messages. The whole row is a single button. */
 @Composable
-fun WaitingRow(item: WaitingItem, look: LaterLook, nowMs: Long, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun PendingRow(item: WaitingItem, look: LaterLook, nowMs: Long, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     LaterRow(item, look, nowMs, item.newSession?.folderName, onOpen, modifier)
 }
 

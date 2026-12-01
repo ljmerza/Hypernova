@@ -53,23 +53,23 @@ import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.data.WorkerView
 import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.fx.LocalScene
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.StageState
 import com.prudnikweb.hypernova.data.StageView
-import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.ui.components.Orb
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.ui.components.Stamp
+import com.prudnikweb.hypernova.ui.components.Imprint
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
@@ -82,7 +82,7 @@ import java.util.Locale
 // ---- Words and figures ----
 
 /** An agent's kind as its card names it: "general-purpose" is "general", "workflow-subagent" is "workflow", others as they are. */
-fun kindLabel(type: String): String = when (type) {
+fun kindName(type: String): String = when (type) {
     "general-purpose" -> "general"
     "workflow-subagent" -> "workflow"
     else -> type
@@ -92,7 +92,7 @@ fun kindLabel(type: String): String = when (type) {
  * The first [n] lines of an agent's report worth showing, joined with line breaks: headings' `#`, quotes' `>` and bullets'
  * `- ` or `* ` dropped, blank lines and tables' rules skipped. Nothing for [n] of 0 or less.
  */
-fun reportLines(text: String, n: Int): String {
+fun summaryLines(text: String, n: Int): String {
     if (n <= 0) return ""
     val out = ArrayList<String>(n)
     for (raw in text.lines()) {
@@ -119,7 +119,7 @@ fun clock(res: Strings, ms: Long): String {
 }
 
 /** A token count, short: as it is under 1,000, `1.2k` under 10,000, whole thousands (`20k`) under a million, else `1.5M`. */
-fun tokensFigure(n: Long): String = when {
+fun tokenTally(n: Long): String = when {
     n < 1_000 -> n.toString()
     n < 10_000 -> String.format(Locale.ROOT, "%.1fk", n / 1_000.0)
     n < 1_000_000 -> "${n / 1_000}k"
@@ -158,9 +158,9 @@ private fun acColour(place: AcPlace, look: ConsoleLook): Color = when (place) {
 }
 
 private fun acEdge(place: AcPlace): Color? = when (place) {
-    AcPlace.Asking -> HN.amber
-    AcPlace.Running -> HN.accent
-    AcPlace.Failed -> HN.danger
+    AcPlace.Asking -> Hue.caution
+    AcPlace.Running -> Hue.highlight
+    AcPlace.Failed -> Hue.alarm
     AcPlace.Resting -> null
 }
 
@@ -175,10 +175,10 @@ private fun ConsoleLook.acCode(): TextStyle = consoleCodeLook(this).body
 private fun AcMark(place: AcPlace, look: ConsoleLook) {
     Box(Modifier.testTag(AC_MARK_TAG).size(14.dp), contentAlignment = Alignment.Center) {
         when (place) {
-            AcPlace.Asking -> Planet(Activity.Alert)
-            AcPlace.Running -> Planet(Activity.Live)
-            AcPlace.Failed -> Icon(Glyph.Cross, size = 10.dp, color = look.stop)
-            AcPlace.Resting -> Planet(Activity.Rest)
+            AcPlace.Asking -> Orb(Liveliness.Urgent)
+            AcPlace.Running -> Orb(Liveliness.Busy)
+            AcPlace.Failed -> Emblem(Mark.Close, size = 10.dp, color = look.stop)
+            AcPlace.Resting -> Orb(Liveliness.Idle)
         }
     }
 }
@@ -186,13 +186,13 @@ private fun AcMark(place: AcPlace, look: ConsoleLook) {
 /** A running agent's cursor, blinking with the app's clock (read only while drawing), steady under Reduce Motion. */
 @Composable
 private fun AcCursor(look: ConsoleLook, modifier: Modifier = Modifier) {
-    val clock = LocalAmbient.current
-    val still = LocalMotion.current.reduced
+    val clock = LocalScene.current
+    val still = LocalMovement.current.subdued
     Box(
         modifier
             .testTag(AC_CURSOR_TAG)
             .size(6.dp, 12.dp)
-            .drawBehind { if (still || clock.blink(1.0f)) drawRect(look.live) },
+            .drawBehind { if (still || clock.flicker(1.0f)) drawRect(look.live) },
     )
 }
 
@@ -214,8 +214,8 @@ private fun acSpan(startedAt: Long, endedAt: Long?, running: Boolean): Long {
 /** A card's height change, as the app moves (still under Reduce Motion). */
 @Composable
 private fun Modifier.acGrow(): Modifier =
-    if (LocalMotion.current.reduced) this.animateContentSize(snap())
-    else this.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))
+    if (LocalMovement.current.subdued) this.animateContentSize(snap())
+    else this.animateContentSize(tween(Easing.UNVEIL, easing = Easing.Swift))
 
 /** What a screen reader hears for an agent: its kind, its label and where it is. */
 private fun acSaid(res: Strings, a: WorkerView): String {
@@ -227,7 +227,7 @@ private fun acSaid(res: Strings, a: WorkerView): String {
         a.condition == WorkerState.Halted -> res.getString(Str.agent_stopped)
         else -> res.getString(Str.agent_done)
     }
-    return res.getString(Str.agent_kind, kindLabel(a.variety)) + ". " + a.caption + ". " + where
+    return res.getString(Str.agent_kind, kindName(a.variety)) + ". " + a.caption + ". " + where
 }
 
 /** An agent card's figures as heard: how long it ran, its tokens and its tool calls, ended with a full stop. */
@@ -236,7 +236,7 @@ private fun acHeardFigures(res: Strings, a: WorkerView, time: String): String {
     val tools = a.callCount
     return listOfNotNull(
         res.getString(Str.ran_for, time),
-        if (tokens != null && tokens > 0) res.getString(Str.stats_day_tokens, tokensFigure(tokens)) else null,
+        if (tokens != null && tokens > 0) res.getString(Str.stats_day_tokens, tokenTally(tokens)) else null,
         if (tools != null && tools > 0) res.getQuantityString(Plural.agent_tool_calls, tools, tools) else null,
     ).joinToString(", ") + "."
 }
@@ -298,14 +298,14 @@ private fun AcEnds(modifier: Modifier, start: @Composable () -> Unit, end: @Comp
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AgentCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun WorkerCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
     val a = item.worker
     val place = acPlaceOf(a)
     val time = clock(res, acSpan(a.launchTime, a.closeTime, a.inFlight))
     val said = acSaid(res, a) + " " + acHeardFigures(res, a, time)
-    val tone by animateColorAsState(acColour(place, look), tween(Motion.SECTION, easing = Motion.Expo), label = "agent tone")
+    val tone by animateColorAsState(acColour(place, look), tween(Easing.PART, easing = Easing.Swift), label = "agent tone")
     val small = look.acSmallCode()
     Card(
         modifier = modifier.acGrow(),
@@ -323,27 +323,27 @@ fun AgentCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifie
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AcMark(place, look)
                     Spacer(Modifier.width(8.dp))
-                    BasicText(res.getString(Str.agent_kind, kindLabel(a.variety)), style = look.strong.copy(color = tone), softWrap = true)
+                    BasicText(res.getString(Str.agent_kind, kindName(a.variety)), style = look.strong.copy(color = tone), softWrap = true)
                 }
                 if (a.condition == WorkerState.Halted) {
                     BasicText(res.getString(Str.tool_stopped), style = look.body.copy(color = look.dim))
                 }
-                Stamp(Glyph.Timer, time, color = look.dim)
+                Imprint(Mark.Hourglass, time, color = look.dim)
                 val tokens = a.units
-                if (tokens != null && tokens > 0) Stamp(Glyph.Token, tokensFigure(tokens), color = look.dim)
+                if (tokens != null && tokens > 0) Imprint(Mark.Coin, tokenTally(tokens), color = look.dim)
                 val tools = a.callCount
-                if (tools != null && tools > 0) Stamp(Glyph.Tool, tools.toString(), color = look.dim)
+                if (tools != null && tools > 0) Imprint(Mark.Wrench, tools.toString(), color = look.dim)
             }
             Spacer(Modifier.height(4.dp))
             BasicText(a.caption, Modifier.fillMaxWidth(), style = look.body.copy(color = look.ink), softWrap = true)
-            val report = a.finalWords?.let { reportLines(it, 3) }.orEmpty()
+            val report = a.finalWords?.let { summaryLines(it, 3) }.orEmpty()
             when {
                 a.inFlight -> {
                     val asking = a.waitsOnYou
                     val doing = a.busyWith?.takeIf { it.isNotBlank() }
                         ?: res.getString(if (asking) Str.agent_asking else Str.agent_starting)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Top) {
-                        BasicText("▸", style = small.copy(color = if (asking) look.ask else HN.accentDim))
+                        BasicText("▸", style = small.copy(color = if (asking) look.ask else Hue.highlightDim))
                         Spacer(Modifier.width(6.dp))
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                             BasicText(doing, Modifier.weight(1f, fill = false), style = small.copy(color = look.dim), softWrap = true)
@@ -377,9 +377,9 @@ fun AgentCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifie
         }
         if (item.under.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Hairline(Modifier.fillMaxWidth(), color = look.line)
+            ThinRule(Modifier.fillMaxWidth(), color = look.line)
             item.under.forEach { n ->
-                key(n.ref) { AgentRow(n, onOpen, indent = (n.level - 1).coerceAtLeast(0) * AC_NEST_STEP) }
+                key(n.ref) { WorkerRow(n, onOpen, indent = (n.level - 1).coerceAtLeast(0) * AC_NEST_STEP) }
             }
         }
     }
@@ -394,7 +394,7 @@ fun AgentCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifie
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WorkflowCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun PipelineCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
     val wf = item.pipeline
@@ -406,11 +406,11 @@ fun WorkflowCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Mo
         wf.condition == WorkerState.Broke -> AcPlace.Failed
         else -> AcPlace.Resting
     }
-    val tone by animateColorAsState(acColour(place, look), tween(Motion.SECTION, easing = Motion.Expo), label = "workflow tone")
+    val tone by animateColorAsState(acColour(place, look), tween(Easing.PART, easing = Easing.Swift), label = "workflow tone")
     val time = clock(res, acSpan(wf.launchTime, wf.closeTime, running))
     val agentsWords = if (running && wf.inFlight > 0) res.getString(Str.workflow_running_of, wf.inFlight, wf.workerCount)
     else res.getQuantityString(Plural.agents_count, wf.workerCount, wf.workerCount)
-    val tokens = if (!running) wf.units?.let { tokensFigure(it) } else null
+    val tokens = if (!running) wf.units?.let { tokenTally(it) } else null
     val heard = listOfNotNull(
         agentsWords,
         tokens?.let { res.getString(Str.stats_day_tokens, it) },
@@ -439,8 +439,8 @@ fun WorkflowCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Mo
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(agentsWords, style = look.body.copy(color = look.dim))
-                if (tokens != null) Stamp(Glyph.Token, tokens, color = look.dim)
-                Stamp(Glyph.Timer, time, color = look.dim)
+                if (tokens != null) Imprint(Mark.Coin, tokens, color = look.dim)
+                Imprint(Mark.Hourglass, time, color = look.dim)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -460,15 +460,15 @@ fun WorkflowCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Mo
                     AcPhaseHeading(ph, look, folded) {
                         if (ph.heading in opened) opened.remove(ph.heading) else opened.add(ph.heading)
                     }
-                    if (!folded) ph.workers.forEach { a -> key(a.ref) { AgentRow(a, onOpen, phase = ph.heading) } }
+                    if (!folded) ph.workers.forEach { a -> key(a.ref) { WorkerRow(a, onOpen, phase = ph.heading) } }
                 }
             }
         } else {
-            withAgents.forEach { ph -> ph.workers.forEach { a -> key(a.ref) { AgentRow(a, onOpen, phase = ph.heading) } } }
+            withAgents.forEach { ph -> ph.workers.forEach { a -> key(a.ref) { WorkerRow(a, onOpen, phase = ph.heading) } } }
         }
         if (wf.unstaged.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            wf.unstaged.forEach { a -> key(a.ref) { AgentRow(a, onOpen) } }
+            wf.unstaged.forEach { a -> key(a.ref) { WorkerRow(a, onOpen) } }
         }
     }
 }
@@ -486,11 +486,11 @@ private fun AcPhaseLine(phases: List<StageView>, look: ConsoleLook) {
         phases.forEachIndexed { i, ph ->
             if (i > 0) {
                 val lit = phases[i - 1].condition == StageState.Finished
-                Box(Modifier.size(width = 12.dp, height = 1.dp).background(if (lit) HN.accentDim else look.dim.copy(alpha = look.dim.alpha * 0.5f)))
+                Box(Modifier.size(width = 12.dp, height = 1.dp).background(if (lit) Hue.highlightDim else look.dim.copy(alpha = look.dim.alpha * 0.5f)))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ph.condition == StageState.Running) {
-                    Planet(Activity.Live)
+                    Orb(Liveliness.Busy)
                     Spacer(Modifier.width(4.dp))
                 }
                 val words = if (ph.workers.isNotEmpty()) "${ph.heading} ${ph.finished}/${ph.workers.size}" else ph.heading
@@ -529,7 +529,7 @@ private fun AcPhaseHeading(ph: StageView, look: ConsoleLook, folded: Boolean, on
  * the end, what it's doing or how long it took. Moved in [indent] dp at its start.
  */
 @Composable
-fun AgentRow(a: WorkerView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, phase: String? = null, indent: Int = 0) {
+fun WorkerRow(a: WorkerView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, phase: String? = null, indent: Int = 0) {
     val look = kitLook()
     val res = wordsNow()
     val place = acPlaceOf(a)
