@@ -24,14 +24,14 @@ fun forecast(row: UsageWindowRow, nowMs: Long): Pace? {
 /** Whole percent as shown, never negative. */
 internal fun percentOf(used: Float): Int = (used.toDouble() * 100.0).roundToInt().coerceAtLeast(0)
 
-internal enum class BarTone { Normal, Warn, Danger }
+internal enum class BarMood { Normal, Warn, Danger }
 
-internal fun barTone(row: UsageWindowRow): BarTone {
+internal fun barTone(row: UsageWindowRow): BarMood {
     val p = percentOf(row.used)
     return when {
-        row.limited || p >= 100 -> BarTone.Danger
-        p >= 80 -> BarTone.Warn
-        else -> BarTone.Normal
+        row.limited || p >= 100 -> BarMood.Danger
+        p >= 80 -> BarMood.Warn
+        else -> BarMood.Normal
     }
 }
 

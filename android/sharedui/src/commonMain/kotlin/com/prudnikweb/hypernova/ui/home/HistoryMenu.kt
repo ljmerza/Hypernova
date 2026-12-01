@@ -11,16 +11,16 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.ui.session.ReopenButton
 import com.prudnikweb.hypernova.ui.session.ReopenWords
 import com.prudnikweb.hypernova.ui.session.rememberReopen
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * A History card's long-press menu (owner, 2026-11-16: "allow me to take a session out of History and put it back in [the
@@ -32,12 +32,12 @@ import com.prudnikweb.hypernova.ui.theme.Type
 @Composable
 internal fun HistoryMenu(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val run = rememberReopen(hub, s.ref)
     PopupSheet(s.name, onDismiss) {
-        HText(consoleCase(s.workspace), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(s.workspace), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(6.dp))
-        HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Prose(s.name, style = Lettering.fine, color = Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
         ReopenButton(run, onResumed = {
             onDismiss()

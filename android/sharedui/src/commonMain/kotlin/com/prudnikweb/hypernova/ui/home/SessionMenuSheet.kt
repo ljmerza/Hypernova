@@ -33,32 +33,32 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.SESSION_NAME_MAX
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.ConfirmDialog
-import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.AffirmDialog
+import com.prudnikweb.hypernova.ui.components.SheetButton
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.LlmNames
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.components.modeGlyph
-import com.prudnikweb.hypernova.ui.session.ChatGlyph
+import com.prudnikweb.hypernova.ui.components.modeMark
+import com.prudnikweb.hypernova.ui.session.ChatMark
 import com.prudnikweb.hypernova.ui.session.EffortPicker
 import com.prudnikweb.hypernova.ui.session.ModeChangePart
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
-import com.prudnikweb.hypernova.ui.session.SheetAction
+import com.prudnikweb.hypernova.ui.session.DrawerAction
 import com.prudnikweb.hypernova.ui.session.canChangeMode
 import com.prudnikweb.hypernova.ui.session.canChangeModel
 import com.prudnikweb.hypernova.ui.session.modeFixedWhy
 import com.prudnikweb.hypernova.ui.session.modeWords
 import com.prudnikweb.hypernova.ui.session.modelSwitchWaits
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 // What the menu offers is plain Kotlin, in `:shared` so the desktop offers the same (data/SessionMenu.kt).
@@ -76,14 +76,14 @@ typealias MenuOffer = com.prudnikweb.hypernova.data.MenuOffer
 @Composable
 internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions) {
     val res = wordsNow()
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     var page by rememberSaveable(s.ref) { mutableStateOf(start) }
     when (page) {
         MenuPage.Actions -> PopupSheet(s.name, onDismiss) {
-            HText(consoleCase(s.workspace), style = Type.label, color = HN.inkDim)
+            Prose(consoleCase(s.workspace), style = Lettering.caption, color = Hue.textDim)
             Spacer(Modifier.height(6.dp))
-            HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Prose(s.name, style = Lettering.fine, color = Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             MenuActions(hub, s, { page = it }, onDismiss, mcp = true, change = true)
         }
@@ -106,9 +106,9 @@ internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: Me
                 onDismiss = onDismiss,
                 title = stringResource(Str.session_delete_cant_q, s.name),
                 line = stringResource(Str.session_delete_cant_body),
-                primary = DialogButton(stringResource(Str.fl_ok), onDismiss, PillKind.Primary),
+                primary = SheetButton(stringResource(Str.fl_ok), onDismiss, CapsuleKind.Main),
             )
-            else -> ConfirmDialog(
+            else -> AffirmDialog(
                 visible = true,
                 title = stringResource(Str.session_delete_q, s.name),
                 body = stringResource(deleteBody(kind)),
@@ -159,8 +159,8 @@ private fun deleteBody(kind: DeleteKind): Str = when (kind) {
 @Composable
 private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val kind = RestartKind.of(s)
     val go = {
         onDismiss()
@@ -176,9 +176,9 @@ private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
             onDismiss = onDismiss,
             title = stringResource(Str.session_restart_cant_q, s.name),
             line = stringResource(Str.session_restart_cant_body),
-            primary = DialogButton(stringResource(Str.fl_ok), onDismiss, PillKind.Primary),
+            primary = SheetButton(stringResource(Str.fl_ok), onDismiss, CapsuleKind.Main),
         )
-        RestartKind.asksFirst(s) -> ConfirmDialog(
+        RestartKind.asksFirst(s) -> AffirmDialog(
             visible = true,
             title = stringResource(Str.session_restart_q, s.name),
             body = stringResource(if (s.condition != ChatState.Resting || s.goesOn) Str.session_restart_body_work else Str.session_restart_body_watched),
@@ -199,27 +199,27 @@ private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
 @Composable
 internal fun MenuActions(hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false) {
     val res = wordsNow()
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val offer = MenuOffer.of(s)
     val restart: @Composable () -> Unit = {
-        SheetAction(ChatGlyph.Restart, stringResource(Str.session_restart_full), { onPage(MenuPage.Restart) })
+        DrawerAction(ChatMark.Restart, stringResource(Str.session_restart_full), { onPage(MenuPage.Restart) })
         // Under its words: the row's own padding and icon, then its gap.
-        HText(stringResource(Str.session_restart_line), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 38.dp, end = 6.dp, bottom = 6.dp))
+        Prose(stringResource(Str.session_restart_line), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 38.dp, end = 6.dp, bottom = 6.dp))
     }
     // First on a job that runs an old Claude Code, as the sheet's notice above says so.
     if (offer.restart && s.agentOutdated != null) restart()
-    if (offer.rename) SheetAction(ChatGlyph.Edit, stringResource(Str.session_rename), { onPage(MenuPage.Rename) })
+    if (offer.rename) DrawerAction(ChatMark.Amend, stringResource(Str.session_rename), { onPage(MenuPage.Rename) })
     if (change) ChangeRows(s, onPage)
-    if (mcp && offer.mcp) SheetAction(ChatGlyph.Servers, stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) })
+    if (mcp && offer.mcp) DrawerAction(ChatMark.Servers, stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) })
     if (offer.stop) {
-        SheetAction(ChatGlyph.Stop, stringResource(Str.session_stop), {
+        DrawerAction(ChatMark.Halt, stringResource(Str.session_stop), {
             onDismiss()
             appScope.launch { hub.stopSession(s.ref).onFailure { toast(it.message ?: res.getString(Str.err_stop_session)) } }
         })
     }
     if (offer.restart && s.agentOutdated == null) restart()
-    if (offer.delete) SheetAction(ChatGlyph.Remove, stringResource(Str.session_remove), { onPage(MenuPage.Delete) }, color = HN.danger)
+    if (offer.delete) DrawerAction(ChatMark.Delete, stringResource(Str.session_remove), { onPage(MenuPage.Delete) }, color = Hue.alarm)
 }
 
 /**
@@ -235,24 +235,24 @@ private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
     val mode = canChangeMode(s)
     val model = canChangeModel(s)
     val effort = ClaudeEffort.changeable(s, mode)
-    val icon: (Glyph) -> @Composable (androidx.compose.ui.graphics.Color) -> Unit = { g -> { _ -> Icon(g, size = 16.dp, color = look.live) } }
+    val icon: (Mark) -> @Composable (androidx.compose.ui.graphics.Color) -> Unit = { g -> { _ -> Emblem(g, size = 16.dp, color = look.live) } }
     val row = Modifier.padding(bottom = 8.dp)
     ListRow(
-        stringResource(Str.session_menu_mode), row, value = modeWords(s.permissionLevel), lead = icon(modeGlyph(s.permissionLevel)), enabled = mode,
+        stringResource(Str.session_menu_mode), row, value = modeWords(s.permissionLevel), lead = icon(modeMark(s.permissionLevel)), enabled = mode,
         chevron = mode, onClick = { onPage(MenuPage.Mode) }, onClickLabel = stringResource(Str.mode_change),
     )
     ListRow(
-        stringResource(Str.model), row, value = LlmNames.short(s.llm), lead = icon(Glyph.Token), enabled = model,
+        stringResource(Str.model), row, value = LlmNames.short(s.llm), lead = icon(Mark.Coin), enabled = model,
         chevron = model, onClick = { onPage(MenuPage.Model) }, onClickLabel = stringResource(Str.model_change),
     )
     val effortShown = ClaudeEffort.shown(s)
     if (effortShown) ListRow(
-        stringResource(Str.effort), row, value = claudeEffortTitle(s.effort), lead = icon(Glyph.Usage), enabled = effort,
+        stringResource(Str.effort), row, value = claudeEffortTitle(s.effort), lead = icon(Mark.Usage), enabled = effort,
         chevron = effort, onClick = { onPage(MenuPage.Effort) }, onClickLabel = stringResource(Str.ns_change),
     )
     // Why, once for the rows it dims: the same rule holds them all.
     if (!mode || !model || (effortShown && !effort)) {
-        HText(stringResource(modeFixedWhy(s)), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
+        Prose(stringResource(modeFixedWhy(s)), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
     }
 }
 
@@ -260,7 +260,7 @@ private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
 @Composable
 private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val res = wordsNow()
-    val appScope = LocalAppScope.current
+    val appScope = LocalLifeScope.current
     var value by rememberSaveable(s.ref) { mutableStateOf(s.name) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -280,7 +280,7 @@ private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
     }
     PopupSheet(stringResource(Str.session_rename), onDismiss) {
         TextInput(
-            value, { value = it.take(NAME_MAX); error = null },
+            value, { value = it.take(NAME_CAP); error = null },
             said = stringResource(Str.session_name),
             error = error,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -295,4 +295,4 @@ private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
     }
 }
 
-private const val NAME_MAX = SESSION_NAME_MAX
+private const val NAME_CAP = SESSION_NAME_MAX

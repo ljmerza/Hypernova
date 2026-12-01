@@ -13,16 +13,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.WaitingEdit
 import com.prudnikweb.hypernova.data.WaitingTooLate
 import com.prudnikweb.hypernova.ui.components.consoleCase
@@ -46,33 +46,33 @@ private fun toastUnlessTooLate(toast: (String) -> Unit, failure: Throwable) {
 }
 
 @Composable
-internal fun WaitingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
-    val opener = LocalOpener.current
+internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
+    val opener = LocalLauncher.current
     val strings = wordsNow()
     val copier = rememberCopier()
     val edited by rememberUpdatedState(onEdit)
     val session = sessionId ?: ""
 
-    ChatSheet(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
-        HText(consoleCase(stringResource(Str.you)), style = Type.label, color = HN.inkDim)
-        HText(item.content, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    ChatDrawer(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
+        Prose(consoleCase(stringResource(Str.you)), style = Lettering.caption, color = Hue.textDim)
+        Prose(item.content, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
 
         val waitingId = item.pendingId
         if (item.delivery == Delivery.ChatGone && waitingId != null) {
-            SheetAction(ChatGlyph.NewSession, stringResource(Str.waiting_start_new), onClick = {
+            DrawerAction(ChatMark.NewChat, stringResource(Str.waiting_start_new), onClick = {
                 onDismiss()
                 scope.launch {
                     answerOf { hub.startFromPending(waitingId) }.fold(
-                        onSuccess = { opener.switchSession(it) },
+                        onSuccess = { opener.moveChat(it) },
                         onFailure = { toast(it.message ?: "") },
                     )
                 }
             })
         }
-        SheetAction(ChatGlyph.Edit, stringResource(Str.waiting_edit), onClick = {
+        DrawerAction(ChatMark.Amend, stringResource(Str.waiting_edit), onClick = {
             onDismiss()
             scope.launch {
                 answerOf { hub.openWaitingEdit(session, item) }.fold(
@@ -81,12 +81,12 @@ internal fun WaitingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
                 )
             }
         })
-        SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), onClick = {
+        DrawerAction(ChatMark.Duplicate, stringResource(Str.chat_copy), onClick = {
             copier.copy(strings.getString(Str.chat_copy), item.content)
             if (!copier.saysCopied) toast(strings.getString(Str.chat_copied))
             onDismiss()
         })
-        SheetAction(ChatGlyph.Remove, stringResource(Str.waiting_remove), color = HN.danger, onClick = {
+        DrawerAction(ChatMark.Delete, stringResource(Str.waiting_remove), color = Hue.alarm, onClick = {
             onDismiss()
             scope.launch {
                 answerOf { hub.removeWaitingMessage(session, item) }.onFailure { toastUnlessTooLate(toast, it) }
@@ -102,8 +102,8 @@ private class EditSettled { var done = false }
 internal fun WaitingEditSheet(hub: Station, edit: WaitingEdit, onClose: () -> Unit) {
     // A new edit is a new sheet: nothing of the last one's carries over.
     key(edit) {
-        val scope = LocalAppScope.current
-        val toast = LocalToast.current
+        val scope = LocalLifeScope.current
+        val toast = LocalFlash.current
         val currentHub by rememberUpdatedState(hub)
         val close by rememberUpdatedState(onClose)
         val settled = remember { EditSettled() }
@@ -136,7 +136,7 @@ internal fun WaitingEditSheet(hub: Station, edit: WaitingEdit, onClose: () -> Un
             }
         }
 
-        ChatSheet(title = stringResource(Str.waiting_edit), onDismiss = cancel) {
+        ChatDrawer(title = stringResource(Str.waiting_edit), onDismiss = cancel) {
             WaitingEditBody(edit, onSave = save, onCancel = cancel)
         }
     }

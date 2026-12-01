@@ -15,34 +15,32 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
- * The session's terminal has text in its input box that isn't sent (typed on the Mac, or put
- * back there by an interrupt), so the prompt didn't go. Replace it, or go and look ([onOpen]: null where there's no terminal to go to).
+ * Unsent text sits in the terminal's input box, so the prompt didn't go. Replace it, or go and look ([onOpen]: null where there's no terminal to go to).
  */
 @Composable
-internal fun TerminalTextCard(pending: String, onReplace: () -> Unit, onOpen: (() -> Unit)?, onDismiss: () -> Unit) {
+internal fun TtyTextCard(pending: String, onReplace: () -> Unit, onOpen: (() -> Unit)?, onDismiss: () -> Unit) {
     // The kit's panel, outlined in the ask's colour (docs/DESIGN.md, "The kit").
     KitScreen {
         Panel(Modifier.fillMaxWidth(), edge = kitLook().ask) {
-            // × lets it go once the text was dealt with in the terminal some other way.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(stringResource(Str.busy_title), style = Type.heading, color = HN.ink, modifier = Modifier.weight(1f))
-                IconKey(Glyph.Cross, stringResource(Str.busy_dismiss), onDismiss)
+                Prose(stringResource(Str.busy_title), style = Lettering.headline, color = Hue.text, modifier = Modifier.weight(1f))
+                IconKey(Mark.Close, stringResource(Str.busy_dismiss), onDismiss)
             }
-            HText(pending, style = Type.monoSmall, color = HN.inkMuted)
-            HText(stringResource(Str.busy_body), style = Type.small, color = HN.inkDim)
+            Prose(pending, style = Lettering.codeSmall, color = Hue.textMuted)
+            Prose(stringResource(Str.busy_body), style = Lettering.fine, color = Hue.textDim)
             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(stringResource(Str.busy_replace), onReplace, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Main)
-                if (onOpen != null) Button(stringResource(Str.open_terminal), onOpen, Modifier.weight(1f).fillMaxHeight(), glyph = Glyph.Terminal)
+                if (onOpen != null) Button(stringResource(Str.open_terminal), onOpen, Modifier.weight(1f).fillMaxHeight(), glyph = Mark.Tty)
             }
         }
     }

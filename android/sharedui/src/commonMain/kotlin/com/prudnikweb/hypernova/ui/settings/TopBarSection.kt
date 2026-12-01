@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -23,7 +23,7 @@ import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.session.TopBarChoice
 import com.prudnikweb.hypernova.ui.session.TopBarItem
 import com.prudnikweb.hypernova.ui.session.TopBarPref
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Prose
 
 /**
  * Settings → Session top bar, its own page (owner, 2026-10-31): which parts the chat's top bar shows
@@ -37,7 +37,7 @@ internal fun TopBarSection() {
     fun set(c: TopBarChoice) = TopBarPref.set(c)
     val look = kitLook()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HText(stringResource(Str.st_top_bar_desc), style = look.body, color = look.muted)
+        Prose(stringResource(Str.st_top_bar_desc), style = look.body, color = look.muted)
         val order = choice.order
         order.forEachIndexed { i, item ->
             TopBarRow(
@@ -66,7 +66,7 @@ private fun MoveArrow(up: Boolean, enabled: Boolean, name: String, onClick: () -
     val said = stringResource(if (up) Str.st_top_bar_up else Str.st_top_bar_down, name)
     val off = stringResource(Str.st_top_bar_end)
     IconKey(
-        Glyph.Up, said, onClick, Modifier.semantics { if (!enabled) stateDescription = off },
+        Mark.Rise, said, onClick, Modifier.semantics { if (!enabled) stateDescription = off },
         enabled = enabled, turn = if (up) 0f else 180f,
     )
 }

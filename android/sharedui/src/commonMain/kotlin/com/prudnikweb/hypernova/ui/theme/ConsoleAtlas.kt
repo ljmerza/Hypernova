@@ -36,17 +36,17 @@ fun consoleCodeLook(look: ConsoleLook): ConsoleLook = if (look.mono == Faces.cod
 
 private fun lookWith(words: FontFamily): ConsoleLook =
     ConsoleLook(
-        ground = HN.bg950,
-        panel = HN.bg900.copy(alpha = PANEL),
-        pressed = HN.bg700.copy(alpha = 0.96f),
-        line = HN.lineStrong.copy(alpha = 0.55f).compositeOver(HN.bg900),
-        ink = HN.ink,
-        muted = HN.inkMuted,
-        dim = HN.inkDim,
-        ask = HN.amber,
-        live = HN.accent,
-        stop = HN.danger,
-        idle = HN.inkDim,
+        ground = Hue.ground950,
+        panel = Hue.ground900.copy(alpha = PANEL),
+        pressed = Hue.ground700.copy(alpha = 0.96f),
+        line = Hue.ruleStrong.copy(alpha = 0.55f).compositeOver(Hue.ground900),
+        ink = Hue.text,
+        muted = Hue.textMuted,
+        dim = Hue.textDim,
+        ask = Hue.caution,
+        live = Hue.highlight,
+        stop = Hue.alarm,
+        idle = Hue.textDim,
         mono = words,
         textScale = 1f,
         side = Spacing.side,
@@ -63,11 +63,11 @@ private const val PANEL = 0.9f
 @Composable
 fun popupConsoleLook(): ConsoleLook {
     val base = atlasConsoleLook()
-    return remember(base) { base.copy(panel = HN.bg900, pressed = HN.bg700, side = 0.dp) }
+    return remember(base) { base.copy(panel = Hue.ground900, pressed = Hue.ground700, side = 0.dp) }
 }
 
 /** The pop-up window's own fill: the page's colour, solid. */
-val PopupGround get() = HN.bg
+val PopupGround get() = Hue.ground
 
 /**
  * The Console look where it's provided, null elsewhere (Atlas). The pop-ups' window provides it, so the kit's parts inside one

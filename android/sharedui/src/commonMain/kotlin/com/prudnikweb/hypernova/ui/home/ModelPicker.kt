@@ -22,24 +22,24 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.session.ChatSheet
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphFigure
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.session.ChatDrawer
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.MarkFigure
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmChoice
 import com.prudnikweb.hypernova.data.LlmWeek
 import com.prudnikweb.hypernova.data.LlmWeeks
-import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.ui.components.TagChip
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.LabelChip
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.components.consoleCase
@@ -139,7 +139,7 @@ private fun openingIndex(entries: List<PickerEntry>): Int {
 }
 
 @Composable
-internal fun ModelPicker(
+internal fun LlmPicker(
     providers: List<BackendInfo>,
     lists: List<LlmList>?,
     loading: Boolean,
@@ -186,13 +186,13 @@ internal fun ModelPicker(
         }
     }
 
-    ChatSheet(title = title, onDismiss = onDismiss, height = if (long) PICKER_TALL else null, scroll = false) {
-        HText(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 8.dp).semantics { heading() }, style = Type.title)
+    ChatDrawer(title = title, onDismiss = onDismiss, height = if (long) PICKER_TALL else null, scroll = false) {
+        Prose(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 8.dp).semantics { heading() }, style = Lettering.banner)
         if (top != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) { top() }
         }
         if (long) {
-            SearchField(
+            FindBox(
                 value = query,
                 onChange = { query = it },
                 placeholder = stringResource(Str.ns_search_models),
@@ -200,18 +200,18 @@ internal fun ModelPicker(
             )
         }
         val words = wordsNow()
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState, contentPadding = listBottom()) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState, contentPadding = listFoot()) {
             items(entries.size, key = { entries[it].key }, contentType = { entryKind(entries[it]) }) { i ->
                 when (val e = entries[i]) {
                     is PickerEntry.ProviderHead -> ProviderHeading(e.provider, providerTrail)
                     is PickerEntry.GroupHead -> GroupLabel(e.part, e.count)
-                    is PickerEntry.OptionEntry -> OptionRow(e, weeks, now, words, onPick)
-                    is PickerEntry.LoadingEntry -> LoadingLine(stringResource(Str.ns_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                    is PickerEntry.PartialEntry -> HText(
+                    is PickerEntry.OptionEntry -> PickLine(e, weeks, now, words, onPick)
+                    is PickerEntry.LoadingEntry -> BusyLine(stringResource(Str.ns_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    is PickerEntry.PartialEntry -> Prose(
                         stringResource(Str.ns_models_partial),
                         Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                        style = Type.small,
-                        color = HN.inkDim,
+                        style = Lettering.fine,
+                        color = Hue.textDim,
                     )
                 }
             }
@@ -222,10 +222,10 @@ internal fun ModelPicker(
 @Composable
 private fun ProviderHeading(p: BackendInfo, providerTrail: @Composable (BackendInfo) -> Pair<String, Boolean>?) {
     val trail = providerTrail(p)
-    PartHeader(
+    PartTitle(
         label = p.name,
         trail = trail?.first,
-        trailColor = if (trail?.second == true) HN.amber else HN.inkDim,
+        trailColor = if (trail?.second == true) Hue.caution else Hue.textDim,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
     )
 }
@@ -242,9 +242,9 @@ private fun GroupLabel(part: LlmCatalog.Shelf, count: Int) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(consoleCase(label), Modifier.weight(1f, fill = false), style = Type.label, color = HN.inkDim)
+        Prose(consoleCase(label), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.textDim)
         if (part == LlmCatalog.Shelf.Everyone) {
-            HText(pluralStringResource(Plural.ns_models_count, count, count), style = Type.label, color = HN.inkGhost)
+            Prose(pluralStringResource(Plural.ns_models_count, count, count), style = Lettering.caption, color = Hue.textFaint)
         }
     }
 }
@@ -295,10 +295,10 @@ private fun rowSaid(e: PickerEntry.OptionEntry, f: OfferFacts, words: Strings): 
 }
 
 @Composable
-private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Long, words: Strings, onPick: (String, String?) -> Unit) {
+private fun PickLine(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Long, words: Strings, onPick: (String, String?) -> Unit) {
     val f = rowFacts(e, weeks)
     val o = e.option
-    PickRow(
+    SelectRow(
         onClick = { onPick(e.provider.ref, o.setTo) },
         modifier = Modifier.padding(horizontal = 8.dp),
         chosen = e.chosen,
@@ -312,11 +312,11 @@ private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Lon
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText(o.name, Modifier.weight(1f, fill = false), style = Type.body)
-                if (f.tag != null) TagChip(f.tag, compact = true)
+                Prose(o.name, Modifier.weight(1f, fill = false), style = Lettering.main)
+                if (f.tag != null) LabelChip(f.tag, compact = true)
             }
             if (f.under != null) {
-                HText(f.under, style = if (f.underIsId) Type.monoSmall else Type.small, color = HN.inkDim)
+                Prose(f.under, style = if (f.underIsId) Lettering.codeSmall else Lettering.fine, color = Hue.textDim)
             }
             val week = f.week
             if (week != null) {
@@ -335,10 +335,10 @@ private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Lon
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (f.context != null) GlyphFigure(Glyph.Token, f.context)
-                if (f.price != null) GlyphFigure(Glyph.Note, f.price)
+                if (f.context != null) MarkFigure(Mark.Coin, f.context)
+                if (f.price != null) MarkFigure(Mark.Memo, f.price)
             }
         }
-        Row(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp, end = 4.dp)) { ChosenMark(e.chosen) }
+        Row(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp, end = 4.dp)) { PickedMark(e.chosen) }
     }
 }

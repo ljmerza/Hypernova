@@ -29,14 +29,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import kotlin.math.floor
@@ -70,12 +70,12 @@ private fun wholePercent(p: UsageWindow): Int {
 private fun percentWords(p: UsageWindow): String = "${wholePercent(p)}%"
 
 /**
- * The colour a usage window is drawn in: [HN.danger] once it's spent, [HN.amber] from 80% used, else [HN.accent].
+ * The colour a usage window is drawn in: [Hue.alarm] once it's spent, [Hue.caution] from 80% used, else [Hue.highlight].
  */
-fun meterColour(p: UsageWindow): Color = when {
-    p.full -> HN.danger
-    wholePercent(p) >= 80 -> HN.amber
-    else -> HN.accent
+fun gaugeColour(p: UsageWindow): Color = when {
+    p.full -> Hue.alarm
+    wholePercent(p) >= 80 -> Hue.caution
+    else -> Hue.highlight
 }
 
 /**
@@ -84,7 +84,7 @@ fun meterColour(p: UsageWindow): Color = when {
  * and is said as "resets on …"; without it the countdown to [UsageWindow.resetIn] is said as "resets in …".
  */
 fun usageSaid(res: Strings, name: String, p: UsageWindow, resetAt: String? = null): String {
-    val countdown = if (resetAt == null && p.resetIn >= 0) formatDuration(res, p.resetIn) else null
+    val countdown = if (resetAt == null && p.resetIn >= 0) durationWords(res, p.resetIn) else null
     val percent = wholePercent(p)
     return if (p.full) when {
         resetAt != null -> res.getString(Str.usage_said_full_at, name, resetAt)
@@ -104,9 +104,9 @@ fun usageSaid(name: String, p: UsageWindow, resetAt: String? = null): String = u
 /**
  * Draws a usage bar in this scope's own size: a 1dp track across the whole width, centred on the height, and over its
  * start a thicker solid fill in [colour] as long as [used] (0..1) of the width. Square ends; nothing filled under about
- * 0.2%. The track is in the app's line colour ([HN.line]); [UsageBar] draws the same in its look's line colour.
+ * 0.2%. The track is in the app's line colour ([Hue.rule]); [UsageBar] draws the same in its look's line colour.
  */
-fun DrawScope.usageBar(used: Float, colour: Color) = drawUsageBand(used, colour, HN.line)
+fun DrawScope.usageBar(used: Float, colour: Color) = drawUsageBand(used, colour, Hue.rule)
 
 /** The bar's drawing, with the track's colour given; snapped to whole pixels so its edges stay crisp. */
 private fun DrawScope.drawUsageBand(used: Float, colour: Color, track: Color) {
@@ -132,12 +132,12 @@ private fun DrawScope.drawUsageBand(used: Float, colour: Color, track: Color) {
 @Composable
 fun UsageBar(p: UsageWindow, colour: Color, modifier: Modifier = Modifier) {
     val target = if (p.used.isNaN()) 0f else p.used.coerceIn(0f, 1f)
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val track = kitLook().line
     val shown = remember { Animatable(target) }
     LaunchedEffect(target, reduced) {
         if (reduced) shown.snapTo(target)
-        else if (shown.value != target) shown.animateTo(target, tween(Motion.SECTION, easing = Motion.Expo))
+        else if (shown.value != target) shown.animateTo(target, tween(Easing.PART, easing = Easing.Swift))
     }
     Box(
         modifier
@@ -154,7 +154,7 @@ private val NoTag: @Composable () -> Unit = {}
 @Composable
 private fun ResetMark(words: String, look: ConsoleLook, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(Glyph.Reload, size = 12.dp, color = look.dim)
+        Emblem(Mark.Refresh, size = 12.dp, color = look.dim)
         BasicText(words, style = look.body.copy(color = look.dim), softWrap = false, maxLines = 1, overflow = TextOverflow.Visible)
     }
 }
@@ -162,7 +162,7 @@ private fun ResetMark(words: String, look: ConsoleLook, modifier: Modifier = Mod
 /** The reset tag's words, or null when the reset isn't known. */
 @Composable
 private fun resetWords(p: UsageWindow, resetText: String?): String? =
-    if (p.resetIn < 0) null else resetText ?: formatDuration(wordsNow(), p.resetIn)
+    if (p.resetIn < 0) null else resetText ?: durationWords(wordsNow(), p.resetIn)
 
 /**
  * Lays its children out as words do: each kept whole when it fits a line, the next going to a further line when the
@@ -254,7 +254,7 @@ fun UsageMeter(
         HeadLine(
             words = {
                 WrapRow {
-                    if (model != null) ModelChip(model, compact = true)
+                    if (model != null) LlmChip(model, compact = true)
                     BasicText(label, style = look.body.copy(color = look.dim))
                     BasicText(percentWords(p), style = look.strong.copy(color = if (p.full) look.stop else look.ink))
                 }
@@ -262,7 +262,7 @@ fun UsageMeter(
             tag = if (reset != null) ({ ResetMark(reset, look) }) else null,
         )
         Spacer(Modifier.height(BarGap))
-        UsageBar(p, meterColour(p))
+        UsageBar(p, gaugeColour(p))
     }
 }
 
@@ -290,7 +290,7 @@ fun UsageMeterCompact(
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText(label, style = look.body.copy(color = look.dim))
         BasicText(percentWords(p), style = look.body.copy(color = percentColour), softWrap = false)
-        if (bar) UsageBar(p, meterColour(p), Modifier.width(barWidth))
+        if (bar) UsageBar(p, gaugeColour(p), Modifier.width(barWidth))
         if (tag != null) ResetMark(tag, look)
     }
 }

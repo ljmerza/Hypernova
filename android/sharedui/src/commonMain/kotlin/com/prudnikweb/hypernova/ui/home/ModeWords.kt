@@ -7,13 +7,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.data.EngineKind
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 
-internal val MODES = listOf("default", "acceptEdits", "plan", "auto", "bypassPermissions")
+internal val CHOOSABLE = listOf("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 
 /** A mode's name as its chip and picker say it: "Ask first", "Accept edits"…; Codex's "Read only", "Can edit". */
 @Composable
-internal fun modeTitle(mode: String): String = stringResource(
+internal fun modeName(mode: String): String = stringResource(
     when (mode) {
         "acceptEdits" -> Str.mode_title_accept
         "plan" -> Str.mode_title_plan
@@ -27,7 +27,7 @@ internal fun modeTitle(mode: String): String = stringResource(
 
 /** What a mode does, in one line. */
 @Composable
-internal fun modeLine(mode: String): String = stringResource(
+internal fun modeRow(mode: String): String = stringResource(
     when (mode) {
         "acceptEdits" -> Str.mode_accept_desc
         "plan" -> Str.mode_plan_desc
@@ -40,9 +40,9 @@ internal fun modeLine(mode: String): String = stringResource(
 )
 
 /** A mode's colour where it's chosen: Bypass red, Auto amber, the rest quiet. */
-internal fun modeTone(mode: String): Color? = when (mode) {
-    "bypassPermissions" -> HN.danger
-    "auto" -> HN.amber
+internal fun modeColour(mode: String): Color? = when (mode) {
+    "bypassPermissions" -> Hue.alarm
+    "auto" -> Hue.caution
     else -> null
 }
 

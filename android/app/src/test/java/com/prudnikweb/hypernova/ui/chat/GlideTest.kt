@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.ui.chat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.Easing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,7 +108,7 @@ class SlideTest {
         )
         assertEquals(1000f, real, 0.01f)
         val t2 = (moves[1].atNs - startNs) / 360_000_000f
-        val target2 = 1000f * Motion.Expo.transform(t2.coerceAtMost(1f))
+        val target2 = 1000f * Easing.Swift.transform(t2.coerceAtMost(1f))
         val expected = target2 - moves[0].asked / 2
         assertTrue("asked ${moves[1].asked}, expected $expected", abs(moves[1].asked - expected) < 0.01f)
     }

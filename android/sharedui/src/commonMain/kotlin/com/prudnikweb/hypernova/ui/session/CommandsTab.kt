@@ -42,20 +42,20 @@ import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.platform.Haptics
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.ui.Opener
-import com.prudnikweb.hypernova.ui.home.SearchField
-import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.Launcher
+import com.prudnikweb.hypernova.ui.home.FindBox
+import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.data.Shortcut
@@ -63,11 +63,11 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
 import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.ui.components.glassChoice
+import com.prudnikweb.hypernova.ui.components.frostChoice
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -124,7 +124,7 @@ private class CtSurroundings(
     val onModel: (() -> Unit)?,
     val scope: CoroutineScope,
     val toast: (String) -> Unit,
-    val opener: Opener,
+    val opener: Launcher,
     val tick: Haptics,
     val words: Strings,
     val effortTitles: Map<String, String>,
@@ -188,7 +188,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
         command: Shortcut,
         typed: String,
         confirmed: Boolean = false,
-        line: String = commandLine(command, typed),
+        line: String = shortcutLine(command, typed),
         compact: Boolean = false,
     ) {
         if (sending) return
@@ -228,10 +228,10 @@ private class CtTabActions(initialPicks: CommandPicks) {
                     env.toast(env.words.getString(Str.commands_sent, line))
                     if (command.terminal) {
                         env.onDismiss()
-                        env.opener.terminal(session.ref)
+                        env.opener.tty(session.ref)
                     } else if (landed.isNotEmpty() && landed != session.ref) {
                         env.onDismiss()
-                        env.opener.switchSession(landed)
+                        env.opener.moveChat(landed)
                     }
                 },
                 onFailure = { env.toast(it.message ?: "") },
@@ -285,26 +285,26 @@ private class CtTabActions(initialPicks: CommandPicks) {
         memo = memo,
         onDismiss = onDismiss,
         onModel = onModel,
-        scope = LocalAppScope.current,
-        toast = LocalToast.current,
-        opener = LocalOpener.current,
+        scope = LocalLifeScope.current,
+        toast = LocalFlash.current,
+        opener = LocalLauncher.current,
         tick = rememberHaptics(),
         words = wordsNow(),
         effortTitles = ClaudeEffort.LEVELS.associateWith { claudeEffortTitle(it) },
     )
     // A plain column sized to its parts, drawn into the sheet's own scrolling column (which sets the side margins).
     Column(Modifier.fillMaxWidth()) {
-        Seam(stringResource(Str.commands_seam), Modifier.padding(top = 16.dp, bottom = 12.dp))
+        Ribbon(stringResource(Str.commands_seam), Modifier.padding(top = 16.dp, bottom = 12.dp))
         if (!commandReach(session)) {
-            HText(stringResource(Str.commands_unreachable), style = Type.small, color = HN.inkDim)
+            Prose(stringResource(Str.commands_unreachable), style = Lettering.fine, color = Hue.textDim)
         } else {
-            val state = rememberCommands(hub, session.workFolder, wanted = true)
-            val list = state.list
-            val error = state.error
+            val state = rememberShortcuts(hub, session.workFolder, wanted = true)
+            val list = state.entries
+            val error = state.issue
             when {
                 list != null -> CtCommandList(env, actions, list)
-                error != null -> HText(error, style = Type.small, color = HN.danger)
-                else -> LoadingLine(stringResource(Str.commands_loading))
+                error != null -> Prose(error, style = Lettering.fine, color = Hue.alarm)
+                else -> BusyLine(stringResource(Str.commands_loading))
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -337,21 +337,21 @@ private fun CtOverSheets(env: CtSurroundings, actions: CtTabActions) {
 @Composable
 private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List<Shortcut>) {
     val memo = env.memo
-    SearchField(
+    FindBox(
         value = memo.query,
         onChange = { memo.query = it },
         placeholder = stringResource(Str.commands_search),
         modifier = Modifier.fillMaxWidth(),
     )
-    HText(
+    Prose(
         stringResource(Str.commands_hint),
         Modifier.padding(top = 6.dp, bottom = 8.dp),
-        style = Type.small,
-        color = HN.inkDim,
+        style = Lettering.fine,
+        color = Hue.textDim,
     )
     val sections = commandSections(list, actions.picks, memo.query)
     if (sections.isEmpty) {
-        HText(stringResource(Str.commands_none), Modifier.padding(vertical = 12.dp), style = Type.small, color = HN.inkDim)
+        Prose(stringResource(Str.commands_none), Modifier.padding(vertical = 12.dp), style = Lettering.fine, color = Hue.textDim)
         return
     }
     val groups: List<Pair<CtGroup, List<Shortcut>>> = if (memo.query.isNotBlank()) {
@@ -370,11 +370,11 @@ private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List
         if (commands.isEmpty()) continue
         val heading = group.heading
         if (heading != null) {
-            HText(
+            Prose(
                 consoleCase(stringResource(heading)),
                 Modifier.padding(top = 14.dp, bottom = 6.dp).semantics { heading() },
-                style = Type.label,
-                color = HN.inkDim,
+                style = Lettering.caption,
+                color = Hue.textDim,
             )
         } else {
             Spacer(Modifier.height(8.dp))
@@ -411,9 +411,9 @@ private fun CtCommandRow(
     val interactions = remember { MutableInteractionSource() }
     val hint = command.argsHint.trim()
     val line = buildAnnotatedString {
-        withStyle(SpanStyle(color = HN.accent)) { append("/") }
-        withStyle(SpanStyle(color = HN.ink)) { append(command.name) }
-        if (hint.isNotEmpty()) withStyle(SpanStyle(color = HN.inkDim)) { append("  $hint") }
+        withStyle(SpanStyle(color = Hue.highlight)) { append("/") }
+        withStyle(SpanStyle(color = Hue.text)) { append(command.name) }
+        if (hint.isNotEmpty()) withStyle(SpanStyle(color = Hue.textDim)) { append("  $hint") }
     }
     // The touch target: the long press and the tap, drawing nothing of its own.
     Box(
@@ -435,20 +435,20 @@ private fun CtCommandRow(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .choiceShape(null)
-                .glassChoice(on = open)
+                .frostChoice(on = open)
                 .alpha(if (faded) 0.4f else 1f)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HText(line, Modifier.weight(1f), style = Type.mono, maxLines = 1)
+                Prose(line, Modifier.weight(1f), style = Lettering.code, maxLines = 1)
                 if (command.terminal) {
                     Spacer(Modifier.width(8.dp))
-                    HText(stringResource(Str.commands_terminal_mark), style = Type.small, color = HN.inkDim, maxLines = 1)
+                    Prose(stringResource(Str.commands_terminal_mark), style = Lettering.fine, color = Hue.textDim, maxLines = 1)
                 }
             }
             if (command.about.isNotBlank()) {
-                HText(command.about, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
+                Prose(command.about, Modifier.padding(top = 2.dp), style = Lettering.fine, color = Hue.textDim)
             }
         }
     }
@@ -472,7 +472,7 @@ private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Sho
             onSend = submit,
             canSend = canSend,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Send),
-            said = commandLine(command),
+            said = shortcutLine(command),
         )
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -480,7 +480,7 @@ private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Sho
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Button(stringResource(Str.cancel), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
-            Button(stringResource(Str.send), onClick = submit, kind = ButtonKind.Main, enabled = canSend, glyph = Glyph.Send)
+            Button(stringResource(Str.send), onClick = submit, kind = ButtonKind.Main, enabled = canSend, glyph = Mark.Deliver)
         }
     }
 }
@@ -520,12 +520,12 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sh
                             .heightIn(min = 48.dp)
                             .widthIn(min = 48.dp)
                             .choiceShape(null)
-                            .glassChoice(on = lit)
+                            .frostChoice(on = lit)
                             .alpha(if (busy) 0.4f else 1f)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        HText(env.effortTitles[level] ?: level, style = Type.small, color = if (lit) HN.accent else HN.ink, maxLines = 1)
+                        Prose(env.effortTitles[level] ?: level, style = Lettering.fine, color = if (lit) Hue.highlight else Hue.text, maxLines = 1)
                     }
                 }
             }
@@ -555,14 +555,14 @@ private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: 
     val compactNow = {
         actions.send(env, command, actions.compactKeep, line = compactLine(actions.compactKeep), compact = true)
     }
-    ChatSheet(title = title, onDismiss = close) {
+    ChatDrawer(title = title, onDismiss = close) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            HText(title, Modifier.semantics { heading() }, style = Type.title)
-            HText(
+            Prose(title, Modifier.semantics { heading() }, style = Lettering.banner)
+            Prose(
                 stringResource(Str.commands_compact_intro),
                 Modifier.padding(top = 6.dp, bottom = 12.dp),
-                style = Type.small,
-                color = HN.inkDim,
+                style = Lettering.fine,
+                color = Hue.textDim,
             )
             TextInput(
                 value = actions.compactKeep,
@@ -579,7 +579,7 @@ private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(stringResource(Str.cancel), onClick = close, kind = ButtonKind.Quiet)
-                Button(title, onClick = compactNow, kind = ButtonKind.Main, enabled = !actions.sending, glyph = Glyph.Send)
+                Button(title, onClick = compactNow, kind = ButtonKind.Main, enabled = !actions.sending, glyph = Mark.Deliver)
             }
         }
     }

@@ -30,26 +30,26 @@ import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.chat.ChatRow
 import com.prudnikweb.hypernova.data.Kernel
-import com.prudnikweb.hypernova.ui.fx.FrameBudget
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.fx.FrameAllowance
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.chat.ItemFadeIn
+import com.prudnikweb.hypernova.ui.chat.PostFadeIn
 import com.prudnikweb.hypernova.ui.later.LaterRows
 import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.components.BusyLine
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.fx.Tempo
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Settlement
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.ChatMoved
-import com.prudnikweb.hypernova.ui.chat.ShowEarlier
+import com.prudnikweb.hypernova.ui.chat.RevealOlder
 import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Str
@@ -57,10 +57,10 @@ import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.TtyBusy
 import com.prudnikweb.hypernova.ui.chat.ToolRunRow
 import com.prudnikweb.hypernova.ui.chat.ToolRuns
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.later.WaitingItem
 import com.prudnikweb.hypernova.ui.chat.chatTail
-import com.prudnikweb.hypernova.ui.chat.followTail
+import com.prudnikweb.hypernova.ui.chat.trackEnd
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 // ─── What the list shows ────────────────────────────────────────────────────
@@ -158,8 +158,8 @@ internal fun KeepPlaceOverEarlier(list: LazyListState, items: List<Post>, rows: 
 /** The frame rate the tail glides at: the live pace's, as the device warms or battery saver changes. */
 @Composable
 internal fun rememberGlideFps(): State<Int> {
-    val motion = LocalMotion.current
-    return rememberUpdatedState(FrameBudget.fps(Pace.Live, motion.heat, motion.powerSave))
+    val motion = LocalMovement.current
+    return rememberUpdatedState(FrameAllowance.frameRate(Tempo.Brisk, motion.load, motion.lowPower))
 }
 
 /** While following, keeps the list at its tail as it grows, and shows each new question or plan from its start once. */
@@ -169,7 +169,7 @@ internal fun FollowChatTail(
     showsAsk: (Post.Permit) -> Boolean = { true },
 ) {
     val fps by rememberGlideFps()
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val latestItems by rememberUpdatedState(items)
     val latestModel by rememberUpdatedState(model)
     val latestFollowing by rememberUpdatedState(following)
@@ -194,7 +194,7 @@ internal fun FollowChatTail(
             val row = at + latestAbove()
             if (latestReduced) list.scrollToItem(row) else list.animateScrollToItem(row)
         } else {
-            followTail(list, latestFps, latestReduced)
+            trackEnd(list, latestFps, latestReduced)
         }
     }
 }
@@ -208,22 +208,22 @@ internal fun ChatEmptyRow(hub: Station, sessionId: String) {
     Column(Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 8.dp)) {
         val error = hub.postsTrouble(sessionId)
         when {
-            hub.fetchingPosts(sessionId) -> LoadingLine(words.getString(Str.loading_conversation))
+            hub.fetchingPosts(sessionId) -> BusyLine(words.getString(Str.loading_conversation))
             error != null -> {
-                HText(error, style = Type.small, color = HN.danger)
+                Prose(error, style = Lettering.fine, color = Hue.alarm)
                 if (hub.reach.condition == ReachState.Open) {
                     Spacer(Modifier.height(12.dp))
                     Button(words.getString(Str.try_again), onClick = { hub.refetchPosts(sessionId) })
                 }
             }
-            else -> HText(words.getString(Str.empty_conversation), style = Type.small, color = HN.inkDim)
+            else -> Prose(words.getString(Str.empty_conversation), style = Lettering.fine, color = Hue.textDim)
         }
     }
 }
 
 /** A conversation row: fades in when new; never moves or fades out by itself. */
 private fun Modifier.rowLook(scope: LazyItemScope): Modifier = with(scope) {
-    fillMaxWidth().animateItem(fadeInSpec = ItemFadeIn, placementSpec = null, fadeOutSpec = null)
+    fillMaxWidth().animateItem(fadeInSpec = PostFadeIn, placementSpec = null, fadeOutSpec = null)
 }
 
 internal fun LazyListScope.chatRows(
@@ -239,7 +239,7 @@ internal fun LazyListScope.chatRows(
     if (hub.hasOlder(sessionId)) {
         val first = items.first().rowId
         item(key = "earlier") {
-            ShowEarlier(loading = hub.fetchingOlder(sessionId)) {
+            RevealOlder(loading = hub.fetchingOlder(sessionId)) {
                 anchor.value = first
                 hub.fetchOlder(sessionId)
             }
@@ -261,17 +261,17 @@ private class RowDrawing(
     fun row(list: LazyListScope, row: ChatRow) {
         when (row) {
             is ChatRow.One -> list.item(key = row.key, contentType = "one") {
-                TranscriptItem(hub, sessionId, row.item, Modifier.rowLook(this), known, onMenu)
+                TranscriptPost(hub, sessionId, row.item, Modifier.rowLook(this), known, onMenu)
             }
             is ChatRow.Run -> list.item(key = row.key, contentType = "run") {
                 val open = runOpen[row.key] ?: false
                 val live = row.running || (working && row.key == model.liveRowKey)
                 ToolRunRow(row, open = open, live = live, onToggle = { runOpen[row.key] = !open }, modifier = Modifier.rowLook(this)) { inner ->
-                    TranscriptItem(hub, sessionId, inner, Modifier.fillMaxWidth(), known, onMenu)
+                    TranscriptPost(hub, sessionId, inner, Modifier.fillMaxWidth(), known, onMenu)
                 }
             }
             is ChatRow.Asks -> list.item(key = row.key, contentType = "asks") {
-                AskStack(row.asks, Modifier.rowLook(this)) { ask, m -> TranscriptItem(hub, sessionId, ask, m.fillMaxWidth()) }
+                AskStack(row.asks, Modifier.rowLook(this)) { ask, m -> TranscriptPost(hub, sessionId, ask, m.fillMaxWidth()) }
             }
             is ChatRow.TermAsk -> list.item(key = row.ask.menuId, contentType = "termAsk") {
                 termAsk(row, Modifier.rowLook(this))
@@ -283,11 +283,11 @@ private class RowDrawing(
 // ─── File edits ─────────────────────────────────────────────────────────────
 
 /** The tools that write a file (Claude Code's own names). */
-internal val EDIT_TOOLS: Set<String> = setOf("Write", "Edit", "MultiEdit", "NotebookEdit")
+internal val WRITING_TOOLS: Set<String> = setOf("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 /** How many times the session changed a file: every file's change, and every finished, unfailed edit tool call. */
 internal fun fileEdits(items: List<Post>): Int = items.count {
-    it is Post.Patch || (it is Post.Call && !it.inFlight && !it.broke && it.action in EDIT_TOOLS)
+    it is Post.Patch || (it is Post.Call && !it.inFlight && !it.broke && it.action in WRITING_TOOLS)
 }
 
 // ─── Quick prompts ──────────────────────────────────────────────────────────
@@ -299,9 +299,9 @@ private const val SAME_TAP_MS = 1500L
 @Composable
 internal fun rememberQuickSend(hub: Station, sessionId: String, onBusy: (String) -> Unit): (String) -> Unit {
     val latestHub by rememberUpdatedState(hub)
-    val scope by rememberUpdatedState(LocalAppScope.current)
-    val opener by rememberUpdatedState(LocalOpener.current)
-    val toast by rememberUpdatedState(LocalToast.current)
+    val scope by rememberUpdatedState(LocalLifeScope.current)
+    val opener by rememberUpdatedState(LocalLauncher.current)
+    val toast by rememberUpdatedState(LocalFlash.current)
     val busy by rememberUpdatedState(onBusy)
     return remember(sessionId) {
         var lastText: String? = null
@@ -320,11 +320,11 @@ internal fun rememberQuickSend(hub: Station, sessionId: String, onBusy: (String)
                     Result.failure(e)
                 }
                 sent.fold(
-                    onSuccess = { to -> if (to != sessionId) opener.switchSession(to) },
+                    onSuccess = { to -> if (to != sessionId) opener.moveChat(to) },
                     onFailure = { e ->
                         when (e) {
                             is TtyBusy -> busy(e.unsentText)
-                            is ChatMoved -> opener.switchSession(e.toward)
+                            is ChatMoved -> opener.moveChat(e.toward)
                             else -> toast(e.message ?: "")
                         }
                     },

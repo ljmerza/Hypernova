@@ -43,13 +43,13 @@ import com.prudnikweb.hypernova.data.Finished
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Easing
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -180,7 +180,7 @@ internal fun topTime(info: LazyListLayoutInfo, times: ChatTimes): Long? {
 internal fun ChatTimeLabel(hub: Station, sessionId: String, opening: Int, list: LazyListState, following: () -> Boolean, top: () -> Int, modifier: Modifier = Modifier) {
     val res = wordsNow()
     val clock = rememberChatClock()
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     val followingNow by rememberUpdatedState(following)
     val scrolling by remember(list) { derivedStateOf { list.isScrollInProgress && !followingNow() } }
     // From the scroll's start to a moment after its end.
@@ -230,8 +230,8 @@ internal fun ChatTimeLabel(hub: Station, sessionId: String, opening: Int, list: 
     AnimatedVisibility(
         text != null,
         modifier.offset { IntOffset(0, top()) },
-        enter = if (reduced) EnterTransition.None else fadeIn(tween(Motion.DIALOG)),
-        exit = if (reduced) ExitTransition.None else fadeOut(tween(Motion.REVEAL)),
+        enter = if (reduced) EnterTransition.None else fadeIn(tween(Easing.POPUP)),
+        exit = if (reduced) ExitTransition.None else fadeOut(tween(Easing.UNVEIL)),
     ) {
         Box(
             Modifier
@@ -239,7 +239,7 @@ internal fun ChatTimeLabel(hub: Station, sessionId: String, opening: Int, list: 
                 .semantics(mergeDescendants = true) { hideFromAccessibility() }
                 .padding(horizontal = 12.dp, vertical = 5.dp),
         ) {
-            HText(last[0].orEmpty(), style = Type.small, color = HN.ink, maxLines = 1)
+            Prose(last[0].orEmpty(), style = Lettering.fine, color = Hue.text, maxLines = 1)
         }
     }
 }
@@ -251,16 +251,16 @@ internal fun MessageTimeLine(at: Long) {
     val clock = rememberChatClock()
     val now = remember { System.currentTimeMillis() }
     val said = clock.exactSaid(res, at, now)
-    HText(clock.exact(res, at, now), style = Type.monoSmall, color = HN.inkDim, modifier = Modifier.semantics { contentDescription = said })
+    Prose(clock.exact(res, at, now), style = Lettering.codeSmall, color = Hue.textDim, modifier = Modifier.semantics { contentDescription = said })
     Spacer(Modifier.height(10.dp))
 }
 
 /** A dense glass capsule, the voice notes' family, so the words read over whatever is under them. */
 private fun Modifier.timeGlass(): Modifier = drawWithCache {
     val r = size.height / 2f
-    val body = Brush.verticalGradient(listOf(lerp(HN.bg800, HN.ink, 0.06f).copy(alpha = 0.94f), HN.bg900.copy(alpha = 0.92f)))
+    val body = Brush.verticalGradient(listOf(lerp(Hue.ground800, Hue.text, 0.06f).copy(alpha = 0.94f), Hue.ground900.copy(alpha = 0.92f)))
     val sw = 1.dp.toPx()
-    val edge = Brush.verticalGradient(0f to HN.ink.copy(alpha = 0.22f), 0.5f to HN.ink.copy(alpha = 0.05f), 1f to HN.ink.copy(alpha = 0.08f))
+    val edge = Brush.verticalGradient(0f to Hue.text.copy(alpha = 0.22f), 0.5f to Hue.text.copy(alpha = 0.05f), 1f to Hue.text.copy(alpha = 0.08f))
     onDrawBehind {
         drawRoundRect(body, cornerRadius = CornerRadius(r))
         drawRoundRect(edge, topLeft = Offset(sw / 2f, sw / 2f), size = Size(size.width - sw, size.height - sw), cornerRadius = CornerRadius(r - sw / 2f), style = Stroke(sw))

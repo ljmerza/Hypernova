@@ -68,10 +68,10 @@ class LogicTest {
 
     @Test fun barTones() {
         fun t(u: Float, limited: Boolean = false) = barTone(UsageWindowRow(WindowKind.Short, "x", u, null, limited))
-        assertEquals(BarTone.Normal, t(0.79f))
-        assertEquals(BarTone.Warn, t(0.80f))
-        assertEquals(BarTone.Danger, t(1.0f))
-        assertEquals(BarTone.Danger, t(0.1f, limited = true))
+        assertEquals(BarMood.Normal, t(0.79f))
+        assertEquals(BarMood.Warn, t(0.80f))
+        assertEquals(BarMood.Danger, t(1.0f))
+        assertEquals(BarMood.Danger, t(0.1f, limited = true))
     }
 
     @Test fun paceWording() {

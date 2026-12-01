@@ -62,19 +62,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.DraftDocument
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.choiceShape
-import com.prudnikweb.hypernova.ui.components.glassChoice
-import com.prudnikweb.hypernova.ui.files.sizeText
+import com.prudnikweb.hypernova.ui.components.frostChoice
+import com.prudnikweb.hypernova.ui.files.sizeWords
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 // ─── Measures ───────────────────────────────────────────────────────────────
@@ -95,11 +95,11 @@ private val TileGap = 6.dp
 /** Opacity for tiles still in transit or broken. */
 private const val DIMMED = 0.4f
 
-// ─── DraftStrip ─────────────────────────────────────────────────────────────
+// ─── StagedStrip ─────────────────────────────────────────────────────────────
 
 /** Horizontally scrolling list of the compose box's drafts, each showing its transfer status. */
 @Composable
-fun DraftStrip(files: List<DraftDocument>, onRemove: (DraftDocument) -> Unit, modifier: Modifier = Modifier, side: Dp = 10.dp, onRetry: ((DraftDocument) -> Unit)? = null) {
+fun StagedStrip(files: List<DraftDocument>, onRemove: (DraftDocument) -> Unit, modifier: Modifier = Modifier, side: Dp = 10.dp, onRetry: ((DraftDocument) -> Unit)? = null) {
     LazyRow(
         modifier = modifier.height(DraftSide),
         contentPadding = PaddingValues(horizontal = side),
@@ -135,17 +135,17 @@ private fun DraftTile(f: DraftDocument, onRemove: (DraftDocument) -> Unit, onRet
             FileFace(f.name, null, removable = true, modifier = faded)
         }
         when {
-            uploading -> Spinner(Modifier.align(Alignment.Center).size(20.dp))
-            failed -> Icon(Glyph.Reload, Modifier.align(Alignment.Center), size = 18.dp, color = HN.danger)
+            uploading -> Whirl(Modifier.align(Alignment.Center).size(20.dp))
+            failed -> Emblem(Mark.Refresh, Modifier.align(Alignment.Center), size = 18.dp, color = Hue.alarm)
         }
     }
 }
 
-// ─── SentFiles ──────────────────────────────────────────────────────────────
+// ─── DeliveredDocuments ──────────────────────────────────────────────────────────────
 
 /** Attachments under a message that has gone out, laid out in a sideways-scrolling row. */
 @Composable
-fun SentFiles(files: List<Enclosure>, hub: Station, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Enclosure) -> Unit)? = null) {
+fun DeliveredDocuments(files: List<Enclosure>, hub: Station, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Enclosure) -> Unit)? = null) {
     KitScreen {
         Row(
             modifier.horizontalScroll(rememberScrollState()),
@@ -174,7 +174,7 @@ private fun SentTile(a: Enclosure, hub: Station, onOpen: ((String) -> Unit)?, on
             ImageFace(serverPicture(a.location, hub).value, SentImageSide, Modifier)
         }
     } else {
-        val detail = if (a.byteCount > 0) sizeText(a.byteCount) else null
+        val detail = if (a.byteCount > 0) sizeWords(a.byteCount) else null
         TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
             FileFace(a.name, detail, removable = remove != null, modifier = Modifier)
         }
@@ -221,8 +221,8 @@ private fun TileFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier) {
-        val outline = if (failed) Modifier.border(1.dp, HN.danger, RectangleShape) else Modifier
-        Box(Modifier.matchParentSize().choiceShape(TileRadius).glassChoice(on = false, radius = TileRadius).then(outline))
+        val outline = if (failed) Modifier.border(1.dp, Hue.alarm, RectangleShape) else Modifier
+        Box(Modifier.matchParentSize().choiceShape(TileRadius).frostChoice(on = false, radius = TileRadius).then(outline))
         Box(Modifier.choiceShape(TileRadius), contentAlignment = Alignment.Center, content = content)
         if (onRemove != null) RemoveKey(removeLabel, onRemove, Modifier.align(Alignment.TopEnd))
     }
@@ -239,10 +239,10 @@ private fun RemoveKey(label: String, onRemove: () -> Unit, modifier: Modifier) {
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
-            Modifier.padding(4.dp).size(KeyDrawn).choiceShape(TileRadius).background(HN.bg700).glassChoice(on = false, radius = TileRadius),
+            Modifier.padding(4.dp).size(KeyDrawn).choiceShape(TileRadius).background(Hue.ground700).frostChoice(on = false, radius = TileRadius),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Glyph.Cross, size = 8.dp, color = HN.ink, stroke = 1.2.dp)
+            Emblem(Mark.Close, size = 8.dp, color = Hue.text, stroke = 1.2.dp)
         }
     }
 }
@@ -254,7 +254,7 @@ private fun ImageFace(picture: ImageBitmap?, side: Dp, modifier: Modifier) {
         if (picture != null) {
             Image(picture, contentDescription = null, modifier = Modifier.size(side), contentScale = ContentScale.Crop)
         } else {
-            Icon(Glyph.Image, size = 18.dp, color = HN.inkDim)
+            Emblem(Mark.Picture, size = 18.dp, color = Hue.textDim)
         }
     }
 }
@@ -270,15 +270,15 @@ private fun FileFace(name: String, detail: String?, removable: Boolean, modifier
             .padding(start = 10.dp, end = if (removable) KeyTarget else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Glyph.File, size = 16.dp, color = HN.accent)
+        Emblem(Mark.Document, size = 16.dp, color = Hue.highlight)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f, fill = false)) {
-            HText(name, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Prose(name, style = Lettering.codeSmall, color = Hue.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             val kind = kindOf(name)
             if (kind.isNotEmpty() || detail != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (kind.isNotEmpty()) HText(kind, style = Type.label, color = HN.inkDim, maxLines = 1)
-                    if (detail != null) HText(detail, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+                    if (kind.isNotEmpty()) Prose(kind, style = Lettering.caption, color = Hue.textDim, maxLines = 1)
+                    if (detail != null) Prose(detail, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1)
                 }
             }
         }
@@ -293,12 +293,12 @@ private fun kindOf(name: String): String =
 private fun Modifier.tapTarget(label: String, onClick: () -> Unit): Modifier =
     semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick)
 
-// ─── Spinner ────────────────────────────────────────────────────────────────
+// ─── Whirl ────────────────────────────────────────────────────────────────
 
 /** Busy indicator: dim ring plus a rotating arc, one revolution per 1000ms; frozen when motion is reduced. Sized by [modifier]. */
 @Composable
-fun Spinner(modifier: Modifier = Modifier, color: Color = HN.accent) {
-    val turn = spinnerTurn(LocalMotion.current.reduced)
+fun Whirl(modifier: Modifier = Modifier, color: Color = Hue.highlight) {
+    val turn = spinnerTurn(LocalMovement.current.subdued)
     Canvas(modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }) {
         val w = (size.minDimension * 0.12f).coerceAtLeast(1f)
         val d = size.minDimension - w
@@ -324,11 +324,11 @@ private fun spinnerTurn(reduced: Boolean): State<Float> {
     )
 }
 
-// ─── AttachButton ───────────────────────────────────────────────────────────
+// ─── EncloseButton ───────────────────────────────────────────────────────────
 
 /** Compose box toggle for the attachment menu: paper clip when collapsed, cross on a highlighted square when expanded. */
 @Composable
-fun AttachButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun EncloseButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(if (open) Str.attach_close else Str.attach)
     Box(
         modifier
@@ -339,11 +339,11 @@ fun AttachButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         Crossfade(targetState = open, label = "attach") { isOpen ->
             if (isOpen) {
-                Box(Modifier.size(30.dp).choiceShape(TileRadius).background(HN.bg700), contentAlignment = Alignment.Center) {
-                    Icon(Glyph.Cross, size = 14.dp, color = HN.ink)
+                Box(Modifier.size(30.dp).choiceShape(TileRadius).background(Hue.ground700), contentAlignment = Alignment.Center) {
+                    Emblem(Mark.Close, size = 14.dp, color = Hue.text)
                 }
             } else {
-                Icon(Glyph.Clip, size = 18.dp, color = HN.inkMuted)
+                Emblem(Mark.Paperclip, size = 18.dp, color = Hue.textMuted)
             }
         }
     }

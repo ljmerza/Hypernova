@@ -31,7 +31,7 @@ fun Button(
     modifier: Modifier = Modifier,
     kind: ButtonKind = ButtonKind.Outline,
     enabled: Boolean = true,
-    glyph: Glyph? = null,
+    glyph: Mark? = null,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
@@ -48,7 +48,7 @@ fun Button(
         text, { haptics.tick(); onClick() }, tone, look, modifier, filled = filled, enabled = enabled,
         onLongClick = onLongClick?.let { long -> { haptics.tick(); long() } }, longClickLabel = longClickLabel,
         interactionSource = interactionSource,
-        mark = glyph?.let { g -> { tint -> Icon(g, size = 13.dp, color = tint) } },
+        mark = glyph?.let { g -> { tint -> Emblem(g, size = 13.dp, color = tint) } },
     )
 }
 
@@ -59,7 +59,7 @@ fun Button(
  */
 @Composable
 fun IconKey(
-    glyph: Glyph,
+    glyph: Mark,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,7 +76,7 @@ fun IconKey(
     ConsoleKey(
         label, onClick, kitLook(), modifier, lit = lit, dot = dot, enabled = enabled, clickLabel = clickLabel, small = small,
         interactionSource = interactionSource,
-    ) { t -> Icon(glyph, if (turn != 0f) Modifier.rotate(turn) else Modifier, size = 16.dp, color = tint ?: t) }
+    ) { t -> Emblem(glyph, if (turn != 0f) Modifier.rotate(turn) else Modifier, size = 16.dp, color = tint ?: t) }
 }
 
 /** Deny and Allow, beside the whole of what's asked ("Rules that stand"): Deny an outline in red, Allow filled, 1.5 times as wide. */

@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.data.ChatCalls
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.LlmWeek
@@ -33,17 +33,17 @@ import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.UsageWindow
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.data.groupedCount
-import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
+import com.prudnikweb.hypernova.ui.fx.rememberTimeLeftNow
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.components.usageSaid
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 /** Context this full or more: Compact is offered. */
-const val COMPACT_AT = 85
+const val SQUEEZE_AT = 85
 
 private const val ASK_WAIT_MS = 1_500L
 private const val TURN_ASK_GAP_MS = 60_000L
@@ -62,39 +62,39 @@ internal fun builtIn(hub: Station, session: Chat): Boolean {
 internal fun planShown(hub: Station, session: Chat): Boolean =
     builtIn(hub, session) && hub.allowance.heard && !hub.allowance.old
 
-internal fun stripModel(usage: ChatSpend, sessionModel: String, unknown: String): String {
+internal fun stripLlm(usage: ChatSpend, sessionModel: String, unknown: String): String {
     val own = usage.modelCaption ?: usage.llm ?: return sessionModel
     return if (sessionModel == unknown || usage.llm == null || LlmNames.alike(usage.llm, sessionModel)) own else sessionModel
 }
 
 internal fun modelId(u: ChatSpend?, sessionModel: String, unknown: String): String? {
-    val name = if (u == null) sessionModel else stripModel(u, sessionModel, unknown)
+    val name = if (u == null) sessionModel else stripLlm(u, sessionModel, unknown)
     val candidate = if (name == sessionModel) sessionModel else (u?.llm ?: sessionModel)
     return if (LlmNames.short(candidate) != candidate) candidate else null
 }
 
-internal fun ringColor(pct: Int?): Color = when {
-    pct == null -> HN.inkDim
-    pct >= 95 -> HN.danger
-    pct >= 70 -> HN.amber
-    else -> HN.accent
+internal fun haloColor(pct: Int?): Color = when {
+    pct == null -> Hue.textDim
+    pct >= 95 -> Hue.alarm
+    pct >= 70 -> Hue.caution
+    else -> Hue.highlight
 }
 
-internal fun money(usd: Double): String = when {
+internal fun dollars(usd: Double): String = when {
     usd > 0.0 && usd < 0.01 -> "<$0.01"
     usd < 100.0 -> "$" + String.format(Locale.ENGLISH, "%.2f", usd)
     else -> "$" + String.format(Locale.ENGLISH, "%,.0f", usd)
 }
 
 internal fun costWords(u: ChatSpend): String {
-    val m = money(u.dollars ?: 0.0)
+    val m = dollars(u.dollars ?: 0.0)
     return if (u.preciseCost) m else ABOUT + m
 }
 
 // ─── The session's usage ────────────────────────────────────────────────────
 
 @Composable
-internal fun rememberSessionUsage(sessionId: String, key: String): ChatSpend? {
+internal fun rememberChatAllowance(sessionId: String, key: String): ChatSpend? {
     var value by remember(sessionId) { mutableStateOf<ChatSpend?>(null) }
     val keyNow = rememberUpdatedState(key)
     LaunchedEffect(sessionId) {
@@ -214,10 +214,10 @@ internal fun rememberStripFacts(hub: Station, session: Chat, usage: ChatSpend, a
     val u = hub.allowance
     val choice = TopBarPref.state().value
     val pct = usage.windowPercent
-    val model = stripModel(usage, session.llm, stringResource(Str.model_default))
+    val model = stripLlm(usage, session.llm, stringResource(Str.model_default))
     val plan = planShown(hub, session)
     val week = if (plan && TopBarItem.MODEL_WEEK in choice.items) modelWeekOf(u.perLlm, model) else null
-    val now = rememberCountdownNow(u.shortRefillTime, u.weeklyRefillTime, week?.refillTime)
+    val now = rememberTimeLeftNow(u.shortRefillTime, u.weeklyRefillTime, week?.refillTime)
     val ended = session.stage == ChatStage.Over
     val facts = TopBarFacts(
         codex = session.codex,
@@ -310,7 +310,7 @@ private fun phrase(
     resetSaid: String?,
 ): String = when (part) {
     TopBarItem.CONTEXT -> when {
-        pct == null -> res.getString(Str.chat_context_unknown_said, agentName(res, session.codex))
+        pct == null -> res.getString(Str.chat_context_unknown_said, engineName(res, session.codex))
         usage.windowExact -> res.getString(Str.chat_context_said, pct)
         else -> res.getString(Str.chat_context_about_said, pct)
     }
@@ -328,7 +328,7 @@ private fun phrase(
         if (agents > 0) res.getQuantityString(Plural.session_sheet_agents_said, agents, agents) else null,
         if (facts.shells > 0) res.getQuantityString(Plural.session_sheet_shells_said, facts.shells, facts.shells) else null,
     ).joinToString(" ")
-    TopBarItem.TURN -> res.getString(Str.top_bar_turn_said, formatDuration(res, turnMs))
+    TopBarItem.TURN -> res.getString(Str.top_bar_turn_said, durationWords(res, turnMs))
     TopBarItem.WEEK_PACE -> {
         val pace = facts.weekPace
         when {

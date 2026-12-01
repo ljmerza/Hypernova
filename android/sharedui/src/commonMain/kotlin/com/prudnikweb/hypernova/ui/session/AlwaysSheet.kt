@@ -36,13 +36,13 @@ import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.components.FieldLabel
+import com.prudnikweb.hypernova.ui.components.EntryCaption
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 // The Always sheet (IDEAS PA2, PA3; docs/PROTOCOL.md, "Approvals"): opened by the approval card's
 // own Always, so the card in the chat stays as it was. Claude Code's rule, editable, with quick ways
@@ -69,11 +69,11 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
     var draft by remember(item.rowId) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
     val title = stringResource(Str.check_always_title)
     PopupSheet(title, onDismiss) {
-        HText(title, style = Type.heading, color = HN.ink)
+        Prose(title, style = Lettering.headline, color = Hue.text)
         Spacer(Modifier.height(6.dp))
-        HText(
+        Prose(
             (if (item.function == "Bash") "$ " else "${item.function}: ") + item.subline.lineSequence().firstOrNull().orEmpty(),
-            style = Type.mono, color = HN.inkMuted,
+            style = Lettering.code, color = Hue.textMuted,
         )
         // Why it asked (WhyAsked.kt): an ask rule here means an allow rule won't stop the next ask.
         item.why?.let {
@@ -81,7 +81,7 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
             WhyLine(it)
         }
         Spacer(Modifier.height(16.dp))
-        FieldLabel(stringResource(if (draft.texts.size > 1) Str.always_rules else Str.always_rule))
+        EntryCaption(stringResource(if (draft.texts.size > 1) Str.always_rules else Str.always_rule))
         val parsed = draft.parsed
         draft.texts.forEachIndexed { i, text ->
             if (i > 0) Spacer(Modifier.height(12.dp))
@@ -94,7 +94,7 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
             )
             if (rule != null && rule.content == null) {
                 Spacer(Modifier.height(6.dp))
-                HText(stringResource(Str.always_whole_tool, rule.tool), style = Type.small, color = HN.amber)
+                Prose(stringResource(Str.always_whole_tool, rule.tool), style = Lettering.fine, color = Hue.caution)
             }
             // Quick ways to widen it, and back to Claude Code's own once changed.
             val back = draft.suggestedAt(i)
@@ -108,10 +108,10 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
             }
         }
         Spacer(Modifier.height(18.dp))
-        FieldLabel(stringResource(Str.always_where))
+        EntryCaption(stringResource(Str.always_where))
         Segments(AlwaysScope.entries.map { it to alwaysScopeTitle(it) }, draft.scope, { draft = draft.copy(scope = it) })
         Spacer(Modifier.height(8.dp))
-        HText(
+        Prose(
             stringResource(
                 when (draft.scope) {
                     AlwaysScope.Session -> Str.always_scope_session_body
@@ -119,7 +119,7 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
                     AlwaysScope.Everywhere -> Str.always_scope_everywhere_body
                 },
             ),
-            style = Type.small, color = HN.inkDim,
+            style = Lettering.fine, color = Hue.textDim,
         )
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

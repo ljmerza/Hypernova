@@ -51,7 +51,7 @@ import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
@@ -70,10 +70,10 @@ private val PLOT = 120.dp
 
 /** The series' colours, in order: the kit's state colours. A fifth series and on are dashed. */
 private fun seriesColour(i: Int): Color = when (i % 4) {
-    0 -> HN.accent
-    1 -> HN.amber
-    2 -> HN.chartLight
-    else -> HN.inkMuted
+    0 -> Hue.highlight
+    1 -> Hue.caution
+    2 -> Hue.chartLight
+    else -> Hue.textMuted
 }
 
 private fun dashed(i: Int): Boolean = i >= 4
@@ -106,7 +106,7 @@ fun ToolChart(chart: WChart, modifier: Modifier = Modifier) {
         val title = chart.title ?: stringResource(Str.chart_numbers)
         PopupSheet(title, onDismiss = { open = false }) {
             Heading(title)
-            Markdown(ChartWords.table(chart, words), color = HN.ink)
+            Markdown(ChartWords.table(chart, words), color = Hue.text)
         }
     }
 }
@@ -134,7 +134,7 @@ private fun OverTime(chart: WChart, figures: TextStyle) {
         val n = chart.labels.size
         for (m in chart.marks) {
             val x = xOf(chart, m.at, size.width)
-            drawLine(HN.amber.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            drawLine(Hue.caution.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
         }
         if (values.isEmpty()) return@Canvas
         if (columns) drawColumns(chart, low, high, n) else drawLines(chart, low, high)
@@ -143,11 +143,11 @@ private fun OverTime(chart: WChart, figures: TextStyle) {
     Along(chart, figures)
     for (m in chart.marks) {
         val what = listOfNotNull(m.label, chart.labels[m.at]).joinToString(" · ")
-        BasicText("| $what", style = figures.copy(color = HN.amber))
+        BasicText("| $what", style = figures.copy(color = Hue.caution))
     }
 }
 
-private fun WChart.line(): Color = HN.lineStrong
+private fun WChart.line(): Color = Hue.ruleStrong
 
 private fun rangeOf(chart: WChart): Pair<Double, Double> {
     val vs = chart.series.flatMap { it.values.filterNotNull() }
@@ -270,7 +270,7 @@ private fun Along(chart: WChart, figures: TextStyle) {
 @Composable
 private fun Bars(chart: WChart, figures: TextStyle) {
     val most = chart.series.flatMap { it.values.filterNotNull() }.maxOfOrNull { abs(it) }?.takeIf { it > 0 } ?: 1.0
-    val ink = figures.copy(color = HN.ink)
+    val ink = figures.copy(color = Hue.text)
     chart.labels.forEachIndexed { i, label ->
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(label, style = ink)
@@ -293,7 +293,7 @@ private fun Bars(chart: WChart, figures: TextStyle) {
 @Composable
 private fun Sparks(chart: WChart, figures: TextStyle) {
     val (low, high) = remember(chart) { rangeOf(chart) }
-    val ink = figures.copy(color = HN.ink)
+    val ink = figures.copy(color = Hue.text)
     chart.series.forEach { s ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(s.name, Modifier.weight(0.34f), style = ink)
@@ -310,7 +310,7 @@ private fun Sparks(chart: WChart, figures: TextStyle) {
                     if (pen) path.lineTo(x, y) else path.moveTo(x, y)
                     pen = true
                 }
-                drawPath(path, HN.accent, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, Hue.highlight, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             val last = s.values.lastOrNull { it != null }
             BasicText(if (last == null) "–" else fmt(chart, last), Modifier.weight(0.24f), style = figures.copy(textAlign = TextAlign.End))
@@ -335,7 +335,7 @@ private fun Share(chart: WChart, figures: TextStyle) {
             x += w
         }
     }
-    val ink = figures.copy(color = HN.ink)
+    val ink = figures.copy(color = Hue.text)
     parts.forEachIndexed { i, (name, v) ->
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.padding(top = 3.dp).size(10.dp).background(shareColour(i, parts.size)))
@@ -372,7 +372,7 @@ private fun Legend(chart: WChart, figures: TextStyle) {
                         drawRect(seriesColour(si))
                     }
                 }
-                BasicText(s.name, style = figures.copy(color = HN.ink))
+                BasicText(s.name, style = figures.copy(color = Hue.text))
             }
         }
     }

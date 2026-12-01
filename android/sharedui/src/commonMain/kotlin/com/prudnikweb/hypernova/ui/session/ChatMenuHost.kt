@@ -14,9 +14,9 @@ import com.prudnikweb.hypernova.data.Asides
 import com.prudnikweb.hypernova.data.DraftDocument
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.WentBack
 import com.prudnikweb.hypernova.data.Chat
@@ -38,15 +38,15 @@ private const val ORIGIN_TTY = "tty"
 private fun Post.onServer(): Boolean = this is Post.Mine && delivery == null
 
 @Composable
-internal fun ChatMenuHost(hub: Station, session: Chat, items: List<Post>, menuKey: String?, onQuote: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ChatMenuFrame(hub: Station, session: Chat, items: List<Post>, menuKey: String?, onQuote: (String) -> Unit, onDismiss: () -> Unit) {
     // One waiting message being changed at a time, for this session only.
     var edit by remember(session.ref) { mutableStateOf<WaitingEdit?>(null) }
     val takeRewound = rememberTakeRewound(hub)
 
     val item = menuKey?.let { key -> items.firstOrNull { it.rowId == key } }
     if (item != null) {
-        val rewind = remember(items, item, session) { if (session.codex) null else rewindAsk(session, items, item) }
-        MessageMenu(
+        val rewind = remember(items, item, session) { if (session.codex) null else backtrackAsk(session, items, item) }
+        PostMenu(
             hub = hub,
             item = item,
             rewind = rewind,
@@ -65,9 +65,9 @@ internal fun ChatMenuHost(hub: Station, session: Chat, items: List<Post>, menuKe
 
 @Composable
 internal fun rememberTakeRewound(hub: Station): (WentBack) -> Unit {
-    val scope by rememberUpdatedState(LocalAppScope.current)
-    val opener by rememberUpdatedState(LocalOpener.current)
-    val toast by rememberUpdatedState(LocalToast.current)
+    val scope by rememberUpdatedState(LocalLifeScope.current)
+    val opener by rememberUpdatedState(LocalLauncher.current)
+    val toast by rememberUpdatedState(LocalFlash.current)
     val strings by rememberUpdatedState(wordsNow())
     val currentHub by rememberUpdatedState(hub)
     return remember<(WentBack) -> Unit> {
@@ -88,14 +88,14 @@ internal fun rememberTakeRewound(hub: Station): (WentBack) -> Unit {
                 withTimeoutOrNull(ARRIVAL_WAIT_MS) {
                     while (hubNow.chat(r.chatId) == null) delay(ARRIVAL_LOOK_MS)
                 }
-                openerNow.switchSession(r.chatId)
+                openerNow.moveChat(r.chatId)
                 toastNow(r.originalStays ?: rewound)
             }
         }
     }
 }
 
-internal fun rewindAsk(session: Chat, items: List<Post>, item: Post): BacktrackAsk? {
+internal fun backtrackAsk(session: Chat, items: List<Post>, item: Post): BacktrackAsk? {
     if (item !is Post.Mine || item.delivery != null) return null
     val kind = item.invocation?.category
     if (kind == KIND_LOCAL || kind == KIND_SHELL) return null
@@ -116,9 +116,9 @@ internal fun rewindAsk(session: Chat, items: List<Post>, item: Post): BacktrackA
     }
     val closable = session.tty != null || session.agentJob != null
     return BacktrackAsk(
-        sessionId = session.ref,
-        yours = yours,
-        replies = replies,
+        chatId = session.ref,
+        mine = yours,
+        responses = replies,
         running = running,
         terminalCloses = !ended && closable,
         stays = !ended && session.startedIn == ORIGIN_TTY && !closable,

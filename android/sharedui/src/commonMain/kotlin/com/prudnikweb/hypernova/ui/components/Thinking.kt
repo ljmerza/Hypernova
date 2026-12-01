@@ -9,24 +9,24 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import com.prudnikweb.hypernova.ui.fx.AmbientClock
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
+import com.prudnikweb.hypernova.ui.fx.SceneClock
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.fx.LocalScene
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.fx.Tempo
 import com.prudnikweb.hypernova.ui.theme.restyle
 
 /** One breath, dim to bright and back, in seconds: a little under two. */
 private const val BreathSeconds = 1.8f
 
 /** The breathing colour, read from [clock] each time the words are drawn and never in composition. */
-private class BreathingInk(private val clock: AmbientClock) : ColorProducer {
+private class BreathingInk(private val clock: SceneClock) : ColorProducer {
     override fun invoke(): Color {
-        val t = clock.tri(BreathSeconds, pace = Pace.Calm)
+        val t = clock.zigzag(BreathSeconds, pace = Tempo.Gentle)
         // Smoothstep: slow at both ends so it lingers at dim and at bright, quick through the middle.
         val eased = t * t * (3f - 2f * t)
-        return lerp(HN.accentDim, HN.accentBright, eased)
+        return lerp(Hue.highlightDim, Hue.highlightBright, eased)
     }
 }
 
@@ -43,22 +43,22 @@ private class SteadyInk(private val colour: Color) : ColorProducer {
  * in every state.
  */
 @Composable
-fun ThinkingText(
+fun PonderText(
     text: String,
     live: Boolean,
     modifier: Modifier = Modifier,
     style: TextStyle,
-    settled: Color = HN.accentDim,
+    settled: Color = Hue.highlightDim,
     maxLines: Int = 1,
 ) {
     val console = LocalConsole.current
-    val motion = LocalMotion.current
-    val clock = LocalAmbient.current
-    val still = motion.reduced || motion.powerSave
+    val motion = LocalMovement.current
+    val clock = LocalScene.current
+    val still = motion.subdued || motion.lowPower
     val ink: ColorProducer = remember(live, still, settled, clock) {
         when {
             !live -> SteadyInk(settled)
-            still -> SteadyInk(HN.accent)
+            still -> SteadyInk(Hue.highlight)
             else -> BreathingInk(clock)
         }
     }

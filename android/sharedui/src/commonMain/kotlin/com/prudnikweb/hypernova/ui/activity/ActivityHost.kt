@@ -6,10 +6,10 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.activity.ActivitySource
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.restyle
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 // What connects the activity report to this app. The report itself is this package's other files.
 
@@ -19,18 +19,18 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 @Composable
 internal fun rememberActivityLook(console: ConsoleLook? = null): ActivityLook {
-    val reduced = LocalMotion.current.reduced
+    val reduced = LocalMovement.current.subdued
     return remember(reduced, console) {
         if (console != null) ActivityLook(
-            ink = console.ink, muted = console.muted, faint = console.dim, accent = console.live, second = HN.accentDim,
+            ink = console.ink, muted = console.muted, faint = console.dim, accent = console.live, second = Hue.highlightDim,
             warning = console.ask, danger = console.stop, rule = console.line,
-            lead = console.restyle(Type.title), body = console.restyle(Type.body), small = console.restyle(Type.small), figure = Type.mono,
+            lead = console.restyle(Lettering.banner), body = console.restyle(Lettering.main), small = console.restyle(Lettering.fine), figure = Lettering.code,
             reducedMotion = reduced,
         )
         else ActivityLook(
-            ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, second = HN.accentDim,
-            warning = HN.amber, danger = HN.danger, rule = HN.line,
-            lead = Type.title, body = Type.body, small = Type.small, figure = Type.mono,
+            ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, second = Hue.highlightDim,
+            warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule,
+            lead = Lettering.banner, body = Lettering.main, small = Lettering.fine, figure = Lettering.code,
             reducedMotion = reduced,
         )
     }

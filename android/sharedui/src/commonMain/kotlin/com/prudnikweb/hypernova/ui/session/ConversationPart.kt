@@ -26,21 +26,21 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.ChatMoved
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.chat.rememberChatClock
-import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.SheetButton
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
 import kotlinx.coroutines.launch
 
@@ -69,7 +69,7 @@ internal fun rewindChoices(session: Chat, items: List<Post>): List<RewindChoice>
         if (item.invocation?.category == "local" || item.invocation?.category == "shell_command") continue
         val first = item.content.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: continue
         val replies = items.subList(i, items.size).count { it is Post.Reply }
-        out += RewindChoice(item, first, replies, rewindAsk(session, items, item))
+        out += RewindChoice(item, first, replies, backtrackAsk(session, items, item))
     }
     return out.asReversed()
 }
@@ -144,8 +144,8 @@ private fun NotHere(text: String, why: String) {
         return
     }
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        HText(text, style = Type.small, color = HN.inkDim)
-        HText(why, style = Type.small, color = HN.inkDim)
+        Prose(text, style = Lettering.fine, color = Hue.textDim)
+        Prose(why, style = Lettering.fine, color = Hue.textDim)
     }
 }
 
@@ -162,17 +162,17 @@ private fun RewindList(hub: Station, session: Chat, onPick: (RewindChoice) -> Un
     val clock = rememberChatClock()
     val now = remember { System.currentTimeMillis() }
     val times = hub.chatTimes(session.ref)
-    ChatSheet(stringResource(Str.conv_rewind_list_title), onDismiss) {
+    ChatDrawer(stringResource(Str.conv_rewind_list_title), onDismiss) {
         val look = LocalConsole.current ?: popupConsoleLook()
-        HText(stringResource(Str.conv_rewind_list_title), style = Type.title, color = HN.ink)
+        Prose(stringResource(Str.conv_rewind_list_title), style = Lettering.banner, color = Hue.text)
         Spacer(Modifier.height(6.dp))
-        HText(stringResource(Str.conv_rewind_list_hint), style = Type.small, color = HN.inkMuted)
+        Prose(stringResource(Str.conv_rewind_list_hint), style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(14.dp))
-        if (choices.isEmpty()) HText(stringResource(Str.conv_rewind_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(bottom = 12.dp))
+        if (choices.isEmpty()) Prose(stringResource(Str.conv_rewind_none), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(bottom = 12.dp))
         for (c in choices) {
             val replies = if (c.repliesAfter == 0) stringResource(Str.conv_no_replies) else pluralStringResource(Plural.conv_replies_after, c.repliesAfter, c.repliesAfter)
             val time = times.at(c.item.rowId)?.let { clock.scrolled(res, it, now) }
-            val chevron: (@Composable (Color) -> Unit)? = if (c.ask != null) { tint -> Icon(Glyph.Chevron, size = 11.dp, color = tint) } else null
+            val chevron: (@Composable (Color) -> Unit)? = if (c.ask != null) { tint -> Emblem(Mark.Caret, size = 11.dp, color = tint) } else null
             ConsoleRow(
                 c.firstLine, look, Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 detail = if (c.ask == null) stringResource(Str.conv_rewind_first) else replies,
@@ -198,7 +198,7 @@ private fun RewindConfirmDialog(
     session: Chat, choice: RewindChoice, rewindOf: suspend (String, String) -> Result<WentBack>,
     onRewound: (WentBack) -> Unit, onBack: () -> Unit,
 ) {
-    val appScope = LocalAppScope.current
+    val appScope = LocalLifeScope.current
     // Only a message that can be gone back to opens this.
     val ask = choice.ask ?: return
     var busy by remember { mutableStateOf(false) }
@@ -207,9 +207,9 @@ private fun RewindConfirmDialog(
         onDismiss = { if (!busy) onBack() },
         title = stringResource(Str.chat_rewind_title),
         line = stringResource(Str.conv_rewind_line),
-        secondary = DialogButton(stringResource(Str.cancel), { if (!busy) onBack() }, PillKind.Ghost),
-        primary = DialogButton(stringResource(if (busy) Str.chat_rewinding else Str.chat_rewind_go), {
-            if (busy) return@DialogButton
+        secondary = SheetButton(stringResource(Str.cancel), { if (!busy) onBack() }, CapsuleKind.Faint),
+        primary = SheetButton(stringResource(if (busy) Str.chat_rewinding else Str.chat_rewind_go), {
+            if (busy) return@SheetButton
             busy = true
             refused = null
             appScope.launch {
@@ -217,20 +217,20 @@ private fun RewindConfirmDialog(
                     .onSuccess(onRewound)
                     .onFailure { refused = it.message.orEmpty(); busy = false }
             }
-        }, PillKind.Primary, enabled = !busy),
+        }, CapsuleKind.Main, active = !busy),
         body = {
-            HText("> " + choice.firstLine, style = Type.monoSmall, color = HN.inkMuted)
+            Prose("> " + choice.firstLine, style = Lettering.codeSmall, color = Hue.textMuted)
             when (ask.running) {
                 RewindRunning.No -> null
                 RewindRunning.Working -> Str.chat_rewind_working
                 RewindRunning.Waiting -> Str.chat_rewind_waiting
             }?.takeUnless { ask.stays }?.let {
                 Spacer(Modifier.height(10.dp))
-                HText(stringResource(it), style = Type.small, color = HN.amber)
+                Prose(stringResource(it), style = Lettering.fine, color = Hue.caution)
             }
             if (ask.stays || ask.terminalCloses) {
                 Spacer(Modifier.height(8.dp))
-                HText(stringResource(if (ask.stays) Str.chat_rewind_stays else Str.chat_rewind_closes), style = Type.small, color = HN.inkDim)
+                Prose(stringResource(if (ask.stays) Str.chat_rewind_stays else Str.chat_rewind_closes), style = Lettering.fine, color = Hue.textDim)
             }
             Refused(refused)
         },
@@ -243,15 +243,15 @@ private fun RewindConfirmDialog(
  */
 @Composable
 private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Unit, onBack: () -> Unit) {
-    val appScope = LocalAppScope.current
-    val opener = LocalOpener.current
+    val appScope = LocalLifeScope.current
+    val opener = LocalLauncher.current
     var busy by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<String?>(null) }
     val working = session.condition == ChatState.Busy || session.stage == ChatStage.Launching
     val said = refused
     val body: (@Composable ColumnScope.() -> Unit)? = if (working || said != null) {
         {
-            if (working) HText(stringResource(Str.conv_clear_working), style = Type.small, color = HN.amber)
+            if (working) Prose(stringResource(Str.conv_clear_working), style = Lettering.fine, color = Hue.caution)
             Refused(said)
         }
     } else null
@@ -259,9 +259,9 @@ private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Uni
         onDismiss = { if (!busy) onBack() },
         title = stringResource(Str.conv_clear_title),
         line = stringResource(Str.conv_clear_line),
-        secondary = DialogButton(stringResource(Str.cancel), { if (!busy) onBack() }, PillKind.Ghost),
-        primary = DialogButton(stringResource(if (busy) Str.conv_clearing else Str.conv_clear_go), {
-            if (busy) return@DialogButton
+        secondary = SheetButton(stringResource(Str.cancel), { if (!busy) onBack() }, CapsuleKind.Faint),
+        primary = SheetButton(stringResource(if (busy) Str.conv_clearing else Str.conv_clear_go), {
+            if (busy) return@SheetButton
             busy = true
             refused = null
             appScope.launch {
@@ -269,19 +269,19 @@ private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Uni
                     .onSuccess { id ->
                         onCleared()
                         // The answer names the session the terminal went on in: the screen follows it.
-                        if (id != session.ref) opener.switchSession(id)
+                        if (id != session.ref) opener.moveChat(id)
                     }
                     .onFailure { e ->
                         if (e is ChatMoved) {
                             onCleared()
-                            opener.switchSession(e.toward)
+                            opener.moveChat(e.toward)
                         } else {
                             refused = e.message.orEmpty()
                             busy = false
                         }
                     }
             }
-        }, PillKind.Primary, enabled = !busy),
+        }, CapsuleKind.Main, active = !busy),
         body = body,
     )
 }
@@ -291,7 +291,7 @@ private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Uni
 private fun Refused(words: String?) {
     if (words.isNullOrBlank()) return
     Spacer(Modifier.height(10.dp))
-    HText(words, style = Type.small, color = HN.danger)
+    Prose(words, style = Lettering.fine, color = Hue.alarm)
 }
 
 private const val CLEAR = "/clear"

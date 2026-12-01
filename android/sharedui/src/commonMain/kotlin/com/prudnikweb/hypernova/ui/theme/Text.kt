@@ -11,24 +11,24 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import com.prudnikweb.hypernova.ui.fx.Heat
+import com.prudnikweb.hypernova.ui.fx.Load
 
 /**
- * How much motion the drawing may afford: [reduced] draws still frames only, [powerSave] means fewer frames and a
- * still grain, and [heat] (a [Heat] level) steps effects down as the device warms.
+ * How much motion the drawing may afford: [subdued] draws still frames only, [lowPower] means fewer frames and a
+ * still grain, and [load] (a [Load] level) steps effects down as the device warms.
  */
 @Immutable
-data class MotionPrefs(
+data class MotionChoices(
     /** Animations are off (the system's setting or the app's Reduce Motion): draw still frames only. */
-    val reduced: Boolean = false,
+    val subdued: Boolean = false,
     /** Battery saver is on: fewer frames, and the grain holds still. */
-    val powerSave: Boolean = false,
-    /** How warm the device is, as a [Heat] level. */
-    val heat: Int = Heat.COOL,
+    val lowPower: Boolean = false,
+    /** How warm the device is, as a [Load] level. */
+    val load: Int = Load.EASY,
 )
 
-/** The current [MotionPrefs]; `MotionPrefs()` where nothing is provided. */
-val LocalMotion: ProvidableCompositionLocal<MotionPrefs> = staticCompositionLocalOf { MotionPrefs() }
+/** The current [MotionChoices]; `MotionChoices()` where nothing is provided. */
+val LocalMovement: ProvidableCompositionLocal<MotionChoices> = staticCompositionLocalOf { MotionChoices() }
 
 /** What a piece of text is finally drawn with, once the Console look's rules are applied. */
 @Immutable
@@ -55,11 +55,11 @@ private fun dressText(style: TextStyle, color: Color, maxLines: Int, overflow: T
  * given; inside it, the look's version of [style], with every line wrapping and nothing cut off. [color] always wins.
  */
 @Composable
-fun HText(
+fun Prose(
     text: String,
     modifier: Modifier = Modifier,
-    style: TextStyle = Type.body,
-    color: Color = HN.ink,
+    style: TextStyle = Lettering.main,
+    color: Color = Hue.text,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
@@ -74,13 +74,13 @@ fun HText(
     )
 }
 
-/** Draws styled [text], by exactly the same rules as the plain-`String` form of HText. */
+/** Draws styled [text], by exactly the same rules as the plain-`String` form of Prose. */
 @Composable
-fun HText(
+fun Prose(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
-    style: TextStyle = Type.body,
-    color: Color = HN.ink,
+    style: TextStyle = Lettering.main,
+    color: Color = Hue.text,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {

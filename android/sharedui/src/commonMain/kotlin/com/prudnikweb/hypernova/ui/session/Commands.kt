@@ -24,17 +24,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
-import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.Liveliness
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Panel
-import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.ui.components.Orb
 import com.prudnikweb.hypernova.data.Shortcut
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.named
 import com.prudnikweb.hypernova.data.alertShortcuts
 import com.prudnikweb.hypernova.ui.platform.stringResource
@@ -42,27 +42,27 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 // ─── Reading the box ────────────────────────────────────────────────────────
 
 /** While a command's name is being typed ("/mo"): what follows the "/". Null once whitespace is typed or without "/". */
-fun commandQuery(text: String): String? {
+fun shortcutQuery(text: String): String? {
     if (!text.startsWith("/")) return null
     if (text.any { it.isWhitespace() }) return null
     return text.substring(1)
 }
 
 /** The command a message starts with once its name is complete ("/compact keep it short" → "compact"), or null. */
-fun commandOf(text: String): String? {
+fun shortcutOf(text: String): String? {
     if (!text.startsWith("/")) return null
     val end = text.indexOfFirst { it.isWhitespace() }
     if (end <= 1) return null
     return text.substring(1, end)
 }
 
-/** A folder's "/" list ([list] null until it has come) and why asking failed ([error], null unless it did). */
-class ShortcutsState(val list: List<Shortcut>?, val error: String?)
+/** A folder's "/" list ([entries] null until it has come) and why asking failed ([issue], null unless it did). */
+class ShortcutsState(val entries: List<Shortcut>?, val issue: String?)
 
 /** The command whose argument hint to show: its name is complete and nothing is typed after it yet. */
 fun ShortcutsState.picked(text: String): Shortcut? {
-    val all = list ?: return null
-    val name = commandOf(text) ?: return null
+    val all = entries ?: return null
+    val name = shortcutOf(text) ?: return null
     if (text.trimEnd() != "/$name") return null
     return all.named(name)
 }
@@ -79,7 +79,7 @@ private val sentAtOnce = setOf("clear", "reset", "new")
  * is never asked for again; after a failure it's asked again only when [wanted] goes false and then true.
  */
 @Composable
-fun rememberCommands(hub: Station, cwd: String?, wanted: Boolean): ShortcutsState {
+fun rememberShortcuts(hub: Station, cwd: String?, wanted: Boolean): ShortcutsState {
     var list by remember(cwd) { mutableStateOf<List<Shortcut>?>(null) }
     var error by remember(cwd) { mutableStateOf<String?>(null) }
     val currentHub by rememberUpdatedState(hub)
@@ -114,7 +114,7 @@ private fun whyFailed(t: Throwable): String = t.message?.takeIf { it.isNotBlank(
  * The commands for [q] (what follows "/"), best first. When [q] is empty, everything: the owner's own, then MCP
  * servers' skills grouped by server, then Claude Code's.
  */
-fun matching(all: List<Shortcut>, q: String): List<Shortcut> {
+fun filtered(all: List<Shortcut>, q: String): List<Shortcut> {
     if (q.isEmpty()) return all.sortedWith(byPartThenName)
     return all.mapNotNull { c -> rankOf(c, q)?.let { it to c } }
         .sortedWith(compareBy<Pair<Int, Shortcut>> { it.first }.thenBy(ownersFirstByName) { it.second })
@@ -159,7 +159,7 @@ private sealed class SuggestionLine {
 }
 
 private fun suggestionLines(list: List<Shortcut>, query: String): List<SuggestionLine> {
-    val shown = matching(list, query)
+    val shown = filtered(list, query)
     if (query.isNotEmpty()) return shown.map { SuggestionLine.Command(it) }
     val lines = ArrayList<SuggestionLine>(shown.size + 2)
     var group: Pair<Int, String?>? = null
@@ -184,7 +184,7 @@ private val rowGap = 2.dp
 
 /** The "/" list over the message box: the commands matching [query], a tap calls [onPick]. */
 @Composable
-fun CommandSuggestions(
+fun ShortcutSuggestions(
     state: ShortcutsState,
     query: String,
     onPick: (Shortcut) -> Unit,
@@ -192,9 +192,9 @@ fun CommandSuggestions(
 ) {
     KitScreen {
         Panel(modifier.fillMaxWidth()) {
-            val list = state.list
+            val list = state.entries
             when {
-                list == null && state.error != null -> QuietWords(state.error)
+                list == null && state.issue != null -> QuietWords(state.issue)
                 list == null -> FetchingCommands()
                 else -> {
                     val lines = remember(list, query) { suggestionLines(list, query) }
@@ -218,11 +218,11 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
     ) {
         items(lines, contentType = { if (it is SuggestionLine.Heading) 0 else 1 }) { line ->
             when (line) {
-                is SuggestionLine.Heading -> HText(
+                is SuggestionLine.Heading -> Prose(
                     if (line.server == null) stringResource(line.words) else stringResource(line.words, line.server),
                     Modifier.padding(top = 8.dp),
-                    style = Type.label,
-                    color = HN.inkDim,
+                    style = Lettering.caption,
+                    color = Hue.textDim,
                 )
                 is SuggestionLine.Command -> {
                     val c = line.command
@@ -241,15 +241,15 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
 
 @Composable
 private fun QuietWords(words: String) {
-    HText(words, Modifier.padding(vertical = 12.dp), style = Type.small, color = HN.inkDim)
+    Prose(words, Modifier.padding(vertical = 12.dp), style = Lettering.fine, color = Hue.textDim)
 }
 
 @Composable
 private fun FetchingCommands() {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Planet(Activity.Live)
+        Orb(Liveliness.Busy)
         Spacer(Modifier.width(8.dp))
-        HText(stringResource(Str.commands_loading), style = Type.small, color = HN.inkDim)
+        Prose(stringResource(Str.commands_loading), style = Lettering.fine, color = Hue.textDim)
     }
 }
 
@@ -257,13 +257,13 @@ private fun FetchingCommands() {
 
 /** Under the box once a command's name is complete: "/name  [what it takes]". */
 @Composable
-fun CommandHint(c: Shortcut, modifier: Modifier = Modifier) {
+fun ShortcutHint(c: Shortcut, modifier: Modifier = Modifier) {
     val words = remember(c.name, c.argsHint) {
         buildAnnotatedString {
-            withStyle(SpanStyle(color = HN.accent)) { append("/") }
-            withStyle(SpanStyle(color = HN.inkMuted)) { append(c.name) }
-            withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argsHint) }
+            withStyle(SpanStyle(color = Hue.highlight)) { append("/") }
+            withStyle(SpanStyle(color = Hue.textMuted)) { append(c.name) }
+            withStyle(SpanStyle(color = Hue.textDim)) { append("  " + c.argsHint) }
         }
     }
-    HText(words, modifier, style = Type.monoSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Prose(words, modifier, style = Lettering.codeSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

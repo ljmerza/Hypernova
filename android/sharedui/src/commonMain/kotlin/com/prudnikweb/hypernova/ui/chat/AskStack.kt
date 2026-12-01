@@ -29,9 +29,9 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.PermitKind
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /**
  * Fork: the asks still waiting for an answer (approvals, questions, plans) are always last in the
@@ -93,8 +93,8 @@ internal fun AskStack(asks: List<Post.Permit>, modifier: Modifier = Modifier, ca
     // TalkBack hears which one is in front and how many wait ("1 of 3 waiting for you").
     val said = stringResource(Str.asks_front_said, asks.indexOf(front) + 1, asks.size)
     Column(modifier) {
-        HText(
-            pluralStringResource(Plural.asks_waiting, asks.size, asks.size).uppercase(), style = Type.label, color = HN.amber, maxLines = 1,
+        Prose(
+            pluralStringResource(Plural.asks_waiting, asks.size, asks.size).uppercase(), style = Lettering.caption, color = Hue.caution, maxLines = 1,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp).semantics { contentDescription = said },
         )
         Box {
@@ -114,9 +114,9 @@ internal fun AskStack(asks: List<Post.Permit>, modifier: Modifier = Modifier, ca
                         // Its lower part goes under the nearer one, so no gap shows at the corners.
                         .height(PEEK + 16.dp)
                         .clip(shape)
-                        .background(HN.bg950.copy(alpha = 0.96f))
-                        .background(HN.amber.copy(alpha = 0.05f / depth))
-                        .border(1.dp, HN.amber.copy(alpha = 0.45f - 0.13f * depth), shape),
+                        .background(Hue.ground950.copy(alpha = 0.96f))
+                        .background(Hue.caution.copy(alpha = 0.05f / depth))
+                        .border(1.dp, Hue.caution.copy(alpha = 0.45f - 0.13f * depth), shape),
                 ) {
                     // Only the part that shows takes a tap.
                     Box(

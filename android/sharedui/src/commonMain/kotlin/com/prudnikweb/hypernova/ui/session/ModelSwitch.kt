@@ -20,30 +20,30 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import com.prudnikweb.hypernova.ui.home.ModelPicker
+import com.prudnikweb.hypernova.ui.home.LlmPicker
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.SheetButton
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.LlmCatalog
-import com.prudnikweb.hypernova.ui.components.ModelChip
+import com.prudnikweb.hypernova.ui.components.LlmChip
 import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmNames
 import com.prudnikweb.hypernova.data.LlmChange
 import com.prudnikweb.hypernova.data.PaidLlm
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SwitchAsked
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -51,7 +51,7 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 // ─── The session sheet's model line ─────────────────────────────────────────
 
 @Composable
-internal fun ModelLine(model: String, onClick: () -> Unit) {
+internal fun LlmLine(model: String, onClick: () -> Unit) {
     val chip = LlmNames.short(model)
     val said = stringResource(Str.meta_model_said, chip)
     ListRow(
@@ -59,7 +59,7 @@ internal fun ModelLine(model: String, onClick: () -> Unit) {
         modifier = Modifier.semantics { contentDescription = said },
         onClick = onClick,
         onClickLabel = stringResource(Str.model_change),
-        trailing = { ModelChip(chip) },
+        trailing = { LlmChip(chip) },
     )
 }
 
@@ -70,8 +70,8 @@ internal fun ChangeAskedPart(asked: Pair<String?, List<String>>?, going: String?
     when {
         asked != null -> Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val title = asked.first
-            if (!title.isNullOrBlank()) HText(title, style = Type.body, color = HN.amber)
-            for (p in asked.second) HText(p, style = Type.small, color = HN.inkMuted)
+            if (!title.isNullOrBlank()) Prose(title, style = Lettering.main, color = Hue.caution)
+            for (p in asked.second) Prose(p, style = Lettering.fine, color = Hue.textMuted)
             FlowRow(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -81,8 +81,8 @@ internal fun ChangeAskedPart(asked: Pair<String?, List<String>>?, going: String?
                 Button(stringResource(Str.model_switch_keep), onKeep, kind = ButtonKind.Outline)
             }
         }
-        going != null -> HText(stringResource(Str.model_switching, going), Modifier.padding(vertical = 4.dp), style = Type.small, color = HN.inkDim)
-        refused != null -> HText(refused, Modifier.padding(vertical = 4.dp), style = Type.small, color = HN.danger)
+        going != null -> Prose(stringResource(Str.model_switching, going), Modifier.padding(vertical = 4.dp), style = Lettering.fine, color = Hue.textDim)
+        refused != null -> Prose(refused, Modifier.padding(vertical = 4.dp), style = Lettering.fine, color = Hue.alarm)
     }
 }
 
@@ -227,8 +227,8 @@ internal fun modelSwitchWaits(sessionId: String): Boolean {
 @Composable
 internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: () -> Unit) {
     val state = SwitchLedger.of(s.ref)
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val words = wordsNow()
 
     if (state.waiting) {
@@ -241,11 +241,11 @@ internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: ()
         onDismiss()
     }
     if ((open || state.asked != null) && canChangeModel(s)) {
-        if (s.codex) CodexModelPicker(hub, s, onDismiss = close)
+        if (s.codex) CodexLlmPicker(hub, s, onDismiss = close)
         else {
             val provider = hub.backends.firstOrNull { it.ref == (s.backendRef ?: SUBSCRIPTION_ID) }
                 ?: hub.backends.firstOrNull { it.shipped }
-            if (provider != null) SessionModelPicker(hub, s, provider, state, close)
+            if (provider != null) ChatLlmPicker(hub, s, provider, state, close)
         }
     }
 
@@ -255,11 +255,11 @@ internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: ()
         PopupDialog(
             onDismiss = { SwitchLedger.cancelPay(s.ref) },
             title = stringResource(Str.model_paid_q),
-            primary = DialogButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.ref) }, PillKind.Primary),
+            primary = SheetButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.ref) }, CapsuleKind.Main),
             eyebrow = aim.name,
             line = stringResource(Str.model_paid_body, providerName),
-            secondary = DialogButton(stringResource(Str.cancel), { SwitchLedger.cancelPay(s.ref) }),
-            tint = HN.amber,
+            secondary = SheetButton(stringResource(Str.cancel), { SwitchLedger.cancelPay(s.ref) }),
+            tint = Hue.caution,
         )
     }
 }
@@ -269,7 +269,7 @@ private const val SUBSCRIPTION_ID = "anthropic"
 
 /** The running session's own provider's models, with what is being said about its switch over them. */
 @Composable
-private fun SessionModelPicker(hub: Station, s: Chat, provider: BackendInfo, state: SwitchNow, close: () -> Unit) {
+private fun ChatLlmPicker(hub: Station, s: Chat, provider: BackendInfo, state: SwitchNow, close: () -> Unit) {
     var lists by remember { mutableStateOf<List<LlmList>?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -306,12 +306,12 @@ private fun SessionModelPicker(hub: Station, s: Chat, provider: BackendInfo, sta
         }
     } else null
 
-    ModelPicker(
+    LlmPicker(
         providers = listOf(provider),
         lists = lists,
         loading = loading,
         providerId = provider.ref,
-        model = running?.setTo ?: NONE_MARKED,
+        model = running?.setTo ?: NOTHING_PICKED,
         weeks = hub.allowance.perLlm,
         now = now,
         providerTrail = { null },

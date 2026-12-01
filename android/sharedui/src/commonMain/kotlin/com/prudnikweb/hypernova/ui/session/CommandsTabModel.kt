@@ -33,7 +33,7 @@ internal fun argNeed(hint: String): ArgNeed {
 }
 
 /** The command as it's sent: "/name", or "/name args" with what was typed after it, trimmed. */
-internal fun commandLine(c: Shortcut, args: String = ""): String =
+internal fun shortcutLine(c: Shortcut, args: String = ""): String =
     "/${c.name}" + args.trim().let { if (it.isEmpty()) "" else " $it" }
 
 /** Whether [c] can go with [args] typed after it: one that must take something waits for it. */
@@ -124,13 +124,13 @@ internal data class CommandSections(val recent: List<Shortcut>, val pinned: List
 
 internal fun commandSections(list: List<Shortcut>, picks: CommandPicks, query: String = ""): CommandSections {
     val offered = list.filter { it.name !in NOT_IN_TAB }
-    if (query.isNotBlank()) return CommandSections(emptyList(), emptyList(), matching(offered, query.trim().removePrefix("/")))
+    if (query.isNotBlank()) return CommandSections(emptyList(), emptyList(), filtered(offered, query.trim().removePrefix("/")))
     // By name, an alias too ("cost" is /usage): the same command once.
     fun named(names: List<String>) = names.mapNotNull { offered.named(it) }.distinct()
     val pinned = named(picks.pinned)
     val recent = named(picks.recent).filter { it !in pinned }.take(RECENT_SHOWN)
     val shown = (pinned + recent).toSet()
-    val rest = matching(offered.filter { it !in shown }, "").sortedBy { it.terminal }
+    val rest = filtered(offered.filter { it !in shown }, "").sortedBy { it.terminal }
     return CommandSections(recent, pinned, rest)
 }
 

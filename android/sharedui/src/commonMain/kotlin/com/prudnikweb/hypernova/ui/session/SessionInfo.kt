@@ -35,12 +35,12 @@ import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.EditsRepo
 import com.prudnikweb.hypernova.data.changes.ChangeList
-import com.prudnikweb.hypernova.ui.components.InfoRow
+import com.prudnikweb.hypernova.ui.components.DetailRow
 import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.fx.formatDuration
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.delay
 
 /*
@@ -66,10 +66,10 @@ internal fun TimePart(s: Chat) {
         }
     }
     for (row in sheetTimeRows(s, now)) when (row) {
-        is TimeRow.Started -> InfoRow(stringResource(Str.session_sheet_started), startedWords(words, h24, row.at, now))
-        is TimeRow.Running -> InfoRow(stringResource(if (row.ended) Str.session_sheet_ran_for else Str.session_sheet_running_for), formatDuration(res, row.ms))
-        is TimeRow.Turn -> InfoRow(stringResource(Str.session_sheet_this_turn), formatDuration(res, row.ms), valueColor = HN.accent)
-        is TimeRow.Last -> InfoRow(stringResource(Str.session_sheet_last_activity), agoWords(row.ago))
+        is TimeRow.Started -> DetailRow(stringResource(Str.session_sheet_started), startedWords(words, h24, row.at, now))
+        is TimeRow.Running -> DetailRow(stringResource(if (row.ended) Str.session_sheet_ran_for else Str.session_sheet_running_for), durationWords(res, row.ms))
+        is TimeRow.Turn -> DetailRow(stringResource(Str.session_sheet_this_turn), durationWords(res, row.ms), valueColor = Hue.highlight)
+        is TimeRow.Last -> DetailRow(stringResource(Str.session_sheet_last_activity), agoWords(row.ago))
     }
 }
 
@@ -101,10 +101,10 @@ internal fun GitPart(hub: Station, s: Chat, seam: @Composable () -> Unit) {
     val g = changes?.let(::sheetGit) ?: return
     seam()
     BranchRow(g)
-    g.worktree?.let { InfoRow(stringResource(Str.session_sheet_worktree), it) }
+    g.worktree?.let { DetailRow(stringResource(Str.session_sheet_worktree), it) }
     if (g.showsDirty) {
         val dirty = g.dirty ?: 0
-        InfoRow(
+        DetailRow(
             stringResource(Str.session_sheet_uncommitted),
             if (dirty == 0) stringResource(Str.session_sheet_clean) else pluralStringResource(Plural.changes_files, dirty, dirty),
         )
@@ -141,20 +141,20 @@ private fun BranchRow(g: SheetGit) {
         Modifier.fillMaxWidth().padding(vertical = 7.dp).clearAndSetSemantics { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(Str.session_sheet_branch), style = Type.small, color = HN.inkDim)
+        Prose(stringResource(Str.session_sheet_branch), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.width(16.dp))
         Spacer(Modifier.weight(1f))
-        HText(name, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
+        Prose(name, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
         val marks = g.marks
         when {
             g.branch == null -> Unit
             g.upstream == null -> {
                 Spacer(Modifier.width(8.dp))
-                HText(stringResource(Str.session_sheet_no_upstream), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                Prose(stringResource(Str.session_sheet_no_upstream), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
             }
             marks != null -> {
                 Spacer(Modifier.width(8.dp))
-                HText(marks, style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                Prose(marks, style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1)
             }
         }
     }
@@ -177,9 +177,9 @@ private fun FilesLine(g: SheetGit, onClick: () -> Unit) {
         onClick = onClick, onClickLabel = stringResource(Str.changes_entry),
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(add, style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                Prose(add, style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1)
                 Spacer(Modifier.width(5.dp))
-                HText(del, style = Type.monoSmall, color = HN.danger, maxLines = 1)
+                Prose(del, style = Lettering.codeSmall, color = Hue.alarm, maxLines = 1)
             }
         },
     )

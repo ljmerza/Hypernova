@@ -44,10 +44,10 @@ import com.prudnikweb.hypernova.data.mcpLoginFinish
 import com.prudnikweb.hypernova.data.sessionMcpAct
 import com.prudnikweb.hypernova.data.sessionMcpLive
 import com.prudnikweb.hypernova.data.sessionMcpTools
-import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.components.FactRow
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.mcp.McpLiveToolSheet
@@ -58,9 +58,9 @@ import com.prudnikweb.hypernova.ui.mcp.mcpStatusColor
 import com.prudnikweb.hypernova.ui.mcp.mcpStatusWord
 import com.prudnikweb.hypernova.ui.mcp.mcpToolMark
 import com.prudnikweb.hypernova.ui.mcp.AgentSettingsFailure
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /**
@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val scope = rememberCoroutineScope()
     val res = wordsNow()
     var attempt by remember { mutableIntStateOf(0) }
@@ -103,14 +103,14 @@ internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val live = r?.getOrNull()
     SheetSeam(stringResource(Str.smt_seam))
     when {
-        r == null -> LoadingLine(stringResource(Str.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        r == null -> BusyLine(stringResource(Str.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         r.isFailure -> AgentSettingsFailure(r.exceptionOrNull(), stringResource(Str.smt_err)) { attempt++ }
         live != null -> {
-            HText(stringResource(mcpNote(live)), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-            live.unreadWords?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) }
-            if (live.servers.isEmpty() && live.unreadWords == null) HText(stringResource(Str.smt_empty), style = Type.body, color = HN.inkMuted, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            Prose(stringResource(mcpNote(live)), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+            live.unreadWords?.let { Prose(it, style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) }
+            if (live.servers.isEmpty() && live.unreadWords == null) Prose(stringResource(Str.smt_empty), style = Lettering.main, color = Hue.textMuted, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             live.servers.forEachIndexed { i, row ->
-                if (i > 0) Hairline(Modifier.fillMaxWidth())
+                if (i > 0) ThinRule(Modifier.fillMaxWidth())
                 val line = result?.takeIf { it.first == row.name }?.second
                 McpRowPart(
                     hub, s, live, row, busy, line,
@@ -132,11 +132,11 @@ internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
             Button(stringResource(Str.smt_check), { result = null; attempt++ }, Modifier.padding(start = 4.dp), enabled = busy == null)
             if (live.kind == SessionMcp.TERMINAL || live.kind == SessionMcp.JOB || live.kind == SessionMcp.CODEX || s.tty != null) {
                 Spacer(Modifier.height(10.dp))
-                SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.ref) })
+                SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.tty(s.ref) })
             }
             Spacer(Modifier.height(8.dp))
             SheetLink(stringResource(Str.smt_settings), null, { onDismiss(); opener.mcpServers(live.agent) })
-            HText(stringResource(Str.smt_settings_body), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+            Prose(stringResource(Str.smt_settings_body), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
         }
     }
     login?.let { (name, l) ->
@@ -220,18 +220,18 @@ private fun mcpNote(live: SessionMcpLive): Str = when (live.kind) {
 private fun McpRowPart(hub: Station, s: Chat, live: SessionMcpLive, row: SessionMcpRow, busy: String?, line: McpResultLine?, onAct: (String) -> Unit, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            HText(row.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Prose(row.name, style = Lettering.main, color = Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
-            HText(stringResource(mcpStatusWord(row.status)), style = Type.monoSmall, color = mcpStatusColor(row.status), maxLines = 1)
+            Prose(stringResource(mcpStatusWord(row.status)), style = Lettering.codeSmall, color = mcpStatusColor(row.status), maxLines = 1)
         }
         row.serverMessage?.let { FactRow(stringResource(Str.smt_server_message), it, Modifier.fillMaxWidth().padding(top = 4.dp)) }
         val how = listOfNotNull(row.source.takeIf { it != "unknown" }?.let { stringResource(mcpScopeWord(it)) }, row.transport, row.command, row.host).joinToString(" · ")
-        if (how.isNotBlank()) HText(how, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        row.error?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 4.dp)) }
-        if (row.offForNew) HText(stringResource(Str.smt_off_for_new), style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 4.dp))
-        if (row.cut) HText(stringResource(Str.smt_cut), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
+        if (how.isNotBlank()) Prose(how, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        row.error?.let { Prose(it, style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(top = 4.dp)) }
+        if (row.offForNew) Prose(stringResource(Str.smt_off_for_new), style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(top = 4.dp))
+        if (row.cut) Prose(stringResource(Str.smt_cut), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(top = 4.dp))
         if (row.status == Mcp.WAITING || row.status == Mcp.REJECTED) {
-            HText(stringResource(if (live.kind == SessionMcp.REST && row.status == Mcp.WAITING) Str.smt_held_rest else Str.smt_held), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
+            Prose(stringResource(if (live.kind == SessionMcp.REST && row.status == Mcp.WAITING) Str.smt_held_rest else Str.smt_held), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(top = 4.dp))
         }
         McpToolsPart(hub, s, row)
         if (row.signIn || row.actions.isNotEmpty()) {
@@ -248,8 +248,8 @@ private fun McpRowPart(hub: Station, s: Chat, live: SessionMcpLive, row: Session
                 }
             }
         }
-        if (busy == row.name) LoadingLine(stringResource(Str.smt_working), Modifier.padding(top = 8.dp))
-        line?.let { HText(it.words, style = Type.small, color = if (it.trouble) HN.amber else HN.inkMuted, modifier = Modifier.padding(top = 8.dp)) }
+        if (busy == row.name) BusyLine(stringResource(Str.smt_working), Modifier.padding(top = 8.dp))
+        line?.let { Prose(it.words, style = Lettering.fine, color = if (it.trouble) Hue.caution else Hue.textMuted, modifier = Modifier.padding(top = 8.dp)) }
     }
 }
 
@@ -272,7 +272,7 @@ private fun McpToolsPart(hub: Station, s: Chat, row: SessionMcpRow) {
         else -> stringResource(Str.smt_tools_count, count)
     }
     if (count == 0) {
-        HText(label, style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
+        Prose(label, style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(top = 4.dp))
         return
     }
     Button(label, {
@@ -285,10 +285,10 @@ private fun McpToolsPart(hub: Station, s: Chat, row: SessionMcpRow) {
     if (!open) return
     val t = tools
     when {
-        t == null -> LoadingLine(stringResource(Str.loading), Modifier.padding(vertical = 6.dp))
-        t.isFailure -> HText(t.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.smt_tools_err), style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 4.dp))
+        t == null -> BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 6.dp))
+        t.isFailure -> Prose(t.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.smt_tools_err), style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(top = 4.dp))
         else -> t.getOrThrow().forEachIndexed { i, x ->
-            if (i > 0) Hairline(Modifier.fillMaxWidth())
+            if (i > 0) ThinRule(Modifier.fillMaxWidth())
             McpToolRow(x.name, null, mcpToolMark(x.readOnly.takeIf { it }, x.destructive.takeIf { it })) { tool = x }
         }
     }

@@ -32,15 +32,15 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.Why
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.ConfirmDialog
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.AffirmDialog
+import com.prudnikweb.hypernova.ui.components.ThinRule
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 // "Allow these N" (IDEAS PA6; docs/PROTOCOL.md, "Approvals"): when one session has several asks
@@ -74,38 +74,38 @@ internal fun severalOf(waiting: List<PermitRecord>): Several? {
 @Composable
 internal fun AllowSeveralPart(hub: Station, s: Chat) {
     val several = severalOf(hub.waitingAsks(s.ref)) ?: return
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
     val res = wordsNow()
     var confirm by remember { mutableStateOf<List<String>?>(null) }
     val n = several.asks.size
     Column {
         Spacer(Modifier.height(14.dp))
-        Hairline(Modifier.fillMaxWidth())
+        ThinRule(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(consoleCase(stringResource(Str.several_seam)), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
-            HText("$n", style = Type.monoSmall, color = HN.amber, maxLines = 1)
+            Prose(consoleCase(stringResource(Str.several_seam)), style = Lettering.caption, color = Hue.textDim, modifier = Modifier.weight(1f))
+            Prose("$n", style = Lettering.codeSmall, color = Hue.caution, maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
         for (a in several.asks) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText(if (a.tool == "Bash") "$" else "›", style = Type.mono, color = HN.amber)
+                Prose(if (a.tool == "Bash") "$" else "›", style = Lettering.code, color = Hue.caution)
                 Spacer(Modifier.width(8.dp))
                 // Whole, never cut: Allow is only ever beside the whole command ("Rules that stand").
-                HText(
-                    if (a.tool == "Bash") a.text else "${a.tool}: ${a.text}", style = Type.mono, color = HN.ink,
+                Prose(
+                    if (a.tool == "Bash") a.text else "${a.tool}: ${a.text}", style = Lettering.code, color = Hue.text,
                     modifier = Modifier.weight(1f),
                 )
                 if (a.agent != null) {
                     Spacer(Modifier.width(8.dp))
-                    HText(
-                        a.agent.ifBlank { stringResource(Str.agent_label) }, style = Type.monoSmall, color = HN.inkDim,
+                    Prose(
+                        a.agent.ifBlank { stringResource(Str.agent_label) }, style = Lettering.codeSmall, color = Hue.textDim,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .widthIn(max = 110.dp)
                             .choiceShape(8.dp)
-                            .background(HN.ink.copy(alpha = 0.06f))
+                            .background(Hue.text.copy(alpha = 0.06f))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
@@ -115,7 +115,7 @@ internal fun AllowSeveralPart(hub: Station, s: Chat) {
         }
         if (several.others > 0) {
             Spacer(Modifier.height(4.dp))
-            HText(stringResource(Str.several_more), style = Type.small, color = HN.inkDim)
+            Prose(stringResource(Str.several_more), style = Lettering.fine, color = Hue.textDim)
         }
         Spacer(Modifier.height(10.dp))
         Button(
@@ -124,7 +124,7 @@ internal fun AllowSeveralPart(hub: Station, s: Chat) {
         )
     }
     val ids = confirm
-    ConfirmDialog(
+    AffirmDialog(
         visible = ids != null,
         title = pluralStringResource(Plural.several_q, ids?.size ?: n, ids?.size ?: n),
         body = stringResource(Str.several_body),
