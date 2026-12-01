@@ -22,7 +22,7 @@ import com.prudnikweb.hypernova.data.ChartWords
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.WChart
-import com.prudnikweb.hypernova.ui.chat.ToolRow
+import com.prudnikweb.hypernova.ui.chat.CallRow
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -80,7 +80,7 @@ class ToolChartTest {
                 CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
                     words = wordsNow()
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
-                        ToolRow(Post.Call("t", name, chart?.title ?: "", server = server, broke = failed, trouble = if (failed) "boom" else null, chart = chart))
+                        CallRow(Post.Call("t", name, chart?.title ?: "", server = server, broke = failed, trouble = if (failed) "boom" else null, chart = chart))
                     }
                 }
             }

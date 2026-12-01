@@ -39,8 +39,8 @@ import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.components.ConfirmDialog
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.components.AffirmDialog
 import com.prudnikweb.hypernova.ui.settings.NotificationDefaults
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -208,10 +208,10 @@ class NotificationSettingsTest {
         rule.setContent {
             var shown by remember { mutableStateOf<AreYouSure?>(null) }
             Harness(spy) {
-                CompositionLocalProvider(LocalConfirm provides { shown = it }) {
+                CompositionLocalProvider(LocalAffirm provides { shown = it }) {
                     com.prudnikweb.hypernova.ui.components.KitScreen { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { NotificationDefaults() } }
                 }
-                shown?.let { c -> ConfirmDialog(true, c.heading, c.mainText, c.intent, c.onYes, { shown = null }, danger = c.risky) }
+                shown?.let { c -> AffirmDialog(true, c.heading, c.mainText, c.intent, c.onYes, { shown = null }, danger = c.risky) }
             }
         }
         rule.waitForIdle()
@@ -236,17 +236,17 @@ class NotificationSettingsTest {
         rule.waitForIdle()
         // One master, on the Notifications page; the permission's ask is there too (Robolectric's phone hasn't granted it).
         click(str(R.string.notifications))
-        assertEquals(Screen.NotificationSettings, vm.nav.current)
+        assertEquals(Screen.NotificationSettings, vm.navigator.current)
         rule.onNode(isSwitch(str(R.string.notifications))).assertExists()
         rule.onNodeWithText(str(R.string.notif_allow)).performScrollTo().assertExists()
-        vm.nav.home()
+        vm.navigator.home()
         rule.waitForIdle()
         // A server's own page has no notifications row of any kind.
         for (server in listOf("shed", "z2")) {
             click(server)
             rule.onNodeWithText(str(R.string.mac_address)).assertExists()
             rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
-            vm.nav.home()
+            vm.navigator.home()
             rule.waitForIdle()
         }
     }

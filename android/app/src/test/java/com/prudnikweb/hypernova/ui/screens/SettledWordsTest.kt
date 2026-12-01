@@ -12,7 +12,7 @@ import com.prudnikweb.hypernova.data.Posts
 import com.prudnikweb.hypernova.data.Settlement
 import com.prudnikweb.hypernova.data.Decided
 import com.prudnikweb.hypernova.data.PostRecord
-import com.prudnikweb.hypernova.ui.session.TranscriptItem
+import com.prudnikweb.hypernova.ui.session.TranscriptPost
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -56,7 +56,7 @@ class SettledWordsTest {
     @Test fun anAnswerAtTheComputerSaysWhereOnTheFoldedCard() {
         val item = card("grant", "computer")
         rule.setContent {
-            Harness(spy) { TranscriptItem(DemoStation(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
+            Harness(spy) { TranscriptPost(DemoStation(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
         }
         rule.waitForIdle()
         val said = str(com.prudnikweb.hypernova.R.string.allowed) + " " + str(com.prudnikweb.hypernova.R.string.by_mac)

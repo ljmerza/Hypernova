@@ -22,8 +22,8 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.components.CalloutStore
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.home.offlineAttention
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.home.unreachableCallout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,14 +56,14 @@ class VersionGapScreensTest {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         online()
         HostWords.reset(AndroidCore.app.storage)
-        CalloutStore.undo("offline")
+        CalloutStore.restore("offline")
     }
 
     @After fun tearDown() {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
-        CalloutStore.undo("offline")
+        CalloutStore.restore("offline")
     }
 
     /** A validated Wi-Fi network, as HubRig has it: a failure is then the server's, not "no network". */
@@ -105,7 +105,7 @@ class VersionGapScreensTest {
     }
 
     private fun home(hub: NetStation) {
-        rule.setContent { Harness(spy) { HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}) } }
+        rule.setContent { Harness(spy) { StartScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {}) } }
         rule.waitForIdle()
     }
 
@@ -144,7 +144,7 @@ class VersionGapScreensTest {
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("linked") { hub.reach.condition == ReachState.Open && hub.synced && hub.chat("s1") != null }
         rule.setContent {
-            Harness(spy) { com.prudnikweb.hypernova.ui.session.SessionScreen(hub, "s1", onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }) }
+            Harness(spy) { com.prudnikweb.hypernova.ui.session.ChatScreen(hub, "s1", onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }) }
         }
         rule.waitForIdle()
         // The server is put back to an older Hypernova: the chat's link word says so, not "Offline".
@@ -169,8 +169,8 @@ class VersionGapScreensTest {
     @Test fun aSwipedAwayOfflineCardNeverHidesTheUpdateNote() {
         val (_, hub) = paired(wire = 1, problem = Issue.ServerOutdated)
         // The offline card was swiped away in this very state.
-        CalloutStore.dismiss("offline", offlineAttention(hub.reach))
-        CalloutStore.settle("offline")
+        CalloutStore.hide("offline", unreachableCallout(hub.reach))
+        CalloutStore.finalise("offline")
         home(hub)
         rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
     }

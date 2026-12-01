@@ -30,15 +30,15 @@ import com.prudnikweb.hypernova.data.Inquiry
 import com.prudnikweb.hypernova.data.PickUp
 import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.session.QuickPromptChips
+import com.prudnikweb.hypernova.ui.session.CannedChips
 import com.prudnikweb.hypernova.ui.session.Canned
-import com.prudnikweb.hypernova.ui.session.ResumeLine
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.CarryOnLine
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.Task
-import com.prudnikweb.hypernova.ui.session.TodoChecklist
+import com.prudnikweb.hypernova.ui.session.TaskChecklist
 import com.prudnikweb.hypernova.data.TaskStatus
-import com.prudnikweb.hypernova.ui.session.WaitingMenu
+import com.prudnikweb.hypernova.ui.session.PendingMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -102,7 +102,7 @@ class ChatMoreTest {
     )
 
     private fun chat(hub: Station, id: String, usage: ChatSpend? = null) {
-        rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, id, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
     }
 
@@ -217,7 +217,7 @@ class ChatMoreTest {
             Task("2", "Run the tests", "Running the tests", TaskStatus.Ongoing),
             Task("3", "Update the docs", "Updating the docs", TaskStatus.Awaiting),
         )
-        rule.setContent { Harness(spy) { TodoChecklist(todos) } }
+        rule.setContent { Harness(spy) { TaskChecklist(todos) } }
         rule.onNodeWithText("Trim the input", substring = true).assertExists()
         // The one under way reads as what it's doing.
         rule.onNodeWithText("Running the tests", substring = true).assertExists()
@@ -233,7 +233,7 @@ class ChatMoreTest {
         val s = Samples.sessions().first { it.ref == Samples.MID }
         val armed = PickUp(PickUp.SCHEDULED, moment = null, claudeDoesIt = false, canAbort = true, canSchedule = false, because = null)
         val moved = mutableListOf<String>()
-        rule.setContent { Harness(spy) { ResumeLine(hub, s, armed, amber = false, resetsAt = null, onMoved = { moved += it }) } }
+        rule.setContent { Harness(spy) { CarryOnLine(hub, s, armed, amber = false, resetsAt = null, onMoved = { moved += it }) } }
         rule.onNodeWithText(str(R.string.resume_carries_on_soon)).assertExists()
         rule.snap("chat_resume_armed")
         rule.onNodeWithText(str(R.string.resume_dont)).performClick()
@@ -249,7 +249,7 @@ class ChatMoreTest {
         val hub = ChatHub(base)
         val s = Samples.sessions().first { it.ref == Samples.MID }
         val off = PickUp(PickUp.INACTIVE, moment = null, claudeDoesIt = false, canAbort = false, canSchedule = true, because = null)
-        rule.setContent { Harness(spy) { ResumeLine(hub, s, off, amber = false, resetsAt = null) } }
+        rule.setContent { Harness(spy) { CarryOnLine(hub, s, off, amber = false, resetsAt = null) } }
         rule.onNodeWithText(str(R.string.resume_arm_plain)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("autoContinue(${Samples.MID}, true)"), base.calls)
@@ -420,28 +420,28 @@ class ChatMoreTest {
     // phone's, so it read differently by which tests ran first).
     @Test fun aQuickPromptIsSentInOneTap() {
         val sent = mutableListOf<String>()
-        rule.setContent { Harness(spy) { QuickPromptChips(onSend = { sent += it }) } }
-        val first = Canned.list(context).first()
+        rule.setContent { Harness(spy) { CannedChips(onSend = { sent += it }) } }
+        val first = Canned.entries(context).first()
         rule.onNodeWithText(first).performClick()
         rule.waitForIdle()
         assertEquals(listOf(first), sent)
     }
 
     @Test fun aQuickPromptIsEditedWithALongPressAndTheListIsKept() {
-        rule.setContent { Harness(spy) { QuickPromptChips(onSend = {}) } }
+        rule.setContent { Harness(spy) { CannedChips(onSend = {}) } }
         // The first chip (the row scrolls sideways: the last ones aren't on screen yet).
-        val first = Canned.list(context).first()
+        val first = Canned.entries(context).first()
         rule.onNodeWithText(first).performSemanticsAction(SemanticsActions.OnLongClick)
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextReplacement("Run the linter")
         rule.onNodeWithText(str(R.string.save)).performClick()
         rule.waitForIdle()
-        assertEquals("Run the linter", Canned.list(context).first())
+        assertEquals("Run the linter", Canned.entries(context).first())
         rule.onNodeWithText("Run the linter").assertExists()
         // Saved again, a prompt moves to the front rather than coming twice.
-        assertTrue(Canned.add(context, "Run the linter"))
-        assertEquals("Run the linter", Canned.list(context).first())
-        assertEquals(1, Canned.list(context).count { it == "Run the linter" })
+        assertTrue(Canned.append(context, "Run the linter"))
+        assertEquals("Run the linter", Canned.entries(context).first())
+        assertEquals(1, Canned.entries(context).count { it == "Run the linter" })
     }
 
     // ─── Q4: a waiting prompt's menu ───
@@ -454,7 +454,7 @@ class ChatMoreTest {
         var editing by androidx.compose.runtime.mutableStateOf<com.prudnikweb.hypernova.data.WaitingEdit?>(null)
         rule.setContent {
             Harness(spy) {
-                if (open) WaitingMenu(hub, w, onDismiss = { open = false }, sessionId = Samples.ZETA, onEdit = { editing = it })
+                if (open) PendingMenu(hub, w, onDismiss = { open = false }, sessionId = Samples.ZETA, onEdit = { editing = it })
                 editing?.let { com.prudnikweb.hypernova.ui.session.WaitingEditSheet(hub, it, onClose = { editing = null }) }
             }
         }
@@ -478,7 +478,7 @@ class ChatMoreTest {
         val hub = ChatHub(DemoStation())
         val can = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.UpcomingStep, queueId = "q:2")
         var item by androidx.compose.runtime.mutableStateOf(can)
-        rule.setContent { Harness(spy) { com.prudnikweb.hypernova.ui.session.MessageMenu(hub, item, null, onQuote = {}, onRewound = {}, onDismiss = {}, sessionId = Samples.ZETA) } }
+        rule.setContent { Harness(spy) { com.prudnikweb.hypernova.ui.session.PostMenu(hub, item, null, onQuote = {}, onRewound = {}, onDismiss = {}, sessionId = Samples.ZETA) } }
         rule.onNodeWithText(str(R.string.waiting_edit)).assertExists()
         rule.onNodeWithText(str(R.string.waiting_remove)).assertExists()
         // An older server: the menu it always had, with nothing that couldn't be done.

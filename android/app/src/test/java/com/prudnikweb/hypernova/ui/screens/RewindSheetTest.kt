@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TtyLine
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -52,7 +52,7 @@ class RewindSheetTest {
     )
 
     private fun chat(hub: Station, id: String) {
-        rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
     }
 
@@ -111,7 +111,7 @@ class RewindSheetTest {
 
     @Test fun aScreenOnASessionThatIsSimplyGoneGoesBackWithoutAWord() {
         var back = 0
-        rule.setContent { Harness(spy) { SessionScreen(DemoStation(sessions = emptyList(), approvals = emptyMap()), "s-gone", onBack = { back++ }, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(DemoStation(sessions = emptyList(), approvals = emptyMap()), "s-gone", onBack = { back++ }, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
         assertEquals(1, back)
         assertTrue(spy.toasts.isEmpty())

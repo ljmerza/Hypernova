@@ -63,27 +63,27 @@ class CoreServersTest {
             val pm = shadowOf(app.packageManager)
 
             pm.setCanRequestPackageInstalls(false)
-            AppUpgrader.start(app, u)
-            assertEquals(UpgradeState.AwaitingLeave(u.build), AppUpgrader.state)
+            AppUpgrader.begin(app, u)
+            assertEquals(UpgradeState.AwaitingLeave(u.build), AppUpgrader.step)
 
             // Allowed in the system's settings, back in the app: the download, and the server has none.
             pm.setCanRequestPackageInstalls(true)
-            AppUpgrader.resumed(app)
-            until("the 404") { AppUpgrader.state is UpgradeState.Broke }
-            assertEquals(UpgradeTrouble.Absent, (AppUpgrader.state as UpgradeState.Broke).trouble)
+            AppUpgrader.cameBack(app)
+            until("the 404") { AppUpgrader.step is UpgradeState.Broke }
+            assertEquals(UpgradeTrouble.Absent, (AppUpgrader.step as UpgradeState.Broke).trouble)
             assertEquals(1, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
-            AppUpgrader.dismiss(app)
-            assertEquals(UpgradeState.Quiet, AppUpgrader.state)
+            AppUpgrader.setAside(app)
+            assertEquals(UpgradeState.Quiet, AppUpgrader.step)
 
             // A file that isn't an APK Android can read.
             z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody("not an apk") }
-            AppUpgrader.start(app, u)
-            until("the check") { AppUpgrader.state is UpgradeState.Broke }
-            assertEquals(UpgradeTrouble.Corrupt, (AppUpgrader.state as UpgradeState.Broke).trouble)
+            AppUpgrader.begin(app, u)
+            until("the check") { AppUpgrader.step is UpgradeState.Broke }
+            assertEquals(UpgradeTrouble.Corrupt, (AppUpgrader.step as UpgradeState.Broke).trouble)
             assertEquals(2, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
-            AppUpgrader.dismiss(app)
+            AppUpgrader.setAside(app)
         } finally {
-            AppUpgrader.cleanUp(app)
+            AppUpgrader.sweep(app)
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
             z2.close()

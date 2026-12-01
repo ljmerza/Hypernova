@@ -14,7 +14,7 @@ import com.prudnikweb.hypernova.data.WorkerBoard
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.WorkerRecord
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +60,7 @@ class StatusPanelResetTest {
             val screens = rememberSaveableStateHolder()
             val at = route
             screens.SaveableStateProvider(at) {
-                if (at != AWAY) SessionScreen(hub, at, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) })
+                if (at != AWAY) ChatScreen(hub, at, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) })
             }
         }
     }

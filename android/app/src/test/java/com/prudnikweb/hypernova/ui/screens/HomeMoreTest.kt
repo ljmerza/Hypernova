@@ -39,8 +39,8 @@ import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.components.CalloutStore
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.home.ModelWeekMeters
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.home.LlmWeekMeters
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,12 +86,12 @@ class HomeMoreTest {
 
     @Before fun setUp() {
         resetPrefs()
-        CalloutStore.undo("provider:or-1")
+        CalloutStore.restore("provider:or-1")
     }
 
     @After fun tearDown() {
         ReadState.serverOf = { (it as? com.prudnikweb.hypernova.data.NetStation)?.serverId }
-        CalloutStore.undo("provider:or-1")
+        CalloutStore.restore("provider:or-1")
     }
 
     private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
@@ -99,7 +99,7 @@ class HomeMoreTest {
     private fun home(hub: Station, onScreen: () -> String? = { null }) {
         rule.setContent {
             Harness(spy) {
-                HomeScreen(
+                StartScreen(
                     hub, 
                     project = null, onClearProject = {},
                     onOpen = { spy.opened += "session:$it" }, onNewSession = {}, settings = {},
@@ -491,7 +491,7 @@ class HomeMoreTest {
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {
-                    ModelWeekMeters(listOf(LlmWeek("Sonnet", 0.12f, Samples.NOW + 3 * 3_600_000L + 30_000), LlmWeek("Opus", 1f, Samples.NOW + 2 * 3_600_000L + 30_000)), Samples.NOW)
+                    LlmWeekMeters(listOf(LlmWeek("Sonnet", 0.12f, Samples.NOW + 3 * 3_600_000L + 30_000), LlmWeek("Opus", 1f, Samples.NOW + 2 * 3_600_000L + 30_000)), Samples.NOW)
                 }
             }
         }

@@ -180,7 +180,7 @@ class SettingsTabTest {
         rule.snap("settings_tab_one_server")
         // Its page: its card, its versions, its providers, its files.
         clickText("z2")
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.providers_desc, Kernel.running!!.backends.size)).assertExists()
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.forget_mac)).assertExists()
@@ -215,11 +215,11 @@ class SettingsTabTest {
         for ((row, target) in pages) {
             val (route, inside) = target
             clickText(row)
-            assertEquals(row, route, vm.nav.current)
+            assertEquals(row, route, vm.navigator.current)
             for (text in inside) assertTrue("$row holds ${str(text)}", rule.onAllNodesWithText(str(text)).fetchSemanticsNodes().isNotEmpty())
             // Back, to the tab.
             back()
-            assertEquals(row, Screen.Front, vm.nav.current)
+            assertEquals(row, Screen.Front, vm.navigator.current)
             rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
         }
     }
@@ -233,7 +233,7 @@ class SettingsTabTest {
         assertEquals(com.prudnikweb.hypernova.data.EnterKey.NewLine, com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context).value)
         back()
         clickText(str(R.string.st_typing_voice))
-        assertEquals(Screen.TypingVoiceSettings, vm.nav.current)
+        assertEquals(Screen.TypingVoiceSettings, vm.navigator.current)
         clickText(str(R.string.st_enter_send))
         assertEquals(com.prudnikweb.hypernova.data.EnterKey.Send, com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context).value)
     }
@@ -245,13 +245,13 @@ class SettingsTabTest {
         val vm = show()
         clickText("z2")
         clickText(str(R.string.providers))
-        assertEquals(Screen.Backends, vm.nav.current)
-        vm.nav.home()
+        assertEquals(Screen.Backends, vm.navigator.current)
+        vm.navigator.home()
         rule.waitForIdle()
         clickText(str(R.string.st_logs))
         clickText(str(R.string.connlog_title))
-        assertEquals(Screen.DialLog, vm.nav.current)
-        vm.nav.home()
+        assertEquals(Screen.DialLog, vm.navigator.current)
+        vm.navigator.home()
         rule.waitForIdle()
         // The checklist: its page on this server, opened in the app.
         clickText("z2")
@@ -300,10 +300,10 @@ class SettingsTabTest {
         assertEquals(TextSize.LARGE, TextSize.state(context).value)
         // Stay connected in the background: off, and back on.
         clickText(str(R.string.notifications))
-        assertTrue(vm.background)
+        assertTrue(vm.behind)
         rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
         rule.waitForIdle()
-        assertFalse(vm.background)
+        assertFalse(vm.behind)
         assertFalse(Kernel.behind)
         rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
         rule.waitForIdle()
@@ -326,7 +326,7 @@ class SettingsTabTest {
         until("forgotten") { Kernel.servers.isEmpty() }
         rule.waitUntil(5_000) { z2.count("DELETE", "/api/phones/self") == 1 }
         // Its page is gone with it: back on the tab.
-        until("back on the tab") { vm.nav.current == Screen.Front }
+        until("back on the tab") { vm.navigator.current == Screen.Front }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.not_paired)).performScrollTo().assertExists()
         assertTrue(spy.toasts.isEmpty())
@@ -376,16 +376,16 @@ class SettingsTabTest {
         // Each server's row opens its own page, with its versions, and shed alone has Files.
         val ids = Kernel.everyHub.map { it.first.id }
         clickText("z2")
-        assertEquals(Screen.ServerSettings(ids[0]), vm.nav.current)
+        assertEquals(Screen.ServerSettings(ids[0]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
         back()
         clickText("shed")
-        assertEquals(Screen.ServerSettings(ids[1]), vm.nav.current)
+        assertEquals(Screen.ServerSettings(ids[1]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.st_browse_title)).assertExists()
         back()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
     }
 
     @Test fun allServersEachPageActsOnItsOwnServer() {
@@ -405,7 +405,7 @@ class SettingsTabTest {
         assertEquals(0, z2.count("GET", "/v1/qa"))
         // shed's providers: its screens are shed's (a visit, as a session's from Home).
         clickText(str(R.string.providers))
-        assertEquals(Screen.Backends, vm.nav.current)
+        assertEquals(Screen.Backends, vm.navigator.current)
         assertEquals(shedId, Kernel.activeId)
         assertTrue(Kernel.all)
         // So its agents' settings are shed's to answer, and z2 isn't asked.
@@ -415,7 +415,7 @@ class SettingsTabTest {
         assertEquals(1, shed.count("GET", "/api/engines/preferences"))
         assertEquals(0, z2.count("GET", "/api/engines/preferences"))
         Kernel.backToPicked()
-        vm.nav.home()
+        vm.navigator.home()
         rule.waitForIdle()
         // Forget on shed's page names shed and forgets it alone.
         shed.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
@@ -464,14 +464,14 @@ class SettingsTabTest {
         pair(server("z2", 47391) { files(false) })
         linked()
         val vm = show()
-        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
+        SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals("once", null, SettingsLink.asked)
+        assertEquals("once", null, SettingsLink.prompted)
         // Back is the tab, with nothing asked again.
         back()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertIsDisplayed()
     }
 
@@ -481,11 +481,11 @@ class SettingsTabTest {
         val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
         val vm = show()
         // Picked is z2; "Turn on in Settings" from a session of shed's.
-        SettingsLink.show(SettingsLink.FILES, shedId)
+        SettingsLink.request(SettingsLink.DOCUMENTS, shedId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
+        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals(null, SettingsLink.asked)
+        assertEquals(null, SettingsLink.prompted)
     }
 
     private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("present", true).put("release", "2.1.317").put("hasAgentKit", true).put("asJobs", true).put("loginContinue", on)) }
@@ -520,9 +520,9 @@ class SettingsTabTest {
         val vm = show()
         vm.openServerSettings(shedId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
+        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
-        assertEquals(null, SettingsLink.asked)
+        assertEquals(null, SettingsLink.prompted)
     }
 
     @Test fun aJumpToWhatAServerWaitingHasntGotStaysAtTheTop() {
@@ -532,11 +532,11 @@ class SettingsTabTest {
         shed.down = true
         shed.closeSocket()
         until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Open }
-        SettingsLink.show(SettingsLink.FILES, shedId)
+        SettingsLink.request(SettingsLink.DOCUMENTS, shedId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.nav.current)
+        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertIsDisplayed()
-        assertEquals(null, SettingsLink.asked)
+        assertEquals(null, SettingsLink.prompted)
     }
 
     /**
@@ -556,7 +556,7 @@ class SettingsTabTest {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                         com.prudnikweb.hypernova.ui.fx.AtlasBackground(
                             0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
-                            strength = { if (vm.nav.current == Screen.Front) 1f else 0.45f },
+                            strength = { if (vm.navigator.current == Screen.Front) 1f else 0.45f },
                             chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
                         )
                         SettingsHost(vm)
@@ -574,9 +574,9 @@ class SettingsTabTest {
         pair(server("z2", 47391))
         linked()
         val vm = show()
-        SettingsLink.show(SettingsLink.SERVER, "gone")
+        SettingsLink.request(SettingsLink.SERVER, "gone")
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
-        assertEquals(null, SettingsLink.asked)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
+        assertEquals(null, SettingsLink.prompted)
     }
 }

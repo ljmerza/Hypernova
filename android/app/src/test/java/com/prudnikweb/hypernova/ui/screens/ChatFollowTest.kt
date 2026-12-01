@@ -26,7 +26,7 @@ import com.prudnikweb.hypernova.data.Settlement
 import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.changes.ChangeList
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -61,7 +61,7 @@ class ChatFollowTest {
             rootView = LocalView.current
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 0.85f)) {
-                    SessionScreen(
+                    ChatScreen(
                         hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null },
                         todosOf = { Result.success(emptyList()) }, gitOf = { Result.failure<ChangeList>(IllegalStateException("none")) },
                     )

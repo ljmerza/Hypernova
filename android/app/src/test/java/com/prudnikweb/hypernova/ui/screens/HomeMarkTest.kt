@@ -15,8 +15,8 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.home.HomeFilter
 import com.prudnikweb.hypernova.ui.home.HomeFilterPref
 import com.prudnikweb.hypernova.ui.home.HomeGroup
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.home.Tab
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.home.Pane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 class HomeMarkTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
-    private val tab = mutableStateOf(Tab.Sessions)
+    private val tab = mutableStateOf(Pane.Chats)
     private val settingsSaid = "the Settings tab"
 
     @Before fun setUp() = resetPrefs()
@@ -45,7 +45,7 @@ class HomeMarkTest {
         rule.setContent {
             Harness(spy) {
                 val top = toTop ?: androidx.compose.runtime.remember { mutableStateOf(false) }
-                HomeScreen(
+                StartScreen(
                     hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {},
                     settings = { LazyColumn { item { androidx.compose.foundation.text.BasicText(settingsSaid) } } },
                     tabState = tab, toTop = top,
@@ -70,11 +70,11 @@ class HomeMarkTest {
 
     @Test fun fromEveryTabItGoesToSessions() {
         home()
-        for ((label, on) in listOf(R.string.settings to Tab.Settings, R.string.history to Tab.History)) {
+        for ((label, on) in listOf(R.string.settings to Pane.Options, R.string.history to Pane.Past)) {
             tap(label)
             assertEquals(on, tab.value)
             mark()
-            assertEquals(Tab.Sessions, tab.value)
+            assertEquals(Pane.Chats, tab.value)
             rule.onNodeWithText(firstCard).assertExists()
         }
     }
@@ -97,18 +97,18 @@ class HomeMarkTest {
         rule.waitForIdle()
         tap(R.string.settings)
         mark()
-        assertEquals(Tab.Sessions, tab.value)
+        assertEquals(Pane.Chats, tab.value)
         assertEquals(top, atTheTop, 0.5f)
     }
 
     @Test fun aScreenOverHomeAsksTheSameThing() {
         // Statistics' logo (App.kt): Home comes back with this set.
         val toTop = mutableStateOf(true)
-        tab.value = Tab.History
+        tab.value = Pane.Past
         home(toTop = toTop)
         // Only Sessions clears it: nothing has asked to change the tab here, App.kt does that with it.
         assertTrue(toTop.value)
-        rule.runOnIdle { tab.value = Tab.Sessions }
+        rule.runOnIdle { tab.value = Pane.Chats }
         rule.waitForIdle()
         assertFalse(toTop.value)
     }

@@ -15,7 +15,7 @@ import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.DeferredTooOld
 import com.prudnikweb.hypernova.data.DraftDocument
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -60,7 +60,7 @@ class SendLaterScreenTest {
     }
 
     private fun chat() {
-        rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
     }
 

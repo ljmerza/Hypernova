@@ -12,8 +12,8 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -55,7 +55,7 @@ class WorkingWordTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                    StartScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
         }
@@ -79,7 +79,7 @@ class WorkingWordTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    SessionScreen(DemoStation(sessions = listOf(s), transcripts = mapOf("s-chat" to emptyList())), "s-chat", onBack = {}, usageOf = { _, _ -> usage })
+                    ChatScreen(DemoStation(sessions = listOf(s), transcripts = mapOf("s-chat" to emptyList())), "s-chat", onBack = {}, usageOf = { _, _ -> usage })
                 }
             }
         }

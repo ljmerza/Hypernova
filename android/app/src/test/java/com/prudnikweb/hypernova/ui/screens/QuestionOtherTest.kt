@@ -44,7 +44,7 @@ import com.prudnikweb.hypernova.data.PermitKind
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Inquiry
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -89,7 +89,7 @@ class QuestionOtherTest {
     )
 
     private fun chat(hub: DemoStation) {
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
     }
 
@@ -176,7 +176,7 @@ class QuestionOtherTest {
         val hub = hub()
         rule.setContent {
             rootView = LocalView.current
-            Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
+            Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
         }
         rule.waitForIdle()
         otherOnTheSecond()
@@ -203,7 +203,7 @@ class QuestionOtherTest {
         val hub = hub()
         rule.setContent {
             rootView = LocalView.current
-            Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
+            Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
         }
         rule.waitForIdle()
         otherOnTheSecond()
@@ -263,7 +263,7 @@ class QuestionOtherTest {
             rootView = LocalView.current
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
-                Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
+                Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
             }
         }
         rule.waitForIdle()

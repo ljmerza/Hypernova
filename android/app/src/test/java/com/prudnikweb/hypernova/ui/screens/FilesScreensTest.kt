@@ -28,9 +28,9 @@ import com.prudnikweb.hypernova.data.files.FolderRow
 import com.prudnikweb.hypernova.data.files.OpenedFile
 import com.prudnikweb.hypernova.data.files.Refusal
 import com.prudnikweb.hypernova.data.files.RowLock
-import com.prudnikweb.hypernova.ui.files.FileViewer
-import com.prudnikweb.hypernova.ui.files.FilesScreen
-import com.prudnikweb.hypernova.ui.session.TranscriptItem
+import com.prudnikweb.hypernova.ui.files.DocumentViewer
+import com.prudnikweb.hypernova.ui.files.DocumentsScreen
+import com.prudnikweb.hypernova.ui.session.TranscriptPost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,7 +74,7 @@ class FilesScreensTest {
     }
 
     private fun files(hub: FeatureHub, root: String = ROOT) {
-        rule.setContent { Harness(spy) { FilesScreen(hub, Screen.Documents(root, "hypernova"), onBack = { backs++ }) } }
+        rule.setContent { Harness(spy) { DocumentsScreen(hub, Screen.Documents(root, "hypernova"), onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 
@@ -118,13 +118,13 @@ class FilesScreensTest {
         hub.base.macState = hub.base.macState.copy(browseOutsideWorkspaces = false)
         files(hub, root = "/etc")
         rule.onNodeWithText(FilesWords.allowInSettings).performClick()
-        assertEquals(listOf("settings:${com.prudnikweb.hypernova.ui.settings.SettingsLink.FILES}"), spy.opened)
+        assertEquals(listOf("settings:${com.prudnikweb.hypernova.ui.settings.SettingsLink.DOCUMENTS}"), spy.opened)
     }
 
     // ─── A file ───
 
     private fun viewer(hub: FeatureHub, path: String) {
-        rule.setContent { Harness(spy) { FileViewer(hub, path, onBack = { backs++ }) } }
+        rule.setContent { Harness(spy) { DocumentViewer(hub, path, onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 
@@ -207,7 +207,7 @@ class FilesScreensTest {
     @Test fun openingMarkdownAgainStartsOnSourceWhateverWasChosenBefore() {
         val hub = markdown()
         var opening by mutableIntStateOf(0)
-        rule.setContent { Harness(spy) { key(opening) { FileViewer(hub, "$ROOT/PLAN.md", onBack = {}) } } }
+        rule.setContent { Harness(spy) { key(opening) { DocumentViewer(hub, "$ROOT/PLAN.md", onBack = {}) } } }
         waitForText("# Handoff")
         rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
@@ -278,8 +278,8 @@ class FilesScreensTest {
         rule.setContent {
             Harness(spy) {
                 androidx.compose.foundation.layout.Column {
-                    TranscriptItem(hub, "s-closed", plan, Modifier)
-                    TranscriptItem(hub, "s-closed", other, Modifier)
+                    TranscriptPost(hub, "s-closed", plan, Modifier)
+                    TranscriptPost(hub, "s-closed", other, Modifier)
                 }
             }
         }

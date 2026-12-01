@@ -32,8 +32,8 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.voice.SpeechSettings
-import com.prudnikweb.hypernova.ui.home.NewSessionSheet
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.home.NewChatSheet
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import com.prudnikweb.hypernova.ui.voice.TalkWords
 import com.prudnikweb.hypernova.ui.voice.atlasGlyph
 import org.junit.Assert.assertEquals
@@ -84,7 +84,7 @@ class VoiceEditTest {
             Harness(spy) {
                 focusManager = LocalFocusManager.current
                 keyboard = LocalSoftwareKeyboardController.current
-                SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }, gitOf = { Result.failure(Exception("no git here")) })
+                ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }, gitOf = { Result.failure(Exception("no git here")) })
             }
         }
         rule.waitForIdle()
@@ -95,7 +95,7 @@ class VoiceEditTest {
             Harness(spy) {
                 focusManager = LocalFocusManager.current
                 keyboard = LocalSoftwareKeyboardController.current
-                NewSessionSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it })
+                NewChatSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it })
             }
         }
         rule.waitForIdle()
@@ -178,7 +178,7 @@ class VoiceEditTest {
 
     @Test fun theKeyHasNoTickToDraw() {
         // Every face the voice part can ask the phone for, and none is the check mark.
-        assertTrue(com.prudnikweb.hypernova.ui.voice.TalkGlyph.entries.map(::atlasGlyph).none { it == com.prudnikweb.hypernova.ui.components.Glyph.Check })
+        assertTrue(com.prudnikweb.hypernova.ui.voice.TalkGlyph.entries.map(::atlasGlyph).none { it == com.prudnikweb.hypernova.ui.components.Mark.Tick })
     }
 
     @Test fun sendItStillSendsTheWordsOnceTheyLand() {

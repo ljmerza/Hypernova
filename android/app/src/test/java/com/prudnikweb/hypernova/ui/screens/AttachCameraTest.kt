@@ -11,7 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import com.prudnikweb.hypernova.ui.session.EnclosePickers
-import com.prudnikweb.hypernova.ui.session.rememberAttach
+import com.prudnikweb.hypernova.ui.session.rememberEnclose
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +44,7 @@ class AttachCameraTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                    out = rememberAttach("k", DemoStation()).second
+                    out = rememberEnclose("k", DemoStation()).second
                 }
             }
         }
@@ -60,7 +60,7 @@ class AttachCameraTest {
     @Test fun withoutThePermissionItAsksAndDoesntOpenTheCameraApp() {
         camera(allowed = false)
         val p = pickers()
-        rule.runOnIdle { p.camera() }
+        rule.runOnIdle { p.photo() }
         assertEquals(1, launched.size)
         assertEquals(ActivityResultContracts.RequestPermission::class, launched.single()::class)
     }
@@ -68,7 +68,7 @@ class AttachCameraTest {
     @Test fun withThePermissionItOpensTheCameraApp() {
         camera(allowed = true)
         val p = pickers()
-        rule.runOnIdle { p.camera() }
+        rule.runOnIdle { p.photo() }
         assertEquals(1, launched.size)
         assertEquals(ActivityResultContracts.TakePicture::class, launched.single()::class)
     }

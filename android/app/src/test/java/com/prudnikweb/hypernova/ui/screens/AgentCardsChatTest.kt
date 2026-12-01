@@ -16,7 +16,7 @@ import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.data.Posts
 import com.prudnikweb.hypernova.data.Decode
 import com.prudnikweb.hypernova.data.eachChild
-import com.prudnikweb.hypernova.ui.session.TranscriptItem
+import com.prudnikweb.hypernova.ui.session.TranscriptPost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -70,7 +70,7 @@ class AgentCardsChatTest {
         rule.setContent {
             Harness(spy) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    for (it in items) TranscriptItem(hub, MAIN, it, Modifier.fillMaxWidth())
+                    for (it in items) TranscriptPost(hub, MAIN, it, Modifier.fillMaxWidth())
                 }
             }
         }

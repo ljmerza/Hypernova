@@ -102,7 +102,7 @@ class ConnectionServiceTest {
     @Test fun itsNotificationSaysWhatTheComputerIsDoingAndFollowsIt() {
         val c = Robolectric.buildService(ConnectionService::class.java).create()
         val service = c.get()
-        assertTrue(ConnectionService.running)
+        assertTrue(ConnectionService.alive)
         assertEquals(AndroidNotifier.CONNECTION_ID, shadowOf(service).lastForegroundNotificationId)
         until("the counts") { text() == counts(2, 1) }
         assertEquals("z2", title())
@@ -118,14 +118,14 @@ class ConnectionServiceTest {
         z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s2", state = "resting")) })
         until("quiet") { text() == app.getString(R.string.notif_quiet) }
         c.destroy()
-        assertFalse(ConnectionService.running)
+        assertFalse(ConnectionService.alive)
     }
 
     @Test fun disconnectClosesTheLinkUntilTheAppOpensAndStopsTheService() {
         val c = Robolectric.buildService(ConnectionService::class.java).create()
         until("the counts") { text() == counts(2, 1) }
         val disconnect = shadowOf(nm.getNotification(AndroidNotifier.CONNECTION_ID)!!.actions.single().actionIntent).savedIntent
-        assertEquals(ConnectionService.ACTION_DISCONNECT, disconnect.action)
+        assertEquals(ConnectionService.ACTION_HANG_UP, disconnect.action)
 
         c.withIntent(disconnect).startCommand(0, 2)
         until("paused") { Kernel.running?.reach?.condition == ReachState.Cut }

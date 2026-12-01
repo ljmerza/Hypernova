@@ -77,8 +77,8 @@ class ShareTest {
         resetPrefs()
         Robolectric.setupContentProvider(Sender::class.java, "test.sender")
         Sender.files.clear()
-        ShareStart.newSession = null
-        ShareStart.takeText()
+        ShareStart.newChat = null
+        ShareStart.pullText()
     }
 
     // ─── What the share sheet hands over ───
@@ -134,9 +134,9 @@ class ShareTest {
 
     @Test fun sharedFilesAreCopiedNowAndTooBigOrUnreadableOnesAreCounted() = runBlocking {
         lend("ok", "notes.txt", "Trim first.".toByteArray())
-        lend("big", "dump.bin", ByteArray(1), size = Chosen.MAX_BYTES + 1, mime = "application/octet-stream")
+        lend("big", "dump.bin", ByteArray(1), size = Chosen.BYTE_CAP + 1, mime = "application/octet-stream")
         lend("gone", "gone.txt", null)
-        val r = HandOffStage.stage(context, listOf(sent("ok"), sent("big"), sent("gone")))
+        val r = HandOffStage.copyIn(context, listOf(sent("ok"), sent("big"), sent("gone")))
         assertEquals(1, r.items.size)
         assertEquals(1, r.tooBig)
         assertEquals(1, r.failed)
@@ -174,21 +174,21 @@ class ShareTest {
     // ─── The hand-over to the new-session sheet ───
 
     @Test fun aShortcutsIntentOpensTheSheetOnItsProjectAndSharedTextIsTakenOnce() {
-        val i = Intent(context, MainActivity::class.java).setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/home/owner/projects/infra")
-        assertTrue(ShareStart.owns(i))
-        assertFalse(ShareStart.owns(Intent(Intent.ACTION_MAIN)))
-        ShareStart.handle(i)
-        val first = ShareStart.newSession!!
+        val i = Intent(context, MainActivity::class.java).setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, "/home/owner/projects/infra")
+        assertTrue(ShareStart.claims(i))
+        assertFalse(ShareStart.claims(Intent(Intent.ACTION_MAIN)))
+        ShareStart.accept(i)
+        val first = ShareStart.newChat!!
         assertEquals("/home/owner/projects/infra", first.workspacePath)
-        assertFalse("the extra is used once", i.hasExtra(ShareStart.EXTRA_PROJECT))
-        assertNull(ShareStart.takeText())
+        assertFalse("the extra is used once", i.hasExtra(ShareStart.EXTRA_WORKSPACE))
+        assertNull(ShareStart.pullText())
         // From the share screen: where the sheet chooses, with the shared text for its box.
-        ShareStart.openNewSession(null, "https://example.com/parser")
-        val second = ShareStart.newSession!!
+        ShareStart.openNewChat(null, "https://example.com/parser")
+        val second = ShareStart.newChat!!
         assertNull(second.workspacePath)
         assertTrue("a new hand-over each time", second.ref > first.ref)
-        assertEquals("https://example.com/parser", ShareStart.takeText())
-        assertNull(ShareStart.takeText())
+        assertEquals("https://example.com/parser", ShareStart.pullText())
+        assertNull(ShareStart.pullText())
     }
 
     // ─── The launcher's shortcuts ───
@@ -203,7 +203,7 @@ class ShareTest {
             if (xml.name == "intent") actions += xml.getAttributeValue("http://schemas.android.com/apk/res/android", "action")
         }
         assertEquals(1, shortcuts)
-        assertEquals(listOf(ShareStart.ACTION_NEW_SESSION), actions)
+        assertEquals(listOf(ShareStart.ACTION_NEW_CHAT), actions)
     }
 
     @Test fun theThreeProjectsWorkedInLatelyAreTheLaunchersOwn() {
@@ -215,18 +215,18 @@ class ShareTest {
         // With no projects listed, any session's folder.
         assertEquals(listOf("/tmp/scratch"), shortcutFolders(listOf(ShortcutSession("/tmp/scratch", "scratch", 1L)), emptyList()).map { it.path })
 
-        HomeShortcuts.publish(context, recent)
+        HomeShortcuts.pin(context, recent)
         val dynamic = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC)
         assertEquals(listOf("project:/p/notes", "project:/p/infra", "project:/p/web"), dynamic.sortedBy { it.rank }.map { it.id })
         val first = dynamic.first { it.id == "project:/p/notes" }
         assertEquals("notes", first.shortLabel)
         assertEquals(context.getString(R.string.shortcut_project_long, "notes"), first.longLabel)
         val intent = first.intent
-        assertEquals(ShareStart.ACTION_NEW_SESSION, intent.action)
-        assertEquals("/p/notes", intent.getStringExtra(ShareStart.EXTRA_PROJECT))
+        assertEquals(ShareStart.ACTION_NEW_CHAT, intent.action)
+        assertEquals("/p/notes", intent.getStringExtra(ShareStart.EXTRA_WORKSPACE))
         assertTrue("through the app's own way in", MainActivity.isCommand(intent, context.packageName))
         // A tap on it opens the sheet on that project.
-        ShareStart.handle(intent)
-        assertEquals("/p/notes", ShareStart.newSession?.workspacePath)
+        ShareStart.accept(intent)
+        assertEquals("/p/notes", ShareStart.newChat?.workspacePath)
     }
 }

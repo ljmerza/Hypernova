@@ -32,8 +32,8 @@ import com.prudnikweb.hypernova.data.ServerFiles
 import com.prudnikweb.hypernova.data.files.FolderPage
 import com.prudnikweb.hypernova.data.files.FolderRow
 import com.prudnikweb.hypernova.data.files.RowLock
-import com.prudnikweb.hypernova.ui.files.FilesScreen
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.files.DocumentsScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,7 +90,7 @@ class ServerFilesAttachTest {
         rule.waitForIdle()
     }
 
-    private fun chat(hub: DemoStation) = show { SessionScreen(hub, Samples.ZETA, onBack = { backs++ }) }
+    private fun chat(hub: DemoStation) = show { ChatScreen(hub, Samples.ZETA, onBack = { backs++ }) }
 
     private fun openFiles() {
         rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
@@ -195,7 +195,7 @@ class ServerFilesAttachTest {
         }
     }
 
-    private fun pick(hub: FeatureHub) = show { FilesScreen(hub, Screen.Documents(ROOT, "hypernova", pickFor = Samples.ZETA), onBack = { backs++ }) }
+    private fun pick(hub: FeatureHub) = show { DocumentsScreen(hub, Screen.Documents(ROOT, "hypernova", pickFor = Samples.ZETA), onBack = { backs++ }) }
 
     private fun fileRow(name: String) = rule.onNode(hasContentDescription("File $name", substring = true))
 

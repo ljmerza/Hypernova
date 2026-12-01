@@ -41,11 +41,11 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.App
-import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.RootScreen
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.settings.SettingsLink
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.MotionPrefs
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.MotionChoices
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,7 +98,7 @@ class SettingsNavigationTest {
 
     private fun show(): StationViewModel {
         val vm = StationViewModel(AndroidCore.app)
-        rule.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
+        rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         return vm
     }
@@ -119,17 +119,17 @@ class SettingsNavigationTest {
         settingsTab()
         rule.onNodeWithText("z2").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         systemBack()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         // Back on the Settings tab it came from, not on the sessions.
         rule.onNodeWithText(str(R.string.st_top_bar)).performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(Screen.TopBarSettings, vm.nav.current)
+        assertEquals(Screen.TopBarSettings, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_top_bar_context)).assertIsDisplayed()
         systemBack()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -155,10 +155,10 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.st_stats_desc, "z2")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.stats_title)).assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertEquals(Screen.Statistics, vm.nav.current)
+        assertEquals(Screen.Statistics, vm.navigator.current)
         rule.onNodeWithText(str(R.string.sessions)).assertIsDisplayed()
         systemBack()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -169,7 +169,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.st_scheduled_desc, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.scheduled_title)).performClick()
         rule.waitForIdle()
-        assertEquals(Screen.Scheduled, vm.nav.current)
+        assertEquals(Screen.Scheduled, vm.navigator.current)
     }
 
     @Test fun theLogoOnStatisticsGoesToTheSessionsList() {
@@ -178,11 +178,11 @@ class SettingsNavigationTest {
         settingsTab()
         rule.onNodeWithText(str(R.string.stats_title)).performClick()
         rule.waitForIdle()
-        assertEquals(Screen.Statistics, vm.nav.current)
+        assertEquals(Screen.Statistics, vm.navigator.current)
         rule.onNode(hasContentDescription(str(R.string.home_mark_label))).performClick()
         rule.waitForIdle()
         // The whole way, past the Settings tab it was opened from.
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText("On z2").assertIsDisplayed()
     }
 
@@ -200,20 +200,20 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
-        recreated.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
+        recreated.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         settingsTab()
         rule.onNodeWithText("z2").performClick()
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         // As a font size change does: the state saved and the screen composed anew over the same ViewModel, which keeps the stack.
         recreated.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         // Back is still the Settings tab.
         systemBack()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -221,17 +221,17 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         // Off another screen, as "Turn on in Settings" on a folder outside the projects: App's opener resets, then asks.
-        vm.nav.open(Screen.DialLog)
+        vm.navigator.open(Screen.DialLog)
         rule.waitForIdle()
-        vm.nav.home()
-        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
+        vm.navigator.home()
+        SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
-        assertEquals(null, SettingsLink.asked)
+        assertEquals(null, SettingsLink.prompted)
         // The system's back: the Settings tab, not the sessions.
         systemBack()
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
@@ -252,13 +252,13 @@ class SettingsNavigationTest {
     }
 
     private fun push(vm: StationViewModel, r: Screen) {
-        vm.nav.open(r)
+        vm.navigator.open(r)
         rule.waitForIdle()
     }
 
     /** Settings' main page, at its top: its first row is on screen. */
     private fun mainPageAtItsTop(vm: StationViewModel) {
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         tabsOn()
         rule.onNodeWithText("z2").assertIsDisplayed()
     }
@@ -274,7 +274,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.connlog_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.connlog_title)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf(Screen.Front, Screen.LogSettings, Screen.DialLog), vm.nav.screens.toList())
+        assertEquals(listOf(Screen.Front, Screen.LogSettings, Screen.DialLog), vm.navigator.screens.toList())
     }
 
     @Test fun everySettingsPageHasTheTabsWithSettingsSelectedHoweverDeep() {
@@ -291,7 +291,7 @@ class SettingsNavigationTest {
             Screen.Page("about:blank", "Checklist"),
         )) {
             push(vm, r)
-            assertEquals(r, vm.nav.current)
+            assertEquals(r, vm.navigator.current)
             tabsOn()
         }
     }
@@ -300,10 +300,10 @@ class SettingsNavigationTest {
         pair("z2", sessions = listOf(session("s1")))
         val vm = show()
         push(vm, Screen.Chat("s1"))
-        assertEquals(Screen.Chat("s1"), vm.nav.current)
+        assertEquals(Screen.Chat("s1"), vm.navigator.current)
         tab(R.string.settings).assertDoesNotExist()
         push(vm, Screen.Backends)
-        assertEquals(Screen.Backends, vm.nav.current)
+        assertEquals(Screen.Backends, vm.navigator.current)
         tab(R.string.settings).assertDoesNotExist()
     }
 
@@ -323,7 +323,7 @@ class SettingsNavigationTest {
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         tap(R.string.history)
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         tab(R.string.history).assertIsSelected()
         tap(R.string.settings)
         mainPageAtItsTop(vm)
@@ -335,10 +335,10 @@ class SettingsNavigationTest {
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         systemBack()
-        assertEquals(listOf(Screen.Front, Screen.LogSettings), vm.nav.screens.toList())
+        assertEquals(listOf(Screen.Front, Screen.LogSettings), vm.navigator.screens.toList())
         tabsOn()
         systemBack()
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         // Where it was: down the main page, the row it opened still in view.
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
@@ -351,18 +351,18 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         push(vm, Screen.DialLog)
-        vm.nav.home()
-        SettingsLink.show(SettingsLink.FILES, Kernel.activeId)
+        vm.navigator.home()
+        SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.nav.current)
+        assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
         tabsOn()
         // A failed server update's banner: from one page of Settings to the server's own card.
         push(vm, Screen.Backends)
-        vm.nav.home()
-        SettingsLink.show(SettingsLink.SERVER, Kernel.activeId)
+        vm.navigator.home()
+        SettingsLink.request(SettingsLink.SERVER, Kernel.activeId)
         rule.waitForIdle()
-        assertEquals(listOf(Screen.Front, Screen.ServerSettings(Kernel.activeId!!)), vm.nav.screens.toList())
+        assertEquals(listOf(Screen.Front, Screen.ServerSettings(Kernel.activeId!!)), vm.navigator.screens.toList())
         rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
         tabsOn()
     }
@@ -372,12 +372,12 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
-        recreated.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
+        recreated.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         intoTheConnectionLogByTheRows(vm)
         recreated.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        assertEquals(Screen.DialLog, vm.nav.current)
+        assertEquals(Screen.DialLog, vm.navigator.current)
         tabsOn()
         tap(R.string.settings)
         mainPageAtItsTop(vm)
@@ -401,7 +401,7 @@ class SettingsNavigationTest {
         waitForRawLines()
         // Nothing typed: straight there.
         tap(R.string.settings)
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
 
         push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
@@ -409,18 +409,18 @@ class SettingsNavigationTest {
         rule.waitForIdle()
         for (other in listOf(R.string.settings, R.string.history)) {
             tap(other)
-            assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
+            assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
             rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
             rule.onNodeWithText(str(R.string.cancel)).performClick()
             rule.waitForIdle()
             // Staying keeps what's typed.
-            assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
+            assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
             rule.onNodeWithText("typed", substring = true).assertExists()
         }
         tap(R.string.history)
         rule.onNodeWithText(str(R.string.raw_discard_action)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         tab(R.string.history).assertIsSelected()
     }
 
@@ -463,24 +463,24 @@ class SettingsNavigationTest {
         waitForRawLines()
         // Nothing typed: straight back.
         systemBack()
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
 
         push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         rule.onNode(hasContentDescription("line 1")).performTextReplacement("{ \"typed\": 1,")
         rule.waitForIdle()
         systemBack()
-        assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
+        assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
         rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.cancel)).performClick()
         rule.waitForIdle()
         // Staying keeps what's typed.
-        assertEquals(Screen.AgentRaw("claude"), vm.nav.current)
+        assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
         rule.onNodeWithText("typed", substring = true).assertExists()
         systemBack()
         rule.onNodeWithText(str(R.string.raw_discard_action)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf<Screen>(Screen.Front), vm.nav.screens.toList())
+        assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
     }
 
     /** The keyboard, [height] tall, as the system tells the window (which doesn't resize: enableEdgeToEdge). */

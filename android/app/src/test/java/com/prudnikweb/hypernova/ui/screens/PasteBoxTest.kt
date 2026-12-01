@@ -15,8 +15,8 @@ import androidx.compose.ui.test.hasText
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.ChatDefaults
-import com.prudnikweb.hypernova.ui.home.DRAFT
-import com.prudnikweb.hypernova.ui.home.NewSessionSheet
+import com.prudnikweb.hypernova.ui.home.UNSENT_TEXT
+import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,11 +44,11 @@ class PasteBoxTest {
     @Before fun setUp() {
         resetPrefs()
         ChatDefaults.typed = ""
-        EncloseDrafts.claim(DRAFT)
+        EncloseDrafts.claim(UNSENT_TEXT)
     }
 
     @After fun tearDown() {
-        EncloseDrafts.claim(DRAFT)
+        EncloseDrafts.claim(UNSENT_TEXT)
     }
 
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13)
@@ -59,7 +59,7 @@ class PasteBoxTest {
     private fun clip(mimes: Array<String>, item: ClipData.Item) = clipboard.setPrimaryClip(ClipData(ClipDescription("copied", mimes), item))
 
     private fun paste() {
-        rule.setContent { Harness(spy) { NewSessionSheet(DemoStation(), initialProject = null, onStarted = {}) } }
+        rule.setContent { Harness(spy) { NewChatSheet(DemoStation(), initialProject = null, onStarted = {}) } }
         rule.waitForIdle()
         val box = rule.onNode(hasSetTextAction())
         box.performClick()
@@ -70,13 +70,13 @@ class PasteBoxTest {
         rule.waitForIdle()
     }
 
-    private fun attached(n: Int = 1) = rule.waitUntil(5_000) { EncloseDrafts.forKey(DRAFT).size == n }
+    private fun attached(n: Int = 1) = rule.waitUntil(5_000) { EncloseDrafts.forKey(UNSENT_TEXT).size == n }
 
     @Test fun aScreenshotDescribedAsAnImageAttaches() {
         clip(arrayOf("image/png"), ClipData.Item(file("shot.png", png)))
         paste()
         attached()
-        assertTrue(EncloseDrafts.forKey(DRAFT).single().name.endsWith(".png"))
+        assertTrue(EncloseDrafts.forKey(UNSENT_TEXT).single().name.endsWith(".png"))
     }
 
     @Test fun aClipThatDoesntSayItsAnImageAttachesByItsBytes() {
@@ -84,7 +84,7 @@ class PasteBoxTest {
         clip(arrayOf("text/uri-list"), ClipData.Item(file("noname", png)))
         paste()
         attached()
-        assertTrue("named by what it is", EncloseDrafts.forKey(DRAFT).single().name.endsWith(".png"))
+        assertTrue("named by what it is", EncloseDrafts.forKey(UNSENT_TEXT).single().name.endsWith(".png"))
     }
 
     @Test fun aWildcardClipAttachesByItsBytes() {
@@ -97,14 +97,14 @@ class PasteBoxTest {
         clip(arrayOf("text/uri-list"), ClipData.Item(file("notes", "%PDF-1.7 not an image".toByteArray())))
         paste()
         rule.waitUntil(5_000) { str(R.string.paste_unusable) in spy.toasts }
-        assertTrue(EncloseDrafts.forKey(DRAFT).isEmpty())
+        assertTrue(EncloseDrafts.forKey(UNSENT_TEXT).isEmpty())
     }
 
     @Test fun aFileThatCantBeReadSaysSo() {
         clip(arrayOf("image/png"), ClipData.Item(Uri.fromFile(File(context.cacheDir, "not-there.png"))))
         paste()
         rule.waitUntil(5_000) { str(R.string.paste_failed) in spy.toasts }
-        assertTrue(EncloseDrafts.forKey(DRAFT).isEmpty())
+        assertTrue(EncloseDrafts.forKey(UNSENT_TEXT).isEmpty())
     }
 
     @Test fun anImageWithWordsKeepsBoth() {
@@ -118,7 +118,7 @@ class PasteBoxTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("words", "just words"))
         paste()
         rule.onNode(hasSetTextAction()).assert(hasText("just words"))
-        assertTrue(EncloseDrafts.forKey(DRAFT).isEmpty())
+        assertTrue(EncloseDrafts.forKey(UNSENT_TEXT).isEmpty())
         assertEquals(emptyList<String>(), spy.toasts)
     }
 
@@ -126,11 +126,11 @@ class PasteBoxTest {
         clip(arrayOf("text/uri-list"), ClipData.Item(Uri.parse("https://example.com/shot")))
         paste()
         rule.onNode(hasSetTextAction()).assert(hasText("https://example.com/shot"))
-        assertTrue(EncloseDrafts.forKey(DRAFT).isEmpty())
+        assertTrue(EncloseDrafts.forKey(UNSENT_TEXT).isEmpty())
     }
 
     @Test fun typingAndTheBoxsWordsStillWork() {
-        rule.setContent { Harness(spy) { NewSessionSheet(DemoStation(), initialProject = null, onStarted = {}) } }
+        rule.setContent { Harness(spy) { NewChatSheet(DemoStation(), initialProject = null, onStarted = {}) } }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("/review the plan")
         rule.waitForIdle()

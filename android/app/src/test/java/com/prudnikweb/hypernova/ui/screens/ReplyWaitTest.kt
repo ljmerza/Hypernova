@@ -25,8 +25,8 @@ import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +72,7 @@ class ReplyWaitTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    SessionScreen(hub, ID, onBack = {}, usageOf = { _, _ -> usage })
+                    ChatScreen(hub, ID, onBack = {}, usageOf = { _, _ -> usage })
                 }
             }
         }
@@ -121,7 +121,7 @@ class ReplyWaitTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Box(Modifier.fillMaxSize()) {
                         AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
-                        HomeScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                        StartScreen(DemoStation(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                     }
                 }
             }

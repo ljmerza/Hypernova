@@ -22,9 +22,9 @@ import com.prudnikweb.hypernova.data.Screen
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.App
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.MotionPrefs
+import com.prudnikweb.hypernova.ui.RootScreen
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.MotionChoices
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,7 +103,7 @@ class OfferLinkTest {
         val vm = StationViewModel(AndroidCore.app)
         val id = Kernel.activeId
         val before = Kernel.servers.toList()
-        vm.nav.open(Screen.Backends)
+        vm.navigator.open(Screen.Backends)
         vm.addServer(true)
 
         vm.offerLink(hostileLink(evil))
@@ -113,17 +113,17 @@ class OfferLinkTest {
         }
         assertEquals("the screen", "z2", vm.offeredLink!!.computerName)
         assertEquals("nothing sent", 0, evil.pairCalls())
-        assertNull(vm.pairFlow)
+        assertNull(vm.enrolSteps)
         assertEquals(before, Kernel.servers)
         assertEquals(id, Kernel.activeId)
-        assertEquals(Screen.Backends, vm.nav.current)
+        assertEquals(Screen.Backends, vm.navigator.current)
         assertTrue(vm.addingServer)
 
         vm.declineOffer()
         assertNull(vm.offeredLink)
         assertEquals(0, evil.pairCalls())
         assertEquals(before, Kernel.servers)
-        assertEquals(Screen.Backends, vm.nav.current)
+        assertEquals(Screen.Backends, vm.navigator.current)
         assertTrue("where it was", vm.addingServer)
         assertEquals(ReachState.Open, Kernel.running!!.reach.condition)
     }
@@ -137,7 +137,7 @@ class OfferLinkTest {
         assertEquals(0, d.pairCalls())
         vm.offerLink(hostileLink(d))
         vm.acceptOffer()
-        until("paired") { vm.pairFlow is EnrolSteps.Finished }
+        until("paired") { vm.enrolSteps is EnrolSteps.Finished }
         assertEquals(1, d.pairCalls())
         assertEquals("stolen-code", d.calls("POST", "/api/link-phone").single().json.getString("passcode"))
     }
@@ -151,7 +151,7 @@ class OfferLinkTest {
 
         vm.offerLink(hostileLink(evil))
         vm.acceptOffer()
-        until("paired") { vm.pairFlow is EnrolSteps.Finished }
+        until("paired") { vm.enrolSteps is EnrolSteps.Finished }
 
         // Beside it, under an id of its own, whatever its answer claimed.
         assertEquals(2, Kernel.servers.size)
@@ -163,7 +163,7 @@ class OfferLinkTest {
         assertEquals("tok-evil", added.secret)
         assertTrue(added.address != kept.address)
         // The result names what was added, and the real one is still linked, on the same hub.
-        assertEquals("z2", (vm.pairFlow as EnrolSteps.Finished).computerName)
+        assertEquals("z2", (vm.enrolSteps as EnrolSteps.Finished).computerName)
         assertEquals(ReachState.Open, realHub.reach.condition)
         assertTrue(realHub === Kernel.everyHub.first { it.first.id == realId }.second)
         assertEquals(0, real.calls("POST", "/api/link-phone").size)
@@ -194,8 +194,8 @@ class OfferLinkTest {
             made.destroy()
         }
         // A notification's own tap still chooses its server.
-        val note = MainActivity.command(AndroidCore.app).setAction(MainActivity.ACTION_OPEN_SESSION)
-            .putExtra(MainActivity.EXTRA_SERVER, aId).putExtra(MainActivity.EXTRA_SESSION, "s")
+        val note = MainActivity.command(AndroidCore.app).setAction(MainActivity.ACTION_OPEN_CHAT)
+            .putExtra(MainActivity.EXTRA_SERVER, aId).putExtra(MainActivity.EXTRA_CHAT, "s")
         Robolectric.buildActivity(MainActivity::class.java, note).create().destroy()
         assertEquals(aId, Kernel.activeId)
     }
@@ -203,8 +203,8 @@ class OfferLinkTest {
     @Test fun aLinkOfOursThatCantBeReadSaysSoButNeverOverAPairingUnderWay() {
         val vm = StationViewModel(AndroidCore.app)
         vm.offerLink("hypernova://pair?v=1&c=no-address")
-        assertTrue(vm.pairFlow is EnrolSteps.Broke)
-        vm.closePairFlow()
+        assertTrue(vm.enrolSteps is EnrolSteps.Broke)
+        vm.closeEnrolSteps()
 
         val slow = FakeDaemon("box").also(daemons::add)
         val gate = java.util.concurrent.CountDownLatch(1)
@@ -213,24 +213,24 @@ class OfferLinkTest {
             FakeDaemon.json(200, JSONObject().put("secret", "t").put("phoneRef", "d").put("computer", JSONObject().put("ref", "m-box").put("handle", "box")))
         }
         slow.snapshot = snapshot("box")
-        vm.handleLink("hypernova://pair?v=1&u=${slow.base}&c=c&n=box")
-        val working = vm.pairFlow
+        vm.takeLink("hypernova://pair?v=1&u=${slow.base}&c=c&n=box")
+        val working = vm.enrolSteps
         assertTrue(working is EnrolSteps.Busy)
         vm.offerLink("hypernova://pair?v=1&c=no-address")
-        assertEquals(working, vm.pairFlow)
+        assertEquals(working, vm.enrolSteps)
         // A readable one asks, and Cancel leaves the pairing to finish.
         vm.offerLink("hypernova://pair?v=1&u=https%3A%2F%2F192.0.2.1%3A47323&c=other&n=evil")
-        assertEquals(working, vm.pairFlow)
+        assertEquals(working, vm.enrolSteps)
         vm.declineOffer()
         gate.countDown()
-        until("paired") { vm.pairFlow is EnrolSteps.Finished }
-        assertEquals("box", (vm.pairFlow as EnrolSteps.Finished).computerName)
+        until("paired") { vm.enrolSteps is EnrolSteps.Finished }
+        assertEquals("box", (vm.enrolSteps as EnrolSteps.Finished).computerName)
     }
 
     @Test fun inTheAppItCoversTheScreenAndCancelLeavesItAsItWas() {
         z2()
         val vm = StationViewModel(AndroidCore.app)
-        rule.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
+        rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.pair_offer_title)).assertDoesNotExist()
         val evil = impostor()
@@ -240,7 +240,7 @@ class OfferLinkTest {
         rule.activity.onBackPressedDispatcher.onBackPressed()
         rule.waitForIdle()
         assertNull("Back is Cancel", vm.offeredLink)
-        assertEquals(Screen.Front, vm.nav.current)
+        assertEquals(Screen.Front, vm.navigator.current)
         assertEquals(0, evil.pairCalls())
 
         rule.runOnIdle { vm.offerLink(hostileLink(evil)) }
@@ -248,7 +248,7 @@ class OfferLinkTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText(str(R.string.pair_offer_add)).performClick()
         rule.waitForIdle()
-        until("paired") { vm.pairFlow is EnrolSteps.Finished }
+        until("paired") { vm.enrolSteps is EnrolSteps.Finished }
         assertEquals(1, evil.pairCalls())
         assertNull(vm.offeredLink)
     }
@@ -256,7 +256,7 @@ class OfferLinkTest {
     /** With no server yet the steps aren't behind the question, so the camera can't be running under it. */
     @Test fun nothingPairedTheStepsGiveWayToTheQuestion() {
         val vm = StationViewModel(AndroidCore.app)
-        rule.setContent { CompositionLocalProvider(LocalMotion provides MotionPrefs(reduced = true)) { App(vm) {} } }
+        rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.onb_title)).assertExists()
         rule.runOnIdle { vm.offerLink("hypernova://pair?v=1&u=https%3A%2F%2F192.0.2.1%3A47323&c=c&n=box") }

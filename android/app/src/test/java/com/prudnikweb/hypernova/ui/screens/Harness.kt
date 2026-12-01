@@ -19,21 +19,21 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.prudnikweb.hypernova.data.AreYouSure
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalConfirm
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.Opener
+import com.prudnikweb.hypernova.ui.LocalLifeScope
+import com.prudnikweb.hypernova.ui.LocalAffirm
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.Launcher
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.components.LocalFrost
+import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.CardSwipes
 import com.prudnikweb.hypernova.ui.session.TopBarChoice
 import com.prudnikweb.hypernova.ui.session.TopBarPref
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.MotionPrefs
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
+import com.prudnikweb.hypernova.ui.theme.MotionChoices
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -46,14 +46,14 @@ class AppSpy {
     val toasts = mutableListOf<String>()
     val confirms = mutableListOf<AreYouSure>()
 
-    val opener = Opener(
-        session = { opened += "session:$it" },
-        switchSession = { opened += "switch:$it" },
-        files = { root, _ -> opened += "files:$root" },
-        file = { opened += "file:$it" },
-        preview = { path, port, _ -> opened += "preview:${path ?: port}" },
-        web = { url, _ -> opened += "web:$url" },
-        terminal = { opened += "terminal:$it" },
+    val opener = Launcher(
+        chat = { opened += "session:$it" },
+        moveChat = { opened += "switch:$it" },
+        documents = { root, _ -> opened += "files:$root" },
+        document = { opened += "file:$it" },
+        peek = { path, port, _ -> opened += "preview:${path ?: port}" },
+        browse = { url, _ -> opened += "web:$url" },
+        tty = { opened += "terminal:$it" },
         agent = { s, a -> opened += "agent:$s/$a" },
         providers = { opened += "providers" },
         provider = { id, _ -> opened += "provider:$id" },
@@ -78,18 +78,18 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     run {
         CompositionLocalProvider(
-            LocalMotion provides MotionPrefs(reduced = true),
-            LocalHaze provides haze,
-            LocalOpener provides spy.opener,
-            LocalAppScope provides scope,
-            LocalToast provides { spy.toasts += it },
-            LocalConfirm provides { spy.confirms += it },
+            LocalMovement provides MotionChoices(subdued = true),
+            LocalFrost provides haze,
+            LocalLauncher provides spy.opener,
+            LocalLifeScope provides scope,
+            LocalFlash provides { spy.toasts += it },
+            LocalAffirm provides { spy.confirms += it },
             com.prudnikweb.hypernova.ui.LocalVoiceTyping provides com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping,
         ) {
             // The background is the blur's farthest source, beside the screen as the cosmos is (a
             // blur can't draw a source it sits inside).
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().background(HN.bg).hazeSource(haze, zIndex = Z.COSMOS))
+                Box(Modifier.fillMaxSize().background(Hue.ground).hazeSource(haze, zIndex = Layer.SKY))
                 content()
             }
         }
@@ -99,11 +99,11 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
 /** The Settings tab and its sub pages as App.kt shows them, by [StationViewModel.nav]; other screens draw nothing, the stack says they opened. */
 @Composable
 fun SettingsHost(vm: com.prudnikweb.hypernova.data.StationViewModel) {
-    when (val r = vm.nav.current) {
-        com.prudnikweb.hypernova.data.Screen.Front -> com.prudnikweb.hypernova.ui.settings.SettingsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
+    when (val r = vm.navigator.current) {
+        com.prudnikweb.hypernova.data.Screen.Front -> com.prudnikweb.hypernova.ui.settings.OptionsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
         // The root shows the tips page itself (App.kt), as here.
-        com.prudnikweb.hypernova.data.Screen.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.nav.back() })
-        else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.nav.back() })
+        com.prudnikweb.hypernova.data.Screen.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.navigator.back() })
+        else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.navigator.back() })
     }
 }
 

@@ -9,7 +9,7 @@ import com.prudnikweb.hypernova.data.AgentStarting
 import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.data.WorkerRecord
 import com.prudnikweb.hypernova.data.PostRecord
-import com.prudnikweb.hypernova.ui.session.AgentScreen
+import com.prudnikweb.hypernova.ui.session.WorkerScreen
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -44,7 +44,7 @@ class AgentScreenTest {
     private fun hub(a: WorkerRecord) = FeatureHub().also { it.board = WorkerBoard(mapOf(AGENT to a), emptyMap()) }
 
     private fun screen(hub: FeatureHub) {
-        rule.setContent { Harness(spy) { AgentScreen(hub, Samples.BUILD, AGENT, onBack = { backs++ }) } }
+        rule.setContent { Harness(spy) { WorkerScreen(hub, Samples.BUILD, AGENT, onBack = { backs++ }) } }
         rule.waitForIdle()
     }
 

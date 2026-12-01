@@ -29,9 +29,9 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.console.ConsoleHeadingNameTag
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.home.Tab
-import com.prudnikweb.hypernova.ui.settings.SettingsTab
+import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.home.Pane
+import com.prudnikweb.hypernova.ui.settings.OptionsTab
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.FontPref
 import com.prudnikweb.hypernova.ui.theme.TextSize
@@ -60,7 +60,7 @@ class HomeTabTopsTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
     private val daemons = mutableListOf<FakeDaemon>()
-    private val tab = mutableStateOf(Tab.Sessions)
+    private val tab = mutableStateOf(Pane.Chats)
     /** The screen's own context: its words, as the tabs draw them. */
     private var ui: android.content.Context? = null
 
@@ -111,9 +111,9 @@ class HomeTabTopsTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, TextSize.SMALL)) {
-                    HomeScreen(
+                    StartScreen(
                         hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {},
-                        settings = { top -> SettingsTab(vm, top) },
+                        settings = { top -> OptionsTab(vm, top) },
                         everywhere = everywhere,
                         tabState = tab,
                     )
@@ -123,7 +123,7 @@ class HomeTabTopsTest {
         rule.waitForIdle()
     }
 
-    private fun show(t: Tab) {
+    private fun show(t: Pane) {
         tab.value = t
         rule.waitForIdle()
     }
@@ -156,12 +156,12 @@ class HomeTabTopsTest {
     /** Each tab's first heading is below the bar, where Sessions' first heading is. Every tab is checked before failing. */
     private fun checkTabs(settingsHeading: String) {
         val wrong = mutableListOf<String>()
-        show(Tab.Sessions)
+        show(Pane.Chats)
         val (_, sessionsTop) = firstHeading()
         val sessionsBar = barBottom()
         if (sessionsTop < sessionsBar) wrong += "Sessions' heading (top $sessionsTop) is above the bar's bottom ($sessionsBar)"
 
-        fun check(t: Tab, heading: String) {
+        fun check(t: Pane, heading: String) {
             show(t)
             val (words, top) = firstHeading()
             val bar = barBottom()
@@ -169,8 +169,8 @@ class HomeTabTopsTest {
             if (top < bar) wrong += "$t's heading (top $top) is above the bar's bottom ($bar)"
             if (abs(top - sessionsTop) > 1f) wrong += "$t's heading starts at $top, Sessions' at $sessionsTop"
         }
-        check(Tab.History, str(R.string.history))
-        check(Tab.Settings, settingsHeading)
+        check(Pane.Past, str(R.string.history))
+        check(Pane.Options, settingsHeading)
         if (wrong.isNotEmpty()) fail(wrong.joinToString("; "))
     }
 
@@ -181,7 +181,7 @@ class HomeTabTopsTest {
         home(DemoStation(sessions = sessions()), vm)
         checkTabs(ui!!.getString(R.string.mac))
         rule.snap("home_tab_top_settings_one_server")
-        show(Tab.History)
+        show(Pane.Past)
         rule.snap("home_tab_top_history")
     }
 
@@ -203,7 +203,7 @@ class HomeTabTopsTest {
         home(z2, vm, e)
         checkTabs(str(R.string.st_servers))
         rule.snap("home_tab_top_settings_all_servers")
-        show(Tab.History)
+        show(Pane.Past)
         rule.snap("home_tab_top_history_all_servers")
     }
 }

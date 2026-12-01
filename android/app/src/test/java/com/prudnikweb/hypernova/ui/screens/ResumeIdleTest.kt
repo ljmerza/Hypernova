@@ -29,8 +29,8 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.home.AllHistoryTab
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HistoryTab
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.home.PastTab
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,7 +91,7 @@ class ResumeIdleTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {})
+                    PastTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {})
                 }
             }
         }
@@ -186,7 +186,7 @@ class ResumeIdleTest {
         rule.setContent {
             Harness(spy) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
-                    Box(Modifier.fillMaxSize()) { SessionScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }, gitOf = { Result.failure(IllegalStateException("no git here")) }) }
+                    Box(Modifier.fillMaxSize()) { ChatScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }, todosOf = { Result.success(emptyList()) }, gitOf = { Result.failure(IllegalStateException("no git here")) }) }
                 }
             }
         }

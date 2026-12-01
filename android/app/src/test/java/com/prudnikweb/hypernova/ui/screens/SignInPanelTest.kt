@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Identity
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.home.SignInPanel
+import com.prudnikweb.hypernova.ui.home.AuthPanel
 import com.prudnikweb.hypernova.ui.home.SignInSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +59,7 @@ class SignInPanelTest {
     @Before fun setUp() = resetPrefs()
 
     private fun show() {
-        rule.setContent { Harness(spy) { SignInPanel(hub, "z2", Modifier.padding(16.dp)) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp)) } }
         rule.waitForIdle()
     }
 
@@ -89,7 +89,7 @@ class SignInPanelTest {
 
     @Test fun onAMacItsWindowAsksTooAndCancelGoesBack() {
         var cancelled = 0
-        rule.setContent { Harness(spy) { SignInPanel(hub, "z2", Modifier.padding(16.dp), onCancel = { cancelled++ }) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp), onCancel = { cancelled++ }) } }
         rule.waitForIdle()
         click(str(R.string.account_sign_in_mac))
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertExists()
@@ -111,7 +111,7 @@ class SignInPanelTest {
 
     @Test fun signedInAlreadySigningInAgainSaysSoToTheServer() {
         hub.acct = Identity(condition = Identity.FINE)
-        rule.setContent { Harness(spy) { SignInPanel(hub, "z2", Modifier.padding(16.dp), choosing = true) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp), choosing = true) } }
         rule.waitForIdle()
         click(str(R.string.signin_console))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }

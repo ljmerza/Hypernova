@@ -27,17 +27,17 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.components.NovaMark
-import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.ui.components.StatusChip
+import com.prudnikweb.hypernova.ui.components.Liveliness
+import com.prudnikweb.hypernova.ui.components.StarMark
+import com.prudnikweb.hypernova.ui.components.Orb
+import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.ui.components.idleMark
 import com.prudnikweb.hypernova.ui.components.needsYouMark
 import com.prudnikweb.hypernova.ui.components.workingMark
 import com.prudnikweb.hypernova.ui.fx.Atlas
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Hue
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,23 +128,23 @@ class AtlasTest {
             Harness(spy) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Planet(Activity.Live); Planet(Activity.Alert); Planet(Activity.Rest)
-                        NovaMark(size = 11.dp); NovaMark(size = 22.dp); NovaMark(size = 34.dp)
+                        Orb(Liveliness.Busy); Orb(Liveliness.Urgent); Orb(Liveliness.Idle)
+                        StarMark(size = 11.dp); StarMark(size = 22.dp); StarMark(size = 34.dp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatusChip("WORKING", HN.accent, live = true)
-                        StatusChip("NEEDS YOU", HN.amber, filled = true)
-                        StatusChip("IDLE", HN.inkDim)
+                        ConditionChip("WORKING", Hue.highlight, live = true)
+                        ConditionChip("NEEDS YOU", Hue.caution, filled = true)
+                        ConditionChip("IDLE", Hue.textDim)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatusChip("SIGNED OUT", HN.amber)
-                        StatusChip("ENDED", HN.inkDim, hollow = true)
+                        ConditionChip("SIGNED OUT", Hue.caution)
+                        ConditionChip("ENDED", Hue.textDim, hollow = true)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         val big = 80.dp
-                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { workingMark(center, size.minDimension / 14f, HN.accent, -60f) } }
-                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { needsYouMark(center, size.minDimension / 14f, HN.amber) } }
-                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { idleMark(center, size.minDimension / 14f, HN.idle) } }
+                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { workingMark(center, size.minDimension / 14f, Hue.highlight, -60f) } }
+                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { needsYouMark(center, size.minDimension / 14f, Hue.caution) } }
+                        Box(Modifier.size(big)) { Canvas(Modifier.fillMaxSize()) { idleMark(center, size.minDimension / 14f, Hue.idle) } }
                     }
                 }
             }
@@ -168,14 +168,14 @@ class AtlasTest {
                     Image(painterResource(R.drawable.ic_launcher_monochrome), null, Modifier.requiredSize(52.dp * 108f / 72f).align(Alignment.Center), colorFilter = ColorFilter.tint(Color(0xFFB9CCF5)))
                 }
                 // The status bar's and the shortcut's.
-                Image(painterResource(R.drawable.ic_notification), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(if (ground == HN.bg) Color.White else Color.Black))
+                Image(painterResource(R.drawable.ic_notification), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(if (ground == Hue.ground) Color.White else Color.Black))
                 Box(Modifier.size(40.dp).clip(CircleShape)) { Image(painterResource(R.drawable.ic_shortcut_new), null, Modifier.requiredSize(60.dp).align(Alignment.Center)) }
             }
         }
         rule.setContent {
             Harness(spy) {
                 Column(Modifier.fillMaxSize()) {
-                    Icons(HN.bg)
+                    Icons(Hue.ground)
                     Icons(Color(0xFFEDEFF4))
                 }
             }

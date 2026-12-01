@@ -26,8 +26,8 @@ import com.prudnikweb.hypernova.data.BackendRejected
 import com.prudnikweb.hypernova.data.BackendStored
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.providers.BackendWords
-import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
-import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
+import com.prudnikweb.hypernova.ui.settings.BackendEditScreen
+import com.prudnikweb.hypernova.ui.settings.BackendsScreen
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,14 +124,14 @@ class ProvidersScreenTest {
     }
 
     private fun list() {
-        rule.setContent { Harness(spy) { ProvidersScreen(hub, onBack = { back++ }, onEdit = { id, kind -> edits += "$id/$kind" }, onAgentSettings = { agents += it }) } }
+        rule.setContent { Harness(spy) { BackendsScreen(hub, onBack = { back++ }, onEdit = { id, kind -> edits += "$id/$kind" }, onAgentSettings = { agents += it }) } }
         rule.waitForIdle()
     }
 
     private fun editor(id: String?, kind: String) {
         rule.setContent {
             focus = androidx.compose.ui.platform.LocalFocusManager.current
-            Harness(spy) { ProviderEditScreen(hub, id, kind, onBack = { back++ }) }
+            Harness(spy) { BackendEditScreen(hub, id, kind, onBack = { back++ }) }
         }
         rule.waitForIdle()
     }
@@ -166,7 +166,7 @@ class ProvidersScreenTest {
         val both = object : Station by hub {
             override val codex get() = com.prudnikweb.hypernova.data.CodexFacts(present = true, isOn = true, linked = true, release = "0.164.0")
         }
-        rule.setContent { Harness(spy) { ProvidersScreen(both, onBack = {}, onEdit = { _, _ -> }, onAgentSettings = { agents += it }) } }
+        rule.setContent { Harness(spy) { BackendsScreen(both, onBack = {}, onEdit = { _, _ -> }, onAgentSettings = { agents += it }) } }
         rule.waitForIdle()
         val app = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
         click(BackendWords.claudeWeb)
@@ -241,7 +241,7 @@ class ProvidersScreenTest {
         val noClaude = object : Station by hub {
             override val claude: ClaudeFacts get() = ClaudeFacts(present = false, release = null)
         }
-        rule.setContent { Harness(spy) { ProvidersScreen(noClaude, onBack = {}, onEdit = { id, kind -> edits += "$id/$kind" }) } }
+        rule.setContent { Harness(spy) { BackendsScreen(noClaude, onBack = {}, onEdit = { id, kind -> edits += "$id/$kind" }) } }
         rule.waitForIdle()
         rule.onNodeWithText(BackendWords.withoutClaudeCode(hub.computer.name)).assertExists()
         rule.onNodeWithText(BackendWords.connectOpenRouter).assertDoesNotExist()

@@ -13,10 +13,10 @@ import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.home.AllHistoryTab
 import com.prudnikweb.hypernova.ui.home.Everywhere
-import com.prudnikweb.hypernova.ui.home.HistoryTab
+import com.prudnikweb.hypernova.ui.home.PastTab
 import com.prudnikweb.hypernova.ui.session.TimePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,7 +49,7 @@ class HistoryTabTest {
             ),
         )
         val opened = mutableListOf<String>()
-        rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }) } }
+        rule.setContent { Harness(spy) { PastTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.history_today)).assertExists()
         rule.onNodeWithText(str(R.string.history_yesterday)).assertExists()
@@ -64,7 +64,7 @@ class HistoryTabTest {
     /** History isn't grouped, so its cards keep the state's tag (owner, 2026-11-15: only Home's grouped cards lost it). */
     @Test fun historyCardsKeepTheStateTag() {
         val hub = DemoStation(sessions = listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60)))
-        rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
+        rule.setContent { Harness(spy) { PastTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
         rule.waitForIdle()
         assertEquals(2, rule.onAllNodes(hasText(str(R.string.console_tag_end)), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
@@ -109,7 +109,7 @@ class HistoryTabTest {
                             0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
                             chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
                         )
-                        HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {})
+                        PastTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {})
                     }
                 }
             }
@@ -119,7 +119,7 @@ class HistoryTabTest {
     }
 
     @Test fun nothingEndedYetSaysSo() {
-        rule.setContent { Harness(spy) { HistoryTab(DemoStation(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
+        rule.setContent { Harness(spy) { PastTab(DemoStation(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
         rule.onNodeWithText(str(R.string.history_empty)).assertExists()
     }
 
@@ -128,7 +128,7 @@ class HistoryTabTest {
         rule.setContent { Harness(spy) { TimePart(s) } }
         rule.onNodeWithText(str(R.string.session_sheet_started)).assertExists()
         rule.onNodeWithText(str(R.string.session_sheet_running_for)).assertExists()
-        rule.onNodeWithText(formatDuration(context.resources, 90 * 60_000L)).assertExists()
+        rule.onNodeWithText(durationWords(context.resources, 90 * 60_000L)).assertExists()
         rule.onNodeWithText(str(R.string.session_sheet_last_activity)).assertExists()
         rule.onNodeWithText(str(R.string.done_ago_minutes, 20)).assertExists()
     }

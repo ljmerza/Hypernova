@@ -55,7 +55,7 @@ class DemoStation(
     /** What [permissionRules] answers (null: it fails, as an older Mac's). */
     var rules: PermissionRules? = Samples.rules()
     var slashCommands: List<Shortcut> = Samples.commands()
-    var models: List<LlmList> = emptyList()
+    var offeredLlms: List<LlmList> = emptyList()
     /** The answer a side question ([askAside]) comes back with, already read off the terminal. */
     var asideAnswer = "The answer."
     /** The server's refusal of a side question (its words), when set; and what [aside] answers. */
@@ -126,7 +126,7 @@ class DemoStation(
         rules?.let { Result.success(it) } ?: Result.failure(StationException("no rules"))
 
     override suspend fun shortcuts(cwd: String?): Result<List<Shortcut>> = Result.success(slashCommands)
-    override suspend fun llms(fresh: Boolean): Result<List<LlmList>> = Result.success(models)
+    override suspend fun llms(fresh: Boolean): Result<List<LlmList>> = Result.success(offeredLlms)
 
     override suspend fun transfer(file: Transfer): Result<Enclosure> = Result.failure(StationException("no uploads in tests"))
 

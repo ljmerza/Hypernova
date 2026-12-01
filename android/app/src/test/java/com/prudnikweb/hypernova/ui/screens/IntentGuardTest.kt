@@ -119,15 +119,15 @@ class IntentGuardTest {
         assertNotEquals(z2Id, miniId)
         until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
         until("the update on offer") { Kernel.running?.appUpgrade != null }
-        ShareStart.newSession = null
-        SettingsLink.shown()
+        ShareStart.newChat = null
+        SettingsLink.served()
     }
 
     @After fun tearDown() {
-        AppUpgrader.dismiss(app)
-        AppUpgrader.cleanUp(app)
-        ShareStart.newSession = null
-        SettingsLink.shown()
+        AppUpgrader.setAside(app)
+        AppUpgrader.sweep(app)
+        ShareStart.newChat = null
+        SettingsLink.served()
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         daemons.forEach { it.close() }
@@ -141,10 +141,10 @@ class IntentGuardTest {
 
     /** Each command, on [Intent] of either kind, with the extras a hostile app would choose. */
     private fun commands(): List<Pair<String, Intent.() -> Intent>> = listOf(
-        "open a session" to { setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2") },
-        "start the update" to { setAction(MainActivity.ACTION_UPDATE) },
+        "open a session" to { setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2") },
+        "start the update" to { setAction(MainActivity.ACTION_UPGRADE) },
         "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
-        "the new-session sheet" to { setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/somewhere/chosen") },
+        "the new-session sheet" to { setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, "/somewhere/chosen") },
         "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "switch server, on a link that isn't a pairing link" to { setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://example.com/")).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "switch server, on the launcher's own action" to { setAction(Intent.ACTION_MAIN).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
@@ -153,11 +153,11 @@ class IntentGuardTest {
     private fun assertNothingHappened(what: String, vm: StationViewModel) {
         settle()
         assertEquals("$what: the server on screen stays", miniId, Kernel.activeId)
-        assertNull("$what: no session opens", vm.pendingOpen)
+        assertNull("$what: no session opens", vm.openNext)
         assertNull("$what: no other server's session opens", vm.pendingServer)
-        assertNull("$what: no new-session sheet", ShareStart.newSession)
-        assertNull("$what: Settings doesn't jump", SettingsLink.asked)
-        assertEquals("$what: no update starts", UpgradeState.Quiet, AppUpgrader.state)
+        assertNull("$what: no new-session sheet", ShareStart.newChat)
+        assertNull("$what: Settings doesn't jump", SettingsLink.prompted)
+        assertEquals("$what: no update starts", UpgradeState.Quiet, AppUpgrader.step)
         assertEquals("$what: nothing is downloaded", 0, daemons.sumOf { it.count("GET", UpgradeRules.DOWNLOAD_FILE) })
     }
 
@@ -207,25 +207,25 @@ class IntentGuardTest {
                 made.destroy()
             }
         }
-        run({ setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2") }) { vm ->
+        run({ setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2") }) { vm ->
             assertEquals(z2Id, Kernel.activeId)
-            assertEquals("s-z2", vm.pendingOpen)
-            vm.pendingOpen = null
+            assertEquals("s-z2", vm.openNext)
+            vm.openNext = null
         }
         Kernel.switchTo(miniId)
         run({ setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) }) {
             assertEquals(z2Id, Kernel.activeId)
-            assertEquals(SettingsLink.SERVER, SettingsLink.asked)
+            assertEquals(SettingsLink.SERVER, SettingsLink.prompted)
             assertEquals(z2Id, SettingsLink.server)
         }
         Kernel.switchTo(miniId)
         run({ putExtra(MainActivity.EXTRA_SERVER, z2Id) }) { assertEquals("a widget's computer name", z2Id, Kernel.activeId) }
         Kernel.switchTo(miniId)
-        run({ setAction(ShareStart.ACTION_NEW_SESSION).putExtra(ShareStart.EXTRA_PROJECT, "/p/app") }) {
-            assertEquals("/p/app", ShareStart.newSession?.workspacePath)
+        run({ setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, "/p/app") }) {
+            assertEquals("/p/app", ShareStart.newChat?.workspacePath)
         }
-        run({ setAction(MainActivity.ACTION_UPDATE) }) {
-            until("the update started") { AppUpgrader.state != UpgradeState.Quiet }
+        run({ setAction(MainActivity.ACTION_UPGRADE) }) {
+            until("the update started") { AppUpgrader.step != UpgradeState.Quiet }
         }
     }
 
@@ -233,9 +233,9 @@ class IntentGuardTest {
         val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_MAIN)).create()
         try {
             val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
-            made.newIntent(own().setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2"))
+            made.newIntent(own().setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2"))
             assertEquals(z2Id, Kernel.activeId)
-            assertEquals("s-z2", vm.pendingOpen)
+            assertEquals("s-z2", vm.openNext)
         } finally {
             made.destroy()
         }
@@ -259,7 +259,7 @@ class IntentGuardTest {
         assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Done, "s-z2", "z2", "Done.")).contentIntent)
         val update = notice(Alert("n2", Alert.Sort.Upgrade, null, "z2", "9.9.9 is ready.")).contentIntent
         assertOwn("the update's tap", update)
-        assertEquals(MainActivity.ACTION_UPDATE, shadowOf(update).savedIntent.action)
+        assertEquals(MainActivity.ACTION_UPGRADE, shadowOf(update).savedIntent.action)
         assertOwn("a failed server update's tap", notice(Alert("n3", Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
 
         NoteNotifications(app, z2Id).post("k1", "Waiting message", "It needs you.")
@@ -267,7 +267,7 @@ class IntentGuardTest {
     }
 
     @Test fun theLaunchersShortcutsTargetTheAlias() {
-        HomeShortcuts.publish(app, listOf(ShortcutFolder("/p/app", "app")))
+        HomeShortcuts.pin(app, listOf(ShortcutFolder("/p/app", "app")))
         val dynamic = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).single()
         assertEquals(ALIAS, dynamic.intent.component?.className)
 

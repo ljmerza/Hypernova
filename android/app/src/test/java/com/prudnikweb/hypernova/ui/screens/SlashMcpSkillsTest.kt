@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Shortcut
-import com.prudnikweb.hypernova.ui.session.CommandSuggestions
+import com.prudnikweb.hypernova.ui.session.ShortcutSuggestions
 import com.prudnikweb.hypernova.ui.session.ShortcutsState
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.session.ChatScreen
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -56,7 +56,7 @@ class SlashMcpSkillsTest {
             Harness(spy) {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
-                    Box(Modifier.padding(12.dp)) { CommandSuggestions(ShortcutsState(shown, null), "", onPick = {}) }
+                    Box(Modifier.padding(12.dp)) { ShortcutSuggestions(ShortcutsState(shown, null), "", onPick = {}) }
                 }
             }
         }
@@ -71,7 +71,7 @@ class SlashMcpSkillsTest {
 
     @Test fun pickingAServersSkillPutsItsFullNameInTheBox() {
         val hub = DemoStation().apply { slashCommands = list }
-        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }, gitOf = { Result.failure(Exception("no git here")) }) } }
+        rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }, gitOf = { Result.failure(Exception("no git here")) }) } }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("/tri")
         rule.waitForIdle()
