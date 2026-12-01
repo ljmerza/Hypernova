@@ -40,7 +40,7 @@ private const val GRAIN_MAX_ALPHA = 90
 internal const val GRAIN_NOISE_SEED = 0x6E6F697365L
 
 /**
- * The one noise tile of the process: made once, off the main thread, the first time a [Grain] asks for it, then shared
+ * The one noise tile of the process: made once, off the main thread, the first time a [FilmNoise] asks for it, then shared
  * by every grain. Until it's [ready] the grains draw nothing.
  */
 internal object NoiseTileStore {
@@ -124,10 +124,10 @@ private fun mixBits(seed: Long): Long {
  * It takes no input and a screen reader hears nothing of it.
  */
 @Composable
-fun Grain(modifier: Modifier = Modifier, opacity: Float = 0.32f) {
+fun FilmNoise(modifier: Modifier = Modifier, opacity: Float = 0.32f) {
     LaunchedEffect(Unit) { NoiseTileStore.ensure() }
     val tile = NoiseTileStore.ready
-    val clock = LocalAmbient.current
+    val clock = LocalScene.current
     val cellPx = with(LocalDensity.current) { grainCell.toPx() }
 
     if (tile == null) {
@@ -140,7 +140,7 @@ fun Grain(modifier: Modifier = Modifier, opacity: Float = 0.32f) {
             .clipToBounds()
             .graphicsLayer {
                 // Read only here: a new pattern updates the layer without recomposing or drawing again.
-                val (tx, ty) = grainTranslation(clock.grain, cellPx)
+                val (tx, ty) = grainTranslation(clock.noise, cellPx)
                 translationX = tx
                 translationY = ty
             }

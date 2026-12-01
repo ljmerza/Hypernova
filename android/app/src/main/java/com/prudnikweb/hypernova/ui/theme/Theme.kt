@@ -19,8 +19,8 @@ import android.os.Build
 import android.database.ContentObserver
 import android.content.Context
 import android.os.Handler
-import com.prudnikweb.hypernova.ui.fx.Heat
-import com.prudnikweb.hypernova.ui.fx.HeatPolicy
+import com.prudnikweb.hypernova.ui.fx.Load
+import com.prudnikweb.hypernova.ui.fx.LoadRules
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.ui.platform.LocalContext
@@ -43,24 +43,24 @@ private const val API_THERMAL_FORECAST = 30
 private const val SELECTION_ALPHA = 0.3f
 
 private val hnSelectionColors = TextSelectionColors(
-    handleColor = HN.accent,
-    backgroundColor = HN.accent.copy(alpha = SELECTION_ALPHA),
+    handleColor = Hue.highlight,
+    backgroundColor = Hue.highlight.copy(alpha = SELECTION_ALPHA),
 )
 
 /**
  * The theme every screen of the phone app is drawn inside. It works out how much motion the phone can afford now
- * (Reduce Motion, battery saver, how warm it is) and keeps that current in [LocalMotion]; it scales every `sp` by the
+ * (Reduce Motion, battery saver, how warm it is) and keeps that current in [LocalMovement]; it scales every `sp` by the
  * owner's own text size; and it colours text selection in the accent. Then it draws [content] inside all that.
  */
 @Composable
-fun HypernovaTheme(content: @Composable () -> Unit) {
+fun PhoneTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val motion = remember(context) { mutableStateOf(readSystemMotion(context, Heat.COOL)) }
+    val motion = remember(context) { mutableStateOf(readSystemMotion(context, Load.EASY)) }
 
     DisposableEffect(context) {
         // Neither change recreates the activity, so watch both. Re-reading keeps the current heat.
-        val refresh = { motion.value = readSystemMotion(context, motion.value.heat) }
+        val refresh = { motion.value = readSystemMotion(context, motion.value.load) }
         val saverReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = refresh()
         }
@@ -92,7 +92,7 @@ fun HypernovaTheme(content: @Composable () -> Unit) {
     }
 
     CompositionLocalProvider(
-        LocalMotion provides motion.value,
+        LocalMovement provides motion.value,
         LocalDensity provides scaledDensity,
         LocalTextSelectionColors provides hnSelectionColors,
     ) {
@@ -101,10 +101,10 @@ fun HypernovaTheme(content: @Composable () -> Unit) {
 }
 
 /** Reduce Motion and battery saver as the system says now, with [heat] kept as it is. */
-private fun readSystemMotion(context: Context, heat: Int): MotionPrefs {
+private fun readSystemMotion(context: Context, heat: Int): MotionChoices {
     val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     val saver = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode ?: false
-    return MotionPrefs(reduced = scale == 0f, powerSave = saver, heat = heat)
+    return MotionChoices(subdued = scale == 0f, lowPower = saver, load = heat)
 }
 
 /**
@@ -112,14 +112,14 @@ private fun readSystemMotion(context: Context, heat: Int): MotionPrefs {
  * forecast every [FORECAST_EVERY_MS]. Only a different level is written into [motion]. Returns only by cancellation,
  * removing its listener however it ends.
  */
-private suspend fun followHeat(context: Context, power: PowerManager, motion: MutableState<MotionPrefs>) {
+private suspend fun followHeat(context: Context, power: PowerManager, motion: MutableState<MotionChoices>) {
     var status = power.currentThermalStatus
     var headroom = Float.NaN
 
     fun settle() {
         val now = motion.value
-        val level = HeatPolicy.level(status, headroom, now.heat)
-        if (level != now.heat) motion.value = now.copy(heat = level)
+        val level = LoadRules.grade(status, headroom, now.load)
+        if (level != now.load) motion.value = now.copy(load = level)
     }
 
     settle()

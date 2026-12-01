@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 
 /** The characters noise is drawn from: capitals, digits and a few symbols. */
 private const val NOISE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@\$%&*"
@@ -26,7 +26,7 @@ private const val LEFT_TO_RIGHT = 0.55f
  * [k] passes its own threshold, fixed by its position and the text's length; until then it shows a noise character
  * chosen by its position and [salt]. Spaces stay spaces, and the result is as long as [text].
  */
-fun scramble(text: String, k: Float, salt: Int): String {
+fun garble(text: String, k: Float, salt: Int): String {
     if (k >= 1f) return text
     val thresholds = scrambleThresholds(text.length)
     val out = CharArray(text.length)
@@ -84,11 +84,11 @@ private fun unitHash(a: Int, b: Int): Float = (mixInts(a, b) ushr 8) / (1 shl 24
  * text. A new text starts a new reveal. Otherwise (or once Reduce Motion is on) it is the text at once.
  */
 @Composable
-fun rememberScrambled(text: String, enabled: Boolean): String {
-    val reduced = LocalMotion.current.reduced
+fun rememberGarbled(text: String, enabled: Boolean): String {
+    val reduced = LocalMovement.current.subdued
     // Whether this text plays its reveal is settled when it's first composed.
     val plays = remember(text) { enabled && !reduced }
-    var shown by remember(text) { mutableStateOf(if (plays) scramble(text, 0f, 0) else text) }
+    var shown by remember(text) { mutableStateOf(if (plays) garble(text, 0f, 0) else text) }
 
     LaunchedEffect(text, plays) {
         if (!plays) return@LaunchedEffect
@@ -100,7 +100,7 @@ fun rememberScrambled(text: String, enabled: Boolean): String {
                 shown = text
                 break
             }
-            shown = scramble(text, k, (k * NOISE_STEPS).toInt())
+            shown = garble(text, k, (k * NOISE_STEPS).toInt())
         }
     }
     return if (!enabled || reduced) text else shown
