@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.chat.LocalSelectableText
+import com.prudnikweb.hypernova.ui.chat.LocalCopyableText
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
@@ -21,7 +21,7 @@ internal fun Post.menuText(): String? = when (this) {
 }?.takeIf { it.isNotBlank() }
 
 @Composable
-internal fun WithMessageMenu(item: Post, onMenu: ((Post) -> Unit)?, content: @Composable (Modifier) -> Unit) {
+internal fun WithPostMenu(item: Post, onMenu: ((Post) -> Unit)?, content: @Composable (Modifier) -> Unit) {
     if (onMenu == null || item.menuText() == null) {
         content(Modifier)
         return
@@ -39,7 +39,7 @@ internal fun WithMessageMenu(item: Post, onMenu: ((Post) -> Unit)?, content: @Co
             open = { latestOnMenu(latestItem) },
         )
     }
-    CompositionLocalProvider(LocalSelectableText provides !SharedUi.platform.input.menuTakesThePress) {
+    CompositionLocalProvider(LocalCopyableText provides !SharedUi.platform.input.menuTakesThePress) {
         content(menu)
     }
 }

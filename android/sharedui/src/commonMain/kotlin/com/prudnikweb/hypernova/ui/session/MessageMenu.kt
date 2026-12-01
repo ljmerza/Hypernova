@@ -20,13 +20,13 @@ import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.ChatCalls
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Post
-import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.chat.Markdown
 import com.prudnikweb.hypernova.ui.message.MessageAction
 import com.prudnikweb.hypernova.ui.message.MessageActionsBody
@@ -35,7 +35,7 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.WentBack
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.data.WaitingEdit
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
@@ -50,17 +50,17 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 enum class RewindRunning { No, Working, Waiting }
 
 /**
- * What the Rewind confirmation tells: the session [sessionId] goes back to before the message, losing [yours] of the
- * owner's messages and [replies] replies; [running] what it stops; [terminalCloses] the session's terminal or job
+ * What the Rewind confirmation tells: the session [chatId] goes back to before the message, losing [mine] of the
+ * owner's messages and [responses] replies; [running] what it stops; [terminalCloses] the session's terminal or job
  * closes; [stays] the old session stays beside the new one.
  */
 data class BacktrackAsk(
-    val sessionId: String, val yours: Int, val replies: Int,
+    val chatId: String, val mine: Int, val responses: Int,
     val running: RewindRunning = RewindRunning.No, val terminalCloses: Boolean = false, val stays: Boolean = false,
 )
 
 /** The owner's words as a quote at the head of a new message, cut to about [max] characters. */
-internal fun quoted(text: String, max: Int = 1200): String {
+internal fun cited(text: String, max: Int = 1200): String {
     var words = text.trim()
     if (words.length > max) {
         val space = words.lastIndexOf(' ', max)
@@ -80,7 +80,7 @@ private object ActionId {
 }
 
 @Composable
-internal fun MessageMenu(
+internal fun PostMenu(
     hub: Station,
     item: Post,
     rewind: BacktrackAsk?,
@@ -91,7 +91,7 @@ internal fun MessageMenu(
     onWaitingEdit: (WaitingEdit) -> Unit = {},
 ) {
     if (item is Post.Mine && item.changeable) {
-        WaitingMenu(hub, item, onDismiss, sessionId, onWaitingEdit)
+        PendingMenu(hub, item, onDismiss, sessionId, onWaitingEdit)
         return
     }
     val words = item.menuText()
@@ -126,9 +126,9 @@ private fun menuLook(): MessageLook {
         )
     } else {
         MessageLook(
-            ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, caution = HN.amber,
-            rule = HN.line, pressed = HN.ink.copy(alpha = 0.08f),
-            title = Type.body, body = Type.small, small = Type.small,
+            ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, caution = Hue.caution,
+            rule = Hue.rule, pressed = Hue.text.copy(alpha = 0.08f),
+            title = Lettering.main, body = Lettering.fine, small = Lettering.fine,
         )
     }
 }
@@ -147,7 +147,7 @@ private fun ActionsPage(
     val strings = wordsNow()
     val copier = rememberCopier()
     val haptics = rememberHaptics()
-    val toast = LocalToast.current
+    val toast = LocalFlash.current
     val clock = rememberChatClock()
     val openedAt = remember(item.rowId) { System.currentTimeMillis() }
 
@@ -162,17 +162,17 @@ private fun ActionsPage(
     }
 
     val actions = buildList {
-        add(MessageAction(ActionId.COPY, stringResource(Str.chat_copy), { tint -> ChatIcon(ChatGlyph.Copy, color = tint) }))
-        add(MessageAction(ActionId.QUOTE, stringResource(Str.chat_quote), { tint -> ChatIcon(ChatGlyph.Quote, color = tint) }))
+        add(MessageAction(ActionId.COPY, stringResource(Str.chat_copy), { tint -> ChatEmblem(ChatMark.Duplicate, color = tint) }))
+        add(MessageAction(ActionId.QUOTE, stringResource(Str.chat_quote), { tint -> ChatEmblem(ChatMark.Cite, color = tint) }))
         if (SharedUi.platform.input.menuTakesThePress) {
-            add(MessageAction(ActionId.SELECT, stringResource(Str.chat_select), { tint -> ChatIcon(ChatGlyph.Select, color = tint) }))
+            add(MessageAction(ActionId.SELECT, stringResource(Str.chat_select), { tint -> ChatEmblem(ChatMark.Pick, color = tint) }))
         }
         if (rewind != null) {
-            add(MessageAction(ActionId.REWIND, stringResource(Str.chat_rewind), { tint -> ChatIcon(ChatGlyph.Rewind, color = tint) }, caution = true))
+            add(MessageAction(ActionId.REWIND, stringResource(Str.chat_rewind), { tint -> ChatEmblem(ChatMark.Backtrack, color = tint) }, caution = true))
         }
     }
 
-    ChatSheet(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
+    ChatDrawer(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
         MessageActionsBody(
             author = author,
             time = time,
@@ -188,7 +188,7 @@ private fun ActionsPage(
                         onDismiss()
                     }
                     ActionId.QUOTE -> {
-                        onQuote(quoted(words))
+                        onQuote(cited(words))
                         onDismiss()
                     }
                     ActionId.SELECT -> toPage(MenuPage.Select)
@@ -202,14 +202,14 @@ private fun ActionsPage(
 
 @Composable
 private fun SelectPage(item: Post, words: String, onDismiss: () -> Unit) {
-    ChatSheet(title = stringResource(Str.chat_select), onDismiss = onDismiss) {
-        HText(stringResource(Str.chat_select_hint), style = Type.small, color = HN.inkDim)
+    ChatDrawer(title = stringResource(Str.chat_select), onDismiss = onDismiss) {
+        Prose(stringResource(Str.chat_select_hint), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.height(12.dp))
         SelectionContainer {
             if (item is Post.Reply) {
-                Markdown(words, color = HN.ink, streaming = item.stillComing)
+                Markdown(words, color = Hue.text, streaming = item.stillComing)
             } else {
-                HText(words, style = Type.body, color = HN.ink)
+                Prose(words, style = Lettering.main, color = Hue.text)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -221,8 +221,8 @@ private fun SelectPage(item: Post, words: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> Unit, onDismiss: () -> Unit) {
-    val scope = LocalAppScope.current
-    val toast = LocalToast.current
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
     val dismiss by rememberUpdatedState(onDismiss)
     val rewound by rememberUpdatedState(onRewound)
     var running by remember(item.rowId) { mutableStateOf(false) }
@@ -231,7 +231,7 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
     val go = go@{
         if (running) return@go
         running = true
-        val sessionId = ask.sessionId
+        val sessionId = ask.chatId
         val eventId = item.rowId
         scope.launch {
             val answer = try {
@@ -257,9 +257,9 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
         Unit
     }
 
-    ChatSheet(title = stringResource(Str.chat_rewind_title), onDismiss = close) {
+    ChatDrawer(title = stringResource(Str.chat_rewind_title), onDismiss = close) {
         val room = Modifier.height(10.dp)
-        HText(stringResource(Str.chat_rewind_title), style = Type.title, color = HN.ink)
+        Prose(stringResource(Str.chat_rewind_title), style = Lettering.banner, color = Hue.text)
         if (!ask.stays) {
             val stops = when (ask.running) {
                 RewindRunning.Working -> stringResource(Str.chat_rewind_working)
@@ -268,24 +268,24 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
             }
             if (stops != null) {
                 Spacer(room)
-                HText(stops, style = Type.body, color = HN.amber)
+                Prose(stops, style = Lettering.main, color = Hue.caution)
             }
         }
-        val yours = pluralStringResource(Plural.chat_rewind_yours, ask.yours, ask.yours)
-        val lost = if (ask.replies > 0) {
-            stringResource(Str.chat_rewind_both, yours, pluralStringResource(Plural.chat_rewind_replies, ask.replies, ask.replies))
+        val yours = pluralStringResource(Plural.chat_rewind_yours, ask.mine, ask.mine)
+        val lost = if (ask.responses > 0) {
+            stringResource(Str.chat_rewind_both, yours, pluralStringResource(Plural.chat_rewind_replies, ask.responses, ask.responses))
         } else {
             yours
         }
         Spacer(room)
-        HText(stringResource(Str.chat_rewind_body, lost), style = Type.body, color = HN.inkMuted)
+        Prose(stringResource(Str.chat_rewind_body, lost), style = Lettering.main, color = Hue.textMuted)
         Spacer(room)
-        HText(stringResource(Str.chat_rewind_files), style = Type.small, color = HN.amber)
+        Prose(stringResource(Str.chat_rewind_files), style = Lettering.fine, color = Hue.caution)
         if (ask.stays || ask.terminalCloses) {
             Spacer(room)
-            HText(
+            Prose(
                 stringResource(if (ask.stays) Str.chat_rewind_stays else Str.chat_rewind_closes),
-                style = Type.small, color = HN.inkDim,
+                style = Lettering.fine, color = Hue.textDim,
             )
         }
         Spacer(Modifier.height(16.dp))
