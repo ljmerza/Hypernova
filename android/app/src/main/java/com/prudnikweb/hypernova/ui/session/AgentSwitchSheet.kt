@@ -39,37 +39,37 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ChatState
-import com.prudnikweb.hypernova.ui.home.ChipText
+import com.prudnikweb.hypernova.ui.home.TagText
 import com.prudnikweb.hypernova.data.CodexLlm
-import com.prudnikweb.hypernova.ui.home.CodexModelSheet
+import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
 import com.prudnikweb.hypernova.data.CodexDecode
 import com.prudnikweb.hypernova.data.EngineKind
-import com.prudnikweb.hypernova.ui.components.FieldLabel
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.ui.components.EntryCaption
+import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.home.MODES
-import com.prudnikweb.hypernova.ui.home.ModeSheet
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.home.CHOOSABLE
+import com.prudnikweb.hypernova.ui.home.ModeDrawer
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.ui.home.PickChip
+import com.prudnikweb.hypernova.ui.home.ChooseTag
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.data.MoveRefused
 import com.prudnikweb.hypernova.data.Station
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.engineName
 import com.prudnikweb.hypernova.data.byValue
-import com.prudnikweb.hypernova.ui.home.codexModelName
+import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.ui.home.effortTitle
-import com.prudnikweb.hypernova.ui.components.modeGlyph
-import com.prudnikweb.hypernova.ui.home.modeLabel
-import com.prudnikweb.hypernova.ui.home.modeTitle
-import com.prudnikweb.hypernova.ui.home.modeTone
+import com.prudnikweb.hypernova.ui.home.effortName
+import com.prudnikweb.hypernova.ui.components.modeMark
+import com.prudnikweb.hypernova.ui.home.modeWording
+import com.prudnikweb.hypernova.ui.home.modeName
+import com.prudnikweb.hypernova.ui.home.modeColour
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
@@ -85,7 +85,7 @@ private const val PICKER_MODEL = 1
 private const val PICKER_MODE = 2
 
 /** How long a switch waits for an interrupted session to rest. */
-private const val STOP_WAIT_MS = 20_000L
+private const val HALT_WAIT_MS = 20_000L
 
 private const val KIB = 1024.0
 
@@ -94,7 +94,7 @@ private fun Chat.atWorkForSwitch(): Boolean =
     stage != ChatStage.Over && (condition != ChatState.Resting || stage == ChatStage.Launching || waitingCount > 0)
 
 /** A size as the sheet writes it: "0 KB", "2.4 KB" under 10 KiB, else whole KiB rounded half up ("18 KB"). */
-private fun kb(bytes: Int): String {
+private fun kilos(bytes: Int): String {
     if (bytes <= 0) return "0 KB"
     val k = bytes / KIB
     return if (bytes < 10 * 1024) String.format(Locale.ROOT, "%.1f KB", k)
@@ -122,15 +122,15 @@ private fun utf8Bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 // ─── The line under a switched session's title ──────────────────────────────
 
 @Composable
-internal fun SwitchLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
+internal fun MoveLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
     val forward = s.movedTo
     val otherId = forward ?: s.movedFrom ?: return
     val otherCodex = hub.chat(otherId)?.codex ?: !s.codex
     val words = stringResource(
         if (forward != null) R.string.cx_continued_in else R.string.cx_continued_from,
-        agentName(otherCodex),
+        engineName(otherCodex),
     )
-    val opener = LocalOpener.current
+    val opener = LocalLauncher.current
     val openLabel = stringResource(R.string.open_session)
     val interactions = remember { MutableInteractionSource() }
     Row(
@@ -141,20 +141,20 @@ internal fun SwitchLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
                 indication = null,
                 role = Role.Button,
                 onClickLabel = openLabel,
-            ) { if (forward != null) opener.switchSession(forward) else opener.session(otherId) }
+            ) { if (forward != null) opener.moveChat(forward) else opener.chat(otherId) }
             .semantics(mergeDescendants = true) { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HText(consoleCase(words), Modifier.weight(1f, fill = false), style = Type.label, color = HN.accentDim)
-        Icon(Glyph.Chevron, color = HN.accentDim)
+        Prose(consoleCase(words), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.highlightDim)
+        Emblem(Mark.Caret, color = Hue.highlightDim)
     }
 }
 
 // ─── The sheet ─────────────────────────────────────────────────────────────
 
 @Composable
-internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
     val toCodex = to == EngineKind.CODEX
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -201,8 +201,8 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
     val bytes = utf8Bytes(text)
     val over = bytes > maxBytes
     val stopFirst = live.atWorkForSwitch() || mustStop
-    val thisName = agentName(s.codex)
-    val targetName = agentName(toCodex)
+    val thisName = engineName(s.codex)
+    val targetName = engineName(toCodex)
     val stopTimeoutWords = stringResource(R.string.cx_stop_timeout, thisName)
 
     fun go() {
@@ -216,7 +216,7 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
             try {
                 if (stopping) {
                     hub.halt(s.ref)
-                    val rested = answerWithin(STOP_WAIT_MS) {
+                    val rested = answerWithin(HALT_WAIT_MS) {
                         snapshotFlow { hub.chat(s.ref) }.first { it == null || !it.atWorkForSwitch() }
                         true
                     }
@@ -239,7 +239,7 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
                                 if (there != null) onSwitched(there) else error = refused.message
                             }
                             "occupied" -> { mustStop = true; error = refused.message }
-                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kb(refused.byteCap ?: fallbackMax))
+                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kilos(refused.byteCap ?: fallbackMax))
                             else -> error = e.message ?: e.toString()
                         }
                     }
@@ -250,18 +250,18 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
     }
 
     val title = stringResource(if (toCodex) R.string.cx_switch_to_codex else R.string.cx_switch_to_claude)
-    ChatSheet(title, onDismiss) {
+    ChatDrawer(title, onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HText(title, style = Type.title, color = HN.ink)
-                HText(stringResource(R.string.cx_switch_line, targetName), style = Type.small, color = HN.inkMuted)
+                Prose(title, style = Lettering.banner, color = Hue.text)
+                Prose(stringResource(R.string.cx_switch_line, targetName), style = Lettering.fine, color = Hue.textMuted)
             }
 
             Column {
-                FieldLabel(stringResource(R.string.cx_carry))
+                EntryCaption(stringResource(R.string.cx_carry))
                 Segments(
                     options = listOf(
                         CARRY_RECENT to stringResource(R.string.cx_carry_recent),
@@ -275,21 +275,21 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
             }
 
             if (loading) {
-                LoadingLine(stringResource(R.string.cx_reading))
+                BusyLine(stringResource(R.string.cx_reading))
             } else {
                 CarryDraftField(
                     text = text,
                     onText = { text = it; error = null },
                     targetName = targetName,
-                    overWords = if (over) stringResource(R.string.cx_too_long, kb(maxBytes)) else null,
+                    overWords = if (over) stringResource(R.string.cx_too_long, kilos(maxBytes)) else null,
                     messages = if (messages > 0 && carry != CARRY_NONE) messages else 0,
-                    sizeWords = stringResource(R.string.cx_size, kb(bytes), kb(maxBytes)),
+                    sizeWords = stringResource(R.string.cx_size, kilos(bytes), kilos(maxBytes)),
                     over = over,
                 )
             }
 
             Column {
-                FieldLabel(stringResource(R.string.cx_starts_with, targetName))
+                EntryCaption(stringResource(R.string.cx_starts_with, targetName))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -297,29 +297,29 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
                 ) {
                     if (toCodex) {
                         val chosen = models?.byValue(model)
-                        val name = codexModelName(models, model, stringResource(R.string.model_label_default))
-                        val effortWord = (effort ?: chosen?.usualEffort)?.let { effortTitle(it) }
+                        val name = codexLlmName(models, model, stringResource(R.string.model_label_default))
+                        val effortWord = (effort ?: chosen?.usualEffort)?.let { effortName(it) }
                         val said = if (effortWord != null) stringResource(R.string.cx_model_effort_said, name, effortWord)
                         else stringResource(R.string.ns_model_said, name)
-                        PickChip(said, onClick = { picker = PICKER_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
-                            ChipText(name, modifier = Modifier.weight(1f, fill = false))
+                        ChooseTag(said, onClick = { picker = PICKER_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
+                            TagText(name, modifier = Modifier.weight(1f, fill = false))
                             if (effortWord != null) {
                                 Spacer(Modifier.width(6.dp))
-                                HText(consoleCase(effortWord), style = Type.label, color = HN.inkDim, maxLines = 1)
+                                Prose(consoleCase(effortWord), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                             }
                         }
                     }
-                    val tone = modeTone(mode)
-                    PickChip(stringResource(R.string.ns_mode_said, modeLabel(mode)), onClick = { picker = PICKER_MODE }, tint = tone) {
-                        Icon(modeGlyph(mode), color = tone ?: HN.inkMuted)
+                    val tone = modeColour(mode)
+                    ChooseTag(stringResource(R.string.ns_mode_said, modeWording(mode)), onClick = { picker = PICKER_MODE }, tint = tone) {
+                        Emblem(modeMark(mode), color = tone ?: Hue.textMuted)
                         Spacer(Modifier.width(6.dp))
-                        ChipText(modeTitle(mode), color = tone ?: HN.ink)
+                        TagText(modeName(mode), color = tone ?: Hue.text)
                     }
                 }
             }
 
-            if (stopFirst) HText(stringResource(R.string.cx_stop_first, thisName), style = Type.small, color = HN.amber)
-            error?.let { HText(it, style = Type.small, color = HN.danger) }
+            if (stopFirst) Prose(stringResource(R.string.cx_stop_first, thisName), style = Lettering.fine, color = Hue.caution)
+            error?.let { Prose(it, style = Lettering.fine, color = Hue.alarm) }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
@@ -341,7 +341,7 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
     }
 
     when (picker) {
-        PICKER_MODEL -> CodexModelSheet(
+        PICKER_MODEL -> CodexLlmSheet(
             models = models,
             note = modelsNote,
             model = model,
@@ -350,11 +350,11 @@ internal fun AgentSwitchSheet(hub: Station, s: Chat, to: String, onSwitched: (St
             onDone = { m, e -> model = m; effort = e; picker = PICKER_NONE },
             onDismiss = { picker = PICKER_NONE },
         )
-        PICKER_MODE -> ModeSheet(
+        PICKER_MODE -> ModeDrawer(
             mode = mode,
             onPick = { picker = PICKER_NONE; mode = it },
             onDismiss = { picker = PICKER_NONE },
-            modes = if (toCodex) EngineKind.CODEX_SANDBOXES else MODES,
+            modes = if (toCodex) EngineKind.CODEX_SANDBOXES else CHOOSABLE,
         )
     }
 }
@@ -383,10 +383,10 @@ private fun CarryDraftField(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (messages > 0) {
-                HText(pluralStringResource(R.plurals.cx_messages, messages, messages), Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkDim)
+                Prose(pluralStringResource(R.plurals.cx_messages, messages, messages), Modifier.weight(1f, fill = false), style = Lettering.fine, color = Hue.textDim)
             }
             Spacer(Modifier.weight(1f))
-            HText(sizeWords, Modifier.padding(start = 8.dp), style = Type.monoSmall, color = if (over) HN.amber else HN.inkDim)
+            Prose(sizeWords, Modifier.padding(start = 8.dp), style = Lettering.codeSmall, color = if (over) Hue.caution else Hue.textDim)
         }
     }
 }

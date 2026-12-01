@@ -25,15 +25,15 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import android.content.Context
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.theme.Spacing
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.ui.res.stringResource
 import org.json.JSONArray
 
@@ -45,7 +45,7 @@ private val CHIP_MAX_WIDTH: Dp = 240.dp
 
 /** The owner's quick prompts, kept on this phone. */
 object Canned {
-    const val MAX = 12
+    const val CAP = 12
 
     /** Whether the saved list has been read in this process. */
     private var readOnce = false
@@ -53,7 +53,7 @@ object Canned {
     /** The saved list, or null while the owner hasn't changed the defaults. Compose state, so screens follow it. */
     private val saved = mutableStateOf<List<String>?>(null)
 
-    fun list(c: Context): List<String> {
+    fun entries(c: Context): List<String> {
         if (!readOnce) {
             readOnce = true
             saved.value = readSaved(c)
@@ -61,17 +61,17 @@ object Canned {
         return saved.value ?: defaults(c)
     }
 
-    fun add(c: Context, text: String): Boolean {
+    fun append(c: Context, text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty()) return false
-        val rest = list(c).filter { it != t }
-        if (rest.size >= MAX) return false
+        val rest = entries(c).filter { it != t }
+        if (rest.size >= CAP) return false
         store(c, listOf(t) + rest)
         return true
     }
 
-    fun replace(c: Context, index: Int, text: String) {
-        val now = list(c)
+    fun swap(c: Context, index: Int, text: String) {
+        val now = entries(c)
         if (index !in now.indices) return
         val t = text.trim()
         val next = now.toMutableList()
@@ -79,7 +79,7 @@ object Canned {
         store(c, next.distinct())
     }
 
-    fun remove(c: Context, index: Int) = replace(c, index, "")
+    fun drop(c: Context, index: Int) = swap(c, index, "")
 
     private fun defaults(c: Context): List<String> = listOf(
         c.getString(R.string.chat_qp_continue),
@@ -119,10 +119,10 @@ private fun Modifier.bleedSides(bleed: Dp): Modifier = layout { measurable, cons
 }
 
 @Composable
-internal fun QuickPromptChips(onSend: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun CannedChips(onSend: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = LocalView.current
-    val prompts = Canned.list(context)
+    val prompts = Canned.entries(context)
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
 
     if (prompts.isNotEmpty()) {
@@ -164,18 +164,18 @@ private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
     val context = LocalContext.current
     var value by rememberSaveable(prompt) { mutableStateOf(prompt) }
     val save = {
-        Canned.replace(context, index, value)
+        Canned.swap(context, index, value)
         onClose()
     }
     val title = stringResource(R.string.chat_qp_edit)
-    ChatSheet(title, onDismiss = onClose) {
+    ChatDrawer(title, onDismiss = onClose) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HText(title, style = Type.title, color = HN.ink)
-                HText(stringResource(R.string.chat_qp_edit_body), style = Type.small, color = HN.inkMuted)
+                Prose(title, style = Lettering.banner, color = Hue.text)
+                Prose(stringResource(R.string.chat_qp_edit_body), style = Lettering.fine, color = Hue.textMuted)
             }
             MultiLineInput(
                 value = value,
@@ -194,7 +194,7 @@ private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(stringResource(R.string.delete), {
-                    Canned.remove(context, index)
+                    Canned.drop(context, index)
                     onClose()
                 }, kind = ButtonKind.Danger)
                 Spacer(Modifier.weight(1f))
