@@ -19,8 +19,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import android.os.Build
-import com.prudnikweb.hypernova.ui.fx.FrameBudget
-import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.fx.FrameAllowance
+import com.prudnikweb.hypernova.ui.theme.Hue
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.HazeInput
@@ -28,30 +28,30 @@ import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import dev.chrisbanes.haze.blur.hazeBlur
 
 /**
  * The app's one blur state, which every blur source (the star chart, each screen's content) registers with and every
  * frosted bar reads from. The app's root provides it; reading it where none is provided fails with a message saying so.
  */
-val LocalHaze: ProvidableCompositionLocal<HazeState> = staticCompositionLocalOf {
+val LocalFrost: ProvidableCompositionLocal<HazeState> = staticCompositionLocalOf {
     error("LocalHaze: no HazeState provided. The app's root must provide one (CompositionLocalProvider(LocalHaze provides HazeState())) above any blurred bar or blur source.")
 }
 
-/** The blur sources' z-indices: the star chart behind everything ([COSMOS]) and a screen's own content ([CONTENT]). */
-object Z {
-    const val COSMOS = 0f
-    const val CONTENT = 1f
+/** The blur sources' z-indices: the star chart behind everything ([SKY]) and a screen's own content ([BODY]). */
+object Layer {
+    const val SKY = 0f
+    const val BODY = 1f
 }
 
 /**
- * What a screen's frosted bars blur: the star chart (z-index [Z.COSMOS]) and only that screen's own content (the source
+ * What a screen's frosted bars blur: the star chart (z-index [Layer.SKY]) and only that screen's own content (the source
  * keyed [sourceKey]) out of [haze], so during a cross-fade a bar never picks up the other screen. Remembered per pair.
  */
 @Composable
-fun rememberEdgeInput(haze: HazeState, sourceKey: String): HazeInput = remember(haze, sourceKey) {
-    HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Z.COSMOS || it.key == sourceKey })
+fun rememberRimTouch(haze: HazeState, sourceKey: String): HazeInput = remember(haze, sourceKey) {
+    HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Layer.SKY || it.key == sourceKey })
 }
 
 /**
@@ -60,26 +60,26 @@ fun rememberEdgeInput(haze: HazeState, sourceKey: String): HazeInput = remember(
  * phones without a live blur (before Android 12, or near the thermal limit) a still fill of the page's colour instead.
  */
 @Composable
-fun BlurredTop(
+fun FrostedHead(
     haze: HazeState,
     sourceKey: String,
     modifier: Modifier = Modifier,
     fade: Dp = 30.dp,
     content: @Composable BoxScope.() -> Unit,
-) = FrostedEdge(rememberEdgeInput(haze, sourceKey), atTop = true, modifier, fade, content)
+) = FrostedEdge(rememberRimTouch(haze, sourceKey), atTop = true, modifier, fade, content)
 
 /**
- * A frosted bar at the screen's bottom edge (the tabs, the chat's message box): as [BlurredTop], mirrored, so the blur is
+ * A frosted bar at the screen's bottom edge (the tabs, the chat's message box): as [FrostedHead], mirrored, so the blur is
  * full at the bottom edge and fades over the bar's top [fade].
  */
 @Composable
-fun BlurredBottom(
+fun FrostedFoot(
     haze: HazeState,
     sourceKey: String,
     modifier: Modifier = Modifier,
     fade: Dp = 36.dp,
     content: @Composable BoxScope.() -> Unit,
-) = FrostedEdge(rememberEdgeInput(haze, sourceKey), atTop = false, modifier, fade, content)
+) = FrostedEdge(rememberRimTouch(haze, sourceKey), atTop = false, modifier, fade, content)
 
 /**
  * A frosted bottom bar that stays while screens change beneath it (the tabs on Settings' pages). Having no screen of its
@@ -93,7 +93,7 @@ fun BlurredBottomOverScreens(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val input = remember(haze) {
-        HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Z.COSMOS || it.zIndex == Z.CONTENT })
+        HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Layer.SKY || it.zIndex == Layer.BODY })
     }
     FrostedEdge(input, atTop = false, modifier, fade, content)
 }
@@ -139,7 +139,7 @@ private fun FrostedEdge(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val sdk = Build.VERSION.SDK_INT
-    val live = sdk >= 31 && FrameBudget.liveBlur(LocalMotion.current.heat)
+    val live = sdk >= 31 && FrameAllowance.frostLive(LocalMovement.current.load)
     var heightPx by remember { mutableIntStateOf(0) }
     val fadePx = with(LocalDensity.current) { fade.toPx() }
 
@@ -149,8 +149,8 @@ private fun FrostedEdge(
     } else {
         Modifier.drawWithCache {
             val h = size.height
-            val solid = HN.bg.copy(alpha = StillAlpha)
-            val clear = HN.bg.copy(alpha = 0f)
+            val solid = Hue.ground.copy(alpha = StillAlpha)
+            val clear = Hue.ground.copy(alpha = 0f)
             val fadeShare = if (h > 0f) (fadePx / h).coerceIn(0f, 1f) else 1f - GuessHold
             val brush = if (atTop) {
                 Brush.verticalGradient(0f to solid, (1f - fadeShare) to solid, 1f to clear)
@@ -191,8 +191,8 @@ private fun frostStyle(heightPx: Int, fadePx: Float, atTop: Boolean): HazeBlurSt
     return HazeBlurStyle {
         blurRadius(FrostRadius)
         noiseFactor(0f)
-        backgroundColor(HN.bg)
-        colorEffects(listOf(HazeColorEffect.tint(HN.bg.copy(alpha = FrostTint))))
+        backgroundColor(Hue.ground)
+        colorEffects(listOf(HazeColorEffect.tint(Hue.ground.copy(alpha = FrostTint))))
         progressive(progressive)
     }
 }
