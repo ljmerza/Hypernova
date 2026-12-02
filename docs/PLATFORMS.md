@@ -87,8 +87,8 @@ Step 2 is below, "The desktop app". `StationViewModel` is still Android's. The d
 
 **A new string in the shared drawing** is a line in `Str.kt` (or `Plural`) and in `StringIds.kt`, as for the data layer, and `WordsTest` holds it to the phone's text. `:app` and `:desktop` are the module's Kotlin friends, as `:app` is `:shared`'s.
 
-**What the desktop's chat doesn't have yet,** for the parity list: the terminal, the usage strip and the session sheet's tabs, a message's menu (Copy, Quote, Rewind, its exact time), the "/" list, `/btw` and its card, voice, attaching files and their pictures, This session on an ask, a terminal's other menus (`ChoicesCard`), the status bar and to-do list, a blocked session's card and Continue, the switch line, an agent's own screen, opening a file, previews. What opens one of these from the chat says it's on the phone.
-**What the desktop's session doesn't have yet,** for the parity list: the terminal, `/btw` and its card, voice, Always and This session on an ask, a terminal's other menus (`ChoicesCard`), a blocked session's card and Continue, the switch line and the switch itself, an agent's own screen, opening a file, What changed, previews. What opens one of these says it's on the phone.
+**What the desktop's chat doesn't have yet,** for the parity list: the terminal, the usage strip and the session sheet's tabs, a message's menu (Copy text, Quote it, Rewind the chat here, its exact time), the "/" list, `/btw` and its card, voice, attaching files and their pictures, This session on an ask, a terminal's other menus (`ChoicesCard`), the status bar and to-do list, a blocked session's card and Carry on, the switch line, an agent's own screen, opening a file, previews. What opens one of these from the chat says it's on the phone.
+**What the desktop's session doesn't have yet,** for the parity list: the terminal, `/btw` and its card, voice, Always and This session on an ask, a terminal's other menus (`ChoicesCard`), a blocked session's card and Carry on, the switch line and the switch itself, an agent's own screen, opening a file, What changed, previews. What opens one of these says it's on the phone.
 
 **The session screen's size on the phone:** the release APK went from 10284273 to 10349813 bytes (65540 more): the words' `Str` entries and their ids, and the seams' classes.
 
@@ -184,8 +184,8 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Scan the server's QR code | Not meant to be | The owner: "the QR code will always be for a phone"; a desktop pastes the link |
 | A link from outside the app, "Add this server?" | Not yet | Nothing hands the desktop a `hypernova://` link |
 | Device certificate, mutual TLS, the route's pin | There | The key and tokens in the system's keychain; weaker than a phone's keystore, and said so |
-| Reconnect, offline card, Retry now, a 401 unpairs | There | No hotspot sweep: a `.1` on a desktop is a Docker bridge |
-| Stay connected in the background | Not meant to be | Closing the window ends the process, and Settings says so |
+| Reconnect, offline card, Reconnect now, a 401 unpairs | There | No hotspot sweep: a `.1` on a desktop is a Docker bridge |
+| Keep the link open in the background | Not meant to be | Closing the window ends the process, and Settings says so |
 | Several servers, the switcher | There | |
 | All servers (Home, History, New session, Settings) | Not yet | One server on screen at a time |
 | Forget a server | Partly | Only when its token is lost (`TokenWait`); no Unpair in Settings |
@@ -212,7 +212,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 | Phone | Desktop | |
 |---|---|---|
-| Chat (transcript, prompt box, queue, offline queue, held prompts, rewind, message menu, attachments, quick prompts) | Partly | The transcript, the box, the queue and the offline queue are there, the phone's own drawing (`:sharedui`). A right click on a waiting message offers Edit and Remove, the phone's long press (`WaitingEditBody`). No rewind, the rest of the message menu, attachments or quick prompts: "The shared drawing" lists what isn't |
+| Chat (transcript, prompt box, queue, offline queue, held prompts, rewind, message menu, attachments, quick prompts) | Partly | The transcript, the box, the queue and the offline queue are there, the phone's own drawing (`:sharedui`). A right click on a waiting message offers Change and Discard, the phone's long press (`WaitingEditBody`). No rewind, the rest of the message menu, attachments or quick prompts: "The shared drawing" lists what isn't |
 | Live terminal | Not yet | Not begun |
 | Answer a question or a plan, Always, Allow these N | Partly | Questions and plans are answered in the chat. Always is on an ask's card beside its whole command, after a confirm with Claude Code's suggested rule and where it goes, not the phone's sheet for editing them. No Allow these N yet |
 | Session sheet: what the list already knows (folder, model, mode, where it runs, agents, queue, context, times) | There | In the pane |
@@ -220,9 +220,9 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | A list's quiet "1 shell" mark, and a Monitor as Working | There | `Chat.plainShells` and `Chat.occupied` in `:shared`; on the phone beside the card's chips, on the desktop on the row's top line. The chat's status bar saying "Waiting for its Monitor" is the phone's: the desktop has no status bar yet |
 | Session sheet: switch model, effort or mode; Blocked; rules in effect; why it asked; agents tab; commands tab; git; another provider or agent | Not yet | Each needs a request of its own |
 | Chat (transcript, prompt box, queue, offline queue, held prompts, rewind, message menu, attachments, quick prompts) | Partly | The transcript, the box, the queue and the offline queue are there, the phone's own drawing (`:sharedui`). No quick prompts: "The shared drawing" lists what isn't |
-| A message's menu: Copy, Quote, Rewind, its exact time, a waiting prompt's Edit and Remove | There | The phone's own (`MessageMenu.kt`, `WaitingMenu.kt`), on the other mouse button. No Select page: a mouse selects the words where they are |
+| A message's menu: Copy text, Quote it, Rewind the chat here, its exact time, a waiting prompt's Change and Discard | There | The phone's own (`MessageMenu.kt`, `WaitingMenu.kt`), on the other mouse button. No Select page: a mouse selects the words where they are |
 | The "/" list in the box, its hint | There | The phone's own (`Commands.kt`), and Tab puts the best match in |
-| Attaching files to a prompt: uploaded at once, shown, retried, waited for; a picture from the clipboard | There | `EncloseState` is shared, with the phone's rules (`DeskAttach.kt` scales a photo as `Picked.kt` does). The system's file dialog for the paperclip, Ctrl+V for a picture. No camera. No files picked on the server (the phone's Attach, Files, On the server): the desktop has no folder browser yet, though a box's server files go as mentions there too, since `sendPrompt` and `ServerFiles` are shared. Whether Skia keeps a photo's location and turns it upright isn't checked |
+| Attaching files to a prompt: uploaded at once, shown, retried, waited for; a picture from the clipboard | There | `EncloseState` is shared, with the phone's rules (`DeskAttach.kt` scales a photo as `Picked.kt` does). The system's file dialog for the paperclip, Ctrl+V for a picture. No camera. No files picked on the server (the phone's Add files, Any file, On the server): the desktop has no folder browser yet, though a box's server files go as mentions there too, since `sendPrompt` and `ServerFiles` are shared. Whether Skia keeps a photo's location and turns it upright isn't checked |
 | A prompt's sent pictures and files | There | Their pictures come from the server (`DeliveredDocuments`). Opening a file says it's on the phone |
 | The top bar (usage strip): the context ring, mode, effort, the plan's windows and any of the items Settings chooses, Compact past 85%, the blocked mark | There | The phone's own (`ui.session.UsageStrip.kt`, `TopBar.kt`), between the card and the chat. Settings has the phone's row for what it shows (`ui.settings.TopBarSection.kt`), kept on this computer |
 | The status bar and its details: what it's doing, to-dos, the agents, the whole command, the turn's time and tokens, Stop | There | The phone's own (`ui.session.StatusBar.kt`), over the box. An agent's row says its screen is on the phone. Opened, it keeps to 45% of the pane |
@@ -231,7 +231,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Background commands ("1 shell"): the Agents tab's list and the count | There | The sheet's Agents tab (`ShellsPart.kt`) |
 | Session sheet: switch model, effort or mode; Blocked; rules in effect; why it asked; agents tab; MCP tab; commands tab; BTW tab (typed only: no microphone); git; the actions | There | The phone's own content (`ui.session.SessionSheet.kt`). It's beside the chat from a window 1560 dp wide, else the phone's card over it. **No Bypass:** it isn't offered, and it says why (`UiOwner`). What needs the owner's check on the phone (Always) says to use the phone |
 | Session sheet: another agent | Not yet | The sheet's line says it's on the phone: `AgentSwitchSheet.kt` waits for the new session's pickers |
-| Session sheet: another provider, What changed, Files, a live terminal, an agent's own screen | Not yet | Each says it's on the phone (the desktop's `Launcher`, `UiScreens`) |
+| Session sheet: another provider, What changed, Project files, a live terminal, an agent's own screen | Not yet | Each says it's on the phone (the desktop's `Launcher`, `UiScreens`) |
 
 **History**
 
@@ -256,9 +256,9 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 |---|---|---|
 | Files: browse, view, download, previews and the web page | Not yet | The browser, the viewer and the download's bar are shared now (`ui.files`, `data.files`), with Source first and no bar on a file marked view only. A desktop window still needs its frame, a picture decoder, and what a finished download does there: `HandOff` says which it offers. Previews and the web page stay the phone's |
 | What changed | Not yet | |
-| Statistics | There | The report (`ui.activity`), on a page of its own under the top bar, across the window instead of in the pane. All servers is a pill on that page: the desktop has it nowhere else |
+| Usage over time | There | The report (`ui.activity`), on a page of its own under the top bar, across the window instead of in the pane. All servers is a pill on that page: the desktop has it nowhere else |
 | Send later | There | The other mouse button on Send, where the phone has a long press; the waiting rows and their sheet are shared (`ui/later/LaterHost.kt`) |
-| Start later (a held Start) and Scheduled | There | The other mouse button on New session's Start; Scheduled is a page of the top bar with All servers beside the server pills, as Statistics is (`desktop/.../ui/ScheduledPane.kt`, `ScheduledBody` is shared) |
+| Start later (a held Start) and Scheduled | There | The other mouse button on New session's Start; Scheduled is a page of the top bar with All servers beside the server pills, as Usage over time is (`desktop/.../ui/ScheduledPane.kt`, `ScheduledBody` is shared) |
 | Agents boards, an agent's own screen | Not yet | Only a count in the pane |
 | Settings: debug logging | There | The desktop's only part of the phone's Settings |
 | Settings: where the key and tokens are, alerts | Desktop only | |
@@ -272,7 +272,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 | Phone | Desktop | |
 |---|---|---|
-| Notifications | Partly | Tray alerts for what needs input, saying who and never what, with no Allow on them. No Reply, Answer or finished alerts |
+| Notifications | Partly | Tray alerts for what needs input, saying who and never what, with no Allow on them. No Answer or finished alerts |
 | The widget | Not meant to be | Android's home screen |
 | Haptics, the pulse of a needs-you mark, the grain, blur | Not meant to be | No motor, and left out of Atlas here (rule 8 of "The desktop app") |
 | The app's update offer | Not meant to be | A server offers the phone's APK. The desktop updates by its packages (docs/RELEASING.md) |
