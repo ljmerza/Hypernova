@@ -17,9 +17,14 @@ export type Command = {
   stock: boolean
   /** One of Claude Code's own that opens a screen of its own in the terminal. */
   inTty: boolean
-  /** Only on a skill that an MCP server offers: that server's own name, exactly as the server list gives it
-   *  (not the prefix Claude Code writes into the command's name). On every other command the key is absent. */
+  /** Only on a skill that an MCP server offers (Change 3), or on a prompt of an MCP server when exactly one
+   *  connected server matches its name (Change 4): that server's own name, exactly as the server list gives
+   *  it (not the prefix Claude Code writes into the command's name). On every other command the key is absent. */
   connector?: string
+  /** Only on a command that has `connector` because it is an MCP server's prompt (Change 4): the prompt's own
+   *  name, the part of the command's name after `<server>:` (in `<server>:<prompt> (MCP)`, without the
+   *  ` (MCP)`) or after `mcp__<prefix>__`. Absent as a key on every other command, skills included. */
+  connectorPrompt?: string
 }
 
 export type CommandListHost = {

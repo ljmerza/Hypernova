@@ -987,7 +987,8 @@ object Decode {
 
     /**
      * A project's "/" command list (wire context `GET /v1/commands answer`). An entry's `connector`
-     * (the MCP server it comes from) is read only when it is a non-blank JSON string; anything else is `null`.
+     * (the MCP server it comes from) and its `connectorPrompt` (an MCP prompt's own name) are each read
+     * on their own, only when the value is a non-blank JSON string; anything else is `null`.
      */
     fun shortcuts(o: JSONObject): List<Shortcut> = o.list("shortcuts").eachChild { c ->
         val name = c.nonBlankText("handle") ?: return@eachChild null
@@ -999,6 +1000,7 @@ object Decode {
             stock = c.flag("stock"),
             terminal = c.flag("inTty"),
             connector = (c.opt("connector") as? String)?.takeIf { it.isNotBlank() },
+            connectorPrompt = (c.opt("connectorPrompt") as? String)?.takeIf { it.isNotBlank() },
         )
     }
 

@@ -258,6 +258,7 @@ describe('rules 4 to 8: the list', () => {
     for (const command of result) {
       assert.deepEqual(Object.keys(command), ['handle', 'about', 'argHint', 'otherNames', 'stock', 'inTty'])
       assert.equal('connector' in command, false)
+      assert.equal('connectorPrompt' in command, false)
     }
   })
 
@@ -636,7 +637,7 @@ describe('Change 3: skills from MCP servers carry their server', () => {
     assert.equal(serverPrefix('ünï'), '_n_', 'non-ASCII letters become _')
   })
 
-  test('an MCP skill has connector after inTty; every other command has no connector key', LIMIT, async () => {
+  test('an MCP skill has connector after inTty (and no connectorPrompt); every other non-prompt command has no connector key', LIMIT, async () => {
     const { list } = withServers(
       [{ name: 'notebook', status: 'connected', serverInfo: {}, config: {}, transport: 'stdio', scope: 'user', source: 'user', tools: [] }],
       [
@@ -662,7 +663,12 @@ describe('Change 3: skills from MCP servers carry their server', () => {
       inTty: false,
       connector: 'notebook',
     })
-    for (const command of result.filter((c) => c !== skill)) {
+    // Change 4: the server's prompt carries its server and its own name.
+    const prompt = byHandle(result, 'notebook:outline (MCP)')
+    assert.deepEqual(Object.keys(prompt), [...KEYS, 'connector', 'connectorPrompt'])
+    assert.equal(prompt.connector, 'notebook')
+    assert.equal(prompt.connectorPrompt, 'outline')
+    for (const command of result.filter((c) => c !== skill && c !== prompt)) {
       assert.deepEqual(Object.keys(command), KEYS, command.handle)
       assert.equal('connector' in command, false, command.handle)
     }
@@ -683,7 +689,7 @@ describe('Change 3: skills from MCP servers carry their server', () => {
     )
   })
 
-  test('a prompt (MCP), a built-in with the prefix and a plugin skill of no listed server have none', LIMIT, async () => {
+  test('a built-in with the prefix and a plugin skill of no listed server have none; a prompt (MCP) is no skill', LIMIT, async () => {
     const { list } = withServers(
       [connected('tracker')],
       [
@@ -697,13 +703,16 @@ describe('Change 3: skills from MCP servers carry their server', () => {
     )
     const result = await list.refreshCommands(FOLDER)
     const withConnector = Object.fromEntries(result.map((c) => [c.handle, 'connector' in c ? c.connector : null]))
+    // Change 4: the prompt now names its server too, as a prompt (with connectorPrompt), not as a skill.
+    assert.equal(byHandle(result, 'tracker:summary (MCP)').connectorPrompt, 'summary')
+    assert.equal('connectorPrompt' in byHandle(result, 'tracker:summary(MCP)'), false)
     assert.deepEqual(withConnector, {
       'tracker:status': null,
       'otherplugin:triage': null,
       'tracker:open': 'tracker',
       'Tracker:open': null,
       'trackerx:open': null,
-      'tracker:summary (MCP)': null,
+      'tracker:summary (MCP)': 'tracker',
       'tracker:summary(MCP)': 'tracker',
     })
   })
@@ -802,5 +811,254 @@ describe('Change 3: skills from MCP servers carry their server', () => {
     const again = await list.listCommands(FOLDER)
     assert.equal(fake.started.length, 1)
     assert.equal(again[0]!.connector, 'tracker')
+  })
+})
+
+describe('Change 4: an MCP server’s prompts carry their server too', () => {
+  const KEYS = ['handle', 'about', 'argHint', 'otherNames', 'stock', 'inTty']
+
+  function withServers(servers: unknown | (() => Promise<unknown>), first: SlashCommand[], later: SlashCommand[] = []) {
+    return fakeHost({
+      serversSettled:
+        typeof servers === 'function'
+          ? (servers as () => Promise<unknown[]>)
+          : async () => servers as unknown[],
+      script: { init: emptyInit(first), supportedCommands: async () => later },
+    })
+  }
+
+  const connected = (name: string) => ({ name, status: 'connected' })
+  /** What a command says of its server: [connector, connectorPrompt], null for an absent key. */
+  const origin = (c: Command): [string | null, string | null] => [
+    'connector' in c ? c.connector! : null,
+    'connectorPrompt' in c ? c.connectorPrompt! : null,
+  ]
+
+  const EXAMPLES: Array<{ servers: unknown[]; name: string; connector: string | null; prompt: string | null }> = [
+    { servers: [connected('notebook')], name: 'notebook:outline (MCP)', connector: 'notebook', prompt: 'outline' },
+    { servers: [connected('team notes')], name: 'team notes:outline (MCP)', connector: 'team notes', prompt: 'outline' },
+    { servers: [connected('team notes')], name: 'mcp__team_notes__outline', connector: 'team notes', prompt: 'outline' },
+    { servers: [connected('team notes')], name: 'mcp__team_notes__weekly outline', connector: 'team notes', prompt: 'weekly outline' },
+    { servers: [connected('claude.ai Shared Folder')], name: 'mcp__claude_ai_Shared_Folder__find', connector: 'claude.ai Shared Folder', prompt: 'find' },
+    { servers: [connected('x__y')], name: 'mcp__x__y__go', connector: 'x__y', prompt: 'go' },
+    { servers: [connected('x'), connected('x__y')], name: 'mcp__x__y__go', connector: null, prompt: null },
+    { servers: [connected('team notes'), connected('team.notes')], name: 'mcp__team_notes__outline', connector: null, prompt: null },
+    { servers: [connected('ns'), connected('ns:x')], name: 'ns:x:go (MCP)', connector: null, prompt: null },
+    { servers: [connected('notebook')], name: 'Notebook:outline (MCP)', connector: null, prompt: null },
+    { servers: [connected('notebook')], name: 'notebook: (MCP)', connector: null, prompt: null },
+    { servers: [connected('notebook')], name: 'mcp__notebook__', connector: null, prompt: null },
+    { servers: [{ name: 'notebook', status: 'failed' }], name: 'mcp__notebook__outline', connector: null, prompt: null },
+    { servers: [connected('notebook')], name: 'notebook:tidy-cells', connector: 'notebook', prompt: null },
+  ]
+
+  for (const example of EXAMPLES) {
+    const servers = example.servers.map((s) => (s as { name: string }).name).join(', ')
+    test(`example: [${servers}] ${example.name} → ${example.connector ?? 'none'} / ${example.prompt ?? 'none'}`, LIMIT, async () => {
+      const { list } = withServers(example.servers, [cmd(example.name)])
+      const [only] = await list.refreshCommands(FOLDER)
+      assert.ok(only)
+      assert.deepEqual(origin(only), [example.connector, example.prompt])
+      const keys = [...KEYS]
+      if (example.connector !== null) keys.push('connector')
+      if (example.prompt !== null) keys.push('connectorPrompt')
+      assert.deepEqual(Object.keys(only), keys)
+    })
+  }
+
+  test('a server name listed twice is one server', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('team notes'), connected('team notes'), { name: 'team.notes', status: 'pending' }],
+      [cmd('mcp__team_notes__outline'), cmd('team notes:outline (MCP)')],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map(origin), [
+      ['team notes', 'outline'],
+      ['team notes', 'outline'],
+    ])
+  })
+
+  test('the fields’ places: connector after inTty, connectorPrompt after connector; absent as keys elsewhere, a skill included', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('notebook'), connected('team notes')],
+      [
+        { name: 'mcp', description: 'Manage MCP servers', argumentHint: '', builtin: true },
+        cmd('review', { aliases: ['rv'] }),
+        cmd('someplugin:lint'),
+        cmd('notebook:tidy-cells'),
+      ],
+      [cmd('mcp__team_notes__outline', { argumentHint: ' <week> ' }), cmd('notebook:outline (MCP)')],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result, [
+      { handle: 'mcp', about: 'Manage MCP servers', argHint: '', otherNames: [], stock: true, inTty: true },
+      { handle: 'review', about: 'What review does', argHint: '', otherNames: ['rv'], stock: false, inTty: false },
+      { handle: 'someplugin:lint', about: 'What someplugin:lint does', argHint: '', otherNames: [], stock: false, inTty: false },
+      { handle: 'notebook:tidy-cells', about: 'What notebook:tidy-cells does', argHint: '', otherNames: [], stock: false, inTty: false, connector: 'notebook' },
+      { handle: 'mcp__team_notes__outline', about: 'What mcp__team_notes__outline does', argHint: '<week>', otherNames: [], stock: false, inTty: false, connector: 'team notes', connectorPrompt: 'outline' },
+      { handle: 'notebook:outline (MCP)', about: 'What notebook:outline (MCP) does', argHint: '', otherNames: [], stock: false, inTty: false, connector: 'notebook', connectorPrompt: 'outline' },
+    ])
+    const keys = result.map((c) => Object.keys(c))
+    assert.deepEqual(keys, [
+      KEYS,
+      KEYS,
+      KEYS,
+      [...KEYS, 'connector'],
+      [...KEYS, 'connector', 'connectorPrompt'],
+      [...KEYS, 'connector', 'connectorPrompt'],
+    ])
+  })
+
+  const SERVERS = [
+    { name: 'team notes', status: 'connected', serverInfo: {}, config: {}, transport: 'stdio', scope: 'user', source: 'user', tools: [] },
+    { name: 'notebook', status: 'connected', serverInfo: {}, config: {}, transport: 'stdio', scope: 'user', source: 'user', tools: [] },
+    { name: 'x__y', status: 'connected', serverInfo: {}, config: {}, transport: 'stdio', scope: 'user', source: 'user', tools: [] },
+  ]
+  const RECORDED: Record<string, SlashCommand[]> = {
+    '2.1.333': [
+      { name: 'team notes:outline (MCP)', description: 'Outlines the notes', argumentHint: '' },
+      { name: 'notebook:outline (MCP)', description: 'Outlines the notes', argumentHint: '' },
+      { name: 'x__y:outline (MCP)', description: 'Outlines the notes', argumentHint: '' },
+    ],
+    '2.1.334': [
+      { name: 'mcp__team_notes__outline', description: 'Outlines the notes', argumentHint: '' },
+      { name: 'notebook:outline (MCP)', description: 'Outlines the notes', argumentHint: '' },
+      { name: 'x__y:outline (MCP)', description: 'Outlines the notes', argumentHint: '' },
+    ],
+  }
+  for (const [version, prompts] of Object.entries(RECORDED)) {
+    test(`the recorded ${version} list: all three prompts get their server and prompt name`, LIMIT, async () => {
+      const { list } = withServers(SERVERS, [cmd('review')], prompts)
+      const result = await list.refreshCommands(FOLDER)
+      assert.deepEqual(names(result), ['review', ...prompts.map((p) => p.name)])
+      assert.deepEqual(result.map(origin), [
+        [null, null],
+        ['team notes', 'outline'],
+        ['notebook', 'outline'],
+        ['x__y', 'outline'],
+      ])
+      // Order is not something to rely on: reversed, each keeps its own server.
+      const reversed = withServers(SERVERS, [], [...prompts].reverse())
+      const back = await reversed.list.refreshCommands(FOLDER)
+      assert.deepEqual(back.map(origin), [
+        ['x__y', 'outline'],
+        ['notebook', 'outline'],
+        ['team notes', 'outline'],
+      ])
+    })
+  }
+
+  test('a built-in command with either form of name gets neither field', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('notebook')],
+      [cmd('notebook:outline (MCP)', { builtin: true }), cmd('mcp__notebook__outline', { builtin: true })],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    for (const command of result) {
+      assert.deepEqual(Object.keys(command), KEYS, command.handle)
+      assert.equal(command.stock, true)
+    }
+  })
+
+  test('an mcp__ name that matches no server falls to the skill rule', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('mcp__notes'), connected('notebook')],
+      [cmd('mcp__notes:tidy'), cmd('mcp__other__outline'), cmd('mcp__notebook_outline')],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map(origin), [
+      ['mcp__notes', null],
+      [null, null],
+      [null, null],
+    ])
+    assert.deepEqual(Object.keys(result[0]!), [...KEYS, 'connector'])
+  })
+
+  test('an mcp__ name that matches a server is only a prompt, even if a skill prefix also matches', LIMIT, async () => {
+    // `mcp__a__b:c` starts with server a's mcp__ form, and the part before ':' is server `mcp__a__b`'s prefix.
+    const { list } = withServers([connected('mcp__a__b'), connected('a')], [cmd('mcp__a__b:c')])
+    const [only] = await list.refreshCommands(FOLDER)
+    assert.deepEqual(origin(only!), ['a', 'b:c'])
+    // Two prompt matches: neither field, and no fall-back to the skill rule.
+    // `mcp__a__b__c:d` matches servers a and a__b as a prompt, and `mcp__a__b__c` as a skill prefix.
+    const two = withServers(
+      [connected('mcp__a__b__c'), connected('a'), connected('a__b')],
+      [cmd('mcp__a__b__c:d')],
+    )
+    const result = await two.list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map(origin), [[null, null]])
+    // `mcp__a___x` matches a (prompt `_x`) and a. (prefix `a_`, prompt `x`): neither.
+    const dotted = withServers([connected('a'), connected('a.')], [cmd('mcp__a___x')])
+    assert.deepEqual((await dotted.list.refreshCommands(FOLDER)).map(origin), [[null, null]])
+    // With only a. connected, the longer lead-in is the one server.
+    const one = withServers([connected('a.')], [cmd('mcp__a___x')])
+    assert.deepEqual((await one.list.refreshCommands(FOLDER)).map(origin), [['a.', 'x']])
+  })
+
+  test('an (MCP) name that finds no single server is never a skill', LIMIT, async () => {
+    const { list } = withServers([connected('notebook')], [cmd('notebook:outline:x (MCP)'), cmd('notebook (MCP)'), cmd('other:notebook:x (MCP)')])
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map(origin), [
+      ['notebook', 'outline:x'],
+      [null, null],
+      [null, null],
+    ])
+  })
+
+  test('server names with ":" and spaces, prompt names with spaces and "__"', LIMIT, async () => {
+    const { list } = withServers(
+      [connected('a:b c')],
+      [cmd('a:b c:say hi__there (MCP)'), cmd('mcp__a_b_c__say hi__there')],
+    )
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(result.map(origin), [
+      ['a:b c', 'say hi__there'],
+      ['a:b c', 'say hi__there'],
+    ])
+  })
+
+  test('serversSettled rejecting, answering a non-list, or no connected server: neither field, the list as before', LIMIT, async () => {
+    const first = [cmd('notebook:outline (MCP)'), cmd('mcp__notebook__outline'), cmd('review')]
+    const plain = (name: string) => ({ handle: name, about: `What ${name} does`, argHint: '', otherNames: [], stock: false, inTty: false })
+    const expected = first.map((c) => plain(c.name))
+    const answers: Array<unknown | (() => Promise<unknown>)> = [
+      () => Promise.reject(new Error('servers broke')),
+      () => Promise.resolve({ 0: connected('notebook'), length: 1 }),
+      () => Promise.resolve(null),
+      [],
+      [{ name: 'notebook', status: 'pending' }, 'notebook', { name: 'notebook' }],
+    ]
+    for (const answer of answers) {
+      const { list, record } = withServers(answer, first, [cmd('mcp__notebook__late')])
+      const result = await list.refreshCommands(FOLDER)
+      const appended = Array.isArray(answer) && answer.length > 0
+      assert.deepEqual(result, appended ? [...expected, plain('mcp__notebook__late')] : expected)
+      for (const command of result) assert.deepEqual(Object.keys(command), KEYS)
+      assert.deepEqual(record.log, [])
+    }
+  })
+
+  test('a prompt in the first list gets its fields, as does one appended later, and the cache keeps them', LIMIT, async () => {
+    const { list, fake } = withServers(
+      [connected('team notes')],
+      [cmd('mcp__team_notes__early')],
+      [cmd('team notes:late (MCP)')],
+    )
+    const first = await list.listCommands(FOLDER)
+    assert.deepEqual(first.map(origin), [
+      ['team notes', 'early'],
+      ['team notes', 'late'],
+    ])
+    const again = await list.listCommands(FOLDER)
+    assert.equal(fake.started.length, 1)
+    assert.deepEqual(again.map(origin), [
+      ['team notes', 'early'],
+      ['team notes', 'late'],
+    ])
+  })
+
+  test('a name starting with "__" is still left out; mcp__ is not', LIMIT, async () => {
+    const { list } = withServers([connected('notebook')], [cmd('__notebook__outline'), cmd('mcp__notebook__outline')])
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(names(result), ['mcp__notebook__outline'])
   })
 })

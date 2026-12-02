@@ -703,9 +703,11 @@ class ContractTest {
                     Shortcut("review", "Review a pull request", "[pr-number]", emptyList(), false, false),
                     Shortcut("compact", "Clear the conversation history but keep a summary in context", "<optional custom summarization instructions>", emptyList(), true, false),
                     Shortcut("config", "Open the config panel", "", listOf("settings"), true, true),
-                    // A skill from an MCP server names its server; the server's prompt doesn't.
+                    // A skill from an MCP server names its server; so does a server's prompt, in either of Claude
+                    // Code's forms, with the prompt's own name.
                     Shortcut("issue_tracker:triage", "Sorts the open issues by how urgent they are", "", emptyList(), false, false, connector = "issue tracker"),
-                    Shortcut("issue tracker:digest (MCP)", "A summary of this week’s issues", "", emptyList(), false, false),
+                    Shortcut("mcp__issue_tracker__digest", "A summary of this week’s issues", "", emptyList(), false, false, connector = "issue tracker", connectorPrompt = "digest"),
+                    Shortcut("notebook:outline (MCP)", "Outlines the open notebook", "", emptyList(), false, false, connector = "notebook", connectorPrompt = "outline"),
                 ),
                 Decode.shortcuts(o),
             )

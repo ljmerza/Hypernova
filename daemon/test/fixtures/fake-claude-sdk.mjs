@@ -20,15 +20,20 @@ const models = [
   { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-5' },
   { value: 'sonnet[1m]', displayName: 'Sonnet (1M context)', resolvedModel: 'claude-sonnet-5-5[1m]' },
 ]
-// While `$FAKE_AGENTS_DIR/mcp-skills` exists: one connected MCP server, "issue tracker", whose skill and prompt
-// come as Claude Code 2.1.332 lists them once the server is up (a commands_changed message after the start).
-// Its prompt is "<server name>:<prompt> (MCP)", the name as written; its skill is "<prefix>:<skill>", the prefix
-// the name with a space made "_", with no marker of its server.
+// While `$FAKE_AGENTS_DIR/mcp-skills` exists: two connected MCP servers, "issue tracker" and "notebook", whose
+// skill and prompts come as Claude Code 2.1.334 lists them once the servers are up (a commands_changed message after
+// the start). A skill is "<prefix>:<skill>", the prefix the name with a space made "_", with no marker of its server.
+// A prompt is "<server name>:<prompt> (MCP)", the name as written, unless that name has a space: then it is
+// "mcp__<prefix>__<prompt>" (up to 2.1.333 it was always the first form).
 const withMcp = !!process.env.FAKE_AGENTS_DIR && existsSync(join(process.env.FAKE_AGENTS_DIR, 'mcp-skills'))
-const mcpServers = [{ name: 'issue tracker', status: 'connected', scope: 'user', source: 'user', tools: [] }]
+const mcpServers = [
+  { name: 'issue tracker', status: 'connected', scope: 'user', source: 'user', tools: [] },
+  { name: 'notebook', status: 'connected', scope: 'user', source: 'user', tools: [] },
+]
 const mcpCommands = [
   { name: 'issue_tracker:triage', description: 'Sorts the open issues by how urgent they are', argumentHint: '' },
-  { name: 'issue tracker:digest (MCP)', description: 'A summary of this week’s issues', argumentHint: '' },
+  { name: 'mcp__issue_tracker__digest', description: 'A summary of this week’s issues', argumentHint: '' },
+  { name: 'notebook:outline (MCP)', description: 'Outlines the open notebook', argumentHint: '' },
 ]
 // Whatever the SDK does with its end of the pipe once it has its answer, this ends: nothing waits on it.
 setTimeout(() => process.exit(0), 10_000)

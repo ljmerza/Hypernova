@@ -36,12 +36,24 @@
       "connector": "issue tracker"
     },
     {
-      "handle": "issue tracker:digest (MCP)",
+      "handle": "mcp__issue_tracker__digest",
       "about": "A summary of this week’s issues",
       "argHint": "",
       "otherNames": [],
       "stock": false,
-      "inTty": false
+      "inTty": false,
+      "connector": "issue tracker",
+      "connectorPrompt": "digest"
+    },
+    {
+      "handle": "notebook:outline (MCP)",
+      "about": "Outlines the open notebook",
+      "argHint": "",
+      "otherNames": [],
+      "stock": false,
+      "inTty": false,
+      "connector": "notebook",
+      "connectorPrompt": "outline"
     }
   ]
 }

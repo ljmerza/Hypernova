@@ -139,11 +139,15 @@ private val byPartThenName: Comparator<Shortcut> = compareBy<Shortcut> { partOf(
     .thenBy { if (partOf(it) == PART_CONNECTOR) it.connector else null }
     .thenBy { it.name }
 
-/** How well [c] matches [q] (0 best), or null when it doesn't. */
+/**
+ * How well [c] matches [q] (0 best), or null when it doesn't. An MCP server's prompt found by its own name
+ * ([Shortcut.connectorPrompt]) ranks as found by a part.
+ */
 private fun rankOf(c: Shortcut, q: String): Int? = when {
     c.name.startsWith(q, ignoreCase = true) -> 0
     c.otherNames.any { it.startsWith(q, ignoreCase = true) } ||
-        c.name.split(':', '-').any { it.startsWith(q, ignoreCase = true) } -> 1
+        c.name.split(':', '-').any { it.startsWith(q, ignoreCase = true) } ||
+        c.connectorPrompt?.startsWith(q, ignoreCase = true) == true -> 1
     c.name.contains(q, ignoreCase = true) -> 2
     q.length > 2 && c.about.contains(q, ignoreCase = true) -> 3
     else -> null
@@ -227,7 +231,7 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
                 is SuggestionLine.Command -> {
                     val c = line.command
                     ListRow(
-                        title = "/" + c.name,
+                        title = rowTitle(c),
                         detail = c.about.takeIf { it.isNotBlank() },
                         value = c.argsHint.takeIf { it.isNotBlank() },
                         chevron = false,
@@ -238,6 +242,9 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
         }
     }
 }
+
+/** A row's title: an MCP server's prompt by its own name (it can't be typed, so no "/"), any other "/" and its name. */
+private fun rowTitle(c: Shortcut): String = c.connectorPrompt ?: ("/" + c.name)
 
 @Composable
 private fun QuietWords(words: String) {
