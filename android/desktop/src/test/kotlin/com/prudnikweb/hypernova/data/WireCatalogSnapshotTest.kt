@@ -112,6 +112,44 @@ class WireCatalogSnapshotTest {
         }
     }
 
+    @Test fun commandsConnectorPrompt() {
+        val prompt = """"handle":"mcp__team_notes__outline","about":"Outline","argHint":"[topic]","otherNames":["o"],"stock":false,"inTty":true,"connector":"team notes""""
+        val others = """{"handle":"review","about":"Review"},{"handle":"config","stock":true},{"handle":"issue_tracker:triage","connector":"issue tracker"}"""
+        val restOfList = listOf(
+            Shortcut("review", "Review", "", emptyList(), false, false),
+            Shortcut("config", "", "", emptyList(), true, false),
+            Shortcut("issue_tracker:triage", "", "", emptyList(), false, false, "issue tracker"),
+        )
+        fun expected(connectorPrompt: String?) =
+            Shortcut("mcp__team_notes__outline", "Outline", "[topic]", listOf("o"), false, true, "team notes", connectorPrompt)
+
+        val full = Decode.shortcuts(j("""{"shortcuts":[{$prompt,"connectorPrompt":"outline"},$others]}"""))
+        assertEquals(listOf(expected("outline")) + restOfList, full)
+        assertEquals(listOf("outline", null, null, null), full.map { it.connectorPrompt })
+        assertEquals(listOf("team notes", null, null, "issue tracker"), full.map { it.connector })
+
+        for (variant in listOf(
+            "",
+            ",\"connectorPrompt\":null",
+            ",\"connectorPrompt\":\"\"",
+            ",\"connectorPrompt\":\"   \"",
+            ",\"connectorPrompt\":42",
+            ",\"connectorPrompt\":{\"name\":\"outline\"}",
+        )) {
+            assertEquals(
+                listOf(expected(null)) + restOfList,
+                Decode.shortcuts(j("""{"shortcuts":[{$prompt$variant},$others]}""")),
+                "variant: $variant",
+            )
+        }
+
+        // Read on its own: a connectorPrompt without a connector is still kept.
+        assertEquals(
+            listOf(Shortcut("mcp__team_notes__outline", "", "", emptyList(), false, false, null, "outline")),
+            Decode.shortcuts(j("""{"shortcuts":[{"handle":"mcp__team_notes__outline","connectorPrompt":"outline"}]}""")),
+        )
+    }
+
     // ── enclosure ──
 
     @Test fun attachment() {

@@ -11,10 +11,14 @@ import androidx.compose.runtime.mutableStateMapOf
 
 /**
  * One entry of the list of commands the agent offers in a project. [name] and [otherNames] have no slash.
- * [connector] is the name of the MCP server the command is a skill of, as the person named the server
- * (for example `issue tracker`, with [name] then starting with a form of it such as `issue_tracker:`),
- * or null for every other command. It changes no behaviour: such a command is found, compared, refined
- * and stored like any other.
+ * [connector] is the name of the MCP server the command is a skill or a prompt of, as the person named
+ * the server (for example `issue tracker`, with [name] then starting with a form of it such as
+ * `issue_tracker:`, or `team notes` for a prompt named `mcp__team_notes__outline`), or null for every
+ * other command.
+ * [connectorPrompt] is, for a command that is an MCP server's prompt and has a [connector], the prompt's
+ * own name (`outline`), or null for every other command, skills included. [name] stays the full name that
+ * is sent (`mcp__team_notes__outline`); the command is never found by its [connectorPrompt].
+ * Neither changes any behaviour: such a command is found, compared, checked and stored like any other.
  */
 @Immutable
 data class Shortcut(
@@ -25,6 +29,7 @@ data class Shortcut(
     val stock: Boolean,
     val terminal: Boolean = false,
     val connector: String? = null,
+    val connectorPrompt: String? = null,
 )
 
 /**

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -167,6 +168,7 @@ class ChatBoxExtrasTest {
                     .put(JSONObject().put("handle", "compact").put("about", "Compact the conversation").put("stock", true).put("argHint", "[instructions]"))
                     .put(JSONObject().put("handle", "release-notes").put("about", "Write the notes").put("stock", false))
                     .put(JSONObject().put("handle", "issue_tracker:triage").put("about", "Sorts the open issues by how urgent they are").put("stock", false).put("connector", "issue tracker"))
+                    .put(JSONObject().put("handle", "mcp__issue_tracker__digest").put("about", "A summary of this week's issues").put("stock", false).put("connector", "issue tracker").put("connectorPrompt", "digest"))
                     .put(JSONObject().put("handle", "docs_v2:search").put("about", "Searches the team's design documents").put("argHint", "<words>").put("stock", false).put("connector", "docs.v2")),
             ),
         )
@@ -184,7 +186,8 @@ class ChatBoxExtrasTest {
         until("the list") { runCatching { inPane("/issue_tracker:triage").assertIsDisplayed() }.isSuccess }
         val issues = DesktopStrings.getString(Str.commands_connector, "issue tracker")
         val docs = DesktopStrings.getString(Str.commands_connector, "docs.v2")
-        val order = listOf(word(Str.commands_yours), "/release-notes", docs, "/docs_v2:search", issues, "/issue_tracker:triage")
+        // A server's prompt is in its group, after its skill by full name, and reads as its own name.
+        val order = listOf(word(Str.commands_yours), "/release-notes", docs, "/docs_v2:search", issues, "/issue_tracker:triage", "digest")
         val tops = order.map { inPane(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         val dir = File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }
@@ -192,6 +195,13 @@ class ChatBoxExtrasTest {
         inPane("/issue_tracker:triage").performClick()
         waitForIdle()
         assertEquals("/issue_tracker:triage ", ChatDrafts.of("s1"))
+        // Picking the prompt puts its full name in, which is what Claude Code runs.
+        box().performTextClearance()
+        box().performTextInput("/dig")
+        until("the prompt") { runCatching { inPane("digest").assertIsDisplayed() }.isSuccess }
+        inPane("digest").performClick()
+        waitForIdle()
+        assertEquals("/mcp__issue_tracker__digest ", ChatDrafts.of("s1"))
     }
 
     @Test fun aCodexSessionHasNoList() = runDesktopComposeUiTest(1400, 1000) {
