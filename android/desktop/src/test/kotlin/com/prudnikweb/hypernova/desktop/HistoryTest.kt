@@ -1,7 +1,11 @@
 package com.prudnikweb.hypernova.desktop
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -42,6 +46,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.math.abs
 
 /** History in the desktop's two panes, through the real screen and hub, over real mutual TLS on loopback. */
 @OptIn(ExperimentalTestApi::class)
@@ -132,6 +137,22 @@ class HistoryTest {
         assertEquals(0, d.count("POST", "/api/chats/e1/pick-up"))
         until("it reads its chat") { d.count("GET", "/api/chats/e1/posts") >= 1 }
         assertEquals(0, d.count("POST", "/api/chats/e1/say"))
+    }
+
+    @Test fun theChosenRowsOutlineIsSquareLikeTheRow() = runDesktopComposeUiTest(1200, 800) {
+        up()
+        toHistory()
+        choose(fixed)
+        val card = onNode(isSelected() and hasText(fixed) and hasAnyAncestor(hasTestTag(LIST_TAG))).captureToImage().toPixelMap()
+        val w = card.width
+        val h = card.height
+        val near = { a: Color, b: Color -> abs(a.red - b.red) < 0.06f && abs(a.green - b.green) < 0.06f && abs(a.blue - b.blue) < 0.06f }
+        val edge = card[w / 2, 0]
+        assertTrue("the outline is drawn at all", !near(edge, card[w / 2, h / 2]))
+        assertTrue("its side is the same outline", near(edge, card[0, h / 2]))
+        listOf(0 to 0, w - 1 to 0, 0 to h - 1, w - 1 to h - 1).forEach { (x, y) ->
+            assertTrue("the corner at $x,$y is the outline's, not cut round: ${card[x, y]} vs $edge", near(card[x, y], edge))
+        }
     }
 
     @Test fun nothingEndedSaysSo() = runDesktopComposeUiTest(1200, 800) {
