@@ -1799,8 +1799,8 @@ test('POST …/auto-continue and …/provider on a session another provider’s 
 })
 
 test('GET /v1/commands: Claude Code’s commands and skills in a project', async () => {
-  // With one MCP server up (fixtures/fake-claude-sdk.mjs): its skill carries the server's name as connector;
-  // its prompt, " (MCP)", carries none.
+  // With two MCP servers up (fixtures/fake-claude-sdk.mjs): a skill carries its server's name as connector; a
+  // prompt, in either of Claude Code's forms, carries it too, with the prompt's own name as connectorPrompt.
   const marker = join(process.env.FAKE_AGENTS_DIR!, 'mcp-skills')
   writeFileSync(marker, '')
   try {

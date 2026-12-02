@@ -2272,7 +2272,7 @@ daemon doesn't know.
   folder, as does none.
 - **Body:** none
 - **Answer:**
-  `200 {shortcuts: [{handle, about, argHint, otherNames: string[], stock, inTty, connector?}]}`
+  `200 {shortcuts: [{handle, about, argHint, otherNames: string[], stock, inTty, connector?, connectorPrompt?}]}`
 - **Refusals:** 409 `failure_inside` if Claude Code isn't installed, `agent_kit_absent` if its SDK
   is missing (see Claude Code's SDK); 502 `failure_inside` if Claude Code returned no list
 - **Rules:** for that folder, every slash command and skill that Claude Code makes available (its
@@ -2280,7 +2280,9 @@ daemon doesn't know.
   there with hooks off and no prompt, and are cached for 5 minutes per folder.
   **Asking starts no project server nobody approved**: only approved servers start, and for their
   prompts the reply waits up to 3 seconds for any that are still connecting
-  (`handle`: `server:prompt (MCP)`, Claude Code's own term). A folder's own `apiKeyHelper` isn't
+  (`handle`: `server:prompt (MCP)`, Claude Code's own term, with the server's name as written; from Claude
+  Code 2.1.334, a server whose name has a space gives `mcp__prefix__prompt` instead, the prefix made as for
+  skills below). A folder's own `apiKeyHelper` isn't
   run for this either; the user's is. If a `.mcp.json` has names that can't be read here (it is a
   link, larger than 256 KB, or unparsable), that process gets no MCP servers at all: see An
   agent's MCP servers, "Status and tools". Left out: commands tied to a terminal on the server
@@ -2291,9 +2293,14 @@ daemon doesn't know.
   picker like the one /model shows is not one of these: it is answered as `chat.dialog`.
   **Skills from MCP servers** (Claude Code 2.1.332 and newer, in beta there) come in with the prompts, named
   `prefix:skill`, the prefix being the server's name with every character other than a letter, a digit, `_` or
-  `-` made `_` (Claude Code's own rule). `connector`, only on such a skill, is the server's own name as its
-  status gives it (`issue tracker` for `issue_tracker:triage`), from the connected servers of that process; every
-  other entry has no `connector` key. A client sends the skill as `/` and its `handle`.
+  `-` made `_` (Claude Code's own rule). `connector`, on such a skill or on an MCP server's prompt, is the
+  server's own name as its status gives it (`issue tracker` for `issue_tracker:triage`,
+  `mcp__issue_tracker__digest` or `issue tracker:digest (MCP)`), from the connected servers of that process. A
+  prompt has it only when exactly one connected server fits its name. `connectorPrompt`, only on a prompt with a
+  `connector`, is the prompt's own name (`digest`), for showing; every other entry has neither key. A client sends
+  the skill or the prompt as `/` and its `handle`, never `connectorPrompt`. Claude Code 2.1.333 and older list a
+  spaced server's prompt as `issue tracker:digest (MCP)`, which they can't run when sent; `mcp__issue_tracker__digest`
+  runs there too, but the daemon passes the `handle` on as Claude Code gives it.
 
 #### POST /api/chats/{chat}/aside
 
