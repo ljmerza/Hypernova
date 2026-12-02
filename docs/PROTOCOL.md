@@ -135,7 +135,7 @@ server's own tools.
 is built from whichever base URL is in use.
 **Device token.** Each `/api` request carries `Authorization: Bearer <deviceToken>`, apart from
 `GET /api/health`, `POST /api/link-phone` and a terminal's WebSocket (which uses a ticket, see
-Shared terminals). A 401 means not paired: the Android app shows "Unpaired" and stops trying
+Shared terminals). A 401 means not paired: the Android app shows "Not paired" and stops trying
 again. Every request under `/api/` also carries a `Protocol: 2` header (see Versioning).
 **WebSocket auth.** A browser can't put headers on a WebSocket, so the upgrade request carries the
 same header or, in its place, `?secret=<deviceToken>`.
@@ -195,7 +195,7 @@ Claude Code read them as they did before.
   For `server_too_old`:
   "This app speaks a newer protocol than this server. Update the server to use it."
 - A client reads 426 `app_too_old` as "Update the app" and `server_too_old` as "Update this
-  server", never as "Unpaired", and it doesn't retry in a loop.
+  server", never as "Not paired", and it doesn't retry in a loop.
 - JSON is UTF-8 and camelCase. A client ignores fields it doesn't know, and shows enum values it
   doesn't know in a generic way. A live-feed message whose `topic` is unknown is ignored.
 - Within one protocol number, the daemon adds things without bumping it: an older daemon may lack
@@ -488,13 +488,13 @@ How a client picks between the two ways to reach a server. This is the shared da
   for every route. A Local that answers while the server refuses this phone's device certificate
   there is put after the other route for one minute. A 401 `certificate_needed` received after the
   certificate was requested on this connection is never read as an unpairing.
-- **What the user sees:** the Link chip says "Local" or "Remote", Settings draws the route as a
+- **What the user sees:** the Link chip says "LAN" or "Paired", Settings draws the route as a
   chip, `Computer.over` is `"local"` or `"remote"`, and everything built from the base URL follows the
   route through `OpenLanes`.
 - **The offline card**: when no route answered, the card says what the last round tried ("Your Mac
   doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), labels each
   route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/ConnLog.kt`;
-  Settings → Logs → Connection log). The log records the network seen in each round; each probe
+  Settings → Logs → Connection history). The log records the network seen in each round; each probe
   and its result (OK, refused, no answer, unreachable, no such name, another certificate…); the
   route chosen and why; the socket opening and closing (with its close code); and the waits.
   Memory holds the last 600 entries and disk the newest 250 (`files/connlog.jsonl`); debug builds
@@ -2605,7 +2605,7 @@ daemon doesn't know.
     evicted it), a malformed cursor, or more changes than `most` gives `whole: true`.
   - An agent the session has as running, started less than 2 minutes ago, whose file Claude Code
     hasn't written yet answers `{posts: [], pageMark: "", whole: true, launching: true}`. The Android
-    app shows "Starting…" and asks again every 1.5 s, keeping nothing of it.
+    app shows "Starting up…" and asks again every 1.5 s, keeping nothing of it.
   - The Android app sends its cursor while the agent is running, and fetches the whole transcript
     one last time when the agent finishes.
 
@@ -4353,14 +4353,14 @@ depends on who runs the session:
 - **A `claude agents` job** with no shared terminal on it, or one that drifted, gets `claude attach`
   at the first ask handed back (one holder for all of them), so its dialog comes as a card.
 - **Codex** has no dialog to fall back to: its ask is cancelled with a no (`autoDeny: true`), the
-  session gets `pausedAway: true` and an `owner_gone` blocked call, and a client shows **Continue**
+  session gets `pausedAway: true` and an `owner_gone` blocked call, and a client shows **Carry on**
   (`POST /api/chats/{chat}/proceed`). The notice reads "Paused: nobody answered for 10 minutes, so
   Hypernova said no and stopped Codex until you're back."
 - **A session the daemon runs through the SDK** (`runner.ts`) has no dialog either: the ask stays
   pending (`lapseTime: null`) and the session stays `your_turn`, with its card, for as long as it
   takes. There is no notice.
 
-A client counts down ("auto-deny in 9m") only where `autoDeny` is true.
+A client counts down ("9m until auto-deny") only where `autoDeny` is true.
 
 #### In the terminal
 
@@ -5106,7 +5106,7 @@ nothing until the next message (`daemon/src/codex/switchover.ts`, wired up in
   SDK's appended system prompt), and passed again at every resume.
 - **The two are linked:** the old session gets `movedTo` and the new one `movedFrom`.
   Prompts sent to the old one get 409 `moved_on` with `nowIn`. The Android app puts the new one on
-  Home, with the earlier one beneath it under "Continued from", and keeps the old one off Home.
+  Home, with the earlier one beneath it under "Carried on from", and keeps the old one off Home.
 - **A terminal follows:** if the old session's shared terminal is open on the server or a phone, the
   new session gets a terminal too, and the old holder sends `{topic:"tty.relocated", to}` to its
   windows and phones (see Shared terminals). If nobody is watching, it simply ends. A Codex source
@@ -5558,7 +5558,7 @@ no prompts. `authStatus` is passed on as Codex says it.
 
 #### The Android app
 
-`ui/settings/McpScreens.kt`, `Screen.McpServers`: Agents & providers › an agent's Settings › MCP servers, then a server's
+`ui/settings/McpScreens.kt`, `Screen.McpServers`: Providers and agents › an agent's Settings › MCP servers, then a server's
 page, then the form. A 404 `nothing_there` is an older server, which it says needs updating; any other 404 is about the thing
 asked for. Calls go through `Station.agentExt`, so a refusal's words are the server's.
 
@@ -5609,7 +5609,7 @@ marketplace isn't listed.
 
 #### The Android app
 
-`ui/settings/PluginScreens.kt`, `Screen.Plugins`: Agents & providers › an agent's Settings › Plugins.
+`ui/settings/PluginScreens.kt`, `Screen.Plugins`: Providers and agents › an agent's Settings › Plugins.
 
 ### An agent's skills
 
@@ -5625,7 +5625,7 @@ change it; a state it doesn't name reads `enabled`). A change goes through `clau
 
 A skill's own file isn't shown or changed here.
 
-The Android app: `ui/settings/SkillScreens.kt`, `Screen.Skills`: Agents & providers › an agent's Settings › Skills.
+The Android app: `ui/settings/SkillScreens.kt`, `Screen.Skills`: Providers and agents › an agent's Settings › Skills.
 
 ### An agent's environment variables
 
@@ -5643,7 +5643,7 @@ The Android app: `ui/settings/SkillScreens.kt`, `Screen.Skills`: Agents & provid
 
 **Guarded names** (`guardOf`): setting or removing one needs `confirmRun`, else 403 `confirm_run`, whose message is the exact change (`PATH: /a → /b`) with secrets masked. **Refused names** can't be set at all, 403 `env_refused`, confirmed or not; they can be removed, and Undo won't put one back. The lists: docs/SECURITY-MODEL.md, 20.
 
-The Android app: `ui/settings/EnvScreens.kt`, `Screen.AgentEnv`: Agents & providers › an agent's Settings › Environment variables.
+The Android app: `ui/settings/EnvScreens.kt`, `Screen.AgentEnv`: Providers and agents › an agent's Settings › Environment variables.
 
 ### JSON mode
 
@@ -5754,7 +5754,7 @@ Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsF
 
 ### Updating an agent
 
-Agents & providers › an agent's Settings › Version, one server at a time. The code: `daemon/src/agent-update.ts`.
+Providers and agents › an agent's Settings › Version, one server at a time. The code: `daemon/src/agent-update.ts`.
 
 **Looking** runs the program's `--version`. **Checking** is on a tap, kept 5 minutes, and once a day by itself (below). It never installs anything. It asks the program how it was installed, keeping only named fields, and what's newest:
 
@@ -5773,7 +5773,7 @@ Agents & providers › an agent's Settings › Version, one server at a time. Th
 
 **The notice.** `Snapshot.claude.upgrade` and `Snapshot.codex.upgrade` (AgentUpdateNotice) say what the last check found when it's newer than what's installed now: Claude Code's installed version follows its own updates (`installedClaudeVersion`), Codex's is the snapshot's `codex.release`. A check from a tap, the daily look, and an update starting or ending each send `{topic:"claude.changed"}` or `{topic:"codex.changed"}` when the notice changed, and each 30-minute tick sends one when an agent updated itself since. There's no new message and nothing to poll. An older server sends no `upgrade`, and an older app ignores it.
 
-**What the app shows.** Agents & providers shows the notice in that agent's section: `Version 2.1.320 is available.`, then **Update to 2.1.320** where it can update from here, `Updating to 2.1.320…` while it runs, or the command to copy. Update reads `GET /api/engines/release` first (only `--version` runs), then opens the same confirm as the Version section and sends the same `POST /api/engines/release/upgrade {confirmRun: true}`. If that fresh read can't update from here, it opens the agent's Settings, whose Version section says why. The Settings tab has a small dot in the accent while any server's agent has a notice; Settings shows every paired server, so the dot does too.
+**What the app shows.** Providers and agents shows the notice in that agent's section: `Version 2.1.320 is available.`, then **Update to 2.1.320** where it can update from here, `Updating to 2.1.320…` while it runs, or the command to copy. Update reads `GET /api/engines/release` first (only `--version` runs), then opens the same confirm as the Version section and sends the same `POST /api/engines/release/upgrade {confirmRun: true}`. If that fresh read can't update from here, it opens the agent's Settings, whose Version section says why. The Settings tab has a small dot in the accent while any server's agent has a notice; Settings shows every paired server, so the dot does too.
 
 **What runs, by install.** Only ever `claude update` or `codex update`, with no argument, from the home folder, with the program's own bin folder first on `PATH`, so npm's update reaches the `npm` of the Node it's under. Never `sudo`.
 
@@ -5799,7 +5799,7 @@ It runs apart from any connection and from the daemon: its own process group, it
 
 Output goes through `scrubText` (`daemon/src/debug-scrub.ts`), as the debug log does: colours, keys, tokens, URLs past their host and paths go. So does the daemon's log line.
 
-**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Agents & providers; an older app ignores `upgrade`.
+**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Providers and agents; an older app ignores `upgrade`.
 
 ### Claude Code's status
 
@@ -5932,7 +5932,7 @@ when the file changes) and takes `failed` from either.
 - A failed job whose detail ends `; respawning` (Claude Code starts it again) is said only if it's
   still failed a minute later.
 - The Android app: a banner, or a notification in Session events (as a session stopping on an
-  error: "<name> stopped on an error", the reason under it, a tap opens it); the Completed card's
+  error: "<name> hit an error", the reason under it, a tap opens it); the Completed card's
   line `Stopped with an error` in red. Nothing in the chat.
 
 ### A session's model
@@ -6376,7 +6376,7 @@ Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). 
 - **Never by itself:** out of credit, a rejected key, and every other case apart from a sign-out
   (`pickUp: null`; sign-outs have rules of their own, see After signing in again). When no reset is
   given for a rate limit, or a provider is `unreachable_now`, the result is `inactive` with
-  `no_refill`; it can't be armed, and the card offers Try again. In an observed terminal (not
+  `no_refill`; it can't be armed, and the card offers Retry. In an observed terminal (not
   shared) the state is displayed, yet both switches are off.
 - **Firing.** It fires at `moment` if the session is idle with no approval, menu or dialog open, and
   otherwise 20 s later:
@@ -6461,7 +6461,7 @@ there's a `due` to show.
 
 ### Session usage, the to-do list and Rewind
 
-Three features of the chat: the usage strip, the checklist pinned at its top, and "Rewind to here"
+Three features of the chat: the usage strip, the checklist pinned at its top, and "Rewind the chat here"
 (`daemon/src/session-usage.ts`, `todos.ts`, `rewind.ts`). The server never pushes these. The Android
 app fetches usage on opening a session and again 1.5 s after the transcript goes quiet, and fetches
 the to-do list whenever a to-do tool starts or finishes. Types: `SessionUsage`, `Todo`.
@@ -6666,7 +6666,7 @@ paths it got back along with the prompt in `uploads`, 10 at most (more gives 400
   too long to read whole can't set off a loop.
 - **Reading a transcript,** the daemon separates these mentions from the prompt again: the `user`
   event gets just the text, plus `documents`.
-- **Files already on the server** (the phone's Attach, Files, On the server): no upload and no field
+- **Files already on the server** (the phone's Add files, Any file, On the server): no upload and no field
   of their own. The phone puts their mentions in `content` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
   or `@"<path>" ` with no words), each a path the files routes listed and with no `"`, line break or
   control character in it; uploads keep going in `uploads`, and their mentions land ahead of these.
@@ -6957,7 +6957,7 @@ running app's. "Get the update" happens inside the app (`data/AppUpdater.kt`, wi
 certificate; only the app pins it. The Android app shows it as a banner once per version, a
 notification when the app is closed, a card in Settings, and Settings → About's
 "Update available · 0.6.0" row with **Update**. Its steps are shown as: downloading (with a
-percent), checking, Allow, Install, Try again.
+percent), checking, Give permission, Install now, Retry.
 
 1. **Allowed to install, once.** If Hypernova lacks "Install unknown apps"
    (`canRequestPackageInstalls`; the app declares `REQUEST_INSTALL_PACKAGES`), the banner and the

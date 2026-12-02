@@ -14,14 +14,14 @@ several and all your agents show up in one list, with the ones that need you at 
     <td><img src="docs/images/shot-chat.jpg" width="150" alt="A session's chat: a denied push, Claude's report, and the workflow's status line with a divider for each step"></td>
     <td><img src="docs/images/shot-changes.jpg" width="150" alt="What changed: a file's diff under review, with its syntax coloured"></td>
     <td><img src="docs/images/shot-all-servers.jpg" width="150" alt="All servers: sessions from several machines in one list, each card naming its machine"></td>
-    <td><img src="docs/images/shot-statistics.jpg" width="150" alt="Statistics: hours, tokens and the last 30 days"></td>
+    <td><img src="docs/images/shot-statistics.jpg" width="150" alt="Usage over time: hours, tokens and the last 30 days"></td>
   </tr>
   <tr>
     <td>Home</td>
     <td>A session</td>
     <td>Code review</td>
     <td>All servers</td>
-    <td>Statistics</td>
+    <td>Usage over time</td>
   </tr>
 </table>
 
@@ -41,7 +41,7 @@ with diffs and settings on screens you tap and the live terminal there when you 
   includes the throwaway scripts and screenshots an agent keeps in its own temp folder, and you can
   browse your projects folder too. Files with keys, and the rest of the agent's config folder, stay
   on the server.
-- **Know your usage.** Every server gets a meter for each agent's limits, and Statistics adds up your
+- **Know your usage.** Every server gets a meter for each agent's limits, and Usage over time adds up your
   hours and tokens. A Claude Code session stopped by a limit can carry on by itself after the reset.
 - **No cloud in between.** Today's Android app talks straight to your server over your Wi-Fi or your
   own VPN, with mutual TLS. There's no Hypernova account or server and no push service in the way.

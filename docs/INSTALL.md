@@ -172,7 +172,7 @@ way, it must be signed with the same key. `"releaseCheck": false` in
 `~/.local/share/hypernova/settings.json` turns the app's part off; what GitHub sees is in
 [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
-**Claude Code and Codex** update themselves, or with `claude update` and `codex update`. The app can check and start that too: Agents & providers › an agent's Settings › Version. Hypernova
+**Claude Code and Codex** update themselves, or with `claude update` and `codex update`. The app can check and start that too: Providers and agents › an agent's Settings › Version. Hypernova
 needs Codex 0.163.0 or later.
 
 ## Uninstall
@@ -218,7 +218,7 @@ hypernova codex on
 - To sign in with an API key rather than ChatGPT:
   `printenv OPENAI_API_KEY | codex login --with-api-key`.
 - `hypernova codex` by itself reports what it found; `hypernova codex off` stops using Codex.
-- You can also turn it on from the phone, in **Agents & providers**, and a first Codex session from
+- You can also turn it on from the phone, in **Providers and agents**, and a first Codex session from
   the phone turns it on too.
 
 For Codex alone, install without Claude Code:
@@ -277,7 +277,7 @@ published, as these come after the rest:
 | Windows, x86_64 | `hypernova-client-<tag>-windows-x64.msi` |
 
 **Then pair it:** run `hypernova pair` on the server, copy the link it prints under the code, paste it into the app, and choose
-**Pair**. The computer has to be on the server's network or your VPN, as a phone does.
+**Pair this computer**. The computer has to be on the server's network or your VPN, as a phone does.
 
 **Where this stands.** Each release's files are installed, opened and paired with a demo server on GitHub's machines, and only
 then attached. On a Mac and on Windows that's all they've ever done: **no person has opened these on their own Mac or Windows PC**,
@@ -766,8 +766,8 @@ look at `hypernova logs` (`-f` follows it) and `systemctl --user status hypernov
 
 ### Using it
 
-- **`Claude Code isn't signed in`, or Home says it's signed out.** Run `claude` once on the server, or
-  tap **Sign in** on Home's account card.
+- **`Claude Code isn't signed in`, or Home says it needs a sign-in.** Run `claude` once on the server, or
+  tap **Sign in here** on Home's account card.
 - **`claude` in a terminal doesn't show up as shared.** Only a shell started after the install
   loads the integration block, so open a new one.
 - **Claude Code or Codex isn't found.** Hypernova looks in `~/.local/bin` (the official
@@ -813,7 +813,7 @@ container). More:
 
 Hypernova never reads your Claude login; the service asks `claude auth status` instead. New sessions
 run as Claude Code's background sessions (`claude agents`), unless you turn that off in the app:
-Settings → your server → Agents & providers → Claude Code → **Run sessions under claude agents**.
+Settings → your server → Providers and agents → Claude Code → **Run sessions under claude agents**.
 
 ### The shell integration
 
