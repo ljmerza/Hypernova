@@ -206,4 +206,37 @@ class DataTypesItemsTest {
         assertEquals(plain.rowId, withChart.rowId)
         assertEquals("k", (withChart as Post).rowId)
     }
+
+    @Test fun alertHaltedByDefaultsToNull() {
+        assertNull(Post.Alert("k", "Stopped", Mood.Plain).haltedBy)
+        assertNull(Post.Alert("k", "Stopped", Mood.Plain, "/stop", "h").haltedBy)
+    }
+
+    @Test fun alertHaltedByIsLastParameterAndPartOfEquality() {
+        val plain = Post.Alert("k", "Stopped", Mood.Plain, "/stop", "h")
+        val byPerson = Post.Alert("k", "Stopped", Mood.Plain, "/stop", "h", "person")
+        assertEquals("person", byPerson.haltedBy)
+        assertEquals("person", plain.copy(haltedBy = "person").haltedBy)
+        assertFalse(plain == byPerson)
+        assertFalse(byPerson == byPerson.copy(haltedBy = "claude_code"))
+        assertEquals(plain, byPerson.copy(haltedBy = null))
+        assertEquals(plain.hashCode(), byPerson.copy(haltedBy = null).hashCode())
+        assertEquals(byPerson, plain.copy(haltedBy = "person"))
+    }
+
+    @Test fun alertHaltedByChangesNothingElse() {
+        val plain = Post.Alert("row-7", "Turn stopped", Mood.Alert, invocation = "/stop", holdup = "hold-1")
+        val other = Post.Alert("row-7", "Turn stopped", Mood.Alert, invocation = "/stop", holdup = "hold-1", haltedBy = "other_chat")
+        assertEquals("row-7", other.rowId)
+        assertEquals("Turn stopped", other.content)
+        assertEquals(Mood.Alert, other.mood)
+        assertEquals("/stop", other.invocation)
+        assertEquals("hold-1", other.holdup)
+        assertEquals("other_chat", other.haltedBy)
+        assertEquals(plain.rowId, other.rowId)
+        assertEquals("row-7", (other as Post).rowId)
+        // A word a newer server may add is kept exactly as sent.
+        assertEquals("some_new_word", plain.copy(haltedBy = "some_new_word").haltedBy)
+        assertEquals("unclear", plain.copy(haltedBy = "unclear").haltedBy)
+    }
 }

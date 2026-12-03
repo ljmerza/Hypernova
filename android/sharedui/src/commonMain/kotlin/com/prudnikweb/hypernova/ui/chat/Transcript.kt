@@ -466,6 +466,11 @@ fun AlertRow(item: Post.Alert, modifier: Modifier = Modifier) {
         }
         return
     }
+    val haltedBy = item.haltedBy
+    if (haltedBy != null) {
+        TrStoppedLine(trStoppedWords(haltedBy, item.content), look, modifier)
+        return
+    }
     val colour = trToneColour(item.mood, look)
     Row(
         modifier
@@ -481,6 +486,37 @@ fun AlertRow(item: Post.Alert, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(10.dp))
         BasicText(item.content, Modifier.weight(1f), style = style.copy(color = colour), softWrap = true)
+    }
+}
+
+/** A stopped turn's words by the server's word for who stopped it; a word this app doesn't know keeps the notice's own [content]. */
+@Composable
+private fun trStoppedWords(haltedBy: String, content: String): String = when (haltedBy) {
+    "person" -> stringResource(Str.turn_stopped_by_you)
+    "other_chat" -> stringResource(Str.turn_stopped_by_session)
+    "claude_code" -> stringResource(Str.turn_stopped_by_claude)
+    "unclear" -> stringResource(Str.turn_stopped)
+    else -> content
+}
+
+/**
+ * A stopped turn's line: one quiet line, no box. A small filled square (the stop mark) in `dim`, in the same 12dp slot and on
+ * the first line as the blocker's mark, then [words] in the body style in `dim`, wrapping. One node, heard as its words.
+ */
+@Composable
+private fun TrStoppedLine(words: String, look: ConsoleLook, modifier: Modifier) {
+    val style = look.body
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.height(trLineHeight(style)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(8.dp).background(look.dim))
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        BasicText(words, Modifier.weight(1f), style = style.copy(color = look.dim), softWrap = true)
     }
 }
 

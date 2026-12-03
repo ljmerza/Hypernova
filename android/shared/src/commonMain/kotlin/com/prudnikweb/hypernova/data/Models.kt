@@ -427,7 +427,7 @@ sealed interface Post {
         val trouble: String?,
     ) : Post
 
-    @Immutable data class Alert(override val rowId: String, val content: String, val mood: Mood, val invocation: String? = null, val holdup: String? = null) : Post
+    @Immutable data class Alert(override val rowId: String, val content: String, val mood: Mood, val invocation: String? = null, val holdup: String? = null, val haltedBy: String? = null) : Post
 
     @Immutable data class WorkerCard(override val rowId: String, val worker: WorkerView, val under: List<WorkerView> = emptyList()) : Post
 

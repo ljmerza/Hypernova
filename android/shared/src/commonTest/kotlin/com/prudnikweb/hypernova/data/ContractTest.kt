@@ -115,6 +115,18 @@ class ContractTest {
             assertEquals("Claude Code restarted", e.content)
             assertEquals("alert", e.mood)
             assertEquals(T, e.stamp)
+            assertNull(e.haltedBy)
+        },
+        // A stopped turn's line: who stopped it, from Claude Code's Interrupt hook.
+        "ws-event-stopped" to { o ->
+            ws(o, "post.added")
+            assertEquals("sess-stopped", o.text("chatRef"))
+            val e = Decode.post(o.child("post")!!) as PostRecord.Alert
+            assertEquals("Stopped.", e.content)
+            assertEquals("plain", e.mood)
+            assertEquals("person", e.haltedBy)
+            assertNull(e.holdup)
+            assertTrue(e.ref.startsWith("halt:"))
         },
         "ws-event-removed" to { o ->
             val (sid, id) = removedEvent(ws(o, "post.gone"))!!

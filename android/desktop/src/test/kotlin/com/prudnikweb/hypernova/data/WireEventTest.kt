@@ -121,6 +121,117 @@ class WireEventTest {
         assertNull((ev("heads_up", ""","notDelivered":null""") as PostRecord.Alert).notDelivered)
     }
 
+    // ── Change 12: a notice's haltedBy ──
+
+    /** `wire2/fixtures-new/ws-event-stopped.json`, verbatim. */
+    private val stoppedMessage = """
+        {
+          "topic": "post.added",
+          "chatRef": "sess-stopped",
+          "post": {
+            "ref": "halt:00000000-0000-4000-8000-000000000001",
+            "category": "heads_up",
+            "stamp": 1800000000000,
+            "content": "Stopped.",
+            "mood": "plain",
+            "haltedBy": "person"
+          }
+        }
+    """
+
+    /** `wire2/fixtures-new/ws-event-notice.json`, verbatim. */
+    private val noticeMessage = """
+        {
+          "topic": "post.added",
+          "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+          "post": {
+            "ref": "n:00000000-0000-4000-8000-000000000001",
+            "category": "heads_up",
+            "stamp": 1800000000000,
+            "content": "Claude Code restarted",
+            "mood": "alert"
+          }
+        }
+    """
+
+    /** A live message is unwrapped by the host: its `post` object goes to [Decode.post]. */
+    private fun live(message: String) = Decode.post(j(message).getJSONObject("post"))
+
+    private val stoppedRef = "halt:00000000-0000-4000-8000-000000000001"
+
+    /** The stopped notice's post with `haltedBy` given as raw JSON, or without the key when null. */
+    private fun stopped(haltedBy: String?) = Decode.post(
+        j("""{"ref":"$stoppedRef","category":"heads_up","stamp":1800000000000,"content":"Stopped.","mood":"plain"""" +
+            (if (haltedBy == null) "" else ""","haltedBy":$haltedBy""") + "}"),
+    )
+
+    @Test fun haltedByFixture() {
+        val e = live(stoppedMessage)
+        assertEquals(PostRecord.Alert(stoppedRef, 1800000000000, "Stopped.", "plain", haltedBy = "person"), e)
+        e as PostRecord.Alert
+        assertEquals("person", e.haltedBy)
+        assertNull(e.slashCall)
+        assertNull(e.notDelivered)
+        assertNull(e.holdup)
+        assertFalse(e.tsGuessed)
+    }
+
+    @Test fun haltedByWordsKeptAsSent() {
+        for (word in listOf("person", "other_chat", "claude_code", "unclear", "someone_new", " person ", "Person")) {
+            assertEquals(
+                PostRecord.Alert(stoppedRef, 1800000000000, "Stopped.", "plain", haltedBy = word),
+                stopped(JSONObject.quote(word)),
+                word,
+            )
+        }
+    }
+
+    @Test fun haltedByAbsentOrNotText() {
+        val plain = PostRecord.Alert(stoppedRef, 1800000000000, "Stopped.", "plain")
+        assertEquals(plain, stopped(null))
+        for (raw in listOf("null", "\"\"", "\"  \"", "3", "true", "{}", "[]", "\"\\t\"")) {
+            val e = stopped(raw)
+            assertEquals(plain, e, raw)
+            assertNull((e as PostRecord.Alert).haltedBy, raw)
+        }
+    }
+
+    @Test fun haltedByOtherNoticeIsNull() {
+        val e = live(noticeMessage)
+        assertEquals(PostRecord.Alert("n:00000000-0000-4000-8000-000000000001", 1800000000000, "Claude Code restarted", "alert"), e)
+        assertNull((e as PostRecord.Alert).haltedBy)
+        assertNull(PostRecord.Alert("e", 1, "", "plain").haltedBy)
+    }
+
+    @Test fun haltedByWithOtherNoticeFields() {
+        assertEquals(
+            PostRecord.Alert("e", 100, "Stopped.", "plain", holdup = "cap_hit", haltedBy = "claude_code"),
+            ev("heads_up", ""","content":"Stopped.","holdup":"cap_hit","haltedBy":"claude_code""""),
+        )
+        val full = ""","content":"Restarted","mood":"alert","slashCall":"u1","holdup":"cap_hit","notDelivered":{"cause":"handed_back","drafts":[{"content":"p1","sendRef":"c1"}]}"""
+        val without = ev("heads_up", full) as PostRecord.Alert
+        val with = ev("heads_up", full + ""","haltedBy":"other_chat"""") as PostRecord.Alert
+        assertEquals("other_chat", with.haltedBy)
+        assertEquals(without, with.copy(haltedBy = null))
+        assertEquals("u1", with.slashCall)
+        assertEquals(Returned(true, listOf(Returned.Draft("p1", "c1"))), with.notDelivered)
+        assertEquals("cap_hit", with.holdup)
+        // A missing stamp is still guessed, and haltedBy is still read.
+        val guessed = Decode.post(j("""{"ref":"e","category":"heads_up","haltedBy":"unclear"}""")) as PostRecord.Alert
+        assertTrue(guessed.tsGuessed)
+        assertEquals("unclear", guessed.haltedBy)
+    }
+
+    @Test fun haltedByIgnoredByOtherCategories() {
+        val mine = ""","content":"hi","sendRef":"c1","slashCall":{"handle":"review","arguments":" x ","category":"local"}"""
+        assertEquals(ev("user", mine), ev("user", mine + ""","haltedBy":"person""""))
+        val call = ""","callRef":"t1","handle":"Bash","gist":"ls","progress":"finished","printout":"ok","exitStatus":0"""
+        assertEquals(ev("call", call), ev("call", call + ""","haltedBy":"person""""))
+        for (kind in listOf("assistant", "reasoning", "permit", "outcome_text", "compaction")) {
+            assertEquals(ev(kind, ""","content":"x""""), ev(kind, ""","content":"x","haltedBy":"person""""), kind)
+        }
+    }
+
     @Test fun unknown() {
         assertEquals(PostRecord.Unrecognised("e", 100, "compaction", "Compacted"), ev("compaction", ""","content":"Compacted","gist":"s""""))
         assertEquals(PostRecord.Unrecognised("e", 100, "compaction", "s"), ev("compaction", ""","gist":"s""""))

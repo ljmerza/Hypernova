@@ -238,12 +238,17 @@ sealed interface PostRecord {
         override val tsGuessed: Boolean = false,
     ) : PostRecord
 
-    /** A note from the server; [slashCall] is the id of the user event whose command output this is. */
+    /**
+     * A note from the server; [slashCall] is the id of the user event whose command output this is.
+     * [haltedBy] says who stopped the turn on a stopped-turn notice (`person`, `other_chat`, `claude_code`,
+     * `unclear`, or a newer word, kept as sent); null on every other notice.
+     */
     @Immutable
     data class Alert(
         override val ref: String, override val stamp: Long, val content: String, val mood: String,
         val slashCall: String? = null, val notDelivered: Returned? = null, val holdup: String? = null,
         override val tsGuessed: Boolean = false,
+        val haltedBy: String? = null,
     ) : PostRecord
 
     /** An event of a kind this app doesn't know, shown generically. */
@@ -872,6 +877,7 @@ object Decode {
                 notDelivered = o.child("notDelivered")?.let { u -> try { unsent(u) } catch (e: Exception) { null } },
                 holdup = o.nonBlankText("holdup"),
                 tsGuessed = guessed,
+                haltedBy = (o.opt("haltedBy") as? String)?.takeIf { it.isNotBlank() },
             )
             else -> PostRecord.Unrecognised(id, ts, kind ?: "?", o.text("content") ?: o.text("gist"), guessed)
         }

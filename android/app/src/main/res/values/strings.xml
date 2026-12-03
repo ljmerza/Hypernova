@@ -474,6 +474,11 @@
     <string name="queued_returned">The terminal’s input box now holds your queued message, and your prompt box keeps a copy.</string>
     <string name="queued_dropped">A queued message wasn’t sent. Your prompt box has it again.</string>
     <string name="tool_stopped">halted</string>
+    <!-- A stopped turn's one line in the chat, by who stopped it (Claude Code 2.1.335's Interrupt hook); plain when an older Claude Code doesn't say. -->
+    <string name="turn_stopped">Stopped.</string>
+    <string name="turn_stopped_by_you">Stopped by you.</string>
+    <string name="turn_stopped_by_session">Stopped by another session.</string>
+    <string name="turn_stopped_by_claude">Stopped by Claude Code.</string>
 
     <string name="attach">Add files</string>
     <string name="attach_close">Hide attachments</string>
