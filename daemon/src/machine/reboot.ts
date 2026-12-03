@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import type { OpenDocument, RestartHost, Restarts } from './contract.ts'
 
-export type { OpenDocument as OpenFile, RestartHost, Restarts } from './contract.ts'
+export type { OpenDocument, RestartHost, Restarts } from './contract.ts'
 
 /** A conversation cut short stays marked this long after the computer came back, unless it runs again first. */
 export const HALTED_RETAIN_MS = 48 * 3600_000

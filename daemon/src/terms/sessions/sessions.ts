@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { socketPathOf, metaPathOf, packJson } from '../../termkeep/wire.ts'
 import { locateBox, boxWords, looksBusy, readSpinner, readMode, signingIn } from '../../termkeep/screen.ts'
 import type {
-  SessionsHost, Sessions, LiveSession, Dialog, Managed, Typed, MenuPick, CreateAgentsOptions, CreateSharedOptions,
+  SessionsHost, Sessions, LiveSession, Dialog, Managed, KeysSent, MenuPick, CreateAgentsOptions, CreateSharedOptions,
 } from './contract.ts'
 
 export type * from './contract.ts'
@@ -239,7 +239,7 @@ export function openSessions(host: SessionsHost): Sessions {
   }
 
   /** A holder's own request; answered `no_input`, redrawn for its own size and sent once more. */
-  async function requestWithRedraw(termId: string, msg: Record<string, unknown>): Promise<Typed> {
+  async function requestWithRedraw(termId: string, msg: Record<string, unknown>): Promise<KeysSent> {
     const r = await H().request(termId, msg)
     if (r.reason !== 'no_input') return r
     if (!(await redraw(termId))) return r
@@ -262,7 +262,7 @@ export function openSessions(host: SessionsHost): Sessions {
     return sameJson(a.slice(0, boxA.top), b.slice(0, boxB.top))
   }
 
-  async function typeInto(termId: string, text: string, replace: boolean = false, clientId?: string): Promise<Typed> {
+  async function typeInto(termId: string, text: string, replace: boolean = false, clientId?: string): Promise<KeysSent> {
     const claim = typeof clientId === 'string' && clientId !== ''
     if (claim) host.notePaste(termId, clientId, text)
     const command = host.typedCommand(text)
@@ -271,7 +271,7 @@ export function openSessions(host: SessionsHost): Sessions {
       lastTyped.set(termId, cmp(r.typed ?? text))
       r.queued = command && command.kind !== 'bash' ? false : (typeof r.queued === 'boolean' ? r.queued : r.busyBefore)
     }
-    const out: Typed = { ok: r.ok }
+    const out: KeysSent = { ok: r.ok }
     if (r.reason !== undefined) out.reason = r.reason
     if (r.text !== undefined) out.text = r.text
     if (r.mode !== undefined) out.mode = r.mode
@@ -283,7 +283,7 @@ export function openSessions(host: SessionsHost): Sessions {
     return out
   }
 
-  type Attempt = Typed & { busyBefore: boolean; typed?: string }
+  type Attempt = KeysSent & { busyBefore: boolean; typed?: string }
 
   async function typeOnce(termId: string, text: string, replace: boolean): Promise<Attempt> {
     // No drift check here (change 1): the callers check it and replace a drifted holder first.
@@ -312,12 +312,12 @@ export function openSessions(host: SessionsHost): Sessions {
     return { ...r, busyBefore, typed }
   }
 
-  async function unqueue(termId: string): Promise<Typed> {
+  async function unqueue(termId: string): Promise<KeysSent> {
     if (!(H().info(termId)?.caps ?? []).includes('unqueue')) return { ok: false, reason: 'unreachable' }
     return requestWithRedraw(termId, { t: 'unqueue' })
   }
 
-  async function switchTermMode(termId: string, mode: string): Promise<Typed> {
+  async function switchTermMode(termId: string, mode: string): Promise<KeysSent> {
     if ((H().info(termId)?.caps ?? []).includes('mode')) return requestWithRedraw(termId, { t: 'mode', mode })
 
     // An older holder: Shift+Tab until the mode line shows it.
@@ -522,9 +522,9 @@ export function openSessions(host: SessionsHost): Sessions {
   // -------------------------------------------------------------------------
   // Answering a menu
 
-  async function answerMenu(termId: string, menuId: string, pick: MenuPick): Promise<Typed> {
-    const gone: Typed = { ok: false, reason: 'menu_gone' }
-    const moved: Typed = { ok: false, reason: 'menu_moved' }
+  async function answerMenu(termId: string, menuId: string, pick: MenuPick): Promise<KeysSent> {
+    const gone: KeysSent = { ok: false, reason: 'menu_gone' }
+    const moved: KeysSent = { ok: false, reason: 'menu_moved' }
     // Never in a terminal that shows another session (learned rule 1).
     if (termDrifted(termId)) return gone
     const readAny = async (): Promise<Dialog | null> => {

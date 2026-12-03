@@ -1,7 +1,7 @@
 // Types only: the shapes the server's side of the holders exchanges with the server.
 import type { KeeperMeta, KeeperState, TtyApp } from '../../termkeep/wire.ts'
 
-export type { KeeperMeta, KeeperState, TtyApp as TerminalApp }
+export type { KeeperMeta, KeeperState, TtyApp }
 
 /** A session's terminal, under the wire's `Session.term` names (`ref`, `computerCols`, `handsetCols`, `unqueue`). */
 export type SessionTerm = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
