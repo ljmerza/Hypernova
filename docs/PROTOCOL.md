@@ -4782,13 +4782,17 @@ it (`busyWorkerCount`, Home, the widget).
   ending with nothing outstanding ends it `finished`, as usual, and so does Claude Code's "finished".
 - **The main turn's Stop** doesn't end it: `background_tasks` doesn't name a waiting agent, since
   Claude Code counts it as completed, only its shells (the same reading of the binary).
-- **The cap.** A waiting agent whose file has had no write for 2 hours ends, `finished` with its report
-  in hand or last words, `halted` if Claude Code said it hadn't reported yet (it then has no
-  `finalWords`). A Monitor due to run longer extends that to its end plus 10 minutes, a persistent one
-  to 12 hours at most. Its next hook or notification still brings it back or says how it really
-  ended, so a wrong end corrects itself, and the count can't stay up for good. Its session ending
-  ends it as for any agent; a limit on its session doesn't by itself (it needs no model while it
-  waits).
+- **While its work still runs** it stays `in_flight` however long that takes, as Claude Code keeps it
+  (measured on 2.1.334: an agent waiting on its own `sleep`s for hours): a command of its own that
+  the session's background commands still have `in_flight`, or an agent of its own still running.
+  Its commands count only in `shellsRunning`; the agent counts once in `busyWorkerCount`.
+- **The cap.** Only when none of its work is still known to run: a waiting agent whose file has had
+  no write for 2 hours, and whose work was last seen running more than 2 hours ago, ends, `finished`
+  with its report in hand or last words, `halted` if Claude Code said it hadn't reported yet (it
+  then has no `finalWords`). A Monitor due to run longer extends that to its end plus 10 minutes, a
+  persistent one to 12 hours at most. Its next hook or notification still brings it back or says
+  how it really ended, so a wrong end corrects itself. Its session ending ends it as for any agent;
+  a limit on its session doesn't by itself (it needs no model while it waits).
 - **A daemon restart** re-reads all this from the transcripts: the launch and the end from its file,
   Claude Code's words from the main transcript, in order, and one over the cap ends on sight. The
   daemon logs one line per agent it ends for a reason that could look wrong later (the cap, its file
