@@ -11,7 +11,7 @@ import { realpathOr, throwawayWorld } from './world.ts'
 const world = throwawayWorld('hn-hidden-registry-')
 
 const hub = await import('../../src/hub.ts')
-const { concealedDir: hiddenDir, concealedCwd: isHiddenCwd } = await import('../../src/term/hidden.ts')
+const { concealedDir, concealedCwd } = await import('../../src/term/hidden.ts')
 
 after(() => world.remove())
 
@@ -22,13 +22,13 @@ const shownIn = (cwd: string): string[] => hub.listChats().filter((s) => realpat
 const shownAs = (id: string): boolean => hub.listChats().some((s) => s.ref === id)
 
 test('a registry entry in a hidden folder shows no session; one in an ordinary folder does', { timeout: 30_000 }, async () => {
-  const hidden = hiddenDir(join(world.scratch, 'quiet look'))
+  const hidden = concealedDir(join(world.scratch, 'quiet look'))
   const hiddenId = randomUUID()
   const plain = join(world.scratch, 'garden planner')
   mkdirSync(plain)
   const plainId = randomUUID()
-  assert.equal(isHiddenCwd(hidden), true, 'hiddenDir makes a hidden folder')
-  assert.equal(isHiddenCwd(plain), false, 'an ordinary folder is not hidden')
+  assert.equal(concealedCwd(hidden), true, 'hiddenDir makes a hidden folder')
+  assert.equal(concealedCwd(plain), false, 'an ordinary folder is not hidden')
 
   try {
     register(hiddenId, hidden)

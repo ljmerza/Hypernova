@@ -48,6 +48,7 @@ import { openUsage, type ModelWindow, type Reading, type Usage as MeterUsage } f
 export type { ChatState as SessionState, TurnStep, TurnNow } from './hub/records/records.ts'
 export type { Approval, ApprovalAsk, AwayRule, Answer } from './hub/approvals/approvals.ts'
 export type { Window, ModelWindow, ProbeHealth } from './hub/usage/usage.ts'
+export type { LlmBucket } from './hub/usage/contract.ts'
 export type { AgentJob } from './hub/registry/registry.ts'
 export { ABSENT_TEXT as AWAY_MESSAGE, ABSENT_MS as AWAY_MS, CHAT_TOOLS as SESSION_TOOLS }
 /** The notice's two wordings for asks handed back to Claude Code's own dialog. */

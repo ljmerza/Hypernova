@@ -25,10 +25,10 @@ settings.lanAccess = true // never started here, but every file says so itself
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const allow = (list: string[]): void => {
-  for (const ip of list) assert.equal(lan.privateAddress(ip), true, `${ip} should be let in`)
+  for (const ip of list) assert.equal(lan.isPrivateIp(ip), true, `${ip} should be let in`)
 }
 const refuse = (list: (string | undefined)[]): void => {
-  for (const ip of list) assert.equal(lan.privateAddress(ip), false, `${String(ip)} should be refused`)
+  for (const ip of list) assert.equal(lan.isPrivateIp(ip), false, `${String(ip)} should be refused`)
 }
 
 describe('§1 privateAddress: which sources may connect', () => {
@@ -253,7 +253,7 @@ describe('§2 lanAddresses', () => {
     assert.equal(new Set(got).size, got.length, 'no address twice')
     let seenV6 = false
     for (const a of got) {
-      assert.equal(lan.privateAddress(a), true, `${a} is private`)
+      assert.equal(lan.isPrivateIp(a), true, `${a} is private`)
       assert.ok(!a.includes('%'), `${a} carries no zone`)
       if (a.includes(':')) {
         seenV6 = true
@@ -306,20 +306,20 @@ describe('§2 pairingAddresses', () => {
 
 describe('§2 pickLanAddress', () => {
   test('the first IPv4 entry that does not end in .1', () => {
-    assert.equal(lan.pickLanAddress(['192.168.1.1', '192.168.1.23', '10.0.0.5']), '192.168.1.23')
-    assert.equal(lan.pickLanAddress(['fd00::5', '10.0.0.1', '10.0.0.9']), '10.0.0.9')
-    assert.equal(lan.pickLanAddress(['10.0.0.1', '10.0.0.11']), '10.0.0.11', '.11 does not end in .1')
+    assert.equal(lan.pickLocalnetAddress(['192.168.1.1', '192.168.1.23', '10.0.0.5']), '192.168.1.23')
+    assert.equal(lan.pickLocalnetAddress(['fd00::5', '10.0.0.1', '10.0.0.9']), '10.0.0.9')
+    assert.equal(lan.pickLocalnetAddress(['10.0.0.1', '10.0.0.11']), '10.0.0.11', '.11 does not end in .1')
   })
 
   test('every IPv4 entry ends in .1: the first IPv4 entry', () => {
-    assert.equal(lan.pickLanAddress(['fd00::1', '10.0.0.1', '192.168.0.1']), '10.0.0.1')
+    assert.equal(lan.pickLocalnetAddress(['fd00::1', '10.0.0.1', '192.168.0.1']), '10.0.0.1')
   })
 
   test('no IPv4: the first entry', () => {
-    assert.equal(lan.pickLanAddress(['fd00::2', 'fd00::1']), 'fd00::2')
+    assert.equal(lan.pickLocalnetAddress(['fd00::2', 'fd00::1']), 'fd00::2')
   })
 
   test('null for []', () => {
-    assert.equal(lan.pickLanAddress([]), null)
+    assert.equal(lan.pickLocalnetAddress([]), null)
   })
 })

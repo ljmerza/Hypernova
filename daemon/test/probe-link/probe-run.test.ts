@@ -11,9 +11,9 @@ import { alive, realpathOr, throwawayWorld, within } from './world.ts'
 const world = throwawayWorld('hn-probe-run-')
 
 const hub = await import('../../src/hub.ts')
-const { scanTtys: scanTerms } = await import('../../src/terms.ts')
+const { scanTtys } = await import('../../src/terms.ts')
 const { TERMS } = await import('../../src/term-link.ts')
-const { PROBE_HOME: PROBE_DIR, probeAllowance: probeUsage } = await import('../../src/usage-probe.ts')
+const { PROBE_HOME, probeAllowance } = await import('../../src/usage-probe.ts')
 
 after(() => world.remove())
 
@@ -80,7 +80,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
 
   // The probe's folder, by every name it may go by: as the server names it, and its real path.
   const probeNames = (): Set<string> => {
-    const names = new Set([realpathOr(PROBE_DIR)])
+    const names = new Set([realpathOr(PROBE_HOME)])
     const run = readRun()
     if (run) names.add(realpathOr(run.cwd))
     return names
@@ -109,7 +109,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   let ticksWhileRegistered = 0
   const tick = (): void => {
     try {
-      scanTerms()
+      scanTtys()
       hub.scanRegistry()
       ticks++
       if (standInRegistered()) ticksWhileRegistered++
@@ -123,7 +123,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   const timer = setInterval(tick, 100)
 
   try {
-    const read = await probeUsage('probe-link test')
+    const read = await probeAllowance('probe-link test')
     assert.equal(read, true, 'probeUsage resolves true when it read the usage')
 
     // Claude Code's arguments and environment.
@@ -143,7 +143,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
 
     // Where it ran.
     const ranIn = realpathOr(run.cwd)
-    assert.equal(ranIn, realpathOr(PROBE_DIR), 'Claude Code ran in PROBE_DIR')
+    assert.equal(ranIn, realpathOr(PROBE_HOME), 'Claude Code ran in PROBE_DIR')
     assert.ok(within(ranIn, realpathOr(world.tmp)), `Claude Code ran in ${ranIn}, which should be inside TMPDIR ${world.tmp}`)
     assert.ok(!within(ranIn, realpathOr(world.home)), `Claude Code ran in ${ranIn}, which should not be inside HOME ${world.home}`)
 

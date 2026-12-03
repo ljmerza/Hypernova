@@ -19,7 +19,7 @@ delete process.env.HYPERNOVA_ADVERTISE // never set; an inherited one must not c
 
 const lan = await import('../../src/lan.ts')
 const { settings } = await import('../../src/store.ts')
-const { joinClient: addClient } = await import('../../src/hub.ts')
+const { joinClient } = await import('../../src/hub.ts')
 // This file is about the switch: the listener is first started with access off (see the first test).
 settings.lanAccess = false
 
@@ -27,7 +27,7 @@ const until = waiter({ ms: 5000, every: 10 })
 const rec = recordingHandlers(lan.localnetPhone)
 /** Two clients of the hub, each recording the text it is sent. */
 const heard: [string[], string[]] = [[], []]
-const removers = heard.map((list) => addClient({ send: (t: string) => list.push(t) }))
+const removers = heard.map((list) => joinClient({ send: (t: string) => list.push(t) }))
 const lanMessages = (list: string[]): any[] => list.map((t) => JSON.parse(t)).filter((m) => m.topic === 'local_net.changed')
 
 let firstPort = 0

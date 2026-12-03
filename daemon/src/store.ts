@@ -8,6 +8,7 @@ import { MACHINE } from './platform.ts'
 import { openStore } from './store/core.ts'
 
 export type { Device, ManagedSession, ProviderBalance, ProviderInput, ProviderKind, ProviderModels, ProviderRecord, ProviderSaved, ProviderStatus, ProviderView, Settings } from './store/core.ts'
+export type { PhoneRecord } from './store/contract.ts'
 export { CLAUDE_EFFORTS, LONGEST_NAME as NAME_MAX, OPENROUTER_BASE as OPENROUTER_URL, BackendError as ProviderError, GONE_TEXT as REMOVED_TEXT, tidyBaseUrl as cleanBaseUrl, tidyKey as cleanKey, isClaudeEffort, loopbackHost as localHost, backendEnv as providerEnv, backendUrl as providerUrl } from './store/core.ts'
 
 const store = openStore({

@@ -24,7 +24,7 @@ throwawayEnv(scratch, {
 
 const lan = await import('../../src/lan.ts')
 const store = await import('../../src/store.ts')
-const { startEnrolment: startPairing } = await import('../../src/http.ts')
+const { startEnrolment } = await import('../../src/http.ts')
 store.settings.lanAccess = true
 
 const until = waiter({ ms: 8000, every: 25 })
@@ -49,7 +49,7 @@ describe('§9.12 behind WSL 2’s NAT', () => {
     assert.ok(info.listenOn > 0)
     assert.deepEqual(info.ips, [])
 
-    const link = new URL((await startPairing(true)).appLink)
+    const link = new URL((await startEnrolment(true)).appLink)
     assert.equal(link.searchParams.has('lan'), true, 'lan= present')
     assert.equal(link.searchParams.get('lan'), '', 'and empty')
     assert.equal(link.searchParams.get('lp'), String(info.listenOn))

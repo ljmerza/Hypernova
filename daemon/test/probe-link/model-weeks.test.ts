@@ -2,7 +2,7 @@
 // status-line readings of the 5-hour window and the week.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { ModelWindow } from '../../src/hub.ts' // a type only: erased, it loads nothing
+import type { LlmBucket } from '../../src/hub.ts' // a type only: erased, it loads nothing
 import { throwawayWorld } from './world.ts'
 
 const world = throwawayWorld('hn-model-weeks-')
@@ -13,7 +13,7 @@ after(() => world.remove())
 
 const HOUR = 3_600_000
 const WEEK = 7 * 24 * HOUR
-const weeks = (): ModelWindow[] => (hub.getAllowance().perLlm ?? []).map((m) => ({ caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }))
+const weeks = (): LlmBucket[] => (hub.getAllowance().perLlm ?? []).map((m) => ({ caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }))
 
 test('model weeks roll at their reset, are replaced whole by each look, and a status-line reading leaves them alone', () => {
   const now = Date.now()
@@ -22,7 +22,7 @@ test('model weeks roll at their reset, are replaced whole by each look, and a st
     { caption: 'Opus', percentUsed: 38, refillTime: now - HOUR },
     { caption: 'Haiku', percentUsed: 21, refillTime: now + HOUR },
   ])
-  const rolled: ModelWindow[] = [
+  const rolled: LlmBucket[] = [
     { caption: 'Opus', percentUsed: 0, refillTime: now - HOUR + WEEK },
     { caption: 'Haiku', percentUsed: 21, refillTime: now + HOUR },
   ]

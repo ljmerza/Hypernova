@@ -29,7 +29,7 @@ import { isSecretFile } from './secretfiles.ts'
 import { typeForPath, noExtension, sniff } from './mime.ts'
 import { askSigninCheck } from './account.ts'
 
-export { openablePath as allowedPath } from './files.ts'
+export { openablePath } from './files.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -68,12 +68,15 @@ const bucketOf = (w: unknown): Bucket | null => {
   return { percentUsed, refillTime: Number.isFinite(resets) ? resets * 1000 : 0 }
 }
 
-const changedAt = (p: string): number | null => {
+/** When [p] (a folder or a file, links followed) was last modified, in epoch ms; null when it can't be read. */
+function changedAt(p: string): number | null {
+  let mtime: number | undefined
   try {
-    return statSync(p).mtimeMs
+    mtime = statSync(p, { throwIfNoEntry: false })?.mtimeMs
   } catch {
-    return null
+    // No permission, or something stranger: unknown.
   }
+  return mtime ?? null
 }
 
 export function readStatusLine(): void {
@@ -173,52 +176,73 @@ export function readStatusLine(): void {
 /** A project as the apps receive it (the wire's names: `Project` rows of the rename table). */
 export type Workspace = { location: string; handle: string; recentTime: number | null; chatCount: number }
 
-export function listWorkspaces(): Workspace[] {
+/** Whether [folder] is the person's home folder (a trailing slash or `..` doesn't hide it). */
+const isHomeFolder = (folder: string): boolean => {
   const home = process.env.HOME
-  const out: Workspace[] = []
-  const seen = new Set<string>()
-  for (const [path, p] of workspacesFromChats()) {
-    if (home && (path === home || resolve(path) === resolve(home))) continue
-    if (seen.has(path)) continue
-    seen.add(path)
-    out.push({ location: path, handle: basename(path), recentTime: p.recentTime, chatCount: p.count })
+  if (!home) return false
+  return folder === home || resolve(folder) === resolve(home)
+}
+
+/** The names of the real (not linked) subfolders of [root] that aren't hidden; none when it can't be listed. */
+function projectFolderNames(root: string): string[] {
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .map((d) => d.name)
+  } catch {
+    return []
+  }
+}
+
+export function listWorkspaces(): Workspace[] {
+  // Keyed by path, so a folder is listed once, at its first place.
+  const byPath = new Map<string, Workspace>()
+  for (const [folder, activity] of workspacesFromChats()) {
+    if (isHomeFolder(folder) || byPath.has(folder)) continue
+    byPath.set(folder, { location: folder, handle: basename(folder), recentTime: activity.recentTime, chatCount: activity.count })
   }
   const root = settings.projectsRoot
-  try {
-    for (const d of readdirSync(root, { withFileTypes: true })) {
-      if (!d.isDirectory() || d.name.startsWith('.')) continue
-      const path = join(root, d.name)
-      if (seen.has(path)) continue
-      seen.add(path)
-      out.push({ location: path, handle: d.name, recentTime: changedAt(path), chatCount: 0 })
-    }
-  } catch {
-    // A missing or unreadable root adds nothing.
+  for (const name of projectFolderNames(root)) {
+    const folder = join(root, name)
+    if (!byPath.has(folder)) byPath.set(folder, { location: folder, handle: name, recentTime: changedAt(folder), chatCount: 0 })
   }
-  // Array.prototype.sort is stable, so ties keep the order above.
-  return out.sort((a, b) => (b.recentTime ?? 0) - (a.recentTime ?? 0))
+  // Newest first, null as 0; the sort is stable, so ties keep the order they were listed in.
+  const newest = (w: Workspace): number => w.recentTime ?? 0
+  return [...byPath.values()].sort((a, b) => newest(b) - newest(a))
 }
 
 const badRequest = (message: string): Error & { status: number } => Object.assign(new Error(message), { status: 400 })
 
-export function createWorkspace(name: string, git: boolean): Workspace {
-  const clean = String(name ?? '')
+/** A project's folder name from what the person typed: trimmed, separators made `-`, leading dots dropped (in that order). */
+const folderNameOf = (typed: string): string =>
+  String(typed ?? '')
     .trim()
-    .replace(/[/\\:]/g, '-')
+    .replaceAll('/', '-')
+    .replaceAll('\\', '-')
+    .replaceAll(':', '-')
     .replace(/^\.+/, '')
-  if (!clean) throw badRequest('Give the project a name.')
-  const path = join(settings.projectsRoot, clean)
-  if (!existsSync(path)) {
-    mkdirSync(path, { recursive: true })
-    if (git) {
-      try {
-        spawnSync('git', ['init', '-q'], { cwd: path, timeout: 10 * SECOND, stdio: 'ignore' })
-      } catch {}
-    }
-    log('project created', path)
+
+/** `git init -q` in [folder], 10 seconds at most; any failure (no git at all, too) is ignored. */
+function initRepository(folder: string): void {
+  try {
+    spawnSync('git', ['init', '-q'], { cwd: folder, timeout: 10 * SECOND, stdio: 'ignore' })
+  } catch {
+    // A project without a repository is still a project.
+  }
+}
+
+export function createWorkspace(name: string, git: boolean): Workspace {
+  const handle = folderNameOf(name)
+  if (handle === '') throw badRequest('Give the project a name.')
+  const location = join(settings.projectsRoot, handle)
+  const isNew = !existsSync(location)
+  if (isNew) {
+    mkdirSync(location, { recursive: true })
+    if (git) initRepository(location)
+    log('project created', location)
   }
   fanOut({ topic: 'workspaces.changed', workspaces: listWorkspaces() })
-  return { location: path, handle: clean, recentTime: Date.now(), chatCount: 0 }
+  return { location, handle, recentTime: Date.now(), chatCount: 0 }
 }
 
 // =================================================================================================================
@@ -358,42 +382,55 @@ export function openPeek(
   base: string,
   allowed: (p: string) => string | null = openablePath,
 ): { url: string } {
-  const b = body ?? {}
-  if (b.port) {
-    const port = b.port
-    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || port === LOOPBACK_PORT || port === LOOPBACK_PORT + 1 || port === CLI_PORT) {
-      throw badRequest('Not a valid port.')
-    }
+  const { path, port } = body ?? {}
+  // "Given and truthy": 0 and NaN fall through to the path branch.
+  if (port) {
+    if (!devServerPort(port)) throw badRequest('Not a valid port.')
     const token = keep({ kind: 'port', port, expires: Date.now() + PREVIEW_LIFE })
     return { url: `${base}/p/${token}/` }
   }
 
-  const asked = typeof b.path === 'string' && b.path !== '' ? b.path : null
-  const viaAllowed = asked === null ? null : allowed(asked)
-  const attachment = asked === null ? null : enclosurePath(asked)
-  const found = viaAllowed ?? attachment
-  if (asked === null || found === null) {
-    throw new FileError(403, 'outside_projects', 'That file is outside the folders the phone can open.')
-  }
-  let isDir: boolean
-  try {
-    isDir = statSync(found).isDirectory()
-  } catch {
-    throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
-  }
-  const isAttachment = attachment !== null
-  if (!isAttachment && (isSecretFile(found) || isSecretFile(asked))) {
+  const asked = typeof path === 'string' && path !== '' ? path : null
+  if (asked === null) throw outsideProjects()
+  const viaBrowsing = allowed(asked)
+  const attachment = enclosurePath(asked)
+  const found = viaBrowsing ?? attachment
+  if (found === null) throw outsideProjects()
+
+  const isFolder = folderOrNull(found)
+  if (isFolder === null) throw gone()
+  // An attachment the phone sent itself skips the last two checks.
+  const trusted = attachment !== null
+  // Stricter than asked: the name the phone used counts too, so a link called `x.pem` is refused as well.
+  if (!trusted && (isSecretFile(found) || isSecretFile(asked))) {
     throw new FileError(403, 'secret_file', `Files with keys and passwords stay on the ${MACHINE}.`)
   }
-  const root = isDir ? found : dirname(found)
-  const entry = isDir ? '' : basename(found)
-  const realRoot = realOf(root)
-  if (realRoot === null) throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
-  if (!isAttachment && tooWide(realRoot)) {
+  const entry = isFolder ? '' : basename(found)
+  const realRoot = realOf(isFolder ? found : dirname(found))
+  if (realRoot === null) throw gone()
+  if (!trusted && tooWide(realRoot)) {
     throw new FileError(403, 'outside_projects', 'A page in that folder can’t be opened on the phone: the folder holds more than your project.')
   }
   const token = keep({ kind: 'folder', root: realRoot, entry, expires: Date.now() + PREVIEW_LIFE })
   return { url: `${base}/p/${token}/${encodeURIComponent(entry)}` }
+}
+
+/** A port a dev server may be previewed on: a whole number 1–65535 that isn't one of the server's own. */
+function devServerPort(port: unknown): port is number {
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return false
+  return ![LOOPBACK_PORT, LOOPBACK_PORT + 1, CLI_PORT].includes(port)
+}
+
+const outsideProjects = (): FileError => new FileError(403, 'outside_projects', 'That file is outside the folders the phone can open.')
+const gone = (): FileError => new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
+
+/** Whether [p] is a folder (true) or something else (false); null when it isn't there. */
+function folderOrNull(p: string): boolean | null {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return null
+  }
 }
 
 const cookieHeader = (token: string): string => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`
