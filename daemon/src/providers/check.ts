@@ -1,106 +1,142 @@
-// The provider editor's "Check" button.
-import type { CheckHost, CheckInput, TrialResult, BackendBalance, BackendTrial, ProviderChecker } from './contract.ts'
+// The provider editor's "Check" button: does this address answer as an Anthropic-compatible API, and does this key work?
+import type { BackendBalance, BackendTrial, CheckHost, CheckInput, ProviderChecker, TrialResult } from './contract.ts'
 import { discard, errorName, getInit, loadJson } from './http.ts'
 import { llmIds, readKeyInfo } from './keys.ts'
 
 export type { CheckHost, CheckInput, ProviderChecker } from './contract.ts'
 
+type Suffix = '/v1/key' | '/v1/models'
+
 /**
- * `{baseUrl}{suffix}`: the base address's path with the suffix added, its query and fragment dropped.
- * Null for an address that isn't a URL, isn't http(s), or carries a user name or password: such an address is never asked.
+ * The address a check asks: the base address's path with `suffix` added, its query and fragment dropped.
+ * Null (never asked) when the base isn't a URL, isn't http: or https:, or carries a user name or password.
  */
-export function checkUrl(baseUrl: string, suffix: '/v1/key' | '/v1/models'): URL | null {
-  let url: URL
-  try {
-    url = new URL(baseUrl)
-  } catch {
-    return null
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-  if (url.username !== '' || url.password !== '') return null
-  url.search = ''
-  url.hash = ''
-  url.pathname = url.pathname.replace(/\/+$/, '') + suffix
-  return url
+export function checkUrl(baseUrl: string, suffix: Suffix): URL | null {
+  if (typeof baseUrl !== 'string' || !URL.canParse(baseUrl)) return null
+  const base = new URL(baseUrl)
+  const webScheme = base.protocol === 'https:' || base.protocol === 'http:'
+  const credentials = base.username.length > 0 || base.password.length > 0
+  if (!webScheme || credentials) return null
+  const target = new URL(base.origin)
+  target.pathname = base.pathname.replace(/\/+$/, '') + suffix
+  return target
 }
 
-function textFor(state: TrialResult, name: string, models: string[] | null, balance: BackendBalance | null): string {
-  switch (state) {
-    case 'fine':
-      if (balance && balance.leftOver !== null) return `Key works. $${balance.leftOver.toFixed(2)} left.`
-      if (models && models.length === 1) return 'Key works. 1 model.'
-      if (models && models.length > 1) return `Key works. ${models.length} models.`
-      return 'Key works.'
-    case 'key_refused': return `${name} refused this key.`
-    case 'credit_out': return `${name} is out of credits.`
-    case 'capped': return `${name} is rate limiting this key. Try again in a minute.`
-    case 'nothing_there': return 'Something answers there, but not as an Anthropic-compatible API. Check the address.'
-    case 'no_route': return 'Nothing answers at this address.'
+/** The states a non-2xx answer names; any other non-2xx status means nothing usable answers. */
+const BY_STATUS: ReadonlyMap<number, TrialResult> = new Map<number, TrialResult>([
+  [401, 'key_refused'], [403, 'key_refused'],
+  [402, 'credit_out'],
+  [429, 'capped'],
+  [404, 'nothing_there'], [405, 'nothing_there'],
+])
+
+const NOT_AN_API = 'Something answers there, but not as an Anthropic-compatible API. Check the address.'
+const NO_ANSWER = 'Nothing answers at this address.'
+
+/** What a check carries besides its state. */
+type CheckDetails = { llms?: string[]; credit?: BackendBalance }
+
+function words(result: TrialResult, who: string, found: CheckDetails): string {
+  if (result === 'fine') {
+    const left = found.credit?.leftOver
+    if (typeof left === 'number') return `Key works. $${left.toFixed(2)} left.`
+    const n = found.llms?.length ?? 0
+    if (n === 1) return 'Key works. 1 model.'
+    if (n > 1) return `Key works. ${n} models.`
+    return 'Key works.'
+  }
+  if (result === 'key_refused') return `${who} refused this key.`
+  if (result === 'credit_out') return `${who} is out of credits.`
+  if (result === 'capped') return `${who} is rate limiting this key. Try again in a minute.`
+  if (result === 'nothing_there') return NOT_AN_API
+  return NO_ANSWER
+}
+
+function trial(result: TrialResult, who: string, now: number, found: CheckDetails = {}): BackendTrial {
+  return {
+    condition: result,
+    content: words(result, who, found),
+    llms: found.llms ?? null,
+    credit: found.credit ?? null,
+    verifiedTime: now,
   }
 }
 
-function stateOf(status: number): TrialResult | null {
-  if (status === 401 || status === 403) return 'key_refused'
-  if (status === 402) return 'credit_out'
-  if (status === 429) return 'capped'
-  if (status === 404 || status === 405) return 'nothing_there'
-  return null
+/** `o.name` trimmed, else what the kind is called. */
+function displayName(o: CheckInput): string {
+  const given = typeof o.name === 'string' ? o.name.trim() : ''
+  if (given) return given
+  return o.kind === 'openrouter' ? 'OpenRouter' : 'The provider'
+}
+
+/** The key, or null when there is none worth sending (missing or blank). */
+function usableKey(apiKey: unknown): string | null {
+  return typeof apiKey === 'string' && apiKey.trim().length > 0 ? apiKey : null
+}
+
+/** OpenRouter: the key's own record. Any other kind: the free model list, the key given both ways gateways take it. */
+function plan(viaOpenRouter: boolean, key: string | null): { suffix: Suffix; headers: Record<string, string> } {
+  const headers: Record<string, string> = { accept: 'application/json' }
+  if (viaOpenRouter) {
+    if (key !== null) headers.authorization = `Bearer ${key}`
+    return { suffix: '/v1/key', headers }
+  }
+  if (key !== null) {
+    headers.authorization = `Bearer ${key}`
+    headers['x-api-key'] = key
+    headers['anthropic-version'] = '2023-06-01'
+  }
+  return { suffix: '/v1/models', headers }
 }
 
 export function openProviderCheck(host: CheckHost): ProviderChecker {
-  async function run(o: CheckInput, now: number): Promise<BackendTrial> {
-    const trimmed = typeof o.name === 'string' ? o.name.trim() : ''
-    const name = trimmed || (o.kind === 'openrouter' ? 'OpenRouter' : 'The provider')
-    const key = typeof o.apiKey === 'string' && o.apiKey.trim() !== '' ? o.apiKey : null
-    const answer = (state: TrialResult, models: string[] | null = null, balance: BackendBalance | null = null): BackendTrial =>
-      ({ condition: state, content: textFor(state, name, models, balance), llms: models, credit: balance, verifiedTime: now })
-
-    const openRouter = o.kind === 'openrouter'
-    if (openRouter && key === null) return answer('key_refused')
-
-    const url = checkUrl(typeof o.baseUrl === 'string' ? o.baseUrl : '', openRouter ? '/v1/key' : '/v1/models')
-    if (!url) return answer('no_route')
-
-    const headers: Record<string, string> = { accept: 'application/json' }
-    if (key !== null) {
-      headers.authorization = `Bearer ${key}`
-      if (!openRouter) {
-        headers['x-api-key'] = key
-        headers['anthropic-version'] = '2023-06-01'
-      }
+  const say = (line: string): void => {
+    try {
+      host.log(line)
+    } catch {
+      // a failing log never fails the check
     }
+  }
+
+  async function ask(o: CheckInput, now: number): Promise<BackendTrial> {
+    const who = displayName(o)
+    const viaOpenRouter = o.kind === 'openrouter'
+    const key = usableKey(o.apiKey)
+    if (viaOpenRouter && key === null) return trial('key_refused', who, now)
+
+    const { suffix, headers } = plan(viaOpenRouter, key)
+    const url = checkUrl(o.baseUrl, suffix)
+    if (url === null) return trial('no_route', who, now)
 
     let res: Response
     try {
       res = await host.fetch(url, getInit(headers))
     } catch (e) {
-      host.log(`provider check: unreachable ${errorName(e)}`)
-      return answer('no_route')
+      say(`provider check: unreachable ${errorName(e)}`)
+      return trial('no_route', who, now)
     }
 
-    if (res.status < 200 || res.status > 299) {
+    if (!res.ok) {
       discard(res)
-      const state = stateOf(res.status)
-      if (state) return answer(state)
-      host.log(`provider check: answered ${res.status}`)
-      return answer('no_route')
+      const named = BY_STATUS.get(res.status)
+      if (named !== undefined) return trial(named, who, now)
+      say(`provider check: answered ${res.status}`)
+      return trial('no_route', who, now)
     }
 
     const body = await loadJson(res)
-    if (openRouter) {
-      const balance = readKeyInfo(body, now)
-      return balance ? answer('fine', null, balance) : answer('nothing_there')
-    }
-    return answer('fine', llmIds(body))
+    if (!viaOpenRouter) return trial('fine', who, now, { llms: llmIds(body) })
+    const credit = readKeyInfo(body, now)
+    return credit === null ? trial('nothing_there', who, now) : trial('fine', who, now, { credit })
   }
 
   async function checkProvider(o: CheckInput, now: number = Date.now()): Promise<BackendTrial> {
     try {
-      return await run(o, now)
+      return await ask(o, now)
     } catch (e) {
       // Never throws: anything unexpected reads as nothing answering.
-      try { host.log(`provider check: unreachable ${errorName(e)}`) } catch { /* the log itself failed */ }
-      return { condition: 'no_route', content: textFor('no_route', '', null, null), llms: null, credit: null, verifiedTime: now }
+      say(`provider check: unreachable ${errorName(e)}`)
+      return trial('no_route', '', now)
     }
   }
 

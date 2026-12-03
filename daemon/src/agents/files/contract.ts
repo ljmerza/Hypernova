@@ -3,8 +3,8 @@ export type Post = { id: string; kind: string; ts: number; [k: string]: unknown 
 
 /** A reading of one transcript, made and fed by the host's reader. */
 export type TranscriptSlice = {
-  events: Post[]                 // in transcript order; the reader appends, and may change earlier events in place
-  byId: Map<string, Post>        // every event in `events`, by id
+  events: Post[]               // in transcript order; the reader appends, and may change earlier events in place
+  byId: Map<string, Post>      // every event in `events`, by id
   changed: Set<string>         // ids of earlier events the reader changed while reading lines; this piece empties it
   links: unknown[]             // what the reader found that other parts of the server use; this piece empties it
 }

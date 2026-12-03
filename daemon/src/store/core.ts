@@ -12,8 +12,9 @@ import type {
 } from './contract.ts'
 
 export type {
-  PhoneRecord as Device, ManagedChat as ManagedSession, BackendBalance as ProviderBalance, ProviderInput, BackendKind as ProviderKind, ProviderModels,
-  BackendRecord as ProviderRecord, BackendStored as ProviderSaved, BackendStatus as ProviderStatus, ProviderView, Prefs as Settings, Store, StoreHost,
+  PhoneRecord as Device, ManagedChat as ManagedSession, BackendBalance as ProviderBalance, ProviderInput,
+  BackendKind as ProviderKind, ProviderModels, BackendRecord as ProviderRecord, BackendStored as ProviderSaved,
+  BackendStatus as ProviderStatus, ProviderView, Prefs as Settings, Store, StoreHost,
 } from './contract.ts'
 
 // ---------------------------------------------------------------------------
@@ -46,35 +47,44 @@ const SEEN_EVERY_MS = 60_000
 // ---------------------------------------------------------------------------
 // Addresses and keys
 
-function ipv4(host: string): number[] | null {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!m) return null
-  const parts = m.slice(1).map(Number)
-  return parts.every(n => n <= 255) ? parts : null
+// Names whose traffic stays on this computer or a private network.
+const LOOPBACK_EXACT = new Set(['localhost', 'host.docker.internal', '::1'])
+const LOOPBACK_SUFFIXES = ['.localhost', '.local', '.ts.net']
+// IPv6 unique-local (fcXX:, fdXX:) and link-local (fe80:).
+const LOOPBACK_V6 = /^(?:f[cd][0-9a-f]{2}|fe80):/
+// IPv4 private ranges as [first address, prefix length].
+const LOOPBACK_V4: readonly (readonly [string, number])[] = [
+  ['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10], ['169.254.0.0', 16],
+]
+
+// A dotted quad as an unsigned 32-bit number, or null.
+function quadValue(text: string): number | null {
+  const parts = text.split('.')
+  if (parts.length !== 4) return null
+  let value = 0
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null
+    const n = Number(part)
+    if (n > 255) return null
+    value = value * 256 + n
+  }
+  return value
+}
+
+function inV4Range(value: number, first: string, bits: number): boolean {
+  const start = quadValue(first) as number
+  const size = 2 ** (32 - bits)
+  return value >= start && value < start + size
 }
 
 export function loopbackHost(host: string): boolean {
   if (typeof host !== 'string') return false
-  let h = host.toLowerCase()
-  if (h.startsWith('[')) h = h.slice(1)
-  if (h.endsWith(']')) h = h.slice(0, -1)
-  if (h === '') return false
-  if (h === 'localhost' || h.endsWith('.localhost')) return true
-  if (h.endsWith('.local') || h.endsWith('.ts.net')) return true
-  if (h === 'host.docker.internal') return true
-  if (h === '::1') return true
-  if (/^f[cd][0-9a-f]{2}:/.test(h)) return true
-  if (h.startsWith('fe80:')) return true
-  const q = ipv4(h)
-  if (!q) return false
-  const [a, b] = q as [number, number, number, number]
-  if (a === 127) return true
-  if (a === 10) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 100 && b >= 64 && b <= 127) return true
-  if (a === 169 && b === 254) return true
-  return false
+  const h = host.toLowerCase().replace(/^\[/, '').replace(/\]$/, '')
+  if (LOOPBACK_EXACT.has(h)) return true
+  if (LOOPBACK_SUFFIXES.some(suffix => h.endsWith(suffix))) return true
+  if (LOOPBACK_V6.test(h)) return true
+  const value = quadValue(h)
+  return value !== null && LOOPBACK_V4.some(([first, bits]) => inV4Range(value, first, bits))
 }
 
 function parseUrl(text: string): URL | null {
@@ -409,75 +419,90 @@ export function openStore(host: StoreHost): Store {
     }
   }
 
+  // The address an edit starts from, before cleaning: the given one if it isn't
+  // blank, else what the kind and the existing record allow.
+  const rawAddress = (given: unknown, kind: 'openrouter' | 'custom', before: BackendRecord | null): string => {
+    if (typeof given === 'string' && given.trim() !== '') return given
+    const kept = before !== null && nonEmpty(before.baseUrl) ? before.baseUrl : null
+    if (kind === 'openrouter') return before?.kind === 'openrouter' && kept !== null ? kept : OPENROUTER_BASE
+    if (kept !== null) return kept
+    throw new BackendError(400, 'missing_url', 'A custom provider needs a base URL.')
+  }
+
   const editProvider = (input: ProviderInput, id?: string): BackendStored => {
     const given: ProviderInput = isObject(input) ? input : {}
-    const adding = id === undefined
-    const existing = adding ? null : findProvider(id)
+    const modelsGiven = given.models !== undefined
 
     // 1. The record must exist.
-    if (!adding && !existing) {
-      throw new BackendError(404, 'no_provider', `That provider isn’t set up on this ${host.machine}.`)
+    let before: BackendRecord | null = null
+    if (id !== undefined) {
+      before = findProvider(id)
+      if (before === null) {
+        throw new BackendError(404, 'no_provider', `That provider isn’t set up on this ${host.machine}.`)
+      }
     }
 
     // 2. The built-in record: only its models.
-    if (existing && existing.builtIn === true) {
-      const models = given.models !== undefined ? cleanModels(given.models) : existing.models
-      patch(existing, { models }, () => writeProviders(providers))
-      return { provider: existing, keyDropped: false, addressChanged: false, keyChanged: false }
+    if (before !== null && before.builtIn === true) {
+      const builtInRecord = before
+      if (modelsGiven) patch(builtInRecord, { models: cleanModels(given.models) }, () => writeProviders(providers))
+      else writeProviders(providers)
+      return { provider: builtInRecord, keyDropped: false, addressChanged: false, keyChanged: false }
     }
 
     // 3. Kind.
-    const kind = given.kind ?? existing?.kind
+    const kind = given.kind !== undefined ? given.kind : before?.kind
     if (kind !== 'openrouter' && kind !== 'custom') {
       throw new BackendError(400, 'bad_kind', 'Choose OpenRouter or Custom.')
     }
 
     // 4. Address.
-    let address: string
-    if (typeof given.baseUrl === 'string' && given.baseUrl.trim() !== '') {
-      address = given.baseUrl
-    } else if (kind === 'openrouter') {
-      address = existing?.kind === 'openrouter' && nonEmpty(existing.baseUrl) ? existing.baseUrl : OPENROUTER_BASE
-    } else if (existing && nonEmpty(existing.baseUrl)) {
-      address = existing.baseUrl
-    } else {
-      throw new BackendError(400, 'missing_url', 'A custom provider needs a base URL.')
-    }
-    const baseUrl = tidyBaseUrl(address)
+    const baseUrl = tidyBaseUrl(rawAddress(given.baseUrl, kind, before))
 
     // 5. Key.
-    const newKey = tidyKey(given.apiKey)
+    const freshKey = tidyKey(given.apiKey)
 
     // 6. Name.
-    const name = uniqueName(given.name !== undefined ? given.name : existing?.name, existing ? existing.id : null)
+    const name = uniqueName(given.name !== undefined ? given.name : before?.name, before?.id ?? null)
 
-    const oldKey = existing && nonEmpty(existing.apiKey) ? existing.apiKey : null
-    const hostMoved = existing !== null && hostPart(existing.baseUrl) !== hostPart(baseUrl)
-    const keyDropped = newKey === null && hostMoved && oldKey !== null
-    const apiKey = newKey ?? (keyDropped ? null : oldKey)
-    const models = given.models !== undefined
-      ? cleanModels(given.models)
-      : (existing && isObject(existing.models) ? existing.models : {})
-
-    const record: BackendRecord = {
-      id: existing ? existing.id : freshToken(6),
-      name, kind, baseUrl, apiKey, models, builtIn: false,
+    let record: BackendRecord
+    let keyDropped = false
+    if (before === null) {
+      record = {
+        id: freshToken(6), name, kind, baseUrl, apiKey: freshKey,
+        models: modelsGiven ? cleanModels(given.models) : {}, builtIn: false,
+      }
+    } else {
+      const heldKey = nonEmpty(before.apiKey) ? before.apiKey : null
+      const moved = hostPart(before.baseUrl) !== hostPart(baseUrl)
+      keyDropped = freshKey === null && moved && heldKey !== null
+      let apiKey: string | null = freshKey
+      if (apiKey === null && !keyDropped) apiKey = heldKey
+      let models: BackendRecord['models'] = {}
+      if (modelsGiven) models = cleanModels(given.models)
+      else if (isObject(before.models)) models = before.models
+      record = { id: before.id, name, kind, baseUrl, apiKey, models, builtIn: false }
     }
-    writeProviders([...providers.filter(p => p.id !== record.id), record])
+
+    const others = providers.filter(p => p.id !== record.id)
+    writeProviders([...others, record])
     return {
       provider: record,
       keyDropped,
-      addressChanged: existing === null || baseUrl !== existing.baseUrl,
-      keyChanged: newKey !== null && newKey !== (existing ? existing.apiKey : undefined),
+      addressChanged: before === null || before.baseUrl !== baseUrl,
+      keyChanged: freshKey !== null && (before === null || before.apiKey !== freshKey),
     }
   }
 
   const saveProvider = (input: ProviderInput, id?: string): BackendRecord => editProvider(input, id).provider
 
   const deleteProvider = (id: string): boolean => {
-    const p = findProvider(id)
-    if (!p || p.builtIn === true || p.id === 'anthropic') return false
-    writeProviders(providers.filter(x => x.id !== id))
+    const at = providers.findIndex(p => p.id === id)
+    if (at === -1) return false
+    const target = providers[at] as BackendRecord
+    // The subscription record never goes, whatever its flag says.
+    if (target.builtIn === true || target.id === 'anthropic') return false
+    writeProviders(providers.filter((_, i) => i !== at))
     return true
   }
 
