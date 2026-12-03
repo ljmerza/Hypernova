@@ -23,15 +23,15 @@ clearAgentEnv()
 throwawayEnv(scratch, { HOME: home, CLAUDE_CONFIG_DIR: claudeConfig, CLAUDE_BIN: pretendClaude })
 const ports = await usePorts()
 
-const { settings, storePhone: addDevice } = await import('../../src/store.ts')
-const { openListeners: startServers } = await import('../../src/http.ts')
+const { settings, storePhone } = await import('../../src/store.ts')
+const { openListeners } = await import('../../src/http.ts')
 
 const projects = join(home, 'workspaces')
 mkdirSync(projects, { recursive: true })
 settings.projectsRoot = projects
 
 const phoneToken = `tok-${randomBytes(18).toString('hex')}`
-addPhone(addDevice, phoneToken, { id: 'pocket-device', name: 'Pocket tester', model: 'Test handset 7' })
+addPhone(storePhone, phoneToken, { id: 'pocket-device', name: 'Pocket tester', model: 'Test handset 7' })
 const call = phoneCalls(ports.api, phoneToken)
 let lastHealth = 'no answer yet'
 const until = waiter({ ms: 10_000, every: 50, detail: () => `last health answer: ${lastHealth}` })
@@ -94,7 +94,7 @@ writeFileSync(join(scratch, 'support', 'android', 'hypernova.apk'), apkBytes)
 let close: (() => Promise<void>) | undefined
 
 before(async () => {
-  close = startServers()
+  close = openListeners()
   await until('GET /v1/health to answer 200 on the API port', async () => {
     try {
       const res = await call('GET', '/v1/health')

@@ -35,23 +35,23 @@ await codex.start(codexSocket)
 
 const ports = await usePorts()
 
-const { settings, ownerToken: adminToken } = await import('../../src/store.ts')
-const { listChats: listSessions } = await import('../../src/hub.ts')
-const { openListeners: startServers } = await import('../../src/http.ts')
+const { settings, ownerToken } = await import('../../src/store.ts')
+const { listChats } = await import('../../src/hub.ts')
+const { openListeners } = await import('../../src/http.ts')
 
 // Codex on for the server, and the home as the projects folder (the project folder is inside it).
 settings.codex = true
 settings.projectsRoot = realpathSync(home)
 
 /** A call on the local route, as the server's own command line makes it. */
-const local = (method: string, path: string, body?: unknown) => callDaemon(ports.local, adminToken, method, path, body)
+const local = (method: string, path: string, body?: unknown) => callDaemon(ports.local, ownerToken, method, path, body)
 
 let lastSeen = 'nothing yet'
 const until = waiter({ ms: 5_000, every: 50, detail: () => lastSeen })
 
 const stateOf = (id: string): string => {
-  const found = listSessions().find((s) => s.ref === id)
-  lastSeen = found ? `session ${id} is ${found.condition}` : `session ${id} is not listed (${listSessions().length} listed)`
+  const found = listChats().find((s) => s.ref === id)
+  lastSeen = found ? `session ${id} is ${found.condition}` : `session ${id} is not listed (${listChats().length} listed)`
   return found?.condition ?? 'missing'
 }
 
@@ -59,7 +59,7 @@ const stateOf = (id: string): string => {
 let close: (() => Promise<void>) | undefined
 
 before(async () => {
-  close = startServers()
+  close = openListeners()
   await until(
     'GET /v1/health to answer 200 on the local route',
     async () => {
@@ -123,7 +123,7 @@ test('a session asked for without naming an agent goes to Codex and finishes its
   assert.equal(typeof id, 'string')
   sessionIds.push(id)
   await until(`the Codex session ${id} to go idle`, () => stateOf(id) === 'resting')
-  assert.equal(listSessions().find((s) => s.ref === id)?.engine, 'codex', 'the hub lists it as a Codex session')
+  assert.equal(listChats().find((s) => s.ref === id)?.engine, 'codex', 'the hub lists it as a Codex session')
 })
 
 // ── R5 ─────────────────────────────────────────────────────────────────────────────────────────────────

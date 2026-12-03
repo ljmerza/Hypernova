@@ -14,13 +14,13 @@ import { THIS_OS, localnetByDefault, windowsNatNow } from './platform.ts'
 import { credentialFingerprint, serverKeys } from './tls.ts'
 import { log } from './util.ts'
 import { phoneForCredential, storeSettings, settings } from './store.ts'
-import type { Device } from './store.ts'
+import type { PhoneRecord } from './store.ts'
 import { fanOut } from './hub.ts'
 import { dbg, debugOn } from './debug-log.ts'
 import { lanAddressesOf, parseAdvertise, bareIp } from './lan-address.ts'
 import { PairLimiter, acceptDecision, startAddressWatch } from './lan-limits.ts'
 
-export { bareIp as plainIp, isPrivateIp as privateAddress, pickLocalnetAddress as pickLanAddress, pairingAddresses, parseAdvertise, lanOrigin } from './lan-address.ts'
+export { bareIp, isPrivateIp, pickLocalnetAddress, pairingAddresses, parseAdvertise, lanOrigin } from './lan-address.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Addresses
@@ -419,7 +419,7 @@ function startListener(): void {
   }
 }
 
-export function localnetPhone(socket: Duplex): Device | null {
+export function localnetPhone(socket: Duplex): PhoneRecord | null {
   const c = connOf(socket)
   if (!c || !c.secure || !c.peer || c.closing) return null
   const l = listener

@@ -29,9 +29,9 @@ throwawayEnv(scratch, {
 })
 
 const { settings } = await import('../../src/store.ts')
-const { setupIntegration: installIntegration } = await import('../../src/hooks.ts')
-const { codexSummary: codexState } = await import('../../src/codex-link.ts')
-const { THIS_OS: PLATFORM, startupFile: shellRc } = await import('../../src/platform.ts')
+const { setupIntegration } = await import('../../src/hooks.ts')
+const { codexSummary } = await import('../../src/codex-link.ts')
+const { THIS_OS, startupFile } = await import('../../src/platform.ts')
 
 after(() => {
   rmSync(scratch, { recursive: true, force: true })
@@ -43,13 +43,13 @@ const END = '# <<< hypernova shared terminals'
 // ── R7 ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 test('with no Codex installed the server says nothing of Codex', () => {
-  assert.equal(codexState(), null)
+  assert.equal(codexSummary(), null)
 })
 
 // ── R6 ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const loginShell = userInfo().shell
-const rc = shellRc(PLATFORM, loginShell, process.env, home)
+const rc = startupFile(THIS_OS, loginShell, process.env, home)
 
 test(
   "the shell block's codex function comes and goes with the Codex setting, replacing another tool's",
@@ -68,7 +68,7 @@ test(
 
     // Codex off: the block is rewritten without any codex function.
     settings.codex = false
-    await installIntegration()
+    await setupIntegration()
     const off = read()
     assert.ok(off.startsWith(mine), `the person's own line stays first:\n${off}`)
     assert.match(off, /^[ \t]*function claude \{/m, `a claude function:\n${off}`)
@@ -77,7 +77,7 @@ test(
 
     // Codex on: the block carries the server's codex function.
     settings.codex = true
-    await installIntegration()
+    await setupIntegration()
     const on = read()
     const lines = on.split('\n')
     const at = lines.findIndex((l) => l.trimStart().startsWith('function codex {'))

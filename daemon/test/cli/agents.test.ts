@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { applyIntegration, claudeAgentsDefault, fetchClaude, findClaude, readClaudeLogin, readClaudeVersion } from '../../src/cli/core/index.ts'
+import { applyIntegration, claudeAgentsDefault, fetchClaude, locateClaude, readClaudeLogin, readClaudeVersion } from '../../src/cli/core/index.ts'
 import { REAL, closedPort, makeHome, startDaemon, testMachine, writeFile } from './helpers.ts'
 
 test('claudeAgentsDefault: a missing file is written with claudeAgents on', (t) => {
@@ -44,25 +44,25 @@ test('claudeAgentsDefault keeps a boolean and anything that isn’t a JSON objec
 
 test('findClaude: CLAUDE_BIN, the host’s locations, then PATH', (t) => {
   const { m, host, home, tools } = testMachine(t)
-  assert.equal(findClaude(m, host), null)
+  assert.equal(locateClaude(m, host), null)
   tools.located.set('claude', '/usr/local/bin/claude')
-  assert.equal(findClaude(m, host), '/usr/local/bin/claude')
+  assert.equal(locateClaude(m, host), '/usr/local/bin/claude')
   const local = path.join(home, '.local', 'bin', 'claude')
   writeFile(local, '')
-  assert.equal(findClaude(m, host), local)
+  assert.equal(locateClaude(m, host), local)
   const custom = path.join(home, 'custom-claude')
   m.env.CLAUDE_BIN = custom
-  assert.equal(findClaude(m, host), local, 'a CLAUDE_BIN that doesn’t exist is passed over')
+  assert.equal(locateClaude(m, host), local, 'a CLAUDE_BIN that doesn’t exist is passed over')
   writeFile(custom, '')
-  assert.equal(findClaude(m, host), custom)
+  assert.equal(locateClaude(m, host), custom)
 })
 
 test('findClaude under WSL: a Windows path counts as not found', (t) => {
   const { m, host, tools } = testMachine(t)
   tools.located.set('claude', '/mnt/c/Users/ada/AppData/claude')
-  assert.equal(findClaude(m, host), '/mnt/c/Users/ada/AppData/claude')
+  assert.equal(locateClaude(m, host), '/mnt/c/Users/ada/AppData/claude')
   m.wsl = { version: 2, systemdRunning: true, container: false, distroName: 'Ubuntu' }
-  assert.equal(findClaude(m, host), null)
+  assert.equal(locateClaude(m, host), null)
 })
 
 test('readClaudeVersion', async (t) => {

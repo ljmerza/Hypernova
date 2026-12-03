@@ -5,18 +5,21 @@ const MS_SYSTEMD = 'https://learn.microsoft.com/windows/wsl/systemd'
 const MS_CONFIG = 'https://learn.microsoft.com/windows/wsl/wsl-config'
 const MS_NETWORKING = 'https://learn.microsoft.com/windows/wsl/networking'
 
+/** A networking mode word: trimmed, lowercased, and kept only when it is letters only. */
+function modeWord(text: string): string | null {
+  const word = text.trim().toLowerCase()
+  return /^[a-z]+$/.test(word) ? word : null
+}
+
 export async function readWslNetworking(m: Machine): Promise<string | null> {
-  if (!m.wsl) return null
-  const given = m.env.HYPERNOVA_WSL_NETWORKING
-  if (given !== undefined) {
-    const v = given.trim().toLowerCase()
-    return /^[a-z]+$/.test(v) ? v : null
-  }
-  if (m.wsl.container || m.wsl.version === 1) return null
-  const r = await m.tools.exec('wslinfo', ['--networking-mode'], { timeoutMs: 3000 })
-  if (r.code !== 0) return null
-  const v = r.stdout.trim().toLowerCase()
-  return /^[a-z]+$/.test(v) ? v : null
+  const wsl = m.wsl
+  if (!wsl) return null
+  const fromEnv = m.env.HYPERNOVA_WSL_NETWORKING
+  if (fromEnv !== undefined) return modeWord(fromEnv)
+  // A container or WSL 1 has no networking mode to ask about.
+  if (wsl.container || wsl.version === 1) return null
+  const answer = await m.tools.exec('wslinfo', ['--networking-mode'], { timeoutMs: 3000 })
+  return answer.code === 0 ? modeWord(answer.stdout) : null
 }
 
 export function wslBehindNatFor(host: Pick<CliHost, 'wslBehindRouter'>, wsl: WslFacts, networking: string | null): boolean {

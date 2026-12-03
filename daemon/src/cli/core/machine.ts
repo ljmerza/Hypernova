@@ -7,10 +7,6 @@ import type { CliHost, ExecOptions, ExecResult, Machine, Tools, WslFacts } from 
 
 const DEFAULT_SYSTEM_BIN_DIRS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin']
 
-function absoluteOrNull(v: string | undefined): string | null {
-  return v && path.isAbsolute(v) ? v : null
-}
-
 export function wslFactsFrom(
   host: Pick<CliHost, 'wslFromKernel' | 'runningInContainer'>,
   env: NodeJS.ProcessEnv,
@@ -27,118 +23,153 @@ export function wslFactsFrom(
   }
 }
 
+/** An environment variable's value when it names an absolute path; anything else counts as unset. */
+function absolutePathFrom(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = env[name]
+  return value !== undefined && value !== '' && path.isAbsolute(value) ? value : undefined
+}
+
+/** A port variable: `Number` of its value when it is set at all (even to junk), else the default. */
+function portFrom(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const value = env[name]
+  return value === undefined ? fallback : Number(value)
+}
+
+function accountName(env: NodeJS.ProcessEnv): string {
+  if (env.USER) return env.USER
+  try {
+    return os.userInfo().username
+  } catch {
+    return ''
+  }
+}
+
 export function openMachine(host: CliHost, given: Partial<Machine> = {}): Machine {
   const env = given.env ?? process.env
   const home = given.home ?? env.HOME ?? os.homedir()
-  const osName = given.os ?? (process.platform === 'darwin' ? 'darwin' : 'linux')
-  const dirs = host.stateDirs(osName, env, home)
-  const stateDir = given.stateDir ?? dirs.state
-  const logDir = given.logDir ?? dirs.logs
-  const programDir = absoluteOrNull(env.HYPERNOVA_APP) ?? path.join(stateDir, 'app')
-  const serviceDir = host.serviceDirFor(osName, env, home)
-  let account = env.USER ?? ''
-  if (!account) {
-    try { account = os.userInfo().username } catch { account = '' }
-  }
-  const m: Machine = {
-    os: osName,
+  const system: Machine['os'] = given.os ?? (process.platform === 'darwin' ? 'darwin' : 'linux')
+
+  const fromHost = host.stateDirs(system, env, home)
+  const stateDir = given.stateDir ?? fromHost.state
+  const programDir = absolutePathFrom(env, 'HYPERNOVA_APP') ?? path.join(stateDir, 'app')
+  const serviceDir = host.serviceDirFor(system, env, home)
+
+  const built: Machine = {
+    os: system,
     cpu: process.arch,
     env,
     home,
-    account,
-    uid: process.getuid?.() ?? -1,
+    account: accountName(env),
+    uid: typeof process.getuid === 'function' ? process.getuid() : -1,
     stateDir,
-    logDir,
-    apiPort: Number(env.HYPERNOVA_API_PORT ?? 47321),
-    localPort: Number(env.HYPERNOVA_LOCAL_PORT ?? 47322),
+    logDir: given.logDir ?? fromHost.logs,
+    apiPort: portFrom(env, 'HYPERNOVA_API_PORT', 47321),
+    localPort: portFrom(env, 'HYPERNOVA_LOCAL_PORT', 47322),
     programDir,
     daemonDir: path.join(programDir, 'daemon'),
-    nodesDir: absoluteOrNull(env.HYPERNOVA_NODE_ROOT) ?? path.join(stateDir, 'node'),
-    nodeRecord: absoluteOrNull(env.HYPERNOVA_NODE_PATH) ?? path.join(stateDir, 'node-path'),
-    commandFile: absoluteOrNull(env.HYPERNOVA_LAUNCHER) ?? path.join(host.binDirFor(home), 'hypernova'),
+    nodesDir: absolutePathFrom(env, 'HYPERNOVA_NODE_ROOT') ?? path.join(stateDir, 'node'),
+    nodeRecord: absolutePathFrom(env, 'HYPERNOVA_NODE_PATH') ?? path.join(stateDir, 'node-path'),
+    commandFile: absolutePathFrom(env, 'HYPERNOVA_LAUNCHER') ?? path.join(host.binDirFor(home), 'hypernova'),
     serviceDir,
-    serviceFile: path.join(serviceDir, host.serviceFileName(osName)),
+    serviceFile: path.join(serviceDir, host.serviceFileName(system)),
     selfDaemonDir: host.selfDaemonDir,
-    terminal: Boolean(process.stdout.isTTY),
-    wsl: osName === 'linux' ? wslFactsFrom(host, env) : null,
+    terminal: process.stdout.isTTY === true,
+    wsl: system === 'linux' ? wslFactsFrom(host, env) : null,
     tools: given.tools ?? realTools(env, host.systemBinDirs),
   }
-  return { ...m, ...given }
+  return { ...built, ...given }
+}
+
+/** Runs one program without a shell and gathers what it says. Never rejects. */
+function runProgram(program: string, args: string[], o: ExecOptions, baseEnv: NodeJS.ProcessEnv): Promise<ExecResult> {
+  return new Promise<ExecResult>((resolve) => {
+    const out: string[] = []
+    const err: string[] = []
+    let finished = false
+    let timer: NodeJS.Timeout | null = null
+
+    const finish = (code: number | null, notFound: boolean, errorText?: string): void => {
+      if (finished) return
+      finished = true
+      if (timer !== null) clearTimeout(timer)
+      const stderr = err.join('')
+      resolve({ code, stdout: out.join(''), stderr: errorText !== undefined && stderr === '' ? errorText : stderr, notFound })
+    }
+    const missing = (e: unknown): boolean => {
+      const code = (e as NodeJS.ErrnoException | null)?.code
+      return code === 'ENOENT' || code === 'EACCES'
+    }
+
+    let child: ReturnType<typeof spawn>
+    try {
+      child = spawn(program, args, {
+        cwd: o.cwd,
+        env: o.env ?? baseEnv,
+        stdio: o.inheritTerminal ? 'inherit' : 'pipe',
+      })
+    } catch (e) {
+      // A spawn that throws outright (bad arguments, say) means the program couldn't be started.
+      finish(null, true, e instanceof Error ? e.message : String(e))
+      return
+    }
+
+    let timedOut = false
+    if (typeof o.timeoutMs === 'number' && o.timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true
+        child.kill('SIGKILL')
+      }, o.timeoutMs)
+    }
+
+    if (child.stdout) {
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk: string) => out.push(chunk))
+    }
+    if (child.stderr) {
+      child.stderr.setEncoding('utf8')
+      child.stderr.on('data', (chunk: string) => err.push(chunk))
+    }
+    if (child.stdin) {
+      child.stdin.on('error', () => { /* the program may exit without reading */ })
+      child.stdin.end(o.stdin ?? '')
+    }
+
+    child.once('error', (e) => finish(null, missing(e), e.message))
+    // Normally the answer comes when the output streams close. After a timeout kill, children of the
+    // program may still hold those streams open, so the answer comes when the program itself exits.
+    child.once('exit', (code) => {
+      if (!timedOut) return
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      finish(code, false)
+    })
+    child.once('close', (code) => finish(code, false))
+  })
 }
 
 export function realTools(env: NodeJS.ProcessEnv = process.env, systemBinDirs: string[] = DEFAULT_SYSTEM_BIN_DIRS): Tools {
   return {
-    exec(program: string, args: string[], o: ExecOptions = {}): Promise<ExecResult> {
-      return new Promise((resolve) => {
-        let settled = false
-        const done = (r: ExecResult) => { if (!settled) { settled = true; resolve(r) } }
-        let child
-        try {
-          child = spawn(program, args, {
-            env: o.env ?? env,
-            cwd: o.cwd,
-            stdio: o.inheritTerminal ? 'inherit' : ['pipe', 'pipe', 'pipe'],
-          })
-        } catch (e) {
-          done({ code: null, stdout: '', stderr: (e as Error).message, notFound: true })
-          return
-        }
-        let stdout = ''
-        let stderr = ''
-        child.stdout?.setEncoding('utf8')
-        child.stderr?.setEncoding('utf8')
-        child.stdout?.on('data', (d: string) => { stdout += d })
-        child.stderr?.on('data', (d: string) => { stderr += d })
-        let timer: NodeJS.Timeout | undefined
-        let killed = false
-        if (o.timeoutMs !== undefined && o.timeoutMs > 0) {
-          timer = setTimeout(() => { killed = true; child.kill('SIGKILL') }, o.timeoutMs)
-        }
-        child.on('exit', (code) => {
-          // A killed program's own children may hold its output open; don't wait for them.
-          if (!killed) return
-          child.stdout?.destroy()
-          child.stderr?.destroy()
-          done({ code, stdout, stderr, notFound: false })
-        })
-        child.on('error', (e: NodeJS.ErrnoException) => {
-          if (timer) clearTimeout(timer)
-          const notFound = e.code === 'ENOENT' || e.code === 'EACCES'
-          done({ code: null, stdout, stderr: stderr || e.message, notFound })
-        })
-        child.on('close', (code) => {
-          if (timer) clearTimeout(timer)
-          done({ code, stdout, stderr, notFound: false })
-        })
-        if (child.stdin) {
-          child.stdin.on('error', () => {})
-          child.stdin.end(o.stdin ?? '')
-        }
-      })
-    },
+    exec: (program: string, args: string[], o: ExecOptions = {}) => runProgram(program, args, o, env),
     locate(name: string): string | null {
-      const dirs = [...(env.PATH ?? '').split(path.delimiter).filter(Boolean), ...systemBinDirs]
-      for (const d of dirs) {
-        const p = path.join(d, name)
-        if (fs.existsSync(p)) return p
+      const searchPath = (env.PATH ?? '').split(path.delimiter).filter((dir) => dir !== '')
+      for (const dir of [...searchPath, ...systemBinDirs]) {
+        const candidate = path.join(dir, name)
+        if (fs.existsSync(candidate)) return candidate
       }
       return null
     },
-    print(line = ''): void {
-      process.stdout.write(line + '\n')
-    },
-    columns(): number | undefined {
-      return process.stdout.columns || undefined
-    },
-    stdinIsTerminal(): boolean {
-      return Boolean(process.stdin.isTTY)
-    },
+    print: (line = '') => { process.stdout.write(`${line}\n`) },
+    columns: () => process.stdout.columns || undefined,
+    stdinIsTerminal: () => process.stdin.isTTY === true,
     ask(question: string): Promise<string> {
       return new Promise((resolve) => {
         const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-        let answered = false
-        rl.question(question, (a) => { answered = true; rl.close(); resolve(a) })
-        rl.on('close', () => { if (!answered) resolve('') })
+        let line: string | null = null
+        rl.on('close', () => resolve(line ?? ''))
+        rl.question(question, (answer) => {
+          line = answer
+          rl.close()
+        })
       })
     },
   }

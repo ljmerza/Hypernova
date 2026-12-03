@@ -22,19 +22,24 @@ const xdg = (env: NodeJS.ProcessEnv, name: string, fallback: string): string => 
   return typeof v === 'string' && v !== '' && isAbsolute(v) ? v : fallback
 }
 
-export function places(platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs {
-  let support: string
-  let logs: string
+/** The system's own state folders, before any HYPERNOVA_* override. XDG variables count on Linux only. */
+const systemStateDirs = (platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs => {
   if (platform === 'darwin') {
-    support = join(home, 'Library', 'Application Support', 'Hypernova')
-    logs = join(home, 'Library', 'Logs', 'Hypernova')
-  } else {
-    support = join(xdg(env, 'XDG_DATA_HOME', join(home, '.local', 'share')), 'hypernova')
-    logs = join(xdg(env, 'XDG_STATE_HOME', join(home, '.local', 'state')), 'hypernova', 'logs')
+    const library = join(home, 'Library')
+    return { support: join(library, 'Application Support', 'Hypernova'), logs: join(library, 'Logs', 'Hypernova') }
   }
-  if (env.HYPERNOVA_SUPPORT !== undefined) support = env.HYPERNOVA_SUPPORT
-  if (env.HYPERNOVA_LOGS !== undefined) logs = env.HYPERNOVA_LOGS
-  return { support, logs }
+  const data = xdg(env, 'XDG_DATA_HOME', join(home, '.local', 'share'))
+  const state = xdg(env, 'XDG_STATE_HOME', join(home, '.local', 'state'))
+  return { support: join(data, 'hypernova'), logs: join(state, 'hypernova', 'logs') }
+}
+
+export function places(platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs {
+  const own = systemStateDirs(platform, env, home)
+  // A variable that is present wins, whatever its value (even empty) and whatever XDG says.
+  return {
+    support: env.HYPERNOVA_SUPPORT ?? own.support,
+    logs: env.HYPERNOVA_LOGS ?? own.logs,
+  }
 }
 
 export const userUnitHome = (env: NodeJS.ProcessEnv, home: string): string =>
@@ -103,45 +108,46 @@ export function locateTool(name: string, dirs: string[] = LINUX_PATHS, exists: (
   return null
 }
 
-/** `v24.22.0` → [24, 22, 0]; a part that isn't a number counts as 0. */
-const versionParts = (entry: string): number[] => {
-  const parts = entry.slice(1).split('.')
-  const out: number[] = []
-  for (let i = 0; i < 3; i++) {
-    const s = parts[i] ?? ''
-    const n = /^\d+$/.test(s) ? Number(s) : 0
-    out.push(Number.isFinite(n) ? n : 0)
-  }
-  return out
+/** Where the other package managers put global commands, under home, in the order they're tried. */
+const MANAGER_BIN_DIRS: string[][] = [
+  ['.volta', 'bin'],
+  ['.npm-global', 'bin'],
+  ['.bun', 'bin'],
+  ['Library', 'pnpm'],
+  ['.local', 'share', 'pnpm'],
+]
+
+/** A version part as a number: digits only, else 0 (so `x`, `` and `1rc` are all 0). */
+const versionNumber = (part: string | undefined): number => {
+  if (part === undefined || !/^\d+$/.test(part)) return 0
+  const n = Number(part)
+  return Number.isFinite(n) ? n : 0
 }
 
-const compareNewestFirst = (a: string, b: string): number => {
-  const va = versionParts(a)
-  const vb = versionParts(b)
-  for (let i = 0; i < 3; i++) if (va[i] !== vb[i]) return vb[i]! - va[i]!
-  return 0
+/** Major, minor, patch of an nvm folder name like `v24.22.0`. */
+const nodeVersion = (entry: string): [number, number, number] => {
+  const [major, minor, patch] = entry.slice(1).split('.')
+  return [versionNumber(major), versionNumber(minor), versionNumber(patch)]
+}
+
+/** The listing of [dir], or nothing when it can't be listed. */
+const listOrNothing = (readdir: (p: string) => string[], dir: string): string[] => {
+  try {
+    return readdir(dir)
+  } catch {
+    return []
+  }
 }
 
 export function npmBinDirs(home: string, readdir: (p: string) => string[] = realReaddir): string[] {
   const nvmRoot = join(home, '.nvm', 'versions', 'node')
-  let entries: string[] = []
-  try {
-    entries = readdir(nvmRoot)
-  } catch {
-    entries = []
-  }
-  const nvm = entries
-    .filter((e) => typeof e === 'string' && e.startsWith('v'))
-    .sort(compareNewestFirst)
-    .map((e) => join(nvmRoot, e, 'bin'))
-  return [
-    ...nvm,
-    join(home, '.volta', 'bin'),
-    join(home, '.npm-global', 'bin'),
-    join(home, '.bun', 'bin'),
-    join(home, 'Library', 'pnpm'),
-    join(home, '.local', 'share', 'pnpm'),
-  ]
+  const installed = listOrNothing(readdir, nvmRoot)
+    .filter((entry) => typeof entry === 'string' && entry.startsWith('v'))
+    .map((entry) => ({ entry, version: nodeVersion(entry) }))
+  // Newest first; Array.prototype.sort is stable, so equal versions keep the listing's order.
+  installed.sort((a, b) => b.version[0] - a.version[0] || b.version[1] - a.version[1] || b.version[2] - a.version[2])
+  const nvmBins = installed.map(({ entry }) => join(nvmRoot, entry, 'bin'))
+  return [...nvmBins, ...MANAGER_BIN_DIRS.map((parts) => join(home, ...parts))]
 }
 
 /** Only builds paths: nothing here ever runs what it names. */
@@ -153,8 +159,11 @@ export function claudeSpots(platform: OsKind, home: string, readdir?: (p: string
   return [...own, ...npmBinDirs(home, readdir).map((d) => join(d, 'claude'))]
 }
 
-export const userShell = (platform: OsKind, exists: (p: string) => boolean = realExists): string =>
-  platform === 'darwin' ? '/bin/zsh' : exists('/bin/bash') ? '/bin/bash' : '/bin/sh'
+export const userShell = (platform: OsKind, exists: (p: string) => boolean = realExists): string => {
+  if (platform === 'darwin') return '/bin/zsh'
+  // Linux: bash when the machine has it, else the POSIX shell every Linux has.
+  return exists('/bin/bash') ? '/bin/bash' : '/bin/sh'
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The shell startup file
@@ -222,22 +231,25 @@ export function routableIp(ip: string): boolean {
   return !RANGES.some((r) => ((n & r.mask) >>> 0) === r.base)
 }
 
-export function localnetByDefault(
-  platform: OsKind,
-  ifaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-  where?: { container?: boolean; cloud?: boolean; wslNat?: boolean },
-): boolean {
+/** Facts about where this machine runs that keep the listener off; a missing one counts as false. */
+type Surroundings = { container?: boolean; cloud?: boolean; wslNat?: boolean }
+
+/** This process's own surroundings, asked only when the caller gave none. */
+const surroundingsHere = (): Surroundings => ({ container: containerized(), cloud: cloudHosted(), wslNat: windowsNatNow() })
+
+/** An address Node reports as IPv4 (older Node gave the family as the number 4). */
+const isIPv4 = (a: NetworkInterfaceInfo): boolean => {
+  const family: unknown = a.family
+  return family === 'IPv4' || family === 4
+}
+
+export function localnetByDefault(platform: OsKind, ifaces: NodeJS.Dict<NetworkInterfaceInfo[]>, where?: Surroundings): boolean {
   if (platform === 'darwin') return true
-  const w = where ?? { container: containerized(), cloud: cloudHosted(), wslNat: windowsNatNow() }
-  if (w.container === true || w.cloud === true || w.wslNat === true) return false
-  for (const list of Object.values(ifaces)) {
-    for (const a of list ?? []) {
-      const family = a.family as unknown
-      const v4 = family === 'IPv4' || family === 4
-      if (v4 && !a.internal && routableIp(a.address)) return false
-    }
-  }
-  return true
+  const { container, cloud, wslNat } = where ?? surroundingsHere()
+  if (container === true || cloud === true || wslNat === true) return false
+  const addresses = Object.values(ifaces).flatMap((list) => list ?? [])
+  const facesInternet = addresses.some((a) => isIPv4(a) && !a.internal && routableIp(a.address))
+  return !facesInternet
 }
 
 const VIRTUAL_PREFIXES = [
@@ -250,10 +262,18 @@ export const virtualNic = (name: string): boolean => {
   return VIRTUAL_PREFIXES.some((p) => n.startsWith(p))
 }
 
+/** Files a container runtime leaves at the root: Docker's, then Podman's. */
+const CONTAINER_MARKERS = ['/.dockerenv', '/run/.containerenv']
+
 export function containerized(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = realExists): boolean {
-  if (env.HYPERNOVA_CONTAINER === '1') return true
-  if (env.HYPERNOVA_CONTAINER === '0') return false
-  return exists('/.dockerenv') || exists('/run/.containerenv')
+  switch (env.HYPERNOVA_CONTAINER) {
+    case '1':
+      return true
+    case '0':
+      return false
+    default:
+      return CONTAINER_MARKERS.some((marker) => exists(marker))
+  }
 }
 
 const readDmi = (name: string): string => {
@@ -270,20 +290,25 @@ const CLOUD_HOSTS = [
 ]
 const AZURE_ASSET_TAG = '7783-7084-3265-9085-8269-3286-77'
 
+/** The DMI fields that name the machine's maker. */
+const IDENTITY_FIELDS = ['sys_vendor', 'product_name', 'bios_vendor']
+
 export function cloudHosted(read: (f: string) => string = readDmi): boolean {
-  if (process.env.HYPERNOVA_CLOUD === '1') return true
-  if (process.env.HYPERNOVA_CLOUD === '0') return false
-  const safe = (f: string): string => {
+  const told = process.env.HYPERNOVA_CLOUD
+  if (told === '1' || told === '0') return told === '1'
+  // A reader that throws or gives something other than text counts as an unreadable field.
+  const field = (name: string): string => {
+    let value: unknown
     try {
-      const v = read(f)
-      return typeof v === 'string' ? v.trim() : ''
+      value = read(name)
     } catch {
       return ''
     }
+    return typeof value === 'string' ? value.trim() : ''
   }
-  const text = [safe('sys_vendor'), safe('product_name'), safe('bios_vendor')].join('\n').toLowerCase()
-  if (CLOUD_HOSTS.some((v) => text.includes(v))) return true
-  return safe('chassis_asset_tag') === AZURE_ASSET_TAG
+  // One line per field, so a word can't be made from the end of one field and the start of the next.
+  const identity = IDENTITY_FIELDS.map(field).join('\n').toLowerCase()
+  return CLOUD_HOSTS.some((host) => identity.includes(host)) || field('chassis_asset_tag') === AZURE_ASSET_TAG
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -291,12 +316,15 @@ export function cloudHosted(read: (f: string) => string = readDmi): boolean {
 
 export type LinuxOnWindows = { version: 1 | 2 }
 
-const kernelBanner = (): string => {
+/** The kernel's version text (`/proc/version`), or '' when this machine has none or it can't be read. */
+function kernelBanner(): string {
+  let text = ''
   try {
-    return readFileSync('/proc/version', 'utf8')
+    text = readFileSync('/proc/version', 'utf8')
   } catch {
-    return ''
+    // Not Linux, or no /proc: nothing to go on.
   }
+  return text
 }
 
 /** The kernel's release: the first word after a leading `Linux version `, else the whole text. */
@@ -308,19 +336,20 @@ const kernelRelease = (text: string): string => {
 
 export function linuxOnWindows(env: NodeJS.ProcessEnv = process.env, read: () => string = kernelBanner): LinuxOnWindows | null {
   if (env.HYPERNOVA_WSL === '0') return null
-  let text = ''
+  let banner: unknown
   try {
-    const t = read()
-    text = typeof t === 'string' ? t : ''
+    banner = read()
   } catch {
-    text = ''
+    banner = ''
   }
-  const release = kernelRelease(text).toLowerCase()
+  // Only the release counts: a builder's host name elsewhere on the line says nothing.
+  const release = kernelRelease(typeof banner === 'string' ? banner : '').toLowerCase()
   if (release.includes('microsoft')) {
-    return release.includes('microsoft-standard') || release.includes('wsl2') ? { version: 2 } : { version: 1 }
+    const second = release.includes('microsoft-standard') || release.includes('wsl2')
+    return { version: second ? 2 : 1 }
   }
-  if (env.HYPERNOVA_WSL === '1' || !!env.WSL_DISTRO_NAME || !!env.WSL_INTEROP) return { version: 2 }
-  return null
+  const saidSo = env.HYPERNOVA_WSL === '1' || Boolean(env.WSL_DISTRO_NAME) || Boolean(env.WSL_INTEROP)
+  return saidSo ? { version: 2 } : null
 }
 
 export const underWindows = (env?: NodeJS.ProcessEnv, read?: () => string): boolean => linuxOnWindows(env, read) !== null
@@ -372,7 +401,10 @@ export const windowsNatNow = (): boolean => {
 // Root
 
 export function bypassRefusedForRoot(uid: number | undefined = process.getuid?.(), env: NodeJS.ProcessEnv = process.env): boolean {
-  return uid === 0 && env.IS_SANDBOX !== '1'
+  if (uid !== 0) return false
+  // Claude Code refuses to skip its permission prompts as root, unless it's told it runs in a sandbox.
+  const sandboxed = env.IS_SANDBOX === '1'
+  return !sandboxed
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -26,7 +26,7 @@ throwawayEnv(scratch, {
   HYPERNOVA_WSL: '0',
 })
 
-const { openListeners: startServers, startEnrolment: startPairing } = await import('../../src/http.ts')
+const { openListeners, startEnrolment } = await import('../../src/http.ts')
 const store = await import('../../src/store.ts')
 const lan = await import('../../src/lan.ts')
 
@@ -83,7 +83,7 @@ const snapshotOf = (s: Socketed): Promise<any> => s.next((m) => m?.topic === 'ov
 before(async () => {
   addPhone(store.storePhone, A.token, { id: A.id, name: 'Alpha', model: 'Test Phone' })
   addPhone(store.storePhone, B.token, { id: B.id, name: 'Bravo', model: 'Test Phone' })
-  close = startServers()
+  close = openListeners()
   await until('the local-network listener to bind', () => lan.localnetInfo() !== null)
   lanPort = lan.localnetInfo()!.listenOn
   fp = lan.localnetInfo()!.certHash
@@ -240,7 +240,7 @@ describe('§9 the whole server over the local-network listener', () => {
 
   test('9.7 pairing over the listener: 5 wrong from 127.0.0.1 then 429 attempts_used_up; ::1 still pairs and gets certified; the phone API never limits', async () => {
     lan.resetEnrolLimits()
-    const shown = await startPairing()
+    const shown = await startEnrolment()
     const wrong = (i: number): string => {
       const last = shown.code.slice(-1)
       const swap = /\d/.test(last) ? String((Number(last) + 1 + (i % 8)) % 10) : last === 'a' ? 'b' : 'a'
@@ -273,7 +273,7 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(snap.json.localNet.hasDeviceCertificate, true)
 
     // the phone API (loopback, behind the owner's own proxy) is never limited, even with 127.0.0.1 blocked above
-    const again = await startPairing()
+    const again = await startEnrolment()
     for (let i = 0; i < 12; i++) {
       const a = await api(null, 'POST', '/api/link-phone', { passcode: again.code === '000000' ? '111111' : '000000', phoneName: 'Foxtrot', llm: 'Test Phone' })
       isError(a, 403, 'pairing_code_spent')
@@ -311,7 +311,7 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(toldOff.localNet, null)
     assert.equal((await api(A.token, 'GET', '/api/overview')).json.localNet, null, 'the overview says localNet: null')
     assert.equal(await connectError(oldPort), 'ECONNREFUSED', 'the listener’s port refuses connections')
-    const link = new URL((await startPairing()).appLink)
+    const link = new URL((await startEnrolment()).appLink)
     assert.equal(link.searchParams.get('fp'), fp, 'fp= still there')
     assert.equal(link.searchParams.has('lan'), false, 'no lan=')
     assert.equal(link.searchParams.has('lp'), false, 'no lp=')
